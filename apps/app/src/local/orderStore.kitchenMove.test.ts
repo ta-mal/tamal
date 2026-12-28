@@ -208,6 +208,15 @@ describe('"Pasar a…" on a real tablet (#1811)', () => {
     await cook.markKitchenReady(order.id, moved?.stationId ?? '', [beer]);
 
     expect((await cocina()).flatMap((t) => t.lines.map((l) => l.name))).toEqual(['Taco al pastor']);
+    // Cocina's Listas has it once, as its own row, not also on the row of the ticket it left.
+    const listas = readyTickets(
+      await readKitchenOrders(db, now()),
+      STATIONS,
+      COCINA.id,
+      now(),
+      KITCHEN,
+    );
+    expect(listas.flatMap((r) => r.lines.map((l) => l.name))).toEqual(['Cerveza Victoria']);
   });
 
   it('a Rehacer of the moved beer goes to Barra', async () => {

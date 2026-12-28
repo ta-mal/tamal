@@ -603,7 +603,8 @@ export function CocinaScreen() {
                 nameOf={(staffId) => names.get(staffId) ?? K.someone}
                 canVouch={pos !== null}
                 checking={checking.has(ticket.key)}
-                others={stations.filter((s) => s.id !== ticket.stationId)}
+                // Never this screen's own station, which also stands in for one it lacks.
+                others={stations.filter((s) => s.id !== ticket.stationId && s.id !== station.id)}
                 moving={moving?.ticketKey === ticket.key ? moving.lineId : null}
                 onMoveAsk={(line) => {
                   askMove(ticket, line);
