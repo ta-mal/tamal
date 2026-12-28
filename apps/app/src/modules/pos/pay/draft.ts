@@ -54,6 +54,17 @@ export function switchMethod(form: Form, method: TakenMethod): Form {
   return { ...rest, method, reference: '', tip: own.tip, tipText: own.tipText, tipsByMethod: kept };
 }
 
+/**
+ * #1888: a delivery app's payment carries no tip (the app pays none to the restaurant), also an
+ * "Otro" typed by hand as the app (security review R2: the corte counts it as the app's). The
+ * pay sheet shows no tip row then (skeptic review R3), so no tip is picked that is not charged.
+ */
+export function takesNoTip(form: Form): boolean {
+  return (
+    form.app !== undefined || (form.method === 'other' && deliveryAppOf(form.reference) !== null)
+  );
+}
+
 /** The check being paid, as its own totals say. */
 export interface CheckDue {
   /** The check's total: the most a tip may be. */
@@ -112,12 +123,7 @@ export function readDraft(
   if (amount > check.due) return { ok: false, problem: 'amount_over' };
 
   let tip = 0;
-  // #1888: a delivery app's payment carries no tip (the app pays none to the restaurant), also
-  // an "Otro" typed by hand as the app (security review R2: the corte counts it as the app's)
-  if (
-    form.app !== undefined ||
-    (form.method === 'other' && deliveryAppOf(form.reference) !== null)
-  ) {
+  if (takesNoTip(form)) {
     tip = 0;
   } else if (form.tip === 'other') {
     const typed = form.tipText.trim() === '' ? 0 : parsePesos(form.tipText);

@@ -25,7 +25,15 @@ import { UndoOnSheet } from '../UndoChargeToast';
 import { clearUndo, offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
 import { appOfOrder, appReference, firstForm, followName, pickApp } from './appPay';
-import { type Draft, type Form, readDraft, switchMethod, tipOf, totalDue } from './draft';
+import {
+  type Draft,
+  type Form,
+  readDraft,
+  switchMethod,
+  takesNoTip,
+  tipOf,
+  totalDue,
+} from './draft';
 import { terminalsInUse } from './terminals';
 import { DIVIDE_PARTS, firstShare } from './divide';
 import { parsePesos, pesosText } from './pesos';
@@ -366,7 +374,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const app = appOfOrder(order);
   const appRef = app === null ? null : appReference(order, app);
   // #1888 (security review R1): the order renamed on another tablet while the sheet is open: the
-  // app's payment follows the new name, or the sheet goes back to Efectivo
+  // app's payment follows the new name, or becomes a plain Otro with "Qué es" empty (never cash)
   useEffect(() => {
     setForm((before) => followName(before, app, appRef));
   }, [app, appRef]);
@@ -750,7 +758,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
 
         {/* #1888: an app's payment takes no tip: the app never pays one to the restaurant, and a
             tip here would be drawer cash owed to the waiter. */}
-        {form.app === undefined && (
+        {!takesNoTip(form) && (
           <div className="pos-group pos-pay-tip pos-pay-lean" role="group" aria-label={T.tip}>
             <div className="pos-label">
               <span>{T.tip}</span>

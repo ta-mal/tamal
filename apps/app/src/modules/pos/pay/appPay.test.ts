@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing';
 import { type Actor, addLine, openOrder } from '../../../local/orderDocs';
 import { appOfOrder, firstForm, followName, pickApp } from './appPay';
-import { readDraft, switchMethod } from './draft';
+import { readDraft, switchMethod, takesNoTip } from './draft';
 
 /**
  * #1888 (proposed, recommended default, waiter loop r64): Cobrar on an order named for a
@@ -93,6 +93,14 @@ describe('Cobrar on a delivery-app order (#1888)', () => {
       ok: true,
       input: { method: 'other', tip: 250, reference: 'Vale 123' },
     });
+  });
+
+  it('the sheet offers no tip where none is charged (skeptic review R3)', () => {
+    const other = switchMethod(firstForm(counter('Ana'), 2500), 'other');
+    expect(takesNoTip(firstForm(counter('Rappi 4821'), 2500))).toBe(true);
+    expect(takesNoTip({ ...other, reference: 'Rappi 4821' })).toBe(true);
+    expect(takesNoTip({ ...other, reference: 'Vale 123' })).toBe(false);
+    expect(takesNoTip({ ...firstForm(counter('Ana'), 2500), reference: 'Rappi' })).toBe(false);
   });
 
   it('a name changed on another tablet while Cobrar is open: the app follows it', () => {

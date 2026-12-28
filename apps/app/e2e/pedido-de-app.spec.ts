@@ -134,6 +134,38 @@ test.describe('a delivery-app order at the counter (#1888)', () => {
     }
   });
 
+  test('an Otro typed as an app shows no tip, as none is charged; a voucher still has one', async ({
+    page,
+  }) => {
+    const dish = await dishOfOwn(page, 'Elote', 4000);
+    try {
+      await pairByLink(page);
+      await enter(page, 'Beto', '2222');
+      await page
+        .getByRole('group', { name: 'Pedido sin mesa' })
+        .getByRole('button', { name: 'Venta rápida' })
+        .click();
+      await expect(page.getByRole('heading', { name: 'Venta rápida' })).toBeVisible();
+      const menu = page.getByRole('region', { name: 'Menú', exact: true });
+      await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
+      await tapDish(menu.getByRole('button', { name: new RegExp(dish.name) }));
+      await expect(page.getByTestId('order-total')).toHaveText('$40.00');
+      const ticket = page.getByRole('region', { name: 'Pedido', exact: true });
+      await openPay(page, ticket.getByRole('button', { name: /^Cobrar/ }));
+      const pay = page.getByRole('dialog', { name: 'Cobrar' });
+      await expect(pay.getByRole('radio', { name: 'Efectivo' })).toBeChecked();
+      await pay.getByRole('radio', { name: 'Otro' }).check();
+      const what = pay.getByRole('textbox', { name: 'Qué es (por ejemplo, Vale 123)' });
+      await what.fill('Rappi 12');
+      await expect(pay.getByRole('group', { name: 'Propina' })).toHaveCount(0);
+      await expect(pay.getByRole('button', { name: 'Cobrar $40.00' })).toBeVisible();
+      await what.fill('Vale 12');
+      await expect(pay.getByRole('group', { name: 'Propina' })).toBeVisible();
+    } finally {
+      await page.request.delete(`/v1/menu/items/${dish.id}`, { headers: OWNER });
+    }
+  });
+
   test('renamed on another tablet while Cobrar is open: no app, and Otro asks what it was', async ({
     page,
     browser,
