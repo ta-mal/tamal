@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.191.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.192.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2364,7 +2364,7 @@ export interface MovedSale {
 
 export type OrderChannel = 'dine_in' | 'takeout' | 'counter' | 'delivery';
 /**
- * Since v0.191.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
+ * Since v0.192.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
  * shift's location open at the corte's cut: the shift's close, or now while it is open. Open at
  * the cut: opened by then, not merged into another, and its latest `closed`, `cancelled` or
  * `reopened` event by then (by instant to the millisecond, then id) is a reopen, or it has none
@@ -4238,17 +4238,17 @@ export interface ShiftReport {
   /** With IVA, after discounts, without tips. */
   net_sales: Centavos;
   /**
-   * Since v0.191.0 (#1822, proposed): the location's orders open at the corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, the biggest `due` kept, listed in order; `open_orders_count` counts every one.
+   * Since v0.192.0 (#1822, proposed): the location's orders open at the corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, the biggest `due` kept, listed in order; `open_orders_count` counts every one.
    * @maxItems 50
    */
   open_orders?: OpenOrder[];
   /**
-   * Since v0.191.0 (#1822): how many such orders, listed or not.
+   * Since v0.192.0 (#1822): how many such orders, listed or not.
    * @minimum 0
    * @maximum 9999
    */
   open_orders_count?: number;
-  /** Since v0.191.0 (#1822): the `due` of every such order, listed or not: what is still to charge. In no sum of the money. */
+  /** Since v0.192.0 (#1822): the `due` of every such order, listed or not: what is still to charge. In no sum of the money. */
   open_orders_due?: Centavos;
   /** The float that stands (since v0.8): the resolution's, else the shift's. While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has every one a device sent. */
   opening_float: Centavos;
@@ -4267,7 +4267,7 @@ export interface ShiftReport {
   paid_into_closed_omitted?: number;
   /** Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash. Since v0.10 a payment reversed after the shift's close counts here and in the money as live, and so does one in `paid_into_closed` (it is in this shift's drawer). */
   paid_not_in_sales?: Centavos;
-  /** Since v0.191.0 (#1822, proposed): the part of `paid_not_in_sales` whose order was open at the corte's cut (`OpenOrder`): a table paid in part, by seat or ahead, in this drawer. Printed "Cobros a cuenta de mesas abiertas"; the rest of `paid_not_in_sales` is "Cobros de ventas de otros cortes". */
+  /** Since v0.192.0 (#1822, proposed): the part of `paid_not_in_sales` whose order was open at the corte's cut (`OpenOrder`): a table paid in part, by seat or ahead, in this drawer. Printed "Cobros a cuenta de mesas abiertas"; the rest of `paid_not_in_sales` is "Cobros de ventas de otros cortes". */
   paid_on_open_orders?: Centavos;
   /**
    * Since v0.53.0 (#950, proposed): the `qr` payments of the shift's money that belong to an order marked `device_qr_fact` (a device made them; section 5.10), by `created_at` then id. They are in no money above (`by_method`, `tips`, `expected_cash`, `paid_not_in_sales`, `sales_paid_elsewhere`); the sale of their order still counts. At most 50, the biggest `amount` + `tip` kept, listed in order; `qr_in_review_omitted` counts the rest.

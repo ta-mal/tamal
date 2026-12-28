@@ -1,11 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.191.0** (`API_VERSION` 0.191.0; v0.191.0, 2026-12-27, #1822, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.192.0** (`API_VERSION` 0.192.0; v0.192.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
 its cut; shared vectors `shift_report.json`; no migration; minimum app unchanged (0.30.0: an older tablet prints its own corte
-as before); 0.186.0 (#1737) is on main and 0.187.0 to 0.190.0 are claimed by open PRs #1803, #1799, #1814, #1821 and #1808, so
-this takes 0.191.0;
+as before); 0.186.0 (#1737) is on main and 0.187.0 to 0.191.0 are claimed by open PRs #1803, #1799, #1814, #1821, #1808 and
+#1823, so this takes 0.192.0 (it was 0.191.0);
 v0.186.0, 2026-12-27, #1737, proposed, recommended
 default (waiter loop r34, design addition to 08 section 5.5) "cuenta-activa": no field change, no migration; client rule 5 lets a
 device move one dish of a split by dish onto another check ("Pasar a Cuenta 2") after a payment stood on another check, when no
@@ -2645,7 +2645,7 @@ that took it:
    payments taken after its close that the register's next shift holds (rule 3), took for the
    sales in its `net_sales`. When every order is paid exactly, `net_sales - sales_paid_elsewhere +
    paid_not_in_sales` is the sum of `by_method.amount`.
-   Since v0.191.0 (#1822, proposed, recommended default "mesas-abiertas"): `paid_on_open_orders`
+   Since v0.192.0 (#1822, proposed, recommended default "mesas-abiertas"): `paid_on_open_orders`
    is the part of `paid_not_in_sales` whose order was open at the corte's cut (the shift's close,
    or now while it is open): opened by then, not merged into another, and its latest `closed`,
    `cancelled` or `reopened` event by then (by instant to the millisecond, then id) is a reopen,

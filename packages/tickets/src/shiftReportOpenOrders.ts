@@ -44,7 +44,7 @@ export function corteTieOut(report: ShiftReport): TieOut {
   const refundTips = big(report.dish_refund_tips);
   const net = big(report.net_sales) - refunds;
   const open = big(report.paid_on_open_orders);
-  // a report from before v0.191.0 has no `paid_on_open_orders`: all of it is "otros cortes"
+  // a report from before v0.192.0 has no `paid_on_open_orders`: all of it is "otros cortes"
   const other = big(report.paid_not_in_sales) - open;
   const elsewhere = big(report.sales_paid_elsewhere);
   const tips = big(report.tips);
