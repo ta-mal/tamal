@@ -54,7 +54,9 @@ test.describe('waiter loop r66 nits (TM-1895)', () => {
       await expect(page.getByRole('button', { name: 'Sin internet · se guarda aquí' })).toBeVisible(
         { timeout: 45_000 },
       );
-      await expect(page.getByTestId('all-sent-pending')).toHaveText('Guardado, sin internet');
+      await expect(page.getByTestId('all-sent-pending')).toHaveText(
+        'Se enviará al volver el internet',
+      );
       await expect(page.getByText('Todo enviado')).toHaveCount(0);
     } finally {
       await page.context().setOffline(false);

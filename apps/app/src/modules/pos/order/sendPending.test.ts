@@ -33,7 +33,9 @@ describe('sendPending', () => {
   });
 
   it('says it is saved here while offline', () => {
-    expect(sendPending(withState({ problem: 'unreachable' }), 0)).toBe('Guardado, sin internet');
+    expect(sendPending(withState({ problem: 'unreachable' }), 0)).toBe(
+      'Se enviará al volver el internet',
+    );
   });
 
   it('counts what has waited over 10 minutes to go up while online', () => {
