@@ -69,7 +69,9 @@ export const KS = {
   agotarNone: 'Elige los platillos que se acabaron',
   pickAll: (n: number) => `Elegir los ${String(n)}`,
   pickNone: (n: number) => `Quitar los ${String(n)}`,
-  chosenCount: (n: number) => (n === 1 ? '1 elegido' : `${String(n)} elegidos`),
+  /** What is ticked, also what a search or category now hides: "Elegidos: A, B, C". */
+  chosenNames: (names: readonly string[]) =>
+    `${names.length === 1 ? 'Elegido' : 'Elegidos'}: ${names.join(', ')}`,
   markedOutMany: (n: number) => `${String(n)} platillos quedaron agotados.`,
   markedBackMany: (n: number) => `Ya hay ${String(n)} platillos de nuevo.`,
   untilLabel: '¿Hasta cuándo?',

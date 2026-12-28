@@ -301,7 +301,10 @@ function PickSheet({ menu, cutoff, onConfirm, onClose }: PickProps) {
     <Sheet
       title={KS.pickTitle}
       subtitle={KS.pickSub(cutoff)}
-      onClose={onClose}
+      // Not while the marks are being written: the batch would then close a later sheet.
+      onClose={() => {
+        if (!busy) onClose();
+      }}
       footer={
         <button
           type="button"
@@ -389,6 +392,11 @@ function PickSheet({ menu, cutoff, onConfirm, onClose }: PickProps) {
                   </button>
                 ))}
               </div>
+            )}
+            {chosen.length > 0 && (
+              <p className="cocina-pick-chosen" data-testid="cocina-pick-chosen">
+                {KS.chosenNames(chosen.map((item) => item.name))}
+              </p>
             )}
             {pickable.length > 1 && (
               <div className="cocina-pick-bar">

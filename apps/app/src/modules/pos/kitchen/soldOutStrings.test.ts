@@ -7,6 +7,8 @@ describe('the several-dishes wording', () => {
   it('counts the dishes on the button and in the toast', () => {
     expect(KS.agotarN(1)).toBe('Agotar 1 platillo');
     expect(KS.agotarN(3)).toBe('Agotar 3 platillos');
+    expect(KS.chosenNames(['Flan'])).toBe('Elegido: Flan');
+    expect(KS.chosenNames(['Flan', 'Pozole'])).toBe('Elegidos: Flan, Pozole');
     expect(KS.markedOutMany(3)).toBe('3 platillos quedaron agotados.');
     expect(KS.noMatch('aguacate')).toBe('Ningún platillo ni ingrediente se llama “aguacate”.');
   });

@@ -84,6 +84,10 @@ test.describe('Cocina agota varios platillos de una vez (#1877)', () => {
     await pick.getByRole('button', { name: `Agotar ${names[1]}` }).click();
     await pick.getByRole('button', { name: `Agotar ${names[2]}` }).click();
     await expect(confirm).toHaveText('Agotar 3 platillos');
+    // What is ticked is listed, so a tick a search now hides is still seen.
+    await expect(cook.getByTestId('cocina-pick-chosen')).toHaveText(
+      `Elegidos: ${[...names].sort().join(', ')}`,
+    );
     await shot(cook, '1877-agotar-varios');
     await confirm.click();
 
