@@ -6,7 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-27): the back office's sales are net of dish refunds, on the day of the refund (TM-1687); card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
-- 2026-12-27: #1687 (in progress, branch `TM-1687-refunds-in-sales`, no contract change, migration `20261228180000_sales_dish_refunds.sql`): daily sales, product mix, the income statement and the dashboard subtract dish refunds on the day they were refunded (entry below, proposed). Waits on the open question "A period that refunded more than it sold".
+- 2026-12-27: #1687 (in progress, branch `TM-1687-refunds-in-sales`, no contract change, migration `20261229010000_sales_dish_refunds.sql`): daily sales, product mix, the income statement and the dashboard subtract dish refunds on the day they were refunded (entry below, proposed). Waits on the open question "A period that refunded more than it sold".
 - 2026-12-27: #1605: a remade dish's ingredients are in the statement's waste and in "Dinero perdido", once, and never in the sales cost (`data-model.md`, "A remake takes its ingredients from stock as waste", proposed).
 - 2026-12-24: #210 (in progress, branch `TM-210-money-lost`, contract v0.91.0, no migration): "Dinero perdido" in Finanzas, each peso once (entry below, proposed).
 - 2026-12-24: #212 (in progress, branch `TM-212-alerts`, contract v0.90.0, migration): the four alerts, with the figures of Conteos and Costos (entry below, proposed).
@@ -60,7 +60,7 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
   - Refunds stored before this change are picked up by the hourly job, on the day they were made.
   - Known limit: a refund of a bill dated before the branch's cut-over is not subtracted, whatever day it was made: Soft Restaurant's data counts that bill, and its Tamal order has no sales facts to take it off.
   - Sales of $0 or less have no food cost percent nor margin percent, and a dish given back more often than it was sold is not among the most or least sold.
-- Links: #1687, #1679 (`pos-sync.md`, "A dish refunded on a closed bill"), `supabase/migrations/20261228180000_sales_dish_refunds.sql`, `apps/api/src/mermia_api/pos/sales_facts.py`, `apps/api/tests/pos/test_sales_facts_refund_db.py`, `supabase/tests/99_sales_dish_refunds.test.sql`.
+- Links: #1687, #1679 (`pos-sync.md`, "A dish refunded on a closed bill"), `supabase/migrations/20261229010000_sales_dish_refunds.sql`, `apps/api/src/mermia_api/pos/sales_facts.py`, `apps/api/tests/pos/test_sales_facts_refund_db.py`, `supabase/tests/99_sales_dish_refunds.test.sql`.
 
 ### 2026-12-24 · What counts as money lost, each peso once: TM-210
 

@@ -1,4 +1,4 @@
--- TM-1687: what the readers do with a dish refund (migrations/20261228180000_sales_dish_refunds.sql). A tenant of this test's
+-- TM-1687: what the readers do with a dish refund (migrations/20261229010000_sales_dish_refunds.sql). A tenant of this test's
 -- own; rolled back. Writing the facts is in apps/api/tests/pos/test_sales_facts_refund_db.py.
 begin;
 select * from no_plan();

@@ -10,9 +10,9 @@ select ok(
 );
 
 select is(
-  (enum_range(null::app.order_event_kind))[cardinality(enum_range(null::app.order_event_kind))]::text,
+  (enum_range(null::app.order_event_kind))[cardinality(enum_range(null::app.order_event_kind)) - 1]::text,
   'change_corrected',
-  'added last, right after kitchen_fired, where the contract has it'
+  'added right after kitchen_fired, where the contract has it (#1775''s table_allergy comes after it)'
 );
 
 select * from finish();
