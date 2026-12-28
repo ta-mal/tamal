@@ -1,13 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.213.0** (`API_VERSION` 0.213.0; v0.213.0, 2026-12-27, #1817, approved by ERMO
+Date: 2026-12-02. Status: **proposed, v0.215.0** (`API_VERSION` 0.215.0; v0.215.0, 2026-12-27, #1817, approved by ERMO
 2026-12-27 (waiter loop r49) "para-llevar-en-mesas": additive, order event kind `picked_up` ("Entregar" on a take-out paid
 before pickup, `data` `{}`, `pos.sell`, no PIN, after #1810's `change_corrected`; set once, the earliest stands) and an
 optional `data.add_on_of` on the `opened` event of a "+ Agregar" take-out (the bill it goes out with; stored as sent),
 section 5.15; shared vectors `packages/pos-core/tests/vectors/handed_out.json`; migration
 `20261228220000_pos_order_picked_up.sql`; minimum app unchanged (0.32.0, #1814's: an older tablet keeps a paid take-out in
 "Cuentas cerradas" and carries the new event as it carries any); 0.205.0 (#1825) is on main and open PRs claim versions up
-to 0.212.0, so this takes 0.213.0 (it was 0.211.0, 0.207.0, 0.201.0, before that 0.191.0); v0.205.0, 2026-12-27, #1822, proposed, recommended
+to 0.214.0, so this takes 0.215.0 (it was 0.213.0, 0.211.0, 0.207.0, 0.201.0, before that 0.191.0); v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
 its cut; shared vectors `shift_report.json`; no migration; minimum app not raised (0.32.0, #1814's: an older tablet prints its
@@ -3939,7 +3939,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 A take-out paid before pickup, "Entregar" (v0.213.0, #1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
+### 5.15 A take-out paid before pickup, "Entregar" (v0.215.0, #1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
 
 A guest pays a take-out before it is ready (a transfer, say). The bill closes as always; the bag
 has not gone yet.
