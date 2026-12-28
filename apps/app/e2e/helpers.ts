@@ -259,6 +259,16 @@ export async function unfold(_page: Page, card: Locator): Promise<void> {
 }
 
 /**
+ * This test's own card in "Cuentas cerradas", by its folio: the shared mock brings other tests'
+ * closed checks to this floor too, and the list is by closing time.
+ */
+export function closedCheck(page: Page, folio: string): Locator {
+  return page.getByTestId('closed-checks').locator('.pos-card', {
+    has: page.locator('.pos-folio', { hasText: new RegExp(`^${folio}$`) }),
+  });
+}
+
+/**
  * #1817 "para-llevar-en-mesas": a take-out paid before pickup waits on Mesas' "Para llevar" row
  * until "Entregar"; only then is it in "Cuentas cerradas". From Mesas, taps Entregar on the bag
  * that shows `text` (its name or folio), so the shared mock keeps no bag of this test waiting on
@@ -266,7 +276,14 @@ export async function unfold(_page: Page, card: Locator): Promise<void> {
  */
 export async function handOutPaid(page: Page, text: string | RegExp): Promise<void> {
   const bag = page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: text });
-  await unfold(page, bag);
+  await bag.first().waitFor({ state: 'attached' });
+  // Opened whenever it is there: the row re-sorts (Listo first, then the newest) as other tests'
+  // bags arrive, so a bag shown now may be folded a moment later.
+  const all = page.getByTestId('pickup-all');
+  if ((await all.count()) > 0 && (await all.getAttribute('aria-expanded')) !== 'true') {
+    await all.click();
+  }
+  await expect(bag.first()).toBeVisible();
   await bag.first().getByTestId('pickup-hand-out').click();
   await expect(bag).toHaveCount(0);
 }

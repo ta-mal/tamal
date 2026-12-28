@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import {
+  closedCheck,
   enter,
   floorDrawn,
   handOutPaid,
@@ -91,7 +92,7 @@ async function closedBill(page: Page): Promise<string[]> {
   // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar.
   await floorDrawn(page);
   await handOutPaid(page, folio);
-  await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+  await closedCheck(page, folio).click();
   await expect(page.getByTestId('closed-account')).toBeVisible();
   await expect(page.getByTestId('closed-total')).toHaveText('$130.00');
   return dishes;

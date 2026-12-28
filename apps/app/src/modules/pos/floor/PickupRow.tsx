@@ -43,9 +43,13 @@ export function PickupRow({
     setNote(null);
     const name = orderTitle(group.lead);
     commands.handOut(group.orders.map((order) => order.id)).then(
-      () => {
+      (done) => {
         setBusy(null);
-        setNote({ bad: false, text: S.pos.floor.pickupHandedOut(name) });
+        const whole = done.length >= group.orders.length;
+        setNote({
+          bad: !whole,
+          text: whole ? S.pos.floor.pickupHandedOut(name) : S.pos.floor.pickupHandedOutPart(name),
+        });
       },
       (failure: unknown) => {
         setBusy(null);

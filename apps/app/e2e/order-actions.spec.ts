@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './base';
 import {
   backToTable,
+  closedCheck,
   enter,
   floorDrawn,
   giveOwnTable,
@@ -116,7 +117,7 @@ async function reopened(page: Page): Promise<string[]> {
   // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar.
   await floorDrawn(page);
   await handOutPaid(page, folio);
-  await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+  await closedCheck(page, folio).click();
   await page.getByRole('button', { name: 'Reabrir cuenta' }).click();
   const sheet = page.getByRole('dialog', { name: /^Reabrir la cuenta / });
   await sheet.getByRole('radio', { name: 'El cliente pidió algo más' }).click();

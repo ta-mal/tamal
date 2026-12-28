@@ -599,6 +599,9 @@ export const S = {
       pickupHandOut: 'Entregar',
       pickupHandOutLabel: (name: string) => `Entregar ${name}`,
       pickupHandedOut: (name: string) => `${name}: entregado.`,
+      // A bill of the bag reopened on another tablet meanwhile is back in "Sin mesa".
+      pickupHandedOutPart: (name: string) =>
+        `${name}: entregado. Una de sus cuentas se reabrió y sigue en Sin mesa.`,
       handedOutAt: (time: string) => `Entregada a las ${time}`,
       // DECISION (proposed, 2026-12-14, #727): a copy of a closed check's receipt from that list,
       // for people who can take payments. It never opens the cash drawer.

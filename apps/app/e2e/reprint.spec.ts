@@ -1,5 +1,14 @@
+import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
-import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
+import {
+  enter,
+  floorDrawn,
+  handOutPaid,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+} from './helpers';
 
 /**
  * Reprinting the receipt of a closed check from the floor (#727), against the mock API. Every
@@ -32,8 +41,12 @@ async function plugPrinter(page: Page): Promise<void> {
 const receipts = (page: Page) =>
   page.evaluate(() => (window as unknown as { receipts: { drawer: boolean }[] }).receipts);
 
-/** A takeout order of one dish, paid in cash by the cashier (Beto) and closed. */
-async function paidCheck(page: Page): Promise<void> {
+/**
+ * A takeout order of one dish, paid in cash by the cashier (Beto), closed and handed over; gives
+ * the button that reprints its receipt in "Cuentas cerradas" (this test's own check, not one
+ * another test pushed).
+ */
+async function paidCheck(page: Page): Promise<Locator> {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
   if (first === undefined) throw new Error('The demo menu has no categories.');
@@ -51,35 +64,45 @@ async function paidCheck(page: Page): Promise<void> {
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
+  const head = page.locator('.pos-order-head .pos-folio');
+  await expect(head).toHaveText(/\S/);
+  const folio = ((await head.textContent()) ?? '').trim();
   await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });
   await pay.getByLabel('Recibido').fill('200');
   await pay.getByRole('button', { name: 'Cobrar $140.00' }).click();
   await expect(page.getByTestId('closed-notice')).toContainText('Recibo impreso.');
   await page.getByRole('button', { name: 'Listo' }).click();
+  // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar.
+  await floorDrawn(page);
+  await handOutPaid(page, folio);
+  return page
+    .getByTestId('closed-checks')
+    .locator('li', { has: page.locator('.pos-folio', { hasText: new RegExp(`^${folio}$`) }) })
+    .getByTestId('reprint-receipt');
 }
 
 test.describe('reprint a closed receipt (#727)', () => {
   test('a copy comes out without opening the drawer, and says so', async ({ page }) => {
-    await paidCheck(page);
+    const reprint = await paidCheck(page);
     // The first receipt opened the drawer: Beto took the cash.
     expect(await receipts(page)).toEqual([{ drawer: true }]);
-    await page.getByTestId('reprint-receipt').first().click();
+    await reprint.click();
     await expect(page.getByTestId('reprint-note')).toContainText('reimpreso.');
     expect(await receipts(page)).toEqual([{ drawer: true }, { drawer: false }]);
   });
 
   test('a printer that fails says why and a second try prints it', async ({ page }) => {
-    await paidCheck(page);
+    const reprint = await paidCheck(page);
     await page.evaluate(() => {
       (window as unknown as { printerDown: string | null }).printerDown = 'paper_out';
     });
-    await page.getByTestId('reprint-receipt').first().click();
+    await reprint.click();
     await expect(page.getByTestId('reprint-note')).toContainText('se acabó el papel.');
     await page.evaluate(() => {
       (window as unknown as { printerDown: string | null }).printerDown = null;
     });
-    await page.getByTestId('reprint-receipt').first().click();
+    await reprint.click();
     await expect(page.getByTestId('reprint-note')).toContainText('reimpreso.');
     expect(await receipts(page)).toHaveLength(2);
   });

@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import {
+  closedCheck,
   enter,
   floorDrawn,
   handOutPaid,
@@ -47,7 +48,6 @@ async function makeDish(page: Page, name: string, price: number): Promise<void> 
 }
 
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
-const closedChecks = (page: Page) => page.getByTestId('closed-checks');
 const refundSheet = (page: Page) => page.getByRole('dialog', { name: /^Devolver un platillo de / });
 
 /** Taps that are not PIN digits: the count the design's "about 5" is checked against. */
@@ -107,7 +107,7 @@ async function closedSplitBill(page: Page, keepSales = true): Promise<string> {
   // also keeps a pushed one off other tests' floors).
   await floorDrawn(page);
   await handOutPaid(page, folio);
-  await closedChecks(page).locator('.pos-card').first().click();
+  await closedCheck(page, folio).click();
   await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
   return coca;
 }
