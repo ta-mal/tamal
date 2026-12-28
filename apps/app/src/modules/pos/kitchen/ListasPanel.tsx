@@ -58,6 +58,10 @@ export function ListasPanel({
                     <span className="cocina-replaced" data-testid="cocina-listas-replaced">
                       {K.replacedTag}
                     </span>
+                  ) : row.voided ? (
+                    <span className="cocina-void" data-testid="cocina-listas-voided">
+                      {K.voidedAgo}
+                    </span>
                   ) : (
                     <span className="cocina-age">{K.readyAgo(minutesSince(row.readyAt, now))}</span>
                   )}
@@ -87,14 +91,15 @@ export function ListasPanel({
                       return (
                         <span key={line.id} data-replaced={line.replaced}>
                           {i > 0 && ' · '}
-                          {line.replaced ? <s>{dish}</s> : dish}
+                          {line.replaced || line.voided ? <s>{dish}</s> : dish}
                         </span>
                       );
                     })}
                   </span>
                 </div>
                 {/* #1673: a replaced ticket has no "Listo" to take back: the REHACER is cooked. */}
-                {!row.replaced && (
+                {/* TM-1960: nor has a ticket of voided dishes: it was never cooked. */}
+                {!row.replaced && !row.voided && (
                   <button
                     type="button"
                     className="cocina-recall"

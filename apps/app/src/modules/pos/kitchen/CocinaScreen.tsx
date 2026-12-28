@@ -4,6 +4,7 @@ import { fireClock, heldOrders, pickupClock } from '../../../local/pickupView';
 import { onServerClock } from '../../../local/serverClock';
 import { clockOf } from '../order/clock';
 import {
+  allVoided,
   KITCHEN_SLOW_MIN,
   kitchenTickets,
   minutesSince,
@@ -436,7 +437,9 @@ export function CocinaScreen() {
           .filter((h) => !h.over)
           .map((h) => (
             <p key={h.ticket.key} className="cocina-undo" role="status">
-              <span>{K.readyDone(h.title)}</span>
+              <span>
+                {allVoided(h.ticket.lines) ? K.dismissDone(h.title) : K.readyDone(h.title)}
+              </span>
               <button
                 type="button"
                 className="cocina-undo-button"

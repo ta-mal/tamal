@@ -465,7 +465,9 @@ export function kitchenTickets(
       const ids = Array.isArray(listed)
         ? listed.filter((id): id is string => typeof id === 'string')
         : [];
-      const open = ids.filter((id) => !replaced.firstTickets.has(id));
+      // TM-1960: a voided dish is not waited for while another dish of the ticket is live.
+      const named = new Set(readyIdsOf(order, ids));
+      const open = ids.filter((id) => !replaced.firstTickets.has(id) && named.has(id));
       if (ids.length === 0 || open.every((id) => cover.has(id))) return;
       const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
       const shown = [...liveLineIds(order, ids)]
@@ -531,6 +533,26 @@ export function kitchenTickets(
     );
   }
   return found.sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.key.localeCompare(b.key));
+}
+
+/** TM-1960: a ticket of voided dishes only: its button reads "Quitar", not "Listo". */
+export function allVoided(lines: readonly { voided: boolean }[]): boolean {
+  return lines.length > 0 && lines.every((line) => line.voided);
+}
+
+/**
+ * TM-1960: of the ids a `sent` event names, the ones a "Listo" must name and wait for: the live
+ * dishes. A dish voided with nothing left of it never holds a ticket back and is never marked
+ * ready; a ticket of nothing else (or of a cancelled order) names them all, so "Quitar" clears it.
+ */
+export function readyIdsOf(order: Order, ids: readonly string[]): string[] {
+  if (order.status === 'cancelled') return [...ids];
+  const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+  const live = ids.filter((id) => {
+    const last = byId.get([...liveLineIds(order, [id])][0] ?? id);
+    return last !== undefined && last.void == null;
+  });
+  return live.length === 0 ? [...ids] : live;
 }
 
 /** Whole minutes since the ticket was sent; never negative (a device clock can be behind). */

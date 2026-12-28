@@ -1,4 +1,8 @@
-import type { KitchenLineView, KitchenTicketView } from '../../../local/kitchenDocs';
+import {
+  allVoided,
+  type KitchenLineView,
+  type KitchenTicketView,
+} from '../../../local/kitchenDocs';
 import { K } from './kitchenStrings';
 
 /** #1580: the doubtful kitchen event a manager is asked to confirm. */
@@ -57,6 +61,8 @@ export function CocinaTicket({
   onCheck,
   onVouch,
 }: CocinaTicketProps) {
+  // TM-1960: every dish voided: "Quitar" clears it, it was never made.
+  const cancelled = allVoided(ticket.lines);
   const live = ticket.lines.filter(tappable);
   const anyDone = live.some(doneOf);
   const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
@@ -178,10 +184,10 @@ export function CocinaTicket({
       <button
         type="button"
         className="cocina-ready"
-        aria-label={K.readyFor(title)}
+        aria-label={cancelled ? K.dismissFor(title) : K.readyFor(title)}
         onClick={onReady}
       >
-        {anyDone && rest > 0 ? K.readyRest(rest) : K.ready}
+        {cancelled ? K.dismiss : anyDone && rest > 0 ? K.readyRest(rest) : K.ready}
       </button>
     </li>
   );

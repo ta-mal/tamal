@@ -19,6 +19,13 @@ export const K = {
   // DECISION (proposed, recommended default, 2026-12-23, #1425): "Listo" waits 5 seconds before
   // it is saved; "Deshacer" in that time brings the ticket back.
   readyDone: (title: string) => `${title} lista`,
+  // DECISION (proposed, recommended default, waiter loop r84, TM-1960): on a ticket whose dishes
+  // are all voided the button reads "Quitar" and the notice "Mesa 3: anulada, no se prepara.";
+  // Listas keeps it, struck, reading "anulada" in place of "lista ahora".
+  dismiss: 'Quitar',
+  dismissFor: (title: string) => `Quitar anulada: ${title}`,
+  dismissDone: (title: string) => `${title}: anulada, no se prepara.`,
+  voidedAgo: 'anulada',
   undo: 'Deshacer',
   ago: (minutes: number) => (minutes < 1 ? 'ahora' : `hace ${String(minutes)} min`),
   addition: 'Adición',
