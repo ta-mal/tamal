@@ -8,7 +8,7 @@ import { KITCHEN_SLOW_MIN } from './kitchenWait';
 import { tablesOfWaiter, tableWaitOf, unsentWaitOf, waiterChips } from './waiterWaits';
 
 /**
- * #1813 (proposed, recommended default "espera-por-mesero"): the strip's numbers and the dish
+ * #1813 ("espera-por-mesero", approved by ERMO 2026-12-27): the strip's numbers and the dish
  * nobody sent, always against a fixed clock (`T0_MS` plus whole minutes).
  */
 

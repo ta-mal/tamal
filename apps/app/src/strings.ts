@@ -490,7 +490,7 @@ export const S = {
     // DECISION (proposed, recommended default "en-espera", waiter loop r29, #1714): dishes held
     // back on purpose read apart from forgotten ones, in a calm colour.
     waiting: (n: number) => `${n} en espera`,
-    // DECISION (proposed, recommended default "espera-por-mesero", waiter loop r48, #1813): a
+    // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
     // dish nobody sent says how long it has waited, in the tile's clock place.
     unsentFor: (minutes: number) => `sin enviar · ${elapsedText(minutes)}`,
     unsentForSpoken: (minutes: number) => `Sin enviar hace ${elapsedSpokenText(minutes)}`,
@@ -612,7 +612,7 @@ export const S = {
       everyone: 'Todas',
       mineHint: (n: number) => (n === 1 ? '1 mesa tuya' : `${n} mesas tuyas`),
       ofWaiter: (name: string) => `Mesa de ${name}`,
-      // DECISION (proposed, recommended default "espera-por-mesero", waiter loop r48, #1813): a
+      // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
       // manager's strip of waiter chips ("Ana · 3 mesas · 18 min máx"); a tap shows only that
       // waiter's tables, a second tap clears.
       byWaiter: 'Esperas por mesero',

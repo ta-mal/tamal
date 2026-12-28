@@ -8,7 +8,7 @@ import { tableStage } from './floor';
 import { kitchenWaitOf } from './kitchenWait';
 
 /**
- * #1813 (proposed, recommended default "espera-por-mesero", waiter loop r48): what the floor says
+ * #1813 ("espera-por-mesero", approved by ERMO 2026-12-27, waiter loop r48): what the floor says
  * about waiting per waiter, and about a dish nobody sent. Pure functions over the documents,
  * against the clock they are given and the same slow mark as the tiles (`KITCHEN_SLOW_MIN`), so a
  * chip, a tile and Cocina agree.

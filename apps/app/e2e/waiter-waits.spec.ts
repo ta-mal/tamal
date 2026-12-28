@@ -11,7 +11,7 @@ import {
 } from './helpers';
 
 /**
- * #1813 (proposed, recommended default "espera-por-mesero"): a manager's strip of waiter chips on
+ * #1813 ("espera-por-mesero", approved by ERMO 2026-12-27): a manager's strip of waiter chips on
  * Mesas. A tap on a chip shows only that waiter's tables, a second tap clears it; waiters get no
  * strip. A dish nobody sent says "sin enviar · N min" on its tile for everyone. One tablet keeps
  * its sales to itself; each test has its own two tables, so what other tests leave on the shared
