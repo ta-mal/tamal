@@ -1,13 +1,25 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.190.0** (`API_VERSION` 0.190.0; v0.190.0, 2026-12-27, #1817, approved by ERMO
+Date: 2026-12-02. Status: **proposed, v0.191.0** (`API_VERSION` 0.191.0; v0.191.0, 2026-12-27, #1817, approved by ERMO
 2026-12-27 (waiter loop r49) "para-llevar-en-mesas": additive, order event kind `picked_up` ("Entregar" on a take-out paid
 before pickup, `data` `{}`, `pos.sell`, no PIN, after #1649's `kitchen_fired`; set once, the earliest stands) and an
 optional `data.add_on_of` on the `opened` event of a "+ Agregar" take-out (the bill it goes out with; stored as sent),
 section 5.15; shared vectors `packages/pos-core/tests/vectors/handed_out.json`; migration
-`20261227230000_pos_order_picked_up.sql`; minimum app unchanged (0.30.0: an older tablet keeps a paid take-out in "Cuentas
-cerradas" and carries the new event as it carries any); 0.186.0 is on main and 0.187.0 to 0.189.0 are claimed by open PRs
-#1803, #1799 and #1814, so this takes 0.190.0; v0.185.0, 2026-12-27, #1760, proposed,
+`20261227233000_pos_order_picked_up.sql`; minimum app unchanged (0.30.0: an older tablet keeps a paid take-out in "Cuentas
+cerradas" and carries the new event as it carries any); 0.186.0 is on main and 0.187.0 to 0.190.0 are claimed by open PRs
+#1803, #1799, #1814, #1821 and #1808, so this takes 0.191.0; v0.186.0, 2026-12-27, #1737, proposed, recommended
+default (waiter loop r34, design addition to 08 section 5.5) "cuenta-activa": no field change, no migration; client rule 5 lets a
+device move one dish of a split by dish onto another check ("Pasar a Cuenta 2") after a payment stood on another check, when no
+payment stands on the dish's checks nor on the one it goes to: the line's `check` fact (`check_id`, `share_check_ids` emptied,
+`changed_at.check`), nothing else, with a `split_changed` event whose `data.moved` names the line and `data.to` the check's `seq`;
+a device puts a new dish of a split by dish on the check the waiter picked (never one with a payment standing); shared vectors
+`packages/pos-core/tests/vectors/active_check.json` (`tamal_pos_core.active_check`, the tablet's `activeCheck.ts`); the server
+merges a move as any change of that fact, never refusing, and flags `sync_conflict` a check paid more than it now owes and a
+dish put on a check after that check was charged, while it still owes (`moved_onto_paid`); minimum
+app unchanged (0.30.0, #1772's: an older tablet reads the moved dish where it is); 0.185.0 (#1772) is on main and 0.183.0
+and 0.184.0 are claimed by open PRs #1783 and #1782, so this takes 0.186.0 (it was 0.170.0, then 0.175.0, 0.180.0 and
+0.183.0);
+v0.185.0, 2026-12-27, #1760, proposed,
 recommended default "corrige-su-cajon": no model or route change; migration `20261227200000_pos_expense_own_drawer.sql`
 (a cash out's expense counts only the corrections of its own shift and location, as its drawer does); a correction of a movement the
 server holds in another shift is a manager's (`permission_missing` without `pos.reopen`); a correction counts in its drawer's
@@ -2324,6 +2336,26 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    standing (`tamal_pos_core.seat_groups.group_checks`, the tablet's `seatGroups.ts`, shared
    vectors `packages/pos-core/tests/vectors/seat_groups.json`); the server merges it as any
    share, so a group that lands on a check another device paid is stored and flagged as above.
+   A second exception since v0.186.0 (#1737, proposed, recommended default) **"Pasar a Cuenta
+   2"**: in a split by dish a device may put one counting dish whole on another check of the
+   split when no payment stands on its `check_id`, on any of its `share_check_ids` nor on the
+   check it goes to: `check_id` = that check, `share_check_ids` emptied, a new
+   `changed_at.check`; nothing else changes (not `split_mode`, the checks, `changed_at.split` nor
+   any payment). The device adds a `split_changed` event with `data.moved` (the line's id) and
+   `data.to` (the check's `seq`). A new dish of a split by dish goes on the check the waiter
+   picked, never one with a payment standing (then the first check with none). Refused on the
+   device otherwise (`tamal_pos_core.active_check`, the tablet's `activeCheck.ts`, shared
+   vectors `packages/pos-core/tests/vectors/active_check.json`); the server merges a move as
+   any change of that fact and never refuses one. Two tablets that cross are stored and
+   flagged `sync_conflict`: a move off a check another device charged leaves it paid more than
+   it owes (as above), and a dish put on one after its cobro, while that check still owes, is
+   flagged (`active_check.moved_onto_paid`; the check owes a dish its guests may never pay): a
+   line whose `changed_at.check` is later than a payment that stands on its check, when that
+   clock is past the split's (a move), or when it is the split's and the split is later than the
+   cobro by more than the clock-skew tolerance (a split made after a cobro another tablet took).
+   Once the check owes nothing (the dish charged, or the cobro reversed) it clears. Both clocks
+   are the tablets' own: a move stamped before the cobro (a clock running behind) is not seen
+   (#1748).
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the
@@ -3853,7 +3885,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 A take-out paid before pickup, "Entregar" (v0.190.0, #1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
+### 5.15 A take-out paid before pickup, "Entregar" (v0.191.0, #1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
 
 A guest pays a take-out before it is ready (a transfer, say). The bill closes as always; the bag
 has not gone yet.

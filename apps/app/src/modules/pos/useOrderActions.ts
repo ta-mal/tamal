@@ -27,6 +27,7 @@ import {
   unsentRows,
   wholeQty,
 } from './order/lines';
+import { addedWhere, checkShortName } from './order/checkNames';
 import { remakeToast } from './order/remakeStation';
 import { seatPrinted } from './order/seatChecks';
 import { joinNamesLower } from './stationNames';
@@ -259,9 +260,14 @@ export interface OrderActions {
     item: MenuItem,
     input?: Omit<DishInput, 'menuItemId'>,
     merge?: boolean,
-    /** Told the ticket row the dish landed on, once it is saved (#1173: "Otro extra"). */
-    onAdded?: (rowKey: string) => void,
+    /**
+     * Told the ticket row the dish landed on, once it is saved (#1173: "Otro extra"), with the
+     * saved order (#1737: the notice names the check the dish went on).
+     */
+    onAdded?: (rowKey: string, saved: Order) => void,
   ) => void;
+  /** #1737 "Pasar a Cuenta 2": a dish whole onto another check of a split by dish. */
+  moveLine: (line: OrderLine, checkId: string) => void;
   /** One more or one less of a row not sent yet. */
   step: (rowKey: string, by: 1 | -1) => void;
   /** Another quantity, options or note for a row not sent yet. */
@@ -271,9 +277,14 @@ export interface OrderActions {
   undoOne: (rowKey: string) => void;
   /**
    * #1241 "Repetir": copies the sent lines as new unsent lines; `onDone` hears what came back
-   * and what was left out, once it is saved.
+   * and what was left out, once it is saved. #1737: `checkId`, the current check after a split
+   * by dish, takes the copies.
    */
-  repeat: (lineIds: readonly string[], onDone: (result: RepeatResult) => void) => void;
+  repeat: (
+    lineIds: readonly string[],
+    onDone: (result: RepeatResult) => void,
+    checkId?: string | null,
+  ) => void;
   /** "Deshacer" after a repeat: takes off exactly those copies (the rows still not sent). */
   undoRows: (rowKeys: readonly string[]) => void;
   /**
@@ -438,12 +449,16 @@ export function useOrderActions(
         const row = ticketRows(saved, weightRef.current)
           .filter(({ line }) => line.menu_item_id === item.id)
           .at(-1);
-        if (row !== undefined) onAdded?.(row.key);
+        if (row !== undefined) onAdded?.(row.key, saved);
         const qty = row === undefined ? 1 : (wholeQty(row.line.qty) ?? 1);
+        // #1737: after a split by dish, the check it went on ("en la Cuenta 2").
+        const where = row === undefined ? null : addedWhere(saved, row.line.check_id);
         setSaid(
           row?.weight === true
             ? S.pos.ticket.addedKilos(kilosText(row.line.qty), item.name)
-            : S.pos.ticket.added(qty, item.name),
+            : where === null
+              ? S.pos.ticket.added(qty, item.name)
+              : S.pos.ticket.addedIn(qty, item.name, where),
         );
         return saved;
       }, input.priceApproval?.keys);
@@ -518,7 +533,7 @@ export function useOrderActions(
 
   const lastRepeat = useRef(Number.NEGATIVE_INFINITY);
   const repeat = useCallback<OrderActions['repeat']>(
-    (lineIds, onDone) => {
+    (lineIds, onDone, checkId) => {
       // A double tap is one tap: a second "Repetir" a moment after the first is ignored (a
       // deliberate one a second later is another round).
       const at = Date.now();
@@ -526,7 +541,7 @@ export function useOrderActions(
       lastRepeat.current = at;
       queue(async (cmd, now) => {
         if (now === null) return Promise.reject(new Error('no order'));
-        const result = await cmd.repeatRound(now.id, lineIds);
+        const result = await cmd.repeatRound(now.id, lineIds, checkId);
         onDone(result);
         return result.order;
       });
@@ -1142,6 +1157,21 @@ export function useOrderActions(
     [commands, stations],
   );
 
+  const moveLine = useCallback<OrderActions['moveLine']>(
+    (line, checkId) => {
+      queue((cmd, now) =>
+        now === null
+          ? null
+          : cmd.moveLine(now.id, line.id, checkId).then((saved) => {
+              const name = checkShortName(saved, checkId);
+              if (name !== null) setSaid(S.pos.split.moved(line.name, name));
+              return saved;
+            }),
+      );
+    },
+    [queue],
+  );
+
   const remakeSent = useCallback<OrderActions['remakeSent']>(
     (line, input) => {
       const orderId = known.current.id;
@@ -1254,6 +1284,7 @@ export function useOrderActions(
     printBill,
     voidSent,
     remakeSent,
+    moveLine,
     discountLine,
     discountOrder,
     removeDiscount,
