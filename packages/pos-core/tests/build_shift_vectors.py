@@ -41,6 +41,7 @@ from shift_vectors_carried import carried_take_offs
 from shift_vectors_change_fix import change_fixes
 from shift_vectors_courtesy_units import courtesy_units
 from shift_vectors_detail import corte_detail
+from shift_vectors_discounts import corte_discounts
 from shift_vectors_dish_refunds import REFUND_COLLECTS, dish_refunds
 from shift_vectors_drawer_tips import COLLECTS, drawer_tips
 from shift_vectors_hand_ins import (
@@ -62,6 +63,7 @@ from shift_vectors_refunds import (
     hand_ins_refunded_elsewhere,
 )
 from shift_vectors_remakes import remakes
+from shift_vectors_reverted import hand_ins_reverted
 from shift_vectors_safe_drops import safe_drops
 from test_shift_report import NAMES, _courtesy, _day, _sent
 
@@ -600,9 +602,10 @@ CASES: list[Callable[[], list[Case]]] = [
     lists_edges, sums_past_the_cap, ranking_at_the_cap, partial_voids, hand_ins, hand_ins_flood,
     hand_ins_covered, hand_ins_after_close, hand_ins_written_off, hand_ins_elsewhere,
     hand_ins_refunded_elsewhere, hand_ins_refunded_after_close,
-    hand_ins_received_then_refunded_elsewhere, carried_take_offs, remakes, drawer_tips,
+    hand_ins_received_then_refunded_elsewhere, hand_ins_reverted, carried_take_offs, remakes,
+    drawer_tips,
     safe_drops, corte_detail, dish_refunds, recount_pin, courtesy_units, change_fixes,
-    open_orders_cases,
+    corte_discounts, open_orders_cases,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}

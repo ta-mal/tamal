@@ -26,9 +26,12 @@ import { isHeld, mayRecount, standingFloat } from '../../../local/shiftRules';
 import { hiddenDropAmounts, maySeeDrawerCash } from '../../../local/blindCount';
 import { HAND_IN_REASON, SAFE_DROP_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
 import { HandIns } from './HandIns';
+import { EarlyCashRow } from './EarlyCash';
+import { takeFloatFocus } from '../../../local/drawerState';
 import { owedOf } from './owed';
 import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
+import { RevertedHandIns } from './RevertedHandIns';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
 import { NoPinRow } from './NoPinRow';
@@ -48,6 +51,7 @@ import { correctionAsk, type CorrectionAsk } from './correctionAsk';
 import { recountAskOf, type RecountAsk } from './recountAsk';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { CorteCases } from './CorteCases';
+import { closedByOf } from './closedBy';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
 import { ShiftPrintStatus } from '../../../print/ShiftPrintStatus';
@@ -93,7 +97,7 @@ type Panel =
   | { kind: 'correct'; movement: CashMovement; toZero?: true }
   | { kind: 'close' }
   // #1822: "Hay 4 mesas abiertas. ¿Cerrar el turno de todos modos?", before the count
-  | { kind: 'openTables'; tables: string[] }
+  | { kind: 'openTables'; tables: string[]; unsent: number; partial: number }
   | null;
 
 /**
@@ -225,6 +229,7 @@ export function CashScreen() {
   if (desk === null) {
     return (
       <OpenForm
+        deviceId={deviceId}
         onOpen={(cents) => commands.open(cents)}
         lastHeld={
           last !== null &&
@@ -250,8 +255,8 @@ export function CashScreen() {
   const shiftNow = desk.shift;
   const askClose = () => {
     void readOpenTables(shiftNow).then(
-      (tables) => {
-        setPanel(tables.length > 0 ? { kind: 'openTables', tables } : { kind: 'close' });
+      (open) => {
+        setPanel(open.tables.length > 0 ? { kind: 'openTables', ...open } : { kind: 'close' });
       },
       () => {
         setPanel({ kind: 'close' }); // an unreadable list never blocks the close
@@ -357,6 +362,8 @@ export function CashScreen() {
           {T.newOut}
         </button>
       </div>
+      {/* #1954 (proposed, "caja-cerrada"): cash taken here before this drawer opened */}
+      <EarlyCashRow deviceId={deviceId} />
       <HandIns
         handIns={desk.handIns}
         others={desk.otherHandIns}
@@ -374,6 +381,7 @@ export function CashScreen() {
         }
       />
       <TipsReversed rows={desk.tipsReversed} />
+      <RevertedHandIns rows={desk.revertedHandIns} />
       <Ledger
         desk={desk}
         stampOf={stampOf}
@@ -469,6 +477,8 @@ export function CashScreen() {
       {panel?.kind === 'openTables' && (
         <OpenTablesAsk
           tables={panel.tables}
+          unsent={panel.unsent}
+          partial={panel.partial}
           onGo={() => {
             setPanel({ kind: 'close' });
           }}
@@ -502,10 +512,12 @@ export function CashScreen() {
 }
 
 function OpenForm({
+  deviceId,
   onOpen,
   onRecountLast,
   lastHeld,
 }: {
+  deviceId: string | null;
   onOpen: (cents: number) => Promise<unknown>;
   /** Present when this tablet's last closed shift may be counted again by this person. */
   onRecountLast?: () => void;
@@ -516,6 +528,8 @@ function OpenForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const id = useId();
+  // #1954: arrived by "Caja cerrada · Abrir turno": the float is the one thing to type
+  const [focus] = useState(() => takeFloatFocus());
   const submit = async () => {
     const cents = parsePesos(text);
     if (cents === null) {
@@ -534,6 +548,7 @@ function OpenForm({
     <section className="cash cash-open" aria-labelledby="cash-title">
       <h2 id="cash-title">{T.noShiftTitle}</h2>
       <p className="cash-sub">{T.noShiftBody}</p>
+      <EarlyCashRow deviceId={deviceId} />
       <StaffTodayRow />
       <NoPinRow />
       <label htmlFor={id} className="cash-label">
@@ -546,6 +561,7 @@ function OpenForm({
           className="pos-input"
           inputMode="decimal"
           autoComplete="off"
+          autoFocus={focus}
           placeholder="0.00"
           value={text}
           onChange={(event) => {
@@ -1143,6 +1159,8 @@ function Closed({
   const [recounting, setRecounting] = useState(false);
   const [recounts, setRecounts] = useState(0);
   const [view, setView] = useState<{
+    /** #1970: "Cerró Marisol a las 19:06" on the top card; null when the shift has no close. */
+    closedBy: string | null;
     lines: string[];
     expected: number;
     counted: number;
@@ -1157,16 +1175,17 @@ function Closed({
       .then((db) => readShiftReport(db, shiftId))
       .then((found) => {
         if (found === null) return;
-        const { report, context } = found;
+        const { report, context, tables } = found;
         setSource({ shiftId, report, context, nowIso: new Date().toISOString() });
         setView({
+          closedBy: closedByOf(report, context),
           // #1686: the screen's copy keeps each case's total; the groups above list them
           lines: shiftReportLines(report, context, new Date().toISOString(), false),
           expected: report.expected_cash,
           counted: report.counted_cash ?? 0,
           difference: report.difference ?? 0,
           owed: owedOf(report),
-          cases: { report, context },
+          cases: { report, context, tables },
         });
       });
   }, [shiftId, recounts, version]);
@@ -1176,6 +1195,11 @@ function Closed({
   return (
     <section className="cash cash-closed" aria-labelledby="cash-title">
       <h2 id="cash-title">{T.closedTitle}</h2>
+      {view.closedBy !== null && (
+        <p className="cash-closed-by" data-testid="result-closed-by">
+          {view.closedBy}
+        </p>
+      )}
       <dl className="cash-result">
         <div>
           <dt>{T.expected}</dt>

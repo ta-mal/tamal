@@ -55,6 +55,39 @@
   }
 }
 
+/* TM-2087: held upright (721 to 960 px) the bar of a table's order gives the title its room the
+   way a named order's does (orderName.css, #1282): the folio goes, "Volver a las mesas" and
+   "Mover o unir" become their icons (their names stay for a screen reader and as a tip), and the
+   title never shrinks under "Mesa 12" (8ch), so the table is always readable before Enviar. The
+   buttons stay 48 px; nothing is under 13 px. */
+@media (min-width: 721px) and (max-width: 960px) {
+  .pos-order-head:not(.has-name) h1,
+  .pos-order-head:not(.has-name) h2 {
+    min-width: 8ch;
+  }
+  .pos-order-head:not(.has-name) .pos-folio {
+    display: none;
+  }
+  .pos-order-head:not(.has-name) .pos-back-button > span,
+  .pos-order-head:not(.has-name) .pos-transfer-button:not(.pos-cancel-button) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pos-order-head:not(.has-name) .pos-back-button,
+  .pos-order-head:not(.has-name) .pos-transfer-button:not(.pos-cancel-button) {
+    flex: none;
+    justify-content: center;
+    width: 48px;
+    min-height: 48px;
+    margin-left: 0;
+    padding: 0;
+  }
+}
+
 /* The phone keeps "Dividir cuenta" in its strip (#1190): the foot's copy is for tablets. */
 .pos-split-foot {
   display: none;
@@ -178,6 +211,12 @@
     font-size: 13px;
     white-space: nowrap;
   }
+  /* #1935: a name never squeezes the dish: a long one is cut with an ellipsis. */
+  .pos-tline .pos-sent-mark.has-who {
+    max-width: 22ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .pos-tline.is-sent > .pos-tline-main {
     grid-column: 1;
   }
@@ -238,7 +277,7 @@
   .pos-send-lead,
   .pos-send-tail {
     margin: 2px 0 0;
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.15;
   }
   .pos-send-note {

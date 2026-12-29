@@ -1,6 +1,7 @@
 /* "Ventas de hoy" (#1757): one figure first (what the day has sold), then the day's shape by
    hour as bars of the busiest hour, beside who sold it. Read across a counter at night: large
-   tabular figures, the bars in the brand colour, nothing to tap. Colours from tokens.css. */
+   tabular figures, the bars in the brand colour. Under the waiters, "Lo más vendido hoy" (#1859):
+   the first five dishes, and one button to the whole list. Colours from tokens.css. */
 
 .today {
   display: grid;
@@ -74,8 +75,13 @@
   font-size: 17px;
   font-weight: 650;
 }
+.today-side {
+  display: grid;
+  gap: 18px;
+}
 .today-hours,
-.today-waiters {
+.today-waiters,
+.today-dishes {
   display: grid;
   margin: 0;
   padding: 0;
@@ -113,7 +119,8 @@
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
-.today-waiters li {
+.today-waiters li,
+.today-dishes li {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 2px 12px;

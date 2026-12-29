@@ -40,6 +40,10 @@ import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
+import { DrawerAskChip, drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
+import { EarlyCashRow } from '../cash/EarlyCash';
+import { useDrawerState } from '../../../local/drawerState';
+import { useShiftCommands } from '../../../local/shiftStore';
 import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
@@ -362,6 +366,10 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const pos = usePosContext();
+  // #1954 (proposed, "caja-cerrada"): this tablet's drawer, for the cash asked with none open
+  const drawer = useDrawerState(pos?.deviceId ?? null);
+  const shiftCommands = useShiftCommands();
+  const [drawerAsking, setDrawerAsking] = useState(false);
   const inFlight = useRef(false);
   const amountField = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState(false);
@@ -487,7 +495,16 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
       );
   };
 
+  // #1954 (proposed, "caja-cerrada"): cash with this tablet's drawer closed offers the shift
+  const ask = drawerAsk(
+    drawer,
+    shiftCommands !== null && pos !== null && hasPermission(pos.permissions, 'pos.shift'),
+    form.method === 'cash' && form.app === undefined,
+  );
   const submit = () => {
+    // no drawer open anywhere: the charge waits for the opening above (security review R1),
+    // and says nothing about fields it hides (skeptic review R2)
+    if (ask === 'nowhere') return;
     quickDraft.current = null;
     setShown(true);
     if (qrHeld) return;
@@ -504,7 +521,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const tap = (tendered: string) => {
     set({ tenderedText: tendered });
     setShown(true);
-    if (qrHeld || commands === null || inFlight.current) return;
+    if (qrHeld || commands === null || inFlight.current || ask === 'nowhere') return;
     const taken = readDraft({ ...form, tenderedText: tendered }, checkDue, inUse);
     if (!taken.ok) return;
     if (!mayAllowBigTip && isBigTipOn(order, { ...taken.input, checkId: check.id })) {
@@ -576,12 +593,21 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
       title={T.title}
       subtitle={T.due(formatCentavos(check.totals.due))}
       onClose={onClose}
+      action={
+        <DrawerAskChip
+          ask={ask}
+          asking={drawerAsking}
+          onAsk={() => {
+            setDrawerAsking(true);
+          }}
+        />
+      }
       footer={
         <button
           type="submit"
           form={formId}
           className="btn btn-primary btn-pos pos-submit"
-          aria-disabled={!draft.ok || busy}
+          aria-disabled={!draft.ok || busy || ask === 'nowhere'}
         >
           <span>{T.confirm(formatCentavos(draft.ok ? draft.charged : need))}</span>
         </button>
@@ -828,7 +854,14 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           </div>
         )}
 
-        {form.method === 'cash' ? (
+        <OpenDrawerInline
+          state={drawer}
+          ask={ask}
+          asking={drawerAsking}
+          onOpen={(cents) => shiftCommands?.open(cents) ?? Promise.resolve()}
+          early={<EarlyCashRow deviceId={pos?.deviceId ?? null} />}
+        />
+        {ask === 'nowhere' ? null : form.method === 'cash' ? (
           <div className="pos-group pos-pay-row pos-pay-cash">
             <label className="pos-label" htmlFor={`${formId}-tendered`}>
               <span>{T.tendered}</span>

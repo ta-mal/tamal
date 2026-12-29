@@ -6,6 +6,7 @@ import { billNow, paymentLeft, refundableLines } from '../../../local/dishRefund
 import { useOrderCommands } from '../../../local/orderStore';
 import { wholeBillRefund } from '../../../local/wholeBill';
 import { formatCentavos, S } from '../../../strings';
+import { closedDue } from '../closedDue';
 import { usePosContext } from '../PosContext';
 import { isSent } from '../orders';
 import { printerCutOff } from '../printCutOff';
@@ -15,6 +16,7 @@ import { messageOf, printFailureText } from '../useOrderActions';
 import '../bill.css';
 import '../closedAccount.css';
 import { billView } from './billView';
+import { ClosedVoids } from './ClosedVoids';
 import { counts } from './lines';
 import { PaymentsStrip } from './PaymentsStrip';
 
@@ -39,6 +41,7 @@ export function ClosedAccount({
   onRefundWhole,
   onFixChange,
   onReopen,
+  remakeNote = null,
   discountReasons = {},
 }: {
   order: Order;
@@ -48,6 +51,8 @@ export function ClosedAccount({
   weightItems?: ReadonlySet<string> | undefined;
   /** #1597: "Rehacer" on a sent dish of this paid check (it stays closed). Left out: no button. */
   onRemake?: (line: OrderLine) => void;
+  /** #2095: what the last "Rehacer" on this bill did ("La cuenta sigue pagada"), or null. */
+  remakeNote?: { bad: boolean; text: string } | null;
   /** #1679: "Devolver un platillo" (a manager's PIN asks for itself). Left out: no button. */
   onRefund?: (() => void) | undefined;
   /** #1851: "Devolver toda la cuenta" (a manager's PIN asks for itself). Left out: no button. */
@@ -94,6 +99,8 @@ export function ClosedAccount({
     (order.lines ?? []).some(counts) &&
     !(order.payments ?? []).some((p) => p.reversal == null);
   const freeCode = free ? freeReason(order) : null;
+  // #1988: closed with something still due (a dish another tablet rang offline before the close)
+  const owed = closedDue(order);
   const closed = order.closed_at == null ? null : new Date(order.closed_at);
   const time =
     closed === null || Number.isNaN(closed.getTime())
@@ -127,11 +134,19 @@ export function ClosedAccount({
     <section className="pos-closed-account" aria-label={T.closedTitle} data-testid="closed-account">
       <div className="pos-closed-head">
         <b>{T.closedTitle}</b>
-        <span>{time === null ? T.closedBody : T.closedAt(time)}</span>
+        {/* #1988: "Ya está pagada" never sits above "Falta cobrar" */}
+        {(time !== null || owed === null) && (
+          <span>{time === null ? T.closedBody : T.closedAt(time)}</span>
+        )}
         {free && (
           <span data-testid="closed-free">
             {T.closedFree(freeCode === null ? null : (discountReasons[freeCode] ?? null))}
           </span>
+        )}
+        {owed !== null && (
+          <p className="pos-receipt-note is-bad" role="alert" data-testid="closed-due">
+            <b>{T.closedDue(formatCentavos(owed.due))}</b> {T.closedDueHint}
+          </p>
         )}
       </div>
       <div className="pos-bill">
@@ -170,6 +185,8 @@ export function ClosedAccount({
               ))}
             </ul>
           )}
+          {/* #1970: the voided dishes stay on the paid bill, struck through, with who and why */}
+          <ClosedVoids order={order} names={names} weightItems={weightItems} />
         </div>
         <div className="pos-bill-close">
           <dl className="pos-bill-sums">
@@ -193,6 +210,14 @@ export function ClosedAccount({
                 {formatCentavos(view.total)}
               </dd>
             </div>
+            {owed !== null && (
+              <div className="pos-bill-due is-owed">
+                <dt>{T.closedDueRow}</dt>
+                <dd className="pos-bill-money" data-testid="closed-due-amount">
+                  {formatCentavos(owed.due)}
+                </dd>
+              </div>
+            )}
             {after !== null && (
               <>
                 <div>
@@ -233,6 +258,15 @@ export function ClosedAccount({
           data-testid="reprint-note"
         >
           {note.text}
+        </p>
+      )}
+      {remakeNote !== null && (
+        <p
+          className={remakeNote.bad ? 'pos-receipt-note is-bad' : 'pos-receipt-note'}
+          role={remakeNote.bad ? 'alert' : 'status'}
+          data-testid="remake-note"
+        >
+          {remakeNote.text}
         </p>
       )}
       <div className="pos-closed-actions">

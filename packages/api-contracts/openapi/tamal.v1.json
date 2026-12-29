@@ -2271,6 +2271,20 @@
             "pattern": "^[a-z0-9_]+$",
             "title": "Reason Code",
             "type": "string"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-1800 (#1800, proposed): the order's `table_label` (Mesa 4), or none.",
+            "title": "Table Label"
           }
         },
         "required": [
@@ -2414,6 +2428,126 @@
           "quality"
         ],
         "title": "Dashboard",
+        "type": "object"
+      },
+      "DayVoid": {
+        "additionalProperties": false,
+        "description": "One void of a business day (since #1970, proposed, recommended default\n\"anulaciones-del-dia\"; waiter loop r90): the corte's row (`VoidItem`) plus where it was.",
+        "properties": {
+          "amount": {
+            "description": "What those units were worth (the gross).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager whose PIN allowed it. Named in `ShiftReport.staff_names`.",
+            "title": "Authorized By"
+          },
+          "by": {
+            "description": "Who took it off. Named in `ShiftReport.staff_names`.",
+            "format": "uuid",
+            "title": "By",
+            "type": "string"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "name": {
+            "description": "The dish's name when it was sold.",
+            "pattern": "\\S",
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "maxLength": 500,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "qty": {
+            "description": "The units the void took: the line's quantity, or what a partial void left out of it (#1309).",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Qty",
+            "type": "string"
+          },
+          "reason_code": {
+            "maxLength": 60,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_]+$",
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bill's table when it had one ('Mesa 2'), else null.",
+            "title": "Table Label"
+          },
+          "was_prepared": {
+            "description": "The kitchen had already made it (waste).",
+            "title": "Was Prepared",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "line_id",
+          "name",
+          "qty",
+          "amount",
+          "reason_code",
+          "was_prepared",
+          "by",
+          "at"
+        ],
+        "title": "DayVoid",
         "type": "object"
       },
       "DenominationCount": {
@@ -2739,6 +2873,146 @@
           "by"
         ],
         "title": "Discount",
+        "type": "object"
+      },
+      "DiscountItem": {
+        "additionalProperties": false,
+        "description": "One discount of a shift's sales that is not a dish's courtesy (since TM-1800, #1800,\nproposed, recommended default \"descuentos-en-corte\"): a percent or amount off a live line of\na closed ticket, or the discount of the whole bill (\"Descuento a la cuenta\"), with the bill,\nthe reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its\nown part (money rule 4, `discount_amount` of its gross); the bill's, what it shared out over\nthe live lines (their `amounts.discount` less their own). The rows plus the dishes'\ncourtesies (`courtesy_items`) are what `ShiftReport.discounts` counts.",
+        "properties": {
+          "amount": {
+            "description": "What it took off the bill.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager whose PIN allowed it. Named in `ShiftReport.staff_names`.",
+            "title": "Authorized By"
+          },
+          "by": {
+            "description": "Who gave it. Named in `ShiftReport.staff_names`.",
+            "format": "uuid",
+            "title": "By",
+            "type": "string"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DiscountKind",
+            "description": "`percent` or `amount`; the whole bill's may be a `courtesy` too."
+          },
+          "line_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The dish's line; null: the discount of the whole bill.",
+            "title": "Line Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The dish's name when it was sold; null for the whole bill.",
+            "title": "Name"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "maxLength": 500,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
+                "examples": [
+                  "34.1"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For kind = percent.",
+            "title": "Percent"
+          },
+          "reason_code": {
+            "maxLength": 60,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_]+$",
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order's, or none.",
+            "title": "Table Label"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "kind",
+          "amount",
+          "reason_code",
+          "by",
+          "at"
+        ],
+        "title": "DiscountItem",
         "type": "object"
       },
       "DiscountKind": {
@@ -4335,7 +4609,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`), with what a refund paid from the drawer before a receipt took back, plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.120.0 (#1576) each payment counts its amount alone: her cash tips are hers.",
+            "description": "Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`) and that is not reversed (since #1824; before, one reversed on the register counted as a refund the drawer paid and stayed hers), plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.120.0 (#1576) each payment counts its amount alone: her cash tips are hers.",
             "title": "Pending"
           },
           "received": {
@@ -4360,6 +4634,14 @@
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Received Elsewhere",
+            "type": "integer"
+          },
+          "reverted": {
+            "default": 0,
+            "description": "Since #1824 (proposed, recommended default \"revertido-no-se-entrega\"): what this shift's receipts received from her of her cash at the table that was reversed since (each payment worth its `amount`), her cash of another open shift its receipts received (`CashMovement.from_shift_id`, naming her) included. A receipt counts only for a reversed payment it names and made before that reversal (`created_at` before the reversal's `at`); never more than what those receipts took in (their corrections applied) after the live payments they name, so a receipt never gives back cash it took in for a live payment. That cash is in this drawer, so the drawer gives it back: it is out of `expected_cash` and in no `pending`. The rest of such a payment, and a reversed payment no receipt covers, went back to the guest from her hand: in no `pending` and out of no `expected_cash`, whoever reversed it on whatever device. A closed shift's close keeps what it counted: a reversal after it (by its `at`, or stored by the server after the close) gives nothing back.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Reverted",
             "type": "integer"
           },
           "staff_id": {
@@ -8523,7 +8805,8 @@
           "dish_refunded",
           "kitchen_fired",
           "change_corrected",
-          "table_allergy"
+          "table_allergy",
+          "picked_up"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -10493,7 +10776,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the table (`Payment.at_table`) reversed on the register of its drawer's shift, before the cashier received it, was paid back from the drawer, so she still owes it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`.",
+            "description": "Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`.",
             "title": "Device Id"
           },
           "note": {
@@ -13156,6 +13439,39 @@
         "title": "ReasonOption",
         "type": "object"
       },
+      "ReasonTotal": {
+        "additionalProperties": false,
+        "description": "Since TM-1800 (#1800, proposed): how many discounts (or courtesies) of one reason a\nshift's sales gave, and what they took off, every one counted, listed or not.",
+        "properties": {
+          "amount": {
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 9999.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "reason_code": {
+            "maxLength": 60,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_]+$",
+            "title": "Reason Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason_code",
+          "count",
+          "amount"
+        ],
+        "title": "ReasonTotal",
+        "type": "object"
+      },
       "ReceiptCreate": {
         "additionalProperties": false,
         "description": "One ingredient arrived: what came and what was paid for all of it.",
@@ -14753,6 +15069,21 @@
             "title": "Discounts",
             "type": "integer"
           },
+          "dish_refunds": {
+            "anyOf": [
+              {
+                "description": "Centavos, >= 0.",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-1859 (#1859, proposed, recommended default \"mas-vendido\"): only on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere.",
+            "title": "Dish Refunds"
+          },
           "key": {
             "title": "Key",
             "type": "string"
@@ -15328,6 +15659,15 @@
             "title": "Courtesy Items Omitted",
             "type": "integer"
           },
+          "courtesy_reasons": {
+            "default": [],
+            "description": "Since TM-1800 (#1800, proposed): every courtesy that `courtesies` counts, listed or not, summed by reason, the biggest first (then the code). They add up to `courtesies`.",
+            "items": {
+              "$ref": "#/components/schemas/ReasonTotal"
+            },
+            "title": "Courtesy Reasons",
+            "type": "array"
+          },
           "difference": {
             "anyOf": [
               {
@@ -15341,6 +15681,32 @@
               }
             ],
             "title": "Difference"
+          },
+          "discount_items": {
+            "default": [],
+            "description": "Since TM-1800 (#1800, proposed): each discount of this shift's closed tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; the whole bill's first). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `discount_items_omitted` counts the rest.",
+            "items": {
+              "$ref": "#/components/schemas/DiscountItem"
+            },
+            "maxItems": 50,
+            "title": "Discount Items",
+            "type": "array"
+          },
+          "discount_items_omitted": {
+            "default": 0,
+            "description": "Since TM-1800 (#1800): how many discounts beyond the 50 listed are left out of `discount_items`.",
+            "minimum": 0.0,
+            "title": "Discount Items Omitted",
+            "type": "integer"
+          },
+          "discount_reasons": {
+            "default": [],
+            "description": "Since TM-1800 (#1800, proposed): every row of `discount_items`, listed or not, summed by reason, the biggest first (then the code). With `courtesies` they add up to `discounts`.",
+            "items": {
+              "$ref": "#/components/schemas/ReasonTotal"
+            },
+            "title": "Discount Reasons",
+            "type": "array"
           },
           "discounts": {
             "description": "Centavos, >= 0.",
@@ -18654,6 +19020,79 @@
           "at"
         ],
         "title": "VoidItem",
+        "type": "object"
+      },
+      "VoidsReport": {
+        "additionalProperties": false,
+        "description": "`GET /v1/reports/voids` (since #1970, proposed): every dish taken off after a\nstation got it on the bills of business days `start` to `end`, open bills too, with who took\nit off, who allowed it and why, so a manager answers \"who voided what, who approved it\" after\nthe bill is paid. Worked out from the bills' set-once voids (`tamal_pos_core.day_voids`).",
+        "properties": {
+          "amount": {
+            "description": "What they were worth (the gross), capped.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "count": {
+            "description": "Every void of the days, listed or not.",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "items": {
+            "description": "Oldest first, at most 200: the most recent are kept.",
+            "items": {
+              "$ref": "#/components/schemas/DayVoid"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "items_omitted": {
+            "description": "The voids left out of `items`.",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Items Omitted",
+            "type": "integer"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "staff_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The name of each person `items` names (`by`, `authorized_by`).",
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Staff Names",
+            "type": "object"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location_id",
+          "start",
+          "end",
+          "count",
+          "amount",
+          "items",
+          "items_omitted",
+          "staff_names"
+        ],
+        "title": "VoidsReport",
         "type": "object"
       },
       "WasteCreate": {
@@ -40599,7 +41038,7 @@
     },
     "/v1/reports/sales": {
       "get": {
-        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.182.0 (#1757, proposed, recommended default \"ventas-hoy\"): `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, the location's time zone and `business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. For `hour` and `staff`, a caller who can see more than one location names one (`location_id`, else `422`). `group_by` `hour` and `staff` are worked out from the POS bills of those business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter who held the table at each payment (key the person's id, label the name), with `tickets` the bills each one closed and `tips` each one's tips. Rows carry no voids; the total does, and on a day one shift sold the total is its corte's.",
+        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.182.0 (#1757, proposed, recommended default \"ventas-hoy\"): `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, the location's time zone and `business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. For `hour`, `staff` and `item`, a caller who can see more than one location names one (`location_id`, else `422`). `group_by` `hour`, `staff` and `item` are worked out from the POS bills of those business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter who held the table at each payment (key the person's id, label the name), with `tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, proposed, recommended default \"mas-vendido\"), `item` keys each dish by its menu item (label the name its latest line was sold under), `units` the units paid for (voided, courtesy and refunded units out) and `net_sales` what they sold for, most units first, then the most money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on a day one shift sold the total is its corte's.",
         "operationId": "get_sales_report",
         "parameters": [
           {
@@ -40792,6 +41231,199 @@
           }
         ],
         "summary": "Sales grouped one way",
+        "tags": [
+          "Reports"
+        ],
+        "x-permission": "reports.read"
+      }
+    },
+    "/v1/reports/voids": {
+      "get": {
+        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since #1970 (proposed, recommended default \"anulaciones-del-dia\"; waiter loop r90): every dish taken off after a station got it (the corte's voids, `tamal_pos_core.day_voids`) on the location's bills of those business days, open ones too, oldest first: the corte's row (`VoidItem`: dish, units, gross, reason, made or not, who took it off, who allowed it, when) and the bill's `table_label`. `count` and `amount` cover every one; `items` keeps the most recent 200 (`items_omitted` the rest); `staff_names` names each person a row names. `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, as `GET /v1/reports/sales`). A caller who can see more than one location names one.",
+        "operationId": "get_voids_report",
+        "parameters": [
+          {
+            "description": "First business date, inclusive. Left out with `end`: today.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First business date, inclusive. Left out with `end`: today.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Last business date, inclusive. Left out with `start`: today.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last business date, inclusive. Left out with `start`: today.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "None = every location you can see.",
+            "in": "query",
+            "name": "location_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "None = every location you can see.",
+              "title": "Location Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoidsReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: not there, or not yours."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`validation_error`."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "The voids of business days, one row each",
         "tags": [
           "Reports"
         ],

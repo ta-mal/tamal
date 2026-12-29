@@ -484,10 +484,11 @@ class PaymentReversal(Model):
         default=None,
         description="Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set "
         "by the server: a reversal it does not hold yet gets the device whose push brought it, "
-        "whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the "
-        "table (`Payment.at_table`) reversed on the register of its drawer's shift, before the "
-        "cashier received it, was paid back from the drawer, so she still owes it (section "
-        "5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once "
+        "whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it "
+        "no longer decides where a waiter's cash at the table (`Payment.at_table`) "
+        "went back from: one no receipt covers went back from her hand, one received from the "
+        "drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since "
+        "v0.108.0 (#1560, proposed): once "
         "the server holds a reversal, its stamp (a null one too) stays even when a later push "
         "brings a different reversal of the payment with an earlier `at` that replaces it; "
         "such a reversal from another device than the stamped one (any, for a null stamp) "
@@ -735,6 +736,16 @@ class OrderEventKind(StrEnum):
     # only adds caution), and nothing takes one off. Joining a bill into another carries its marks
     # onto the one that stays (a new event naming the same allergens and words).
     table_allergy = "table_allergy"
+    # Since #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"):
+    # "Entregar" on a take-out paid before pickup: the bag went to the guest. `data` is `{}`. No
+    # manager's PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without
+    # it, never refused). Added like any event (union by id) on the closed order, which is never
+    # reopened for it; the order is handed over from the earliest one (set once) and nothing takes
+    # it back (`tamal_pos_core.handed_out`): until then a closed take-out waits on Mesas
+    # ("Para llevar"). Also since #1817: the `opened` event of a take-out made by "+ Agregar"
+    # on such an order may carry `data.add_on_of`, that order's id in canonical form: a bill of
+    # its own, paid on its own, that goes out with it. Stored as sent; only the tablet reads it.
+    picked_up = "picked_up"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
@@ -1533,8 +1544,9 @@ class HandIn(Model):
     pending: NonNegativeCents | None = Field(
         default=None,
         description="Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: "
-        "her cash at the table no receipt covers (`CashMovement.covers_payment_ids`), with "
-        "what a refund paid from the drawer before a receipt took back, plus what receipts "
+        "her cash at the table no receipt covers (`CashMovement.covers_payment_ids`) and that "
+        "is not reversed (since #1824; before, one reversed on the register counted "
+        "as a refund the drawer paid and stayed hers), plus what receipts "
         "fell short of the payments they cover, less what receipts from before v0.93.0 "
         "received. Null: a report from before v0.93.0 (`amount + tips - received`). Since "
         "v0.120.0 (#1576) each payment counts its amount alone: her cash tips are hers.",
@@ -1559,6 +1571,22 @@ class HandIn(Model):
         "their corrections applied; never one the server flagged as not a cashier's or a "
         "correction flagged as not a manager's), never below 0. In those drawers' "
         "`expected_cash`, never in this one's; already out of `pending`.",
+    )
+    reverted: NonNegativeCents = Field(
+        default=0,
+        description="Since #1824 (proposed, recommended default "
+        '"revertido-no-se-entrega"): what this shift\'s receipts received from her of her cash '
+        "at the table that was reversed since (each payment worth its `amount`), her cash of "
+        "another open shift its receipts received (`CashMovement.from_shift_id`, naming her) "
+        "included. A receipt counts only for a reversed payment it names and made before that "
+        "reversal (`created_at` before the reversal's `at`); never more than what those receipts "
+        "took in (their corrections applied) after the live payments they name, so a receipt "
+        "never gives back cash it took in for a live payment. That cash is in this "
+        "drawer, so the drawer gives it back: it is out of `expected_cash` and in no `pending`. "
+        "The rest of such a payment, and a reversed payment no receipt covers, went back to the "
+        "guest from her hand: in no `pending` and out of no `expected_cash`, whoever reversed it "
+        "on whatever device. A closed shift's close keeps what it counted: a reversal after it "
+        "(by its `at`, or stored by the server after the close) gives nothing back.",
     )
 
 
@@ -1645,6 +1673,10 @@ class CourtesyItem(Model):
 
     order_id: UUID
     folio: str
+    table_label: Text | None = Field(
+        default=None,
+        description="Since TM-1800 (#1800, proposed): the order's `table_label` (Mesa 4), or none.",
+    )
     line_id: UUID
     name: Text = Field(description="The dish's name when it was sold.")
     qty: Qty
@@ -1658,6 +1690,48 @@ class CourtesyItem(Model):
         "`ShiftReport.staff_names`.",
     )
     at: AwareDatetime
+
+
+class DiscountItem(Model):
+    """One discount of a shift's sales that is not a dish's courtesy (since TM-1800, #1800,
+    proposed, recommended default "descuentos-en-corte"): a percent or amount off a live line of
+    a closed ticket, or the discount of the whole bill ("Descuento a la cuenta"), with the bill,
+    the reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its
+    own part (money rule 4, `discount_amount` of its gross); the bill's, what it shared out over
+    the live lines (their `amounts.discount` less their own). The rows plus the dishes'
+    courtesies (`courtesy_items`) are what `ShiftReport.discounts` counts."""
+
+    order_id: UUID
+    folio: str
+    table_label: Text | None = Field(default=None, description="The order's, or none.")
+    line_id: UUID | None = Field(
+        default=None, description="The dish's line; null: the discount of the whole bill."
+    )
+    name: Text | None = Field(
+        default=None, description="The dish's name when it was sold; null for the whole bill."
+    )
+    kind: DiscountKind = Field(
+        description="`percent` or `amount`; the whole bill's may be a `courtesy` too."
+    )
+    percent: Pct | None = Field(default=None, description="For kind = percent.")
+    amount: NonNegativeCents = Field(description="What it took off the bill.")
+    reason_code: Code
+    note: Note | None = None
+    by: UUID = Field(description="Who gave it. Named in `ShiftReport.staff_names`.")
+    authorized_by: UUID | None = Field(
+        default=None,
+        description="The manager whose PIN allowed it. Named in `ShiftReport.staff_names`.",
+    )
+    at: AwareDatetime
+
+
+class ReasonTotal(Model):
+    """Since TM-1800 (#1800, proposed): how many discounts (or courtesies) of one reason a
+    shift's sales gave, and what they took off, every one counted, listed or not."""
+
+    reason_code: Code
+    count: Count
+    amount: NonNegativeCents
 
 
 class TipPaidReversed(Model):
@@ -1944,6 +2018,31 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.50.0 (#847): how many courtesies beyond the 50 listed are left "
         "out of `courtesy_items`. `courtesies` still counts them.",
+    )
+    discount_items: list[DiscountItem] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since TM-1800 (#1800, proposed): each discount of this shift's closed "
+        "tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; "
+        "the whole bill's first). At most 50: the biggest `amount` first, then the earliest, "
+        "listed in `at` order; `discount_items_omitted` counts the rest.",
+    )
+    discount_items_omitted: Omitted = Field(
+        default=0,
+        description="Since TM-1800 (#1800): how many discounts beyond the 50 listed are left "
+        "out of `discount_items`.",
+    )
+    discount_reasons: list[ReasonTotal] = Field(
+        default=[],
+        description="Since TM-1800 (#1800, proposed): every row of `discount_items`, listed "
+        "or not, summed by reason, the biggest first (then the code). With `courtesies` they "
+        "add up to `discounts`.",
+    )
+    courtesy_reasons: list[ReasonTotal] = Field(
+        default=[],
+        description="Since TM-1800 (#1800, proposed): every courtesy that `courtesies` "
+        "counts, listed or not, summed by reason, the biggest first (then the code). They add "
+        "up to `courtesies`.",
     )
     voids_count: int
     voids_amount: NonNegativeCents

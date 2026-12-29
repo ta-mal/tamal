@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
 import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 import { listOrderIds } from './server-orders';
+import { closeOwnShift, openOwnShift } from './own-shift';
 
 /**
  * Paying an order (#173), against the mock API: cash with its change, a bill paid in parts and
@@ -59,6 +60,10 @@ async function orderOf(
   if (!push) await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, person.name, person.pin);
+  // TM-2016: a tablet that pushes its sales takes cash into some open drawer of the location, the
+  // latest opened unless it has its own, and the mock is shared: another test's open drawer
+  // (pedido-de-app's) would count this test's $430.00. So a pushing tablet opens its own.
+  if (push) await openOwnShift(page);
   await table(page, label).click();
   for (const dish of dishes) {
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
@@ -274,5 +279,9 @@ test.describe('payments (#173)', () => {
         { method: 'cash', amount: 43000, tendered: 50000, change: 7000 },
         { status: 'closed' },
       ]);
+    // Its own drawer expects its float and the sale, and is closed so it counts for no one else.
+    await leaveClosed(page);
+    // $50.00 float + the $430.00 sale, less the $70.00 of change
+    await closeOwnShift(page, { '$500.00': '1' }, '$480.00');
   });
 });

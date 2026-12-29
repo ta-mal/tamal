@@ -1,3 +1,4 @@
+import type { PrinterStatus } from '@tamal/escpos';
 import type { PrintOutcome } from './queue';
 
 /**
@@ -29,6 +30,13 @@ export interface PrinterTransport {
    * leaves it out, and the pre-check goes on as before.
    */
   check?(request: { host: string; port: number }): Promise<PrintOutcome>;
+  /**
+   * #1972: what the printer says about itself (`DLE EOT` or the Star status, see
+   * `@tamal/escpos` `status.ts`), asked before a job so the POS does not print into a printer
+   * with no paper or its cover open. `null`, or a field left null, means the printer did not
+   * say: that is not a problem. Optional: a shell that cannot read it leaves it out.
+   */
+  readStatus?(request: { host: string; port: number }): Promise<PrinterStatus | null>;
 }
 
 declare global {

@@ -906,6 +906,8 @@ export interface CourtesyItem {
    * @pattern ^[a-z0-9_]+$
    */
   reason_code: string;
+  /** Since TM-1800 (#1800, proposed): the order's `table_label` (Mesa 4), or none. */
+  table_label?: string | null;
 }
 
 /**
@@ -991,6 +993,41 @@ export interface Dashboard {
   top_items: ItemPerformance[];
 }
 
+/**
+ * One void of a business day (since #1970, proposed, recommended default
+ * "anulaciones-del-dia"; waiter loop r90): the corte's row (`VoidItem`) plus where it was.
+ */
+export interface DayVoid {
+  /** What those units were worth (the gross). */
+  amount: Centavos;
+  at: string;
+  /** The manager whose PIN allowed it. Named in `ShiftReport.staff_names`. */
+  authorized_by?: string | null;
+  /** Who took it off. Named in `ShiftReport.staff_names`. */
+  by: string;
+  folio: string;
+  line_id: string;
+  /**
+   * The dish's name when it was sold.
+   * @pattern \S
+   */
+  name: string;
+  note?: string | null;
+  order_id: string;
+  /** The units the void took: the line's quantity, or what a partial void left out of it (#1309). */
+  qty: DecimalString;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+  /** The bill's table when it had one ('Mesa 2'), else null. */
+  table_label?: string | null;
+  /** The kitchen had already made it (waste). */
+  was_prepared: boolean;
+}
+
 export interface DenominationCount {
   /**
    * @minimum 0
@@ -1062,6 +1099,44 @@ export interface Discount {
    * @pattern ^[a-z0-9_]+$
    */
   reason_code: string;
+}
+
+/**
+ * One discount of a shift's sales that is not a dish's courtesy (since TM-1800, #1800,
+ * proposed, recommended default "descuentos-en-corte"): a percent or amount off a live line of
+ * a closed ticket, or the discount of the whole bill ("Descuento a la cuenta"), with the bill,
+ * the reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its
+ * own part (money rule 4, `discount_amount` of its gross); the bill's, what it shared out over
+ * the live lines (their `amounts.discount` less their own). The rows plus the dishes'
+ * courtesies (`courtesy_items`) are what `ShiftReport.discounts` counts.
+ */
+export interface DiscountItem {
+  /** What it took off the bill. */
+  amount: Centavos;
+  at: string;
+  /** The manager whose PIN allowed it. Named in `ShiftReport.staff_names`. */
+  authorized_by?: string | null;
+  /** Who gave it. Named in `ShiftReport.staff_names`. */
+  by: string;
+  folio: string;
+  /** `percent` or `amount`; the whole bill's may be a `courtesy` too. */
+  kind: DiscountKind;
+  /** The dish's line; null: the discount of the whole bill. */
+  line_id?: string | null;
+  /** The dish's name when it was sold; null for the whole bill. */
+  name?: string | null;
+  note?: string | null;
+  order_id: string;
+  /** For kind = percent. */
+  percent?: DecimalString | null;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+  /** The order's, or none. */
+  table_label?: string | null;
 }
 
 /**
@@ -1489,7 +1564,7 @@ export interface HandIn {
   /** Cash applied to checks, tips left out. */
   amount: Centavos;
   count: number;
-  /** Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`), with what a refund paid from the drawer before a receipt took back, plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.120.0 (#1576) each payment counts its amount alone: her cash tips are hers. */
+  /** Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`) and that is not reversed (since #1824; before, one reversed on the register counted as a refund the drawer paid and stayed hers), plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.120.0 (#1576) each payment counts its amount alone: her cash tips are hers. */
   pending?: Centavos | null;
   /** Since v0.89.0: what the cashier has received from this person in this shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` up to what she took at the table (a refund after it takes the rest back out). */
   received?: Centavos;
@@ -1497,6 +1572,8 @@ export interface HandIn {
   received_after_close?: Centavos;
   /** Since v0.99.0 (#1522, proposed): what other open shifts' drawers received of her cash in this shift (`CashMovement.from_shift_id` with `covers_payment_ids`, their corrections applied; never one the server flagged as not a cashier's or a correction flagged as not a manager's), never below 0. In those drawers' `expected_cash`, never in this one's; already out of `pending`. */
   received_elsewhere?: Centavos;
+  /** Since #1824 (proposed, recommended default "revertido-no-se-entrega"): what this shift's receipts received from her of her cash at the table that was reversed since (each payment worth its `amount`), her cash of another open shift its receipts received (`CashMovement.from_shift_id`, naming her) included. A receipt counts only for a reversed payment it names and made before that reversal (`created_at` before the reversal's `at`); never more than what those receipts took in (their corrections applied) after the live payments they name, so a receipt never gives back cash it took in for a live payment. That cash is in this drawer, so the drawer gives it back: it is out of `expected_cash` and in no `pending`. The rest of such a payment, and a reversed payment no receipt covers, went back to the guest from her hand: in no `pending` and out of no `expected_cash`, whoever reversed it on whatever device. A closed shift's close keeps what it counted: a reversal after it (by its `at`, or stored by the server after the close) gives nothing back. */
+  reverted?: Centavos;
   staff_id: string;
   /** Centavos, >= 0. */
   tips: Centavos;
@@ -2469,7 +2546,8 @@ export type OrderEventKind =
   | 'dish_refunded'
   | 'kitchen_fired'
   | 'change_corrected'
-  | 'table_allergy';
+  | 'table_allergy'
+  | 'picked_up';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -2554,7 +2632,7 @@ export interface PaymentReversal {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
-  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the table (`Payment.at_table`) reversed on the register of its drawer's shift, before the cashier received it, was paid back from the drawer, so she still owes it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`. */
+  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`. */
   device_id?: string | null;
   note?: string | null;
   /**
@@ -3877,6 +3955,26 @@ export interface QuickCountCreate {
 }
 
 /**
+ * Since TM-1800 (#1800, proposed): how many discounts (or courtesies) of one reason a
+ * shift's sales gave, and what they took off, every one counted, listed or not.
+ */
+export interface ReasonTotal {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  /**
+   * @minimum 1
+   * @maximum 9999
+   */
+  count: number;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+}
+
+/**
  * One ingredient arrived: what came and what was paid for all of it.
  */
 export interface ReceiptCreate {
@@ -4055,6 +4153,8 @@ export type SalesGroupBy =
 export interface SalesRow {
   /** Centavos, >= 0. */
   discounts: Centavos;
+  /** Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): only on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere. */
+  dish_refunds?: Centavos | null;
   key: string;
   label: string;
   /** Centavos, >= 0. */
@@ -4229,7 +4329,21 @@ export interface ShiftReport {
    * @minimum 0
    */
   courtesy_items_omitted?: number;
+  /** Since TM-1800 (#1800, proposed): every courtesy that `courtesies` counts, listed or not, summed by reason, the biggest first (then the code). They add up to `courtesies`. */
+  courtesy_reasons?: ReasonTotal[];
   difference?: Centavos | null;
+  /**
+   * Since TM-1800 (#1800, proposed): each discount of this shift's closed tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; the whole bill's first). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `discount_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  discount_items?: DiscountItem[];
+  /**
+   * Since TM-1800 (#1800): how many discounts beyond the 50 listed are left out of `discount_items`.
+   * @minimum 0
+   */
+  discount_items_omitted?: number;
+  /** Since TM-1800 (#1800, proposed): every row of `discount_items`, listed or not, summed by reason, the biggest first (then the code). With `courtesies` they add up to `discounts`. */
+  discount_reasons?: ReasonTotal[];
   /** Centavos, >= 0. */
   discounts: Centavos;
   /**
@@ -4674,6 +4788,41 @@ export interface Variance {
   location_id: string;
   /** Only the differences beyond tolerance. */
   over_tolerance_value: Centavos;
+}
+
+/**
+ * The name of each person `items` names (`by`, `authorized_by`).
+ */
+export type VoidsReportStaffNames = { [key: string]: string };
+
+/**
+ * `GET /v1/reports/voids` (since #1970, proposed): every dish taken off after a
+ * station got it on the bills of business days `start` to `end`, open bills too, with who took
+ * it off, who allowed it and why, so a manager answers "who voided what, who approved it" after
+ * the bill is paid. Worked out from the bills' set-once voids (`tamal_pos_core.day_voids`).
+ */
+export interface VoidsReport {
+  /** What they were worth (the gross), capped. */
+  amount: Centavos;
+  /**
+   * Every void of the days, listed or not.
+   * @minimum 0
+   * @maximum 9999
+   */
+  count: number;
+  end: string;
+  /** Oldest first, at most 200: the most recent are kept. */
+  items: DayVoid[];
+  /**
+   * The voids left out of `items`.
+   * @minimum 0
+   * @maximum 9999
+   */
+  items_omitted: number;
+  location_id: string;
+  /** The name of each person `items` names (`by`, `authorized_by`). */
+  staff_names: VoidsReportStaffNames;
+  start: string;
 }
 
 export interface WasteCreate {
@@ -5240,6 +5389,15 @@ export type GetLossesParams = {
 
 export type GetSalesReportParams = {
   group_by: SalesGroupBy;
+  /** First business date, inclusive. Left out with `end`: today. */
+  start?: string | null;
+  /** Last business date, inclusive. Left out with `start`: today. */
+  end?: string | null;
+  /** None = every location you can see. */
+  location_id?: string | null;
+};
+
+export type GetVoidsReportParams = {
   /** First business date, inclusive. Left out with `end`: today. */
   start?: string | null;
   /** Last business date, inclusive. Left out with `start`: today. */

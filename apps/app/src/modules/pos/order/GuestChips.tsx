@@ -48,6 +48,9 @@ export function GuestChips({
       data-chosen={guests === null ? undefined : ''}
     >
       <span className="pos-guest-ask">{S.pos.orderScreen.guestsAsk}</span>
+      <span className="pos-guest-ask-short" aria-hidden="true">
+        {S.pos.orderScreen.guestsAskShort}
+      </span>
       <div className="pos-guest-row">
         {[1, 2, 3, 4, 5, 6].map((n) => (
           <button

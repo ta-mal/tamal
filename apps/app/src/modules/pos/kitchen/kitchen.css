@@ -74,6 +74,16 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* #1915: the late count in the header, red like a late ticket's age. */
+.cocina-late-chip {
+  border-color: var(--destructive);
+  color: var(--destructive);
+  font-weight: 800;
+}
+.cocina-late-chip[aria-pressed='true'] {
+  background: var(--destructive);
+  color: #fff;
+}
 .cocina-empty {
   display: grid;
   gap: 4px;
@@ -263,6 +273,18 @@
   font-size: 15px;
   font-weight: 800;
   letter-spacing: 0.02em;
+}
+/* #1883 "Nota de mesa": the table's note above the dishes, bold, on a quiet band. */
+.cocina-table-note {
+  margin: 0;
+  padding: 4px 8px;
+  border-left: 4px solid var(--primary);
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 .cocina-line[data-replaced='true'] .cocina-dish {
   color: var(--muted-foreground);

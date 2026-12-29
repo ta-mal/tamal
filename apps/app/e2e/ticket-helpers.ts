@@ -169,7 +169,12 @@ export async function send(page: Page): Promise<void> {
     .click();
   const alert = ticket(page).getByRole('alert');
   await expect(alert).toBeVisible();
-  await expect(alert.getByRole('listitem')).toHaveCount(2);
+  // A tablet gives both stations one row (TM-1968), a phone one row each: both are named.
+  await expect(alert.getByRole('listitem')).toHaveCount(
+    (page.viewportSize()?.width ?? 0) > 720 ? 1 : 2,
+  );
+  await expect(alert).toContainText('Cocina');
+  await expect(alert).toContainText('Barra');
   await expect(ticket(page).locator('.pos-all-sent')).toBeVisible();
   await expect(ticket(page).getByRole('button', { name: /^Enviar/ })).toHaveCount(0);
 }
@@ -178,7 +183,7 @@ export async function split(page: Page, parts: number): Promise<void> {
   await page.getByRole('button', { name: 'Dividir cuenta' }).click();
   await page
     .getByRole('dialog', { name: 'Dividir cuenta' })
-    .getByRole('button', { name: `${String(parts)} partes` })
+    .getByRole('button', { name: `Entre ${String(parts)}` })
     .click();
   await expect(checks(page).getByRole('listitem')).toHaveCount(parts);
 }

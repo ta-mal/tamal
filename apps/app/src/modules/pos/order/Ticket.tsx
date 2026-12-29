@@ -19,6 +19,7 @@ import { sendToLine } from '../stationNames';
 import type { SendNote } from '../useOrderActions';
 import { checkedAllergies, dishAllergy } from './allergy';
 import { lineCheckTag, moveTargets } from './checkNames';
+import { modifierText } from './modifierText';
 import './activeCheck.css';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
@@ -36,6 +37,7 @@ import { dishOriginText, roundOriginText } from './origins';
 import { payTarget } from './payTarget';
 import { RoundHead } from './RoundHead';
 import { inRoundOrder, latestRound, roundsOf } from './rounds';
+import { roundWho } from './senders';
 import { useRevealNewest } from './useRevealNewest';
 import { allowedName } from './voidTrail';
 
@@ -137,14 +139,7 @@ function LineBody({
   pick?: { selected: boolean; onPick: () => void };
 }) {
   const modifiers = line.modifiers ?? [];
-  const subs = modifiers.map((modifier) => {
-    const delta = modifier.price_delta ?? 0;
-    const times = modifier.qty ?? 1;
-    const name = times > 1 ? `${times} × ${modifier.name}` : modifier.name;
-    if (delta === 0) return name;
-    const amount = formatCentavos(delta);
-    return `${name} ${delta > 0 ? S.pos.item.extra(amount) : amount}`;
-  });
+  const subs = modifiers.map(modifierText);
   // TODO: #2014 group a seated order's lines by seat ("Asiento 5" header), here and on Cuenta.
   if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
   // #1306: a phone's open sheet also shows only the selected line's buttons, so four lines fit.
@@ -488,6 +483,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   onToggleHold?: (rowKey: string) => void;
   /** #1623: the unsent rows whose dish ran out: they wait by themselves, Enviar leaves them. */
   soldOut?: ReadonlySet<string>;
+  /** #1916: the sent lines the kitchen marked done and nobody served yet ("Listo para llevar"). */
+  readyLines?: ReadonlySet<string>;
   /** #1623: "Cambiar" on a sold-out row: the menu opens to pick the dish that takes its place. */
   onSwap?: ((rowKey: string) => void) | undefined;
   /** The location's time zone: "Enviado 13:42" reads as on the printed ticket (#1038). */
@@ -552,6 +549,7 @@ export function Ticket({
   held,
   onToggleHold,
   soldOut,
+  readyLines,
   onSwap,
   timeZone = null,
   onBill,
@@ -621,6 +619,13 @@ export function Ticket({
   const selectedKey = picked !== null && rows.some((row) => row.key === picked) ? picked : last;
   const selectedSent = rows.some((row) => row.key === selectedKey && isSent(row.line));
   const tablet = useTablet();
+  // TM-1968: on a tablet, several stations that did not print (each one sent, with a shared
+  // reason) are one row with one "Reimprimir"; tickets that were never sent keep their rows.
+  const noteItems = sendNote?.items ?? [];
+  const oneRow =
+    tablet &&
+    noteItems.length >= 2 &&
+    noteItems.every((item) => item.why === undefined && item.reprint);
   // The selected line opens its buttons: bring all of it into the lines' box (only the box moves).
   useLayoutEffect(() => {
     const list = scrollRef.current;
@@ -647,6 +652,11 @@ export function Ticket({
   }, [scrollRef, selectedKey, selectedSent, last, tablet, open]);
   const rounds = roundsOf(rows);
   const latest = latestRound(rounds);
+  // TM-1935: the name under each sent dish of a round with lines of more than one person.
+  const whoByLine = new Map<string, string>();
+  for (const round of rounds.values()) {
+    for (const [id, name] of roundWho(rows, round.lineIds, names).byLine) whoByLine.set(id, name);
+  }
   // How many dishes a round holds: what its "Repetir" brings back, and what its header says.
   const roundPieces = (round: { lineIds: readonly string[] }): number =>
     pieces(rows.filter((row) => round.lineIds.includes(row.line.id)));
@@ -877,6 +887,9 @@ export function Ticket({
           <ul className="pos-tlines">
             {inRoundOrder(rows, rounds).map((row) => {
               const round = rounds.get(row.key);
+              // TM-1935: who rang the round, the line's own name when a round holds several.
+              const who = round === undefined ? null : roundWho(rows, round.lineIds, names);
+              const lineWho = whoByLine.get(row.line.id);
               return isSent(row.line) ? (
                 <Fragment key={row.key}>
                   {round !== undefined &&
@@ -885,6 +898,7 @@ export function Ticket({
                       <RoundHead
                         time={clockOf(round.at, timeZone)}
                         origin={roundOriginText(origins, round.lineIds)}
+                        who={who?.header ?? null}
                         count={roundPieces(round)}
                         onRepeat={() => {
                           onRepeat(round.lineIds);
@@ -913,9 +927,19 @@ export function Ticket({
                         },
                       }}
                     />
-                    <span className="pos-sent-mark">
+                    <span
+                      className={`pos-sent-mark${lineWho === undefined ? '' : ' has-who'}`}
+                      data-testid={lineWho === undefined ? undefined : 'line-who'}
+                    >
                       <Icon name="check" />
-                      {S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))}
+                      {lineWho === undefined
+                        ? S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))
+                        : S.pos.ticket.sentBy(clockOf(row.line.sent_at, timeZone), lineWho)}
+                      {readyLines?.has(row.line.id) === true && (
+                        <span className="pos-line-ready" data-testid="line-ready">
+                          {S.pos.ticket.lineReady}
+                        </span>
+                      )}
                     </span>
                     <span className="pos-tline-actions is-sent-actions">
                       {onRemake !== undefined && (
@@ -1026,7 +1050,37 @@ export function Ticket({
             <div className={`pos-send-note is-${sendNote.tone}`} role="alert">
               {sendNote.lead !== undefined && <p className="pos-send-lead">{sendNote.lead}</p>}
               <ul className="pos-send-list">
-                {sendNote.items.map((item) => (
+                {oneRow && (
+                  <li className="pos-send-item is-all">
+                    <strong>
+                      {S.pos.ticket.unprintedAll(
+                        sendNote.items.map((item) => item.stationName).join(', '),
+                      )}
+                    </strong>
+                    {onReprint !== undefined && (
+                      <button
+                        type="button"
+                        className="btn btn-outline pos-send-reprint"
+                        data-testid="reprint-kitchen"
+                        aria-label={S.pos.ticket.reprintStation(
+                          sendNote.items
+                            .filter((item) => item.reprint)
+                            .map((item) => item.stationName)
+                            .join(', '),
+                        )}
+                        disabled={sending}
+                        onClick={() => {
+                          for (const item of sendNote.items ?? []) {
+                            if (item.reprint) onReprint(item.stationId, item.stationName);
+                          }
+                        }}
+                      >
+                        {S.pos.ticket.reprintCopy}
+                      </button>
+                    )}
+                  </li>
+                )}
+                {(oneRow ? [] : sendNote.items).map((item) => (
                   <li key={item.stationId} className="pos-send-item">
                     <strong data-station={item.stationName}>{item.title}</strong>
                     {item.why !== undefined && <span>{item.why}</span>}

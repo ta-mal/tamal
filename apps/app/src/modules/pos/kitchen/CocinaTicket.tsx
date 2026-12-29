@@ -1,4 +1,8 @@
-import type { KitchenLineView, KitchenTicketView } from '../../../local/kitchenDocs';
+import {
+  allVoided,
+  type KitchenLineView,
+  type KitchenTicketView,
+} from '../../../local/kitchenDocs';
 import { groupLines, isBigTicket, tapLines } from './cocinaGroups';
 import { LineBody, SeatButtons } from './CocinaLine';
 import { K } from './kitchenStrings';
@@ -60,6 +64,8 @@ export function CocinaTicket({
   onCheck,
   onVouch,
 }: CocinaTicketProps) {
+  // TM-1960: every dish voided: "Quitar" clears it, it was never made.
+  const cancelled = allVoided(ticket.lines);
   const live = ticket.lines.filter(tappable);
   const anyDone = live.some(doneOf);
   const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
@@ -97,6 +103,12 @@ export function CocinaTicket({
           </span>
         )}
       </header>
+      {(ticket.order.note?.trim() ?? '') !== '' && (
+        // #1883 "Nota de mesa": the table's note above the dishes, read before them.
+        <p className="cocina-table-note" data-testid="cocina-table-note">
+          {K.tableNote(ticket.order.note?.trim() ?? '')}
+        </p>
+      )}
       {ticket.remake?.replaces === true && (
         <p className="cocina-remake-replaces" data-testid="cocina-remake-replaces">
           {K.remakeReplaces}
@@ -215,10 +227,10 @@ export function CocinaTicket({
       <button
         type="button"
         className="cocina-ready"
-        aria-label={K.readyFor(title)}
+        aria-label={cancelled ? K.dismissFor(title) : K.readyFor(title)}
         onClick={onReady}
       >
-        {anyDone && rest > 0 ? K.readyRest(rest) : K.ready}
+        {cancelled ? K.dismiss : anyDone && rest > 0 ? K.readyRest(rest) : K.ready}
       </button>
     </li>
   );
