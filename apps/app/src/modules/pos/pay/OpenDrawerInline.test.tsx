@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { S } from '../../../strings';
 import { DrawerClosedChip } from '../../../shell/DrawerClosedChip';
 import { EarlyCashNote } from '../cash/EarlyCash';
-import { drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
+import { DrawerAskChip, drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
 
 /**
  * #1954 (proposed, recommended default "caja-cerrada", waiter loop r83): a fresh tablet's
@@ -41,26 +41,55 @@ describe('Cobrar in cash with this drawer closed (#1954)', () => {
     expect(drawerAsk(null, true, true)).toBe('none');
   });
 
-  it('with another drawer open, says where the cash counts and offers "Abrir turno"', () => {
+  it('with another drawer open, the title carries the chip and the body adds no block (#1192 fit)', () => {
+    const chip = renderToStaticMarkup(
+      <DrawerAskChip ask="elsewhere" asking={false} onAsk={() => undefined} />,
+    );
+    expect(text(chip)).toBe('Caja cerrada · Abrir turno');
+    expect(chip).toContain('type="button"');
+    expect(
+      renderToStaticMarkup(
+        <OpenDrawerInline state={ELSEWHERE} ask="elsewhere" asking={false} onOpen={noop} />,
+      ),
+    ).toBe('');
+    // no chip for card, for no drawer anywhere (the block is there), nor once tapped
+    for (const [ask, asking] of [
+      ['none', false],
+      ['nowhere', false],
+      ['elsewhere', true],
+    ] as const) {
+      expect(
+        renderToStaticMarkup(<DrawerAskChip ask={ask} asking={asking} onAsk={() => undefined} />),
+      ).toBe('');
+    }
+  });
+
+  it('once tapped, says where the cash counts and asks the float', () => {
     const markup = renderToStaticMarkup(
-      <OpenDrawerInline state={ELSEWHERE} ask="elsewhere" onOpen={noop} />,
+      <OpenDrawerInline state={ELSEWHERE} ask="elsewhere" asking onOpen={noop} />,
     );
-    expect(text(markup)).toBe(
-      'Caja cerrada. Si cobras así, el efectivo cuenta en la caja de Beto.Abrir turno',
+    expect(text(markup)).toContain(
+      'Caja cerrada. Si cobras así, el efectivo cuenta en la caja de Beto.',
     );
-    expect(markup).not.toContain('Fondo de caja'); // one tap opens the float, kept short
+    expect(text(markup)).toContain('Fondo de caja');
   });
 
   it('says the cash already taken before the float is counted', () => {
     const markup = renderToStaticMarkup(
-      <OpenDrawerInline state={NOWHERE} ask="nowhere" onOpen={noop} early={<b>antes</b>} />,
+      <OpenDrawerInline
+        state={NOWHERE}
+        ask="nowhere"
+        asking={false}
+        onOpen={noop}
+        early={<b>antes</b>}
+      />,
     );
     expect(markup.indexOf('antes')).toBeLessThan(markup.indexOf('Fondo de caja'));
   });
 
   it('with no drawer open anywhere, asks the float at once', () => {
     const markup = renderToStaticMarkup(
-      <OpenDrawerInline state={NOWHERE} ask="nowhere" onOpen={noop} />,
+      <OpenDrawerInline state={NOWHERE} ask="nowhere" asking={false} onOpen={noop} />,
     );
     expect(text(markup)).toContain('Caja cerrada. Abre el turno para cobrar.');
     expect(text(markup)).toContain('Fondo de caja');
@@ -68,9 +97,11 @@ describe('Cobrar in cash with this drawer closed (#1954)', () => {
   });
 
   it('shows nothing when not asked', () => {
-    expect(renderToStaticMarkup(<OpenDrawerInline state={null} ask="none" onOpen={noop} />)).toBe(
-      '',
-    );
+    expect(
+      renderToStaticMarkup(
+        <OpenDrawerInline state={null} ask="none" asking={false} onOpen={noop} />,
+      ),
+    ).toBe('');
   });
 });
 

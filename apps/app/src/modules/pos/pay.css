@@ -333,8 +333,32 @@
 .pos-pay-cash > .pos-change {
   grid-column: 1 / -1;
 }
-/* #1954 (proposed, "caja-cerrada"): this tablet's drawer is not open: one warning line with
-   "Abrir turno" beside it; the float, once asked, on the next row. */
+/* #1954 (proposed, "caja-cerrada"): this tablet's drawer is not open. The chip sits beside the
+   sheet's title (no extra height in the body, #1192), a whole 48 px target that may wrap to two
+   lines on a phone; the block below says where the cash counts and asks the float. */
+.pos-sheet-head .pos-drawer-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: 48px;
+  margin-left: auto;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+  max-width: 10em;
+  border-radius: var(--radius-sm);
+}
+.pos-sheet-head .pos-drawer-chip::before {
+  display: none;
+}
+/* "Por cobrar $…" keeps its one line beside the chip, so the header stays as tall as the close
+   button and the body keeps its room (#1192). */
+.pos-sheet-head:has(.pos-drawer-chip) .pos-sheet-sub {
+  white-space: nowrap;
+}
 .pos-drawer-ask {
   padding: 8px 12px;
   border: 1px solid var(--warning-line);

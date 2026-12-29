@@ -93,11 +93,11 @@ test.describe('A fresh tablet says its drawer is closed and opens it where the c
       .getByRole('region', { name: 'Pedido', exact: true })
       .getByRole('button', { name: /^Cobrar/ })
       .click();
+    const inSheet = pay(page).getByTestId('pay-drawer-chip');
     const ask = pay(page).getByTestId('pay-drawer-closed');
-    await expect(ask).toBeVisible();
+    await expect(inSheet.or(ask)).toBeVisible();
     // Only with another register's drawer open can the cash go without opening this one
-    const elsewhere = (await ask.textContent())?.includes('Si cobras así') === true;
-    test.skip(!elsewhere, 'the shared mock holds no other open drawer');
+    test.skip(!(await inSheet.isVisible()), 'the shared mock holds no other open drawer');
     await pay(page).getByRole('button', { name: 'Exacto' }).click();
     const paid = page.getByRole('dialog', { name: 'Cobrado' });
     await expect(paid).toContainText('La cuenta está pagada.');
@@ -133,13 +133,18 @@ test.describe('A fresh tablet says its drawer is closed and opens it where the c
       .click();
 
     const sheet = pay(page);
+    const inSheet = sheet.getByTestId('pay-drawer-chip');
     const ask = sheet.getByTestId('pay-drawer-closed');
-    await expect(ask).toBeVisible();
+    // With another register open the title says it and the float is one tap away; with
+    // none open the float is asked at once
+    await expect(inSheet.or(ask)).toBeVisible();
+    if (await inSheet.isVisible()) {
+      await expect(inSheet).toHaveText('Caja cerrada · Abrir turno');
+      await inSheet.click();
+      await expect(ask).toContainText('Si cobras así, el efectivo cuenta en la caja de');
+    }
     await expect(ask).toContainText('Caja cerrada.');
-    // With another register open the float is one tap away; with none it is asked at once
-    const float = sheet.getByLabel('Fondo de caja');
-    if (!(await float.isVisible())) await ask.getByRole('button', { name: 'Abrir turno' }).click();
-    await float.fill('500');
+    await sheet.getByLabel('Fondo de caja').fill('500');
     await ask.getByRole('button', { name: 'Abrir turno' }).click();
     await expect(ask).toBeHidden();
     await expect(chip(page)).toHaveCount(0);

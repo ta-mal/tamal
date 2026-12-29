@@ -10,10 +10,11 @@ const T = S.pos.pay;
  * #1954 (proposed, recommended default "caja-cerrada", waiter loop r83): Cobrar in cash on a
  * tablet whose own drawer is not open, for who may open it (`pos.shift`). With another drawer
  * of the location open the cash still goes through and counts there (contract 03 section 5.5,
- * #1250), and the sheet says so with "Abrir turno" beside it: Abrir turno, the float, Abrir
- * turno, then the bill as always; card and the rest never see it. With none open no payment
- * here has a shift to name (`no_open_shift`, any method), so the float is asked at once and the
- * charge waits for it (skeptic review R1).
+ * #1250): the sheet's title carries "Caja cerrada · Abrir turno" (no extra height: the sheet still
+ * fits a phone with the bills and Cobrar in view, #1192), and a tap opens the block that says
+ * where the cash counts and asks the float; then the bill as always. Card and the rest never see
+ * it. With none open no payment here has a shift to name (`no_open_shift`, any method), so the
+ * block shows at once and the charge waits for it (skeptic review R1).
  */
 export function drawerAsk(
   state: DrawerState | null,
@@ -25,25 +26,49 @@ export function drawerAsk(
   return cash ? 'elsewhere' : 'none';
 }
 
+/** The chip beside the sheet's title while another drawer is open and the float is not asked. */
+export function DrawerAskChip({
+  ask,
+  asking,
+  onAsk,
+}: {
+  ask: 'none' | 'elsewhere' | 'nowhere';
+  asking: boolean;
+  onAsk: () => void;
+}) {
+  if (ask !== 'elsewhere' || asking) return null;
+  return (
+    <button
+      type="button"
+      className="chip chip-warn chip-button pos-drawer-chip"
+      data-testid="pay-drawer-chip"
+      onClick={onAsk}
+    >
+      {S.home.drawerClosed}
+    </button>
+  );
+}
+
 export function OpenDrawerInline({
   state,
   ask,
+  asking,
   onOpen,
   early = null,
 }: {
   state: DrawerState | null;
   ask: 'none' | 'elsewhere' | 'nowhere';
+  /** The chip was tapped: the float is asked (with no drawer anywhere it always is). */
+  asking: boolean;
   onOpen: (cents: number) => Promise<unknown>;
   /** "Efectivo cobrado antes de abrir caja", shown with the float field. */
   early?: ReactNode;
 }) {
-  const [asking, setAsking] = useState(false);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const id = useId();
-  if (ask === 'none') return null;
-  const open = ask === 'nowhere' || asking;
+  if (ask === 'none' || (ask === 'elsewhere' && !asking)) return null;
   const submit = async () => {
     const cents = parsePesos(text);
     if (cents === null) {
@@ -73,52 +98,40 @@ export function OpenDrawerInline({
       </p>
       {/* cash already taken into another drawer is said before the float is counted, so it
           is never counted into this drawer's float (security review R1) */}
-      {open && early}
-      {open ? (
-        <div className="pos-drawer-open">
-          <label className="pos-label" htmlFor={id}>
-            <span>{S.pos.cash.floatLabel}</span>
-          </label>
-          <span className="pos-money">
-            <span aria-hidden="true">$</span>
-            <input
-              id={id}
-              className="pos-input"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0.00"
-              autoFocus={asking}
-              value={text}
-              onKeyDown={enter}
-              onChange={(event) => {
-                setText(event.target.value);
-                setError(null);
-              }}
-            />
-          </span>
-          <button
-            type="button"
-            className="btn btn-primary btn-pos"
-            aria-disabled={busy}
-            onClick={() => {
-              if (!busy) void submit();
+      {early}
+      <div className="pos-drawer-open">
+        <label className="pos-label" htmlFor={id}>
+          <span>{S.pos.cash.floatLabel}</span>
+        </label>
+        <span className="pos-money">
+          <span aria-hidden="true">$</span>
+          <input
+            id={id}
+            className="pos-input"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0.00"
+            autoFocus={ask === 'elsewhere'}
+            value={text}
+            onKeyDown={enter}
+            onChange={(event) => {
+              setText(event.target.value);
+              setError(null);
             }}
-          >
-            {T.drawerOpen}
-          </button>
-        </div>
-      ) : (
+          />
+        </span>
         <button
           type="button"
-          className="btn btn-outline btn-pos"
+          className="btn btn-primary btn-pos"
+          aria-disabled={busy}
           onClick={() => {
-            setAsking(true);
+            if (!busy) void submit();
           }}
         >
           {T.drawerOpen}
         </button>
-      )}
+      </div>
       {error !== null && (
         <p className="alert alert-error pos-pay-error" role="alert">
           {error}

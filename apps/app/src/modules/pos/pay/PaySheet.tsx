@@ -40,7 +40,7 @@ import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
-import { drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
+import { DrawerAskChip, drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
 import { EarlyCashRow } from '../cash/EarlyCash';
 import { useDrawerState } from '../../../local/drawerState';
 import { useShiftCommands } from '../../../local/shiftStore';
@@ -369,6 +369,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   // #1954 (proposed, "caja-cerrada"): this tablet's drawer, for the cash asked with none open
   const drawer = useDrawerState(pos?.deviceId ?? null);
   const shiftCommands = useShiftCommands();
+  const [drawerAsking, setDrawerAsking] = useState(false);
   const inFlight = useRef(false);
   const amountField = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState(false);
@@ -592,6 +593,15 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
       title={T.title}
       subtitle={T.due(formatCentavos(check.totals.due))}
       onClose={onClose}
+      action={
+        <DrawerAskChip
+          ask={ask}
+          asking={drawerAsking}
+          onAsk={() => {
+            setDrawerAsking(true);
+          }}
+        />
+      }
       footer={
         <button
           type="submit"
@@ -847,6 +857,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
         <OpenDrawerInline
           state={drawer}
           ask={ask}
+          asking={drawerAsking}
           onOpen={(cents) => shiftCommands?.open(cents) ?? Promise.resolve()}
           early={<EarlyCashRow deviceId={pos?.deviceId ?? null} />}
         />

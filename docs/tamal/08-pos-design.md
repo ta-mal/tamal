@@ -690,10 +690,11 @@ counted as cash as always.
 
 Design addition (#1954 "caja-cerrada", waiter loop r83, proposed, recommended default; not in the
 approved design): with **Efectivo** chosen on a tablet whose own drawer is not open, who may open a
-shift reads one warning line above the cash. With another drawer of the location open, "Caja
-cerrada. Si cobras así, el efectivo cuenta en la caja de Beto." and **Abrir turno**, which shows
-"Fondo de caja" and **Abrir turno**; the bills stay and work as before (the cash then counts in
-that drawer, #1250); card and the other methods never see it. With none open anywhere no method
+shift reads it in the sheet. With another drawer of the location open, the amber chip "Caja
+cerrada · Abrir turno" sits beside the title "Cobrar" (no extra height, so the sheet still fits a
+phone, #1192); a tap shows above the cash "Caja cerrada. Si cobras así, el efectivo cuenta en la
+caja de Beto.", "Fondo de caja" and **Abrir turno**; untapped, the bills stay and work as before
+(the cash then counts in that drawer, #1250); card and the other methods never see it. With none open anywhere no method
 can be charged, so every method shows "Caja cerrada. Abre el turno para cobrar." with the float
 field at once, and the method's fields and **Cobrar** wait for the opening. Entry in
 `docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
