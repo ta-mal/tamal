@@ -1,6 +1,7 @@
 import { hasPermission, type Order, type OrderLine, type Payment } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { useEffect, useMemo, useState } from 'react';
+import { freeReason } from '../../../local/closeAtZero';
 import { billNow, paymentLeft, refundableLines } from '../../../local/dishRefund';
 import { useOrderCommands } from '../../../local/orderStore';
 import { wholeBillRefund } from '../../../local/wholeBill';
@@ -39,9 +40,12 @@ export function ClosedAccount({
   onFixChange,
   onChangeMethod,
   onReopen,
+  discountReasons = {},
 }: {
   order: Order;
   names: Readonly<Record<string, string>>;
+  /** #1854: the labels of the discount reasons, for "Cerrada sin cobro · Comida de personal". */
+  discountReasons?: Readonly<Record<string, string>>;
   weightItems?: ReadonlySet<string> | undefined;
   /** #1597: "Rehacer" on a sent dish of this paid check (it stays closed). Left out: no button. */
   onRemake?: (line: OrderLine) => void;
@@ -87,6 +91,12 @@ export function ClosedAccount({
   // #1851: "Devolver toda la cuenta" while there is something left to give back that way
   const mayRefundWhole =
     onRefundWhole !== undefined && mayReprint && !allBack && wholeBillRefund(order) !== null;
+  // #1854: closed at $0.00 with no payment standing (a staff meal): say so, and why
+  const free =
+    order.totals.total === 0 &&
+    (order.lines ?? []).some(counts) &&
+    !(order.payments ?? []).some((p) => p.reversal == null);
+  const freeCode = free ? freeReason(order) : null;
   const closed = order.closed_at == null ? null : new Date(order.closed_at);
   const time =
     closed === null || Number.isNaN(closed.getTime())
@@ -121,6 +131,11 @@ export function ClosedAccount({
       <div className="pos-closed-head">
         <b>{T.closedTitle}</b>
         <span>{time === null ? T.closedBody : T.closedAt(time)}</span>
+        {free && (
+          <span data-testid="closed-free">
+            {T.closedFree(freeCode === null ? null : (discountReasons[freeCode] ?? null))}
+          </span>
+        )}
       </div>
       <div className="pos-bill">
         <div>

@@ -491,7 +491,7 @@ class PaymentReversal(Model):
         "the server holds a reversal, its stamp (a null one too) stays even when a later push "
         "brings a different reversal of the payment with an earlier `at` that replaces it; "
         "such a reversal from another device than the stamped one (any, for a null stamp; "
-        "since v0.247.0, #1829, any, its own included, when either is a `change_method` "
+        "since v0.257.0, #1829, any, its own included, when either is a `change_method` "
         "reversal) flags the order `totals_mismatch`.",
     )
 
@@ -549,7 +549,7 @@ class Payment(Model):
     )
     replaces_payment_id: UUID | None = Field(
         default=None,
-        description="Since v0.247.0 (#1829, proposed, recommended default "
+        description="Since v0.257.0 (#1829, proposed, recommended default "
         '"cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" '
         "on a closed bill, which is never reopened. The tablet writes both facts: the replaced "
         "payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with "
@@ -595,6 +595,16 @@ class OrderEventKind(StrEnum):
     merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
+    # Since v0.241.0 (#1854, proposed, recommended default "cerrar-en-cero"): "Cerrar cuenta ·
+    # $0.00" closes a bill its discounts or courtesies leave at $0.00 with no payment (open, a
+    # line that counts, total 0, nothing due, no payment standing: `tamal_pos_core.zero_close`,
+    # vectors `close_at_zero.json`). Its `closed` event's `data` is `{line_ids}`: the canonical
+    # ids of the lines that counted when it closed. Its `by` needs `pos.pay` (stored and flagged
+    # `permission_missing` without it). A bill stored closed with no payment standing that holds
+    # a line that counts named by no such event (a dish another tablet added meanwhile), or whose
+    # such events name more different lists than its reopenings plus one (once per cycle, never
+    # a "Deshacer cobro"), is
+    # `sync_conflict`.
     closed = "closed"
     receipt_printed = "receipt_printed"
     # What happened to a ticket on its way to paper. `data` says which one (section 5.6).
