@@ -35,6 +35,7 @@ import {
 import { K } from './kitchenStrings';
 import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
+import { otherStationWithTickets, stationCounts } from './stationCounts';
 import { VouchSheet } from './VouchSheet';
 import './kitchen.css';
 
@@ -166,6 +167,17 @@ export function CocinaScreen() {
       setError(K.fireFailed);
     }
   }
+  // TM-2148: every station's pending tickets, from the same list each station draws.
+  const counts = useMemo(
+    () =>
+      stationCounts(stations, (id) =>
+        orders === null
+          ? 0
+          : kitchenTickets(orders, stations, id, now, kitchen, weightItems, soldOutItems, serverNow)
+              .length,
+      ),
+    [orders, stations, now, kitchen, weightItems, soldOutItems, serverNow],
+  );
   const listas = useMemo(
     () =>
       station === undefined || orders === null
@@ -385,6 +397,17 @@ export function CocinaScreen() {
 
   const heldKeys = hiddenKeys(held);
   const shown = tickets.filter((t) => !heldKeys.has(t.key));
+  const countOf = (id: string): number =>
+    id === station.id ? shown.length : (counts.get(id) ?? 0);
+  const elsewhere = otherStationWithTickets(stations, stationCounts(stations, countOf), station.id);
+  const pick = (id: string): void => {
+    setPicked(id);
+    try {
+      window.localStorage.setItem(STATION_KEY, id);
+    } catch {
+      // Storage refused: the choice lasts until the page closes.
+    }
+  };
 
   return (
     <section className="cocina" data-testid="cocina" aria-label={K.title}>
@@ -397,16 +420,12 @@ export function CocinaScreen() {
                 type="button"
                 className="cocina-station"
                 aria-pressed={each.id === station.id}
+                data-testid={`cocina-station-${each.id}`}
                 onClick={() => {
-                  setPicked(each.id);
-                  try {
-                    window.localStorage.setItem(STATION_KEY, each.id);
-                  } catch {
-                    // Storage refused: the choice lasts until the page closes.
-                  }
+                  pick(each.id);
                 }}
               >
-                {each.name}
+                {K.stationChip(each.name, countOf(each.id))}
               </button>
             ))}
           </div>
@@ -508,6 +527,18 @@ export function CocinaScreen() {
         <div className="cocina-empty" data-testid="cocina-empty">
           <strong>{K.empty}</strong>
           <span>{K.emptyHint}</span>
+          {elsewhere !== null && (
+            <button
+              type="button"
+              className="cocina-empty-other"
+              data-testid="cocina-empty-other"
+              onClick={() => {
+                pick(elsewhere.id);
+              }}
+            >
+              {K.otherStation(elsewhere.count, elsewhere.name)}
+            </button>
+          )}
         </div>
       ) : (
         <ol className="cocina-list">

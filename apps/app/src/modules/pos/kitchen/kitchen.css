@@ -87,6 +87,23 @@
   color: var(--foreground);
   font-size: 20px;
 }
+/* TM-2148: the line that points an empty station at one with tickets: a big tap target. */
+.cocina-empty-other {
+  justify-self: center;
+  min-block-size: 56px;
+  margin-block-start: 8px;
+  padding: 0 22px;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--primary);
+  font: inherit;
+  font-weight: 700;
+}
+.cocina-empty-other:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
 .cocina-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
