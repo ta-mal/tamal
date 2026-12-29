@@ -161,7 +161,18 @@
 
 /* TM-2172: the folded count in the title ("Mesa 2 · 4 pers.") is a button that looks like the
    title's own text; with no count a dashed "+ Personas" chip stands next to the folio. */
+.pos-order-head .pos-title-split {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.pos-order-head .pos-title-split > .pos-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .pos-order-head .pos-title-people {
+  flex: none;
   min-height: 48px;
   padding: 0;
   border: 0;

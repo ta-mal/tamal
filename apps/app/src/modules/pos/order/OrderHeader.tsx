@@ -66,12 +66,13 @@ export function OrderHeader({
         <Icon name="back" />
         <span>{S.pos.orderScreen.back}</span>
       </button>
-      <Title>
+      <Title className={onGuests !== undefined && people !== '' ? 'pos-title-split' : undefined}>
         {order === null ? (
           fallbackTitle
         ) : onGuests !== undefined && people !== '' ? (
           <>
-            {orderTitle(order)}{' '}
+            {/* The name is cut with "…" when the bar is tight; the count never is (TM-2172). */}
+            <span className="pos-title-text">{orderTitle(order)}</span>
             <button
               type="button"
               className="pos-title-people"

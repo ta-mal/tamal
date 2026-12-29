@@ -1,7 +1,8 @@
 import type { Order } from '@tamal/api-client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { GuestsSheet, closesOnChoice } from './GuestsSheet';
+import { moreGuests } from './GuestChips';
+import { GuestsSheet, closesOnChoice, countShown } from './GuestsSheet';
 import { OrderHeader } from './OrderHeader';
 
 /** TM-2172 (proposed, recommended default, waiter loop r135): the count after the first Enviar. */
@@ -34,7 +35,9 @@ const header = (o: Order, extra: { onGuests?: () => void } = {}) =>
 describe('the folded title (TM-2172)', () => {
   it('is a button that says the count once the waiter can change it', () => {
     const markup = header(order(4), { onGuests: () => undefined });
-    expect(markup).toMatch(/<h1>[^]*<button[^>]*class="pos-title-people"[^>]*>[^<]*4 pers\.</u);
+    expect(markup).toMatch(
+      /<h1[^>]*>[^]*<button[^>]*class="pos-title-people"[^>]*>[^<]*4 pers\.</u,
+    );
     expect(markup).not.toContain('+ Personas');
   });
 
@@ -62,6 +65,13 @@ describe('the guests sheet (TM-2172)', () => {
     for (const n of [1, 2, 3, 4, 5, 6]) expect(markup).toContain(`aria-label="${n} `);
     expect(markup).toContain('aria-label="Más personas"');
     expect(markup).toMatch(/aria-pressed="true"[^>]*aria-label="4 personas"/u);
+  });
+
+  it('counts "+" from the last tap, not from a count the store has not read back yet', () => {
+    // The order still reads 6 while the first "+" (7) is being saved: the second "+" is 8.
+    expect(moreGuests(countShown(7, 6))).toBe(8);
+    expect(countShown(undefined, 6)).toBe(6);
+    expect(countShown(null, 6)).toBeNull();
   });
 
   it('closes after a number or a clear, and stays open for the "7+" steps', () => {
