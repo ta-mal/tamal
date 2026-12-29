@@ -144,8 +144,11 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   No bar while it is open. The waiter taps nothing: he is told before he takes the next order,
   and Enviar asks a manager's PIN only for kitchen dishes after the close (5.11).
 - **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
-  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per waiter with open
-  tables, the longest wait first: "Ana · 3 mesas · 18 min máx". A chip turns amber at the same
+  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per signed-in waiter
+  (proposed, recommended default "todos-en-tira", waiter loop r81, #1948; it was one chip per
+  waiter with open tables): those with open tables first, the longest wait first, "Ana · 3 mesas
+  · 18 min máx"; those signed in today with none read "Pepe · 0", faded, at the end (a tap says
+  "Pepe no tiene mesas abiertas"), first names only. A chip turns amber at the same
   mark as the tiles' "En cocina" (10 min). One tap on a chip shows only that waiter's tables,
   the longest wait first; the same chip again clears it. Only a person who holds `pos.void` (as
   the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
