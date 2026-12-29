@@ -16,6 +16,7 @@ import { messageOf, printFailureText } from '../useOrderActions';
 import '../bill.css';
 import '../closedAccount.css';
 import { billView } from './billView';
+import { ClosedVoids } from './ClosedVoids';
 import { counts } from './lines';
 import { PaymentsStrip } from './PaymentsStrip';
 
@@ -40,6 +41,7 @@ export function ClosedAccount({
   onRefundWhole,
   onFixChange,
   onReopen,
+  remakeNote = null,
   discountReasons = {},
 }: {
   order: Order;
@@ -49,6 +51,8 @@ export function ClosedAccount({
   weightItems?: ReadonlySet<string> | undefined;
   /** #1597: "Rehacer" on a sent dish of this paid check (it stays closed). Left out: no button. */
   onRemake?: (line: OrderLine) => void;
+  /** #2095: what the last "Rehacer" on this bill did ("La cuenta sigue pagada"), or null. */
+  remakeNote?: { bad: boolean; text: string } | null;
   /** #1679: "Devolver un platillo" (a manager's PIN asks for itself). Left out: no button. */
   onRefund?: (() => void) | undefined;
   /** #1851: "Devolver toda la cuenta" (a manager's PIN asks for itself). Left out: no button. */
@@ -181,6 +185,8 @@ export function ClosedAccount({
               ))}
             </ul>
           )}
+          {/* #1970: the voided dishes stay on the paid bill, struck through, with who and why */}
+          <ClosedVoids order={order} names={names} weightItems={weightItems} />
         </div>
         <div className="pos-bill-close">
           <dl className="pos-bill-sums">
@@ -252,6 +258,15 @@ export function ClosedAccount({
           data-testid="reprint-note"
         >
           {note.text}
+        </p>
+      )}
+      {remakeNote !== null && (
+        <p
+          className={remakeNote.bad ? 'pos-receipt-note is-bad' : 'pos-receipt-note'}
+          role={remakeNote.bad ? 'alert' : 'status'}
+          data-testid="remake-note"
+        >
+          {remakeNote.text}
         </p>
       )}
       <div className="pos-closed-actions">
