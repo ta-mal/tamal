@@ -120,12 +120,13 @@ export async function billsOnServer(
   };
 }
 
-/** A tablet of its own, on the floor, signed in as Ana. The caller closes `opened` after the test. */
+/** A tablet of its own, on the floor, signed in as Ana (or `who`). The caller closes `opened` after the test. */
 export async function tablet(
   browser: Browser,
   baseURL: string | undefined,
   own: Shared,
   opened: BrowserContext[],
+  who: { name: string; pin: string } = { name: 'Ana', pin: '3333' },
 ): Promise<Page> {
   const context = await browser.newContext({
     ...(baseURL === undefined ? {} : { baseURL }),
@@ -141,7 +142,7 @@ export async function tablet(
     { timeout: 60_000 },
   );
   await pairByLink(page);
-  await enter(page, 'Ana', '3333');
+  await enter(page, who.name, who.pin);
   await snapshot;
   // The floor draws after the tablet's first database read, which on a loaded runner took over 5 s (#1343).
   await expect(tile(page, own.label)).toBeVisible({ timeout: 30_000 });

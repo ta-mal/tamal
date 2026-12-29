@@ -148,9 +148,10 @@ def test_a_person_with_no_name_reads_as_a_question_mark() -> None:
     assert [(r.key, r.label) for r in rows] == [(str(NOBODY), "?")]
 
 
-def test_only_hour_and_staff_are_grouped_here() -> None:
-    with pytest.raises(ValueError, match="item"):
-        day_sales([], group_by=SalesGroupBy.item, start=DAY, end=DAY, timezone=ZONE)
+def test_only_hour_staff_and_item_are_grouped_here() -> None:
+    # #1859: `item` too (test_item_sales_1859.py)
+    with pytest.raises(ValueError, match="category"):
+        day_sales([], group_by=SalesGroupBy.category, start=DAY, end=DAY, timezone=ZONE)
 
 
 def test_an_empty_day_is_zero() -> None:
