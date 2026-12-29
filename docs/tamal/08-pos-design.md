@@ -748,6 +748,20 @@ and no change, and the corte lists it under "Apps de reparto (en Otro)", one row
 (`Rappi (1) $170.00`), below the methods. A guest who pays cash after all: one tap on Efectivo,
 counted as cash as always.
 
+Design addition (#2105 "dolares", waiter loop r116, proposed, recommended default; not in the
+approved design, ERMO to confirm): while a manager has set today's dollar rate (Caja, 6.2), the
+method row ends with **Dólares**: `Efectivo · Tarjeta · Transferencia · Otro · Dólares`. Without a
+rate the row is as above, so a restaurant that takes no dollars sees nothing new. Dólares shows the
+US bills that cover what is due, smallest first, at most three (from US$5, US$10, US$20, US$50,
+US$100), then **Otro** opens the pad under "Paga en dólares con" (cents allowed). As with pesos,
+**each bill tap takes the payment**. Above the bills one line reads the rate, "Tipo de cambio de hoy
+17.25"; the pad shows "US$20.00 = $345.00 al tipo de cambio 17.25" as it is typed. Change is always
+in pesos: the change screen says "Da de cambio $85.00" and **Listo**. Dollars worth less than what is
+due pay that much and the sheet stays on "Falta cobrar $X" for the rest, by any method. Cobrar,
+Dólares, US$20 = 3 taps, against 6 and mental arithmetic before. The paid bill, the closed bill and
+the corte's payment rows say "Pagó con US$20.00 (17.25)". The payment stores the dollars, the rate
+and their peso value, rounded once to the centavo (contract section 5).
+
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
 (method, amount, tip, tendered, reference); the change is the order and the quick bills.
@@ -853,6 +867,21 @@ read their time on the same clock and zone as the opening line (the server's, th
 a row of another day than today names its date, small, above the time ("sáb 26 dic" / "11:21 a.
 m."). No tap changes. Entry in `docs/decisions/pos-sync.md` ("Caja reads its times on the server's
 clock").
+
+Design addition (#2105 "dolares", 2026-12-29, waiter loop r116, proposed, recommended default; not in
+the approved design, ERMO to confirm): Caja has one row **Tipo de cambio del dólar**: "Sin fijar ·
+Fijar" until set, then "Dólar hoy $17.25 · Cambiar". **Fijar** opens a pad, "¿Cuántos pesos por
+dólar?", a decimal such as 17.25, then **Guardar**: a manager's own Caja saves at once (Caja, Fijar,
+type, Guardar); anyone else's asks a manager's PIN, and the last digit saves (checked by the server,
+so it needs the network; offline the sheet says so and saves nothing). **Quitar** turns dollars off for
+the rest of the day. The rate is the location's for its business day: the next day starts with none.
+The count sheet adds one row after the peso bills, **Dólares (US$)**, a typed total in dollars and
+cents (not by bill), shown when a rate was set today or the drawer took dollars. The result shows
+**Debía haber · Contaste · Diferencia** for pesos and, under it, the same in dollars ("Cuadra", "Falta
+US$5.00" in Loss Red, "Sobra US$5.00"); the dollars follow the blind count above (no figure before the
+count for who may not reopen). The pesos the drawer should hold leave the guest's dollars out and keep
+the peso change that went out. The corte prints **DÓLARES EN CAJA** with the same three figures. Entry
+in `docs/decisions/entries/pos-sync/TM-2105.md`.
 
 ### 6.3 Refund a dish of a closed bill (addition)
 
