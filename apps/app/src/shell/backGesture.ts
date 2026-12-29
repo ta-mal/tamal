@@ -29,6 +29,8 @@ export interface BackEnv {
   leave: () => void;
   /** Say "Toca Atrás otra vez para salir". */
   hint: () => void;
+  /** Close a modal that did not ask to answer Back; true when there was one. */
+  closeModal: () => boolean;
 }
 
 export type BackOutcome = 'answered' | 'hinted' | 'left';
@@ -55,6 +57,19 @@ export function createBackGesture(env: BackEnv) {
     press(): BackOutcome {
       let top: Answer | undefined;
       for (const each of answers) if (top === undefined || each.level >= top.level) top = each;
+      // A sheet first; then any other modal that is open (the navigation's "Más", "Salir"); then
+      // the screen under them.
+      if (top !== undefined && top.level >= SHEET) {
+        hintedAt = null;
+        env.keep();
+        top.run();
+        return 'answered';
+      }
+      if (env.closeModal()) {
+        hintedAt = null;
+        env.keep();
+        return 'answered';
+      }
       if (top !== undefined) {
         hintedAt = null;
         env.keep();
@@ -98,7 +113,24 @@ export const backGesture = createBackGesture({
       listen();
     });
   },
+  closeModal: () => {
+    const open = document.querySelector('dialog[open]');
+    if (!(open instanceof HTMLDialogElement)) return false;
+    open.close();
+    return true;
+  },
 });
+
+let pressing = false;
+
+/**
+ * True while a Back answered by the app is being delivered. The entry it lands on is the one the
+ * app was opened with, whose address may predate what a screen kept with `replaceState`
+ * (`useUrlParam`): such a screen must not read it as its own step back.
+ */
+export function backIsPressing(): boolean {
+  return pressing;
+}
 
 /** Listen for "say it": the hint to press Back again. Returns how to stop. */
 export function onExitHint(listen: () => void): () => void {
@@ -117,11 +149,18 @@ export function useBackGuard(): void {
     }
     const onPop = (event: PopStateEvent) => {
       if (isGuard(event.state)) return;
-      backGesture.press();
+      pressing = true;
+      window.setTimeout(() => {
+        pressing = false;
+      }, 0);
+      // A second Back in a row goes back past the app. If nothing is before it (an installed app
+      // opened on its own), that does nothing: stop answering, so the next Back is the system's.
+      if (backGesture.press() === 'left') window.removeEventListener('popstate', onPop, true);
     };
-    window.addEventListener('popstate', onPop);
+    // Capture: before the screens' own `popstate` listeners, which then see `backIsPressing()`.
+    window.addEventListener('popstate', onPop, true);
     return () => {
-      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('popstate', onPop, true);
     };
   }, []);
 }

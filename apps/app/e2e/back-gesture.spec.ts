@@ -67,6 +67,16 @@ test.describe('the system Back (TM-2140)', () => {
     expect(page.url()).not.toBe('about:blank');
   });
 
+  test('the "Bloquear" question closes first too, and the order stays', async ({ page }) => {
+    await unsentOrder(page);
+    await page.getByRole('button', { name: 'Bloquear' }).click();
+    await expect(page.getByTestId('leave-sheet')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('leave-sheet')).toBeHidden();
+    await expect(ticket(page)).toBeVisible();
+    await expect(question(page)).toHaveCount(0);
+  });
+
   test('on Mesas the first Back hints and a second one in a row leaves', async ({ page }) => {
     await giveOwnTable(page);
     await keepSalesOnTablet(page);

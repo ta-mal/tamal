@@ -5,15 +5,23 @@ import { createBackGesture, EXIT_WINDOW_MS, SCREEN, SHEET } from './backGesture'
 function setup() {
   const log: string[] = [];
   let clock = 1_000;
+  const modal = { open: false };
   const gesture = createBackGesture({
     now: () => clock,
     keep: () => log.push('keep'),
     leave: () => log.push('leave'),
     hint: () => log.push('hint'),
+    closeModal: () => {
+      if (!modal.open) return false;
+      modal.open = false;
+      log.push('modal closed');
+      return true;
+    },
   });
   return {
     gesture,
     log,
+    modal,
     wait: (ms: number) => {
       clock += ms;
     },
@@ -42,6 +50,23 @@ describe('the system Back (TM-2140)', () => {
     gesture.add(() => log.push('second'), SHEET);
     gesture.press();
     expect(log).toEqual(['keep', 'second']);
+  });
+
+  it('a modal that never asked to answer Back (Más, Salir) closes before the screen under it', () => {
+    const { gesture, log, modal } = setup();
+    gesture.add(() => log.push('order'), SCREEN);
+    modal.open = true;
+    expect(gesture.press()).toBe('answered');
+    expect(log).toEqual(['modal closed', 'keep']);
+    gesture.press();
+    expect(log).toEqual(['modal closed', 'keep', 'keep', 'order']);
+  });
+
+  it('on a place with a modal open the first Back closes it and does not hint', () => {
+    const { gesture, log, modal } = setup();
+    modal.open = true;
+    expect(gesture.press()).toBe('answered');
+    expect(log).not.toContain('hint');
   });
 
   it('a sheet that closed answers no more', () => {
