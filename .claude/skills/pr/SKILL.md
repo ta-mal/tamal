@@ -44,9 +44,10 @@ Run before pushing a PR.
 
 1. Rebase or merge `origin/main` into your branch (`git merge --no-commit origin/main`, then commit). Check that your migrations sort after main's newest, and renumber if not.
 2. Update the decision log in the same PR:
-   - a new entry in the topic file for every decision the PR makes or changes (format below);
+   - a new entry for every decision the PR makes or changes (format below). For `pos-sync` and `process` it is a new file `docs/decisions/entries/<topic>/TM-<n>.md`, never an edit to the end of the topic file; other topics get it in the topic file;
    - `Status:` changes on entries it supersedes or deprecates, with a link to the new entry;
-   - the topic's `## Now` (live on main, in progress, next, blocked on), written as it will read once this PR is merged (for example "on main: #<this PR>"), and its `## Open questions`.
+   - the topic's `## Now` (live on main, in progress, next, blocked on), written as it will read once this PR is merged (for example "on main: #<this PR>"), and its `## Open questions`. For `pos-sync` and `process` the "Now" text is the `- Now: <dated text>` line of the entry file, never a new bullet in the topic file;
+   - never a line in the header of `docs/tamal/03-api-contract.md`: a contract change's one-line note `changes/contract/TM-<n>.md` is its change log. CI ("Branch clash", `scripts/decision_entries.py check`) fails a PR that edits those shared lists.
    The README index holds only Topic, File and Owner: touch it only for a new topic. List the entries in the PR body's `## Decisions` section, or write `none` there.
 3. Mark each follow-up: file an issue, and put a one-line `# TODO: #<issue> <what>` at the spot in the code.
 4. Run `/check`, then `/review` (the skeptic review). Fix every must-fix and run `/check` again.
