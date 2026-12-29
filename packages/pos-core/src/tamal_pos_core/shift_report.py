@@ -20,7 +20,7 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
   count in another order, payment or not (#457); the server passes those (`voids_only`), so
   its report counts them as no ticket and no sale, like the day's sales, while their payments
   stay in the money and in `paid_not_in_sales` (#472). A tablet's own sum knows no clearance.
-  Since v0.260.0 (#1922, proposed) a table released with nothing on it is no ticket either
+  Since #1922 (proposed) a table released with nothing on it is no ticket either
   (`release.released_to_nothing`).
 - **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): those closed tickets' totals.
 - **Voids**: the lines voided after a station got them, of every order whose sale is the shift's.

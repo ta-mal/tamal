@@ -1,11 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.260.0** (`API_VERSION` 0.260.0; v0.260.0, 2026-12-28, #1922, proposed, recommended
-default (waiter loop r74) "liberar-mesa": no field changes, no migration; a table opened by mistake is freed with the bill's
-ordinary `cancelled` event marked `data.released: true` (section 5.1 rule 3, client rule 18); a release that stands over a line
-another device added or sent is stored and flagged `sync_conflict`, never refused (5.2; vectors `table_release.json`); a
-release with nothing on it is no ticket in the corte (5.5 rule 1); minimum app unchanged (an older tablet makes no release);
-main is 0.241.0 (#1854) and open PRs claim up to 0.259.0, so this takes 0.260.0 (it was 0.240.0);
+Date: 2026-12-02. Status: **proposed, v0.241.0** (`API_VERSION` 0.241.0 when it stopped being typed: since TM-1931 it is
+counted from the note files, see `GET /v1/health`; 2026-12-28, #1922, proposed, recommended default (waiter loop r74)
+"liberar-mesa", note `changes/contract/TM-1922.md`: no field changes, no migration; a table opened by mistake is freed with
+the bill's ordinary `cancelled` event marked `data.released: true` (section 5.1 rule 3, client rule 18); a release that stands
+over a line another device added or sent is stored and flagged `sync_conflict`, never refused (5.2; vectors
+`table_release.json`); a release with nothing on it is no ticket in the corte (5.5 rule 1); minimum app unchanged (an older
+tablet makes no release);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
@@ -1910,7 +1911,7 @@ The details:
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
    brings its own `closed_at` and `cancelled_at`. At the same step, the earliest `closed_at`
    (or `cancelled_at`) stands. A check's `fiscal_status` moves forward the same way: none,
-   requested, in_global, stamped. **A table released** (v0.260.0, #1922, proposed, recommended
+   requested, in_global, stamped. **A table released** (#1922, proposed, recommended
    default (waiter loop r74) "liberar-mesa"): when the last unsent dish of a table's bill
    nothing came of is taken off (no line ever sent, no `sent` event, no payment at all), the
    tablet frees the table with the bill's ordinary `cancelled` event (no permission, 5.2),
@@ -2179,8 +2180,8 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   than its latest `reopened` event by more than the clock-skew tolerance (5 minutes), which
   nobody reopened (a `reopen_count` above the
   `reopened` events is `permission_missing`'s case instead). It is worked out again on every
-  push, so a `reopened` event that arrives later, from any device, ends it. Since v0.260.0
-  (#1922, proposed) also an order that stands cancelled by releases only (every `cancelled`
+  push, so a `reopened` event that arrives later, from any device, ends it. Since #1922
+  (proposed) also an order that stands cancelled by releases only (every `cancelled`
   event of its current cycle, or with no cycle, is marked `data.released: true` with no
   `authorized_by`; 5.1 rule 3) and holds a line not voided and not replaced: another device
   added or sent it where the releasing tablet saw no dish. A person's own cancel of the cycle
@@ -2578,7 +2579,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     its table's check (the bill's own table first, then by join), the shared ones on every check
     in equal parts (#1625: `share_check_ids` naming all of them, the dish on check 1; money rule
     9), and saves it as an ordinary `by_item` split (rule 5).
-18. **Free a table opened by mistake** (v0.260.0, #1922, proposed, recommended default (waiter
+18. **Free a table opened by mistake** (#1922, proposed, recommended default (waiter
     loop r74) "liberar-mesa"). When the waiter takes off the last unsent dish of a table's bill
     nothing came of (rule 5.1.3) and set nothing else on it (no guests, no note, no table
     allergy, no discount), cancel the bill as a release in the same save: the `cancelled`
@@ -2716,8 +2717,8 @@ that took it:
    ticket (#337); since v0.21.1 (#472) the server's report also counts as no ticket and no sale
    a merged-away order a manager cleared with no line of its own left (they count in the other
    order, section 5.9), as the day's sales do: its payments stay in the money (rule 3) and in
-   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it. Since v0.260.0
-   (#1922, proposed, recommended default (waiter loop r74)) a table released with nothing on it
+   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it. Since #1922
+   (proposed, recommended default (waiter loop r74)) a table released with nothing on it
    is no ticket either, on the server and the tablet alike: an order cancelled by releases only
    (section 5.1 rule 3), with no line not voided and not replaced, no line ever sent, no `sent`
    event and no payment at all (`tamal_pos_core.release.released_to_nothing`; vectors
