@@ -51,6 +51,7 @@ import type {
   CutoverUpdate,
   Dashboard,
   Device,
+  DeviceClock,
   DeviceUpdate,
   DishCostDetail,
   ErrorResponse,
@@ -2585,6 +2586,32 @@ export const operations = {
     tag: 'sales-review',
     tags: ['Sales review'],
     pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  listDeviceClocks: {
+    operationId: 'list_device_clocks',
+    operationName: 'listDeviceClocks',
+    method: 'GET',
+    path: '/v1/locations/{id}/device-clocks',
+    url: '/v1/locations/{id}/device-clocks',
+    route: 'GET /v1/locations/:id/device-clocks',
+    tag: 'staff-and-devices',
+    tags: ['Staff and devices'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
     queryParams: [],
     serialization: {
       explode: [],
@@ -5133,6 +5160,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: PageLocationCutover;
+    error: ErrorResponse;
+  };
+  listDeviceClocks: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: DeviceClock[];
     error: ErrorResponse;
   };
   listDevices: {

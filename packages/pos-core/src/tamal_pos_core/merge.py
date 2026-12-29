@@ -76,6 +76,7 @@ from tamal_pos_core.flags import (
     state_flags_of_shift,
 )
 from tamal_pos_core.fold_receipts import FoldReceipts
+from tamal_pos_core.future_clocks import filed_at, future_clocks_held
 from tamal_pos_core.held_voids import held_voids_kept
 from tamal_pos_core.identity import (
     Act,
@@ -668,10 +669,16 @@ def merge_order(
     pushed, reversal_disagreed = _reversal_devices_stamped(stored, pushed, ctx)
     as_sent = pushed
     pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
+    # TM-2153 (proposed): a clock of `changed_at` past the server's never beats one it holds
+    held_clocks = future_clocks_held(
+        stored, pushed, ctx, order_facts=_ORDER_FACTS, line_facts=_LINE_FACTS
+    )
+    future_clock, pushed = held_clocks is not pushed, held_clocks
     try:
         alone = _join(pushed, pushed)
-        # The device's amounts are checked against its own document, a dropped void included.
-        sent_alone = _join(as_sent, as_sent) if reset_clock else alone
+        # The device's amounts are checked against its own document, a dropped void included
+        # (and a change TM-2153 did not let stand).
+        sent_alone = _join(as_sent, as_sent) if reset_clock or future_clock else alone
         merged = alone if stored is None else _join(stored, pushed)
     except (ValueError, ArithmeticError):  # an amount beyond what the contract can carry
         message = "the order's amounts cannot be computed"
@@ -702,8 +709,9 @@ def merge_order(
         flags.add(SyncFlag.totals_mismatch)
         warn_capped("order merge", past_cap, location_id=ctx.location_id, order_id=merged.id)
     if stored is None and ctx.business_date_of is not None:
-        # Fixed at creation, like the rest of the header: decided once, from `opened_at`.
-        right = ctx.business_date_of(merged.opened_at)
+        # Fixed at creation, like the rest of the header: decided once, from `opened_at`, or
+        # from the server's clock when the device's is off (TM-2153).
+        right = ctx.business_date_of(filed_at(merged.opened_at, pushed.updated_at, ctx))
         if merged.business_date != right:
             flags.add(SyncFlag.business_date_adjusted)
             merged = merged.model_copy(update={"business_date": right})
@@ -917,7 +925,7 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
             update={"received": received_now(pushed, ctx, opening=True, close=True)}
         )
         if ctx.business_date_of is not None:
-            right = ctx.business_date_of(merged.opened_at)
+            right = ctx.business_date_of(filed_at(merged.opened_at, pushed.updated_at, ctx))
             if merged.business_date != right:
                 flags.add(SyncFlag.business_date_adjusted)
                 merged = merged.model_copy(update={"business_date": right})

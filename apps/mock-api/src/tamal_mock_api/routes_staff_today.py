@@ -15,7 +15,7 @@ from tamal_mock_api.devices import DEVICES
 from tamal_mock_api.kit import UserAuth, forbidden, not_found, perm, user_bearer
 from tamal_mock_api.routes_core import me_of
 from tamal_mock_api.state import STATE
-from tamal_pos_core.context import business_date
+from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, business_date
 from tamal_pos_core.staff_today import may_see_staff_today, staff_today
 
 router = APIRouter(prefix="/v1", tags=["Staff and devices"], dependencies=[Depends(user_bearer)])
@@ -60,3 +60,42 @@ def get_staff_today(id: UUID, auth: UserAuth, request: Request) -> i.StaffTodayL
         business_date=business_date(now, zone, cutoff),
         items=staff_today(sessions, people, now=now, timezone=zone, cutoff=cutoff),
     )
+
+
+@router.get(
+    "/locations/{id}/device-clocks",
+    summary="Tablets with a wrong clock",
+    description="TM-2153: the location's paired (not un-paired) tablets whose latest push was "
+    "sent more than the clock skew tolerance (5 minutes) from the server's clock, by name, then "
+    "id. A tablet leaves the list when it pushes again with a right clock. `staff_id` is the "
+    "person of its latest PIN session the server holds, null when it holds none. A caller "
+    "without `alerts.read` is `403`; a location the caller does not have is `404`.",
+    responses={
+        404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."}
+    },
+    **perm(P.alerts_read),
+)
+def list_device_clocks(id: UUID, auth: UserAuth) -> list[i.DeviceClock]:
+    me = me_of(auth.credentials if auth else "")
+    if P.alerts_read not in me.permissions:
+        raise forbidden()
+    if id != demo.LOC or not (me.all_locations or id in {loc.id for loc in me.locations}):
+        raise not_found("location")
+    rows: list[i.DeviceClock] = []
+    for device in DEVICES.devices():
+        held = STATE.clocks.get(device.id)
+        if device.location_id != id or device.revoked_at is not None or held is None:
+            continue
+        ahead, seen_at = held
+        if abs(ahead) <= DEFAULT_CLOCK_SKEW_TOLERANCE:
+            continue
+        rows.append(
+            i.DeviceClock(
+                device_id=device.id,
+                device_name=device.name,
+                staff_id=STATE.latest_pin_staff.get(device.id),
+                ahead_ms=ahead // dt.timedelta(milliseconds=1),
+                seen_at=seen_at,
+            )
+        )
+    return sorted(rows, key=lambda row: (row.device_name, row.device_id))

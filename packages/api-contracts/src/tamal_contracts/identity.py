@@ -397,6 +397,30 @@ class Device(Model):
     )
 
 
+MAX_CLOCK_AHEAD_MS = 2**53 - 1  # JSON numbers are doubles in every JavaScript client
+
+
+class DeviceClock(Model):
+    """TM-2153: a tablet whose clock was off at its latest push (`GET
+    /v1/locations/{id}/device-clocks`). A manager is told, so the tablet is fixed."""
+
+    device_id: UUID
+    device_name: Name
+    staff_id: UUID | None = Field(
+        description="The person of the device's latest PIN session the server holds (the "
+        "latest by when the server received it); null: it holds none."
+    )
+    ahead_ms: int = Field(
+        strict=True,
+        ge=-MAX_CLOCK_AHEAD_MS,
+        le=MAX_CLOCK_AHEAD_MS,
+        description="The device's clock less the server's at its latest push, in milliseconds: "
+        "positive = ahead, negative = behind.",
+        examples=[97_200_000],
+    )
+    seen_at: AwareDatetime = Field(description="The server's clock at that push.")
+
+
 PAIRING_CODE_PREFIX = "tamal_pair_"
 PAIRING_QR_PREFIX = "https://tamal.app/p#"
 """The QR is this plus the token: no server address (the app keeps its own) and no location

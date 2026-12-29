@@ -1103,6 +1103,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | DELETE | `/v1/staff/{id}` | Archive a staff member | `staff.manage` |
 | PUT | `/v1/staff/{id}/pin` | Set a person's PIN | `staff.manage` |
 | GET | `/v1/locations/{id}/staff-today` | Who works today at a location (v0.169.0, #1736) | `pos.reopen` |
+| GET | `/v1/locations/{id}/device-clocks` | Tablets with a wrong clock (TM-2153) | `alerts.read` |
 
 **Who works today** (v0.169.0, #1736, proposed, recommended default "caja-con-fondo"). A manager's
 Caja says "Hoy trabajan: Ana, Beto, Chuy". `GET /v1/locations/{id}/staff-today` lists every person
@@ -1113,6 +1114,16 @@ Only someone who may reopen (`pos.reopen`: owner, admin, manager) is told, with 
 a PIN session's token (`tamal_pos_core.staff_today.may_see_staff_today`, vectors
 `staff_today.json`); anyone else is `403` before the location is read, a location not the caller's
 is `404`. It names people, never money: an open shift's figures stay `pos.reopen`'s (5.5, #1666).
+
+**Tablets with a wrong clock** (TM-2153). `GET /v1/locations/{id}/device-clocks` (`alerts.read`)
+answers `list[DeviceClock]`: each paired (not un-paired) tablet of the location whose latest push
+was sent more than the clock skew tolerance (5 minutes, `DEFAULT_CLOCK_SKEW_TOLERANCE`) from the
+server's clock, by name, then id. A row has the tablet (`device_id`, `device_name`), the person of
+its latest PIN session the server holds (`staff_id`, null: none), `ahead_ms` (the tablet's clock
+less the server's at that push; positive = ahead, negative = behind) and `seen_at` (the server's
+clock then). A tablet leaves the list once it pushes again with a right clock. The POS's Alertas
+shows one line per tablet, "La tablet de Ana tiene la hora mal (27 h adelantada)" (proposed). A
+location not the caller's is `404`.
 
 **Settings**
 
@@ -1592,6 +1603,17 @@ The details:
    what a tablet writes when it edits a table's note (`note` and `changed_at.note`) and what the
    server stores after two tablets' edits arrive in either order; the tablet and `merge_order`
    both run it.
+   Since TM-2153 (proposed, recommended default, waiter loop r131): a clock a push stamped in
+   the future (past the server's clock when the push arrives by more than the clock skew
+   tolerance, 5 minutes) is never believed. When the server already holds a clock for that fact
+   (on the order, or on the same line), the pushed change does not stand and the fact keeps
+   the stored value and clock (for the split: the stored split stands whole); when it holds
+   none, the change stands with its clock held at the server's clock when the push arrived. So
+   the server never stores a clock past its own, and a tablet whose clock runs hours ahead
+   cannot beat a right tablet's later change, in any order of arrival
+   (`tamal_pos_core.future_clocks`). A fast tablet's change of a fact the server holds a clock
+   for, made before the tablet knew its gap, is lost; a tablet that knows its gap stamps on the
+   server's clock (see the flag `business_date_adjusted`).
 2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
    wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
    its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two
@@ -2340,7 +2362,17 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   and `catalog.write` (owner,
   admin, manager) sets the marks (on the real API since v0.18, section 3).
 - `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
-  time zone and its cutoff. The server's date is stored.
+  time zone and its cutoff. The server's date is stored. Since TM-2153 (proposed, recommended
+  default, waiter loop r131): when the device's clock is off (the push's `sent_at`, the
+  document's `updated_at` or its `opened_at` past the clock skew tolerance: `clock_skew`), a
+  new order or shift is filed on the business day of the server's own clock when the push
+  arrives, not of `opened_at`: a sale a tablet 27 h ahead makes today is in today's sales and
+  corte, never tomorrow's. It is stored, never refused; `opened_at` stays as the device sent it
+  and `clock_skew` stays for audit. A sale a skewed tablet made offline on an earlier day is
+  filed on the day it arrives (its clock cannot tell). A tablet that knows its gap from the
+  server (`server_time` of its sync answers) stamps every new fact, its PIN session's
+  `started_at` included, with its own clock plus that gap, frozen for the PIN session, so its
+  facts and its session stay on one clock and ordinary skew does not reach the server.
 - `shift_closed`: a payment or a cash movement the server did not have, for a shift that
   was closed before this push arrived, **and** that the cashier's count could not have
   included: it was created after the close (`created_at` later than `close.at`), or on
