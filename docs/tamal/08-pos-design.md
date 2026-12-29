@@ -666,7 +666,19 @@ with no dates, so the server picks the business day by its corte boundary, never
 clock, and refreshes every minute ("Actualizado 14:05"); the server answers only `reports.read`,
 so a cashier's or a waiter's token gets `403` and no list. Offline it keeps the last answer and
 says so ("No se pudieron leer las ventas; estas son las de las 14:05."). It is not the ERP's Reportes: no
-ranges, no export, no other grouping.
+ranges, no export, no other grouping than the three lists here.
+
+Design addition (#1859, waiter loop r59, proposed, recommended default "mas-vendido"; not in the
+approved design). Under "Por mesero", a third list **Lo más vendido hoy**: the server's first 5
+dishes of the business day, each with its units ("3 vendidos", "0.75 kg") and its money, most units
+first; **"Ver todos (N)"** opens the whole list in 1 tap when there are more (empty day: "Todavía
+no se vende nada hoy."). It reads `GET /v1/reports/sales?group_by=item`, the same day, bills and
+`reports.read` as the rest. Units are the ones paid for, as the corte counts them (voids,
+courtesies and refunded units out); "Vendido" keeps a refunded sale, so the list says what it
+leaves out ("No incluye $30.00 de platillos devueltos.") and the full list ends with "Suma de los
+platillos: $X". Reportes on the tablet is no dead end: it says "Reportes completos: en Tamal web
+(próximamente)." and offers **Ver Ventas de hoy** (1 tap). Cobrar's chips of an equal split say
+"Parte 1 de 3", as the strip does (§5.5).
 
 ## 6. Cashier flows
 
