@@ -1,6 +1,10 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed** (`API_VERSION` is counted from the notes in `changes/`, TM-1931; TM-1800, 2026-12-28, #1800, proposed,
+Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, TM-1931; TM-1859, #1859, 2026-12-27, proposed,
+recommended default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
+`GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged;
+note `changes/contract/TM-1859.md`;
+TM-1800, 2026-12-28, #1800, proposed,
 recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
 `discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
 on the corte"); no migration; minimum app not raised by this PR (note `changes/contract/TM-1800.md`);
@@ -1298,6 +1302,14 @@ biggest sale first. Rows carry no voids, and a person's row no discounts; the to
 the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte's. Needs `reports.read`: a manager's PIN session
 reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers `hour` and `staff` for
 at most 7 days and refuses the other groupings with `422` until they are built.
+Since TM-1859 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
+permission and location rule ("Lo más vendido hoy" on the tablet): one row per dish (`key` the menu item's id, `label` the
+name its latest line was sold under); `units` the units paid for on closed bills that count as tickets (a voided or replaced
+line, the units a courtesy freed, all of a bill a courtesy freed or that was left at $0.00 (#1854's close, a staff meal) and the units a dish refund the rule accepts gave back are
+out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own discount and their share of the bill's out)
+less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
+(the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,
+to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish.
 
 **Alerts**
 
