@@ -86,6 +86,7 @@ STICKY = frozenset(
 # needs `pos.sell` as on the tablet (#170 rule 5), with no PIN.
 # #1649 (proposed): so does "Mandar ya" on a take-out held for later (`kitchen_fired`).
 # #1775 (proposed): and "Alergia en la mesa" (`table_allergy`); one without it still counts.
+# #1817 (approved by ERMO 2026-12-27): and "Entregar" on a take-out paid before pickup.
 SELLING_EVENTS = frozenset(
     {
         OrderEventKind.sent,
@@ -94,6 +95,7 @@ SELLING_EVENTS = frozenset(
         OrderEventKind.table_changed,
         OrderEventKind.kitchen_fired,
         OrderEventKind.table_allergy,
+        OrderEventKind.picked_up,
     }
 )
 

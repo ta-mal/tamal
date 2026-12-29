@@ -2,7 +2,7 @@
 import type { StatementLines, StatementPeriod } from '@tamal/api-client';
 import { addDays } from './periods';
 import { type DateRange, isLoss, percentOf, pesos, previousName, WEEKDAYS } from './summary';
-import { DAILY_ES as T } from './summaryStrings';
+import { SUMMARY_ES, DAILY_ES as T } from './summaryStrings';
 
 /** How far back the last day with sales is looked for, with its week and the same weekday before. */
 const BACK = 21;
@@ -102,7 +102,7 @@ export function digestText(
   const blocks = [
     [`${business}, ${longDay(day.date)}`],
     [
-      `${T.won(loss)} ${pesos(Math.abs(lines.net_profit))}${left === null ? '' : ` (${T.ofSales(left)})`}.`,
+      `${loss ? SUMMARY_ES.result.loss : SUMMARY_ES.result.profit}: ${pesos(Math.abs(lines.net_profit))}${left === null ? '' : ` (${T.ofSales(left)})`}.`,
       soldParts(day).join(''),
       T.gross(pesos(lines.gross_profit), percentOf(lines.gross_profit, lines.net_sales)),
       loss ? T.notEnough(costs) : T.costs(costs),

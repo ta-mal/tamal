@@ -736,6 +736,16 @@ class OrderEventKind(StrEnum):
     # only adds caution), and nothing takes one off. Joining a bill into another carries its marks
     # onto the one that stays (a new event naming the same allergens and words).
     table_allergy = "table_allergy"
+    # Since #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"):
+    # "Entregar" on a take-out paid before pickup: the bag went to the guest. `data` is `{}`. No
+    # manager's PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without
+    # it, never refused). Added like any event (union by id) on the closed order, which is never
+    # reopened for it; the order is handed over from the earliest one (set once) and nothing takes
+    # it back (`tamal_pos_core.handed_out`): until then a closed take-out waits on Mesas
+    # ("Para llevar"). Also since #1817: the `opened` event of a take-out made by "+ Agregar"
+    # on such an order may carry `data.add_on_of`, that order's id in canonical form: a bill of
+    # its own, paid on its own, that goes out with it. Stored as sent; only the tablet reads it.
+    picked_up = "picked_up"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
@@ -746,7 +756,7 @@ wrong, it was dropped. Another code is stored as sent and printed as it is."""
 CHANGE_EXTRAS_REASON: Final = "cambio_extras"
 """Since #1831 (proposed, recommended default "cambiar-extras"): the reason code of the
 void "Cambiar extras" writes on a sent dish, next to the line of the same dish and quantity with
-the new extras (section 5.15; `tamal_pos_core.voided_qty.change_of` finds that line by its facts,
+the new extras (section 5.16; `tamal_pos_core.voided_qty.change_of` finds that line by its facts,
 not by this code). The corte lists such a void only when the price went down."""
 
 REFUND_REASONS = ("no_llego", "calidad", "cobro_de_mas", "otro")

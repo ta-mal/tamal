@@ -74,6 +74,16 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* #1915: the late count in the header, red like a late ticket's age. */
+.cocina-late-chip {
+  border-color: var(--destructive);
+  color: var(--destructive);
+  font-weight: 800;
+}
+.cocina-late-chip[aria-pressed='true'] {
+  background: var(--destructive);
+  color: #fff;
+}
 .cocina-empty {
   display: grid;
   gap: 4px;
