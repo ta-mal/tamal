@@ -1343,6 +1343,8 @@ export interface VoidInput {
    * the rest, sent the same instant in the same round (contract 5.1 rule 2).
    */
   qty?: number;
+  /** #2049: a quick void (no PIN, the sender's, seconds after Enviar): the void says so. */
+  quick?: boolean;
 }
 
 /**
@@ -1365,7 +1367,7 @@ function qtyUnits(line: OrderLine): number | null {
  * without `replaces_line_id`, so it is found by what it shares with the voided line: made the
  * instant of the void, by the same person, the same dish sent in the same instant and round.
  */
-function remainderOf(order: Order, voided: OrderLine): OrderLine | undefined {
+export function remainderOf(order: Order, voided: OrderLine): OrderLine | undefined {
   if (voided.void == null) return undefined;
   const at = Date.parse(voided.void.at);
   return (order.lines ?? []).find(
@@ -1473,6 +1475,7 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
       reason_code: input.reasonCode,
       note: textOrNull(input.note),
       was_prepared: input.wasPrepared,
+      ...(input.quick === true ? { quick: true } : {}),
     },
   };
   // The older versions of this dish that nobody sent would count again once this one is gone

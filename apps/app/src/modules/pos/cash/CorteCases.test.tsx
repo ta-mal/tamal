@@ -67,6 +67,17 @@ describe('the cases to review above the corte (#1686)', () => {
     expect(words).toContain('Pidió Ana 19:25');
   });
 
+  it('says a quick void had no PIN, after who took it off (#2049)', () => {
+    const [first] = DAY.void_items ?? [];
+    if (first === undefined) throw new Error('no void');
+    const quick: ShiftReport = {
+      ...DAY,
+      void_items: [{ ...first, was_prepared: false, authorized_by: null, quick: true }],
+    };
+    expect(text(html(quick))).toContain('Canceló Ana 19:20 · sin PIN · anulación rápida');
+    expect(text(html(DAY))).not.toContain('anulación rápida');
+  });
+
   it('gives the reverted payment its own row: method, folio, amount, tip, reason, who, PIN', () => {
     const words = text(html(DAY));
     expect(words).toContain('Tarjeta · D-0001 $150.00');

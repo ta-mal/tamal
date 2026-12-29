@@ -65,6 +65,7 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
               [
                 P.voidedBy(who(v.by), time(v.at)),
                 v.authorized_by == null ? null : P.authorizedBy(who(v.authorized_by)),
+                v.quick === true && v.authorized_by == null ? T.casesQuick : null,
               ],
             ]}
           />

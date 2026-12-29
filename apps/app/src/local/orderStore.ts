@@ -61,6 +61,7 @@ import {
   recordRemake,
 } from './orderDocs';
 import { repeatLines, type RepeatResult } from './orderRepeat';
+import { canQuickVoid } from './quickVoid';
 import {
   type PinKeys,
   proveAuthorization,
@@ -674,6 +675,11 @@ export interface VoidDishInput {
   wasPrepared: boolean;
   /** #1302: how many units of a line of several; none means all of them. */
   qty?: number;
+  /**
+   * #2049: a quick void: the sender takes back their own dish within 90 s of Enviar, no PIN and
+   * not prepared. The store checks `canQuickVoid` itself and refuses otherwise.
+   */
+  quick?: boolean;
   /**
    * The manager who typed their PIN. Null (#1216) when the person voiding holds `pos.void`
    * themselves: no one else's PIN, no proof; the void names only its `by`.
@@ -2080,6 +2086,19 @@ export function createOrderCommands(
       if (authorizer === null) {
         // Their own right to void (checked on the staff list this tablet holds), no PIN.
         const done = await onOrder(orderId, async (order, actor, db) => {
+          const line = (order.lines ?? []).find((l) => l.id === lineId);
+          if (input.quick === true) {
+            // #2049: the sender's own fresh dish; the server decides again from its own clock.
+            if (line === undefined || !canQuickVoid(order, line, actor.by, actor.now)) {
+              throw new PosError('approver_not_allowed', 'the quick void no longer applies');
+            }
+            return voidLine(
+              order,
+              lineId,
+              { ...input, wasPrepared: false, authorizedBy: null, authorizationProof: null },
+              actor,
+            );
+          }
           await requireMayVoid(db, actor.by);
           return voidLine(
             order,

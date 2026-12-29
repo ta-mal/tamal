@@ -24,6 +24,7 @@ import {
   useVoidInfo,
 } from '../../../local/orderStore';
 import { onHold } from '../../../local/lineHold';
+import { canQuickVoid, QUICK_VOID_UI_MS } from '../../../local/quickVoid';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
 import { onServerClock } from '../../../local/serverClock';
@@ -192,6 +193,8 @@ export function OrderScreen({
   const [paying, setPaying] = useState(target.pay === true);
   const [splitting, setSplitting] = useState(target.split === true);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  // #2049: "Cambiar por otro" opens the menu at the voided dish's category.
+  const [menuAt, setMenuAt] = useState<{ itemId: string; nonce: number } | null>(null);
   // #1597: the sent dish being remade.
   const [remaking, setRemaking] = useState<OrderLine | null>(null);
   // #169: the dish (or null: the whole order) the discount sheet is open on.
@@ -1338,6 +1341,7 @@ export function OrderScreen({
           onTap={tapItem}
           onExtras={openExtras}
           onNote={openNote}
+          openAt={menuAt}
         />
         <Ticket
           order={order}
@@ -1409,6 +1413,37 @@ export function OrderScreen({
           {...(order === null ? {} : { splitWords: splitWords(order) })}
           onVoid={setVoiding}
           {...(canRemake ? { onRemake: setRemaking } : {})}
+          {...(canSell && order?.status === 'open'
+            ? {
+                quickSwap: {
+                  can: (line: OrderLine) =>
+                    canQuickVoid(order, line, pos.staffId, Date.now()) &&
+                    !voidWouldOverpay(order, line.id),
+                  onSwap: (line: OrderLine) => {
+                    actions
+                      .voidSent(line, {
+                        reasonCode: 'wrong_item',
+                        note: null,
+                        wasPrepared: false,
+                        quick: true,
+                        authorizer: null,
+                      })
+                      .then(
+                        () => {
+                          setMenuAt((last) => ({
+                            itemId: line.menu_item_id,
+                            nonce: (last?.nonce ?? 0) + 1,
+                          }));
+                        },
+                        () => {
+                          // The window closed on the way: the usual void sheet takes over.
+                          setVoiding(line);
+                        },
+                      );
+                  },
+                },
+              }
+            : {})}
           {...(canSell && order?.status === 'open' ? { onMove: actions.moveLine } : {})}
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
@@ -1644,6 +1679,13 @@ export function OrderScreen({
           paid={order !== null && voidWouldOverpay(order, voiding.id)}
           reasons={voidInfo.reasons}
           weightItems={weightItems}
+          quickUntil={
+            order !== null &&
+            canQuickVoid(order, voiding, pos.staffId, Date.now()) &&
+            voiding.sent_at != null
+              ? Date.parse(voiding.sent_at) + QUICK_VOID_UI_MS
+              : null
+          }
           onClose={() => {
             setVoiding(null);
           }}

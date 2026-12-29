@@ -44,6 +44,8 @@ export function voidItems(orders: readonly Order[], known: readonly Order[] = []
       by: gone.by,
       authorized_by: gone.authorized_by ?? null,
       at: gone.at,
+      // #2049: a quick void with no PIN, as the server lists it (`corte_detail.void_items`).
+      quick: gone.quick === true && (gone.authorized_by ?? null) === null,
     });
   }
   return rows.sort(byInstant((r) => r.line_id));

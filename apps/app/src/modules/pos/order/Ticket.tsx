@@ -39,7 +39,7 @@ import { RoundHead } from './RoundHead';
 import { inRoundOrder, latestRound, roundsOf } from './rounds';
 import { roundWho } from './senders';
 import { useRevealNewest } from './useRevealNewest';
-import { allowedName } from './voidTrail';
+import { voidTrailLine } from './voidTrail';
 
 /**
  * What Cobrar charges (#1164): the whole due, or, on a split table, the amount of the part the
@@ -505,6 +505,11 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** #1597 "Rehacer": a sent dish goes to the kitchen again. Left out: no button. */
   onRemake?: (line: OrderLine) => void;
   /**
+   * #2049 "Cambiar por otro": a dish this person sent seconds ago and nobody started is voided
+   * with no PIN and the menu opens at its category. `can` says whether a line gets the button.
+   */
+  quickSwap?: { can: (line: OrderLine) => boolean; onSwap: (line: OrderLine) => void };
+  /**
    * #1737: after a split by dish, each line names its check and "Pasar a Cuenta 2" moves it.
    * Left out: no tag and no button.
    */
@@ -557,6 +562,7 @@ export function Ticket({
   onReprintVoid,
   onVoid,
   onRemake,
+  quickSwap,
   onMove,
   onRepeat,
   voided,
@@ -933,6 +939,19 @@ export function Ticket({
                         : S.pos.ticket.sentBy(clockOf(row.line.sent_at, timeZone), lineWho)}
                     </span>
                     <span className="pos-tline-actions is-sent-actions">
+                      {quickSwap?.can(row.line) === true && (
+                        <button
+                          type="button"
+                          className="pos-remake-btn"
+                          data-testid="quick-swap"
+                          aria-label={S.pos.ticket.swapQuickLine(row.line.name)}
+                          onClick={() => {
+                            quickSwap.onSwap(row.line);
+                          }}
+                        >
+                          {S.pos.ticket.swapQuick}
+                        </button>
+                      )}
                       {onRemake !== undefined && (
                         <button
                           type="button"
@@ -1000,11 +1019,7 @@ export function Ticket({
                     <LineBody line={line} weight={isWeightLine(line, weightItems)} />
                     <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
                     <small className="pos-void-trail">
-                      {S.pos.ticket.voidedBy(
-                        names[line.void?.by ?? ''] ?? '',
-                        allowedName(line.void?.authorized_by, names),
-                        clockOf(line.void?.at, timeZone),
-                      )}
+                      {voidTrailLine(line.void, names, clockOf(line.void?.at, timeZone))}
                     </small>
                     <small className="pos-void-trail">
                       {S.pos.ticket.voidedWhy(

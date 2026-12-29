@@ -1159,6 +1159,12 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1216): a void by someone who may void names only them.
       voidedBy: (by: string, allowed: string, time: string) =>
         allowed === '' ? `${time} · Anuló ${by}` : `${time} · Anuló ${by} · Autorizó ${allowed}`,
+      // DECISION (proposed, recommended default "anulacion-rapida", 2026-12-29, #2049): the trail
+      // of a void the sender made within 90 s with no PIN.
+      voidedByQuick: (by: string, time: string) =>
+        `${time} · Anuló ${by} · sin PIN (menos de 90 s)`,
+      swapQuick: 'Cambiar por otro',
+      swapQuickLine: (name: string) => `Cambiar ${name} por otro`,
       voidedWhy: (reason: string, prepared: boolean) =>
         prepared ? `${reason} · Ya estaba preparado (merma)` : `${reason} · No se preparó`,
       // DECISION (proposed, 2026-12-16, #166): the copy of a kitchen ticket (design 5.8). With
@@ -1636,6 +1642,10 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1216): with nobody to pick, the PIN says who.
       chooseNoPick: 'Elige el motivo y si ya se preparó para escribir el PIN.',
       subtitleSelf: 'Ya se envió a cocina.',
+      // DECISION (proposed, recommended default "anulacion-rapida", 2026-12-29, #2049): the
+      // sender's own dish, less than 90 seconds after Enviar and not started: no PIN, no question.
+      subtitleQuick:
+        'Se envió hace menos de 90 segundos y cocina no la ha empezado. No hace falta PIN.',
       ownRefused: 'Esta tablet no te deja anular solo. Pide a un gerente que escriba su PIN.',
       typePin: (name: string) =>
         name === ''
@@ -2513,6 +2523,8 @@ export const S = {
       // opening with one tap to who did what, who allowed it and when.
       casesTitle: 'Para revisar',
       casesVoids: 'Cancelaciones',
+      // DECISION (proposed, recommended default "anulacion-rapida", 2026-12-29, #2049).
+      casesQuick: 'sin PIN · anulación rápida',
       casesRemakes: 'Rehechos',
       casesReversed: 'Cobros revertidos',
       casesTip: (amount: string) => `Propina ${amount}`,

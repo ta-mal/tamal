@@ -56,6 +56,8 @@ def merge_server_facts(
     # `received_at` None: the server's own facts are never `clock_skew`.
     # TODO: #1336 with no clock, `undo_charge.unvouched_undos` is not asked here: pass the stored
     # receipts so a late no-PIN undo keeps its `permission_missing` when a server fact lands.
+    # Since #2049 the same holds for a quick void: without `ctx.sends_received`,
+    # `voids_received` and `events_received` it is never exempt here (the safe side, a flag).
     server_ctx = replace(
         ctx, server_made=True, proof_keys=UNCHECKED, received_at=None, sent_at=None
     )
