@@ -129,13 +129,6 @@
   line-height: 1.5;
   text-align: center;
 }
-.nav-count .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 .nav-item > .nav-count {
   position: absolute;
   top: 2px;
@@ -516,6 +509,24 @@
   /* "Sin internet: la tablet sigue funcionando." is the fresher word while the sync chip still
      says "Al día" (it names the same thing once the sync chip catches up). */
   .greeting-notes:has(> .conn-link .chip-warn) .sync-note .chip-ok:not([data-testid]) {
+    display: none;
+  }
+  /* #1954: "Caja cerrada · Abrir turno" takes the place of "Con internet", and gives its own
+     to anything the sync chip or the connection has to say, so the row stays one line. */
+  .greeting-notes:has(> .drawer-closed) > .conn-link:not(:has(.chip-warn)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .greeting-notes:has(
+      > .conn-link .chip-warn,
+      .sync-note .chip:not(.chip-ok),
+      .sync-note [data-testid='uploaded-notice']
+    )
+    > .drawer-closed {
     display: none;
   }
   /* A change more than a day old says what to do, and nothing else would fit beside it.

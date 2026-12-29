@@ -22,6 +22,8 @@ import { goTo } from '../shell/reselect';
 import { SyncNote } from '../shell/SyncNote';
 import type { TabletsSource } from '../shell/TabletsPanel';
 import { maySeeTablets } from '../local/tablets';
+import { DrawerClosedChip } from '../shell/DrawerClosedChip';
+import { askFloatFocus, showsDrawerClosed, useDrawerState } from '../local/drawerState';
 import { useDestination } from '../shell/useDestination';
 import { ROLE_ES, S } from '../strings';
 import { Shell } from '../ui/Shell';
@@ -220,6 +222,13 @@ export function HomeScreen({
     ],
   );
 
+  // #1954 (proposed, "caja-cerrada"): this tablet's drawer is not open, said beside the status
+  // chips to who may open it, everywhere but Caja (which says it in full); a tap goes to Caja
+  const drawer = useDrawerState(paired.deviceId);
+  const cashKey = destinations.find((d) => d.key === 'pos.cash')?.key;
+  const drawerClosed =
+    cashKey !== undefined && currentKey !== cashKey && showsDrawerClosed(posPermissions, drawer);
+
   const answered = held !== null;
   // The business screens that open on a tablet read through the PIN session's client and hold
   // what the server said for this session (nothing until it answers).
@@ -279,6 +288,14 @@ export function HomeScreen({
         <div className="greeting-notes">
           <ConnectionNote tablet />
           <SyncNote tablets={tablets} />
+          <DrawerClosedChip
+            shown={drawerClosed}
+            onOpen={() => {
+              if (cashKey === undefined) return;
+              askFloatFocus();
+              goTo(cashKey, currentKey, go);
+            }}
+          />
         </div>
       </header>
       <ClockNote offsetMs={clockOff} />

@@ -1,6 +1,14 @@
 /** The pure rules of Finanzas › Desglose (#1354): the income statement and the figures on it. */
 import type { ExpenseCategory, StatementLines } from '@tamal/api-client';
-import { type DateRange, percentOf, pesos, previousName, type ShortPeriod } from './summary';
+import {
+  type DateRange,
+  isLoss,
+  percentOf,
+  pesos,
+  previousName,
+  type ShortPeriod,
+} from './summary';
+import { SUMMARY_ES } from './summaryStrings';
 
 /** Category id to its kind, archived categories included. */
 export type Kinds = ReadonlyMap<string, ExpenseCategory['kind']>;
@@ -145,7 +153,11 @@ export function statementRows(
     own('payroll', 'Nómina', 'cost'),
     ...expenses(),
     { ...own('card_fees', 'Comisiones de tarjeta', 'cost'), detail: terminalRows(now, before) },
-    own('net_profit', 'Utilidad de operación', 'income'),
+    own(
+      'net_profit',
+      isLoss(now.net_profit) ? SUMMARY_ES.result.loss : SUMMARY_ES.result.profit,
+      'income',
+    ),
   ];
 }
 
