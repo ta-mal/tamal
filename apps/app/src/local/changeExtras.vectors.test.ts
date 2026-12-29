@@ -223,6 +223,22 @@ describe('Cambiar extras on a sent dish, the contract vectors (#1831)', () => {
     expect(shown.map((l) => [l.id, l.change])).toEqual([[now?.id, c.kitchen]]);
   });
 
+  // Skeptic review round 2: the REHACER's "Listo" names the remake, not the dish.
+  it('a dish whose REHACER was marked Listo goes out again as a REHACER', async () => {
+    const c = VECTORS.cases[1];
+    if (c === undefined) throw new Error('no case');
+    const { db, commands, order, line } = await sent(c, ['pos.sell', 'pos.kitchen']);
+    await commands.remakeDish(order.id, line.id, { note: 'Bien dorado', reasonCode: null });
+    const remade = (await readOrder(db, order.id))?.events?.find((e) => e.kind === 'line_remade');
+    await commands.markKitchenReady(order.id, COCINA.id, [], [remade?.id ?? '']);
+    await commands.changeExtras(order.id, line.id, { options: counted(c.after), authorizer: null });
+    const after = await readOrder(db, order.id);
+    const now = after?.lines?.find((l) => l.void == null);
+    const remakes = (after?.events ?? []).filter((e) => e.kind === 'line_remade');
+    expect(remakes.at(-1)).toMatchObject({ note: 'con aguacate', data: { line_id: now?.id } });
+    expect(remakes).toHaveLength(2);
+  });
+
   it('a person who may void lowers the price with no PIN', async () => {
     const c = VECTORS.cases[0];
     if (c === undefined) throw new Error('no case');

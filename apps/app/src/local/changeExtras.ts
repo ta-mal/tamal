@@ -10,7 +10,7 @@ import { partLine } from './comboParts';
 import { lineGross, MONEY_LIMITS } from '@tamal/money';
 import { CHANGE_EXTRAS_REASON } from '@tamal/tickets';
 import type { KitchenStaff } from '../modules/pos/order/allergy';
-import { readyLineIds } from './kitchenRecall';
+import { readyLineIds, readyRemakeIds } from './kitchenRecall';
 import {
   type Actor,
   changeOf,
@@ -202,11 +202,23 @@ export function alreadyMade(order: Order, line: OrderLine, kitchen: KitchenStaff
   }
   const ready = readyLineIds(order, kitchen);
   if ([...ids].some((id) => ready.has(id))) return true;
+  // Skeptic review: a REHACER's "Listo" or "Lista para servir" names the remake (`remake_ids`).
+  const remakes = new Set(
+    (order.events ?? [])
+      .filter((event) => {
+        const remade: unknown = event.data?.line_id;
+        return event.kind === 'line_remade' && typeof remade === 'string' && ids.has(remade);
+      })
+      .map((event) => event.id),
+  );
+  const readyRemakes = readyRemakeIds(order, kitchen);
+  if ([...remakes].some((id) => readyRemakes.has(id))) return true;
+  const names = (raw: unknown, set: Set<string>) =>
+    Array.isArray(raw) && raw.some((id) => typeof id === 'string' && set.has(id));
   return (order.events ?? []).some(
     (event) =>
       event.kind === 'served' &&
-      Array.isArray(event.data?.line_ids) &&
-      (event.data.line_ids as unknown[]).some((id) => typeof id === 'string' && ids.has(id)),
+      (names(event.data?.line_ids, ids) || names(event.data?.remake_ids, remakes)),
   );
 }
 

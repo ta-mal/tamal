@@ -153,7 +153,10 @@ export function readyTickets(
         const row = rowOf(head, covering, replacing, since);
         if (row !== null) found.push(row);
       } else if (event.kind === 'line_remade') {
-        const line = remadeLine(order, event);
+        const remade = remadeLine(order, event);
+        // #1831: what is left of the dish (a change's new line), as its REHACER ticket shows it.
+        const left = remade?.void == null ? undefined : [...liveLineIds(order, [remade.id])][0];
+        const line = order.lines?.find((each) => each.id === left) ?? remade;
         if (line?.sent_at == null) continue;
         const struck = replaced.remakes.has(event.id);
         const lines = [
