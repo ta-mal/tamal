@@ -68,6 +68,22 @@ describe('search: no false matches on short words', () => {
     expect(found('taca')).toEqual([]);
     expect(found('tacoz')).toEqual([]);
   });
+  it('a slip never turns into a different dish ("queso" is not "quesa...")', () => {
+    const index = indexMenu([dish('Quesadilla de flor'), dish('Carnitas')], {});
+    expect(search(index, 'queso')).toEqual([]);
+    expect(search(index, 'carne')).toEqual([]);
+  });
+  it('a joined spelling needs 5 letters ("deho" is not "agua de horchata")', () => {
+    expect(found('deho')).toEqual([]);
+    expect(found('aguad')).toEqual(['Agua de horchata']);
+  });
+  it('an option needs 3 letters, and an inactive option is ignored', () => {
+    expect(found('horchata gr')).toEqual([]);
+    const off = {
+      size: { ...SIZE, options: [{ id: 'o1', name: 'Chica', is_active: false }] },
+    } as unknown as Record<string, ModifierGroup>;
+    expect(search(indexMenu(MENU, off), 'horchata chica')).toEqual([]);
+  });
   it('two slips are not forgiven', () => {
     expect(found('quesidila')).toEqual([]);
   });

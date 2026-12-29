@@ -66,17 +66,17 @@ function oneSlip(a: string, b: string): boolean {
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : b.slice(i + 1) === a.slice(i);
 }
 
-/** A typed word (5 letters or more) a slip away from a word of the dish, or from its beginning. */
+/** A typed word (5 letters or more) a slip away from a whole word of the dish (5 letters or more). */
 function nearly(typed: string, words: readonly string[]): boolean {
   return (
     typed.length >= SLIP_MIN &&
-    words.some(
-      (word) =>
-        word.length >= SLIP_MIN &&
-        (oneSlip(typed, word) || oneSlip(typed, word.slice(0, typed.length))),
-    )
+    words.some((word) => word.length >= SLIP_MIN && oneSlip(typed, word))
   );
 }
+
+/** A word typed (3 letters or more) that begins an option label ("chi" for "Chica"). */
+const startsOption = (typed: string, options: readonly string[]): boolean =>
+  typed.length >= 3 && options.some((option) => option.startsWith(typed));
 
 /**
  * The dishes that match every word typed, in the menu's order, with the ones where a word of
@@ -130,15 +130,16 @@ export function search(index: SearchIndex, query: string): MenuItem[] {
       // TM-2090: each word typed is a word of the name, an option label, or one slip from a word of
       // the name; or the whole is the name's words joined ("cocacola").
       const asJoined =
-        typed.length === 1 && forms[0]?.some((f) => joined.some((j) => j.startsWith(f)));
+        typed.length === 1 &&
+        forms[0]?.some((f) => f.length >= SLIP_MIN && joined.some((j) => j.startsWith(f)));
       if (asJoined === true) {
-        prefixes.push(item);
+        contains.push(item);
         continue;
       }
       const how = typed.map((word, i): 'name' | 'option' | 'slip' | 'none' => {
         if (starts(words, i) || has(words, i)) return 'name';
         const alternatives = forms[i] ?? [word];
-        if (alternatives.some((f) => options.some((o) => o.startsWith(f)))) return 'option';
+        if (alternatives.some((f) => startsOption(f, options))) return 'option';
         return alternatives.some((f) => nearly(f, words)) ? 'slip' : 'none';
       });
       if (how.includes('none')) continue;
