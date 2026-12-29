@@ -94,7 +94,7 @@ type Panel =
   | { kind: 'correct'; movement: CashMovement; toZero?: true }
   | { kind: 'close' }
   // #1822: "Hay 4 mesas abiertas. ¿Cerrar el turno de todos modos?", before the count
-  | { kind: 'openTables'; tables: string[] }
+  | { kind: 'openTables'; tables: string[]; unsent: number; partial: number }
   | null;
 
 /**
@@ -251,8 +251,8 @@ export function CashScreen() {
   const shiftNow = desk.shift;
   const askClose = () => {
     void readOpenTables(shiftNow).then(
-      (tables) => {
-        setPanel(tables.length > 0 ? { kind: 'openTables', tables } : { kind: 'close' });
+      (open) => {
+        setPanel(open.tables.length > 0 ? { kind: 'openTables', ...open } : { kind: 'close' });
       },
       () => {
         setPanel({ kind: 'close' }); // an unreadable list never blocks the close
@@ -470,6 +470,8 @@ export function CashScreen() {
       {panel?.kind === 'openTables' && (
         <OpenTablesAsk
           tables={panel.tables}
+          unsent={panel.unsent}
+          partial={panel.partial}
           onGo={() => {
             setPanel({ kind: 'close' });
           }}
