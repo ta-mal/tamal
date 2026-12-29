@@ -1069,6 +1069,9 @@ export const S = {
       printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, recommended default, waiter loop r73, #1916): a sent line the
+      // kitchen marked done says so on the order, a green chip beside "Enviado".
+      lineReady: 'Listo para llevar',
       // DECISION (proposed, recommended default, waiter loop r80, #1935): a round says who rang it,
       // by first name ("Ronda de 14:51 · Ana · 2 artículos"); when one round holds the dishes of
       // two people, each dish says whose it is ("Enviado 14:51 · Beto").

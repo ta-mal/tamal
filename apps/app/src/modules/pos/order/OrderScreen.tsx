@@ -53,6 +53,8 @@ import { WholeRefundSheet } from './WholeRefundSheet';
 import { standingFixOf } from '../../../local/changeFix';
 import { FixChangeSheet } from './FixChangeSheet';
 import { useNow } from '../floor/FloorScreen';
+import { readyLineIdsOf } from '../floor/kitchenWait';
+import { useKitchenStaff } from '../../../local/useKitchen';
 import { QrNotes } from './QrNotes';
 import { RefundQrSheet } from './RefundQrSheet';
 import { useQrRefunds } from './useQrRefunds';
@@ -303,6 +305,15 @@ export function OrderScreen({
     },
   );
   const stations = useStations();
+  // #1916: the sent dishes the kitchen marked done, read as the Mesas tile reads them.
+  const kitchenStaff = useKitchenStaff();
+  const readyLines = useMemo(
+    () =>
+      order === null
+        ? new Set<string>()
+        : readyLineIdsOf([order], now, { stations, kitchen: kitchenStaff }),
+    [order, now, stations, kitchenStaff],
+  );
   // #1854: "Cerrar cuenta · $0.00": one tap, no payment, back to Mesas with a toast naming why
   // the bill was free (the reason of its discount: "Comida de personal").
   const closeAtZeroNow = () => {
@@ -1377,6 +1388,7 @@ export function OrderScreen({
         />
         <Ticket
           order={order}
+          readyLines={readyLines}
           rows={rows}
           origins={origins}
           guestChips={
