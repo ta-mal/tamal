@@ -42,10 +42,10 @@ export function dishesMatching(sections: readonly MenuSection[], query: string):
   return [...starts, ...contains, ...described];
 }
 
-const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+export const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 /** The wall date (yyyy-mm-dd) and time (hh:mm, 24 h) of an instant in a time zone. */
-function wall(ms: number, timeZone: string): { date: string; time: string } {
+export function wall(ms: number, timeZone: string): { date: string; time: string } {
   const parts: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
   const format = new Intl.DateTimeFormat('en-US', {
     timeZone,

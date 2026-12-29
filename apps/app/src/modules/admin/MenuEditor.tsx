@@ -12,7 +12,9 @@ import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
 import { useAdmin } from './AdminContext';
 import { ItemForm } from './ItemForm';
-import { formatCents } from './menuForm';
+import { availabilityBody, formatCents } from './menuForm';
+import { readStaffNames } from './soldOutPeople';
+import { soldOutCount, soldOutLine, soldOutOnly } from './soldOutView';
 
 /** `n` numbers each opening of a form: it is the form's React key and what a late answer must match. */
 type Mode = { k: 'none' } | { k: 'new'; n: number } | { k: 'edit'; item: MenuItem; n: number };
@@ -43,6 +45,11 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   const opened = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // #1967: "Agotados (N)": the count is over the whole menu, whatever the search or category says.
+  const [onlyOut, setOnlyOut] = useState(false);
+  const [wholeMenu, setWholeMenu] = useState<MenuItem[] | null>(null);
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [backing, setBacking] = useState<string | null>(null);
   // An account limited to some locations may be refused a dish for every location (403): the
   // form then makes the dish for its one location, or asks which of several (TM-743, TM-765).
   const admin = useAdmin();
@@ -61,7 +68,8 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
     const run = { stopped: false };
     void (async () => {
       try {
-        const [cats, found, places, kitchens, items] = await Promise.all([
+        const filtered = q !== '' || categoryId !== '';
+        const [cats, found, places, kitchens, items, whole, staffNames] = await Promise.all([
           api.listAll('listMenuCategories'),
           api.listAll('listModifierGroups'),
           api.listAll('listLocations'),
@@ -72,8 +80,12 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
               ...(categoryId === '' ? {} : { category_id: categoryId }),
             },
           }),
+          filtered ? api.listAll('listMenuItems') : Promise.resolve(null),
+          readStaffNames(api),
         ]);
         if (run.stopped) return;
+        setWholeMenu(whole ?? items);
+        setNames(staffNames);
         // Archived ones stay: a dish still in one shows its name and keeps it in its form.
         setCategories(cats);
         setGroups(found.filter((g) => g.is_active !== false));
@@ -98,7 +110,28 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   const reload = useCallback(() => {
     setAttempt((n) => n + 1);
   }, []);
-  const names = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  const categoryNames = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+
+  // "Volver a disponible": one tap, no form. The dish is read as the first location sees it,
+  // as the list does.
+  async function backOnSale(item: MenuItem) {
+    if (backing !== null) return;
+    setBacking(item.id);
+    setNotice(null);
+    try {
+      await api.call('updateMenuItem', {
+        path: { id: item.id },
+        body: availabilityBody(item, true, locations[0]?.id ?? null),
+      });
+      setNotice(S.menu.backOnSaleDone(item.name));
+    } catch (error) {
+      if (isApiError(error) && error.status === 401) onExpired();
+      setNotice(isApiError(error) && !error.unreachable ? error.messageEs : S.menu.saveError);
+    } finally {
+      setBacking(null);
+      reload();
+    }
+  }
 
   // Opens the form of a dish, or a new one; the dish already open keeps its form and its typing.
   function openForm(next: { k: 'new' } | { k: 'edit'; item: MenuItem }) {
@@ -170,7 +203,9 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   }, [key]);
 
   const editing = mode.k !== 'none';
-  const items = load.k === 'ready' ? load.items : [];
+  const everyItem = load.k === 'ready' ? load.items : [];
+  const items = onlyOut ? soldOutOnly(everyItem) : everyItem;
+  const zone = locations[0]?.timezone ?? 'America/Mexico_City';
   return (
     <div className="menu-editor" data-editing={editing}>
       <div className="menu-list-side">
@@ -208,6 +243,16 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
           </div>
           <button
             type="button"
+            className="menu-out-chip"
+            aria-pressed={onlyOut}
+            onClick={() => {
+              setOnlyOut((on) => !on);
+            }}
+          >
+            {S.menu.soldOutChip(soldOutCount(wholeMenu ?? items))}
+          </button>
+          <button
+            type="button"
             ref={newButton}
             className="btn btn-primary btn-pos"
             onClick={() => {
@@ -239,7 +284,11 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
         )}
         {load.k === 'ready' && items.length === 0 && (
           <p className="hint">
-            {q === '' && categoryId === '' ? S.menu.empty : S.menu.emptySearch}
+            {onlyOut
+              ? S.menu.soldOutNone
+              : q === '' && categoryId === ''
+                ? S.menu.empty
+                : S.menu.emptySearch}
           </p>
         )}
         {items.length > 0 && (
@@ -258,14 +307,32 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
                   <span className="menu-row-what">
                     <span className="menu-row-name">{item.name}</span>
                     <span className="menu-row-meta">
-                      {names.get(item.category_id) ?? ''}
+                      {categoryNames.get(item.category_id) ?? ''}
                       {item.is_available === false && (
                         <span className="chip chip-warn">{S.menu.soldOut}</span>
                       )}
                     </span>
+                    {onlyOut && (
+                      <span className="menu-out-who" data-testid="menu-out-who">
+                        {soldOutLine(item, names, zone, Date.now())}
+                      </span>
+                    )}
                   </span>
                   <span className="menu-row-price">{formatCents(item.price)}</span>
                 </button>
+                {onlyOut && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-pos menu-out-back"
+                    aria-label={S.menu.backAvailableFor(item.name)}
+                    disabled={backing !== null}
+                    onClick={() => {
+                      void backOnSale(item);
+                    }}
+                  >
+                    {S.menu.backAvailable}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
