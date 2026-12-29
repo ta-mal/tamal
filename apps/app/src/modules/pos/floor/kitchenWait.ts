@@ -3,6 +3,7 @@ import {
   KITCHEN_HOURS,
   KITCHEN_SLOW_MIN,
   minutesSince,
+  readyIdsOf,
   replacementsAt,
   stationOf,
 } from '../../../local/kitchenDocs';
@@ -253,7 +254,8 @@ function waitingTickets(
         remakeIds: unserved.flatMap((line) =>
           replaced.firstTickets.has(line.id) && chainReady(line.id) ? chainOf(line.id) : [],
         ),
-        ready: ids.every((id) => ready.has(id)),
+        // TM-1960: a voided dish is never marked ready: the live ones are what the tile waits for.
+        ready: readyIdsOf(order, ids).every((id) => ready.has(id)),
         // The line's own `sent_at` is the truth; the event's time stands in when it is missing.
         sentAt: live.reduce(
           (least, line) => Math.min(least, Date.parse(line.sent_at ?? event.at)),
