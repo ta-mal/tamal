@@ -18,7 +18,9 @@ import { navigation } from './shell-helpers';
  * demo catalog holds the hidden "Fuera de menú" item.
  */
 
-const DISH = 'quesadillas de flor';
+// Not "quesadillas de flor": since #1933 the plural search finds the demo's "Quesadilla de flor de
+// calabaza" for it. No dish of the demo, nor one another test makes, has a word "oaxaqueña".
+const DISH = 'tlayuda oaxaqueña';
 
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
 const tile = (page: Page, label: string) =>
