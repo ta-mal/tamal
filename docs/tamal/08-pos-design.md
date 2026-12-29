@@ -300,6 +300,14 @@ agent knows the contract part). "Today" names the file it changes.
   "RECOGE 13:40", the floor card says "Recoge 13:40" ("Programado" while held), and named or
   timed take-outs are never behind "Ver todos". Rules: `docs/decisions/pos-sync.md` entry "A
   take-out for later", contract section 5.12.
+  **Cancelling while "Programado"** (addition, proposed, recommended default, TM-2138, waiter
+  loop r126): nothing is in Cocina yet, so the cancel sheet says "Todavía no ha salido a cocina.
+  Se cancela sin PIN." and the reason tap cancels (card, Seguir pedido, trash, reason: 4 taps);
+  Anular on a dish says "Todavía no ha salido a cocina. Se anula sin PIN." and the reason tap
+  takes it off. No "¿Ya se preparó?", no PIN, no cancellation ticket. The server judges the hold
+  by its own receipts (contract 5.12 rule 5); once the order fired (its time or "Mandar ya") the
+  usual §5.6 PIN flow applies, and a sheet left open switches to it. The corte lists such dishes
+  marked "Programado: no llegó a cocina".
 
 ### 5.2 Add dishes (rows 3 to 8)
 

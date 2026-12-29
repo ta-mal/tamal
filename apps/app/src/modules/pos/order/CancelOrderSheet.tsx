@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { CancelOrderInput } from '../../../local/orderStore';
+import { PosError, type CancelOrderInput } from '../../../local/orderStore';
 import type { VoidInfo } from '../../../local/queries';
 import type { Authority } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
@@ -13,6 +13,12 @@ interface Props {
   folio: string;
   /** True when no station got a dish and nobody paid: one tap, no PIN (contract 5.7). */
   free: boolean;
+  /**
+   * TM-2138 (proposed): a take-out still held from the kitchen ("Programado"), nobody paid: no
+   * station has a dish, so the reason tap cancels it with no PIN and no "was it made". Read on
+   * every render (the screen's clock ticks): once it fires the sheet asks for the PIN.
+   */
+  held?: boolean;
   /** True when a station has a dish of the check: "was it made" is asked once (#1036). */
   dishesSent: boolean;
   /** True when the check ever took a payment (a reversed one included): the sheet says so. */
@@ -39,6 +45,7 @@ const MISTAKE = 'opened_by_mistake';
 export function CancelOrderSheet({
   folio,
   free,
+  held: heldNow = false,
   dishesSent,
   hadPayment,
   authority,
@@ -46,6 +53,10 @@ export function CancelOrderSheet({
   onConfirm,
   onClose,
 }: Props) {
+  // TM-2138: the store checks the hold again when it saves; a refusal (it fired meanwhile)
+  // leaves the PIN flow for good, even if the screen's clock has not caught up yet.
+  const [heldFailed, setHeldFailed] = useState(false);
+  const held = heldNow && !heldFailed && !free;
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   // #1036: asked once for the whole check, like a single void asks it for its dish.
@@ -68,10 +79,66 @@ export function CancelOrderSheet({
   const pin = useManagerPin(
     authority,
     authority.managers,
-    !free && reason !== null && (!dishesSent || prepared !== null),
+    !free && !held && reason !== null && (!dishesSent || prepared !== null),
     confirm,
   );
   const { manager, ready, waitMs } = pin;
+
+  if (held) {
+    const cancelHeld = (code: string) => {
+      setReason(code);
+      setSaving(true);
+      setFailure(null);
+      onConfirm({ reasonCode: code, note: null, held: true }).catch((error: unknown) => {
+        setFailure(messageOf(error));
+        // Fired meanwhile: the manager's PIN takes over, the reason stays chosen.
+        if (error instanceof PosError && error.code === 'kitchen_released') setHeldFailed(true);
+        setSaving(false);
+      });
+    };
+    return (
+      <Sheet onClose={onClose} title={T.title(folio)} subtitle={T.heldBody}>
+        <div className="pos-item-form pos-void">
+          {failure !== null && (
+            <p className="pos-ticket-error" role="alert">
+              <span>{failure}</span>
+            </p>
+          )}
+          {reasons.length === 0 ? (
+            <p className="pos-ticket-error" role="alert">
+              <span>{S.pos.voidSheet.noReasons}</span>
+            </p>
+          ) : (
+            <div className="pos-group" role="radiogroup" aria-labelledby="cancel-reason">
+              <span className="pos-label" id="cancel-reason">
+                {T.reason}
+              </span>
+              <div className="pos-quick">
+                {reasons.map((r) => (
+                  <button
+                    key={r.code}
+                    type="button"
+                    role="radio"
+                    aria-checked={reason === r.code}
+                    className="pos-chip"
+                    disabled={saving}
+                    onClick={() => {
+                      cancelHeld(r.code);
+                    }}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <button type="button" className="btn btn-outline btn-pos" onClick={onClose}>
+            {T.keep}
+          </button>
+        </div>
+      </Sheet>
+    );
+  }
 
   if (free) {
     return (
@@ -118,6 +185,11 @@ export function CancelOrderSheet({
       subtitle={dishesSent ? T.subtitle : hadPayment ? T.subtitlePaid : T.subtitleVoided}
     >
       <div className="pos-item-form pos-void">
+        {failure !== null && (
+          <p className="pos-ticket-error" role="alert">
+            <span>{failure}</span>
+          </p>
+        )}
         {blocker !== null ? (
           <p className="pos-ticket-error" role="alert">
             <span>{blocker}</span>

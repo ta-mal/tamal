@@ -16,6 +16,12 @@ interface Props {
   authority: Authority;
   /** The person at the screen holds `pos.void` (#1216): no one's PIN, the second answer voids. */
   canVoid: boolean;
+  /**
+   * TM-2138 (proposed): the dish's take-out is still held from the kitchen ("Programado"): no
+   * station has it, so the reason tap takes it off with no PIN and no "¿Ya se preparó?". Read on
+   * every render (the screen's clock ticks): once it fires the sheet asks for the PIN.
+   */
+  held?: boolean;
   /** #1280: the dish's check already holds a payment this void would leave overpaid. */
   paid: boolean;
   reasons: VoidInfo['reasons'];
@@ -38,12 +44,17 @@ export function VoidSheet({
   line,
   authority,
   canVoid: mayVoid,
+  held: heldNow = false,
   paid,
   reasons,
   weightItems,
   onConfirm,
   onClose,
 }: Props) {
+  // TM-2138: the store checks the hold again when it saves; a refusal (it fired meanwhile)
+  // leaves the usual flow for good, even if the screen's clock has not caught up yet.
+  const [heldFailed, setHeldFailed] = useState(false);
+  const held = heldNow && !heldFailed;
   // The tablet's staff list can say otherwise than the screen (a role changed minutes ago): when
   // it refuses the person's own void, the sheet falls back to a manager's PIN.
   const [ownFailed, setOwnFailed] = useState(false);
@@ -89,6 +100,30 @@ export function VoidSheet({
     [onConfirm, note, partialQty],
   );
 
+  // TM-2138: a held dish is taken off at the reason tap: not made, nobody's PIN.
+  const voidHeld = useCallback(
+    async (why: string) => {
+      setOwnBusy(true);
+      setOwnError(null);
+      try {
+        await onConfirm({
+          reasonCode: why,
+          note: note.trim() === '' ? null : note.trim(),
+          wasPrepared: false,
+          ...(partialQty === null ? {} : { qty: partialQty }),
+          authorizer: null,
+          held: true,
+        });
+      } catch (error) {
+        setOwnError(messageOf(error));
+        // Fired meanwhile: the usual questions (and a manager's PIN) take over.
+        if (error instanceof PosError && error.code === 'kitchen_released') setHeldFailed(true);
+        setOwnBusy(false);
+      }
+    },
+    [onConfirm, note, partialQty],
+  );
+
   const confirm = useCallback(
     async (who: { id: string }, keys: NonNullable<VoidDishInput['authorizer']>['keys']) => {
       if (reason === null || prepared === null) return;
@@ -105,7 +140,7 @@ export function VoidSheet({
   const pin = useManagerPin(
     authority,
     authority.managers,
-    !canVoid && reason !== null && prepared !== null,
+    !held && !canVoid && reason !== null && prepared !== null,
     confirm,
     mode === 'pin',
   );
@@ -113,7 +148,7 @@ export function VoidSheet({
 
   const blocker = paid
     ? S.pos.voidSheet.paidFirst
-    : !canVoid && authority.managers.length === 0
+    : !held && !canVoid && authority.managers.length === 0
       ? S.pos.voidSheet.noManagers
       : reasons.length === 0
         ? S.pos.voidSheet.noReasons
@@ -149,7 +184,13 @@ export function VoidSheet({
           ? S.pos.voidSheet.titleOf(line.qty, line.name)
           : S.pos.voidSheet.title(line.name)
       }
-      subtitle={canVoid ? S.pos.voidSheet.subtitleSelf : S.pos.voidSheet.subtitle}
+      subtitle={
+        held
+          ? S.pos.voidSheet.subtitleHeld
+          : canVoid
+            ? S.pos.voidSheet.subtitleSelf
+            : S.pos.voidSheet.subtitle
+      }
     >
       <div className="pos-item-form pos-void">
         {blocker !== null ? (
@@ -158,7 +199,7 @@ export function VoidSheet({
           </p>
         ) : (
           <>
-            {canVoid && noteGroup}
+            {(canVoid || held) && noteGroup}
             {units !== null && (
               <div className="pos-group" role="radiogroup" aria-labelledby="void-howmany">
                 <span className="pos-label" id="void-howmany">
@@ -200,7 +241,8 @@ export function VoidSheet({
                     disabled={ownBusy}
                     onClick={() => {
                       setReason(r.code);
-                      if (canVoid && prepared !== null) void voidOwn(r.code, prepared);
+                      if (held) void voidHeld(r.code);
+                      else if (canVoid && prepared !== null) void voidOwn(r.code, prepared);
                     }}
                   >
                     {r.label}
@@ -208,31 +250,33 @@ export function VoidSheet({
                 ))}
               </div>
             </div>
-            <div className="pos-group" role="radiogroup" aria-labelledby="void-prepared">
-              <span className="pos-label" id="void-prepared">
-                {S.pos.voidSheet.prepared}
-              </span>
-              <div className="pos-quick pos-void-prepared">
-                {([true, false] as const).map((yes) => (
-                  <button
-                    key={String(yes)}
-                    type="button"
-                    role="radio"
-                    aria-checked={prepared === yes}
-                    className="pos-chip"
-                    disabled={ownBusy}
-                    onClick={() => {
-                      setPrepared(yes);
-                      if (canVoid && reason !== null) void voidOwn(reason, yes);
-                    }}
-                  >
-                    {yes ? S.pos.voidSheet.preparedYes : S.pos.voidSheet.preparedNo}
-                  </button>
-                ))}
+            {!held && (
+              <div className="pos-group" role="radiogroup" aria-labelledby="void-prepared">
+                <span className="pos-label" id="void-prepared">
+                  {S.pos.voidSheet.prepared}
+                </span>
+                <div className="pos-quick pos-void-prepared">
+                  {([true, false] as const).map((yes) => (
+                    <button
+                      key={String(yes)}
+                      type="button"
+                      role="radio"
+                      aria-checked={prepared === yes}
+                      className="pos-chip"
+                      disabled={ownBusy}
+                      onClick={() => {
+                        setPrepared(yes);
+                        if (canVoid && reason !== null) void voidOwn(reason, yes);
+                      }}
+                    >
+                      {yes ? S.pos.voidSheet.preparedYes : S.pos.voidSheet.preparedNo}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-            {!canVoid && noteGroup}
-            {!canVoid && mode === 'pick' && (
+            )}
+            {!canVoid && !held && noteGroup}
+            {!canVoid && !held && mode === 'pick' && (
               <div className="pos-group" role="radiogroup" aria-labelledby="void-who">
                 <span className="pos-label" id="void-who">
                   {S.pos.voidSheet.who}
@@ -261,7 +305,7 @@ export function VoidSheet({
                 <span>{ownError}</span>
               </p>
             )}
-            {!canVoid && (
+            {!canVoid && !held && (
               <section className="pos-void-pad" aria-label={S.pos.voidSheet.who} data-ready={ready}>
                 {units !== null && (
                   <p className="pos-void-count" data-testid="void-count">

@@ -10,6 +10,7 @@ import type {
 import { remadeLine } from './corteRemakes';
 import { countedVoids } from './corteVoids';
 import { voidedGross, voidedQty } from './orderDocs';
+import { takenBackWhileHeld } from './pickup';
 
 /**
  * #1686 (proposed, recommended default "corte-con-detalle"): the corte's own cases, one row each,
@@ -44,6 +45,7 @@ export function voidItems(orders: readonly Order[], known: readonly Order[] = []
       by: gone.by,
       authorized_by: gone.authorized_by ?? null,
       at: gone.at,
+      kitchen_held: takenBackWhileHeld(order, line), // TM-2138
     });
   }
   return rows.sort(byInstant((r) => r.line_id));

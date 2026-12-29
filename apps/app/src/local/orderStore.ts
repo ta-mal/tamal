@@ -649,6 +649,12 @@ export interface CancelOrderInput {
    */
   wasPrepared?: boolean;
   authorizer?: { staffId: string; keys: PinKeys };
+  /**
+   * TM-2138 (proposed): the sheet read the take-out as still held from the kitchen ("Programado"):
+   * every sent dish is taken off as not made, with no PIN, and nothing prints. Checked again when
+   * it is saved; once the order fired it is refused with `kitchen_released`.
+   */
+  held?: true;
 }
 
 /** #1597: what a remake changes ("Sin cebolla"; null: nothing) and why (a quick reason code). */
@@ -679,6 +685,12 @@ export interface VoidDishInput {
    * themselves: no one else's PIN, no proof; the void names only its `by`.
    */
   authorizer: { staffId: string; keys: PinKeys } | null;
+  /**
+   * TM-2138 (proposed): the dish's take-out is still held from the kitchen ("Programado"): no PIN
+   * and no `pos.void` (with `authorizer` null), nothing prints. Checked again when it is saved;
+   * once the order fired it is refused with `kitchen_released`.
+   */
+  held?: true;
 }
 
 /** What one "enviar" did, station by station. A failure never hides a station that printed. */
@@ -719,6 +731,18 @@ function requirePay(who: Who): void {
 function requireSell(who: Who): void {
   if (!hasPermission(who.permissions, 'pos.sell')) {
     throw new PosError('sell_permission_missing', 'this person may not sell');
+  }
+}
+
+/**
+ * TM-2138 (proposed): the no-PIN take-back of a take-out still "Programado" is checked again when
+ * it is saved, on the server's clock as this tablet reads it, with nobody ever paid: an order
+ * that fired meanwhile (its time, or a "Mandar ya" synced in) goes back to the PIN flow. The
+ * server judges the same by its own receipts and holds a late one for a manager.
+ */
+function requireStillHeld(order: Order, tabletNowMs: number): void {
+  if (!heldFromKitchen(order, onServerClock(tabletNowMs)) || (order.payments ?? []).length > 0) {
+    throw new PosError('kitchen_released', 'the order already went to the kitchen');
   }
 }
 
@@ -1980,6 +2004,47 @@ export function createOrderCommands(
     cancelOrder: async (orderId, input) => {
       const authorizer = input.authorizer;
       const voidedNow: string[] = [];
+      if (input.held === true && authorizer === undefined) {
+        // TM-2138: a take-out still "Programado": every sent dish is taken off as not made, with
+        // no PIN, then the check is cancelled. No station had a dish: nothing prints.
+        requireSell(who);
+        const done = await onOrder(
+          orderId,
+          (order, actor) => {
+            requireStillHeld(order, actor.now);
+            let current = order;
+            for (const line of order.lines ?? []) {
+              if (line.sent_at == null || line.void != null || line.superseded_by != null) continue;
+              current = voidLine(
+                current,
+                line.id,
+                {
+                  reasonCode: input.reasonCode,
+                  note: input.note,
+                  wasPrepared: false,
+                  authorizedBy: null,
+                  authorizationProof: null,
+                },
+                actor,
+              );
+            }
+            return cancelOrder(
+              current,
+              {
+                eventId: uuidv7(actor.now),
+                reasonCode: input.reasonCode,
+                note: input.note,
+                authorizedBy: '',
+                authorizationProof: '',
+                held: true,
+              },
+              actor,
+            );
+          },
+          false,
+        );
+        return (await readOrder(await writable(database), orderId)) ?? done;
+      }
       try {
         requireSell(who);
         const done = await onOrder(
@@ -2077,6 +2142,28 @@ export function createOrderCommands(
 
     voidDish: async (orderId, lineId, input) => {
       const { authorizer } = input;
+      if (authorizer === null && input.held === true) {
+        // TM-2138: a dish of a take-out still "Programado" is taken off like an unsent one: a
+        // seller's act, no PIN, no `pos.void`, not made. No station had it: nothing prints.
+        requireSell(who);
+        const done = await onOrder(orderId, (order, actor) => {
+          requireStillHeld(order, actor.now);
+          return voidLine(
+            order,
+            lineId,
+            {
+              reasonCode: input.reasonCode,
+              note: input.note,
+              wasPrepared: false,
+              ...(input.qty === undefined ? {} : { qty: input.qty }),
+              authorizedBy: null,
+              authorizationProof: null,
+            },
+            actor,
+          );
+        });
+        return (await readOrder(await writable(database), orderId)) ?? done;
+      }
       if (authorizer === null) {
         // Their own right to void (checked on the staff list this tablet holds), no PIN.
         const done = await onOrder(orderId, async (order, actor, db) => {

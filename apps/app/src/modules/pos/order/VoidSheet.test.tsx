@@ -72,3 +72,29 @@ describe('the void sheet of a dish whose check was paid (#1280)', () => {
     expect(markup).toContain('pos-void-pad');
   });
 });
+
+describe('Anular a dish of a take-out still held from the kitchen (TM-2138)', () => {
+  const held = renderToStaticMarkup(
+    <VoidSheet
+      line={{ id: 'l1', name: 'Corona' } as OrderLine}
+      authority={authority}
+      canVoid={false}
+      held
+      paid={false}
+      reasons={[{ code: 'customer_changed', label: 'Ya no lo quiere' }] as never}
+      onConfirm={() => Promise.resolve()}
+      onClose={() => undefined}
+    />,
+  );
+
+  it('says the kitchen does not have it and that no PIN is needed', () => {
+    expect(held).toContain('Todavía no ha salido a cocina. Se anula sin PIN.');
+    expect(held).not.toContain('Ya se envió a cocina');
+  });
+
+  it('asks only the reason: no "¿Ya se preparó?", no PIN pad', () => {
+    expect(held).toContain('Ya no lo quiere');
+    expect(held).not.toContain('¿Ya se preparó?');
+    expect(held).not.toContain('pos-void-pad');
+  });
+});

@@ -61,6 +61,7 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
                 P.courtesyReason(reasonLabel(context, v.reason_code)),
                 oneLine(v.note),
                 v.was_prepared ? P.wasPrepared : null,
+                v.kitchen_held === true ? P.kitchenHeld : null, // TM-2138
               ],
               [
                 P.voidedBy(who(v.by), time(v.at)),

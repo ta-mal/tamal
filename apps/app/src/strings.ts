@@ -1684,6 +1684,9 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1216): with nobody to pick, the PIN says who.
       chooseNoPick: 'Elige el motivo y si ya se preparó para escribir el PIN.',
       subtitleSelf: 'Ya se envió a cocina.',
+      // DECISION (proposed, recommended default, 2026-12-29, TM-2138): a dish of a take-out still
+      // "Programado" is taken off like an unsent one: the reason tap does it, no PIN, no merma.
+      subtitleHeld: 'Todavía no ha salido a cocina. Se anula sin PIN.',
       ownRefused: 'Esta tablet no te deja anular solo. Pide a un gerente que escriba su PIN.',
       typePin: (name: string) =>
         name === ''
@@ -1705,6 +1708,9 @@ export const S = {
       open: 'Cancelar cuenta',
       title: (folio: string) => `Cancelar la cuenta ${folio}`,
       freeBody: 'No se ha enviado nada a cocina ni se ha cobrado. Se cancela sin PIN.',
+      // DECISION (proposed, recommended default, 2026-12-29, TM-2138): a take-out still
+      // "Programado" (nothing in Cocina yet): the reason tap cancels it, no PIN, no merma.
+      heldBody: 'Todavía no ha salido a cocina. Se cancela sin PIN.',
       confirmFree: 'Sí, cancelar la cuenta',
       keep: 'No, volver a la cuenta',
       subtitle:
@@ -2723,6 +2729,8 @@ export const S = {
       line_voided: 'Ese artículo ya no está en el pedido.',
       line_not_sent: 'Ese artículo todavía no se envió: quítalo del pedido.',
       authorization_needed: 'Falta el PIN de un gerente para autorizarlo.',
+      // DECISION (proposed, 2026-12-29, TM-2138): a held take-out fired while the sheet was open.
+      kitchen_released: 'Ya salió a cocina. Un gerente debe autorizarlo con su PIN.',
       reason_needed: 'Elige el motivo.',
       // DECISION (proposed, 2026-12-14, #169): refusals of a discount.
       discount_invalid: 'Revisa el descuento: un porcentaje de 0 a 100 o un monto en pesos.',

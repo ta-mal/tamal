@@ -1078,6 +1078,34 @@ export interface CancelInput {
   note?: string | null;
   authorizedBy: string;
   authorizationProof: string;
+  /**
+   * TM-2138 (proposed): the caller read the take-out as still held from the kitchen on the
+   * server's clock and took every sent dish off with no PIN: no manager either, as long as nobody
+   * ever paid and no sent dish stands.
+   */
+  held?: boolean;
+}
+
+/**
+ * TM-2138 (proposed): a held take-out whose cancel needs no manager: nobody ever paid (a reversed
+ * payment counts) and every sent dish is already taken off. The server judges the same by its own
+ * receipts (`tamal_pos_core.held_takeout.held_cancels`).
+ */
+export function heldCancelReady(order: Order): boolean {
+  if ((order.payments ?? []).length > 0) return false;
+  const sent = (order.lines ?? []).filter((line) => line.sent_at != null);
+  return sent.length > 0 && sent.every((line) => line.void != null);
+}
+
+/**
+ * TM-2138 (proposed): a held take-out that can be cancelled with no PIN once its sent dishes are
+ * taken off: nobody ever paid, and no replaced sent dish stands (it is not taken off with them).
+ */
+export function heldCancelPossible(order: Order): boolean {
+  if ((order.payments ?? []).length > 0) return false;
+  return (order.lines ?? []).every(
+    (line) => line.sent_at == null || line.void != null || line.superseded_by == null,
+  );
 }
 
 /**
@@ -1109,7 +1137,7 @@ export function cancelOrder(order: Order, input: CancelInput, actor: Actor): Ord
   if (activeQrCheckouts(order, actor.now).length > 0) {
     throw new PosError('qr_in_progress', `order ${order.folio} has a guest paying by QR`);
   }
-  const needsManager = !cameToNothing(order);
+  const needsManager = !cameToNothing(order) && !(input.held === true && heldCancelReady(order));
   if (needsManager && (input.authorizedBy === '' || input.authorizationProof === '')) {
     throw new PosError(
       'authorization_needed',
