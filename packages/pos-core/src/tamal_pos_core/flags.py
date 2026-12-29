@@ -464,14 +464,15 @@ def paid_into_closed_shift(stored: Order | None, pushed: Order, ctx: PushContext
     return any(
         payment.id not in seen
         and (
-            (payment.tip_only and _held_closed(payment.shift_id, ctx))
+            (payment.tip_only and _server_holds_closed(payment.shift_id, ctx))
             or late_for_its_shift(payment.shift_id, payment.device_id, payment.created_at, ctx)
         )
         for payment in pushed.payments
     )
 
 
-def _held_closed(shift_id: UUID, ctx: PushContext) -> bool:
+def _server_holds_closed(shift_id: UUID, ctx: PushContext) -> bool:
+    """TM-2043: the server stored this shift's close before the push (`ctx.closed_shifts`)."""
     shift = ctx.closed_shifts.get(shift_id)
     return shift is not None and shift.close is not None
 

@@ -13,9 +13,20 @@ from dataclasses import replace
 from uuid import UUID
 
 import pytest
-from pos_documents import CTX, ITEMS, STAFF, WAITER, at, edit, event, line, order, payment
+from pos_documents import (
+    CTX,
+    ITEMS,
+    STAFF,
+    WAITER,
+    at,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    shift_close,
+)
 from pos_documents import shift as a_shift
-from pos_documents import shift_close
 from pydantic import ValidationError
 
 from tamal_contracts import pos as p
