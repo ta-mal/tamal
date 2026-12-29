@@ -687,6 +687,13 @@ export const S = {
       show: 'Mostrar',
       mine: 'Mis mesas',
       everyone: 'Todas',
+      // DECISION (proposed, recommended default, 2026-12-28, waiter loop r65, TM-1890): a third
+      // choice next to "Mis mesas" and "Todas" for everyone: every open table as a row, the one
+      // open the longest first, with the waiter, the time and the total. New Spanish: "Abiertas",
+      // "Mesas abiertas, la más antigua primero", "No hay mesas abiertas.".
+      open: 'Abiertas',
+      openList: 'Mesas abiertas, la más antigua primero',
+      openEmpty: 'No hay mesas abiertas.',
       mineHint: (n: number) => (n === 1 ? '1 mesa tuya' : `${n} mesas tuyas`),
       ofWaiter: (name: string) => `Mesa de ${name}`,
       // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
@@ -2508,6 +2515,13 @@ export const S = {
       casesReversed: 'Cobros revertidos',
       casesTip: (amount: string) => `Propina ${amount}`,
       casesCost: (amount: string) => `costo ${amount}`,
+      // DECISION (proposed, recommended default "descuentos-en-corte", 2026-12-27, #1800): the
+      // discounts and courtesies as two more groups, by reason with their subtotals, then each
+      // one with its bill, who gave it and when, and who allowed it. "Descuentos" counts the
+      // courtesies too, so its list ends with them as one subtotal.
+      casesDiscounts: 'Descuentos',
+      casesCourtesies: 'Cortesías',
+      casesCourtesiesApart: 'Cortesías (ver abajo)',
       newShift: 'Abrir otro turno',
       // DECISION (proposed, 2026-12-15, #175): counting a closed shift's drawer again.
       recount: 'Volver a contar el cajón',
