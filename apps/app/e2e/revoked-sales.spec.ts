@@ -79,9 +79,19 @@ const revoke = async (page: Page, deviceId: string) => {
   expect(gone.ok()).toBe(true);
 };
 
+const ME = '**/v1/me';
+
+/**
+ * #2041: the home screen asks `GET /v1/me` every minute, and a revoked tablet's ask finds out too.
+ * Where that check is not the way under test, it is held back from the revoke until the pairing
+ * screen shows (`pairAgainAndExpectSale` lets it through again).
+ */
+const holdMe = (page: Page) => page.route(ME, (route) => route.abort());
+
 /** Paired again to the same location: the unsent sale is what the push carries. */
 async function pairAgainAndExpectSale(page: Page, dish: string, tableLabel: string) {
   await expect(page.getByRole('heading', { name: GONE })).toBeVisible(WAIT);
+  await page.unroute(ME);
   await pushOpen(page, true);
   // The server took it: an ok answer to the push that carries the dish.
   const taken = page.waitForResponse(
@@ -99,8 +109,9 @@ async function pairAgainAndExpectSale(page: Page, dish: string, tableLabel: stri
 
 test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
   // #2041: a manager's Mesas asks who works today (#1952) with the PIN session's token, and on a
-  // revoked tablet that ask is answered `device_revoked` too, so it could find out before the way
-  // each test names. Held back in every test, as the pull is.
+  // revoked tablet the mock answers that ask `device_revoked` (#2045: the real API's answer
+  // differs), so it could find out before the way each test names. Held back in every test, as
+  // the pull is.
   test.beforeEach(async ({ page }) => {
     await page.route('**/staff-today**', (route) => route.abort());
   });
@@ -118,6 +129,7 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
 
     await navigation(page).getByRole('button', { name: 'Inventario' }).click();
     await expect(page.getByText('Aguacate Hass')).toBeVisible();
+    await holdMe(page);
     await revoke(page, deviceId);
     // Away from the stock and back: the screen asks again with the revoked token (it may ask by
     // itself first, then the buttons are gone and the clicks are not needed).
@@ -210,6 +222,7 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
     // the ask for the refund is what finds out.
     await table(page, paidLabel).click();
     await expect(payments.getByRole('button', { name: 'Reembolsar' })).toBeVisible();
+    await holdMe(page);
     await revoke(page, deviceId);
     await payments.getByRole('button', { name: 'Reembolsar' }).click();
     const sheet = page.getByRole('dialog', { name: /^Reembolsar / });
