@@ -144,11 +144,35 @@ describe('a whole-bill percent allowed by a PIN is capped at the pesos shown (TM
     expect(after.totals.discount).toBe(4750);
   });
 
-  it('#2001: a join into the capped bill keeps the discount at the cap', async () => {
-    const { commands, a, b } = await tablet(['pos.sell', 'pos.void']);
+  it('#2001: the PIN that allows a join gives the capped percent again at its new worth', async () => {
+    const { who, commands, a, b } = await tablet(['pos.sell', 'pos.void']);
+    await commands.discountOrder(a.id, half());
+    await expect(commands.mergeOrders(b.id, a.id)).rejects.toMatchObject({
+      code: 'authorization_needed',
+    });
+    const keys = proofKey();
+    const secret = Uint8Array.from(keys.proofKey);
+    const joined = await commands.mergeOrders(b.id, a.id, { staffId: MANAGER, keys });
+    expect(joined.totals.gross).toBe(9000);
+    expect(joined.discount).toMatchObject({ percent: '50', cap: 4500, authorized_by: MANAGER });
+    expect(joined.totals.discount).toBe(4500);
+    const message = discountAuthorizationMessage(
+      MANAGER,
+      who.deviceId,
+      'order_discount',
+      a.id,
+      Date.parse(joined.discount?.at ?? ''),
+      { kind: 'percent', percent: '50', cap: 4500, reasonCode: 'promo', note: null },
+    );
+    expect(joined.discount?.authorization_proof).toBe(await hmac(secret, message));
+  });
+
+  it('#2001: a join by a person who may discount gives the percent on their name', async () => {
+    const { commands, a, b } = await tablet(['pos.sell', 'pos.discount']);
     await commands.discountOrder(a.id, half());
     const joined = await commands.mergeOrders(b.id, a.id);
-    expect(joined.totals.gross).toBe(9000);
-    expect(joined.totals.discount).toBe(3250);
+    expect(joined.discount).toMatchObject({ percent: '50', by: ANA.id, authorized_by: null });
+    expect(joined.discount?.cap ?? null).toBeNull();
+    expect(joined.totals.discount).toBe(4500);
   });
 });

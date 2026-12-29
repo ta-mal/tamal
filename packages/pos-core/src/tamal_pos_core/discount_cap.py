@@ -48,6 +48,7 @@ def grew_past_its_pin(order: Order, staff: Mapping[UUID, Collection[Permission]]
         return False
     if off.authorized_by is None or Permission.pos_discount in staff.get(off.by, ()):
         return False  # no PIN behind it (the permission check's business), or the giver's own
+    # TODO: #2182 count the dishes a join brought as covered when that join was approved (#2001).
     then = sum(_worth_then(x, off.at) for x in order.lines if _counted_then(x, order))
     return discount_amount(order_discount_base(order), off) > discount_amount(then, off)
 

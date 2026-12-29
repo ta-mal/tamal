@@ -80,7 +80,7 @@ test('the message is seen before it leaves, and Atrás returns to Resumen', asyn
   const sheet = page.getByRole('dialog', { name: 'Compartir' });
   const text = (await sheet.getByRole('region', { name: 'Mensaje' }).textContent()) ?? '';
   expect(text).toContain('martes 1 de diciembre');
-  expect(text).toContain((await profit(page).textContent()) ?? '-');
+  expect(text).toContain(`Utilidad de operación: ${(await profit(page).textContent()) ?? '-'}`);
   if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/compartir.png` });
   await expect(sheet.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute(
     'href',
@@ -177,6 +177,6 @@ test('a loss and several branches: the worst first, each with its own figures', 
   ]);
   const places = page.getByRole('region', { name: 'Por sucursal' }).getByRole('listitem');
   await expect(places).toHaveCount(2);
-  await expect(places.last()).toHaveText('PolancoVendió $9,420Perdió$440');
+  await expect(places.last()).toHaveText('PolancoVendió $9,420Pérdida$440');
   if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/perdida.png` });
 });

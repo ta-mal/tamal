@@ -145,7 +145,13 @@ for (const [name, size] of [
       await remember(page);
       await openMonth(page);
       // the Resumen's payroll phrases for the same month: the mock's statement has one (30 nov - 6 dic)
-      await expect(page.getByRole('region', { name: 'Para revisar' })).toContainText('1 pendiente');
+      const review = page.getByRole('region', { name: 'Para revisar' });
+      await expect(review).toContainText('1 pendiente');
+      // the eye gets "1" once and a screen reader "1 pendiente" once, never "11 pendiente" (#2075)
+      const spoken = await review.getByText('1 pendiente', { exact: true }).boundingBox();
+      expect(spoken?.width).toBeLessThanOrEqual(1);
+      expect(spoken?.height).toBeLessThanOrEqual(1);
+      expect((await review.ariaSnapshot()).match(/1 pendiente/g)).toHaveLength(1);
       expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
       await expect(page.getByTestId('month-total')).toHaveText(/^\$[\d,]+\.\d\d$/);
       const group = page

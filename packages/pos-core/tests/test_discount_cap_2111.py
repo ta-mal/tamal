@@ -11,6 +11,7 @@ and a PIN-backed percent with no cap (an older app) that grew after the PIN is h
 
 from dataclasses import replace
 from decimal import Decimal as D
+from uuid import UUID
 
 from pos_documents import (
     CTX,
@@ -218,26 +219,41 @@ def test_a_capped_pin_percent_that_grew_is_not_held() -> None:
 # #2001: a join brings dishes into a bill with a whole-bill percent -----------------------------
 
 
-def joined(off: p.Discount) -> p.Order:
+def joined(off: p.Discount, *, authorized_by: UUID | None = None) -> p.Order:
     """Mesa 4's Alambre joins into Mesa 5, which had 50 % off its two beers."""
     target = two_beers(off)
     copy = line(500, ALAMBRE, t=40, item=1)
+    join = event(500, "merged_in", t=40, authorized_by=authorized_by)
     return priced(
         edit(target, 40, lines=[*target.lines, copy]).model_copy(
-            update={"events": [*target.events, event(500, "merged_in", t=40)]}
+            update={"events": [*target.events, join]}
         )
     )
 
 
 def test_a_join_into_a_capped_bill_keeps_the_discount_at_the_cap() -> None:
-    merged = merge_order(None, joined(pin_half(4500)), WITH_STAFF)
+    """#2001's PIN at the join still applies (#2182: a capped percent needn't ask it); with
+    it the bill is clean and the joined Alambre never pushes the discount past the cap."""
+    merged = merge_order(None, joined(pin_half(4500), authorized_by=MANAGER), WITH_STAFF)
     assert merged.document is not None
     assert merged.document.totals.gross == 23500
     assert merged.document.totals.discount == 4500
-    assert SyncFlag.permission_missing not in merged.result.flags
+    assert merged.result.flags == []
 
 
-def test_a_join_into_an_uncapped_pin_bill_is_held_for_a_manager() -> None:
-    merged = merge_order(None, joined(pin_half(None)), WITH_STAFF)
+def test_the_join_s_pin_giving_the_percent_again_with_a_new_cap_is_clean() -> None:
+    """The tablet's join on a manager's PIN gives the capped percent again at the join's instant
+    with its new worth (TM-2111 with #2001): the Alambre is covered, nothing is held."""
+    bill = joined(pin_half(4500), authorized_by=MANAGER)
+    again = pin_half(11750, t=40)
+    merged = merge_order(None, priced(edit(bill, 40, discount=again)), WITH_STAFF)
+    assert merged.document is not None
+    assert merged.document.totals.discount == 11750
+    assert merged.result.flags == []
+
+
+def test_a_join_into_an_uncapped_pin_bill_is_held_even_with_a_pin_on_the_join() -> None:
+    """An older tablet's uncapped percent grows with the Alambre past what the PIN saw: held."""
+    merged = merge_order(None, joined(pin_half(None), authorized_by=MANAGER), WITH_STAFF)
     assert merged.result.outcome is not PushOutcome.rejected
     assert SyncFlag.permission_missing in merged.result.flags
