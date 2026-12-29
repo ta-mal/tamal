@@ -7,10 +7,13 @@ import { type Account, demoAccount, signInErrorText, signInWithPassword } from '
 export function SignIn({
   onSignedIn,
   notice = null,
+  shared = false,
 }: {
   onSignedIn: (a: Account) => void;
   /** Why the manager is back here (a session that ended). */
   notice?: string | null;
+  /** #1990: on a shared tablet the browser is asked not to fill or offer to keep the account. */
+  shared?: boolean;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -79,7 +82,7 @@ export function SignIn({
         <input
           id="email"
           type="email"
-          autoComplete="username"
+          autoComplete={shared ? 'off' : 'username'}
           required
           value={email}
           onChange={(e) => {
@@ -92,7 +95,7 @@ export function SignIn({
         <input
           id="password"
           type="password"
-          autoComplete="current-password"
+          autoComplete={shared ? 'off' : 'current-password'}
           required
           value={password}
           aria-invalid={error === S.manager.badLogin}
