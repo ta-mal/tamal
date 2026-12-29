@@ -491,7 +491,7 @@ class PaymentReversal(Model):
         "the server holds a reversal, its stamp (a null one too) stays even when a later push "
         "brings a different reversal of the payment with an earlier `at` that replaces it; "
         "such a reversal from another device than the stamped one (any, for a null stamp; "
-        "since v0.257.0, #1829, any, its own included, when either is a `change_method` "
+        "since #1829, any, its own included, when either is a `change_method` "
         "reversal) flags the order `totals_mismatch`.",
     )
 
@@ -549,7 +549,7 @@ class Payment(Model):
     )
     replaces_payment_id: UUID | None = Field(
         default=None,
-        description="Since v0.257.0 (#1829, proposed, recommended default "
+        description="Since #1829 (proposed, recommended default "
         '"cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" '
         "on a closed bill, which is never reopened. The tablet writes both facts: the replaced "
         "payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with "
