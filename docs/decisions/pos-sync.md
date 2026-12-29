@@ -4492,6 +4492,17 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - HEADS-UP: contract 0.211.0 (additive `DishRefundData.whole_bill_id`; main is 0.205.0 (#1825), open PRs claim up to 0.210.0), no migration, minimum app 0.36.0 (an app before it refuses the new key, so it would count no money given back on such a bill and offer it again; main is 0.32.0, and 0.33.0, 0.34.0, 0.35.0, 0.37.0 and 0.38.0 are claimed by open PRs).
 - Links: issue #1851, #1679 (PR #1684), #1689, #1787 (PR #1789), #1750 (PR #1782); `packages/pos-core/src/tamal_pos_core/whole_bill.py`, `dish_refund.py`, `apps/app/src/local/wholeBill.ts`, `dishRefund.ts`, `refundDocs.ts`, `apps/app/src/modules/pos/order/WholeRefundSheet.tsx`, `ClosedAccount.tsx`; tests `packages/pos-core/tests/test_whole_bill_refund_1851.py`, `apps/app/src/local/orderStore.wholeRefund.test.ts`, `apps/app/src/modules/pos/order/wholeRefund.test.tsx`, `apps/app/e2e/whole-bill-refund.spec.ts`.
 
+### 2026-12-28 · A note on a dish of more than one unit asks "¿A cuántos?", "por-unidad" (#1865, proposed, recommended default (waiter loop r60))
+
+- Status: proposed, recommended default (waiter loop r60). ERMO did not answer within 15 minutes; nobody decided it. ERMO to accept or reject.
+- Recorded by: the TM-1865 PR, Guillermo's build lane.
+- Context: Don Chuy's guest orders "2 tacos al pastor sin cebolla, 1 con todo" on "Tacos al pastor (orden de 3)". A note chip hit all 3; the only way to say 2 was to type 25 characters.
+- DECISION (proposed, recommended default): on a dish with more than 1 unit (a quantity above 1, or a name ending "(orden de N)", N times the quantity), tapping a note chip does not add the dish yet: a row "¿A cuántos? 1 · 2 · 3 (todos)" shows under the chips, all preselected. One tap on a number adds the dish with the note "2 sin cebolla" (the chip's text with its first letter in lower case, after the number). "3 (todos)" keeps the plain note "Sin cebolla" as before. Nota, chip, 2 is 3 taps instead of 4 and 25 typed characters; all of them is now 3 taps instead of 2. A dish of 1 unit behaves exactly as before. Taking the chip off (tap it again) takes either form off. The count of units comes from the dish's name, because the menu has no field for it.
+- Wire: none. The note stays in the line's `note`, as text; the kitchen ticket, Cocina and the bill line print it as any note ("2 SIN CEBOLLA" on paper).
+- New Spanish text: "¿A cuántos?" and "N (todos)" (for example "3 (todos)"), and the note "2 sin cebolla".
+- HEADS-UP: no contract change, no migration, minimum app unchanged: the tablet alone.
+- Links: issue #1865, `docs/tamal/08-pos-design.md` section 5.2 (Nota), `apps/app/src/modules/pos/order/unitNote.ts`, `UnitRow.tsx`, `QuickSheet.tsx`, `ItemSheet.tsx`; tests `unitNote.test.ts`, `UnitRow.test.tsx`, `packages/tickets/src/tickets.test.ts`, `apps/app/e2e/nota-por-unidad.spec.ts`.
+
 ### 2026-12-28 · "Abiertas": every open table, the one open the longest first (#1890, proposed, recommended default (waiter loop r65))
 
 - Status: proposed, recommended default (waiter loop r65). Nobody decided it; ERMO to accept or reject. A small addition to `docs/tamal/08-pos-design.md` §3 (Mesas is home): the design already gives a waiter "Mis mesas, oldest first"; this gives a manager the same order over the whole floor.
