@@ -147,6 +147,21 @@ def test_a_tip_given_back_today_of_yesterday_s_bill_comes_off_today_s_tips() -> 
     assert [(r.label, r.tips) for r in rows] == [("Ana", 500)]
 
 
+def test_a_waiter_s_tips_stop_at_zero_when_an_earlier_tip_given_back_is_more() -> None:
+    """Review round 2: Ana's $15.00 tip of yesterday given back today, Beto's $20.00 tip today.
+    "Propinas" is the corte's $5.00; Ana's row cannot go below $0.00 (`tips` is never negative),
+    so in this case the waiters' tips add up to more than the day's (a known residual)."""
+    lines = [line(1, GRINGA)]
+    yesterday = DAY - dt.timedelta(days=1)
+    old = _bill(1, lines, [(GRINGA, 1500, ANA)], day=yesterday, closed_t=-86400)
+    old = _refund(old, 1, [(lines[0].id, "1")], tip=True)
+    beto = _bill(2, [line(2, CORONA)], [(CORONA, 2000, BETO)])
+    beto = beto.model_copy(update={"opened_by": BETO, "assigned_to": BETO})
+    rows, total = _sales([old, beto], SalesGroupBy.staff)
+    assert total.tips == 500
+    assert sorted((r.label, r.tips) for r in rows) == [("Ana", 0), ("Beto", 2000)]
+
+
 def test_a_whole_bill_refund_on_two_payments_of_two_waiters_matches_the_corte() -> None:
     """#1851: "Devolver toda la cuenta" of r105's split bill handed from Ana to Beto between the
     two payments: one part per payment, each off the waiter of its payment, tip included."""

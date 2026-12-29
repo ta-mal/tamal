@@ -19,7 +19,8 @@ days, by hour or by waiter, from the POS documents (`GET /v1/reports/sales` with
   `label` their name (`?` for one `names` lacks). Biggest sale less its refunds first, then
   name, then id.
 - **The total**: every sale, the voids of the bills that ended (`kitchen_voids`), and every
-  standing payment's tip. On a day one shift sold, its numbers are that corte's.
+  standing payment's tip. On a day one shift sold, its numbers are that corte's (since TM-2030
+  its `tips` are the corte's `tips - dish_refund_tips`, see below).
 
 - **Dish refunds** (TM-2030, proposed, recommended default (waiter loop r105)): for `hour` and
   `staff`, the total and each row keep the sale in `net_sales`, as the corte does, and say in
@@ -35,8 +36,10 @@ days, by hour or by waiter, from the POS documents (`GET /v1/reports/sales` with
   hold only a refund). By waiter: who held the table when the payment it gives back was taken
   (`waiter_at` its `created_at`, whom `sales_by_waiter` credits that payment's sale), else who
   held the bill when it closed. The tip a refund gave back (its `tip`, the corte's
-  `dish_refund_tips`) comes off the day's `tips`, and the same waiter's, on the refund's day
-  (never below 0). `item` keeps its own rule for `dish_refunds` (#1859).
+  `dish_refund_tips`) comes off the day's `tips`, and the same waiter's, on the refund's day,
+  never below 0: so when a tip given back today of an earlier bill is more than that waiter's
+  tips today, the waiters' tips add up to more than the day's. `item` keeps its own rule for
+  `dish_refunds` (#1859).
 
 - **By dish** (#1859, proposed, "mas-vendido"): each dish's units and money on the closed
   bills, voids, courtesies and refunded units out (`item_sales.by_item`); the total carries what
@@ -53,7 +56,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from tamal_contracts.finance import SalesGroupBy, SalesRow
-from tamal_contracts.pos import Order, OrderStatus, Payment
+from tamal_contracts.pos import Order, OrderEventKind, OrderStatus, Payment
 from tamal_pos_core.context import business_date
 from tamal_pos_core.corte_voids import kitchen_voids
 from tamal_pos_core.dish_refund import REFUND_REACH_DAYS, standing_refunds
@@ -129,8 +132,14 @@ def day_refunds(
     """The dish refunds among `orders` (one location's, of any business date) that fall on
     business dates `start` to `end` (see the module)."""
     zone = ZoneInfo(timezone)
+    reach = start - dt.timedelta(days=REFUND_REACH_DAYS)
     out: list[DayRefund] = []
     for o in orders:
+        # review round 2: the rule is worked out only for a bill that may have one on these days
+        if not reach <= o.business_date <= end or not any(
+            e.kind is OrderEventKind.dish_refunded for e in o.events
+        ):
+            continue
         payments = {pay.id: pay for pay in o.payments}
         for r in standing_refunds(o):
             pay = payments.get(r.data.payment_id)

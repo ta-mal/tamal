@@ -1,5 +1,6 @@
 import { expect, type Page, test } from './base';
 import { enter, openPay, pairByLink, tapDish, typePin } from './helpers';
+import { listOrderIds } from './server-orders';
 import { navigation } from './shell-helpers';
 import { giveUp, OWNER, ownTeam } from './team';
 
@@ -60,6 +61,16 @@ async function managerOfOwn(
   return ((await made.json()) as { id: string }).id;
 }
 
+/** The id of the closed bill the server holds with `dish` on it, or null while none. */
+async function closedWith(page: Page, dish: string): Promise<string | null> {
+  for (const id of (await listOrderIds(page.request, OWNER, 'status=closed')).reverse()) {
+    const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
+    const body = (await answer.json()) as { lines?: { name: string }[] };
+    if ((body.lines ?? []).some((l) => l.name === dish)) return id;
+  }
+  return null;
+}
+
 const staffOnServer = async (page: Page): Promise<Report> => {
   const answer = await page.request.get('/v1/reports/sales?group_by=staff', { headers: OWNER });
   expect(answer.status()).toBe(200);
@@ -105,8 +116,21 @@ test.describe('Ventas de hoy takes a refunded dish off, as the corte does (TM-20
       await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
       await page.getByRole('button', { name: 'Listo' }).click();
 
-      // the guest was charged one too many: Devolver un platillo, one Gringa, her own PIN
-      await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+      // the guest was charged one too many: Devolver un platillo, one Gringa, her own PIN. Her
+      // bill by its id (other workers' closed bills share the list), once the server has it.
+      const bill = { id: '' };
+      await expect
+        .poll(
+          async () => {
+            bill.id = (await closedWith(page, gringa)) ?? '';
+            return bill.id;
+          },
+          { timeout: 30_000 },
+        )
+        .not.toBe('');
+      await page
+        .locator(`[data-testid="closed-checks"] .pos-card[data-order-id="${bill.id}"]`)
+        .click();
       await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Devolver un platillo' }).click();
       const sheet = page.getByRole('dialog', { name: /^Devolver un platillo de / });

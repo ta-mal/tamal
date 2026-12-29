@@ -562,8 +562,8 @@ class SalesRow(Model):
     tips: NonNegativeCents | None = None
     dish_refunds: NonNegativeCents | None = Field(
         default=None,
-        description='Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): only '
-        "on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds "
+        description='Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): on '
+        "the `total` of `group_by` `item` worked out from the POS bills: what dish refunds "
         "gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; "
         "`tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its "
         "money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the "
@@ -575,7 +575,7 @@ class SalesRow(Model):
         "included), in the local hour of the refund and off the waiter who held the table when "
         "the payment it gives back was taken. There `net_sales` keeps the sale, as the corte's "
         'does, and `net_sales - dish_refunds` is its "Venta neta (con IVA)": the rows\' add up '
-        "to the total's. Null elsewhere.",
+        "to the total's. Null in every other grouping.",
     )
 
 
