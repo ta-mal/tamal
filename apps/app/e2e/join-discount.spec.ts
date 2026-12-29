@@ -85,8 +85,12 @@ test.describe('a join into a bill discounted as a whole (#2001)', () => {
     await page.getByRole('button', { name: 'Mover o unir' }).click();
     await expect(sheet(page)).toBeVisible();
     await sheet(page).getByRole('button', { name: 'Unir cuentas' }).click();
+    // Other tests' open bills may be listed (the mock is shared): pick Mesa A. A tap on the bill
+    // already picked keeps it picked.
     const chip = sheet(page).locator('[data-order-id]', { hasText: kept });
-    if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click();
+    await expect(chip).toBeVisible();
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
     await expect(sheet(page)).toContainText(
       'también se aplicará a los platillos que pasan: un gerente debe autorizarlo con su PIN.',
     );

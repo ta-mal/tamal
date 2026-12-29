@@ -12,10 +12,14 @@ the bill is never more than what was given, however many dishes come in, so it a
 A join counts when it is at or after the instant the discount was given (`Discount.at`: one given
 after the join was given for the dishes the bill held then, the joined ones too, and is checked as
 any discount is) and a dish it brought still stands: a live line of the order created at the
-event's instant, as a join's copies are (a take-off carried onto the bill, #1447, adds none). The
-tablet's own rescue of its stranded dishes (#1268, `data.automatic`) counts neither: those dishes
-were of the bill the join it completes allowed. It is read on the merged document, so any order of
-arrival ends the same; taking the discount off, or giving it again after the join, ends the hold.
+event's instant, as a join's copies are (a take-off carried onto the bill, #1447, adds none). A
+join the tablet marks `data.automatic` counts neither: its own fold of two bills one party opened
+on one table (#1259, #1271; a tablet never folds a discounted bill, so the discount reached the
+other bill from another tablet, given for that party) and its rescue of its stranded dishes
+(#1268: those dishes were of the bill the join it completes allowed). A copy that is later voided
+in part leaves a rest line stamped at that void, not at the join, so the hold ends with it. It is
+read on the merged document, so any order of arrival ends the same; taking the discount off, or
+giving it again after the join, ends the hold.
 
 A modified device can dodge it (stamp its copies at another instant, mark the join automatic), but
 that is no more than ringing the same dishes on the discounted bill, which needs no permission.

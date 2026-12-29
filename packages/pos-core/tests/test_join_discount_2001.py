@@ -115,9 +115,10 @@ def test_an_amount_off_the_bill_is_not_widened_by_a_join() -> None:
     assert _flags(_joined(given=courtesy)) == [SyncFlag.permission_missing]
 
 
-def test_the_rescue_of_stranded_dishes_is_not_held() -> None:
-    """#1268: a tablet moves its own dishes left on a bill folded away to the bill it went into,
-    by itself (`automatic`): those dishes were of the bill that join allowed."""
+def test_a_tablet_s_own_automatic_join_is_not_held() -> None:
+    """`automatic`: a tablet's fold of two bills one party opened on one table (#1259, #1271;
+    it never folds a discounted bill, so the discount came from another tablet, for that party),
+    or its rescue of its own dishes left on a bill folded away (#1268)."""
     assert _flags(_joined(automatic=True)) == []
 
 
