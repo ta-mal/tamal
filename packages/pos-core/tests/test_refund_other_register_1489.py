@@ -1,9 +1,12 @@
-"""#1489 (proposed, recommended default): a waiter's cash at the table refunded on ANOTHER register.
+"""#1489, replaced by #1824 (proposed, recommended default "revertido-no-se-entrega"): a waiter's
+cash at the table reversed on ANOTHER register.
 
 A location runs two registers, each with its own open shift. Pedro's cash at the table is charged
-into shift `A` (register 1, device id 20). Before "Recibir", the cashier of register 2 (device id
-22, shift `B`) refunds it from her drawer: `B` paid the refund, so it comes out of `B`'s expected
-cash, never `A`'s, and Pedro still has what he took (it stays his to hand over in `A`).
+into shift `A` (register 1, device id 20). #1489 read a reversal by register 2's cashier (device
+id 22, shift `B`) as paid from `B`'s drawer, with the cash still Pedro's to hand over in `A`. Since
+#1824 the register a reversal is tapped on moves no money: cash no receipt covers went back to the
+guest from Pedro's hand (it is his no more, and out of no drawer), and cash `A` received is in
+`A`'s drawer, which gives it back.
 
 Every number is worked out by hand in the comments. Both floats are 1,500.00.
 """
@@ -79,67 +82,64 @@ def _cortes(
     return pending, reports[0].expected_cash, reports[1].expected_cash
 
 
-def test_a_refund_on_another_register_before_recibir_comes_out_of_that_drawer() -> None:
-    # the issue's case: register 2's cashier refunds Pedro's 100.00 from her drawer. A expects
-    # its float (Pedro's cash was never in it); B expects 1,500.00 - 100.00; Pedro still has 100.00
+def test_a_refund_on_another_register_before_recibir_went_back_from_his_hand() -> None:
+    # register 2's cashier reverses Pedro's 100.00 before "Recibir": the cash was never in a
+    # drawer, so Pedro owes nothing, A expects its float and so does B (#1489 had 100.00, 1,500.00
+    # and 1,400.00)
     refunded = _paid(1, 10000, _back(40, REGISTER_2))
-    assert _cortes([refunded], []) == (10000, 150000, 140000)
-    # he hands it over in A: A holds it (1,500.00 + 100.00), B still paid the refund
+    assert _cortes([refunded], []) == (0, 150000, 150000)
+    # a receipt (an offline register's) that names it anyway put it in A, which gives it back
     got = _receipt(1, 10000, [_pay_id(1)], t=50)
-    assert _cortes([refunded], [got]) == (0, 160000, 140000)
+    assert _cortes([refunded], [got]) == (0, 150000, 150000)
 
 
-def test_a_received_payment_refunded_on_another_register_is_that_drawers_refund() -> None:
-    # A received Pedro's 100.00 first; register 2 refunds it: A keeps the 100.00 it received,
-    # B paid the refund (1,500.00 - 100.00); Pedro owes nothing
+def test_a_received_payment_refunded_on_another_register_is_the_receiving_drawers() -> None:
+    # A received Pedro's 100.00 first; register 2 reverses it: the cash is in A, so A gives it
+    # back (1,500.00 + 100.00 - 100.00); B paid nothing; Pedro owes nothing
     refunded = _paid(1, 10000, _back(40, REGISTER_2))
     got = _receipt(1, 10000, [_pay_id(1)], t=30)
-    assert _cortes([refunded], [got]) == (0, 160000, 140000)
+    assert _cortes([refunded], [got]) == (0, 150000, 150000)
 
 
-def test_only_a_refund_while_that_registers_shift_was_open_is_its_drawers() -> None:
-    # 100.00 refunded on register 2 at 3, before B opened (at 5): nobody's drawer paid it, so
-    # Pedro paid it back himself, as before; 50.00 refunded there at 40, while B was open: B's.
-    # Pedro still has the 50.00; B expects 1,500.00 - 50.00
+def test_whether_that_registers_shift_was_open_changes_nothing() -> None:
+    # 100.00 reversed on register 2 before B opened, 50.00 while it was open: both went back from
+    # Pedro's hand
     early = _paid(1, 10000, _back(3, REGISTER_2))
     later = _paid(2, 5000, _back(40, REGISTER_2))
-    assert _cortes([early, later], []) == (5000, 150000, 145000)
+    assert _cortes([early, later], []) == (0, 150000, 150000)
 
 
 def test_one_she_undoes_herself_on_another_register_never_left_her_hand() -> None:
-    # Pedro, signed in on register 2, undoes his own 100.00 (no money moved); the cashier there
-    # refunds his 50.00 (her drawer's): only the 50.00 comes out of B, and he still has the 50.00
     undone = _paid(1, 10000, _back(40, REGISTER_2, by=WAITER))
     refunded = _paid(2, 5000, _back(41, REGISTER_2))
-    assert _cortes([undone, refunded], []) == (5000, 150000, 145000)
+    assert _cortes([undone, refunded], []) == (0, 150000, 150000)
 
 
 def test_a_refund_after_the_payments_shift_closed_stays_in_what_it_counted() -> None:
-    # A closed at 100 leaving Pedro's 100.00 with him (counted, as any refund after a close:
-    # contract 5.5 rule 3); register 2 refunds his 50.00 at 40 while A was still open: B's drawer
-    # paid that one. A refund on register 2 after A's close (his 100.00, at 150) changes no corte
+    # A closed at 100 leaving Pedro's 100.00 with him; a reversal after A's close (at 150) stays
+    # in the money that close counted (contract 5.5 rule 3), so it stays his line; his 50.00
+    # reversed at 40, while A was open, went back from his hand. B paid nothing
     closed = A.model_copy(
         update={"status": p.ShiftStatus.closed, "close": shift_close(100, by=CASHIER)}
     )
     after = _paid(1, 10000, _back(150, REGISTER_2))
     before = _paid(2, 5000, _back(40, REGISTER_2))
     pending, _, in_b = _cortes([after, before], [], [closed, B])
-    assert (pending, in_b) == (15000, 145000)
+    assert (pending, in_b) == (10000, 150000)
 
 
 def test_another_locations_register_never_pays_it() -> None:
-    # a register of another location with an open shift is no drawer of this one: Pedro paid
-    # it back himself (as before), and the only refund B paid is the 50.00 on register 2
     there = shift(3, device_id=UUID(int=23), location_id=UUID(int=2))
     elsewhere = _paid(1, 10000, _back(40, UUID(int=23)))
     refunded = _paid(2, 5000, _back(41, REGISTER_2))
-    assert _cortes([elsewhere, refunded], [], [A, B, there]) == (5000, 150000, 145000)
+    assert _cortes([elsewhere, refunded], [], [A, B, there]) == (0, 150000, 150000)
 
 
-def test_the_snapshot_carries_the_closed_shift_that_paid_the_refund() -> None:
-    # B closed since: a tablet that downloads a snapshot needs it to read the refund as B's
+def test_the_snapshot_no_longer_carries_the_register_a_refund_was_made_on() -> None:
+    # B closed since: no register pays back cash it did not receive, so the snapshot needs no
+    # shift of register 2 to read the refund (A is open, so it is no `payment_shifts` either)
     closed_b = B.model_copy(
         update={"status": p.ShiftStatus.closed, "close": shift_close(60, by=CASHIER)}
     )
     refunded = _paid(1, 10000, _back(40, REGISTER_2))
-    assert [s.id for s in payment_shifts([refunded], [A, closed_b])] == [closed_b.id]
+    assert payment_shifts([refunded], [A, closed_b]) == []

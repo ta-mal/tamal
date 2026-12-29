@@ -975,6 +975,10 @@ export const S = {
       // button that does not exist yet ("Otro extra" appears in the notice after the first extra).
       extrasHint: 'Cada extra se agrega al momento; después puedes sumar otro.',
       writeNote: 'Escribe una nota',
+      // DECISION (proposed, recommended default, 2026-12-28, #1865; waiter loop r60): a note chip
+      // on a dish of more than one unit asks how many it is for; the last number is all of them.
+      howMany: '¿A cuántos?',
+      howManyAll: (count: number) => `${String(count)} (todos)`,
       anotherExtra: 'Otro extra',
       // DECISION (proposed, recommended default, 2026-12-20, #1174; design 08 section 5.2): the
       // notice after a face tap, with the way to take that one off for 5 s.
@@ -1707,8 +1711,17 @@ export const S = {
       // #1327: with a manager's PIN to type, the chosen order stands alone so the keys fit.
       mergeChange: 'Elegir otra cuenta',
       mergeConfirm: (name: string) => `Unir con ${name}`,
-      mergePaid:
-        'Esta cuenta tiene pagos, aunque estén cancelados, y no se puede unir. Pide ayuda a un gerente.',
+      // DECISION (proposed, recommended default "unir-con-cobros", 2026-12-28, #1996): a bill
+      // with a payment stays and the other bill joins into it; a payment never moves.
+      mergeHintStays:
+        'Esta cuenta ya tiene cobros y se queda: los platillos de la cuenta que elijas pasan a esta y esa se cierra sin cobrar.',
+      otherPaid: 'Ya tiene un pago',
+      otherDiscounted: 'Tiene descuento en toda la cuenta',
+      noneJoinable: 'Ninguna cuenta abierta se puede unir con esta; cada una dice por qué.',
+      mergePaidAll:
+        'Esta cuenta ya tiene cobros y ninguna otra cuenta abierta se puede unir con ella. Cobra cada una por su lado.',
+      mergeManagerReopenedOther:
+        'La cuenta que se une se reabrió y tuvo platillos enviados a cocina: un gerente debe escribir su PIN para unirla.',
       mergeSplit: 'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
       mergeDiscounted:
         'Esta cuenta tiene un descuento sobre toda la cuenta. Quítalo antes de unirla; los descuentos de platillos sí pasan.',
@@ -2344,6 +2357,12 @@ export const S = {
       reversedTipNobody: 'un mesero',
       reversedTipsHint:
         'El cobro se revirtió después de pagar la propina. El mesero ya la tiene: el gerente decide si la devuelve (anótala como entrada de efectivo) o si la absorbe el restaurante.',
+      // DECISION (proposed, recommended default, 2026-12-27, #1824 "revertido-no-se-entrega"):
+      // cash a waiter handed over of a payment reversed since is in the drawer, which gives it
+      // back; Caja says so on its own line (no button), so it is never silently lost
+      revertedHandInRow: (name: string, amount: string) =>
+        `${name} entregó ${amount} de un cobro revertido: devuélvelo o regístralo como ajuste.`,
+      revertedHandInNobody: 'Un mesero',
       // DECISION (proposed, recommended default, 2026-12-26, #1576 "propina-tuya"): the same
       // "Recibir" pays her card tips from the drawer; said on her row before the tap.
       handInPayTips: (amount: string) =>
@@ -2558,8 +2577,9 @@ export const S = {
       bad_pickup: 'No se entendió la hora. Elige otra.',
       waiter_not_allowed: 'Esa persona no puede tomar cuentas.',
       merge_same: 'Elige otra cuenta: una cuenta no se une consigo misma.',
+      // #1996: never a manager to "un gerente": what to do instead.
       merge_paid:
-        'Esta cuenta tiene pagos, aunque estén cancelados, y no se puede unir. Pide ayuda a un gerente.',
+        'Una cuenta con cobros no se pasa a otra: une la otra con ella. Si las dos tienen cobros, cobra cada una por su lado.',
       merge_split:
         'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
       merge_location: 'Esas cuentas son de sucursales distintas.',
