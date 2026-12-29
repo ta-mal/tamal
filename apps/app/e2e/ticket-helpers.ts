@@ -178,7 +178,7 @@ export async function split(page: Page, parts: number): Promise<void> {
   await page.getByRole('button', { name: 'Dividir cuenta' }).click();
   await page
     .getByRole('dialog', { name: 'Dividir cuenta' })
-    .getByRole('button', { name: `${String(parts)} partes` })
+    .getByRole('button', { name: `Entre ${String(parts)}` })
     .click();
   await expect(checks(page).getByRole('listitem')).toHaveCount(parts);
 }
