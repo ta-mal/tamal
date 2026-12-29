@@ -30,7 +30,7 @@ from tamal_mock_api.kit import (
 )
 from tamal_mock_api.routes_core import me_of
 from tamal_mock_api.state import STATE
-from tamal_pos_core import day_sales
+from tamal_pos_core import day_sales, day_voids
 from tamal_pos_core.context import business_date
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer), Depends(in_scope)])
@@ -1118,6 +1118,61 @@ def get_sales_report(
     )
     return f.SalesReport(
         location_id=demo.LOC, start=start, end=end, group_by=group_by, rows=rows, total=total
+    )
+
+
+@router.get(
+    "/reports/voids",
+    tags=["Reports"],
+    summary="The voids of business days, one row each",
+    description="Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; "
+    "support): anyone else is `403`. Since v0.261.0 (#1970, proposed, recommended default "
+    '"anulaciones-del-dia"; waiter loop r90): every dish taken off after a station got it '
+    "(the corte's voids, `tamal_pos_core.day_voids`) on the location's bills of those business "
+    "days, open ones too, oldest first: the corte's row (`VoidItem`: dish, units, gross, reason, "
+    "made or not, who took it off, who allowed it, when) and the bill's `table_label`. `count` "
+    "and `amount` cover every one; `items` keeps the most recent 200 (`items_omitted` the "
+    "rest); `staff_names` names each person a row names. `start` and `end` go together, or "
+    "neither: then the days are the location's business day now (the server's clock, as "
+    "`GET /v1/reports/sales`). A caller who can see more than one location names one.",
+    responses={
+        404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
+        422: {"model": ErrorResponse, "description": "`validation_error`."},
+    },
+    **perm(P.reports_read),
+)
+def get_voids_report(
+    auth: UserAuth,
+    start: Annotated[
+        dt.date | None,
+        Query(description="First business date, inclusive. Left out with `end`: today."),
+    ] = None,
+    end: Annotated[
+        dt.date | None,
+        Query(description="Last business date, inclusive. Left out with `start`: today."),
+    ] = None,
+    location_id: OptionalLocation = None,
+) -> f.VoidsReport:
+    me = me_of(auth.credentials if auth else "")
+    if P.reports_read not in me.permissions:
+        raise forbidden()
+    if (start is None) != (end is None):
+        raise ApiError(
+            422, ErrorCode.validation_error, "Send start and end together, or neither.",
+            "Indica las dos fechas, o ninguna para hoy.",
+            details=[ErrorDetail(field="start" if start is None else "end", message="missing")],
+        )  # fmt: skip
+    if location_id is not None and location_id != demo.LOC:
+        raise not_found("location")
+    location = STATE.location[1]
+    if start is None or end is None:
+        start = end = business_date(_now(), location.timezone, location.business_day_cutoff)
+    return day_voids.day_voids(
+        (order for _, order in STATE.orders.values() if order.location_id == demo.LOC),
+        location_id=demo.LOC,
+        start=start,
+        end=end,
+        names=STATE.roster.names(),
     )
 
 

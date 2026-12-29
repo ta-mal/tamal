@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.241.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.261.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -69,6 +69,7 @@ import type {
   GetPosSnapshotParams,
   GetReorderSuggestionsParams,
   GetSalesReportParams,
+  GetVoidsReportParams,
   Health,
   ImportCheck,
   ImportCreate,
@@ -232,6 +233,7 @@ import type {
   TenantSettingsUpdate,
   UpsertRecipeHeaders,
   Variance,
+  VoidsReport,
   WasteCreate,
   WasteEntry,
 } from './schemas';
@@ -2438,6 +2440,27 @@ export const operations = {
       arrayFormat: [],
       deepObject: [],
       explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getVoidsReport: {
+    operationId: 'get_voids_report',
+    operationName: 'getVoidsReport',
+    method: 'GET',
+    path: '/v1/reports/voids',
+    url: '/v1/reports/voids',
+    route: 'GET /v1/reports/voids',
+    tag: 'reports',
+    tags: ['Reports'],
+    pathParams: [],
+    queryParams: ['start', 'end', 'location_id'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
     },
     body: null,
     mock: null,
@@ -5077,6 +5100,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: Table;
+    error: ErrorResponse;
+  };
+  getVoidsReport: {
+    pathParams: never;
+    query: GetVoidsReportParams;
+    body: never;
+    headers: never;
+    response: VoidsReport;
     error: ErrorResponse;
   };
   importPurchaseCfdi: {

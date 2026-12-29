@@ -1,3 +1,5 @@
+import { VoidItems } from '../voids/VoidItems';
+import { voidRow, whereOf } from '../voids/voidRows';
 import { centavos, type ShiftReport } from '@tamal/api-client';
 import {
   formatClock,
@@ -24,7 +26,12 @@ const UNKNOWN = '?';
  * `reversed_payments`), worked out from the documents on the tablet as on the server. Nothing
  * when the shift had none. Shown with the corte, so to whoever the blind count lets see it.
  */
-export function CorteCases(props: { report: ShiftReport; context: TicketContext }) {
+export function CorteCases(props: {
+  report: ShiftReport;
+  context: TicketContext;
+  /** #1970: each void's bill to its table (order id to "Mesa 2"); a bill not here says its folio. */
+  tables?: Readonly<Record<string, string>>;
+}) {
   const { report, context } = props;
   const zone = context.location.timezone;
   const who = (id: string | null | undefined) =>
@@ -47,24 +54,27 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
         amount={formatCentavos(report.voids_amount)}
         omitted={report.void_items_omitted ?? 0}
       >
-        {voids.map((v) => (
-          <Case
-            key={v.line_id}
-            title={`${formatQty(v.qty)} ${v.name} · ${v.folio}`}
-            amount={formatCentavos(v.amount)}
-            lines={[
-              [
-                P.courtesyReason(reasonLabel(context, v.reason_code)),
-                oneLine(v.note),
-                v.was_prepared ? P.wasPrepared : null,
-              ],
-              [
-                P.voidedBy(who(v.by), time(v.at)),
-                v.authorized_by == null ? null : P.authorizedBy(who(v.authorized_by)),
-              ],
-            ]}
-          />
-        ))}
+        {/* #1970: in the open order's words, with the table: "Anuló Ana · Autorizó Marisol" */}
+        <VoidItems
+          rows={voids.map((v) =>
+            voidRow(
+              {
+                key: v.line_id,
+                name: v.name,
+                qty: v.qty,
+                amount: v.amount,
+                where: whereOf(props.tables, v.order_id, v.folio),
+                by: who(v.by),
+                allowed: v.authorized_by == null ? '' : who(v.authorized_by),
+                at: v.at,
+                reason: reasonLabel(context, v.reason_code),
+                prepared: v.was_prepared,
+                note: v.note,
+              },
+              zone,
+            ),
+          )}
+        />
       </Group>
       <Group
         id="remakes"

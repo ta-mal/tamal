@@ -2399,6 +2399,9 @@ export const S = {
       countedTotal: 'Contado',
       closeConfirm: 'Cerrar y ver el corte',
       closedTitle: 'Turno cerrado',
+      // DECISION (proposed, recommended default, 2026-12-28, #1970, waiter loop r90): the corte's
+      // top card says who closed the shift, not only the paper's "Cajero" below
+      closedBy: (name: string, time: string) => `Cerró ${name} a las ${time}`,
       expected: 'Debía haber',
       counted: 'Contaste',
       difference: 'Diferencia',
@@ -2421,7 +2424,9 @@ export const S = {
       recount: 'Volver a contar el cajón',
       // DECISION (proposed, 2026-12-16, #1019): shown while the close is still going to the server.
       recountSending: 'Enviando el cierre al servidor. En cuanto llegue podrás volver a contar.',
-      recountLast: 'Volver a contar el último turno cerrado',
+      // DECISION (proposed, recommended default, 2026-12-28, #1970, waiter loop r90): the button
+      // only shows the last corte again (its own "Volver a contar el cajón" recounts)
+      recountLast: 'Ver el corte del último turno',
       // #1028 (proposed): why the button above is missing while the last shift is held
       lastHeld:
         'El último turno cerrado está detenido: un gerente debe revisarlo antes de poder contarlo otra vez.',

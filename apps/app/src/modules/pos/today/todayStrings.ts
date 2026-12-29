@@ -29,4 +29,9 @@ export const TODAY_ES = {
   // a 403: retrying will not help, so it does not promise to
   refused:
     'Tu PIN no tiene permiso para ver las ventas. Pídeselo a quien administra el restaurante.',
+  // DECISION (proposed, recommended default "anulaciones-del-dia", 2026-12-28, #1970, waiter
+  // loop r90): the day's voids as one line with their count and sum, opening with one tap to
+  // each one, in the corte's "Cancelaciones" words: who took it off, who allowed it, why
+  voids: 'Cancelaciones',
+  voidsMore: (n: number) => `Y ${n} más antes`,
 };

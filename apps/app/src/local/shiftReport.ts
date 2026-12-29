@@ -521,7 +521,11 @@ export async function readCashReasons(db: LocalDb): Promise<{ code: string; labe
 export async function readShiftReport(
   db: LocalDb,
   shiftId: string,
-): Promise<{ report: ShiftReport; context: TicketContext } | null> {
+): Promise<{
+  report: ShiftReport;
+  context: TicketContext;
+  tables: Record<string, string>;
+} | null> {
   const shiftRow = (await db.query(`SELECT doc FROM pos_shift WHERE id = ?`, [shiftId]))[0];
   const context = await readTicketContext(db);
   if (shiftRow === undefined || context === null) return null;
@@ -567,8 +571,15 @@ export async function readShiftReport(
   const cardsNoReference = cardsWithoutReference(input);
   // #1888: what each delivery app pays, apart in the corte
   const deliveryApps = deliveryAppTotals(input);
+  // #1970: the table of each bill a listed void is on, so the corte says "Mesa 2", not a folio
+  const voided = new Set((report.void_items ?? []).map((v) => v.order_id));
+  const tables: Record<string, string> = {};
+  for (const o of input.orders) {
+    if (voided.has(o.id) && o.table_label != null) tables[o.id] = o.table_label;
+  }
   return {
     report,
+    tables,
     context: {
       ...context,
       reasons: { ...context.reasons, ...reasons },

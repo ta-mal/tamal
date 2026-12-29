@@ -15,6 +15,7 @@ import { messageOf, printFailureText } from '../useOrderActions';
 import '../bill.css';
 import '../closedAccount.css';
 import { billView } from './billView';
+import { ClosedVoids } from './ClosedVoids';
 import { counts } from './lines';
 import { PaymentsStrip } from './PaymentsStrip';
 
@@ -170,6 +171,8 @@ export function ClosedAccount({
               ))}
             </ul>
           )}
+          {/* #1970: the voided dishes stay on the paid bill, struck through, with who and why */}
+          <ClosedVoids order={order} names={names} weightItems={weightItems} />
         </div>
         <div className="pos-bill-close">
           <dl className="pos-bill-sums">

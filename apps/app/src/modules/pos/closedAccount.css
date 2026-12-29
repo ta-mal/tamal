@@ -49,3 +49,16 @@
 .pos-closed-account .pos-payments {
   margin-top: 4px;
 }
+/* #1970: the dishes taken off stay on the paid bill, struck through and muted, who and why below */
+.pos-closed-voids {
+  margin-top: 14px;
+}
+.pos-closed-voids .pos-voided-title {
+  margin: 0 0 6px;
+}
+.pos-closed-voids li.is-voided {
+  color: var(--muted-foreground);
+}
+.pos-closed-voids li.is-voided s {
+  text-decoration-thickness: 2px;
+}

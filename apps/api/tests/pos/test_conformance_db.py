@@ -404,6 +404,8 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
             "GET", "/v1/reports/sales", 200, who,
             params={"group_by": group_by, "location_id": loc["id"]},
         )  # fmt: skip
+    # #1970: the branch's voids of the business day so far, the server's
+    w.call("GET", "/v1/reports/voids", 200, who, params={"location_id": loc["id"]})
     w.call("DELETE", "/v1/finance/payroll/{id}", 204, who, id=pay["id"])
     w.call(  # TM-1357: the branch's week of sales goals, then read back
         "PUT", "/v1/finance/sales-goals/{location_id}", 200, who, location_id=loc["id"],

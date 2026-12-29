@@ -272,6 +272,14 @@
   flex-wrap: wrap;
 }
 
+/* #1970: who closed the shift, under "Turno cerrado" */
+.cash-closed-by {
+  margin: -4px 0 0;
+  color: var(--muted-foreground);
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .cash-result {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

@@ -18,6 +18,7 @@ from tamal_contracts.common import (
     AlertLevel,
     BaseUnit,
     Cents,
+    CountOrZero,
     Model,
     Name,
     NonNegativeCents,
@@ -25,9 +26,10 @@ from tamal_contracts.common import (
     Pct,
     PositiveCents,
     Qty,
+    Text,
     UnitPrice,
 )
-from tamal_contracts.pos import PaymentMethod
+from tamal_contracts.pos import PaymentMethod, VoidItem
 
 # Costing -------------------------------------------------------------------------------------
 
@@ -569,6 +571,39 @@ class SalesReport(Model):
     group_by: SalesGroupBy
     rows: list[SalesRow]
     total: SalesRow
+
+
+VOIDS_REPORT_LIST_MAX = 200
+"""The most voids one `VoidsReport` lists; the rest are counted in `items_omitted`."""
+
+
+class DayVoid(VoidItem):
+    """One void of a business day (since v0.261.0, #1970, proposed, recommended default
+    "anulaciones-del-dia"; waiter loop r90): the corte's row (`VoidItem`) plus where it was."""
+
+    table_label: Text | None = Field(
+        default=None, description="The bill's table when it had one ('Mesa 2'), else null."
+    )
+
+
+class VoidsReport(Model):
+    """`GET /v1/reports/voids` (since v0.261.0, #1970, proposed): every dish taken off after a
+    station got it on the bills of business days `start` to `end`, open bills too, with who took
+    it off, who allowed it and why, so a manager answers "who voided what, who approved it" after
+    the bill is paid. Worked out from the bills' set-once voids (`tamal_pos_core.day_voids`)."""
+
+    location_id: UUID
+    start: dt.date
+    end: dt.date
+    count: CountOrZero = Field(description="Every void of the days, listed or not.")
+    amount: NonNegativeCents = Field(description="What they were worth (the gross), capped.")
+    items: list[DayVoid] = Field(
+        description=f"Oldest first, at most {VOIDS_REPORT_LIST_MAX}: the most recent are kept."
+    )
+    items_omitted: CountOrZero = Field(description="The voids left out of `items`.")
+    staff_names: dict[UUID, str] = Field(
+        description="The name of each person `items` names (`by`, `authorized_by`)."
+    )
 
 
 # Alerts ----------------------------------------------------------------------------------------
