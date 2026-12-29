@@ -155,6 +155,12 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   table whose dish nobody sent reads "sin enviar · 28 min" in the clock's place, amber at the
   same mark, so the quietest delay is not invisible. A dish held on purpose ("En espera") does
   not count.
+- **The kitchen's pace (manager only; proposed, recommended default, waiter loop r72, #1915).**
+  The first chip of that strip reads "Cocina: 3 atrasadas · prom. 14 min", red while any open
+  ticket of a kitchen station is "atrasada" (sent 10 minutes ago or more, the tiles' mark), "Cocina:
+  al día · prom. 7 min" otherwise; "prom." is the average from Enviar to Listo of the tickets marked
+  Listo in the last hour, left out when there are none. One tap opens Cocina showing only the late
+  tickets; Cocina's header says the same count ("3 atrasadas", a button that shows them or all).
 - **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
   bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
@@ -733,6 +739,15 @@ leaves out ("No incluye $30.00 de platillos devueltos.") and the full list ends 
 platillos: $X". Reportes on the tablet is no dead end: it says "Reportes completos: en Tamal web
 (próximamente)." and offers **Ver Ventas de hoy** (1 tap). Cobrar's chips of an equal split say
 "Parte 1 de 3", as the strip does (§5.5).
+
+Design addition (#1970, waiter loop r90, proposed, recommended default "anulaciones-del-dia"; it shows
+what the order already records). Under the total, one closed line **Cancelaciones N $X** opens with
+one tap to each void of the day, as the corte's "Cancelaciones" group lists them: "1 Corona · Mesa 2
+$45.00", "19:02 · Anuló Ana · Autorizó Marisol", "Se capturó mal · No se preparó". It reads `GET
+/v1/reports/voids` (the server's voids, `reports.read` only), so it works on a phone with no corte.
+A closed bill (Cuentas cerradas) keeps its voided dishes under "Anulados", struck through, with the
+same two lines, read-only. The corte's top card says "Cerró Marisol a las 19:06", and Caja's button
+to the last closed shift reads "Ver el corte del último turno".
 
 ## 6. Cashier flows
 
