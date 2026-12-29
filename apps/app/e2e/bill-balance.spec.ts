@@ -38,7 +38,7 @@ test('after paying part 1 of 3, the whole bill names the table and says paid and
   await page.getByRole('button', { name: 'Dividir cuenta' }).click();
   await page
     .getByRole('dialog', { name: 'Dividir cuenta' })
-    .getByRole('button', { name: '3 partes' })
+    .getByRole('button', { name: 'Entre 3' })
     .click();
   await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });

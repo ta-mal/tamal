@@ -68,7 +68,7 @@ test.describe('split the bill (#172)', () => {
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
     const sheet = splitSheet(page);
     // #1165: tapping the number splits; there is no "Dividir" to press after it.
-    await sheet.getByRole('button', { name: '3 partes' }).click();
+    await sheet.getByRole('button', { name: 'Entre 3' }).click();
 
     await expect(checks(page).getByRole('listitem')).toHaveText([
       /Parte 1 de 3 · \$333\.34 · Por cobrar/,
@@ -123,15 +123,15 @@ test.describe('split the bill (#172)', () => {
   }) => {
     await orderOf(page, [{ name: unique('Banquete'), price: 10000 }]);
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
-    await splitSheet(page).getByRole('button', { name: '2 partes' }).click();
+    await splitSheet(page).getByRole('button', { name: 'Entre 2' }).click();
     await expect(checks(page).getByRole('listitem')).toHaveCount(2);
     await page.getByRole('button', { name: 'Cambiar división' }).click();
     const sheet = splitSheet(page);
-    await expect(sheet.getByRole('button', { name: '2 partes' })).toHaveAttribute(
+    await expect(sheet.getByRole('button', { name: 'Entre 2' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    await sheet.getByRole('button', { name: '2 partes' }).click();
+    await sheet.getByRole('button', { name: 'Entre 2' }).click();
     await expect(sheet).toHaveCount(0);
     await expect(checks(page).getByRole('listitem')).toHaveCount(2);
   });

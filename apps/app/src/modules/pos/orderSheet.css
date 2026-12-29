@@ -97,6 +97,41 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
+/* #1905: an option taken twice shows "2" in its mark, and a "−" beside it takes one off. */
+.pos-opt-count {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+.pos-opt-cell {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.pos-opt-cell > .pos-opt {
+  flex: 1;
+  min-width: 0;
+}
+.pos-opt-less {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  min-height: 52px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
+}
+.pos-opt-less:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.pos-opt-less .icon {
+  width: 18px;
+  height: 18px;
+}
 .pos-opt-text {
   display: flex;
   flex: 1;

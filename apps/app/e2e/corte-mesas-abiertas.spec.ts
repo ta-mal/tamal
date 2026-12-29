@@ -57,7 +57,7 @@ test.describe('the corte names the tables still open (#1822)', () => {
       await page.getByRole('button', { name: 'Dividir cuenta' }).click();
       await page
         .getByRole('dialog', { name: 'Dividir cuenta' })
-        .getByRole('button', { name: '2 partes' })
+        .getByRole('button', { name: 'Entre 2' })
         .click();
       await openPay(page, page.locator('.pos-pay-button'));
       await page
@@ -74,10 +74,11 @@ test.describe('the corte names the tables still open (#1822)', () => {
       // the close asks once, naming the table, and blocks nothing
       await navigation(page).getByRole('button', { name: 'Caja' }).click();
       await page.getByRole('button', { name: 'Cerrar turno' }).click();
-      const ask = page.getByRole('dialog', { name: /mesas? abiertas?\. ¿Cerrar el turno/ });
+      // TM-1974: the same warning counts the bills paid in part (this table is one)
+      const ask = page.getByRole('dialog', { name: /mesas? abiertas?.*¿Cerrar el turno/ });
       await expect(ask).toBeVisible();
       await expect(ask.getByRole('heading')).toHaveText(
-        /^Hay \d+ mesas? abiertas?\. ¿Cerrar el turno de todos modos\?$/,
+        /^Hay \d+ mesas? abiertas?( · \d+ platillos? sin enviar)? · \d+ cuentas? con pago parcial\. ¿Cerrar el turno de todos modos\?$/,
       );
       await expect(ask.getByTestId('open-tables-list')).toContainText(`Mesa ${label}`);
       await ask.getByRole('button', { name: 'Cerrar de todos modos' }).click();

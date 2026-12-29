@@ -36,7 +36,12 @@ const html = (order: typeof empty, seatsEnabled = false) =>
 describe('the split sheet (#1165)', () => {
   it('shows the numbers 2 to 6 and Otro, and no Dividir button to press after a number', () => {
     const markup = html(dinner);
-    for (const n of [2, 3, 4, 5, 6]) expect(markup).toContain(`aria-label="${n} partes"`);
+    for (const n of [3, 4, 5, 6]) expect(markup).toContain(`aria-label="Entre ${n}"`);
+    // TM-1974: the pay sheet's word, and the half findable on its own chip
+    expect(markup).toContain('aria-label="Entre 2 (mitad)"');
+    expect(markup).toContain('2 (mitad)</button>');
+    expect(markup).not.toContain('partes"');
+    expect(markup).not.toContain('>Partes<');
     expect(markup).toContain('Otro');
     expect(markup).not.toContain('>Dividir<');
     expect(markup).not.toContain('Volver a una cuenta');
@@ -45,15 +50,15 @@ describe('the split sheet (#1165)', () => {
   it('marks the number the order is already split in and offers to go back to one check', () => {
     const markup = html(splitEqual(dinner, 3, actor(10)));
     expect(markup).toMatch(
-      /aria-label="3 partes"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*aria-label="3 partes"/,
+      /aria-label="Entre 3"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*aria-label="Entre 3"/,
     );
-    expect(markup).not.toMatch(/aria-label="2 partes"[^>]*aria-pressed="true"/);
+    expect(markup).not.toMatch(/aria-label="Entre 2 \(mitad\)"[^>]*aria-pressed="true"/);
     expect(markup).toContain('Volver a una cuenta');
   });
 
   it('opens on the stepper, with Dividir, when the order is split in more than 6', () => {
     const markup = html(splitEqual(dinner, 8, actor(10)));
-    expect(markup).not.toContain('aria-label="2 partes"');
+    expect(markup).not.toContain('aria-label="Entre 2 (mitad)"');
     expect(markup).toContain('Una parte más');
     expect(markup).toContain('>Dividir<');
   });
@@ -62,7 +67,7 @@ describe('the split sheet (#1165)', () => {
     const markup = html(empty);
     expect(markup).toContain('Agrega un platillo antes de dividir la cuenta.');
     expect(markup).toMatch(
-      /<button[^>]*aria-label="2 partes"[^>]*disabled=""|<button[^>]*disabled=""[^>]*aria-label="2 partes"/,
+      /<button[^>]*aria-label="Entre 2 \(mitad\)"[^>]*disabled=""|<button[^>]*disabled=""[^>]*aria-label="Entre 2 \(mitad\)"/,
     );
     expect(markup).not.toContain('>Dividir<');
   });

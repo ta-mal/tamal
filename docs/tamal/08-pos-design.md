@@ -318,6 +318,11 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
   then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its
   required options.
+- **The same option twice** (design addition, waiter loop r70, #1905; proposed, recommended
+  default): in a required group that takes more than one ("elige 2"), a second tap on a chosen
+  option takes it again, up to the group's max; its mark reads "2" and a "−" beside it takes one
+  off. "Dos de pastor y una horchata": the dish, Pastor, Pastor, Horchata = 4 taps. Optional
+  groups (the extras) keep a tap on a chosen option taking it off.
 - **Weight and open price** still open the full sheet (they must be typed), as today.
 - **One more / one less** of an unsent line: the `−` and `+` on the line (1 tap), as today.
 - **Repeat a round:** each sent group in the order column has a header "Enviado 14:32" with a
@@ -766,6 +771,19 @@ entrar: Pepe. Un gerente le pone el PIN en Personal.** for each active person of
 no PIN (from the tablet's own list, so also offline; hidden when none). "¿No apareces? Actualizar"
 on "¿Quién eres?" ends with the count, never the names: "Lista al día. 1 persona sin PIN no
 aparece: pide a un gerente que le asigne uno." Entry in `docs/decisions/pos-sync.md`.
+
+Note, proposed (#1990 "pin-cuenta", 2026-12-28, waiter loop r97, recommended default, design
+addition; ERMO did not answer): on the PIN pad of "¿Quién eres?", from the second wrong PIN in a
+row a quiet line reads **¿Olvidaste tu PIN? Pide a un gerente que te asigne uno nuevo.**; during
+the wait, under the countdown, **Espera 1 min o pide a un gerente un PIN nuevo.** (the whole
+wait's minutes). With either line an outline button **Pide a un gerente** opens the manager's own
+account sign-in on the tablet (email and password, never a PIN: a PIN never changes people, T7
+and contract 5.7), then the people that account may change at this location (the locked person
+first), then the new PIN twice. Saving clears the person's wrong-PIN count on this tablet, ends
+the manager's session and returns to the pad with the person picked once the tablet's list with
+the new PIN arrives (if it cannot fetch it, no pad opens and the screen says to tap
+"¿No apareces? Actualizar"). Leaving the page ends the flow too. The tablet's setup turns
+off the browser's password saving (#2002). Entry in `docs/decisions/pos-sync.md`.
 
 Note, proposed (#1770 "caja-de-ayer", 2026-12-27, waiter loop r38, recommended default, design
 addition; ERMO did not answer): a drawer still open from an earlier business day (the corte's
