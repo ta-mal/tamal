@@ -283,7 +283,7 @@
   }
   .pos-ticket-sums > .pos-send-note .pos-send-tail {
     margin: 0;
-    line-height: 1.1;
+    line-height: 1.2;
   }
   .pos-send-reprint::after {
     content: '';
