@@ -149,6 +149,10 @@ async function tablet(
   return page;
 }
 
+/** Closes the cashier's own drawer: the $50.00 float + the $75.00 sale (the change is given back). */
+const closeDrawer = (cashier: Page) =>
+  closeOwnShift(cashier, { '$100.00': '1', '$20.00': '1', '$5.00': '1' }, '$125.00');
+
 test.describe('two tablets on one table (#1128)', () => {
   test.setTimeout(120_000);
   test.afterEach(async () => {
@@ -285,8 +289,7 @@ test.describe('two tablets on one table (#1128)', () => {
       await cashier.waitForTimeout(5000);
       await expect(tile(cashier, own.label)).toContainText('Libre');
     }
-    // $50.00 float + the $75.00 sale, less the $25.00 of change
-    await closeOwnShift(cashier, { '$100.00': '1' }, '$100.00');
+    await closeDrawer(cashier);
   });
 
   test('the cancel reaches the server first, then an offline cashier’s payment: it stays paid', async ({
@@ -326,8 +329,7 @@ test.describe('two tablets on one table (#1128)', () => {
     for (const t of [cashier, waiter]) {
       await expect(tile(t, own.label)).toContainText('Libre', { timeout: 20_000 });
     }
-    // $50.00 float + the $75.00 sale, less the $25.00 of change
-    await closeOwnShift(cashier, { '$100.00': '1' }, '$100.00');
+    await closeDrawer(cashier);
   });
 
   test('another tablet cancels the order under an open pay sheet: the cashier is told', async ({

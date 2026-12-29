@@ -30,6 +30,11 @@ export async function closeOwnShift(
   await navigation(page).getByRole('button', { name: 'Caja' }).click();
   await page.getByRole('button', { name: 'Cerrar turno' }).click();
   const count = page.getByRole('dialog', { name: 'Contar el cajón' });
+  // The shared mock holds other tests' open tables, and the drawer's close warns about them (its
+  // tables are not this test's): the warning is answered, the count is what this test is after.
+  const anyway = page.getByRole('button', { name: 'Cerrar de todos modos' });
+  await count.or(anyway).first().waitFor();
+  if (await anyway.isVisible()) await anyway.click();
   for (const [note, how] of Object.entries(counted)) {
     await count.getByLabel(`Cuántos ${note}`).fill(how);
   }
