@@ -206,7 +206,8 @@ export interface ClosedCheck {
   assigned_to: string;
   opened_by: string;
   closed_at: string;
-  totals: { total: number };
+  /** `due` is what a closed bill still owes (#1988, "Falta cobrar"); 0 when nothing is. */
+  totals: { total: number; due: number };
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -230,7 +231,8 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Clos
             json_extract(doc, '$.assigned_to') AS assigned_to,
             json_extract(doc, '$.opened_by') AS opened_by,
             json_extract(doc, '$.closed_at') AS closed_at,
-            json_extract(doc, '$.totals.total') AS total
+            json_extract(doc, '$.totals.total') AS total,
+            json_extract(doc, '$.totals.due') AS due
        FROM pos_order WHERE status = 'closed'
         AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
         AND julianday(json_extract(doc, '$.closed_at')) >= julianday(?)
@@ -248,7 +250,7 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Clos
       assigned_to: text(row.assigned_to),
       opened_by: text(row.opened_by),
       closed_at: text(row.closed_at),
-      totals: { total: Number(row.total ?? 0) },
+      totals: { total: Number(row.total ?? 0), due: Number(row.due ?? 0) },
     }))
     .filter((check) => Date.parse(check.closed_at) >= since);
 }

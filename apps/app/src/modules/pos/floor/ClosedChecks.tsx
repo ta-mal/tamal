@@ -10,7 +10,6 @@ import { useClosedChecks, useOrderCommands } from '../../../local/orderStore';
 import { CLOSED_CHECKS_CAP, type ClosedCheck } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
-import { closedDue } from '../closedDue';
 import { usePosContext } from '../PosContext';
 import { orderTitle } from '../orders';
 import { printerCutOff } from '../printCutOff';
@@ -164,7 +163,7 @@ export function ClosedChecks({
                       {orderTitle(order)} <small className="pos-folio">{order.folio}</small>
                     </b>
                     <small>{closedText(order.closed_at)}</small>
-                    {closedDue(order) !== null && (
+                    {order.totals.due > 0 && (
                       <small className="pos-card-owed" data-testid="closed-check-due">
                         {S.pos.floor.closedDue(formatCentavos(order.totals.due))}
                       </small>
