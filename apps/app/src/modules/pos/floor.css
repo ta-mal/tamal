@@ -8,6 +8,16 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* TM-1985: a strip that scrolls sideways holds the chips' `.pos-sr` words. An absolute child
+   escapes the clip of a box that is not positioned and stretches the whole page (six waiter chips
+   made a phone's page 1,511 px wide). Every such strip is its own containing block. */
+.pos-floor-waiters,
+.pos-floor-filters,
+.pos-cats,
+.pos-seat-row,
+.pos-order-strips .pos-checks ul {
+  position: relative;
+}
 
 .pos-floor {
   display: grid;
