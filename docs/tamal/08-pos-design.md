@@ -583,6 +583,16 @@ ticket and **Listo** fit a 1024x768 tablet; **Listo** sticks to the bottom of th
 names read 26 px (the count 30 px). The same dish is one row with its count ("2 Pastor"); one tap
 marks all its plates.
 
+Change (#2004, waiter loop r102, proposed, recommended default "cocina-agrupa"). The same dish
+with the same options, note and allergy is one row across seats too, in the order of its first
+line: a table of 12 reads "9 × Gringa" and "3 × Gringa · SIN CEBOLLA", not 12 rows in rung order.
+A whole count reads "9 × ". A row of two seats or more lists them in order under it, as small
+buttons (44 px) after "Asientos" ("Mesa" for a dish with no seat): one tap on a seat marks that
+seat's plate done or takes it back, as the dish's own button did; the row's tap marks every plate
+still to make (or, all done, takes them all back). A row stays one row while some of its plates
+are done; each line keeps its own state (only the view groups). A row of one seat keeps
+"Asiento 3" as text. The waiter's order and Cuenta by seat are #2014.
+
 ### 5.11 Cocina: Agotar and Agotados
 
 Design addition (#1664, waiter loop r21, proposed, recommended default "cocina-agota"; not in the

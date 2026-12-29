@@ -1,5 +1,6 @@
 import type { KitchenLineView, KitchenTicketView } from '../../../local/kitchenDocs';
-import { groupLines, isBigTicket } from './cocinaGroups';
+import { groupLines, isBigTicket, tapLines } from './cocinaGroups';
+import { LineBody, SeatButtons } from './CocinaLine';
 import { K } from './kitchenStrings';
 
 /** #1580: the doubtful kitchen event a manager is asked to confirm. */
@@ -63,9 +64,9 @@ export function CocinaTicket({
   const anyDone = live.some(doneOf);
   const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
   // #1924: the same dish is one row with its count; a ticket of many rows takes two columns.
-  // The rows follow what the list says (`line.done`), not this screen's taps still saving: a row
-  // keeps together, and busy, until its last plate is saved.
-  const rows = groupLines(ticket.lines, (line) => tappable(line) && line.done);
+  // #2004: a row holds the dish across seats and done states, so it never splits while a plate
+  // saves; each line keeps its own state, and the row stays busy while any of its plates saves.
+  const rows = groupLines(ticket.lines);
   return (
     <li
       className="cocina-ticket"
@@ -106,7 +107,17 @@ export function CocinaTicket({
           const { line } = row;
           const done = tappable(line) && row.lines.every(doneOf);
           const dish = `${row.qty} ${line.name}`;
-          const body = <LineBody line={line} qty={row.qty} done={done} />;
+          // #2004: two seats or more show under the row, as buttons when the dish can be marked.
+          const manySeats = row.seats.length > 1;
+          const body = (
+            <LineBody
+              line={line}
+              qty={row.qty}
+              done={done}
+              seats={manySeats && !tappable(line) ? row.seats : null}
+              hideSeat={manySeats}
+            />
+          );
           return (
             <li
               key={line.id}
@@ -125,13 +136,23 @@ export function CocinaTicket({
                   aria-busy={row.lines.some(busyOf)}
                   aria-label={done ? K.dishUndoFor(dish, title) : K.dishDoneFor(dish, title)}
                   onClick={() => {
-                    onDish(row.lines);
+                    onDish(tapLines(row.lines, doneOf));
                   }}
                 >
                   {body}
                 </button>
               ) : (
                 body
+              )}
+              {tappable(line) && manySeats && (
+                <SeatButtons
+                  seats={row.seats}
+                  name={line.name}
+                  title={title}
+                  doneOf={doneOf}
+                  busyOf={busyOf}
+                  onDish={onDish}
+                />
               )}
             </li>
           );
@@ -192,45 +213,5 @@ export function CocinaTicket({
         {anyDone && rest > 0 ? K.readyRest(rest) : K.ready}
       </button>
     </li>
-  );
-}
-
-/** What a dish line says: quantity, name, its marks, options, allergy, note and seat. */
-function LineBody({ line, qty, done }: { line: KitchenLineView; qty: string; done: boolean }) {
-  return (
-    <>
-      <span className="cocina-dish">
-        {done && (
-          <span className="cocina-check-mark" aria-hidden="true">
-            ✓
-          </span>
-        )}
-        <b>{qty}</b> {line.voided || line.replaced || done ? <s>{line.name}</s> : line.name}
-        {done && <span className="cocina-dish-undo">{K.undo}</span>}
-      </span>
-      {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
-      {line.replaced && !line.voided && (
-        <span className="cocina-replaced" data-testid="cocina-replaced">
-          {K.replacedTag}
-        </span>
-      )}
-      {line.soldOut && (
-        <span className="cocina-void" data-testid="cocina-sold-out">
-          {K.soldOut}
-        </span>
-      )}
-      {line.modifiers.map((modifier) => (
-        <span key={modifier} className="cocina-mod">
-          + {modifier}
-        </span>
-      ))}
-      {line.allergy !== null && !line.voided && (
-        <span className="cocina-allergy" data-testid="cocina-allergy">
-          {K.allergy(line.allergy)}
-        </span>
-      )}
-      {line.note !== null && <span className="cocina-note">{line.note}</span>}
-      {line.seat !== null && <span className="cocina-seat">{K.seat(line.seat)}</span>}
-    </>
   );
 }

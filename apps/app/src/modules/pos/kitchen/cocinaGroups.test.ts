@@ -20,11 +20,9 @@ function line(id: string, patch: Partial<KitchenLineView> = {}): KitchenLineView
     ...patch,
   };
 }
-const notDone = () => false;
-
 describe('groupLines (#1924)', () => {
   it('puts the same dish in one row with the count', () => {
-    const rows = groupLines([line('a'), line('b'), line('c', { name: 'Gringa' })], notDone);
+    const rows = groupLines([line('a'), line('b'), line('c', { name: 'Gringa' })]);
     expect(rows.map((r) => [r.qty, r.line.name, r.lines.length])).toEqual([
       ['2', 'Pastor', 2],
       ['1', 'Gringa', 1],
@@ -32,38 +30,32 @@ describe('groupLines (#1924)', () => {
   });
 
   it('adds the quantities of lines that already hold more than one', () => {
-    const rows = groupLines([line('a', { qty: '2' }), line('b', { qty: '3' })], notDone);
+    const rows = groupLines([line('a', { qty: '2' }), line('b', { qty: '3' })]);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.qty).toBe('5');
   });
 
-  it('keeps apart a different option, note, allergy, seat or state', () => {
-    const rows = groupLines(
-      [
-        line('a'),
-        line('b', { modifiers: ['Sin cebolla'] }),
-        line('c', { note: 'poco picante' }),
-        line('d', { allergy: 'Cacahuate' }),
-        line('e', { seat: 2 }),
-        line('f', { voided: true }),
-        line('g', { replaced: true }),
-        line('h', { soldOut: true }),
-      ],
-      notDone,
-    );
-    expect(rows).toHaveLength(8);
+  it('keeps apart a different option, note, allergy or mark', () => {
+    const rows = groupLines([
+      line('a'),
+      line('b', { modifiers: ['Sin cebolla'] }),
+      line('c', { note: 'poco picante' }),
+      line('d', { allergy: 'Cacahuate' }),
+      line('f', { voided: true }),
+      line('g', { replaced: true }),
+      line('h', { soldOut: true }),
+    ]);
+    expect(rows).toHaveLength(7);
   });
 
-  it('keeps a done line apart from a pending one', () => {
-    const rows = groupLines([line('a'), line('b')], (l) => l.id === 'a');
-    expect(rows).toHaveLength(2);
+  // #2004: the seat and the done state no longer split a row (`cocinaSeats.test.ts`).
+  it('keeps a done line and another seat in the same row', () => {
+    const rows = groupLines([line('a', { done: true }), line('b'), line('e', { seat: 2 })]);
+    expect(rows).toHaveLength(1);
   });
 
   it('never adds a weight', () => {
-    const rows = groupLines(
-      [line('a', { qty: '0.35 kg' }), line('b', { qty: '0.35 kg' })],
-      notDone,
-    );
+    const rows = groupLines([line('a', { qty: '0.35 kg' }), line('b', { qty: '0.35 kg' })]);
     expect(rows).toHaveLength(2);
   });
 });

@@ -68,6 +68,14 @@ export const K = {
   dishDoneFor: (dish: string, title: string) => `Hecho: ${dish}, ${title}`,
   dishUndoFor: (dish: string, title: string) => `Deshacer: ${dish}, ${title}`,
   readyRest: (plates: number) => `Listo lo que falta (${String(plates)})`,
+  // DECISION (proposed, recommended default "cocina-agrupa", waiter loop r102, 2026-12-28,
+  // #2004): the same dish across seats is one row "9 × Gringa"; its seats show under it as small
+  // buttons, each marking that seat's plate alone ("Mesa" for a dish with no seat).
+  seats: 'Asientos',
+  tableSeat: 'Mesa',
+  seatDoneFor: (seat: string, dish: string, title: string) => `Hecho: ${seat}, ${dish}, ${title}`,
+  seatUndoFor: (seat: string, dish: string, title: string) =>
+    `Deshacer: ${seat}, ${dish}, ${title}`,
   dishFailed: 'No se pudo marcar el platillo. Intenta otra vez.',
   dishUndoFailed: 'No se pudo deshacer el platillo. Intenta otra vez.',
   dishBack: 'Volver',

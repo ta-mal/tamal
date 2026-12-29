@@ -5,6 +5,51 @@
 .cocina-list {
   container-type: inline-size;
 }
+/* #2004 (waiter loop r102, proposed, recommended default "cocina-agrupa"): a row of the same dish
+   across seats lists them under it as small buttons; each marks that seat's plate alone. */
+.cocina-seats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-inline-start: 18px;
+}
+.cocina-seats-label {
+  margin-inline-end: 4px;
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+.cocina-seat-tap {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.cocina-seat-tap[aria-pressed='true'] {
+  background: var(--muted);
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+.cocina-seat-tap:disabled {
+  cursor: progress;
+}
+.cocina-seat-tap:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 0;
+}
+.cocina-seat-check {
+  margin-inline-end: 2px;
+  text-decoration: none;
+}
 @container (min-width: 560px) {
   .cocina-ticket[data-big='true'] {
     grid-column: span 2;
