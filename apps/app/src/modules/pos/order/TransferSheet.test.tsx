@@ -116,6 +116,60 @@ describe('the join with one other open account (#1432)', () => {
   });
 });
 
+describe('#2001: the join into a bill discounted as a whole asks for a manager', () => {
+  const promo = {
+    kind: 'percent',
+    percent: '10',
+    reason_code: 'promo',
+    note: null,
+    at: '2026-12-13T17:00:00.000Z',
+    by: id(301),
+  } as never;
+  const discounted: Order = {
+    ...addLine(
+      openOrder({ location: LOCATION, folio: 'A-0002', table: null }, ana(10)),
+      { item: GRINGA },
+      ana(11),
+    ),
+    discount: promo,
+  };
+  const markupWith = (canDiscount: boolean, givers = [VOID_MANAGER]) =>
+    renderToStaticMarkup(
+      <TransferSheet
+        order={check(false)}
+        floor={{ ...floor, elsewhere: [discounted] }}
+        authority={{ ...authority, priceApprovers: givers }}
+        canVoid
+        canDiscount={canDiscount}
+        initialMode="merge"
+        onMove={() => Promise.resolve()}
+        onWaiter={() => Promise.resolve()}
+        onMerge={() => Promise.resolve()}
+        onClose={() => undefined}
+      />,
+    );
+
+  it('shows a person who may not discount the PIN, saying the discount covers the dishes', () => {
+    const markup = markupWith(false);
+    expect(markup).toContain(T.mergeManagerBill);
+    expect(markup).toContain(T.mergeSignsBill(S.pos.discount.percentTag('10')));
+    expect(markup).not.toContain('Unir con ');
+  });
+
+  it('joins with no PIN for a person who may discount', () => {
+    const markup = markupWith(true);
+    expect(markup).toContain('Unir con ');
+    expect(markup).not.toContain(T.mergeManagerBill);
+  });
+
+  it('keeps the bill to choose and says why when nobody with a PIN may discount', () => {
+    const markup = markupWith(false, []);
+    expect(markup).toContain('data-order-id');
+    expect(markup).toContain(T.mergeNoGivers);
+    expect(markup).not.toContain('Unir con ');
+  });
+});
+
 describe('a bar tab moves to a free table (#1693)', () => {
   const withTables: Floor = {
     ...floor,

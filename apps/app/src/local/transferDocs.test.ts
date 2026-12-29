@@ -3,6 +3,7 @@ import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import { type Actor, addLine, openOrder, PosError, sendLines } from './orderDocs';
 import {
   changeWaiter,
+  joinNeedsDiscount,
   mergeBlock,
   mergeCopyIds,
   mergeNeedsManager,
@@ -331,6 +332,47 @@ describe('merging two orders (#170)', () => {
     expect(mergeOrders(plain, { ...b, discount: promo }, by(300, 60_000)).target.discount).toEqual(
       promo,
     );
+  });
+
+  it('#2001: a join into a bill discounted as a whole is signed on its merged_in by the manager', () => {
+    const plain = table(1, '1');
+    const b = { ...table(2, '2'), reopen_count: 1 };
+    expect(joinNeedsDiscount(plain, b, false)).toBe(false);
+    expect(joinNeedsDiscount(plain, { ...b, discount: promo }, false)).toBe(true);
+    expect(joinNeedsDiscount(plain, { ...b, discount: promo }, true)).toBe(false);
+    const joined = mergeOrders(plain, { ...b, discount: promo }, by(300, 60_000), {
+      billDiscount: { by: id(311), eventId: id(777), proof: 'join-proof' },
+    });
+    const event = joined.target.events?.find((e) => e.kind === 'merged_in');
+    expect(event).toMatchObject({
+      id: id(777),
+      by: id(300),
+      authorized_by: id(311),
+      authorization_proof: 'join-proof',
+    });
+    // The proof signs the event's cycle, the reopen count of the bill that stays.
+    expect(event?.data?.cycle).toBe(1);
+    // The discount itself is the one given, untouched: a later removal still wins.
+    expect(joined.target.discount).toEqual(promo);
+    // A manager named for the join's discounts must sign the bill's discount too.
+    const dished = {
+      ...plain,
+      lines: (plain.lines ?? []).map((l) => ({ ...l, discount: promo })),
+    };
+    const copyIds = mergeCopyIds(dished, T + 60_000);
+    const signed = { [Object.values(copyIds)[0] ?? '']: 'copy-proof' };
+    expect(() =>
+      mergeOrders(dished, { ...b, discount: promo }, by(300, 60_000), {
+        copyIds,
+        discountsBy: id(311),
+        discountProofs: signed,
+      }),
+    ).toThrow(/manager/);
+    expect(() =>
+      mergeOrders(plain, { ...b, discount: promo }, by(300, 60_000), {
+        billDiscount: { by: id(311), eventId: id(777), proof: '' },
+      }),
+    ).toThrow(/manager/);
   });
 
   it('carries the discount of a dish to its copy, with the proof made for the copy', () => {

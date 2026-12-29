@@ -38,6 +38,7 @@ from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
+from tamal_pos_core.joined_discount import joins_under_discount
 from tamal_pos_core.joined_table import on_joined_table
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
@@ -244,6 +245,9 @@ def _order_has_permissions(
     ]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
+    # #2001 (proposed): a join into a bill with a discount on all of it gives that discount to the
+    # dishes that come in: its person, or the manager whose PIN signs its `merged_in`, may discount.
+    needs += [(Permission.pos_discount, by, auth) for by, auth in joins_under_discount(order)]
     for line in order.lines:
         if line.discount is not None:
             needs.append((Permission.pos_discount, line.discount.by, line.discount.authorized_by))

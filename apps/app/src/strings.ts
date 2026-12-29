@@ -1669,6 +1669,12 @@ export const S = {
         'Nadie con permiso para dar descuentos tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       mergeSigns: 'Descuentos que autorizas al unir',
       mergeSignsLine: (name: string, tag: string) => `${name}: ${tag}`,
+      // DECISION (proposed, 2026-12-29, #2001, "unir-con-descuento"): the bill picked has a
+      // discount on all of it, which would cover the dishes that come in: a person who may not
+      // discount needs a manager's PIN, as for a dish discount that goes with its copy.
+      mergeManagerBill:
+        'La cuenta que elegiste tiene un descuento sobre toda la cuenta y también se aplicará a los platillos que pasan: un gerente debe autorizarlo con su PIN.',
+      mergeSignsBill: (tag: string) => `Toda la cuenta: ${tag}`,
       who: 'Gerente que autoriza',
       choose: 'Elige la cuenta y quién autoriza para escribir el PIN.',
       typePin: (name: string) => pinAsk(name, 'para unir'),

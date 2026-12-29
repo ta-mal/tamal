@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
-import { discountAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
+import {
+  discountAuthorizationMessage,
+  eventAuthorizationMessage,
+  type PinKeys,
+} from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { AGUA, ANA, GRINGA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
@@ -121,6 +125,50 @@ describe('joining an order with a discounted dish (#850)', () => {
     const old = (await readOrder(db, a.id))?.lines?.find((l) => l.id === gringa);
     expect(old?.void?.reason_code).toBe('merged');
     expect(old?.discount?.kind).toBe('percent');
+  });
+
+  it('#2001: joining into a bill discounted as a whole asks a manager, who signs the join', async () => {
+    const { db, commands, who, a, b } = await tablet(['pos.sell']);
+    await commands.discountOrder(b.id, {
+      kind: 'percent',
+      percent: '10',
+      reasonCode: 'regular_customer',
+      authorizer: { staffId: MANAGER, keys: proofKey() },
+    });
+    await expect(commands.mergeOrders(a.id, b.id)).rejects.toMatchObject({
+      code: 'authorization_needed',
+    });
+    expect((await readOrder(db, a.id))?.merged_into_order_id).toBeNull();
+    // A person who may not discount cannot allow it either.
+    await expect(
+      commands.mergeOrders(a.id, b.id, { staffId: ANA.id, keys: proofKey() }),
+    ).rejects.toMatchObject({ code: 'approver_not_allowed' });
+
+    const keys = proofKey();
+    const secret = Uint8Array.from(keys.proofKey);
+    const joined = await commands.mergeOrders(a.id, b.id, { staffId: MANAGER, keys });
+    const event = joined.events?.find((e) => e.kind === 'merged_in');
+    expect(event).toMatchObject({ by: ANA.id, authorized_by: MANAGER });
+    const message = eventAuthorizationMessage(
+      MANAGER,
+      who.deviceId,
+      event?.id ?? '',
+      Date.parse(event?.at ?? ''),
+      'merged_in',
+      b.id,
+      0,
+    );
+    expect(event?.authorization_proof).toBe(await hmac(secret, message));
+    // The 10 % now covers the gringa that came in.
+    expect(joined.totals.discount).toBe(Math.round((GRINGA.price + PASTOR.price) * 0.1));
+  });
+
+  it('#2001: a person who may discount joins into a discounted bill with no PIN', async () => {
+    const { commands, a, b } = await tablet(['pos.sell', 'pos.discount']);
+    await commands.discountOrder(b.id, { kind: 'percent', percent: '10', reasonCode: 'promo' });
+    const joined = await commands.mergeOrders(a.id, b.id);
+    const event = joined.events?.find((e) => e.kind === 'merged_in');
+    expect(event?.authorized_by ?? null).toBeNull();
   });
 
   it('a person who may discount joins it with no PIN, and a courtesy stays a courtesy', async () => {

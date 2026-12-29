@@ -82,6 +82,7 @@ import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './spl
 import {
   changeWaiter,
   discountedToCopy,
+  joinNeedsDiscount,
   leaveTable,
   mergeBlock,
   mergeNeedsManager,
@@ -2387,8 +2388,13 @@ export function createOrderCommands(
           // #1096: the same question the server asks (a voided sent dish counts, and a manager's
           // own merge of a reopened check needs a PIN to sign its cancel).
           const needsVoid = mergeNeedsManager(source, hasPermission(who.permissions, 'pos.void'));
-          const needsDiscount =
-            discounted.length > 0 && !hasPermission(who.permissions, 'pos.discount');
+          // #2001: a discount on the whole target covers the dishes that come in: the same
+          // `pos.discount` as a dish discount that goes with its copy.
+          const needsDiscount = joinNeedsDiscount(
+            source,
+            target,
+            hasPermission(who.permissions, 'pos.discount'),
+          );
           if ((needsVoid || needsDiscount) && authorizer === undefined) {
             throw new PosError(
               'authorization_needed',
@@ -2463,6 +2469,22 @@ export function createOrderCommands(
                 );
               }
               input = { ...input, copyIds, discountsBy: authorizer.staffId, discountProofs };
+              if (target.discount != null) {
+                // #2001: the join's own `merged_in` event, signed: its kind, the bill that
+                // stays, that bill's cycle and the instant of the merge.
+                const eventId = uuidv7(actor.now);
+                const proof = await proveEventAuthorization(
+                  key(),
+                  authorizer.staffId,
+                  actor.deviceId,
+                  eventId,
+                  actor.now,
+                  'merged_in',
+                  target.id,
+                  cancelCycle(target),
+                );
+                input = { ...input, billDiscount: { by: authorizer.staffId, eventId, proof } };
+              }
             }
           }
           // #1440: each copy's id is made from its dish and the target, as every fold's is, so a

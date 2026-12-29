@@ -1,6 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { courtesyUnitsOf } from '@tamal/money';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Floor } from '../../../local/queries';
 import { discountedToCopy, mergeNeedsManager } from '../../../local/transferDocs';
 import type { PinKeys } from '../../../pin/pinCrypto';
@@ -215,7 +215,11 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   // join is as many taps as a move (the sheet, "Unir cuentas", "Unir con ...").
   const picked = chosen ?? (options.length === 1 ? (options[0] ?? null) : null);
   const needsVoid = mergeNeedsManager(order, canVoid);
-  const needsDiscount = !canDiscount && discountedToCopy(order).length > 0;
+  const ownDiscounts = !canDiscount && discountedToCopy(order).length > 0;
+  // #2001: a discount on the whole of the bill picked would cover the dishes that come in.
+  const billDiscount = picked?.discount ?? null;
+  const asksBill = !canDiscount && billDiscount !== null;
+  const needsDiscount = ownDiscounts || asksBill;
   const needsManager = needsVoid || needsDiscount;
   // Who may allow it: whoever holds each permission the join needs (both: both).
   const approvers = useMemo(() => {
@@ -231,11 +235,20 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
         ? T.mergeSplit
         : order.discount != null
           ? T.mergeDiscounted
-          : needsManager && approvers.length === 0
+          : needsManager && approvers.length === 0 && !asksBill
             ? noApproverText(needsVoid, needsDiscount)
             : null;
+  // #2001: when the bill picked is what nobody can allow, another can still be picked.
+  const noApprover =
+    needsManager && approvers.length === 0 ? noApproverText(needsVoid, needsDiscount) : null;
+  const discountTags = {
+    percent: S.pos.discount.percentTag,
+    amount: S.pos.discount.amountTag,
+    courtesy: S.pos.discount.courtesyTag,
+    courtesyUnits: S.pos.discount.courtesyUnitsTag,
+  };
   // The discounts the manager signs for, each dish with its value (they go with the copies).
-  const signed = needsDiscount ? discountedToCopy(order) : [];
+  const signed = ownDiscounts ? discountedToCopy(order) : [];
 
   const confirm = useCallback(
     async (who: { id: string }, keys: PinKeys) => {
@@ -247,6 +260,15 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   );
   const pin = useManagerPin(authority, approvers, picked !== null && needsManager, confirm);
   const { manager, ready, waitMs } = pin;
+  // #2001: who may allow it can change with the bill picked (a discount on all of it asks for
+  // `pos.discount`); a person no longer among them is let go (the one left is picked).
+  const { setManager } = pin;
+  useEffect(() => {
+    const only = approvers.length === 1 ? (approvers[0] ?? null) : null;
+    if (manager === null ? only !== null : !approvers.some((person) => person.id === manager.id)) {
+      setManager(only);
+    }
+  }, [approvers, manager, setManager]);
 
   if (blocked !== null) {
     return (
@@ -292,12 +314,20 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
           </button>
         )}
       </div>
-      {needsManager ? (
+      {noApprover !== null ? (
+        <p className="pos-ticket-error" role="alert">
+          <span>{noApprover}</span>
+        </p>
+      ) : needsManager ? (
         <>
           <p className="pos-field-hint">
-            {canVoid && needsVoid ? T.mergeManagerReopened : T.mergeManager}
+            {canVoid && needsVoid
+              ? T.mergeManagerReopened
+              : asksBill && !needsVoid && !ownDiscounts
+                ? T.mergeManagerBill
+                : T.mergeManager}
           </p>
-          {signed.length > 0 && (
+          {(signed.length > 0 || asksBill) && (
             <ul className="pos-field-hint" aria-label={T.mergeSigns} data-testid="merge-signs">
               {signed.map((line) => (
                 <li key={line.id}>
@@ -305,20 +335,15 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
                     line.name,
                     line.discount == null
                       ? ''
-                      : tagOf(
-                          line.discount,
-                          {
-                            percent: S.pos.discount.percentTag,
-                            amount: S.pos.discount.amountTag,
-                            courtesy: S.pos.discount.courtesyTag,
-                            courtesyUnits: S.pos.discount.courtesyUnitsTag,
-                          },
-                          formatCentavos,
-                          courtesyUnitsOf(line),
-                        ),
+                      : tagOf(line.discount, discountTags, formatCentavos, courtesyUnitsOf(line)),
                   )}
                 </li>
               ))}
+              {asksBill && (
+                <li key="bill">
+                  {T.mergeSignsBill(tagOf(billDiscount, discountTags, formatCentavos))}
+                </li>
+              )}
             </ul>
           )}
           <div className="pos-group" role="group" aria-labelledby="merge-who">
