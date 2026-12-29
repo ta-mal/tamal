@@ -3153,7 +3153,13 @@ export const S = {
       firstNote: '“Lo más pedido” siempre va primero.',
       loading: 'Cargando las categorías…',
       loadError: 'No se pudieron cargar las categorías.',
-      empty: 'Todavía no hay categorías. Se crean al agregar un platillo.',
+      empty: 'Todavía no hay categorías. Crea la primera con “Nueva categoría”.',
+      newCategory: 'Nueva categoría',
+      newLabel: 'Nombre de la nueva categoría',
+      create: 'Crear',
+      created: (name: string) => `Categoría “${name}” creada. Sale al final de la lista.`,
+      undo: 'Deshacer',
+      undone: 'Listo, quedó como estaba.',
       dishes: (n: number) => (n === 1 ? '1 platillo' : `${String(n)} platillos`),
       hiddenTag: 'Oculta: no sale en la tablet',
       first: 'Poner primero',
@@ -3251,6 +3257,8 @@ export const S = {
     moreTitle: 'Más secciones',
     pending: 'pendientes',
     close: 'Cerrar',
+    // TM-2140 (proposed, recommended default; waiter loop r127): the first system Back on a place
+    exitHint: 'Toca Atrás otra vez para salir',
     building: 'En construcción',
     notYet: 'Esta pantalla todavía no existe. Aquí va a estar:',
     // #1859 (proposed, "mas-vendido"; waiter loop r59): Reportes on a PIN tablet is no dead end
