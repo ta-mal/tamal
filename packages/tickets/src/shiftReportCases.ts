@@ -35,6 +35,7 @@ function omittedLine(left: number | undefined): TicketBlock[] {
   return (left ?? 0) > 0 ? [text(`   ${S.omitted(left ?? 0)}`)] : [];
 }
 
+// TODO: #1979 print each void in the screen's words ("Anuló Ana · Autorizó Marisol") with the table
 /** Each void `voids_count` counts: dish, units, amount, reason, made or not, who, who allowed. */
 export function voidCaseBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
   const zone = context.location.timezone;
