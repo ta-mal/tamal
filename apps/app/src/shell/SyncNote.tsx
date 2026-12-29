@@ -4,6 +4,7 @@ import { type SyncStatus, syncStatus } from '../local/sync';
 import { S } from '../strings';
 import { ChipWords } from './ChipWords';
 import { outboxNotice } from './outboxNotice';
+import { TabletsPanel, type TabletsSource } from './TabletsPanel';
 import { useUploadedNotice } from './uploadNotice';
 import { noticeShowsIn } from './uploadWatch';
 import { useDismiss } from './useDismiss';
@@ -24,8 +25,12 @@ const SYNCING_AFTER_MS = 1000;
  * Whether the data on the tablet is in step with the server's, in one quiet chip: "Al día",
  * "Sincronizando…", "Sin conexión" (#142). The region is always in the page, so a screen reader
  * announces what appears inside it.
+ *
+ * #1927 (proposed, "tablets-al-dia"): for a manager (`tablets`, given only to whoever may
+ * reopen) the chip is a button in every state but "Sin internet" (which keeps its explanation):
+ * one tap shows every tablet of the location as the server last heard from it.
  */
-export function SyncNote() {
+export function SyncNote({ tablets = null }: { tablets?: TabletsSource | null }) {
   const status = syncStatus(useSyncState());
   const [shown, setShown] = useState(status);
   useEffect(() => {
@@ -76,11 +81,20 @@ export function SyncNote() {
   useEffect(() => {
     if (shown !== 'offline' && shown !== 'syncing') setExplaining(false);
   }, [shown]);
+  // #1927: the tablets' panel stays open through every chip but "Sin internet" (no answer would
+  // come; that chip explains itself instead).
+  const [listing, setListing] = useState(false);
+  const tabletsOpen = listing && tablets !== null && shown !== 'offline';
+  // closed for good by an outage, so it never opens again by itself when the network is back
+  useEffect(() => {
+    if (shown === 'offline' || tablets === null) setListing(false);
+  }, [shown, tablets]);
   const root = useRef<HTMLDivElement>(null);
   useDismiss(
-    explainOpen,
+    explainOpen || tabletsOpen,
     useCallback(() => {
       setExplaining(false);
+      setListing(false);
     }, []),
     root,
   );
@@ -90,7 +104,7 @@ export function SyncNote() {
         // D29: tapping the chip says what "se guarda aquí" means.
         <button
           type="button"
-          className={`${CHIP.offline} chip-button`}
+          className={`${CHIP.offline} chip-button sync-offline`}
           aria-expanded={explainOpen}
           onClick={() => {
             setExplaining((open) => !open);
@@ -102,9 +116,21 @@ export function SyncNote() {
         <span className="chip chip-ok" data-testid="uploaded-notice">
           {S.sync.uploaded(uploaded)}
         </span>
+      ) : shown !== 'off' && tablets !== null ? (
+        <button
+          type="button"
+          className={`${CHIP[shown]} chip-button`}
+          aria-expanded={tabletsOpen}
+          onClick={() => {
+            setListing((open) => !open);
+          }}
+        >
+          {S.sync[shown]}
+        </button>
       ) : (
         shown !== 'off' && <span className={CHIP[shown]}>{S.sync[shown]}</span>
       )}
+      {tabletsOpen && <TabletsPanel source={tablets} />}
       {explainOpen && (
         <p className="sync-explain" data-testid="sync-explain">
           {S.sync.offlineExplain}

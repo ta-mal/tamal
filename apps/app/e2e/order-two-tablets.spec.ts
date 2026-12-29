@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Browser, type BrowserContext, expect, type Page, test } from './base';
 import { enter, leaveOrder, openPay, pairByLink, tapDish } from './helpers';
+import { closeOwnShift, openOwnShift } from './own-shift';
 
 /**
  * Two tablets on one table (#1128). A restaurant has several tablets: what each adds to the
@@ -148,6 +149,10 @@ async function tablet(
   return page;
 }
 
+/** Closes the cashier's own drawer: the $50.00 float + the $75.00 sale (the change is given back). */
+const closeDrawer = (cashier: Page) =>
+  closeOwnShift(cashier, { '$100.00': '1', '$20.00': '1', '$5.00': '1' }, '$125.00');
+
 test.describe('two tablets on one table (#1128)', () => {
   test.setTimeout(120_000);
   test.afterEach(async () => {
@@ -239,6 +244,7 @@ test.describe('two tablets on one table (#1128)', () => {
     await makeDish(page, taco, 7500);
     await makeDish(page, cola, 3000);
     const cashier = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' });
+    await openOwnShift(cashier); // TM-2050: its cash goes into its own drawer, not another test's
     const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
 
     await tile(waiter, own.label).click();
@@ -283,6 +289,7 @@ test.describe('two tablets on one table (#1128)', () => {
       await cashier.waitForTimeout(5000);
       await expect(tile(cashier, own.label)).toContainText('Libre');
     }
+    await closeDrawer(cashier);
   });
 
   test('the cancel reaches the server first, then an offline cashier’s payment: it stays paid', async ({
@@ -294,6 +301,7 @@ test.describe('two tablets on one table (#1128)', () => {
     const taco = unique('Taco');
     await makeDish(page, taco, 7500);
     const cashier = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' });
+    await openOwnShift(cashier);
     const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
     await tile(waiter, own.label).click();
     await waiter.getByRole('button', { name: '3 personas' }).click();
@@ -321,6 +329,7 @@ test.describe('two tablets on one table (#1128)', () => {
     for (const t of [cashier, waiter]) {
       await expect(tile(t, own.label)).toContainText('Libre', { timeout: 20_000 });
     }
+    await closeDrawer(cashier);
   });
 
   test('another tablet cancels the order under an open pay sheet: the cashier is told', async ({
@@ -370,6 +379,7 @@ test.describe('two tablets on one table (#1128)', () => {
     const taco = unique('Taco');
     await makeDish(page, taco, 7500);
     const cashier = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' });
+    await openOwnShift(cashier);
     const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
     await tile(waiter, own.label).click();
     await waiter.getByRole('button', { name: '3 personas' }).click();
@@ -405,6 +415,8 @@ test.describe('two tablets on one table (#1128)', () => {
     await expect(alert).not.toContainText('no se cobró nada');
     await expect(pay).toHaveCount(0);
     expect(await serverSays(cashier, own.id)).toMatch(/^cancelled .* paid 30$/);
+    // $50.00 float + the $30.00 taken on the cancelled order
+    await closeOwnShift(cashier, { '$50.00': '1', '$20.00': '1', '$10.00': '1' }, '$80.00');
   });
 
   test('the cashier on the order screen with no pay sheet is told money was taken on a cancelled order (#1158)', async ({
@@ -416,6 +428,7 @@ test.describe('two tablets on one table (#1128)', () => {
     const taco = unique('Taco');
     await makeDish(page, taco, 7500);
     const cashier = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' });
+    await openOwnShift(cashier);
     const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
     await tile(waiter, own.label).click();
     await waiter.getByRole('button', { name: '3 personas' }).click();
@@ -453,5 +466,7 @@ test.describe('two tablets on one table (#1128)', () => {
     await expect(cashier.getByText('Este pedido ya no está abierto')).toHaveCount(0);
     await alert.getByRole('button', { name: 'Volver a las mesas' }).click();
     expect(await serverSays(cashier, own.id)).toMatch(/^cancelled .* paid 30$/);
+    // $50.00 float + the $30.00 taken on the cancelled order
+    await closeOwnShift(cashier, { '$50.00': '1', '$20.00': '1', '$10.00': '1' }, '$80.00');
   });
 });
