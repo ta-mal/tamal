@@ -78,6 +78,7 @@ test.describe('Cobrar says what the kitchen still owes (TM-1963)', () => {
     }
     await page.getByRole('button', { name: /^Enviar \(/ }).click();
     await expect(page.getByRole('button', { name: /^Enviar \(/ })).toHaveCount(0);
+    await expect(page.getByText('Todo enviado')).toBeVisible();
 
     // The bill with both dishes still in the kitchen.
     await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
@@ -106,6 +107,7 @@ test.describe('Cobrar says what the kitchen still owes (TM-1963)', () => {
     await navigation(page).getByRole('button', { name: 'Mesas', exact: true }).click();
     await floorDrawn(page);
     await tile(page, label).click();
+    await expect(page.getByText('Todo enviado')).toBeVisible();
     await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     await expect(line).toHaveText('Falta 1 platillo por salir de cocina');
     await expect(page.getByRole('button', { name: /^Cobrar \$/ }).last()).toBeEnabled();
