@@ -106,6 +106,18 @@ def test_a_walkout_with_no_manager_or_marked_unproven_counts_for_nothing() -> No
     assert walkout_amount(_walked_out(_mesa(), marked)) == 0
 
 
+def test_a_take_out_walked_out_on_never_waits_in_para_llevar() -> None:
+    """#1817: the guest is gone, so there is no bag to hand over; it goes to "Cuentas cerradas",
+    as the tablet's `awaitingPickup` reads it. A walkout that counts for nothing leaves it
+    waiting like any closed take-out."""
+    from tamal_pos_core.handed_out import awaiting_pickup
+
+    takeout = _mesa().model_copy(update={"channel": p.OrderChannel.takeout, "table_id": None})
+    assert not awaiting_pickup(_walked_out(takeout))
+    nobody = _walkout(amount=8000).model_copy(update={"authorized_by": None})
+    assert awaiting_pickup(_walked_out(takeout, nobody))
+
+
 def test_a_walkout_of_an_earlier_cycle_counts_for_nothing() -> None:
     reopened = event(60, "reopened", t=8, by=MANAGER, authorized_by=MANAGER, cycle=1)
     bill = _mesa()

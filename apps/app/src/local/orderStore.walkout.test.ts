@@ -135,6 +135,11 @@ describe('walkOut from the store (#1994)', () => {
     expect(after.status).toBe('closed');
     // the guest is gone: there is no bag to hand over, so it goes to "Cuentas cerradas"
     expect(awaitingPickup({ ...after, channel: 'takeout' })).toBe(false);
+    // one that counts for nothing (no manager) leaves it waiting, as on the server
+    const nobody = (after.events ?? []).map((e) =>
+      e.kind === 'walked_out' ? { ...e, authorized_by: null } : e,
+    );
+    expect(awaitingPickup({ ...after, channel: 'takeout', events: nobody })).toBe(true);
   });
 
   it('refuses a person who may not void, and forgets the key', async () => {
