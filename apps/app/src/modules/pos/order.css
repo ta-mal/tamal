@@ -105,30 +105,35 @@
   .pos-guest-ask {
     display: none;
   }
+  /* Both labels are 50 px wide: "Mesa", four seats and "+" (the strip with nobody counted) still
+     fit on one line of the 340 px ticket beside the seats' label, so the strip keeps its height. */
   .pos-guest-ask-short,
   .pos-seat-ask {
     display: block;
     flex: none;
-    width: 62px;
+    width: 50px;
     color: var(--muted-foreground);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
+    line-height: 1.15;
   }
   .pos-seat-strip {
     align-items: flex-start;
+    gap: 2px;
     padding-inline: 0;
   }
   .pos-seat-ask {
-    padding-top: 13px;
+    padding-top: 15px;
   }
   .pos-seat-row {
+    gap: 3px;
     flex-wrap: wrap;
     overflow: visible;
   }
   .pos-seat-row .pos-chip {
     flex: 0 0 auto;
     min-width: 44px;
-    padding: 0 8px;
+    padding: 0 6px;
   }
 }
 @media (max-width: 720px) {
