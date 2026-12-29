@@ -648,6 +648,31 @@ export const S = {
       closedChecksHint: 'Las últimas 12 horas',
       closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      // DECISION (approved by ERMO 2026-12-27, waiter loop r49, #1817 "para-llevar-en-mesas"): a
+      // take-out paid before pickup waits near the top of Mesas until "Entregar".
+      pickupRow: 'Para llevar',
+      pickupRowHint: 'Pagados, por entregar',
+      pickupPaid: (methods: string) => `Pagado · ${methods}`,
+      /** #1854: a take-out closed at $0.00 has no payment to name. */
+      pickupNoCharge: 'Cerrada sin cobro',
+      pickupMethods: {
+        cash: 'Efectivo',
+        card: 'Tarjeta',
+        transfer: 'Transferencia',
+        voucher: 'Vales',
+        other: 'Otro',
+        qr: 'QR',
+      } as Readonly<Record<'cash' | 'card' | 'transfer' | 'voucher' | 'other' | 'qr', string>>,
+      pickupReady: 'Listo',
+      pickupAdd: '+ Agregar',
+      pickupAddLabel: (name: string) => `Agregar a ${name}: una cuenta aparte`,
+      pickupHandOut: 'Entregar',
+      pickupHandOutLabel: (name: string) => `Entregar ${name}`,
+      pickupHandedOut: (name: string) => `${name}: entregado.`,
+      // A bill of the bag reopened on another tablet meanwhile is back in "Sin mesa".
+      pickupHandedOutPart: (name: string) =>
+        `${name}: entregado. Una de sus cuentas se reabrió y sigue en Sin mesa.`,
+      handedOutAt: (time: string) => `Entregada a las ${time}`,
       // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
       // owes is marked on its card, so a manager on Mesas sees it without opening it.
       closedDue: (amount: string) => `Falta cobrar ${amount}`,
@@ -706,6 +731,21 @@ export const S = {
               longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
             }`,
       waiterNoTables: (name: string) => `${name} no tiene mesas abiertas`,
+      // DECISION (proposed, recommended default, waiter loop r72, #1915): the manager's strip
+      // starts with the kitchen's pace, "Cocina: 3 atrasadas · prom. 14 min" (red while any ticket
+      // is late, "Cocina: al día · prom. 7 min" otherwise); a tap opens Cocina on the late ones.
+      kitchenPace: (late: number, averageMin: number | null) =>
+        `Cocina: ${late === 0 ? 'al día' : late === 1 ? '1 atrasada' : `${String(late)} atrasadas`}${
+          averageMin === null ? '' : ` · prom. ${String(averageMin)} min`
+        }`,
+      kitchenPaceSpoken: (late: number, averageMin: number | null) =>
+        `Cocina: ${
+          late === 0
+            ? 'al día'
+            : late === 1
+              ? '1 comanda atrasada'
+              : `${String(late)} comandas atrasadas`
+        }${averageMin === null ? '' : `, promedio ${String(averageMin)} minutos`}. Abrir Cocina.`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,
@@ -2250,6 +2290,19 @@ export const S = {
         cashier === null
           ? `En otra caja abierta: ${amount}`
           : `En la caja de ${cashier}: ${amount}`,
+      // DECISION (proposed, recommended default, 2026-12-29, TM-2100 "entregaste", waiter loop
+      // r114): once the cashier received her cash, a read-only line per receipt stays where the
+      // ENTREGA card was: "Entregaste $170.00 a Beto a las 12:00 p. m.".
+      // The receipt of an earlier calendar day of the same business day (after midnight) says its
+      // date first: "Entregaste $170.00 a Beto el dom 28 dic a las 11:30 p. m.".
+      handedIn: (
+        amount: string,
+        cashier: string | null,
+        when: { date: string | null; time: string } | null,
+      ) =>
+        `Entregaste ${amount} ${cashier === null ? 'al cajero' : `a ${cashier}`}${
+          when === null ? '' : `${when.date === null ? '' : ` el ${when.date}`} a las ${when.time}`
+        }`,
       // DECISION (proposed, recommended default, 2026-12-24, #1474): what a closed corte left with
       // her stays on Mi turno. #1487 ("siguiente-turno", 2026-12-25): the next cashier receives it
       // with a manager's PIN, and then it goes.
@@ -2746,6 +2799,7 @@ export const S = {
       // DECISION (proposed, 2026-12-23, TM-1441): "Listo" without `pos.kitchen`.
       kitchen_permission_missing: 'Tu puesto no puede marcar platillos como listos en Cocina.',
       order_not_open: 'Este pedido ya no está abierto.',
+      not_awaiting_pickup: 'Este pedido ya se entregó o todavía no se cobra.',
       // DECISION (proposed, recommended default, waiter loop r26, #1695): "Juntar cuentas" refused.
       group_check_paid:
         'Esa cuenta ya tiene un cobro y se queda como está. Junta solo las que no han pagado.',

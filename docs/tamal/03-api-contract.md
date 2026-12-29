@@ -4117,6 +4117,37 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
+### 5.15 A take-out paid before pickup, "Entregar" (#1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
+
+A guest pays a take-out before it is ready (a transfer, say). The bill closes as always; the bag
+has not gone yet.
+
+1. **Waiting** (`tamal_pos_core.handed_out.awaiting_pickup`): an order with `channel: takeout`,
+   `status: closed` and no `picked_up` event. Mesas lists it in "Para llevar" (the tablet: closed in
+   the last 12 hours, as "Cuentas cerradas"). An open take-out, a table's order and a quick sale
+   (`counter`) never wait. Nor does a take-out its dish refunds gave back in full (proposed with
+   the #1857 merge: the bill less every standing refund's `amount` is $0.00 or less,
+   `given_back_in_full`, as "Devolver toda la cuenta" leaves it): nothing is left to hand over, so
+   it shows in "Cuentas cerradas"; one dish given back leaves the rest waiting.
+2. **"Entregar"**: an `OrderEvent` of kind `picked_up` (`data` `{}`), added like any event to the
+   closed order, which is never reopened for it. Set once: the order was handed over at the
+   earliest one (`handed_out_at`); nothing takes it back, a later one changes nothing, and a cook's
+   `kitchen_ready` before or after it changes nothing either, so any devices end the same in any
+   order of arrival. Its `by` needs `pos.sell` (stored and flagged `permission_missing` without it,
+   never refused); no manager's PIN. A marked (`unproven`) or flagged one still counts, like
+   "Mandar ya": it moves a card on the floor and no money.
+3. **"+ Agregar"**: a new take-out (its own id, folio, checks and payments, paid on its own) whose
+   `opened` event carries `data.add_on_of`, the id of the waiting bill it goes out with (`add_on_of`:
+   the earliest `opened` event's, only an id in canonical form that is not the order's own). Stored
+   as sent; the server reads nothing from it. The paid bill is never touched, so no PIN is asked.
+4. **What the device does**: a take-out paid at the counter when the kitchen has nothing left for it
+   (every dish sent to a kitchen station counted "Listo", or none sent there) writes its `picked_up`
+   with the payment, in the same save: the guest is there (so does #1854's close at $0.00, proposed
+   with the #1858 merge; such a bag that waits reads "Cerrada sin cobro"). A "+ Agregar" bill never does; it waits
+   with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
+5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
+   `apps/app/src/local/handedOut.ts`).
+
 ## 6. Alert data
 
 `Alert.data` carries the figures behind the Spanish text, by kind. Since v0.30 (#643,
