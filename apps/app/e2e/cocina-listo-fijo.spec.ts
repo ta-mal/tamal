@@ -31,10 +31,38 @@ const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: tr
 const listoButtons = (page: Page) => page.locator('button', { hasText: /^Listo$/ });
 
 /**
- * A dish of the test's own at Cocina: its id. (The mock's snapshot has the demo's two stations
- * only, so the test's own table and dish are what keep its tickets apart; its sales stay on
- * the tablet.)
+ * The mock is shared and its Cocina station is too: tickets other tests sent reach every tablet
+ * that pulls. The mock's snapshot has only the demo's two stations, so no station of its own is
+ * possible; instead this tablet's own `fetch` drops the orders the server sends (the snapshot's
+ * and every pull's), and what Cocina shows is what this test sold on the tablet. Like
+ * `keepSalesOnTablet`, in the page, before it loads the app.
  */
+async function ownOrdersOnly(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await send(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      const path = new URL(url, window.location.href).pathname;
+      const snapshot = path.endsWith('/v1/pos/snapshot');
+      if (!response.ok || (!snapshot && !path.endsWith('/v1/pos/sync/pull'))) return response;
+      const body = (await response.clone().json()) as Record<string, unknown>;
+      if (snapshot) {
+        body.open_orders = [];
+        body.shift_orders = [];
+      } else if (typeof body.changes === 'object' && body.changes !== null) {
+        (body.changes as Record<string, unknown>).orders = [];
+      }
+      return new Response(JSON.stringify(body), {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    };
+  });
+}
+
+/** A dish of the test's own: its id. */
 async function makeDish(page: Page, dish: string): Promise<string> {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
@@ -72,6 +100,7 @@ test.describe('Cocina: "Listo" stays under the thumb (TM-2122)', () => {
       const dish = unique('Gringa');
       made.push(await makeDish(page, dish));
       await keepSalesOnTablet(page);
+      await ownOrdersOnly(page);
       await pairByLink(page);
       await enter(page, 'Beto', '2222');
       await page
