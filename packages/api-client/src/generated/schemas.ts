@@ -1016,6 +1016,8 @@ export interface DayVoid {
   order_id: string;
   /** The units the void took: the line's quantity, or what a partial void left out of it (#1309). */
   qty: DecimalString;
+  /** Since TM-2049 (#2049, proposed): the void is a quick void (`LineVoid.quick`): its waiter took it back seconds after Enviar with no PIN. Printed "sin PIN · anulación rápida" after who took it off. False on a bill held `permission_missing` (a quick void the server did not exempt is held like any void without its permission, and the device's mark alone is not shown). */
+  quick?: boolean;
   /**
    * @minLength 1
    * @maxLength 60
