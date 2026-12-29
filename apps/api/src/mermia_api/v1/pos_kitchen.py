@@ -1,6 +1,6 @@
 """#1837 (proposed, recommended default "ultima-llamada"): `PUT /v1/pos/kitchen`,
 the cook or a manager calls the last call, closes the kitchen or reopens it from a POS device
-(docs/tamal/03-api-contract.md section 5.15). As `pos_availability` (a dish's "agotado"):
+(docs/tamal/03-api-contract.md section 5.16). As `pos_availability` (a dish's "agotado"):
 
 - **The device is the token's**; the location whose kitchen changes is the device's.
 - **Who stands behind it is checked here** (the server secret makes the person's proof key). The

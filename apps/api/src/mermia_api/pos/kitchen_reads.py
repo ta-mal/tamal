@@ -1,5 +1,5 @@
 """#1837 (proposed, "ultima-llamada"): the location's kitchen mark as the API
-reads it (`public.pos_kitchen_state`, migration 20261229200000_pos_kitchen_close.sql).
+reads it (`public.pos_kitchen_state`, migration 20261230130000_pos_kitchen_close.sql).
 
 - The sync documents (a snapshot and every pull page) carry the mark that stands as
   `KitchenStatus`: no row is open with no `changed_at`; `closes_at` is the clock plus the minutes

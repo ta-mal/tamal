@@ -1,7 +1,7 @@
 import type { KitchenState, KitchenStatus, OrderLine, StationKind } from '@tamal/api-client';
 
 /**
- * #1837 (proposed, recommended default "ultima-llamada", contract 5.15): the kitchen's last call
+ * #1837 (proposed, recommended default "ultima-llamada", contract 5.16): the kitchen's last call
  * and its close, for the whole location. The tablet's twin of `tamal_pos_core.kitchen`, held to
  * the shared vectors `packages/api-contracts/vectors/kitchen_state.json`.
  *

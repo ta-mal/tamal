@@ -1,5 +1,5 @@
 -- #1837 (proposed, recommended default "ultima-llamada"): the kitchen's last call and its
--- close, for the whole location (docs/tamal/03-api-contract.md section 5.15).
+-- close, for the whole location (docs/tamal/03-api-contract.md section 5.16).
 --
 -- 1. public.pos_kitchen_state: one row per location, the kitchen mark that stands. `state` is 'open',
 --    'last_call' or 'closed'; `minutes` only for a last call (1 to 120); `changed_at` the mark's own clock (the
@@ -19,7 +19,8 @@
 --    locked; each applied change writes one audit row (who, which way, the PIN session, the state, minutes and
 --    end); a repeat or a mark that loses writes none and answers `applied` true or false with what stands.
 -- 3. app.sync_flags() gains 'kitchen_closed_sent' (tamal_contracts.pos.SyncFlag), and app.order_event_kind gains
---    'kitchen_closed_allowed', last (after #1775's table_allergy), where tamal_contracts.pos.OrderEventKind has it.
+--    'kitchen_closed_allowed', last (after #1817's picked_up, from 20261230010000_pos_order_picked_up.sql), where
+--    tamal_contracts.pos.OrderEventKind has it.
 -- 4. app.pos_push_context also answers the location's kitchen mark (one row of kind 'kitchen', its value the mark
 --    as JSON, or none) and each station of the location with its kind (rows of kind 'station'), so the push flags a
 --    kitchen dish sent while the kitchen reads closed by the server's clock (kitchen_closed_sent) and lets a bar's

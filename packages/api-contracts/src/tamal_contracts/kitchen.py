@@ -1,5 +1,5 @@
 """#1837 (proposed,recommended default "ultima-llamada"): the kitchen's last call and
-its close, for the whole location (docs/tamal/03-api-contract.md section 5.15).
+its close, for the whole location (docs/tamal/03-api-contract.md section 5.16).
 
 Before, stopping the kitchen at closing meant "Agotar" one dish at a time (2 taps each, about 78
 for the demo menu) and the floor was never told. Now Cocina (or a manager) taps:
