@@ -180,6 +180,17 @@ def test_what_the_server_holds_wins_over_a_pushed_copy_of_it() -> None:
     assert SyncFlag.identity_unverified in merged.result.flags
 
 
+def test_an_id_pushed_twice_is_read_as_the_copy_the_merge_keeps() -> None:
+    # The merge keeps the first copy of an id: a plain dish. A second copy that "carries" from
+    # the stored dish must not let a third line ride on it with the stored dish's proof.
+    plain = line(2, PRICE, t=1)
+    twin = plain.model_copy(update={"replaces_line_id": OLD.id, "discount": FIRST})
+    rider = line(3, PRICE, t=2).model_copy(update={"replaces_line_id": plain.id, "discount": FIRST})
+    merged = merge_order(held_first(), order([GIVEN, plain, twin, rider]), CHECKED)
+    assert merged.document is not None
+    assert SyncFlag.identity_unverified in merged.result.flags
+
+
 def test_the_same_charge_from_another_count_needs_its_own_proof() -> None:
     # One dish with a $65.00 extra charges what two plain ones do: a courtesy on some units, or
     # the count itself, is not the same thing, so the discount is not carried as it was.

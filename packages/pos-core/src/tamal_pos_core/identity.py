@@ -194,7 +194,10 @@ def new_acts_of_order(
         acts += _discount(pushed.discount, "order_discount", pushed.id, sent.discount)
 
     had_lines = {line.id: line for line in stored.lines} if stored is not None else {}
-    pushed_lines = {line.id: line for line in pushed.lines}
+    # The first copy of an id, the one the merge keeps (`merge._first_by_id`).
+    pushed_lines: dict[UUID, OrderLine] = {}
+    for line in pushed.lines:
+        pushed_lines.setdefault(line.id, line)
     for line, written in zip(pushed.lines, sent_lines, strict=True):
         had = had_lines.get(line.id)
         if had is None:
