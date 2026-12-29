@@ -83,6 +83,7 @@ import {
   proveTipAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
+import { closeAtZero } from './closeAtZero'; // #1854
 import { changeFixSigned, recordChangeFix } from './changeFixDocs';
 import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
@@ -522,6 +523,12 @@ export interface OrderCommands {
   fixChange(orderId: string, input: FixChangeInput): Promise<Order>;
   /** #727: closes a reopened check that is paid in full; any other check is left as it is. */
   closeAgain(orderId: string): Promise<Order>;
+  /**
+   * #1854 (proposed, "cerrar-en-cero"): "Cerrar cuenta · $0.00". Closes a bill its discounts or
+   * courtesies leave at $0.00 with no payment (`closeAtZero`; `not_free` for one that owes, is
+   * paid or is empty). For people who may take payments (`pos.pay`), like Cobrar.
+   */
+  closeAtZero(orderId: string): Promise<Order>;
   /**
    * #803: reverses one payment of an open order (a closed one is reopened first). A manager who
    * may void (`pos.void`) typed their PIN: `authorizer.keys` makes the one proof of this
@@ -2908,6 +2915,11 @@ export function createOrderCommands(
 
     // Anyone may close a check again once it is paid: `onOrder` closes what is paid in full.
     closeAgain: (orderId) => onOrder(orderId, (order) => order),
+
+    closeAtZero: async (orderId) => {
+      requirePay(who);
+      return onOrder(orderId, (order, actor) => closeAtZero(order, actor));
+    },
 
     reprintKitchen: async (orderId, stationId) => {
       requireSell(who);

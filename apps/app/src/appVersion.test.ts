@@ -231,13 +231,13 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.41.0')).toBe(true);
   });
 
-  // #1831 (proposed, recommended default "cambiar-extras"): an app from before 0.55.0 reads a
+  // #1831 (proposed, recommended default "cambiar-extras"): an app from before 0.57.0 reads a
   // "Cambiar extras" as a void of nothing: its corte counts a $0 cancellation and misses what a
   // lower price took off, so its "Cancelaciones" differ from the server's, and its Cocina shows
-  // the new extras with no "CAMBIO: sin aguacate". 0.55.0 is the first that reads it as the
-  // server does (0.41.0 is #1775's on main; open PRs claim up to 0.54.0).
-  it('is 0.55.0 or newer, so a change of extras counts in the corte as the server counts it', () => {
-    expect(atLeast(least ?? '0', '0.55.0')).toBe(true);
+  // the new extras with no "CAMBIO: sin aguacate". 0.57.0 is the first that reads it as the
+  // server does (0.41.0 is #1775's on main; open PRs claim up to 0.56.0).
+  it('is 0.57.0 or newer, so a change of extras counts in the corte as the server counts it', () => {
+    expect(atLeast(least ?? '0', '0.57.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {
