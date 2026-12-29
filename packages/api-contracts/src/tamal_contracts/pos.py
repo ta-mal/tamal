@@ -944,6 +944,14 @@ class SyncFlag(StrEnum):
     # dish that comes back does not clear it) and holds nothing. Shown to the kitchen (Cocina)
     # and managers, never to the waiter.
     sold_out_sent = "sold_out_sent"
+    # Since TM-2102 (proposed, recommended default, waiter loop r115): a line of a dish sold by
+    # weight (`OrderLine.sold_by_weight` true, or unknown and the menu says so) arrived weighing
+    # more than `money.WEIGHT_CHECK_KG` (5 kg) or charging more than
+    # `money.WEIGHT_CHECK_CENTAVOS` ($2,000.00, its options included), both strictly: most often
+    # a weight typed with a slip (35 for 0.35 kg). Stored as it came, never refused; decided when
+    # the server first learns of the line (a line it already held is not judged again), and it
+    # stays. Holds nothing: a manager looks at it. A join's copies are judged on their own order.
+    weight_check = "weight_check"
 
 
 class OrderChangedAt(Model):

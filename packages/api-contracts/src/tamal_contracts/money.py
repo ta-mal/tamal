@@ -411,6 +411,23 @@ BIG_TIP_PCT = 30
 a person without `pos.discount` needs a manager's PIN for it (`Payment.tip_approval`)."""
 
 
+WEIGHT_CHECK_KG = Decimal("5")
+"""TM-2102 (proposed, recommended default): a line of a dish sold by weight weighing more than
+this many kilos (strictly) is flagged `weight_check` for the manager, never refused. The tablet
+asks the waiter to confirm past the same figure."""
+
+WEIGHT_CHECK_CENTAVOS = 200_000
+"""TM-2102 (proposed, recommended default): a line of a dish sold by weight whose gross
+(`line_gross`, its options included) is more than this ($2,000.00, strictly) is flagged
+`weight_check` the same way."""
+
+
+def is_weight_slip(qty: Decimal, gross: int) -> bool:
+    """Whether a line sold by weight of `qty` kilos and `gross` centavos looks like a weight typed
+    with a slip (`WEIGHT_CHECK_KG`, `WEIGHT_CHECK_CENTAVOS`, both strictly)."""
+    return qty > WEIGHT_CHECK_KG or gross > WEIGHT_CHECK_CENTAVOS
+
+
 def is_big_tip(tips: int, check_total: int) -> bool:
     """Whether `tips` (all the live tips of a check, the new one included) are more than
     `BIG_TIP_PCT` percent of the check's `total`. Whole centavos, no rounding."""
