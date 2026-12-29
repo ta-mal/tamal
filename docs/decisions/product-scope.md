@@ -69,7 +69,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Status: active
 - Decided by: Arturo (#2052, "Decisiones que aplican")
 - Why: the green frame weighed more than the content, and gradients, glass, module colours and a second typeface competed with the figures.
-- What it means: a flat dark green rail (#064E3B), white sheets with no shadow on #F3F6F3, one maize accent (#FFD24A), buttons with an edge that sink when pressed, and a field that marks its own border while you type. A chosen option is #064E3B; the primary green is for actions. Sales are blue and profit is green. Figures use Plus Jakarta Sans with digits of one width; Geist Mono leaves the app. The logo is the tamal in three quarters with a coral bow, also as favicon and install icons. The mockup in `design/rediseno` is the reference; `DESIGN.md` has the rules.
+- What it means: a flat dark green rail (#064E3B), white sheets with no shadow on #F3F6F3, one maize accent (#FFD24A), buttons with an edge that sink when pressed, and a field that marks its own border while you type. A chosen option is #064E3B; the primary green is for actions. Sales are blue and profit is green, except in the daily chart on the dark green card of Finanzas, which waits for that screen's own ticket. Figures use Plus Jakarta Sans with digits of one width; Geist Mono leaves the app. The logo is the tamal in three quarters with a coral bow, also as favicon and install icons. The mockup in `design/rediseno` is the reference; `DESIGN.md` has the rules.
 - Links: #2052, `DESIGN.md`, `design/rediseno/d3.html`, `apps/app/src/styles/tokens.css`.
 
 ### 2026-12-19 · After a split, the bar shows every part and Cobrar charges one part (#1164, proposed)

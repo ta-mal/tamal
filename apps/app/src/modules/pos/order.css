@@ -771,7 +771,7 @@
   color: var(--muted-foreground);
 }
 /* The ticket's rows are too tight for an edge under these: it would cover the prices below. */
-:is(.pos-head-repeat, .pos-round-repeat, .pos-reprint-button) {
+:is(.pos-head-repeat, .pos-round-repeat, .pos-reprint-button, .pos-send-reprint) {
   --edge-size: 1px;
 }
 /* "Repetir" (#1241, 48 px: a thumb, not a pin): the head's, for the last round... */

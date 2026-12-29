@@ -673,6 +673,9 @@
 .part-profit {
   background: var(--profit);
 }
+.finance-hero .part-profit {
+  background: var(--profit-on-green);
+}
 .part-loss {
   background: var(--loss);
 }

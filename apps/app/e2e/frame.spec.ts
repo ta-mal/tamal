@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './base';
+import { pairByLink } from './helpers';
 import { navigation, places, signInDemo, SIZE_NAMES, SIZES } from './shell-helpers';
 
 /**
@@ -176,6 +177,58 @@ test.describe('the four layouts (#139)', () => {
     await expect(button).toBeFocused();
     await expect(button).toHaveCSS('outline-style', 'solid');
     await expect(button).toHaveCSS('outline-width', '3px');
+  });
+
+  test('a mouse click on the very top of a main button counts, though it sinks (#2052)', async ({
+    page,
+  }) => {
+    await signInDemo(page, 'dueño');
+    const button = page.getByRole('button', { name: 'Crear QR' });
+    await button.evaluate((el) => {
+      el.addEventListener(
+        'click',
+        (e) => {
+          e.stopImmediatePropagation();
+          el.dataset.clicked = 'yes';
+        },
+        { capture: true },
+      );
+    });
+    const box = await button.boundingBox();
+    if (box === null) throw new Error('the button is not on screen');
+    const resting = box.y;
+    await page.mouse.move(box.x + box.width / 2, box.y + 1);
+    await page.mouse.down();
+    await expect.poll(async () => ((await button.boundingBox())?.y ?? 0) - resting).toBe(3);
+    await page.mouse.up();
+    await expect(button).toHaveAttribute('data-clicked', 'yes');
+  });
+
+  test('a field in error looks different with the focus on it (#2052)', async ({ page }) => {
+    await signInDemo(page, 'dueño');
+    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+    await page.getByRole('button', { name: 'Nuevo insumo' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('button', { name: 'Guardar insumo' }).click();
+    const field = sheet.locator('.inv-text[aria-invalid=true]').first();
+    await field.focus();
+    // At rest the error is 2 px of wine (border and inset line): the focus must go past it.
+    await expect(field).toHaveCSS('outline-style', 'solid');
+    await expect(field).toHaveCSS('outline-width', '4px');
+    await expect(field).toHaveCSS('outline-offset', '-4px');
+  });
+
+  test('a phone on its side: the lock screen keeps clear of the notch (#2052)', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium can pretend to have a notch');
+    await page.setViewportSize({ width: 844, height: 390 });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 47, right: 47 } });
+    await pairByLink(page);
+    const person = await page.locator('.person').first().boundingBox();
+    expect(person?.x).toBeGreaterThanOrEqual(47);
   });
 
   test('the keyboard reaches the navigation and lands on the screen it opens', async ({ page }) => {

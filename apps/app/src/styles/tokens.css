@@ -42,6 +42,7 @@
   --sales: #2f6bde;
   --sales-foreground: #2458bd; /* the same blue as text */
   --profit: #047857;
+  --profit-on-green: #7fdcb0; /* profit drawn on the dark green card */
   --chart-past: #ddefe5;
   --chart-neutral: #b9c8bf;
   --chart-loss: #e07a68;

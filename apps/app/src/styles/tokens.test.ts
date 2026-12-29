@@ -61,6 +61,7 @@ describe('contrast of the redesign (WCAG AA)', () => {
     ['focus-on-dark', 'sidebar-accent'],
     ['sales', 'card'],
     ['profit', 'card'],
+    ['profit-on-green', 'hero'],
   ])('%s is seen on %s (3:1)', (mark, surface) => {
     expect(contrast(token(mark), token(surface))).toBeGreaterThanOrEqual(3);
   });

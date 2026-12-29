@@ -152,6 +152,9 @@
     grid-template-columns: 88px minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
+  .frame > .panel {
+    --notch-left: 0px;
+  }
   .tabbar {
     display: none;
   }

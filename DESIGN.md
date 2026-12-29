@@ -38,6 +38,7 @@ colors:
   sales: "#2F6BDE"
   sales-foreground: "#2458BD"
   profit: "#047857"
+  profit-on-green: "#7FDCB0"
   split-supplies: "#F2A35E"
   split-payroll: "#A792EA"
   split-expenses: "#6CC0D6"
@@ -266,7 +267,7 @@ Tokens use shadcn CSS variable names (`--background`, `--primary`, `--card`, `--
 - **Maize** (#FFD24A with text #4A3800): what waits for someone ("Pidió la cuenta", a count), warnings, and the focus ring on the rail. Its wash is warning-soft (#FFF3CC). Never white text on maize.
 
 ### Meaning
-- **Sales** (#2F6BDE; as text #2458BD) and **Profit** (#047857), in every chart.
+- **Sales** (#2F6BDE; as text #2458BD) and **Profit** (#047857), in charts on a white sheet. On the dark green card profit is #7FDCB0 in the split bar, and the daily chart of Finanzas keeps white bars until that screen is redone.
 - **Levels**, the fill of a stock bar on `--bar-track`: enough #BCE3CF, low #FFDE7D, below the minimum #F5C0B7. The words say it too.
 - **Kinds of cost**: supplies orange, payroll lilac, expenses sky, fees pink (`--split-*`). Fills only, never text.
 - **Success** (#047857 on #E1F1E8): "Bien" badges, positive changes.
@@ -337,7 +338,7 @@ White, 20px corners, 24px padding, no shadow. `.card-glass` (the name is from th
 ### Fields
 - **Style:** white, 1px Field line, 14px corners, 16px text. Label above (14px 600), hint below (13px Slate).
 - **Typing:** the field's own border turns green and 2px thick. No halo and no second box around it.
-- **Error:** the border turns Wine, 2px, with a 13px Wine message that says what to do.
+- **Error:** the border turns Wine, 2px (4px while you type in it), with a 13px Wine message that says what to do.
 
 ### Bars
 A solid fill on `--bar-track`, 14px tall with 6px corners (26px and 8px when it is split in parts). Its colour is a level, a kind of cost, sales or profit.
