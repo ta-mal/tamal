@@ -8,9 +8,9 @@ import {
   noticeLine,
   openedTable,
   type NoticeMemory,
+  readingStep,
   readyTablesOf,
   type ReadyTable,
-  stepNotice,
 } from './floor/readyNotice';
 import { openRequest } from './openRequest';
 import './readyNotice.css';
@@ -27,19 +27,16 @@ export function useReadyNotice(staffId: string, enabled: boolean) {
   const [shown, setShown] = useState<ReadyTable[]>([]);
   const memory = useRef<NoticeMemory>(EMPTY_MEMORY);
   const kitchen = floor?.kitchen;
+  // Null until the floor is read: the first real reading is the baseline and never chimes.
   const ready = useMemo(
-    () => (enabled && floor !== null ? readyTablesOf(floor, staffId, now, { kitchen }) : []),
+    () => (enabled && floor !== null ? readyTablesOf(floor, staffId, now, { kitchen }) : null),
     [enabled, floor, staffId, now, kitchen],
   );
   const readyRef = useRef(ready);
   readyRef.current = ready;
 
   useEffect(() => {
-    // The table she is inside needs no line: she is looking at it.
-    for (const table of ready) {
-      if (table.tableId === inside) memory.current = openedTable(memory.current, table);
-    }
-    const step = stepNotice(memory.current, ready);
+    const step = readingStep(memory.current, ready, inside);
     memory.current = step.memory;
     const keys = (tables: readonly ReadyTable[]) =>
       tables.map((t) => `${t.tableId}|${t.mark}`).join(',');
@@ -59,12 +56,12 @@ export function useReadyNotice(staffId: string, enabled: boolean) {
   /** She opened these tables (or is looking at the floor): the line lets go of them. */
   const dismiss = useCallback((tables: readonly ReadyTable[]) => {
     for (const table of tables) memory.current = openedTable(memory.current, table);
-    const step = stepNotice(memory.current, readyRef.current);
+    const step = readingStep(memory.current, readyRef.current, openRequest.inside());
     memory.current = step.memory;
     setShown(step.shown);
   }, []);
   /** `anyReady`: a dish of hers is ready and not served, whether or not she has seen the line. */
-  return { shown, dismiss, anyReady: ready.length > 0 };
+  return { shown, dismiss, anyReady: (ready?.length ?? 0) > 0 };
 }
 
 interface ReadyLineProps {

@@ -7,6 +7,7 @@ import {
   EMPTY_MEMORY,
   noticeLine,
   openedTable,
+  readingStep,
   readyTablesOf,
   stepNotice,
   type NoticeMemory,
@@ -173,6 +174,31 @@ describe('the line: stacking, clearing and the chime', () => {
     const later = stepNotice(seen.memory, readyOf([both]));
     expect(later.shown.map((t) => t.label)).toEqual(['4']);
     expect(later.fresh.map((t) => t.label)).toEqual(['4']);
+  });
+
+  it('a floor not read yet changes nothing: what is ready at sign-in never chimes', () => {
+    const before = readingStep(EMPTY_MEMORY, null, null);
+    expect(before.shown).toEqual([]);
+    expect(before.memory.announced).toBeNull();
+    const loaded = readingStep(before.memory, readyOf([four]), null);
+    expect(loaded.shown.map((t) => t.label)).toEqual(['4']);
+    expect(loaded.fresh).toEqual([]);
+    // ...and a dish that arrives after it does.
+    expect(readingStep(loaded.memory, readyOf([four, seven]), null).fresh).toHaveLength(1);
+  });
+
+  it('the table she is inside is not named: she is looking at it', () => {
+    const base = readingStep(EMPTY_MEMORY, readyOf([four]), null);
+    const inside = readingStep(base.memory, readyOf([four, seven]), T7.id);
+    expect(inside.shown.map((t) => t.label)).toEqual(['4']);
+    expect(inside.fresh).toEqual([]);
+  });
+
+  it('on a table with two bills, "Ver mesa" opens the bill that holds the ready dish', () => {
+    const cooking = orderOf(5, T3, ANA_ID, 1);
+    const ready = withListo(6, T3, ANA_ID);
+    const [found] = readyOf([cooking, ready]);
+    expect(found?.orderId).toBe(ready.id);
   });
 
   it('serving the dish removes the table from the line', () => {

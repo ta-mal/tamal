@@ -1,3 +1,4 @@
+import type { Order } from '@tamal/api-client';
 import type { Floor } from '../../../local/queries';
 import { S } from '../../../strings';
 import type { KitchenStaff } from '../order/allergy';
@@ -20,6 +21,21 @@ export interface ReadyTable {
   mark: string;
 }
 
+/** What is ready on these orders ("all", or "2/3" plates), or null when nothing is. */
+function markOf(
+  orders: readonly Order[],
+  nowMs: number,
+  kitchen: KitchenStaff | undefined,
+): string | null {
+  // No `stations`: a bar's Listo counts as the kitchen's does.
+  const wait = kitchenWaitOf(orders, nowMs, { kitchen });
+  if (wait?.state === 'ready') return 'all';
+  if (wait?.state === 'waiting' && wait.done !== undefined) {
+    return `${String(wait.done.ready)}/${String(wait.done.total)}`;
+  }
+  return null;
+}
+
 /** The waiter's own tables with at least one dish marked Listo and not yet served. */
 export function readyTablesOf(
   floor: Floor,
@@ -32,16 +48,15 @@ export function readyTablesOf(
     for (const each of tables) {
       const first = each.orders[0];
       if (first === undefined || holderOf(each) !== staffId) continue;
-      // No `stations`: a bar's Listo counts as the kitchen's does.
-      const wait = kitchenWaitOf(each.orders, nowMs, { kitchen: options.kitchen });
-      if (wait === null) continue;
-      let mark: string | null = null;
-      if (wait.state === 'ready') mark = 'all';
-      else if (wait.state === 'waiting' && wait.done !== undefined) {
-        mark = `${String(wait.done.ready)}/${String(wait.done.total)}`;
-      }
+      const mark = markOf(each.orders, nowMs, options.kitchen);
       if (mark === null) continue;
-      found.push({ tableId: each.table.id, label: each.table.label, orderId: first.id, mark });
+      // A table with two bills: "Ver mesa" opens the bill that holds the ready dish.
+      const holding =
+        each.orders.length === 1
+          ? first
+          : (each.orders.find((order) => markOf([order], nowMs, options.kitchen) !== null) ??
+            first);
+      found.push({ tableId: each.table.id, label: each.table.label, orderId: holding.id, mark });
     }
   }
   return found;
@@ -82,6 +97,22 @@ export function stepNotice(memory: NoticeMemory, ready: readonly ReadyTable[]): 
   const fresh =
     memory.announced === null ? [] : shown.filter((table) => !memory.announced?.has(keyOf(table)));
   return { shown, fresh, memory: { seen, announced: new Set(shown.map(keyOf)) } };
+}
+
+/**
+ * A reading as the screen takes it: `ready` is null while the floor is not read yet, which changes
+ * nothing (the first real reading is the baseline, so what was ready at sign-in never chimes), and
+ * the table she is inside (`inside`) needs no line, she is looking at it.
+ */
+export function readingStep(
+  memory: NoticeMemory,
+  ready: readonly ReadyTable[] | null,
+  inside: string | null,
+): NoticeStep {
+  if (ready === null) return { shown: [], fresh: [], memory };
+  let next = memory;
+  for (const table of ready) if (table.tableId === inside) next = openedTable(next, table);
+  return stepNotice(next, ready);
 }
 
 /** The line's words, or null when nothing is ready. */
