@@ -737,6 +737,16 @@ class OrderEventKind(StrEnum):
     # onto the one that stays (a new event naming the same allergens and words).
     # Since TM-2089 a mark can be taken off, but only by a `table_allergy_cleared` that counts.
     table_allergy = "table_allergy"
+    # Since #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"):
+    # "Entregar" on a take-out paid before pickup: the bag went to the guest. `data` is `{}`. No
+    # manager's PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without
+    # it, never refused). Added like any event (union by id) on the closed order, which is never
+    # reopened for it; the order is handed over from the earliest one (set once) and nothing takes
+    # it back (`tamal_pos_core.handed_out`): until then a closed take-out waits on Mesas
+    # ("Para llevar"). Also since #1817: the `opened` event of a take-out made by "+ Agregar"
+    # on such an order may carry `data.add_on_of`, that order's id in canonical form: a bill of
+    # its own, paid on its own, that goes out with it. Stored as sent; only the tablet reads it.
+    picked_up = "picked_up"
     # TM-2089 (proposed, recommended default, waiter loop r111): "Quitar" on a chip of the table's
     # allergy (a wrong tap: Nueces for Cacahuate). `data` is `{event_ids, allergens, cycle}`: the
     # `table_allergy` marks the device saw carrying what it takes off (each id in its canonical

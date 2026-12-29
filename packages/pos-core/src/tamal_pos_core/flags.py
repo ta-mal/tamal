@@ -89,6 +89,7 @@ STICKY = frozenset(
 # #1775 (proposed): and "Alergia en la mesa" (`table_allergy`); one without it still counts.
 # TM-2089 (proposed): and "Quitar" on it (`table_allergy_cleared`); after a send it also needs a
 # manager (`allergy_clear`), marked as it arrives.
+# #1817 (approved by ERMO 2026-12-27): and "Entregar" on a take-out paid before pickup.
 SELLING_EVENTS = frozenset(
     {
         OrderEventKind.sent,
@@ -98,6 +99,7 @@ SELLING_EVENTS = frozenset(
         OrderEventKind.kitchen_fired,
         OrderEventKind.table_allergy,
         OrderEventKind.table_allergy_cleared,
+        OrderEventKind.picked_up,
     }
 )
 

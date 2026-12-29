@@ -442,6 +442,10 @@ export const S = {
     online: 'Con internet',
     offline: 'Sin internet: la tablet sigue funcionando.',
     lock: 'Bloquear',
+    // DECISION (proposed, recommended default, 2026-12-28, #1954 "caja-cerrada", waiter loop
+    // r83): who may open a shift sees, beside the status chips, that this tablet's drawer is not
+    // open; one tap goes to Caja with "Fondo de caja" ready
+    drawerClosed: 'Caja cerrada · Abrir turno',
   },
   /** The data on the tablet compared with the server's (#142). */
   sync: {
@@ -644,6 +648,31 @@ export const S = {
       closedChecksHint: 'Las últimas 12 horas',
       closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      // DECISION (approved by ERMO 2026-12-27, waiter loop r49, #1817 "para-llevar-en-mesas"): a
+      // take-out paid before pickup waits near the top of Mesas until "Entregar".
+      pickupRow: 'Para llevar',
+      pickupRowHint: 'Pagados, por entregar',
+      pickupPaid: (methods: string) => `Pagado · ${methods}`,
+      /** #1854: a take-out closed at $0.00 has no payment to name. */
+      pickupNoCharge: 'Cerrada sin cobro',
+      pickupMethods: {
+        cash: 'Efectivo',
+        card: 'Tarjeta',
+        transfer: 'Transferencia',
+        voucher: 'Vales',
+        other: 'Otro',
+        qr: 'QR',
+      } as Readonly<Record<'cash' | 'card' | 'transfer' | 'voucher' | 'other' | 'qr', string>>,
+      pickupReady: 'Listo',
+      pickupAdd: '+ Agregar',
+      pickupAddLabel: (name: string) => `Agregar a ${name}: una cuenta aparte`,
+      pickupHandOut: 'Entregar',
+      pickupHandOutLabel: (name: string) => `Entregar ${name}`,
+      pickupHandedOut: (name: string) => `${name}: entregado.`,
+      // A bill of the bag reopened on another tablet meanwhile is back in "Sin mesa".
+      pickupHandedOutPart: (name: string) =>
+        `${name}: entregado. Una de sus cuentas se reabrió y sigue en Sin mesa.`,
+      handedOutAt: (time: string) => `Entregada a las ${time}`,
       // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
       // owes is marked on its card, so a manager on Mesas sees it without opening it.
       closedDue: (amount: string) => `Falta cobrar ${amount}`,
@@ -702,6 +731,21 @@ export const S = {
               longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
             }`,
       waiterNoTables: (name: string) => `${name} no tiene mesas abiertas`,
+      // DECISION (proposed, recommended default, waiter loop r72, #1915): the manager's strip
+      // starts with the kitchen's pace, "Cocina: 3 atrasadas · prom. 14 min" (red while any ticket
+      // is late, "Cocina: al día · prom. 7 min" otherwise); a tap opens Cocina on the late ones.
+      kitchenPace: (late: number, averageMin: number | null) =>
+        `Cocina: ${late === 0 ? 'al día' : late === 1 ? '1 atrasada' : `${String(late)} atrasadas`}${
+          averageMin === null ? '' : ` · prom. ${String(averageMin)} min`
+        }`,
+      kitchenPaceSpoken: (late: number, averageMin: number | null) =>
+        `Cocina: ${
+          late === 0
+            ? 'al día'
+            : late === 1
+              ? '1 comanda atrasada'
+              : `${String(late)} comandas atrasadas`
+        }${averageMin === null ? '' : `, promedio ${String(averageMin)} minutos`}. Abrir Cocina.`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,
@@ -1500,6 +1544,16 @@ export const S = {
       button: 'Cobrar',
       title: 'Cobrar',
       due: (amount: string) => `Por cobrar ${amount}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1954 "caja-cerrada", waiter loop
+      // r83): cash on a tablet whose own drawer is not open offers the shift right here; with
+      // another drawer of the location open the cash still goes through and counts there
+      drawerClosedElsewhere: (name: string | null) =>
+        name === null
+          ? 'Caja cerrada. Si cobras así, el efectivo cuenta en la otra caja abierta.'
+          : `Caja cerrada. Si cobras así, el efectivo cuenta en la caja de ${name}.`,
+      // with no drawer open anywhere no method can be charged (`no_open_shift`)
+      drawerClosedNone: 'Caja cerrada. Abre el turno para cobrar.',
+      drawerOpen: 'Abrir turno',
       paid: 'Pagado',
       dueLabel: 'Por cobrar',
       tipLabel: 'Propina',
@@ -1570,6 +1624,8 @@ export const S = {
       reference: 'Últimos 4 dígitos o código de aprobación',
       change: 'Cambio',
       noChange: 'Sin cambio',
+      // #1924 (proposed, recommended default): why Cobrar is greyed while the cash typed is short.
+      short: (missing: string) => `Faltan ${missing}`,
       confirm: (amount: string) => `Cobrar ${amount}`,
       doneTitle: 'Cobrado',
       // DECISION (proposed, recommended default, 2026-12-21, #1287): after a whole cash payment
@@ -1660,6 +1716,12 @@ export const S = {
       sending: 'Enviando…',
       sentToast: 'Rehacer enviado a cocina.',
       sentToastTo: (station: string) => `Rehacer enviado a ${station}.`,
+      // DECISION (proposed, recommended default (waiter loop r113), 2026-12-29, #2095): after
+      // "Rehacer" on a closed (paid) bill, a note on the bill says it went and nothing was charged.
+      // A closed bill that still owes (#1988, "Falta cobrar") leaves out "La cuenta sigue pagada."
+      sentClosed: 'Se mandó a cocina otra vez.',
+      sentClosedTo: (station: string) => `Se mandó a ${station} otra vez.`,
+      stillPaid: 'La cuenta sigue pagada.',
       printFailed: (why: string) =>
         `El rehacer quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
     },
@@ -2092,6 +2154,10 @@ export const S = {
       // one tap on a chip; opening a table goes straight to the menu. Text: "¿Cuántas
       // personas?", chips 1 to 6 and "+" (one more, from 7), "Más personas" read aloud.
       guestsAsk: '¿Cuántas personas?',
+      // DECISION (proposed, recommended default, waiter loop r82, #1951): on a tablet 721 to 1100 px
+      // wide the guests' row and the seats' row each start with a short label of one width, so the
+      // two rows of numbers are told apart: "Personas" and "Asiento".
+      guestsAskShort: 'Personas',
       guestsMore: 'Más personas',
       guestsChip: (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`,
       // DECISION (proposed, recommended default, #1246, D5): an order with no table takes an
@@ -2244,6 +2310,19 @@ export const S = {
         cashier === null
           ? `En otra caja abierta: ${amount}`
           : `En la caja de ${cashier}: ${amount}`,
+      // DECISION (proposed, recommended default, 2026-12-29, TM-2100 "entregaste", waiter loop
+      // r114): once the cashier received her cash, a read-only line per receipt stays where the
+      // ENTREGA card was: "Entregaste $170.00 a Beto a las 12:00 p. m.".
+      // The receipt of an earlier calendar day of the same business day (after midnight) says its
+      // date first: "Entregaste $170.00 a Beto el dom 28 dic a las 11:30 p. m.".
+      handedIn: (
+        amount: string,
+        cashier: string | null,
+        when: { date: string | null; time: string } | null,
+      ) =>
+        `Entregaste ${amount} ${cashier === null ? 'al cajero' : `a ${cashier}`}${
+          when === null ? '' : `${when.date === null ? '' : ` el ${when.date}`} a las ${when.time}`
+        }`,
       // DECISION (proposed, recommended default, 2026-12-24, #1474): what a closed corte left with
       // her stays on Mi turno. #1487 ("siguiente-turno", 2026-12-25): the next cashier receives it
       // with a manager's PIN, and then it goes.
@@ -2328,7 +2407,17 @@ export const S = {
     cash: {
       title: 'Caja',
       noShiftTitle: 'No hay un turno abierto',
-      noShiftBody: 'Cuenta el efectivo que dejas en el cajón y ábrelo para empezar a cobrar.',
+      // #1954 (waiter loop r83): true whether or not another drawer of the location is open
+      // (with one open, a tablet with none of its own charges into it)
+      noShiftBody: 'Cuenta el efectivo que dejas en el cajón y ábrelo para llevar el corte de hoy.',
+      // #1954 (proposed, "caja-cerrada"): cash this tablet charged into another register's open
+      // drawer before opening its own: that drawer's corte counts it (contract 5.5, #1250)
+      earlyCash: (amount: string) => `Efectivo cobrado antes de abrir caja · ${amount}`,
+      // a record, not a task: nothing on the tablet says it was handed over (skeptic review R1)
+      earlyCashWhere: (name: string | null) =>
+        name === null
+          ? 'Lo cuenta el corte de la otra caja abierta, no el de esta caja.'
+          : `Lo cuenta el corte de ${name}, no el de esta caja.`,
       floatLabel: 'Fondo de caja',
       open: 'Abrir turno',
       openedAt: (time: string) => `Turno abierto a las ${time}`,
@@ -2575,6 +2664,9 @@ export const S = {
       countedTotal: 'Contado',
       closeConfirm: 'Cerrar y ver el corte',
       closedTitle: 'Turno cerrado',
+      // DECISION (proposed, recommended default, 2026-12-28, #1970, waiter loop r90): the corte's
+      // top card says who closed the shift, not only the paper's "Cajero" below
+      closedBy: (name: string, time: string) => `Cerró ${name} a las ${time}`,
       expected: 'Debía haber',
       counted: 'Contaste',
       difference: 'Diferencia',
@@ -2604,7 +2696,9 @@ export const S = {
       recount: 'Volver a contar el cajón',
       // DECISION (proposed, 2026-12-16, #1019): shown while the close is still going to the server.
       recountSending: 'Enviando el cierre al servidor. En cuanto llegue podrás volver a contar.',
-      recountLast: 'Volver a contar el último turno cerrado',
+      // DECISION (proposed, recommended default, 2026-12-28, #1970, waiter loop r90): the button
+      // only shows the last corte again (its own "Volver a contar el cajón" recounts)
+      recountLast: 'Ver el corte del último turno',
       // #1028 (proposed): why the button above is missing while the last shift is held
       lastHeld:
         'El último turno cerrado está detenido: un gerente debe revisarlo antes de poder contarlo otra vez.',
@@ -2730,6 +2824,7 @@ export const S = {
       // DECISION (proposed, 2026-12-23, TM-1441): "Listo" without `pos.kitchen`.
       kitchen_permission_missing: 'Tu puesto no puede marcar platillos como listos en Cocina.',
       order_not_open: 'Este pedido ya no está abierto.',
+      not_awaiting_pickup: 'Este pedido ya se entregó o todavía no se cobra.',
       // DECISION (proposed, recommended default, waiter loop r26, #1695): "Juntar cuentas" refused.
       group_check_paid:
         'Esa cuenta ya tiene un cobro y se queda como está. Junta solo las que no han pagado.',
