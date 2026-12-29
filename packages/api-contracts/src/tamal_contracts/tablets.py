@@ -1,4 +1,4 @@
-"""Since v0.241.0 (#1927, proposed, recommended default "tablets-al-dia"; waiter loop r77): the
+"""Since v0.261.0 (#1927, proposed, recommended default "tablets-al-dia"; waiter loop r77): the
 location's tablets as the server last heard from them, for a manager closing the day ("¿todo al
 día?"). Names devices, never tokens, people or money."""
 

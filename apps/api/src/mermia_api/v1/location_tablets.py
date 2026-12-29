@@ -1,4 +1,4 @@
-"""#1927 (v0.241.0, proposed, recommended default "tablets-al-dia"; waiter loop r77): how the
+"""#1927 (v0.261.0, proposed, recommended default "tablets-al-dia"; waiter loop r77): how the
 location's tablets are, for a manager closing the day ("¿todo al día?"). Signature copied from
 apps/mock-api `routes_tablets.py`.
 

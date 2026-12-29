@@ -1,0 +1,144 @@
+{
+  "about": "#1854 (proposed, recommended default \"cerrar-en-cero\"; waiter loop r58): a bill left at $0.00 by its discounts or courtesies closes with one tap, \"Cerrar cuenta · $0.00\", and no payment (contract 03 section 5.1, `closed`). `cases`: when the tablet offers it (`closes_at_zero`: open, at least one dish that counts, total $0.00, nothing due, no payment standing); an empty bill keeps \"Cancelar cuenta\". Read by apps/app/src/local/closeAtZero.vectors.test.ts (the tablet, `canCloseAtZero`) and packages/pos-core/tests/test_close_at_zero_1854.py (the server's twin, `tamal_pos_core.zero_close.closes_at_zero`). `races` (the server only): tablet A closes the base bill at $0.00 naming the dishes it saw, tablet B adds `adds` (a new dish, n and price) or closes it too; both arrival orders end the same, the new dish is kept, and the bill is `sync_conflict` when a dish that counts is named by no $0.00 close. A line is {price in centavos, qty, discount: null | \"courtesy\" | \"percent:N\", void}; the bill's discount is null | \"percent:N\" | \"amount:centavos\" (reason `staff_meal`); a payment is {amount, reversed}.",
+  "cases": [
+    {
+      "name": "Comida de personal: 4 Gringa de pastor, 100 % off the whole bill",
+      "lines": [{ "price": 8500, "qty": "4", "discount": null, "void": false }],
+      "order_discount": "percent:100",
+      "payments": [],
+      "status": "open",
+      "expect": { "total": 0, "due": 0, "closes_at_zero": true }
+    },
+    {
+      "name": "every dish a courtesy",
+      "lines": [
+        { "price": 8500, "qty": "1", "discount": "courtesy", "void": false },
+        { "price": 4500, "qty": "2", "discount": "courtesy", "void": false }
+      ],
+      "order_discount": null,
+      "payments": [],
+      "status": "open",
+      "expect": { "total": 0, "due": 0, "closes_at_zero": true }
+    },
+    {
+      "name": "the whole bill taken off as an amount",
+      "lines": [{ "price": 8500, "qty": "4", "discount": null, "void": false }],
+      "order_discount": "amount:34000",
+      "payments": [],
+      "status": "open",
+      "expect": { "total": 0, "due": 0, "closes_at_zero": true }
+    },
+    {
+      "name": "a courtesy on one dish and 100 % off the rest",
+      "lines": [
+        { "price": 8500, "qty": "1", "discount": "courtesy", "void": false },
+        { "price": 4500, "qty": "1", "discount": "percent:100", "void": false }
+      ],
+      "order_discount": null,
+      "payments": [],
+      "status": "open",
+      "expect": { "total": 0, "due": 0, "closes_at_zero": true }
+    },
+    {
+      "name": "90 % off still owes $34.00: Cobrar",
+      "lines": [{ "price": 8500, "qty": "4", "discount": null, "void": false }],
+      "order_discount": "percent:90",
+      "payments": [],
+      "status": "open",
+      "expect": { "total": 3400, "due": 3400, "closes_at_zero": false }
+    },
+    {
+      "name": "one courtesy, one dish to pay: Cobrar",
+      "lines": [
+        { "price": 8500, "qty": "1", "discount": "courtesy", "void": false },
+        { "price": 4500, "qty": "1", "discount": null, "void": false }
+      ],
+      "order_discount": null,
+      "payments": [],
+      "status": "open",
+      "expect": { "total": 4500, "due": 4500, "closes_at_zero": false }
+    },
+    {
+      "name": "an empty bill keeps Cancelar cuenta",
+      "lines": [],
+      "order_discount": null,
+      "payments": [],
+      "status": "open",
+      "expect": { "total": 0, "due": 0, "closes_at_zero": false }
+    },
+    {
+      "name": "every dish taken off (voided) is an empty bill too",
+      "lines": [{ "price": 8500, "qty": "1", "discount": null, "void": true }],
+      "order_discount": null,
+      "payments": [],
+      "status": "open",
+      "expect": { "total": 0, "due": 0, "closes_at_zero": false }
+    },
+    {
+      "name": "a voided dish and a courtesy: the courtesy closes it",
+      "lines": [
+        { "price": 8500, "qty": "1", "discount": null, "void": true },
+        { "price": 4500, "qty": "1", "discount": "courtesy", "void": false }
+      ],
+      "order_discount": null,
+      "payments": [],
+      "status": "open",
+      "expect": { "total": 0, "due": 0, "closes_at_zero": true }
+    },
+    {
+      "name": "a dish whose price is $0.00 is a dish: it closes at $0.00",
+      "lines": [{ "price": 0, "qty": "1", "discount": null, "void": false }],
+      "order_discount": null,
+      "payments": [],
+      "status": "open",
+      "expect": { "total": 0, "due": 0, "closes_at_zero": true }
+    },
+    {
+      "name": "a payment that stands on a bill now free is money to give back, not this button",
+      "lines": [{ "price": 8500, "qty": "1", "discount": null, "void": false }],
+      "order_discount": "percent:100",
+      "payments": [{ "amount": 8500, "reversed": false }],
+      "status": "open",
+      "expect": { "total": 0, "due": -8500, "closes_at_zero": false }
+    },
+    {
+      "name": "a payment reversed before the 100 % discount: it closes at $0.00",
+      "lines": [{ "price": 8500, "qty": "1", "discount": null, "void": false }],
+      "order_discount": "percent:100",
+      "payments": [{ "amount": 8500, "reversed": true }],
+      "status": "open",
+      "expect": { "total": 0, "due": 0, "closes_at_zero": true }
+    },
+    {
+      "name": "a bill already closed is not closed again",
+      "lines": [{ "price": 8500, "qty": "4", "discount": null, "void": false }],
+      "order_discount": "percent:100",
+      "payments": [],
+      "status": "closed",
+      "expect": { "total": 0, "due": 0, "closes_at_zero": false }
+    }
+  ],
+  "races": [
+    {
+      "name": "100 % staff meal closed at $0.00 while another tablet adds a Cerveza: still $0.00, kept and flagged",
+      "lines": [{ "price": 8500, "qty": "4", "discount": null, "void": false }],
+      "order_discount": "percent:100",
+      "adds": { "n": 2, "price": 4500 },
+      "expect": { "lines": 2, "total": 0, "due": 0, "conflict": true }
+    },
+    {
+      "name": "courtesies closed at $0.00 while another tablet adds a dish: it owes $45.00, kept and flagged",
+      "lines": [{ "price": 8500, "qty": "1", "discount": "courtesy", "void": false }],
+      "order_discount": null,
+      "adds": { "n": 2, "price": 4500 },
+      "expect": { "lines": 2, "total": 4500, "due": 4500, "conflict": true }
+    },
+    {
+      "name": "two tablets close the same $0.00 bill: one closed bill, nothing to look at",
+      "lines": [{ "price": 8500, "qty": "4", "discount": null, "void": false }],
+      "order_discount": "percent:100",
+      "adds": null,
+      "expect": { "lines": 1, "total": 0, "due": 0, "conflict": false }
+    }
+  ]
+}
