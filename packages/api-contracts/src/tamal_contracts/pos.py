@@ -738,13 +738,15 @@ class OrderEventKind(StrEnum):
     # Since TM-1994 (#1994, proposed, recommended default "fuga-gerente", waiter loop r98): "Se
     # fue sin pagar": the guest left and the rest of the bill was never paid. The device closes
     # the order (status `closed`, `closed_at`, a `closed` event) and adds this event at the same
-    # instant. `data` is `{cycle, amount}`: the order's `reopen_count` (the manager's PIN proof
-    # signs it like a cancel's, section 5.7) and what the bill still owed on that device (its
-    # `totals.due`, centavos). `note` is optional. Its `authorized_by` needs `pos.void`, with the
+    # instant. `data` is `{cycle, amount}`: the order's `reopen_count` and what the bill still
+    # owed on that device (its `totals.due`, whole centavos above 0); the manager's PIN proof
+    # signs both (`tamal_contracts.pin.walkout_authorization_message`, section 5.7). `note` is
+    # optional. Its `authorized_by` needs `pos.void`, with the
     # proof, every time (`tamal_pos_core.event_proofs.MANAGER_EVENTS`); its `by` needs `pos.sell`.
     # Added like any event (union by id); nothing is rewritten and the server never refuses one.
     # The payments taken stay collected. The walkout amount is what the closed bill still owes
-    # (`totals.due`) while a counted walkout of its current cycle stands
+    # (`totals.due`), up to the signed `data.amount`, while a counted walkout of its current
+    # cycle stands
     # (`tamal_pos_core.walkout`): it is no sale (the corte's `net_sales`, the day's sales and a
     # waiter's sales leave it out), the dishes stay cooked (no void, no waste), and the corte
     # lists it (`ShiftReport.walkout_items`). Nothing is charged to the waiter: the waiter is
@@ -1750,7 +1752,8 @@ class Walkout(Model):
     )
     at: AwareDatetime
     amount: NonNegativeCents = Field(
-        description="What the bill still owes (`totals.due`): no sale, not in `net_sales`."
+        description="What the bill still owes (`totals.due`), up to the walkout's signed "
+        "`data.amount`: no sale, not in `net_sales`."
     )
     paid: NonNegativeCents = Field(
         description="What its standing payments collected before the guest left (in the sales)."

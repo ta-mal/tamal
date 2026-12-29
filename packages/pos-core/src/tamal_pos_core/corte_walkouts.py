@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from tamal_contracts.pin import instant_ms
 from tamal_contracts.pos import Order, Walkout
 from tamal_pos_core.waiter_sales import holder_at_close
-from tamal_pos_core.walkout import standing_walkout
+from tamal_pos_core.walkout import standing_walkout, walkout_amount
 
 
 def walkout_items(closed: Iterable[Order]) -> list[Walkout]:
@@ -27,7 +27,7 @@ def walkout_items(closed: Iterable[Order]) -> list[Walkout]:
                 waiter_id=holder_at_close(order) or order.assigned_to,
                 authorized_by=event.authorized_by,
                 at=event.at,
-                amount=order.totals.due,
+                amount=walkout_amount(order),
                 paid=max(0, order.totals.total - order.totals.due),
                 note=event.note,
             )

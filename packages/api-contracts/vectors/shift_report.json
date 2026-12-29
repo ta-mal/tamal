@@ -163025,8 +163025,8 @@
     "orders_closed": 5,
     "orders_cancelled": 0,
     "orders_reopened": 1,
-    "net_sales": 36000,
-    "tax": 4966,
+    "net_sales": 37000,
+    "tax": 5104,
     "tips": 0,
     "discounts": 0,
     "courtesies": 0,
@@ -163055,7 +163055,7 @@
     "dish_refund_items": [],
     "dish_refund_items_omitted": 0,
     "walkouts_count": 3,
-    "walkouts_amount": 29000,
+    "walkouts_amount": 28000,
     "walkout_items": [
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -163089,7 +163089,7 @@
       "waiter_id": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
       "at": "2026-12-01T14:00:40-06:00",
-      "amount": 8000,
+      "amount": 7000,
       "paid": 5000,
       "note": "Se fue sin pagar"
      }

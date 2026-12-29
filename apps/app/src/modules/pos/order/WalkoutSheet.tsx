@@ -17,6 +17,8 @@ interface Props {
   due: Centavos;
   /** What its standing payments already collected (a sale). */
   paid: Centavos;
+  /** A live dish nobody sent (held or not): said first, and no PIN is asked (#1994 round 1). */
+  unsent: boolean;
   authority: Authority;
   /** Saves the walkout; rejects with what the person is told. The PIN is already spent by then. */
   onConfirm: (input: WalkOutInput) => Promise<void>;
@@ -37,7 +39,7 @@ export function walkoutAsk(note: string, staffId: string, keys: PinKeys): WalkOu
  * note and a manager's PIN, asked every time, even of a manager at the tablet; the PIN's last
  * digit saves it. The picker shows only when the PIN alone cannot say who (as Anular).
  */
-export function WalkoutSheet({ where, due, paid, authority, onConfirm, onClose }: Props) {
+export function WalkoutSheet({ where, due, paid, unsent, authority, onConfirm, onClose }: Props) {
   const [note, setNote] = useState('');
   const mode = approverMode(authority.managers);
   const confirm = useCallback(
@@ -46,8 +48,9 @@ export function WalkoutSheet({ where, due, paid, authority, onConfirm, onClose }
     },
     [onConfirm, note],
   );
-  const pin = useManagerPin(authority, authority.managers, true, confirm, mode === 'pin');
+  const pin = useManagerPin(authority, authority.managers, !unsent, confirm, mode === 'pin');
   const { manager, ready, waitMs } = pin;
+  const blocker = unsent ? T.unsent : authority.managers.length === 0 ? T.noManagers : null;
 
   return (
     <Sheet onClose={onClose} title={T.title(where)} subtitle={T.body}>
@@ -58,9 +61,9 @@ export function WalkoutSheet({ where, due, paid, authority, onConfirm, onClose }
           </p>
           {paid > 0 && <p data-testid="walkout-paid">{T.paid(formatCentavos(paid))}</p>}
         </div>
-        {authority.managers.length === 0 ? (
-          <p className="pos-ticket-error" role="alert">
-            <span>{T.noManagers}</span>
+        {blocker !== null ? (
+          <p className="pos-ticket-error" role="alert" data-testid="walkout-blocked">
+            <span>{blocker}</span>
           </p>
         ) : (
           <>

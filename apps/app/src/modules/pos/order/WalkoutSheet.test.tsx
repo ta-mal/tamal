@@ -22,12 +22,13 @@ const authorityOf = (managers: unknown[]) =>
     askAny: () => Promise.reject(new Error('not used')),
   }) as unknown as Authority;
 
-const html = (paid: number, managers: unknown[] = [MARISOL]) =>
+const html = (paid: number, managers: unknown[] = [MARISOL], unsent = false) =>
   renderToStaticMarkup(
     <WalkoutSheet
       where="Mesa 1"
       due={8000 as Centavos}
       paid={paid as Centavos}
+      unsent={unsent}
       authority={authorityOf(managers)}
       onConfirm={() => Promise.resolve()}
       onClose={() => undefined}
@@ -60,6 +61,13 @@ describe('the "Se fue sin pagar" sheet (#1994)', () => {
     const markup = html(5000, [MARISOL, beto]);
     expect(markup).toContain('Gerente que autoriza');
     expect(markup).toContain('role="radio"');
+  });
+
+  // round 1 (skeptic): a dish nobody sent was never cooked; said before any PIN
+  it('with a dish not sent, says to send or remove it first, and asks no PIN', () => {
+    const markup = html(5000, [MARISOL], true);
+    expect(markup).toContain('Primero envía o quita los platillos sin enviar.');
+    expect(markup).not.toContain('pos-void-pad');
   });
 
   it('says so when nobody may allow it', () => {

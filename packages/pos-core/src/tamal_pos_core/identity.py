@@ -44,6 +44,7 @@ from tamal_pos_core.cancel_cycle import event_cycle
 from tamal_pos_core.change_fix import fix_data
 from tamal_pos_core.dish_refund import refund_data
 from tamal_pos_core.qr import QR_REFUND_REASON
+from tamal_pos_core.walkout_data import walkout_seen
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +88,9 @@ class Act:
     change_fix: ChangeFixData | None = None
     """#1810 (proposed): a `change_corrected` event's authorization signs its payment, drawer,
     change given and cycle, read from here (`change_fix.fix_data`; None: unreadable, unproven)."""
+    walkout: int | None = None
+    """#1994 (proposed): a `walked_out` event's authorization signs its amount (`data.amount`)
+    and cycle, read from here and `cycle` (`walkout.walkout_seen`; None: unreadable, unproven)."""
     close: ShiftClose | None = None
     """#175: a `shift_recount` authorization signs the recount's person, count and reason, read
     from here (`subject_id` is the shift)."""
@@ -229,6 +233,7 @@ def new_acts_of_order(
                     cycle=event_cycle(event),
                     refund=refund_data(event),
                     change_fix=fix_data(event),
+                    walkout=walkout_seen(event),
                     reason_code=event.reason_code,
                 )
             )
@@ -467,6 +472,24 @@ def all_proven(
                     payment_id=fix.payment_id,
                     shift_id=fix.shift_id,
                     change_given=fix.change_given,
+                )
+            except ValueError:
+                return False
+        elif act.subject == "event" and act.event_kind == OrderEventKind.walked_out.value:
+            # #1994 (proposed): only the message that signs the walkout's amount and cycle; the
+            # v3 event message, or data that does not read, does not check: kept, marked, never
+            # refused, and a marked walkout counts for nothing
+            if act.walkout is None or act.order_id is None or act.cycle is None:
+                return False
+            try:
+                message = pin.walkout_authorization_message(
+                    act.authorized_by,
+                    device_id,
+                    act.subject_id,
+                    signed_at,
+                    order_id=act.order_id,
+                    cycle=act.cycle,
+                    amount=act.walkout,
                 )
             except ValueError:
                 return False

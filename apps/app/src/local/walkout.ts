@@ -10,8 +10,9 @@ import { activeQrCheckouts } from './qrPay';
  * - **Which one counts** (`standingWalkout`): on a bill stored closed that still owes, the
  *   earliest (instant, then id) `walked_out` of its current cycle with an `authorized_by`, that
  *   the server did not mark `unproven` or that a manager vouched for.
- * - **The amount** (`walkoutAmount`): the closed bill's `totals.due` while one stands; else 0.
- *   The payments taken stay collected and stay sales.
+ * - **The amount** (`walkoutAmount`): the closed bill's `totals.due` while one stands, up to the
+ *   `data.amount` the manager's proof signed (one with no such amount counts for nothing); else
+ *   0. The payments taken stay collected and stay sales.
  * - **The sale** (`saleTotal`, `saleTax`): the total less the walkout amount, and the IVA less
  *   its share of IVA in that amount (rounded once, half up). Nothing is charged to the waiter.
  */
@@ -37,6 +38,16 @@ export function currentCycle(order: Pick<Order, 'events' | 'reopen_count'>): num
   return cycle;
 }
 
+/**
+ * The amount a `walked_out` event's manager allowed (`data.amount`, what the proof signs): whole
+ * centavos above 0, else null (missing, a text, a fraction). `walkout_data.walkout_seen`.
+ */
+export function walkoutSeen(event: Pick<OrderEvent, 'kind' | 'data'>): number | null {
+  if (event.kind !== 'walked_out') return null;
+  const seen: unknown = event.data?.amount;
+  return typeof seen === 'number' && Number.isSafeInteger(seen) && seen > 0 ? seen : null;
+}
+
 /** The walkout that counts on `order` (see the module), or null. */
 export function standingWalkout(order: Order): OrderEvent | null {
   if (order.status !== 'closed' || order.totals.due <= 0) return null;
@@ -46,6 +57,8 @@ export function standingWalkout(order: Order): OrderEvent | null {
   let foundAt = 0;
   for (const event of order.events ?? []) {
     if (event.kind !== 'walked_out' || event.authorized_by == null) continue;
+    // round 1 (security): only with the amount the manager's proof signed
+    if (walkoutSeen(event) === null) continue;
     if (eventCycle(event) !== cycle) continue;
     if (event.unproven === true && !vouched.has(event.id)) continue;
     const at = Date.parse(event.at);
@@ -70,9 +83,21 @@ export function walkoutOffered(order: Order, nowMs: number): boolean {
   return sent || (order.payments ?? []).some((p) => p.reversal == null);
 }
 
-/** What the closed bill still owes while a walkout stands on it; else 0. */
+/**
+ * While a walkout stands: what the closed bill still owes, up to the amount the manager's proof
+ * signed (a dish, a reversal or a payment held back after it never leaves the sales on its
+ * own). Else 0.
+ */
 export function walkoutAmount(order: Order): Centavos {
-  return (standingWalkout(order) !== null ? order.totals.due : 0) as Centavos;
+  const event = standingWalkout(order);
+  if (event === null) return 0 as Centavos;
+  return Math.min(order.totals.due, walkoutSeen(event) ?? 0) as Centavos;
+}
+
+/** A standing walkout whose signed amount is not what the bill owes now: a person looks. */
+export function walkoutDiffers(order: Order): boolean {
+  const event = standingWalkout(order);
+  return event !== null && walkoutSeen(event) !== order.totals.due;
 }
 
 /** `value` / `whole` rounded half away from zero (Python's `ROUND_HALF_UP`); `whole` above 0. */

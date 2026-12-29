@@ -1,6 +1,6 @@
 import type { Centavos, Order, Walkout } from '@tamal/api-client';
 import { holderAtClose } from './waiterSales';
-import { standingWalkout } from './walkout';
+import { standingWalkout, walkoutAmount } from './walkout';
 
 /**
  * #1994 (proposed, recommended default "fuga-gerente"): the corte's "Se fueron sin pagar" rows
@@ -23,7 +23,7 @@ export function walkoutItems(closed: readonly Order[]): Walkout[] {
         waiter_id: holderAtClose(order) ?? order.assigned_to,
         authorized_by: event.authorized_by ?? null,
         at: event.at,
-        amount: order.totals.due,
+        amount: walkoutAmount(order),
         paid: Math.max(0, order.totals.total - order.totals.due) as Centavos,
         note: event.note ?? null,
       },

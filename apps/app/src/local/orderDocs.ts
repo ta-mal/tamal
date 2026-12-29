@@ -1095,6 +1095,16 @@ export function cancelOrder(order: Order, input: CancelInput, actor: Actor): Ord
   return saved(order, at, { status: 'cancelled', cancelled_at: at }, [event]);
 }
 
+/**
+ * #1994 round 1: the bill holds a live dish nobody sent (held "En espera" or not): it was never
+ * cooked, so "Se fue sin pagar" waits until it is sent or taken off.
+ */
+export function hasUnsentDish(order: Order): boolean {
+  return (order.lines ?? []).some(
+    (l) => l.sent_at == null && l.void == null && l.superseded_by == null,
+  );
+}
+
 /** The longest note of a "Se fue sin pagar" (#1994). */
 export const WALKOUT_NOTE_MAX = 200;
 
@@ -1122,6 +1132,9 @@ export function walkOut(order: Order, input: WalkoutInput, actor: Actor): Order 
   }
   if (order.totals.due <= 0) {
     throw new PosError('nothing_due', `order ${order.folio} owes nothing`);
+  }
+  if (hasUnsentDish(order)) {
+    throw new PosError('walkout_unsent', `order ${order.folio} has a dish not sent`);
   }
   if (input.authorizedBy === '' || input.authorizationProof === '') {
     throw new PosError(

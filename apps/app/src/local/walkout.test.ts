@@ -1,7 +1,14 @@
 import type { Centavos, Order, OrderEvent } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID } from './fixtures.testing';
-import { saleTax, saleTotal, standingWalkout, walkoutAmount, walkoutOffered } from './walkout';
+import {
+  saleTax,
+  saleTotal,
+  standingWalkout,
+  walkoutAmount,
+  walkoutDiffers,
+  walkoutOffered,
+} from './walkout';
 
 /**
  * #1994 (proposed, "fuga-gerente"): the tablet's twin of `tamal_pos_core.walkout`. The corte's
@@ -84,7 +91,24 @@ describe('which walkout counts (standingWalkout)', () => {
     expect(walkoutAmount(bill({}, [walk(1), reopened]))).toBe(0);
     expect(walkoutAmount(bill({}, [walk(1, { data: { amount: 8000 } })]))).toBe(0);
     expect(walkoutAmount(bill({}, [walk(1, { data: { cycle: '0' } })]))).toBe(0);
-    expect(walkoutAmount(bill({}, [walk(1, { data: { cycle: 1 } })], 'closed', 1))).toBe(8000);
+    const cycle1 = walk(1, { data: { cycle: 1, amount: 8000 } });
+    expect(walkoutAmount(bill({}, [cycle1], 'closed', 1))).toBe(8000);
+  });
+
+  // round 1 (security): the manager's proof signs `data.amount`; nothing above it leaves sales
+  it('none without a signed amount above 0; the amount is the due up to the signed amount', () => {
+    expect(walkoutAmount(bill({}, [walk(1, { data: { cycle: 0 } })]))).toBe(0);
+    for (const amount of [0, -5, 1.5, '8000', true]) {
+      expect(walkoutAmount(bill({}, [walk(1, { data: { cycle: 0, amount } })]))).toBe(0);
+    }
+    const signed70 = walk(1, { data: { cycle: 0, amount: 7000 } });
+    expect(walkoutAmount(bill({}, [signed70]))).toBe(7000);
+    expect(walkoutDiffers(bill({}, [signed70]))).toBe(true);
+    const signed90 = walk(1, { data: { cycle: 0, amount: 9000 } });
+    expect(walkoutAmount(bill({}, [signed90]))).toBe(8000);
+    expect(walkoutDiffers(bill({}, [signed90]))).toBe(true);
+    expect(walkoutDiffers(bill())).toBe(false);
+    expect(walkoutDiffers(bill({}, []))).toBe(false);
   });
 
   it('the earliest by instant, then id', () => {
@@ -144,7 +168,7 @@ describe('what is a sale (saleTotal, saleTax)', () => {
   });
 
   it('a whole walkout is no sale and no IVA; no walkout keeps the bill', () => {
-    const whole = bill({ due: 13000 });
+    const whole = bill({ due: 13000 }, [walk(1, { data: { cycle: 0, amount: 13000 } })]);
     expect(saleTotal(whole)).toBe(0);
     expect(saleTax(whole)).toBe(0);
     const none = bill({}, []);

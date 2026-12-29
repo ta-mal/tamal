@@ -1,19 +1,19 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.265.0** (`API_VERSION` 0.265.0; v0.265.0, 2026-12-28, #1994, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.241.0** (`API_VERSION` 0.241.0; TM-1994, 2026-12-28 (its number is counted from its note
+`changes/contract/TM-1994.md`, TM-1931), #1994, proposed, recommended
 default (waiter loop r98) "fuga-gerente": additive, the order event kind `walked_out` ("Se fue sin pagar": `data` `{cycle, amount}`,
-`authorized_by` needs `pos.void` with an event proof like a cancel's every time, section 5.7; the device writes it with a `closed`
-event at the same instant and status `closed`); a closed bill with a counted walkout of its current cycle owes its `totals.due`, the
-walkout amount, which is no sale: the corte's `net_sales` and `tax` (its share of IVA, rounded once half up), the day's sales
+`authorized_by` needs `pos.void` every time, with its own proof that signs the amount, `pin.walkout_authorization_message`, section
+5.7; the device writes it with a `closed` event at the same instant and status `closed`); a closed bill with a counted walkout of its
+current cycle owes its `totals.due`, up to the signed amount, the walkout amount, which is no sale: the corte's `net_sales` and `tax` (its share of IVA, rounded once half up), the day's sales
 (`GET /v1/reports/sales`) and each waiter's sales leave it out, while the payments taken stay sales and the dishes stay cooked (no void,
 no waste); nothing is charged to the waiter. New `ShiftReport.walkouts_count`, `walkouts_amount`, `walkout_items` (`Walkout`) and
 `walkout_items_omitted`, and `SalesRow.walkouts_count`, `walkouts_amount` (the total only); a walkout with no `authorized_by` holding
 `pos.void` is stored, marked `unproven` and counts for nothing (the bill reads closed with money due, `sync_conflict`); a bill whose
 `due` is not its walkout's `data.amount` is `sync_conflict`; sections 5.2, 5.5 and 5.7; migration
 `20261230050000_pos_walked_out.sql` (the enum value); the sales facts make a walkout's ticket worth what was paid (its IVA
-and each dish's net shared down in proportion, units and cost kept); minimum app 0.58.0 (an older tablet's own corte and Mi turno count
-a walkout as a sale; open PRs claim up to 0.57.0); HEADS-UP: main is 0.241.0 and open PRs claim up to
-0.264.0, so this takes 0.265.0; v0.241.0, 2026-12-28, #1854, proposed, recommended
+and each dish's net shared down in proportion, units and cost kept); a newer minimum app (note `changes/min_app/TM-1994.md`: an
+older tablet's own corte and Mi turno count a walkout as a sale); v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
@@ -2162,7 +2162,7 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   #732, section 5.9).
 - `sync_conflict`, when the merged order has any of: a check that was paid more than it owes
   (two devices charged it, or a line was voided or discounted after it was paid); status
-  closed with something still due (since v0.265.0, #1994: unless a counted walkout of its
+  closed with something still due (since TM-1994, #1994: unless a counted walkout of its
   current cycle stands and its `data.amount` is what is due, section 5.5 "A guest who left
   without paying"); status cancelled with a live payment; a check with
   `in_split: false`; a check whose live tips together are more than its `total` (two tablets
@@ -2921,7 +2921,7 @@ say the same thing.
   which the database refuses: an endpoint answers that as `422`, never `500`.
 - **A PIN session** is stored once, with the flags it got when it arrived, and takes no
   sequence number: no device ever pulls one.
-- **A guest who left without paying** (since v0.265.0, #1994, proposed, recommended default
+- **A guest who left without paying** (since TM-1994, #1994, proposed, recommended default
   "fuga-gerente", waiter loop r98): "Se fue sin pagar" closes an open bill that owes money with
   a manager's PIN. The device writes status `closed`, `closed_at`, a `closed` event (so the sale
   ends and counts in a shift as any close) and a `walked_out` event at the same instant, `data`
@@ -2929,8 +2929,10 @@ say the same thing.
   `note`. Nothing is rewritten: the payments taken stay as collected. A walkout counts
   (`tamal_pos_core.walkout.standing_walkout`) on a bill stored closed that still owes, when it is
   of the current cycle, has an `authorized_by`, and the server did not mark it `unproven` (or a
-  manager vouched for it); the earliest by (`at`, id) stands. Its amount is the bill's
-  `totals.due`; the sale is `totals.total` less it (`sale_total`), and its IVA less the share of
+  manager vouched for it) and a `data.amount` that is a whole number above 0; the earliest by
+  (`at`, id) stands. Its amount is the bill's `totals.due`, up to that `data.amount` (what the
+  manager's proof signed: a dish, a reversal or a payment held back after it never leaves the
+  sales); the sale is `totals.total` less it (`sale_total`), and its IVA less the share of
   IVA in it (`sale_tax`, `tax * amount / total`, rounded once half up). The corte's `net_sales`
   and `tax`, `moved_sales`, `GET /v1/reports/sales` (every row and the total) and each waiter's
   sales (`waiter_sales`) read the sale; the corte lists each walkout (`walkouts_count`,
@@ -2938,15 +2940,18 @@ say the same thing.
   the manager, the amount, what was paid, the note) and the day's total counts them apart
   (`SalesRow.walkouts_count`, `walkouts_amount`). The dishes stay cooked: no void, no waste, no
   stock back. Nothing is charged or deducted from the waiter: the waiter is named for the
-  manager's information only. Its `authorized_by` needs `pos.void` and its proof is an event
-  proof (5.7) of `data.cycle`, every time; its `by` needs `pos.sell`. One with no `authorized_by`
+  manager's information only. Its `authorized_by` needs `pos.void`, every time, and its proof is
+  its own message, `pin.walkout_authorization_message` (v4: the event, its `at`, the order,
+  `data.cycle` and `data.amount`), so a proof made for one amount never passes for a bigger one
+  and a cancel's or the v3 event proof never checks; its `by` needs `pos.sell`. One with no `authorized_by`
   holding `pos.void`, or whose proof does not check, is stored and marked `unproven`
   (`permission_missing` or `identity_unverified`) and counts for nothing, so the bill reads closed
   with money due (`sync_conflict`) and its whole total stays a sale. A bill whose `due` differs
   from its standing walkout's `data.amount` (a dish or a payment another tablet added after it)
-  is `sync_conflict`; the walkout amount is still what it owes. The client must: offer it only
-  on an open bill that owes money with something sent or paid, with no guest paying by QR, and
-  ask a manager's PIN every time.
+  is `sync_conflict`; the walkout amount stays at most what it signed. The client must: offer it
+  only on an open bill that owes money with something sent or paid, no dish left unsent or "En
+  espera" (those are sent or taken off first: an unsent dish was never cooked), and no guest
+  paying by QR; write `data.amount` = the bill's `totals.due`; and ask a manager's PIN every time.
 - **A dish refunded on a closed bill** (since v0.151.0, #1679, proposed, recommended default
   "devolver-platillo"): a `dish_refunded` event (`DishRefundData`), added by id; the bill, its
   lines and its payments are never rewritten. Its amount is each dish's line `amounts.net` shared
@@ -3361,9 +3366,9 @@ event's id, `at`, the event's `kind` (`reopened` or `cancelled`) and the order's
 Since v0.57.0 (#1090, proposed) the message is `tamal/pin-authorization/v3`: the same parts,
 then the event's cycle as a decimal number (`data.cycle`, 0 to 9999: the `reopen_count` a
 `cancelled` event ends, or the one a `reopened` event starts, one more than before it). A tablet
-writes `data: {"cycle": n}` on both events and signs that `n`. Since v0.265.0 (#1994, proposed) a
-`walked_out` event ("Se fue sin pagar") is proven the same way, with its kind and the cycle it
-closes (`data.cycle`, the `reopen_count`). The server accepts only a v3
+writes `data: {"cycle": n}` on both events and signs that `n`. A `walked_out` event ("Se fue sin
+pagar", #1994, proposed) is not proven this way: its own v4 message also signs `data.amount`
+(section 5.5, "A guest who left without paying"). The server accepts only a v3
 proof of the kind, the order and the cycle it stores. A v1 or v2 proof (from a tablet not yet
 updated), an event with no cycle, or a proof of another kind, order or cycle does not check:
 the event is stored, the order is flagged `identity_unverified`, and nothing is refused.

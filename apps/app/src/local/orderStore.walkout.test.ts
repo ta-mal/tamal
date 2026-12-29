@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
-import { eventAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
+import { type PinKeys, walkoutAuthorizationMessage } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0, VOID_MANAGER } from './fixtures.testing';
@@ -110,14 +110,13 @@ describe('walkOut from the store (#1994)', () => {
       note: 'salieron corriendo',
       data: { cycle: 0, amount: 3000 },
     });
-    const message = eventAuthorizationMessage(
+    // round 1 (security): the v4 walkout message, which signs the amount that leaves the sales
+    const message = walkoutAuthorizationMessage(
       MANAGER,
       WHO.deviceId,
       event?.id ?? '',
       Date.parse(event?.at ?? ''),
-      'walked_out',
-      order.id,
-      0,
+      { orderId: order.id, cycle: 0, amount: 3000 },
     );
     expect(event?.authorization_proof).toBe(await hmac(secret, message));
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);

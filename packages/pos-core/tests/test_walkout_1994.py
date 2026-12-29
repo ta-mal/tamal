@@ -6,15 +6,19 @@ the $80.00 left is the walkout amount, no sale, listed in the corte and the day'
 and nothing is charged to the waiter.
 """
 
+import datetime as dt
 from dataclasses import replace
 from itertools import permutations
 from typing import Any
+from uuid import UUID
 
 import pytest
 from pos_documents import (
     CTX,
+    DEVICE0,
     ITEMS,
     MANAGER,
+    PROOF_KEYS,
     SHIFT,
     STAFF,
     WAITER,
@@ -24,9 +28,11 @@ from pos_documents import (
     line,
     order,
     payment,
+    pin_session,
     shift,
 )
 
+from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.finance import SalesGroupBy
 from tamal_contracts.pos import SyncFlag
@@ -34,6 +40,7 @@ from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
 from tamal_pos_core.day_sales import day_sales
 from tamal_pos_core.event_proofs import MANAGER_EVENTS
+from tamal_pos_core.identity import Act, all_proven, new_acts_of_order
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.waiter_sales import sales_by_waiter
 from tamal_pos_core.walkout import sale_tax, sale_total, standing_walkout, walkout_amount
@@ -155,6 +162,71 @@ def test_a_dish_added_after_the_walkout_on_another_tablet_is_for_a_person() -> N
         stored = _stored(*arrival)
         assert stored.status is p.OrderStatus.closed
         assert SyncFlag.sync_conflict in stored.flags
+        # security review: only the $80.00 the manager allowed leaves the sales; the dish
+        # added after it stays a sale owed
+        assert stored.totals.due == 10000
+        assert walkout_amount(stored) == 8000
+        assert sale_total(stored) == 15000 - 8000
+
+
+def test_a_payment_reversed_after_the_walkout_never_grows_it() -> None:
+    walked = _walked_out(_mesa())
+    back = p.PaymentReversal(at=at(10), by=MANAGER, reason_code="charged_wrong")
+    gone = edit(walked, 10, payments=[walked.payments[0].model_copy(update={"reversal": back})])
+    assert gone.totals.due == 13000
+    assert walkout_amount(gone) == 8000 and sale_total(gone) == 5000
+
+
+def _act(walk: p.OrderEvent, bill: p.Order) -> Act:
+    [act] = [a for a in new_acts_of_order(None, bill) if a.subject_id == walk.id]
+    return act
+
+
+def _proven(act: Act) -> bool:
+    return all_proven(
+        [act],
+        device_id=DEVICE0,
+        sessions=[pin_session(1, WAITER)],
+        proof_keys=PROOF_KEYS,
+        session_max=dt.timedelta(hours=12),
+    )
+
+
+def test_the_managers_proof_signs_the_walkouts_amount_and_cycle() -> None:
+    message = pin.walkout_authorization_message(
+        MANAGER, DEVICE0, UUID(int=7), at(9), order_id=UUID(int=9), cycle=1, amount=8000
+    )
+    assert message.decode().split("\n") == [
+        "tamal/pin-authorization/v4", str(MANAGER), str(DEVICE0), "walkout", str(UUID(int=7)),
+        str(pin.instant_ms(at(9))), str(UUID(int=9)), "1", "8000",
+    ]  # fmt: skip
+    for amount in (0, -1):
+        with pytest.raises(ValueError):
+            pin.walkout_authorization_message(
+                MANAGER, DEVICE0, UUID(int=7), at(9), order_id=UUID(int=9), cycle=1, amount=amount
+            )
+    bill = _mesa()
+    walk = _walkout(amount=8000)
+
+    def signed(amount: int, kind: str = "walkout") -> p.OrderEvent:
+        if kind == "walkout":
+            message = pin.walkout_authorization_message(
+                MANAGER, DEVICE0, walk.id, walk.at, order_id=bill.id, cycle=0, amount=amount
+            )
+        else:  # the v3 event message, as a cancel's
+            message = pin.event_authorization_message(
+                MANAGER, DEVICE0, walk.id, walk.at, "walked_out", bill.id, 0
+            )
+        return walk.model_copy(
+            update={"authorization_proof": pin.prove(PROOF_KEYS[MANAGER], message)}
+        )
+
+    assert _proven(_act(signed(8000), _walked_out(bill, signed(8000))))
+    # a proof for $80.00 never passes for $130.00, and a cancel-style proof never checks
+    bigger = signed(8000).model_copy(update={"data": {"cycle": 0, "amount": 13000}})
+    assert not _proven(_act(bigger, _walked_out(bill, bigger)))
+    v3 = signed(8000, kind="event")
+    assert not _proven(_act(v3, _walked_out(bill, v3)))
 
 
 def test_the_corte_leaves_the_walkout_out_of_sales_and_lists_it() -> None:
@@ -197,12 +269,18 @@ def test_the_waiter_is_credited_only_what_was_paid_and_charged_nothing() -> None
     assert sales_by_waiter(_walked_out(_mesa(paid=0))) == {}
 
 
-@pytest.mark.parametrize("amount", [None, "8000", 7999, True])
-def test_a_walkout_whose_amount_is_not_what_it_owes_is_for_a_person(amount: Any) -> None:
+@pytest.mark.parametrize("amount", [None, "8000", 0, True])
+def test_a_walkout_with_no_amount_counts_for_nothing(amount: Any) -> None:
     walk = _walkout()
     walk = walk.model_copy(
         update={"data": walk.data | ({} if amount is None else {"amount": amount})}
     )
     stored = _stored(_walked_out(_mesa(), walk))
-    assert walkout_amount(stored) == 8000
+    assert walkout_amount(stored) == 0 and sale_total(stored) == 13000
+    assert SyncFlag.sync_conflict in stored.flags
+
+
+def test_a_walkout_that_saw_less_than_is_owed_counts_what_it_saw_for_a_person() -> None:
+    stored = _stored(_walked_out(_mesa(), _walkout(amount=7999)))
+    assert walkout_amount(stored) == 7999 and sale_total(stored) == 5001
     assert SyncFlag.sync_conflict in stored.flags

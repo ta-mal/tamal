@@ -72,6 +72,7 @@ import {
   discountSignedOf,
   provePriceAuthorization,
   proveTipAuthorization,
+  proveWalkoutAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
 import { closeAtZero } from './closeAtZero'; // #1854
@@ -2077,15 +2078,14 @@ export function createOrderCommands(
           // Validated first (no proof is made for a walkout that will be refused).
           walkOut(order, { ...asked, authorizationProof: 'checking' }, actor);
           await requireMayVoid(db, authorizer.staffId);
-          const proof = await proveEventAuthorization(
+          // round 1 (security): the proof signs the amount written in `data.amount` (the due)
+          const proof = await proveWalkoutAuthorization(
             authorizer.keys,
             authorizer.staffId,
             actor.deviceId,
             eventId,
             actor.now,
-            'walked_out',
-            order.id,
-            cancelCycle(order),
+            { orderId: order.id, cycle: cancelCycle(order), amount: order.totals.due },
           );
           return walkOut(order, { ...asked, authorizationProof: proof }, actor);
         });

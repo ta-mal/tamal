@@ -12,6 +12,7 @@ import {
   closedOnDevice,
   failedVoidStations,
   cancelVoidedLineIds,
+  hasUnsentDish,
   PosError,
   voidWouldOverpay,
   wholeUnits,
@@ -1593,6 +1594,7 @@ export function OrderScreen({
           }
           due={order.totals.due}
           paid={order.totals.paid}
+          unsent={hasUnsentDish(order)}
           authority={pos.authority}
           onClose={() => {
             setWalkingOut(false);

@@ -1,7 +1,7 @@
 import type { Order, OrderEvent } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
-import { type Actor, addLine, openOrder, sendLines, walkOut } from './orderDocs';
+import { type Actor, addLine, hasUnsentDish, openOrder, sendLines, walkOut } from './orderDocs';
 import { addPayment } from './paymentDocs';
 
 /**
@@ -94,6 +94,23 @@ describe('walkOut (#1994)', () => {
     expect(() => walkOut({ ...order, status: 'open' }, auth, ana(10))).toThrow(
       expect.objectContaining({ code: 'nothing_due' }),
     );
+  });
+
+  // round 1 (skeptic): a dish nobody sent (or held "En espera") was never cooked: send or remove it
+  it('refuses while a live dish is not sent, held or not; a voided one does not count', () => {
+    const order = addLine(partPaid(), { item: PASTOR }, ana(5));
+    expect(() => walkOut(order, auth, ana(10))).toThrow(
+      expect.objectContaining({ code: 'walkout_unsent' }),
+    );
+    const held = {
+      ...order,
+      lines: (order.lines ?? []).map((l) => (l.sent_at == null ? { ...l, held: true } : l)),
+    };
+    expect(() => walkOut(held, auth, ana(10))).toThrow(
+      expect.objectContaining({ code: 'walkout_unsent' }),
+    );
+    expect(hasUnsentDish(order)).toBe(true);
+    expect(hasUnsentDish(partPaid())).toBe(false);
   });
 
   it('refuses while a guest pays by QR', () => {

@@ -142,8 +142,11 @@ test.describe('a guest left without paying (#1994)', () => {
           },
           { timeout: 60_000, intervals: [2_000, 5_000] },
         )
-        .toBe(1);
-      expect((after.walkouts_amount ?? 0) - (before.walkouts_amount ?? 0)).toBe(8000);
+        .toBeGreaterThanOrEqual(1);
+      // other workers may record walkouts meanwhile; the exact row is proven by her own corte
+      expect((after.walkouts_amount ?? 0) - (before.walkouts_amount ?? 0)).toBeGreaterThanOrEqual(
+        8000,
+      );
       // the $50.00 paid is a sale (other workers may sell meanwhile: at least that much more)
       expect(after.net_sales - before.net_sales).toBeGreaterThanOrEqual(5000);
       await expect(page.getByTestId('today-walkouts')).toHaveText(

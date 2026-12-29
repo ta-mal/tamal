@@ -394,6 +394,43 @@ def change_fix_authorization_message(
     return "\n".join(str(part) for part in parts).encode("ascii")
 
 
+WALKOUT_SUBJECT = "walkout"
+
+
+def walkout_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    event_id: UUID,
+    at: dt.datetime,
+    *,
+    order_id: UUID,
+    cycle: int,
+    amount: int,
+) -> bytes:
+    """#1994 (proposed, "fuga-gerente"): what the proof of a manager's allowing a "Se fue sin
+    pagar" (`walked_out`) signs: this person allowed this event on this order, in this cycle
+    (`data.cycle`), for a walkout of `amount` (`data.amount`, whole centavos: what the bill
+    owed on the device), on the device that wrote it, at the event's `at`. So a proof made for
+    one amount never passes for a bigger one, and nothing above it leaves the sales. The v3
+    event message does not check for one: it is stored, marked `unproven`, never refused."""
+    if type(cycle) is not int or not 0 <= cycle <= MAX_COUNT:
+        raise ValueError(f"a walkout's cycle is a whole number from 0 to {MAX_COUNT}")
+    if type(amount) is not int or amount <= 0:
+        raise ValueError("a walkout's amount is whole centavos, more than 0")
+    parts = (
+        "tamal/pin-authorization/v4",
+        staff_id,
+        device_id,
+        WALKOUT_SUBJECT,
+        event_id,
+        instant_ms(at),
+        order_id,
+        cycle,
+        amount,
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
 RECOUNT_SUBJECT = "shift_recount"
 
 

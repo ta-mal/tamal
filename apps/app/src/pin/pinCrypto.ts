@@ -135,9 +135,9 @@ export type AuthorizedThing =
  * The order events a manager's PIN can allow with the event message: a reopen, a cancel and
  * (#1580) a vouch for an event the server could not prove. A dish refunded on a closed check has
  * its own message, which signs its money (#1689, `dishRefundAuthorizationMessage`).
- * #1994 (proposed): "Se fue sin pagar" (`walked_out`) signs its cycle like a cancel.
+ * A "Se fue sin pagar" has its own too, which signs its amount (#1994, `walkoutAuthorizationMessage`).
  */
-export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched' | 'walked_out';
+export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched';
 
 /** The highest cycle (`reopen_count`) the contract allows (`MAX_COUNT`). */
 const MAX_CYCLE = 9999;
@@ -607,6 +607,68 @@ export async function proveChangeFixAuthorization(
       await hmac(
         keys.proofKey,
         utf8(changeFixAuthorizationMessage(staffId, deviceId, eventId, atMs, fix)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
+
+/** #1994: what a "Se fue sin pagar" proof signs besides its event: the order, cycle and amount. */
+export interface WalkoutSigned {
+  orderId: string;
+  /** The order's `reopen_count` (`data.cycle`). */
+  cycle: number;
+  /** What the bill owed on the device (`data.amount`), whole centavos above 0. */
+  amount: number;
+}
+
+/**
+ * #1994 (proposed, "fuga-gerente", message v4): what a manager's PIN allows for a "Se fue sin
+ * pagar": this event on this order, in this cycle, for this amount, so a proof made for one
+ * amount never passes for a bigger one. Byte for byte as
+ * `tamal_contracts.pin.walkout_authorization_message`.
+ */
+export function walkoutAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  eventId: string,
+  atMs: number,
+  walkout: WalkoutSigned,
+): string {
+  if (!Number.isInteger(walkout.cycle) || walkout.cycle < 0 || walkout.cycle > MAX_CYCLE) {
+    throw new Error(`A walkout's cycle is a whole number from 0 to ${MAX_CYCLE}.`);
+  }
+  if (!Number.isSafeInteger(walkout.amount) || walkout.amount <= 0) {
+    throw new Error("A walkout's amount is whole centavos, more than 0.");
+  }
+  return [
+    'tamal/pin-authorization/v4',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'walkout',
+    eventId.toLowerCase(),
+    String(Math.floor(atMs)),
+    walkout.orderId.toLowerCase(),
+    String(walkout.cycle),
+    String(walkout.amount),
+  ].join('\n');
+}
+
+/** The proof of `walkoutAuthorizationMessage`; zeroes `keys` when done, also on failure. */
+export async function proveWalkoutAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  eventId: string,
+  atMs: number,
+  walkout: WalkoutSigned,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(walkoutAuthorizationMessage(staffId, deviceId, eventId, atMs, walkout)),
       ),
     );
   } finally {
