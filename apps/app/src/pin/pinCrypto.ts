@@ -138,7 +138,8 @@ export type AuthorizedThing =
  * allowance of dishes past a closed kitchen has its own message too, which signs the dishes
  * (#1837, `kitchenAllowedAuthorizationMessage`).
  */
-export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched';
+// #2001: `merged_in`, a join into a bill with a discount on all of it (`joinNeedsDiscount`).
+export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched' | 'merged_in';
 
 /** The highest cycle (`reopen_count`) the contract allows (`MAX_COUNT`). */
 const MAX_CYCLE = 9999;

@@ -83,6 +83,7 @@ import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './spl
 import {
   changeWaiter,
   discountedToCopy,
+  joinNeedsDiscount,
   leaveTable,
   mergeBlock,
   mergeNeedsManager,
@@ -91,6 +92,7 @@ import {
   sentToMove,
   setGuests,
   setName,
+  spreadsBillDiscount,
 } from './transferDocs';
 import {
   recordAllergyChecked,
@@ -128,6 +130,7 @@ import { copyPlan } from './foldIds';
 import { rescueStranded } from './foldRescue';
 import { joinTableBills } from './tableJoin';
 import { holdLines } from './lineHold';
+import { freesItself, releaseOrder } from './release';
 import { heldFromKitchen } from './pickup';
 import { recordKitchenFired, setPickup } from './pickupDocs';
 import { recordTableAllergy, type TableAllergyInput } from './tableAllergyDocs';
@@ -208,8 +211,20 @@ export interface OrderCommands {
   ): Promise<Order>;
   /** A line nobody sent: another quantity, options, note or seat. */
   replaceDish(orderId: string, lineId: string, input: DishInput): Promise<Order>;
-  /** A line nobody sent, taken off the order. */
-  removeDish(orderId: string, lineId: string): Promise<Order>;
+  /**
+   * A line nobody sent, taken off the order. `free` (#1922, proposed, "liberar-mesa"): when it
+   * was the last dish of a table's bill nothing came of and the waiter set nothing else on it
+   * (`release.freesItself`), the table is freed in the same save (the bill is cancelled as a
+   * release); the trash and the 5 s Deshacer of a dish just added pass it. Left out: the bill
+   * stays open.
+   */
+  removeDish(orderId: string, lineId: string, options?: { free?: boolean }): Promise<Order>;
+  /**
+   * #1922 (proposed): "Liberar mesa" on the table's menu: an open table's bill with no dish left,
+   * nothing sent and no payment, is cancelled as a release (no manager). Refused otherwise
+   * (`table_not_empty`).
+   */
+  releaseTable(orderId: string): Promise<Order>;
   /**
    * #1241 "Repetir": the sent lines named come back as new unsent lines with the same options,
    * note and seat, at today's menu price; a dish sold out or gone is skipped and named. #1737:
@@ -1914,8 +1929,17 @@ export function createOrderCommands(
         return { added: [], pieces: 0, skipped: [], ...held.result, order };
       }),
 
-    removeDish: (orderId, lineId) =>
-      selling(() => onOrder(orderId, (order, actor) => removeLine(order, lineId, actor))),
+    removeDish: (orderId, lineId, options) =>
+      selling(() =>
+        onOrder(orderId, (order, actor) => {
+          const after = removeLine(order, lineId, actor);
+          return options?.free === true && after !== order && freesItself(after)
+            ? releaseOrder(after, actor)
+            : after;
+        }),
+      ),
+    releaseTable: (orderId) =>
+      selling(() => onOrder(orderId, (order, actor) => releaseOrder(order, actor))),
 
     discountLine: (orderId, lineId, input) =>
       discounting(
@@ -2519,8 +2543,13 @@ export function createOrderCommands(
           // #1096: the same question the server asks (a voided sent dish counts, and a manager's
           // own merge of a reopened check needs a PIN to sign its cancel).
           const needsVoid = mergeNeedsManager(source, hasPermission(who.permissions, 'pos.void'));
-          const needsDiscount =
-            discounted.length > 0 && !hasPermission(who.permissions, 'pos.discount');
+          // #2001: a discount on the whole target covers the dishes that come in: the same
+          // `pos.discount` as a dish discount that goes with its copy.
+          const needsDiscount = joinNeedsDiscount(
+            source,
+            target,
+            hasPermission(who.permissions, 'pos.discount'),
+          );
           if ((needsVoid || needsDiscount) && authorizer === undefined) {
             throw new PosError(
               'authorization_needed',
@@ -2595,6 +2624,22 @@ export function createOrderCommands(
                 );
               }
               input = { ...input, copyIds, discountsBy: authorizer.staffId, discountProofs };
+              if (spreadsBillDiscount(source, target)) {
+                // #2001: the join's own `merged_in` event, signed: its kind, the bill that
+                // stays, that bill's cycle and the instant of the merge.
+                const eventId = uuidv7(actor.now);
+                const proof = await proveEventAuthorization(
+                  key(),
+                  authorizer.staffId,
+                  actor.deviceId,
+                  eventId,
+                  actor.now,
+                  'merged_in',
+                  target.id,
+                  cancelCycle(target),
+                );
+                input = { ...input, billDiscount: { by: authorizer.staffId, eventId, proof } };
+              }
             }
           }
           // #1440: each copy's id is made from its dish and the target, as every fold's is, so a
