@@ -61,7 +61,9 @@ Eight rules. A screen that breaks one needs a written reason.
    button says "Imprimiendo en Cocina…" and gives up after 8 seconds (proposed; section 9).
 7. **Words, not colour alone, and nothing smaller than 13 px** (DESIGN.md), except the 12 px
    names under the rail and phone bar icons, which DESIGN.md allows. Every primary action is
-   56 px tall; every target is at least 48 px each way.
+   56 px tall; every target is at least 48 px each way. On a tablet's Mesas tile the key lines
+   (who and guests, "En cocina N min", the wait, the total) are 16 px and the state word 14 px
+   (TM-1965, proposed, recommended default (waiter loop r86); `docs/decisions/pos-sync.md`).
 8. **The same action has the same name everywhere.** "Enviar" sends to the kitchen, "Imprimir
    cuenta" prints the bill, "Cobrar" takes money, "Cambiar de mesa" moves an order. The toast after an action repeats its verb
    ("Enviado a Cocina y Barra").
@@ -138,6 +140,8 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   mesas** first (their open tables, oldest first), then the area's map with only the free tables
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
+  **Abiertas** (TM-1890, proposed) lists only the open tables as rows, the one open the longest
+  first, each with the table, who has it, the time open and the total; one tap opens it.
 - **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
   loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per signed-in waiter
   (proposed, recommended default "todos-en-tira", waiter loop r81, #1948; it was one chip per
@@ -248,6 +252,25 @@ agent knows the contract part). "Today" names the file it changes.
   fine. "+" adds one from 7 (up to 99); tapping the chosen chip again clears it. Before the order
   exists the tap is held and goes in with the first dish. ERMO decided 2026-12-19 (#1134): optional,
   like Toast, never a sheet or a keyboard.
+- **Nota de mesa (design addition, #1883, proposed, recommended default "nota-de-mesa"; waiter
+  loop r62):** a table's order bar has one chip, **Nota de mesa** (dashed while empty), for what
+  the whole floor must know and is no dish's business ("Silla para bebé", "Cumpleaños",
+  "Prisa"). One tap opens the sheet "Nota de la mesa" ("La ven los meseros en Mesas y la cocina
+  en la comanda."): quick chips **Silla para bebé**, **Cumpleaños**, **Prisa** first, then a text
+  field "Otra indicación" with **Guardar**, and **Quitar nota** once there is one. **A chip saves
+  at once and closes the sheet (2 taps)**; a second chip is added after the first ("Silla para
+  bebé, Cumpleaños") and a chip already there (shown pressed) comes off. Before the first dish the
+  note is held and goes into the order with it. Once set the chip is solid and reads the note
+  itself (cut with "…") from 1440 px; below that (a tablet beside the ticket, a phone) it is its
+  icon, solid once set, so the table's name is never cut, and the note is its name and tip. It
+  writes `Order.note` (its own clock, `changed_at.note`, contract section 5.1), never blocks a send
+  or a payment, and shows on the Mesas tile as one short line with a note icon, at the top of the
+  kitchen ticket ("NOTA DE MESA: Silla para bebé", under the table) and above the dishes on
+  Cocina. The table's allergy is #1775's own "Alergia" button, right after this chip in the bar,
+  so the note's sheet has no "Alergia" chip: an allergy is marked in one place. Below 1440 px,
+  beside this chip, "Alergia" is its icon too (filled in wine once marked, its words its name and
+  tip), as on a take-out's bar, so the table's name is never cut. Today:
+  `order/TableNoteSheet.tsx`, `order/useTableNote.ts`, `floor/TileNote.tsx`.
 - **Occupied table: one tap opens the order.** The floor tile already shows what the old sheet
   showed (amount, time, unsent count, waiter), so the preview sheet goes. A table with more than
   one open order still asks which (rare).
@@ -298,7 +321,8 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   that line; a second extra replaces the unsent line (contract rule 5.3.2). Two extras: 4 taps,
   as today.
 - **Nota:** the quick notes from the location settings as chips (`Sin cebolla`, `Sin cilantro`,
-  `Sin salsa`, `Bien dorado`, `Empacar`), then a text field. **Tapping a chip adds the dish
+  `Sin salsa`, `Bien dorado`, `Empacar`, and since #1883 `Porción de niño`, a note only: the
+  price does not change; a location's own list still wins), then a text field. **Tapping a chip adds the dish
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
 - **Alergia** (#1547, #1775, proposed, recommended default, waiter loop r39): the Nota sheet's red
@@ -542,6 +566,13 @@ From Mesas, long press (or **⋯**) on the table:
   before it heard of the join is stored and flagged for a manager: its tile adds "Mesa unida a
   Mesa 5 · revisar", and the table's ⋯ moves or joins it. Entry in `docs/decisions/pos-sync.md`.
 
+- **A table with a payment joins too** (design addition, #1996, waiter loop r99, proposed,
+  recommended default "unir-con-cobros"; not in the approved design, ERMO to accept or reject):
+  the paid rule stays (a bill with a payment is never folded away), so when the table on screen
+  has one, the bill picked joins into it instead: same taps, same PIN rules, "Esta cuenta ya tiene
+  cobros y se queda: …" above the list. A bill that has a payment too reads "Ya tiene un pago" on
+  its chip, greyed. No message sends anyone to "un gerente". Entry in `docs/decisions/pos-sync.md`.
+
 ### 5.8 Reprint (rows 24, 25)
 
 - **Receipt of a closed check:** Mesas, Cuentas cerradas, the check's **Reimprimir recibo**
@@ -584,6 +615,10 @@ dish back (2 taps). The table's tile says "2 de 3 listos" (plates) in the ready 
 not all, dishes are done; **Lista para servir** only once all are. A dish marked done counts as
 Listo for that dish in Rehacer's replace-or-separate rule (§5.6). Options, seat and the age read
 18 px in ink.
+
+Addition (#1883, proposed, recommended default "nota-de-mesa"): a ticket of a table with a note
+(§5.1 "Nota de mesa") shows "Nota de mesa: Silla para bebé" in bold on a quiet band under its
+head, above the dishes; the printed ticket has it under the table, before the folio.
 
 ### 5.11 Cocina: Agotar and Agotados
 
