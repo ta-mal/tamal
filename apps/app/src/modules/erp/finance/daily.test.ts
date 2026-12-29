@@ -75,7 +75,7 @@ describe('the words', () => {
       [
         'El Güero, sábado 19 de diciembre',
         '',
-        'Ganaste $7,270 (29.2% de tus ventas).',
+        'Utilidad de operación: $7,270 (29.2% de tus ventas).',
         'Vendiste $24,860 en 71 cuentas, 8% más que el sábado pasado.',
         'Quitando insumos y merma te quedaron $16,220, un margen de 65.2%.',
         'La nómina, los gastos y las comisiones del día fueron $8,950.',
@@ -86,8 +86,8 @@ describe('the words', () => {
     );
     const places = [{ id: 'p', name: 'Polanco', sales: 942_000, profit: -44_000 }];
     const lost = digestText('El Güero', told({ net_profit: -50_000 }), places, 0, 0);
-    expect(lost).toContain('Perdiste');
+    expect(lost).toContain('Pérdida de operación: $500');
     expect(lost).toContain('No alcanzó');
-    expect(lost.endsWith('Polanco: vendió $9,420 y perdió $440.')).toBe(true);
+    expect(lost.endsWith('Polanco: vendió $9,420, con pérdida de $440.')).toBe(true);
   });
 });
