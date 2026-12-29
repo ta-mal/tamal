@@ -19,10 +19,12 @@ jobs:
   firefox-alert:
     name: Firefox alert (main and nightly)
     # `branches` matches the run's branch name only (a fork's PR branch may be called main), so
-    # the event decides: a push to main or the nightly run. A cancelled run is not a failure.
+    # the event decides: a push to main or the nightly run. A shard stopped by its time limit ends
+    # "cancelled" and so does its whole run, so a cancelled run is looked at too; the step tells a
+    # time-out from a manual cancel or a replaced waiting run by how long the shard ran.
     if: >-
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule')
-      && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out')
+      && contains(fromJSON('["failure", "timed_out", "cancelled"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -34,23 +36,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           EVENT: ${{ github.event.workflow_run.event }}
           SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
+          # One minute under the shards' `timeout-minutes` (35) in ci.yml: a cancelled shard that
+          # ran this long was stopped by the limit, not by a person.
+          TIMED_OUT_AFTER_S: "2040"
         run: |
           set -euo pipefail
           # filter=latest: each job's newest attempt, so a re-run of failed jobs still sees every shard.
           # The prefix is CI's matrix job name "App (Playwright, <project> <shard>/4)".
           jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
-            --jq '.jobs[] | select(.name | startswith("App (Playwright, firefox ")) | "\(.conclusion) \(.name)"')
+            --jq '.jobs[] | select(.name | startswith("App (Playwright, firefox "))
+              | "\(.conclusion) \(if .started_at and .completed_at then (.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601) else 0 end)s \(.name)"')
           if [ -z "$jobs" ]; then
+            if [ "$CONCLUSION" = "cancelled" ]; then
+              echo "CI run $RUN_ID was cancelled before any Firefox shard started."
+              exit 0
+            fi
             echo "No Firefox shard found in CI run $RUN_ID: the job names changed? Fix this step's filter."
             exit 1
           fi
           echo "$jobs"
-          red=$(printf '%s\n' "$jobs" | grep -v '^success ' || true)
+          # Red: failed, timed out, or cancelled after running into the time limit.
+          red=$(printf '%s\n' "$jobs" | awk -v limit="$TIMED_OUT_AFTER_S" \
+            '$1 == "failure" || $1 == "timed_out" || ($1 == "cancelled" && $2 + 0 >= limit + 0)')
           if [ -z "$red" ]; then
-            echo "Every Firefox shard passed; something else made the run red."
+            echo "No Firefox shard failed or ran out of time; something else made the run $CONCLUSION."
             exit 0
           fi
           # The backticks are Markdown for the issue, not shell.
@@ -61,9 +74,15 @@ jobs:
           gh label create ci-firefox -R "$REPO" --color d73a4a \
             --description "Firefox e2e failed on main or in the nightly run" 2>/dev/null || true
           open=$(gh issue list -R "$REPO" --label ci-firefox --state open --limit 1 --json number --jq '.[0].number // empty')
-          if [ -n "$open" ]; then
-            gh issue comment "$open" -R "$REPO" --body "$body"
-            echo "Commented on #$open"
-          else
+          if [ -z "$open" ]; then
             gh issue create -R "$REPO" --title "Firefox e2e failed on main" --label ci-firefox --body "$body"
+            exit 0
           fi
+          # One note per commit: the nightly run of a commit a push run already reported adds nothing.
+          notes=$(gh issue view "$open" -R "$REPO" --json body,comments --jq '[.body, .comments[].body] | join("\n")')
+          if [[ "$notes" == *"$SHA"* ]]; then
+            echo "#$open already names $SHA."
+            exit 0
+          fi
+          gh issue comment "$open" -R "$REPO" --body "$body"
+          echo "Commented on #$open"

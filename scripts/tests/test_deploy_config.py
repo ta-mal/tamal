@@ -258,11 +258,16 @@ def test_the_firefox_alert_writes_only_issues_and_only_after_main_or_nightly_run
     assert "workflow_run.event == 'push'" in alert["if"]
     assert "workflow_run.event == 'schedule'" in alert["if"]
     assert "pull_request" not in alert["if"]
+    # A shard stopped by its time limit ends "cancelled", and so does its run.
+    assert """fromJSON('["failure", "timed_out", "cancelled"]')""" in alert["if"]
     assert all("uses" not in step for step in alert["steps"]), "no third-party code with write"
     ci_jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
     # The alert finds the Firefox shards by CI's matrix job name.
     assert ci_jobs["app-e2e-browser"]["name"].startswith("App (Playwright, ${{ matrix.project }} ")
     assert 'startswith("App (Playwright, firefox ")' in alert["steps"][0]["run"]
+    # It counts a cancelled shard as timed out one minute under the shards' limit.
+    limit_s = int(alert["steps"][0]["env"]["TIMED_OUT_AFTER_S"])
+    assert limit_s == ci_jobs["app-e2e-browser"]["timeout-minutes"] * 60 - 60
 
 
 def test_pull_requests_run_chromium_only_and_main_and_nightly_add_firefox() -> None:
