@@ -8,10 +8,14 @@ import { CashDifferencesList } from './CashDifferencesList';
 import { type CashDifferenceRow, cashDifferencesFor } from './cashDifferences';
 import { TODAY_ES as T } from './todayStrings';
 import { maySeeTodaySales, TODAY_EVERY_MS, type TodayView, todayView } from './todaySales';
+import { TopDishes } from './TopDishes';
+import { type DishesView, dishesView } from './dishesView';
 import './today.css';
 
 interface Shown {
   view: TodayView | null;
+  /** #1859: "Lo más vendido hoy"; null when the last answer for the dishes failed. */
+  dishes: DishesView | null;
   /** When the tablet got the answer on screen (only to say how fresh it is). */
   at: string | null;
   failed: boolean;
@@ -22,7 +26,8 @@ interface Shown {
 /**
  * #1757 (proposed, recommended default "ventas-hoy"; waiter loop r36; design 08 section 5.12): a
  * manager's sales of the business day so far, on its own entry of the rail: 1 tap from anywhere,
- * 0 to read. The total, each hour as a bar and each waiter with her bills and tips, all from the
+ * 0 to read. The total, each hour as a bar, each waiter with her bills and tips, and the day's
+ * best-selling dishes (#1859, "Lo más vendido hoy", `TopDishes`), all from the
  * server (`GET /v1/reports/sales`), which decides the day and tells only who holds
  * `reports.read`; asked again every minute while the screen is open. Offline it keeps the last
  * answer and says when it is from.
@@ -35,6 +40,7 @@ export function TodayScreen() {
   const locationId = erp?.location.id ?? null;
   const [shown, setShown] = useState<Shown>({
     view: null,
+    dishes: null,
     at: null,
     failed: false,
     refused: false,
@@ -46,17 +52,26 @@ export function TodayScreen() {
     if (!allowed || api === null || locationId === null) return;
     let stopped = false;
     const ask = () => {
-      const query = (group_by: 'hour' | 'staff') => ({
+      const query = (group_by: 'hour' | 'staff' | 'item') => ({
         query: { group_by, location_id: locationId },
       });
       Promise.all([
         api.call('getSalesReport', query('hour')),
         api.call('getSalesReport', query('staff')),
+        // #1859: the dishes alone failing (an older server refuses `item`) keeps the rest, and
+        // says so in their block rather than showing an older answer under a fresh total
+        api.call('getSalesReport', query('item')).then(dishesView, () => null),
       ]).then(
-        ([byHour, byStaff]) => {
+        ([byHour, byStaff, byItem]) => {
           if (stopped) return;
           const view = todayView(byHour, byStaff);
-          setShown({ view, at: new Date().toISOString(), failed: false, refused: false });
+          setShown({
+            view,
+            dishes: byItem,
+            at: new Date().toISOString(),
+            failed: false,
+            refused: false,
+          });
           // #1998: the day's drawer differences, read apart: a failure only hides them
           void cashDifferencesFor(
             (query) => api.call('listAlerts', { query }),
@@ -71,7 +86,7 @@ export function TodayScreen() {
           // a refusal shows no figure at all; anything else keeps the last answer, marked old
           const refused = isApiError(failure) && failure.status === 403;
           setShown((before) => ({
-            ...(refused ? { view: null, at: null } : before),
+            ...(refused ? { view: null, dishes: null, at: null } : before),
             failed: true,
             refused,
           }));
@@ -87,7 +102,7 @@ export function TodayScreen() {
   }, [allowed, api, locationId]);
 
   if (!allowed) return null;
-  const { view, at, failed, refused } = shown;
+  const { view, dishes, at, failed, refused } = shown;
   return (
     // the module's own heading already says "Ventas de hoy" (one section, `ModulePlaceholder`)
     <section className="today" data-testid="today" aria-label={T.title}>
@@ -148,24 +163,28 @@ export function TodayScreen() {
               )}
             </section>
 
-            <section className="today-block" aria-labelledby="today-waiters">
-              <h3 id="today-waiters">{T.byWaiter}</h3>
-              {view.waiters.length === 0 ? (
-                <p className="today-note">{T.noneByWaiter}</p>
-              ) : (
-                <ul className="today-waiters" data-testid="today-waiters">
-                  {view.waiters.map((w) => (
-                    <li key={w.id} data-staff-id={w.id}>
-                      <span className="today-name">{w.name}</span>
-                      <span className="today-amount">{formatCentavos(w.amount)}</span>
-                      <span className="today-waiter-line">
-                        {T.waiterLine(w.bills, formatCentavos(w.tips))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+            <div className="today-side">
+              <section className="today-block" aria-labelledby="today-waiters">
+                <h3 id="today-waiters">{T.byWaiter}</h3>
+                {view.waiters.length === 0 ? (
+                  <p className="today-note">{T.noneByWaiter}</p>
+                ) : (
+                  <ul className="today-waiters" data-testid="today-waiters">
+                    {view.waiters.map((w) => (
+                      <li key={w.id} data-staff-id={w.id}>
+                        <span className="today-name">{w.name}</span>
+                        <span className="today-amount">{formatCentavos(w.amount)}</span>
+                        <span className="today-waiter-line">
+                          {T.waiterLine(w.bills, formatCentavos(w.tips))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              {/* a new block when the dishes go missing: an open "Ver todos" closes for good */}
+              <TopDishes key={dishes === null ? 'none' : 'some'} view={dishes} />
+            </div>
           </div>
           <CashDifferencesList rows={cash} />
         </>

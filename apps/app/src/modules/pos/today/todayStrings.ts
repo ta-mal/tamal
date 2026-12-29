@@ -22,6 +22,15 @@ export const TODAY_ES = {
   cashTitle: 'Diferencias de caja',
   cashLine: (name: string, over: boolean, amount: string, note: string | null) =>
     `Caja de ${name} · ${over ? 'Sobra' : 'Falta'} ${amount} · ${note ?? 'Sin motivo'}`,
+  // #1859 (proposed, recommended default "mas-vendido"; waiter loop r59)
+  topTitle: 'Lo más vendido hoy',
+  unitsSold: (units: string) => (units === '1' ? '1 vendido' : `${units} vendidos`),
+  kilos: (units: string) => `${units} kg`,
+  seeAll: (n: number) => `Ver todos (${String(n)})`,
+  noDishes: 'Todavía no se vende nada hoy.',
+  dishesSum: (amount: string) => `Suma de los platillos: ${amount}`,
+  refundsOut: (amount: string) => `No incluye ${amount} de platillos devueltos.`,
+  dishesFailed: 'No se pudo leer lo más vendido. Se vuelve a intentar cada minuto.',
   none: 'Todavía no hay ventas hoy.',
   noneByWaiter: 'Nadie ha cobrado una cuenta hoy.',
   updated: (time: string) => `Actualizado ${time}`,

@@ -13,6 +13,7 @@ import { FormSheet, type InventoryAccess, Loading, sayWithUndo } from '../invent
 import { alertsAt, opens, pendingIn, tell } from './alerts';
 import './alerts.css';
 import { ALERTS_ES as T } from './alertsStrings';
+import { SoldOutAlerts } from './SoldOutAlerts';
 
 const ICONS: Record<Alert['kind'], IconName> = {
   low_stock: 'boxOpen',
@@ -231,6 +232,7 @@ export function AlertsHome({
               </ul>
             </details>
           )}
+          <SoldOutAlerts api={api} place={place} />
         </div>
       )}
       {shown !== undefined && (
