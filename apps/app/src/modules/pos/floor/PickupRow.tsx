@@ -6,7 +6,7 @@ import { Icon } from '../../../ui/Icon';
 import { orderTitle } from '../orders';
 import { messageOf, type OrderTarget } from '../useOrderActions';
 import { type KitchenWaitOptions, kitchenWaitOf } from './kitchenWait';
-import { groupTotal, paidLine, type PickupGroup, pickupGroups } from './pickupGroups';
+import { groupTotal, owedLine, paidLine, type PickupGroup, pickupGroups } from './pickupGroups';
 import '../floorPickup.css';
 
 /**
@@ -156,6 +156,7 @@ function PickupCard({
   const { lead, orders } = group;
   const wait = kitchenWaitOf(orders, now, kitchen);
   const title = orderTitle(lead);
+  const owed = owedLine(orders);
   return (
     <li className="pos-pickup" data-order-id={lead.id}>
       <button
@@ -173,6 +174,11 @@ function PickupCard({
             <small className="pos-folio">{orders.map((order) => order.folio).join(' + ')}</small>
           </b>
           <small className="pos-pickup-paid">{paidLine(orders)}</small>
+          {owed !== null && (
+            <small className="pos-card-owed" data-testid="pickup-due">
+              {owed}
+            </small>
+          )}
           {wait?.state === 'waiting' && (
             <span
               className={`pos-pill pos-pickup-kitchen${wait.slow ? ' is-slow' : ''}`}

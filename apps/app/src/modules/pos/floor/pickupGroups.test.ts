@@ -1,6 +1,6 @@
 import type { Order, Payment } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { groupTotal, paidLine, paidMethods, pickupGroups } from './pickupGroups';
+import { groupTotal, owedLine, paidLine, paidMethods, pickupGroups } from './pickupGroups';
 
 // #1817: a paid bag and its "+ Agregar" bills are one card of "Para llevar".
 
@@ -64,5 +64,12 @@ describe('the cards of "Para llevar" (#1817)', () => {
       'Pagado · Transferencia · Efectivo',
     );
     expect(paidLine([bill(6, 0, [])])).toBe('Cerrada sin cobro');
+  });
+
+  it('a bag with a dish added after it was paid (#1988) says what it still owes', () => {
+    const paid = { ...bill(7, 16000, [{ method: 'cash' }]), status: 'closed' } as Order;
+    expect(owedLine([paid])).toBeNull();
+    const owes = { ...paid, totals: { total: 19500, due: 3500 } } as unknown as Order;
+    expect(owedLine([owes, bill(8, 5000, [{ method: 'card' }], 7)])).toBe('Falta cobrar $35.00');
   });
 });

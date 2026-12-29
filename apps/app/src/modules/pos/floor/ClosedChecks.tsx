@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { handedOutAtMs } from '../../../local/handedOut';
 import { useClosedChecks, useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
+import { closedDue } from '../closedDue';
 import { usePosContext } from '../PosContext';
 import { orderTitle } from '../orders';
 import { printerCutOff } from '../printCutOff';
@@ -95,6 +96,11 @@ export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => vo
                       {orderTitle(order)} <small className="pos-folio">{order.folio}</small>
                     </b>
                     <small>{closedText(order)}</small>
+                    {closedDue(order) !== null && (
+                      <small className="pos-card-owed" data-testid="closed-check-due">
+                        {S.pos.floor.closedDue(formatCentavos(order.totals.due))}
+                      </small>
+                    )}
                   </span>
                   <span className="pos-card-end">
                     <span className="pos-card-amount">{formatCentavos(order.totals.total)}</span>

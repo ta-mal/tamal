@@ -1,6 +1,7 @@
 import type { Order, PaymentMethod } from '@tamal/api-client';
 import { addOnOf } from '../../../local/handedOut';
-import { S } from '../../../strings';
+import { formatCentavos, S } from '../../../strings';
+import { closedDue } from '../closedDue';
 
 /**
  * #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"): the cards of
@@ -53,6 +54,15 @@ export function paidLine(orders: readonly Order[]): string {
   return S.pos.floor.pickupPaid(
     methods.map((method) => S.pos.floor.pickupMethods[method]).join(' · '),
   );
+}
+
+/**
+ * #1988 on a bag: "Falta cobrar $35.00" when a dish was added to a paid bill after it closed
+ * (another register's late line), as on "Cuentas cerradas"; null when nothing is owed.
+ */
+export function owedLine(orders: readonly Order[]): string | null {
+  const owed = orders.reduce((sum, order) => sum + (closedDue(order)?.due ?? 0), 0);
+  return owed > 0 ? S.pos.floor.closedDue(formatCentavos(owed)) : null;
 }
 
 /** What the card's bills add up to (centavos, each bill's own total). */
