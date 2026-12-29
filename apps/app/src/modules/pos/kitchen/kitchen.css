@@ -395,7 +395,9 @@
 .cocina-ready {
   /* #1924: bottom of the ticket, and stuck to the screen's bottom while a tall ticket scrolls. */
   position: sticky;
-  inset-block-end: 8px;
+  /* TM-2122: 72 px of room under it for the floating "Deshacer" pill (56 px and 16 px apart), so
+     the stuck "Listo" is never under the pill, and it does not move when the pill comes. */
+  inset-block-end: 80px;
   margin-block-start: auto;
   box-shadow: 0 0 0 6px var(--card);
   min-block-size: 64px;
