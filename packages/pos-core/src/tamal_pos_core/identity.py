@@ -43,6 +43,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.cancel_cycle import event_cycle
+from tamal_pos_core.carry_follow import charges_the_same, discount_clock
 from tamal_pos_core.change_fix import fix_data
 from tamal_pos_core.dish_refund import refund_data
 from tamal_pos_core.qr import QR_REFUND_REASON
@@ -143,6 +144,26 @@ def _same_fact(before: OrderLine, after: OrderLine) -> bool:
     )
 
 
+def _follows_its_source(
+    line: OrderLine, had: Mapping[UUID, OrderLine], pushed: Mapping[UUID, OrderLine]
+) -> bool:
+    """TM-2184: the line charges the same as the line it names, whose discount (as the server
+    holds it or as this push brings it, the later clock) changed after the line's own: the merge
+    gives the line that later discount (`carry_follow`), so the line's own never lands and is no
+    act. A later discount brought to the source by this push is that source's act, checked."""
+    named = line.replaces_line_id
+    copies = [c for c in (had.get(named), pushed.get(named)) if c is not None] if named else []
+    if not copies:
+        return False
+    fixed = copies[0]  # what the line is: the server's copy wins over a pushed one
+    latest = max(discount_clock(c) for c in copies)
+    return (
+        line.discount is not None
+        and charges_the_same(fixed, line)
+        and latest > discount_clock(line)
+    )
+
+
 def _carried_as_it_was(
     line: OrderLine, had: Mapping[UUID, OrderLine], pushed: Mapping[UUID, OrderLine]
 ) -> bool:
@@ -155,6 +176,8 @@ def _carried_as_it_was(
     new line, and needs a proof for that line (contract 5.7)."""
     if line.id in had:
         return False
+    if _follows_its_source(line, had, pushed):
+        return True  # TM-2184: the merge gives it the source's later discount, not this one
     seen = {line.id}
     current = line
     while True:
@@ -231,6 +254,8 @@ def new_acts_of_order(
         if (
             line.discount is not None
             and (had is None or had.discount != line.discount)
+            # TM-2184: a stale copy whose clock is older than the server's loses the merge
+            and (had is None or discount_clock(line) >= discount_clock(had))
             and not _carried_as_it_was(line, had_lines, pushed_lines)  # TM-2117
         ):
             acts += _discount(line.discount, "line_discount", line.id, written.discount)
@@ -314,16 +339,32 @@ def removed_without_a_trail(stored: Order | None, merged: Order) -> bool:
             gone.append((line.id, kept.changed_at.discount))
     # #931: the event is the removal's own, so its `at` is the clock the removal took
     # (`changed_at.discount`); one dated otherwise, earlier or later, is no trail of this one.
+    # TM-2184: a carried discount that followed its source's removal (`carry_follow`) has the
+    # source's clock, so the trail of a line it comes from is its trail too.
     return any(
         removed_at is None
         or not any(
             event.kind is OrderEventKind.discount_removed
-            and event.data.get("line_id") == (None if line_id is None else str(line_id))
+            and event.data.get("line_id") in _trail_ids(line_id, now)
             and event.at == removed_at
             for event in merged.events
         )
         for line_id, removed_at in gone
     )
+
+
+def _trail_ids(line_id: UUID | None, lines: Mapping[UUID, OrderLine]) -> set[str | None]:
+    """The ids whose `discount_removed` is the trail of `line_id`'s removal: its own, and those of
+    the lines it comes from (`replaces_line_id`), up to a loop or a line the order lacks."""
+    if line_id is None:
+        return {None}
+    ids: set[str | None] = set()
+    current: UUID | None = line_id
+    while current is not None and str(current) not in ids:
+        ids.add(str(current))
+        line = lines.get(current)
+        current = None if line is None else line.replaces_line_id
+    return ids
 
 
 def new_acts_of_shift(stored: Shift | None, pushed: Shift) -> list[Act]:

@@ -61,6 +61,7 @@ from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushRes
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, auto_join_of
 from tamal_pos_core.cancel_cycle import approver_lost_void, cancelled_with_no_event
 from tamal_pos_core.carried_voids import carried_voids
+from tamal_pos_core.carry_follow import with_discounts_followed
 from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.copy_of import births
 from tamal_pos_core.event_proofs import unproven_events, with_event_marks
@@ -498,6 +499,8 @@ def _join(old: Order, new: Order) -> Order:
     events.sort(key=lambda e: (e.at, e.id))
     lines = _union(old.lines, new.lines, _merge_line)
     lines.sort(key=lambda line: (line.created_at, line.id))
+    # TM-2184: a carried discount follows a later change of the line it replaces.
+    lines = with_discounts_followed(lines)
     # Of the lines that replaced one another, one counts; a copy as born (#1445).
     lines = with_superseded(lines, births(events, old.id))
     payments = _union(old.payments, new.payments, _merge_payment)
