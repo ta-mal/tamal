@@ -1,5 +1,6 @@
-import type { OrderLine, Station } from '@tamal/api-client';
+import type { Order, OrderLine, Station } from '@tamal/api-client';
 import { type ComponentProps, useState } from 'react';
+import { billNow } from '../../../local/dishRefund';
 import type { RemakeDishInput } from '../../../local/orderStore';
 import { closedDue } from '../closedDue';
 import { ClosedAccount } from './ClosedAccount';
@@ -7,6 +8,20 @@ import { RemakeSheet } from './RemakeSheet';
 import { closedRemakeNote } from './remakeStation';
 
 type AccountProps = Omit<ComponentProps<typeof ClosedAccount>, 'onRemake' | 'remakeNote'>;
+
+/**
+ * Whether the closed bill may be called paid ("La cuenta sigue pagada."): a payment stands,
+ * nothing is due (#1988 "Falta cobrar") and it was not given back whole (#1851 "Total actual
+ * $0.00"). A staff meal closed at $0.00 (#1854) was never paid.
+ */
+function paidInFull(order: Order): boolean {
+  const after = billNow(order);
+  return (
+    closedDue(order) === null &&
+    (order.payments ?? []).some((p) => p.reversal == null) &&
+    !(after !== null && after.now === 0)
+  );
+}
 
 /**
  * A closed (paid) bill on the order screen: its account, with "Rehacer" on each sent dish.
@@ -60,12 +75,7 @@ export function ClosedBill({
               failed === null
                 ? {
                     bad: false,
-                    text: closedRemakeNote(
-                      remaking,
-                      input,
-                      stations,
-                      closedDue(account.order) !== null,
-                    ),
+                    text: closedRemakeNote(remaking, input, stations, paidInFull(account.order)),
                   }
                 : { bad: true, text: failed },
             );

@@ -27,17 +27,46 @@ const STATIONS = [
 const sent: [OrderLine, RemakeDishInput][] = [];
 let answer: Promise<string | null> = Promise.resolve(null);
 
-/** A closed bill that still owes `due` centavos (0: paid in full). */
-const closedOwing = (due: number) =>
+const PAY_ID = '00000000-0000-4000-8000-000000000601';
+const PAYMENT = { id: PAY_ID, check_id: 'c1', amount: 13000, reversal: null };
+/** A closed bill of $130.00 that still owes `due` centavos (0: paid in full). */
+const closedOwing = (due: number, fields: Record<string, unknown> = {}) =>
   ({
     id: 'o1',
     status: 'closed',
-    totals: { due },
+    totals: { total: 13000, due },
     lines: [],
-    payments: [],
+    payments: [PAYMENT],
     events: [],
+    ...fields,
   }) as unknown as Order;
+/** "Devolver toda la cuenta" (#1851): one refund of the whole $130.00. */
+const WHOLE_REFUND = {
+  id: 'e1',
+  kind: 'dish_refunded',
+  at: '2026-12-29T19:50:00Z',
+  by: 's1',
+  device_id: 'd1',
+  data: {
+    payment_id: PAY_ID,
+    shift_id: '00000000-0000-4000-8000-000000000701',
+    items: [{ line_id: '00000000-0000-4000-8000-000000000801', qty: '1' }],
+    amount: 13000,
+    tip: 0,
+    cycle: 0,
+  },
+};
 let order = closedOwing(0);
+
+async function sendRemake(): Promise<unknown> {
+  tapRehacer(QUESADILLA);
+  const [sheet] = all(screen(), RemakeSheet);
+  await (sheet?.props.onConfirm as (input: RemakeDishInput) => Promise<void>)({
+    note: null,
+    reasonCode: null,
+  });
+  return account(screen()).props.remakeNote;
+}
 
 const props = (remake: boolean) => ({
   order,
@@ -121,16 +150,17 @@ describe('"Rehacer" on a closed bill (#2095)', () => {
 
   it('a closed bill that still owes (#1988, "Falta cobrar") is not called paid', async () => {
     order = closedOwing(8500);
-    tapRehacer(QUESADILLA);
-    const [sheet] = all(screen(), RemakeSheet);
-    await (sheet?.props.onConfirm as (input: RemakeDishInput) => Promise<void>)({
-      note: null,
-      reasonCode: null,
-    });
-    expect(account(screen()).props.remakeNote).toEqual({
-      bad: false,
-      text: 'Se mandó a cocina otra vez.',
-    });
+    expect(await sendRemake()).toEqual({ bad: false, text: 'Se mandó a cocina otra vez.' });
+  });
+
+  it('a staff meal closed at $0.00 (#1854) is not called paid', async () => {
+    order = closedOwing(0, { totals: { total: 0, due: 0 }, payments: [] });
+    expect(await sendRemake()).toEqual({ bad: false, text: 'Se mandó a cocina otra vez.' });
+  });
+
+  it('a bill given back whole (#1851, "Total actual $0.00") is not called paid', async () => {
+    order = closedOwing(0, { events: [WHOLE_REFUND] });
+    expect(await sendRemake()).toEqual({ bad: false, text: 'Se mandó a cocina otra vez.' });
   });
 
   it('a ticket that did not come out is said, as a problem', async () => {
