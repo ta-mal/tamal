@@ -2,7 +2,7 @@ import type { Order } from '@tamal/api-client';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
 import { counts } from '../order/lines';
-import { candidates } from '../order/mergeRules';
+import { candidates, hasStandingPayment, otherBlockText } from '../order/mergeRules';
 
 /**
  * #1242: what the floor works out for a table's actions (design 08 sections 3 and 5.7): whose
@@ -89,16 +89,19 @@ export function actionRows(order: Order, floor: Floor, canSell: boolean): Action
   const bill = dishes === 0 ? A.noLines : order.totals.due <= 0 ? A.paidAll : null;
   const split = noSell ?? (dishes === 0 ? A.noLines : null);
   const move = noSell ?? (freeTables(floor, order).length === 0 ? A.noFree : null);
+  const others = candidates(order, floor);
+  // #1996: a bill with a payment stays and the other bill joins into it, so the payment greys the
+  // row only when no other open bill can come in (each has a payment or a whole-bill discount).
   const merge =
     noSell ??
-    ((order.payments ?? []).length > 0
-      ? T.mergePaid
-      : order.split_mode === 'by_item' || order.split_mode === 'by_seat'
-        ? T.mergeSplit
-        : order.discount != null
-          ? T.mergeDiscounted
-          : candidates(order, floor).length === 0
-            ? A.noMerge
+    (order.split_mode === 'by_item' || order.split_mode === 'by_seat'
+      ? T.mergeSplit
+      : order.discount != null && !hasStandingPayment(order)
+        ? T.mergeDiscounted
+        : others.length === 0
+          ? A.noMerge
+          : others.every((other) => otherBlockText(order, other) !== null)
+            ? T.mergePaidAll
             : null);
   const waiter =
     noSell ??

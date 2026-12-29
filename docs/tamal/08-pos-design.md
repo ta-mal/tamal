@@ -534,6 +534,13 @@ From Mesas, long press (or **⋯**) on the table:
   before it heard of the join is stored and flagged for a manager: its tile adds "Mesa unida a
   Mesa 5 · revisar", and the table's ⋯ moves or joins it. Entry in `docs/decisions/pos-sync.md`.
 
+- **A table with a payment joins too** (design addition, #1996, waiter loop r99, proposed,
+  recommended default "unir-con-cobros"; not in the approved design, ERMO to accept or reject):
+  the paid rule stays (a bill with a payment is never folded away), so when the table on screen
+  has one, the bill picked joins into it instead: same taps, same PIN rules, "Esta cuenta ya tiene
+  cobros y se queda: …" above the list. A bill that has a payment too reads "Ya tiene un pago" on
+  its chip, greyed. No message sends anyone to "un gerente". Entry in `docs/decisions/pos-sync.md`.
+
 ### 5.8 Reprint (rows 24, 25)
 
 - **Receipt of a closed check:** Mesas, Cuentas cerradas, the check's **Reimprimir recibo**

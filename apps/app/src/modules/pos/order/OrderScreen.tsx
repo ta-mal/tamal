@@ -1538,9 +1538,10 @@ export function OrderScreen({
           onWaiter={async (staffId) => {
             await commands.changeWaiter(order.id, staffId);
           }}
-          onMerge={async (target, authorizer) => {
-            await commands.mergeOrders(order.id, target.id, authorizer);
-            // The screen follows the dishes: this order is gone, the one joined has them now.
+          onMerge={async (source, target, authorizer) => {
+            await commands.mergeOrders(source.id, target.id, authorizer);
+            // The screen follows the dishes: the bill that stays has them now (this one, when it
+            // had a payment and the other joined into it, #1996).
             setOrderId(target.id);
           }}
         />

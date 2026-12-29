@@ -1,6 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { courtesyUnitsOf } from '@tamal/money';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Floor } from '../../../local/queries';
 import { discountedToCopy, mergeNeedsManager } from '../../../local/transferDocs';
 import type { PinKeys } from '../../../pin/pinCrypto';
@@ -15,7 +15,7 @@ import { amountLeft, orderTitle } from '../orders';
 import { usePosContext } from '../PosContext';
 import { messageOf } from '../useOrderActions';
 import { tagOf } from './discount';
-import { candidates } from './mergeRules';
+import { candidates, hasStandingPayment, joinWay, otherBlockText } from './mergeRules';
 import { useManagerPin } from './useManagerPin';
 
 const T = S.pos.transferSheet;
@@ -32,7 +32,15 @@ interface Props {
   canDiscount: boolean;
   onMove: (tableId: string, label: string) => Promise<void>;
   onWaiter: (staffId: string, name: string) => Promise<void>;
-  onMerge: (target: Order, authorizer?: { staffId: string; keys: PinKeys }) => Promise<void>;
+  /**
+   * Joins `source` into `target`. #1996: the order on screen is the source, unless it has a
+   * payment that stands: then it is the target and the bill picked joins into it (`joinWay`).
+   */
+  onMerge: (
+    source: Order,
+    target: Order,
+    authorizer?: { staffId: string; keys: PinKeys },
+  ) => Promise<void>;
   onClose: () => void;
   /** #1242: the floor's "Unir" opens it on the join (default: the move). */
   initialMode?: Mode;
@@ -211,11 +219,21 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   const [chosen, setPicked] = useState<Order | null>(null);
   const { busy, error, run } = useSaving(onClose);
   const options = useMemo(() => candidates(order, floor), [order, floor]);
+  // #1996: a bill with a payment stays and the one picked joins into it (`joinWay`); a bill that
+  // cannot come in (a payment of its own, a discount on all of it) is greyed and says why.
+  const stays = hasStandingPayment(order);
+  const reasons = useMemo(
+    () => new Map(options.map((each) => [each.id, otherBlockText(order, each)])),
+    [order, options],
+  );
+  const joinable = options.filter((each) => reasons.get(each.id) == null);
   // #1432: with one other open account there is nothing to choose: it is chosen already, so a
   // join is as many taps as a move (the sheet, "Unir cuentas", "Unir con ...").
-  const picked = chosen ?? (options.length === 1 ? (options[0] ?? null) : null);
-  const needsVoid = mergeNeedsManager(order, canVoid);
-  const needsDiscount = !canDiscount && discountedToCopy(order).length > 0;
+  const picked = chosen ?? (joinable.length === 1 ? (joinable[0] ?? null) : null);
+  // The bill that goes away: its dishes are the ones voided and copied, so it is what needs a PIN.
+  const leaving = stays ? picked : order;
+  const needsVoid = leaving !== null && mergeNeedsManager(leaving, canVoid);
+  const needsDiscount = leaving !== null && !canDiscount && discountedToCopy(leaving).length > 0;
   const needsManager = needsVoid || needsDiscount;
   // Who may allow it: whoever holds each permission the join needs (both: both).
   const approvers = useMemo(() => {
@@ -224,29 +242,47 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
     if (needsVoid && needsDiscount) return voiders.filter((p) => givers.has(p.id));
     return needsDiscount ? authority.priceApprovers : voiders;
   }, [authority, needsVoid, needsDiscount]);
+  const noApprover =
+    needsManager && approvers.length === 0 ? noApproverText(needsVoid, needsDiscount) : null;
+  // A payment that stands no longer blocks (the other bill joins into this one); one taken back
+  // never did (#1301). Who may allow it depends on the bill picked when this one stays.
   const blocked =
-    (order.payments ?? []).length > 0
-      ? T.mergePaid
-      : order.split_mode === 'by_item' || order.split_mode === 'by_seat'
-        ? T.mergeSplit
-        : order.discount != null
-          ? T.mergeDiscounted
-          : needsManager && approvers.length === 0
-            ? noApproverText(needsVoid, needsDiscount)
-            : null;
+    order.split_mode === 'by_item' || order.split_mode === 'by_seat'
+      ? T.mergeSplit
+      : !stays && order.discount != null
+        ? T.mergeDiscounted
+        : stays
+          ? null
+          : noApprover;
   // The discounts the manager signs for, each dish with its value (they go with the copies).
-  const signed = needsDiscount ? discountedToCopy(order) : [];
+  const signed = needsDiscount ? discountedToCopy(leaving) : [];
 
+  const merge = useCallback(
+    (other: Order, authorizer?: { staffId: string; keys: PinKeys }) => {
+      const way = joinWay(order, other);
+      return onMerge(way.source, way.target, authorizer);
+    },
+    [onMerge, order],
+  );
   const confirm = useCallback(
     async (who: { id: string }, keys: PinKeys) => {
       if (picked === null) return;
-      await onMerge(picked, { staffId: who.id, keys });
+      await merge(picked, { staffId: who.id, keys });
       onClose();
     },
-    [onMerge, onClose, picked],
+    [merge, onClose, picked],
   );
   const pin = useManagerPin(authority, approvers, picked !== null && needsManager, confirm);
   const { manager, ready, waitMs } = pin;
+  // #1996: who may allow it can change with the bill picked; a person no longer among them is
+  // let go (the one left is picked, as when the sheet opens).
+  const { setManager } = pin;
+  useEffect(() => {
+    const only = approvers.length === 1 ? (approvers[0] ?? null) : null;
+    if (manager === null ? only !== null : !approvers.some((person) => person.id === manager.id)) {
+      setManager(only);
+    }
+  }, [approvers, manager, setManager]);
 
   if (blocked !== null) {
     return (
@@ -257,29 +293,40 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   }
   return (
     <>
-      <p className="pos-field-hint">{options.length === 0 ? T.noOthers : T.mergeHint}</p>
+      <p className="pos-field-hint">
+        {options.length === 0
+          ? T.noOthers
+          : !stays
+            ? T.mergeHint
+            : joinable.length === 0
+              ? T.noneJoinable
+              : T.mergeHintStays}
+      </p>
       {/* #1327: once the account is chosen and a manager's PIN is needed, it stands alone (with a
           way to choose again): a listing of seven takeouts pushed the keys below the screen. */}
       <div className="pos-quick" role="group" aria-label={T.modes.merge}>
-        {(needsManager && picked !== null ? [picked] : options).map((each) => (
-          <button
-            key={each.id}
-            type="button"
-            className="pos-chip"
-            aria-pressed={picked?.id === each.id}
-            data-order-id={each.id}
-            disabled={busy || pin.busy}
-            onClick={() => {
-              setPicked(each);
-            }}
-          >
-            {orderTitle(each)}
-            <small>
-              {each.folio} · {formatCentavos(amountLeft(each) ?? each.totals.total)}
-            </small>
-          </button>
-        ))}
-        {needsManager && picked !== null && options.length > 1 && (
+        {(needsManager && picked !== null ? [picked] : options).map((each) => {
+          const why = reasons.get(each.id) ?? null;
+          return (
+            <button
+              key={each.id}
+              type="button"
+              className="pos-chip"
+              aria-pressed={picked?.id === each.id}
+              data-order-id={each.id}
+              disabled={busy || pin.busy || why !== null}
+              onClick={() => {
+                setPicked(each);
+              }}
+            >
+              {orderTitle(each)}
+              <small>
+                {why ?? `${each.folio} · ${formatCentavos(amountLeft(each) ?? each.totals.total)}`}
+              </small>
+            </button>
+          );
+        })}
+        {needsManager && picked !== null && joinable.length > 1 && (
           <button
             type="button"
             className="pos-chip"
@@ -292,10 +339,18 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
           </button>
         )}
       </div>
-      {needsManager ? (
+      {needsManager && noApprover !== null ? (
+        <p className="pos-ticket-error" role="alert">
+          <span>{noApprover}</span>
+        </p>
+      ) : needsManager ? (
         <>
           <p className="pos-field-hint">
-            {canVoid && needsVoid ? T.mergeManagerReopened : T.mergeManager}
+            {canVoid && needsVoid
+              ? stays
+                ? T.mergeManagerReopenedOther
+                : T.mergeManagerReopened
+              : T.mergeManager}
           </p>
           {signed.length > 0 && (
             <ul className="pos-field-hint" aria-label={T.mergeSigns} data-testid="merge-signs">
@@ -373,7 +428,7 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
             className="btn btn-primary btn-pos btn-block"
             disabled={picked === null || busy}
             onClick={() => {
-              if (picked !== null) void run(() => onMerge(picked));
+              if (picked !== null) void run(() => merge(picked));
             }}
           >
             {picked === null ? T.modes.merge : T.mergeConfirm(orderTitle(picked))}

@@ -373,8 +373,8 @@ export function useFloorActions({
           onWaiter={async (staffId) => {
             await commands.changeWaiter(joinOrder.id, staffId);
           }}
-          onMerge={async (target, authorizer) => {
-            await commands.mergeOrders(joinOrder.id, target.id, authorizer);
+          onMerge={async (source, target, authorizer) => {
+            await commands.mergeOrders(source.id, target.id, authorizer);
           }}
         />
       )}
