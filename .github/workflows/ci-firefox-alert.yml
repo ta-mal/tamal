@@ -1,0 +1,93 @@
+name: CI Firefox alert
+
+# TM-1981: PRs run the browser tests in Chromium only; a push to main and the nightly run of CI add
+# the Firefox shards. When such a CI run ends red, this opens one issue labelled `ci-firefox`, or
+# comments on the open one, if a Firefox shard of that run is not green, so a Firefox-only
+# regression is seen. It is its own workflow, not a CI job, so a PR never shows it as a skipped
+# check (`/pr merge` wants every check SUCCESS). GitHub runs it from main's copy of this file.
+# It checks out nothing and runs no third-party code: it reads the CI run's jobs (actions: read)
+# and writes issues (issues: write) with the workflow's own token.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  firefox-alert:
+    name: Firefox alert (main and nightly)
+    # `branches` matches the run's branch name only (a fork's PR branch may be called main), so
+    # the event decides: a push to main or the nightly run. A shard stopped by its time limit ends
+    # "cancelled" and so does its whole run, so a cancelled run is looked at too; the step tells a
+    # time-out from a manual cancel or a replaced waiting run by how long the shard ran.
+    if: >-
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule')
+      && contains(fromJSON('["failure", "timed_out", "cancelled"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Open or update the ci-firefox issue when a Firefox shard is not green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          # One minute under the shards' `timeout-minutes` (35) in ci.yml: a cancelled shard that
+          # ran this long was stopped by the limit, not by a person.
+          TIMED_OUT_AFTER_S: "2040"
+        run: |
+          set -euo pipefail
+          # filter=latest: each job's newest attempt, so a re-run of failed jobs still sees every shard.
+          # The prefix is CI's matrix job name "App (Playwright, <project> <shard>/4)".
+          # Run time counts from the first step that started on a runner: a job's own started_at is
+          # set when it is queued, so a shard that waited hours and never ran would look timed out.
+          # `$ran` is a jq variable, not shell.
+          # shellcheck disable=SC2016
+          jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("App (Playwright, firefox "))
+              | ([.steps[]? | select(.started_at != null)] | first | .started_at // null) as $ran
+              | "\(.conclusion) \(if (.runner_name // "") != "" and $ran != null and .completed_at != null then (.completed_at | fromdateiso8601) - ($ran | fromdateiso8601) else 0 end)s \(.name)"')
+          if [ -z "$jobs" ]; then
+            if [ "$CONCLUSION" = "cancelled" ]; then
+              echo "CI run $RUN_ID was cancelled before any Firefox shard started."
+              exit 0
+            fi
+            echo "No Firefox shard found in CI run $RUN_ID: the job names changed? Fix this step's filter."
+            exit 1
+          fi
+          echo "$jobs"
+          # Red: failed, timed out, or cancelled after running into the time limit.
+          red=$(printf '%s\n' "$jobs" | awk -v limit="$TIMED_OUT_AFTER_S" \
+            '$1 == "failure" || $1 == "timed_out" || ($1 == "cancelled" && $2 + 0 >= limit + 0)')
+          if [ -z "$red" ]; then
+            echo "No Firefox shard failed or ran out of time; something else made the run $CONCLUSION."
+            exit 0
+          fi
+          # The backticks are Markdown for the issue, not shell.
+          # shellcheck disable=SC2016
+          body=$(printf 'Firefox e2e not green on `%s` (%s run).\n\nRun: %s\n\n```\n%s\n```\n\nPRs run Chromium only (TM-1981); fix the Firefox failure on a branch and close this issue when main is green again.' \
+            "$SHA" "$EVENT" "$RUN_URL" "$red")
+          # The label exists after the first time; creating it again only fails, which is fine.
+          gh label create ci-firefox -R "$REPO" --color d73a4a \
+            --description "Firefox e2e failed on main or in the nightly run" 2>/dev/null || true
+          open=$(gh issue list -R "$REPO" --label ci-firefox --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -z "$open" ]; then
+            gh issue create -R "$REPO" --title "Firefox e2e failed on main" --label ci-firefox --body "$body"
+            exit 0
+          fi
+          # One note per commit: the nightly run of a commit a push run already reported adds nothing.
+          notes=$(gh issue view "$open" -R "$REPO" --json body,comments --jq '[.body, .comments[].body] | join("\n")')
+          if [[ "$notes" == *"$SHA"* ]]; then
+            echo "#$open already names $SHA."
+            exit 0
+          fi
+          gh issue comment "$open" -R "$REPO" --body "$body"
+          echo "Commented on #$open"
