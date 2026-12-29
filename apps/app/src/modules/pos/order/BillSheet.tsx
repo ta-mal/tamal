@@ -64,7 +64,8 @@ export function BillSheet({
     return check === undefined ? null : seatCheckName(order, check);
   }, [order, checkId]);
   // The check a factura is asked for: the one on screen, or the order's only one.
-  const factureCheck = checkId ?? (order.checks.length === 1 ? (order.checks[0]?.id ?? null) : null);
+  const factureCheck =
+    checkId ?? (order.checks.length === 1 ? (order.checks[0]?.id ?? null) : null);
   return (
     <Sheet
       onClose={onClose}

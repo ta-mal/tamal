@@ -29,7 +29,8 @@ const html = (values: FacturaValues, touched: string[] = [], done = false) =>
   );
 
 /** The Guardar button's own tag. */
-const saveTag = (markup: string) => /<button[^>]*data-testid="factura-save"[^>]*>/.exec(markup)?.[0];
+const saveTag = (markup: string) =>
+  /<button[^>]*data-testid="factura-save"[^>]*>/.exec(markup)?.[0];
 
 describe('"Pide factura" (#1904)', () => {
   it('Guardar is disabled until the RFC and the correo pass', () => {
@@ -74,7 +75,8 @@ describe('"Pide factura" (#1904)', () => {
 
   it('after saving it says "Factura pedida" and the sheet says it is noted: no RFC, no email anywhere', () => {
     const markup =
-      renderToStaticMarkup(<FacturaButton asked onOpen={none} />) + html(NO_FACTURA_VALUES, [], true);
+      renderToStaticMarkup(<FacturaButton asked onOpen={none} />) +
+      html(NO_FACTURA_VALUES, [], true);
     expect(markup).toContain(F.asked);
     expect(markup).toContain('data-testid="factura-asked"');
     expect(markup).toContain(F.saved);

@@ -1,4 +1,4 @@
-"""#1904 (proposed, v0.240.0, "nota-factura"): a guest asks for a factura at the table.
+"""#1904 (proposed, v0.258.0, "nota-factura"): a guest asks for a factura at the table.
 
 The waiter types the guest's RFC and email on the tablet (`PUT /v1/pos/factura-requests/{id}`,
 saved offline and sent like a mark); a manager reads the pending ones in Caja

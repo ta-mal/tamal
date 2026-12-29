@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  emailProblem,
-  isGenericRfc,
-  normalizeRfc,
-  postalProblem,
-  rfcProblem,
-} from './factura';
+import { emailProblem, isGenericRfc, normalizeRfc, postalProblem, rfcProblem } from './factura';
 
 describe('the factura data rules (the same as tamal_contracts.factura)', () => {
   it('takes a persona moral (12) and a persona física (13) RFC', () => {

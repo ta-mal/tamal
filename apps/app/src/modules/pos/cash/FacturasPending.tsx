@@ -20,7 +20,8 @@ import '../factura.css';
 
 /** The words of when it was asked: "Pidió Ana · 14:05", the date first when not today. */
 function askedLine(row: FacturaRequest, stamp: CajaStamp | null): string {
-  const when = stamp === null ? '' : stamp.date === null ? stamp.time : `${stamp.date} ${stamp.time}`;
+  const when =
+    stamp === null ? '' : stamp.date === null ? stamp.time : `${stamp.date} ${stamp.time}`;
   if (row.requested_by_name === null) return when === '' ? '' : F.askedAt(when);
   return when === '' ? `Pidió ${row.requested_by_name}` : F.askedBy(row.requested_by_name, when);
 }

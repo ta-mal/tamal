@@ -19312,7 +19312,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.240.0"
+    "version": "0.258.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -21070,7 +21070,7 @@
     },
     "/v1/factura-requests": {
       "get": {
-        "description": "Since v0.240.0 (#1904, proposed, \"nota-factura\"): for someone who may reopen (`pos.reopen`: an owner, an admin or a manager, by account or PIN session); anyone else is `403` and reads nothing. `status` defaults to `pending`.",
+        "description": "Since v0.258.0 (#1904, proposed, \"nota-factura\"): for someone who may reopen (`pos.reopen`: an owner, an admin or a manager, by account or PIN session); anyone else is `403` and reads nothing. `status` defaults to `pending`.",
         "operationId": "list_factura_requests",
         "parameters": [
           {
@@ -37254,7 +37254,7 @@
     },
     "/v1/pos/factura-requests/{id}": {
       "put": {
-        "description": "Since v0.240.0 (#1904, proposed, \"nota-factura\"): added by id, first write wins: a new id is stored (`applied`), one the server already has is `unchanged` and nothing is rewritten. Only lengths are refused (`422`); a bad RFC, email or postal code, or an order the server does not know yet, is stored and flagged. Never answers `426`. The answer never echoes the personal data.",
+        "description": "Since v0.258.0 (#1904, proposed, \"nota-factura\"): added by id, first write wins: a new id is stored (`applied`), one the server already has is `unchanged` and nothing is rewritten. Only lengths are refused (`422`); a bad RFC, email or postal code, or an order the server does not know yet, is stored and flagged. Never answers `426`. The answer never echoes the personal data.",
         "operationId": "put_factura_request",
         "parameters": [
           {
@@ -37409,7 +37409,7 @@
     },
     "/v1/pos/factura-requests/{id}/done": {
       "post": {
-        "description": "Since v0.240.0 (#1904, proposed, \"nota-factura\"): the factura was made outside Tamal. The PIN session of a person who holds `pos.reopen` (an owner, an admin or a manager), typed on this device, rides in the body: a PIN session may not write outside `/v1/pos/*`. The session must check as the cook's does for a sold-out mark; else `403`. Safe to send twice: one already done is answered as it stands. Another location's or an unknown request is `404`.",
+        "description": "Since v0.258.0 (#1904, proposed, \"nota-factura\"): the factura was made outside Tamal. The PIN session of a person who holds `pos.reopen` (an owner, an admin or a manager), typed on this device, rides in the body: a PIN session may not write outside `/v1/pos/*`. The session must check as the cook's does for a sold-out mark; else `403`. Safe to send twice: one already done is answered as it stands. Another location's or an unknown request is `404`.",
         "operationId": "mark_factura_request_done",
         "parameters": [
           {

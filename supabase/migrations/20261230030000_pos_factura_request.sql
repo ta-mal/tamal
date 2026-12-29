@@ -1,4 +1,4 @@
--- #1904 (proposed, "nota-factura", contract v0.240.0): a guest asks for a factura at the table.
+-- #1904 (proposed, "nota-factura", contract v0.258.0): a guest asks for a factura at the table.
 --
 -- The waiter types the guest's RFC and email on the tablet; the tablet saves the request offline
 -- and sends it (`PUT /v1/pos/factura-requests/{id}`, the device's token). A manager (`pos.reopen`)

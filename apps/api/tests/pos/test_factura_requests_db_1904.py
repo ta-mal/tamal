@@ -1,4 +1,4 @@
-"""#1904 (proposed, "nota-factura", contract v0.240.0) against the database.
+"""#1904 (proposed, "nota-factura", contract v0.258.0) against the database.
 
 A tablet saves a guest's request for a factura (`PUT /v1/pos/factura-requests/{id}`): added by id,
 the first write wins, a bad RFC, email or postal code or an order the server does not know is

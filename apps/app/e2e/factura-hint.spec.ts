@@ -76,9 +76,7 @@ test.describe('the "Pide factura" button (#1904)', () => {
   });
 
   for (const size of SIZES) {
-    test(`Cuenta offers "Pide factura", "Listo" in view at ${size.name}`, async ({
-      page,
-    }) => {
+    test(`Cuenta offers "Pide factura", "Listo" in view at ${size.name}`, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await openOrder(page);
       await page.getByRole('button', { name: 'Cuenta', exact: true }).click();

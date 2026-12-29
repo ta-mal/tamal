@@ -175,9 +175,9 @@ describe('asking for a factura and sending it', () => {
     for (const status of [401, 408, 429]) {
       const db = await fresh();
       await ask(db);
-      await expect(
-        pushFacturas(db, () => Promise.reject(failure(status))),
-      ).rejects.toBeInstanceOf(ApiError);
+      await expect(pushFacturas(db, () => Promise.reject(failure(status)))).rejects.toBeInstanceOf(
+        ApiError,
+      );
       expect((await rows(db))[0]?.doc).not.toBeNull();
     }
   });

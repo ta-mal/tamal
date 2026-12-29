@@ -1,4 +1,4 @@
-"""#1904 (v0.240.0, proposed, "nota-factura"): a guest asks for a factura at the table.
+"""#1904 (v0.258.0, proposed, "nota-factura"): a guest asks for a factura at the table.
 
 The tablet saves the request offline and sends it (`PUT /v1/pos/factura-requests/{id}`, a device);
 a manager (`pos.reopen`) reads the pending ones in Caja and marks each done. The server never
@@ -120,7 +120,7 @@ def _flags(body: FacturaRequestIn, known: bool) -> list[FacturaFlag]:
 @device.put(
     "/factura-requests/{id}",
     summary="A tablet saves a guest's request for a factura",
-    description='Since v0.240.0 (#1904, proposed, "nota-factura"): added by id, first write '
+    description='Since v0.258.0 (#1904, proposed, "nota-factura"): added by id, first write '
     "wins: a new id is stored (`applied`), one the server already has is `unchanged` and nothing "
     "is rewritten. Only lengths are refused (`422`); a bad RFC, email or postal code, or an "
     "order the server does not know yet, is stored and flagged. Never answers `426`. The answer "
@@ -174,7 +174,7 @@ def _may_read(auth: UserAuth) -> Me:
 @office.get(
     "/factura-requests",
     summary="The factura requests of a location, oldest first",
-    description='Since v0.240.0 (#1904, proposed, "nota-factura"): for someone who may reopen '
+    description='Since v0.258.0 (#1904, proposed, "nota-factura"): for someone who may reopen '
     "(`pos.reopen`: an owner, an admin or a manager, by account or PIN session); anyone else "
     "is `403` and reads nothing. `status` defaults to `pending`.",
     **perm(P.pos_reopen),
@@ -237,7 +237,7 @@ def _who_marks(session: PinSession, caller: Caller, request: Request) -> str:
 @device.post(
     "/factura-requests/{id}/done",
     summary="A manager marks a factura request done, with their PIN session",
-    description='Since v0.240.0 (#1904, proposed, "nota-factura"): the factura was made outside '
+    description='Since v0.258.0 (#1904, proposed, "nota-factura"): the factura was made outside '
     "Tamal. The PIN session of a person who holds `pos.reopen` (an owner, an admin or a "
     "manager), typed on this device, rides in the body: a PIN session may not write outside "
     "`/v1/pos/*`. The session must check as the cook's does for a sold-out mark; else `403`. "

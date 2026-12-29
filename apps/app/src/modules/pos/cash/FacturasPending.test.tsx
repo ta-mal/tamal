@@ -128,7 +128,10 @@ describe('"Facturas pendientes" in Caja (#1904)', () => {
     const api = {
       call: (name: string, args: unknown) => {
         asked.push([name, args]);
-        return Promise.resolve({ items: [row('1'), row('2', { status: 'done' })], next_cursor: null });
+        return Promise.resolve({
+          items: [row('1'), row('2', { status: 'done' })],
+          next_cursor: null,
+        });
       },
     };
     const found = await readFacturas(api as never, 'loc');

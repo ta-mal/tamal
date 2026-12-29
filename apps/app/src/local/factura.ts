@@ -81,7 +81,8 @@ export async function askFactura(db: LocalDb, input: FacturaInput): Promise<stri
   if (rfcProblem(input.rfc) !== null || emailProblem(input.email) !== null) {
     throw new Error('The RFC or the email does not pass.');
   }
-  if (postalProblem(input.postalCode ?? '') !== null) throw new Error('The postal code does not pass.');
+  if (postalProblem(input.postalCode ?? '') !== null)
+    throw new Error('The postal code does not pass.');
   const id = crypto.randomUUID();
   const at = input.nowMs ?? Date.now();
   const body: FacturaRequestIn = {
