@@ -1,4 +1,7 @@
-"""Tests for scripts/check_branch_clash.py (no database; the git tests use throwaway repos)."""
+"""Tests for scripts/check_branch_clash.py (no database; the git tests use throwaway repos).
+
+The note rules (TM-1931) run end to end in test_check_branch_clash_notes.py.
+"""
 
 import os
 from pathlib import Path
@@ -6,15 +9,18 @@ from pathlib import Path
 import check_branch_clash as cbc
 import pytest
 from clash_git import (
+    CONTRACT_NOTES,
     CONTRACT_SRC,
     MIGRATIONS,
-    VERSION_FILE,
+    MIN_APP_NOTES,
     commit_all,
     git,
     make_repo,
     run_main,
     write,
 )
+
+BASES = cbc.BASES_FILE
 
 # --- parse_version -------------------------------------------------------------------------
 
@@ -81,43 +87,67 @@ def test_empty_base_passes() -> None:
     assert cbc.check_migrations(["20261210000000_first.sql"], []) == []
 
 
-# --- contract version ----------------------------------------------------------------------
+# --- contract and min-app notes (TM-1931) ---------------------------------------------------
 
 
-def test_contract_untouched_needs_no_bump() -> None:
+def test_contract_untouched_needs_no_note() -> None:
     changed = ["apps/api/src/x.py", "packages/api-contracts/tests/test_pin.py"]
-    assert cbc.check_contract(changed, "0.15.0", "0.15.0", ["0.15.0", "0.14.0"]) == []
+    assert cbc.check_notes(changed, added=[], removed=[]) == []
 
 
-def test_contract_change_with_greater_version_passes() -> None:
-    changed = [CONTRACT_SRC]
-    assert cbc.check_contract(changed, "0.16.0", "0.15.0", ["0.15.0", "0.14.0"]) == []
+def test_contract_change_with_a_note_passes() -> None:
+    note = f"{CONTRACT_NOTES}/TM-1900.md"
+    assert cbc.check_notes([CONTRACT_SRC, note], added=[note], removed=[]) == []
 
 
-def test_contract_change_with_same_version_fails() -> None:
-    errors = cbc.check_contract([CONTRACT_SRC], "0.15.0", "0.15.0", ["0.15.0"])
+def test_contract_change_without_a_note_fails_and_says_where_it_goes() -> None:
+    errors = cbc.check_notes([CONTRACT_SRC], added=[], removed=[])
     assert len(errors) == 1
-    assert "0.15.0" in errors[0]
-    assert "bump" in errors[0].lower()
+    assert "changes/contract/TM-<n>.md" in errors[0]
 
 
-def test_contract_change_with_lower_version_fails() -> None:
-    errors = cbc.check_contract([CONTRACT_SRC], "0.14.9", "0.15.0", ["0.15.0", "0.14.0"])
+def test_a_min_app_note_alone_is_not_a_contract_change() -> None:
+    note = f"{MIN_APP_NOTES}/TM-1900.md"
+    assert cbc.check_notes([note], added=[note], removed=[]) == []
+
+
+def test_a_min_app_note_does_not_stand_for_a_contract_note() -> None:
+    note = f"{MIN_APP_NOTES}/TM-1900.md"
+    assert len(cbc.check_notes([CONTRACT_SRC, note], added=[note], removed=[])) == 1
+
+
+@pytest.mark.parametrize("folder", [CONTRACT_NOTES, MIN_APP_NOTES])
+def test_a_deleted_note_fails_because_a_version_would_go_back(folder: str) -> None:
+    gone = f"{folder}/TM-1800.md"
+    errors = cbc.check_notes([gone], added=[], removed=[gone])
     assert len(errors) == 1
-    assert "0.15.0" in errors[0] and "0.14.9" in errors[0]
+    assert "TM-1800.md" in errors[0] and "back" in errors[0]
 
 
-def test_contract_version_equal_to_an_older_version_on_base_fails() -> None:
-    # Base is at 0.15.0 now, but a PR going "up" to a number base already used is a clash too.
-    errors = cbc.check_contract([CONTRACT_SRC], "0.14.0", "0.15.0", ["0.15.0", "0.14.0"])
+def test_a_deleted_bases_file_fails() -> None:
+    errors = cbc.check_notes([BASES], added=[], removed=[BASES])
     assert len(errors) == 1
 
 
-def test_version_in_history_but_above_base_fails() -> None:
-    # Base was rolled back from 0.16.0 to 0.15.0; going to 0.16.0 reuses a published number.
-    errors = cbc.check_contract([CONTRACT_SRC], "0.16.0", "0.15.0", ["0.15.0", "0.16.0"])
+@pytest.mark.parametrize(
+    "name", ["README.md", "tm-1900.md", "TM-1900.txt", "1900.md", "TM-1900_x.md", "sub/TM-1.md"]
+)
+def test_a_note_named_so_it_would_not_count_fails(name: str) -> None:
+    path = f"{CONTRACT_NOTES}/{name}"
+    errors = cbc.check_notes([path], added=[path], removed=[])
     assert len(errors) == 1
-    assert "already" in errors[0]
+    assert "does not count" in errors[0]
+
+
+def test_a_note_in_an_unknown_folder_fails() -> None:
+    path = f"{cbc.CHANGES_DIR}/contracts/TM-1900.md"
+    assert len(cbc.check_notes([path], added=[path], removed=[])) == 1
+
+
+@pytest.mark.parametrize("name", ["TM-1900.md", "TM-1900-second-pr.md", "TM-7-a2.md", ".gitkeep"])
+def test_names_that_count_or_keep_the_folder_pass(name: str) -> None:
+    path = f"{CONTRACT_NOTES}/{name}"
+    assert cbc.check_notes([path], added=[path], removed=[]) == []
 
 
 @pytest.mark.parametrize(
@@ -125,10 +155,11 @@ def test_version_in_history_but_above_base_fails() -> None:
     [
         "packages/api-contracts/openapi/tamal.v1.json",
         "packages/api-contracts/src/tamal_contracts/pos.py",
+        "packages/api-contracts/src/tamal_contracts/__init__.py",
         "packages/api-contracts/vectors/pin.json",
     ],
 )
-def test_contract_paths_that_need_a_bump(path: str) -> None:
+def test_contract_paths_that_need_a_note(path: str) -> None:
     assert cbc.contract_changed([path])
 
 
@@ -139,28 +170,67 @@ def test_contract_paths_that_need_a_bump(path: str) -> None:
         "packages/api-contracts/README.md",
         "packages/api-contracts-other/src/x.py",
         "docs/tamal/03-api-contract.md",
+        f"{MIN_APP_NOTES}/TM-1900.md",
+        f"{CONTRACT_NOTES}/TM-1900.md",
+        "packages/api-contracts/src/tamal_contracts/changes/README.md",
     ],
 )
-def test_paths_that_need_no_bump(path: str) -> None:
+def test_paths_that_need_no_note(path: str) -> None:
     assert not cbc.contract_changed([path])
 
 
-def test_unreadable_pr_version_fails_when_contract_changed() -> None:
-    errors = cbc.check_contract([CONTRACT_SRC], None, "0.15.0", ["0.15.0"])
+# --- the bases never go down ---------------------------------------------------------------
+
+
+def test_same_or_raised_bases_pass() -> None:
+    base = '{"contract": 223, "min_app": 41}'
+    assert cbc.check_bases(base, base) == []
+    assert cbc.check_bases('{"contract": 230, "min_app": 41}', base) == []
+
+
+@pytest.mark.parametrize(
+    "head", ['{"contract": 222, "min_app": 41}', '{"contract": 223, "min_app": 40}']
+)
+def test_a_lowered_base_fails(head: str) -> None:
+    errors = cbc.check_bases(head, '{"contract": 223, "min_app": 41}')
     assert len(errors) == 1
-    assert "API_VERSION" in errors[0]
+    assert "back" in errors[0]
 
 
-def test_base_without_version_passes() -> None:
-    assert cbc.check_contract([CONTRACT_SRC], "0.1.0", None, []) == []
+@pytest.mark.parametrize(
+    "head", [None, "{", '{"contract": 223}', '{"contract": "x", "min_app": 1}']
+)
+def test_missing_or_unreadable_bases_on_the_pr_fail(head: str | None) -> None:
+    assert len(cbc.check_bases(head, '{"contract": 223, "min_app": 41}')) == 1
 
 
-def test_history_versions_read_added_and_removed_lines() -> None:
-    log = '+API_VERSION = "0.15.0"\n-API_VERSION = "0.14.0"\n context\n+# API_VERSION = "9.9.9"\n'
-    assert cbc.versions_in_log(log) == ["0.15.0", "0.14.0"]
+def test_unreadable_bases_on_the_base_branch_stop_the_check() -> None:
+    with pytest.raises(cbc.GitError, match=r"bases\.json"):
+        cbc.check_bases('{"contract": 223, "min_app": 41}', "not json")
 
 
-# --- git end to end (throwaway repos) ------------------------------------------------------
+# --- the switch: main still types its numbers ----------------------------------------------
+
+
+def test_the_switch_passes_when_the_counted_versions_equal_mains_typed_ones() -> None:
+    assert cbc.check_switch({"contract": "0.223.0", "min_app": "0.41.0"}, "0.223.0", "0.41.0") == []
+
+
+@pytest.mark.parametrize(
+    ("contract", "min_app"), [("0.222.0", "0.41.0"), ("0.223.0", "0.40.0"), ("0.9.0", "0.9.0")]
+)
+def test_the_switch_fails_when_a_counted_version_is_below_mains(
+    contract: str, min_app: str
+) -> None:
+    errors = cbc.check_switch({"contract": contract, "min_app": min_app}, "0.223.0", "0.41.0")
+    assert errors and all("back" in error for error in errors)
+
+
+def test_the_switch_with_an_unreadable_typed_version_on_main_fails() -> None:
+    assert cbc.check_switch({"contract": "0.223.0", "min_app": "0.41.0"}, None, "0.41.0")
+
+
+# --- git end to end: migrations (throwaway repos) ------------------------------------------
 
 
 @pytest.fixture
@@ -171,10 +241,10 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_git_clean_pr_passes(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     write(repo, f"{MIGRATIONS}/20261211000000_new.sql", "select 2;\n")
     write(repo, CONTRACT_SRC, "x = 2\n")
-    write(repo, VERSION_FILE, 'API_VERSION = "0.16.0"\n')
+    write(repo, f"{CONTRACT_NOTES}/TM-1.md", "x is 2; additive.\n")
     commit_all(repo, "pr")
-    code, _ = run_main(repo, capsys)
-    assert code == 0
+    code, out = run_main(repo, capsys)
+    assert code == 0, out
 
 
 def test_git_old_migration_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -202,20 +272,6 @@ def test_git_renamed_migration_counts_as_new(
     commit_all(repo, "pr")
     code, _ = run_main(repo, capsys)
     assert code == 1
-
-
-def test_git_unreadable_base_version_stops_the_check(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    git(repo, "checkout", "main")
-    write(repo, VERSION_FILE, "API_VERSION = VERSION_FROM_SOMEWHERE\n")
-    commit_all(repo, "main: odd version line")
-    git(repo, "checkout", "pr")
-    write(repo, CONTRACT_SRC, "x = 2\n")
-    commit_all(repo, "pr")
-    code, out = run_main(repo, capsys)
-    assert code == 2
-    assert "API_VERSION" in out
 
 
 def test_git_merge_commit_head_is_judged_by_the_pr_changes(
@@ -247,31 +303,6 @@ def test_git_migration_newer_on_main_since_branching_fails(
     assert "20261212000000_theirs.sql" in out
 
 
-def test_git_contract_change_without_bump_fails(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    write(repo, CONTRACT_SRC, "x = 2\n")
-    commit_all(repo, "pr")
-    code, out = run_main(repo, capsys)
-    assert code == 1
-    assert "0.15.0" in out
-
-
-def test_git_contract_version_bumped_on_main_meanwhile_fails(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    write(repo, CONTRACT_SRC, "x = 2\n")
-    write(repo, VERSION_FILE, 'API_VERSION = "0.16.0"\n')
-    commit_all(repo, "pr")
-    git(repo, "checkout", "main")
-    write(repo, VERSION_FILE, 'API_VERSION = "0.16.0"\n')
-    commit_all(repo, "main bumped")
-    git(repo, "checkout", "pr")
-    code, out = run_main(repo, capsys)
-    assert code == 1
-    assert "0.16.0" in out
-
-
 def test_git_pr_that_only_touches_docs_passes(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -279,30 +310,6 @@ def test_git_pr_that_only_touches_docs_passes(
     commit_all(repo, "pr")
     code, _ = run_main(repo, capsys)
     assert code == 0
-
-
-def test_git_color_setting_does_not_hide_a_reused_version(
-    repo: Path,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path_factory: pytest.TempPathFactory,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # A user's `color.ui = always` colours `git log -p`; the version history must still be read.
-    config = tmp_path_factory.mktemp("gitconfig") / "config"
-    config.write_text("[color]\n\tui = always\n")
-    git(repo, "checkout", "main")
-    write(repo, VERSION_FILE, 'API_VERSION = "0.16.0"\n')
-    commit_all(repo, "main: 0.16.0")
-    write(repo, VERSION_FILE, 'API_VERSION = "0.15.0"\n')
-    commit_all(repo, "main: rolled back to 0.15.0")
-    git(repo, "checkout", "-B", "pr", "main")
-    write(repo, CONTRACT_SRC, "x = 2\n")
-    write(repo, VERSION_FILE, 'API_VERSION = "0.16.0"\n')
-    commit_all(repo, "pr reuses 0.16.0")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
-    code, out = run_main(repo, capsys)
-    assert code == 1
-    assert "already" in out
 
 
 def test_git_unknown_base_fails_loudly(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

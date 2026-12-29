@@ -1,11 +1,10 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.257.0** (`API_VERSION` 0.257.0; v0.257.0, 2026-12-28, #1883, proposed, recommended
+Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/` notes, see `GET /v1/health`; 2026-12-28, TM-1883, proposed, recommended
 default (waiter loop r62) "nota-de-mesa": version only, a new shared vector `vectors/order_note.json` (two tablets editing a
 table's note, `Order.note`, end alike in any order of arrival: its own clock `changed_at.note`, a clear is a change, a tablet
 whose clock is behind writes 1 ms after the clock it replaces, the same note again changes nothing; section 5.1); no model or
-route change, no migration, minimum app not raised (0.41.0, #1783's); 0.241.0 (#1858) is on main and open PRs claim versions
-up to 0.256.0, so this takes 0.257.0 (it was 0.221.0, then 0.237.0);
+route change, no migration, minimum app not raised (0.41.0, #1783's);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
@@ -1551,7 +1550,7 @@ The details:
    carry the instant of their own last change, and so do the check and the discount of every
    line. A device that changes the note cannot undo a change of table it never saw. Removing a
    discount is a change: it moves the clock. `updated_at` decides nothing in a merge.
-   Since v0.257.0 (#1883, "Nota de mesa"): the shared vector `vectors/order_note.json` holds
+   Since TM-1883 ("Nota de mesa"): the shared vector `vectors/order_note.json` holds
    what a tablet writes when it edits a table's note (`note` and `changed_at.note`) and what the
    server stores after two tablets' edits arrive in either order; the tablet and `merge_order`
    both run it.
