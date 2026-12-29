@@ -1,7 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed** (`API_VERSION` counted from the notes in `tamal_contracts/changes/`, TM-1931, shown by
-`GET /v1/health`; TM-1883, 2026-12-28, proposed, recommended
+Change log: since TM-2039 this header no longer grows. Each contract PR's one-line note `packages/api-contracts/src/tamal_contracts/changes/contract/TM-<n>.md` is its change log (the lines below are the older ones, kept as written); the decision behind a change is a file in `docs/decisions/entries/`.
+
+Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, TM-1931; TM-1883, 2026-12-28, proposed, recommended
 default (waiter loop r62) "nota-de-mesa": version only, a new shared vector `vectors/order_note.json` (two tablets editing a
 table's note, `Order.note`, end alike in any order of arrival: its own clock `changed_at.note`, a clear is a change, a tablet
 whose clock is behind writes 1 ms after the clock it replaces, the same note again changes nothing; section 5.1); no model or
@@ -9,12 +10,8 @@ route change, no migration, minimum app not raised; note `changes/contract/TM-18
 TM-1905, #1905, 2026-12-28, proposed,
 recommended default (waiter loop r70): version only, a new shared vector `modifiers_repeated` in `vectors/totals.json` (an option
 taken twice, `LineModifier.qty` 2, charges its `price_delta` twice inside the unit price, rounded once); no field, route or rule
-change; no migration; minimum app unchanged; note `changes/contract/TM-1905.md`; 2026-12-28, #1831, contract note `changes/contract/TM-1831.md`, proposed, recommended
-default (waiter loop r53) "cambiar-extras": no field change, no migration; "Cambiar extras" on a sent dish is the void and new
-line of client rule 2 (section 5.15): the void (`reason_code` `cambio_extras`) needs `pos.void` only when the price goes down,
-the corte counts a change only for what the price went down by, and the new line keeps the first `sent_at` so Cocina shows
-"CAMBIO: sin aguacate" on the same ticket; vectors `packages/api-contracts/vectors/change_extras.json`; a newer minimum app,
-note `changes/min_app/TM-1831.md` (an older tablet counts a $0 void and misses the drop); TM-1859, #1859, 2026-12-27, proposed,
+change; no migration; minimum app unchanged; note `changes/contract/TM-1905.md`;
+TM-1859, #1859, 2026-12-27, proposed,
 recommended default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
 `GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged;
 note `changes/contract/TM-1859.md`;

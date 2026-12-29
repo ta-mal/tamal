@@ -570,6 +570,6 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 
 - Status: proposed, recommended default "cambiar-extras" (waiter loop r53). ERMO did not answer within 15 minutes; nobody decided it. Contract PRs do not wait for Arturo.
 - Recorded by: the TM-1831 PR, author Guillermo's build lane.
-- Why: see the `pos-sync.md` entry "Cambiar extras on a sent dish" (#1831).
+- Why: see the entry `entries/pos-sync/TM-1831.md` "Cambiar extras on a sent dish" (#1831).
 - What it means: no field change, no migration. Section 5.15: a change of a sent line's options is a void (`reason_code` `cambio_extras`) and a new line that keeps every unit and the first `sent_at`; the void needs `pos.void` (by or `authorized_by`) only when the new line costs less, else the push is flagged `permission_missing`; the corte counts it only for the drop. Shared vectors `packages/api-contracts/vectors/change_extras.json`. Notes `changes/contract/TM-1831.md` and `changes/min_app/TM-1831.md` (a newer minimum app); the numbers are counted on merge (TM-1931).
-- Links: issue #1831, `packages/pos-core/src/tamal_pos_core/voided_qty.py`, `flags.py`, `corte_voids.py`, `corte_detail.py`, `shift_report.py`; `docs/tamal/03-api-contract.md` (header, 5.3 rule 2, 5.15).
+- Links: issue #1831, `packages/pos-core/src/tamal_pos_core/voided_qty.py`, `flags.py`, `corte_voids.py`, `corte_detail.py`, `shift_report.py`; `docs/tamal/03-api-contract.md` (5.3 rule 2, 5.15).
