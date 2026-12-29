@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from tamal_contracts import pin
+from tamal_contracts.money import line_gross
 from tamal_contracts.pos import (
     CashMovement,
     ChangeFixData,
@@ -34,6 +35,7 @@ from tamal_contracts.pos import (
     LineVoid,
     Order,
     OrderEventKind,
+    OrderLine,
     PinSession,
     Shift,
     ShiftClose,
@@ -130,6 +132,22 @@ def _discount(
         )
 
 
+def _carried_as_it_was(line: OrderLine, versions: Mapping[UUID, OrderLine]) -> bool:
+    """TM-2117 (proposed, recommended default): a changed dish (a note, a seat, an extra of the
+    same price) that keeps the very discount of the version it replaces, for the same dish, count
+    and charge, carries that fact, not a new one: its proof was checked with the version it was
+    made for (in this push or when that one arrived), so it is no new act. Another dish, count or
+    price is a new discount on a new line, and needs a proof for that line (contract 5.7)."""
+    before = None if line.replaces_line_id is None else versions.get(line.replaces_line_id)
+    return (
+        before is not None
+        and before.discount == line.discount
+        and before.menu_item_id == line.menu_item_id
+        and before.qty == line.qty
+        and line_gross(before) == line_gross(line)
+    )
+
+
 def void_act(line_id: UUID, void: LineVoid) -> Act:
     """Voiding a line: its `by`, and the proof of its `authorized_by` for that line then."""
     return Act(void.by, void.at, void.authorized_by, void.authorization_proof, "void", line_id)
@@ -153,6 +171,7 @@ def new_acts_of_order(
         acts += _discount(pushed.discount, "order_discount", pushed.id, sent.discount)
 
     had_lines = {line.id: line for line in stored.lines} if stored is not None else {}
+    versions = had_lines | {line.id: line for line in pushed.lines}
     for line, written in zip(pushed.lines, sent_lines, strict=True):
         had = had_lines.get(line.id)
         if had is None:
@@ -174,7 +193,11 @@ def new_acts_of_order(
         # A void that would replace a held one is asked for in `held_voids` (#620).
         if line.void is not None and (had is None or had.void is None):
             acts.append(void_act(line.id, line.void))
-        if line.discount is not None and (had is None or had.discount != line.discount):
+        if (
+            line.discount is not None
+            and (had is None or had.discount != line.discount)
+            and not _carried_as_it_was(line, versions)  # TM-2117
+        ):
             acts += _discount(line.discount, "line_discount", line.id, written.discount)
 
     had_payments = {p.id: p for p in stored.payments} if stored is not None else {}

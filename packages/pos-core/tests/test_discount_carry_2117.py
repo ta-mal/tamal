@@ -1,0 +1,152 @@
+"""TM-2117 (proposed, recommended default, waiter loop r120): changing a dish that has a discount.
+
+Ana gives 20 % off a $65.00 dish with Marisol's PIN, then the guest changes it. The changed dish is
+a new line (`replaces_line_id`), and a manager's proof is bound to a line's id (contract 5.7):
+
+- the same dish, count and price (a note, a seat, an extra of the same price): the discount goes
+  with it as it was, the same fact with the same proof, and nobody types a PIN again;
+- another price: the manager's PIN again, one proof for the new line, the same percent and reason;
+- another price with no new proof (the old one kept, or none at all): stored and flagged for the
+  manager, never refused.
+
+The audit is one discount re-approved: the old version keeps its discount, the new one carries
+the re-approval, no `discount_removed`, and the corte lists one discount for the dish.
+"""
+
+from dataclasses import replace
+from decimal import Decimal as D
+from uuid import UUID
+
+from pos_documents import (
+    CASHIER,
+    CTX,
+    DEVICE0,
+    ITEMS,
+    MANAGER,
+    PROOF_KEYS,
+    STAFF,
+    WAITER,
+    authorization,
+    discount,
+    line,
+    order,
+    pin_session,
+)
+
+from tamal_contracts import pos as p
+from tamal_contracts.pos import OrderEventKind, SyncFlag
+from tamal_contracts.sync import PushOutcome
+from tamal_pos_core import merge_order
+from tamal_pos_core.corte_discounts import discount_items
+
+CHECKED = replace(
+    CTX,
+    device_id=DEVICE0,
+    proof_keys=PROOF_KEYS,
+    staff=STAFF,
+    menu_item_ids=ITEMS,
+    pin_sessions=[pin_session(1, WAITER, t=0), pin_session(2, CASHIER, t=0)],
+)
+PRICE = 6500
+OLD = line(1, PRICE)
+
+
+def proven(given: p.Discount, line_id: UUID, t: float) -> p.Discount:
+    """`given` with Marisol's proof for the line `line_id` at second `t`."""
+    proof = authorization(MANAGER, "line_discount", line_id, t=t, allowed=given)
+    return given.model_copy(update={"authorization_proof": proof})
+
+
+FIRST = proven(discount("20", t=0, by=WAITER, authorized_by=MANAGER), OLD.id, 0)
+GIVEN = OLD.model_copy(update={"discount": FIRST})
+
+
+def changed(
+    *, qty: str = "1", item: int = 0, price: int = PRICE, note: str | None = "sin cebolla"
+) -> p.OrderLine:
+    """The new version of the dish, born at second 1, naming the old one."""
+    return line(2, price, qty, t=1, item=item).model_copy(
+        update={"replaces_line_id": OLD.id, "note": note}
+    )
+
+
+def push(new: p.OrderLine, *, stored: p.Order | None = None) -> tuple[list[SyncFlag], p.Order]:
+    merged = merge_order(stored, order([GIVEN, new]), CHECKED)
+    assert merged.result.outcome is not PushOutcome.rejected, "a sale is never refused"
+    assert merged.document is not None
+    return merged.result.flags, merged.document
+
+
+def held_first() -> p.Order:
+    """The server already has the dish with its discount, stored clean."""
+    stored = merge_order(None, order([GIVEN]), CHECKED)
+    assert stored.document is not None and stored.result.flags == []
+    return stored.document
+
+
+def test_same_dish_count_and_price_keeps_the_discount_with_no_new_pin() -> None:
+    note_only = changed().model_copy(update={"discount": FIRST})
+    flags, document = push(note_only)
+    assert flags == []
+    kept = next(x for x in document.lines if x.id == note_only.id)
+    assert kept.discount == FIRST
+    assert kept.amounts.discount == 1300
+
+
+def test_same_price_kept_on_a_dish_the_server_already_had_is_no_new_act() -> None:
+    note_only = changed().model_copy(update={"discount": FIRST})
+    flags, _ = push(note_only, stored=held_first())
+    assert flags == []
+
+
+def test_a_new_price_with_the_managers_pin_for_the_new_line_carries_the_discount() -> None:
+    two = changed(qty="2")
+    again = proven(discount("20", t=1, by=WAITER, authorized_by=MANAGER), two.id, 1)
+    flags, document = push(two.model_copy(update={"discount": again}), stored=held_first())
+    assert flags == []
+    now = next(x for x in document.lines if x.id == two.id)
+    assert (now.discount, now.amounts.gross, now.amounts.discount) == (again, 13000, 2600)
+
+
+def test_the_audit_is_one_discount_re_approved_not_removed_and_added() -> None:
+    two = changed(qty="2")
+    again = proven(discount("20", t=1, by=WAITER, authorized_by=MANAGER), two.id, 1)
+    _, document = push(two.model_copy(update={"discount": again}), stored=held_first())
+    assert not [e for e in document.events if e.kind is OrderEventKind.discount_removed]
+    old = next(x for x in document.lines if x.id == OLD.id)
+    assert old.superseded_by == two.id and old.discount == FIRST, "the old version keeps its own"
+    rows = discount_items([document])
+    assert [(r.line_id, r.authorized_by, r.at, r.amount) for r in rows] == [
+        (two.id, MANAGER, again.at, 2600)
+    ]
+
+
+def test_a_new_price_that_kept_the_old_proof_is_flagged_not_refused() -> None:
+    two = changed(qty="2").model_copy(update={"discount": FIRST})
+    flags, document = push(two, stored=held_first())
+    assert flags == [SyncFlag.identity_unverified]
+    assert next(x for x in document.lines if x.id == two.id).discount == FIRST, "stored as sent"
+
+
+def test_a_new_price_with_no_pin_is_flagged_for_the_manager() -> None:
+    two = changed(qty="2").model_copy(update={"discount": discount("20", t=1, by=WAITER)})
+    flags, _ = push(two, stored=held_first())
+    assert SyncFlag.permission_missing in flags
+
+
+def test_another_dish_at_the_same_price_needs_its_own_proof() -> None:
+    other = changed(item=1).model_copy(update={"discount": FIRST})
+    flags, _ = push(other, stored=held_first())
+    assert flags == [SyncFlag.identity_unverified]
+
+
+def test_the_same_charge_from_another_count_needs_its_own_proof() -> None:
+    # One dish with a $65.00 extra charges what two plain ones do: a courtesy on some units, or
+    # the count itself, is not the same thing, so the discount is not carried as it was.
+    extra = p.LineModifier(group_id=ITEMS[9], option_id=ITEMS[8], name="Doble", price_delta=PRICE)
+    old = GIVEN.model_copy(update={"modifiers": [extra]})
+    two = changed(qty="2").model_copy(update={"discount": FIRST})
+    merged = merge_order(None, order([old, two]), CHECKED)
+    assert merged.document is not None
+    assert next(x for x in merged.document.lines if x.id == two.id).qty == D("2")
+    assert merged.result.flags == [SyncFlag.identity_unverified]

@@ -1,7 +1,7 @@
-import type { LineAllergy, MenuItem, OrderLine } from '@tamal/api-client';
+import type { Discount, LineAllergy, MenuItem, OrderLine } from '@tamal/api-client';
 import { MONEY_LIMITS } from '@tamal/money';
-import { useId, useRef, useState } from 'react';
-import { OPEN_PRICE_FLOOR, PosError, weightQty } from '../../../local/orderDocs';
+import { useEffect, useId, useRef, useState } from 'react';
+import { chargesTheSame, OPEN_PRICE_FLOOR, PosError, weightQty } from '../../../local/orderDocs';
 import type { Authority } from '../../../pin/authority';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import { formatCentavos, S } from '../../../strings';
@@ -74,6 +74,11 @@ export interface Choice {
    * for the one proof of this line; the order commands zero it.
    */
   priceApproval?: { staffId: string; keys: PinKeys };
+  /**
+   * TM-2117 (proposed): Cambiar moved the price of a dish with a discount and a manager's PIN
+   * allows the discount again on it. `keys` is a copy for that one proof; the commands zero it.
+   */
+  discountApproval?: { staffId: string; keys: PinKeys };
 }
 
 interface ItemSheetProps {
@@ -83,6 +88,10 @@ interface ItemSheetProps {
   quickNotes: readonly string[];
   /** Who may allow a price under the floor with their PIN. Left out: nobody. */
   authority?: Authority | null;
+  /** TM-2117: this person holds `pos.discount`, so a discount goes again on their own name. */
+  canDiscount?: boolean;
+  /** TM-2117: the discount reasons' names by code, for what a dish's discount says. */
+  discountReasons?: Readonly<Record<string, string>>;
   onSubmit: (choice: Choice, target: ItemSheetTarget) => void;
   onRemove: (rowKey: string) => void;
   onClose: () => void;
@@ -97,6 +106,8 @@ export function ItemSheet({
   target,
   quickNotes,
   authority,
+  canDiscount = false,
+  discountReasons = {},
   onSubmit,
   onRemove,
   onClose,
@@ -120,6 +131,8 @@ export function ItemSheet({
       target={target}
       quickNotes={quickNotes}
       authority={authority ?? null}
+      canDiscount={canDiscount}
+      discountReasons={discountReasons}
       onSubmit={onSubmit}
       onRemove={onRemove}
       onClose={onClose}
@@ -127,10 +140,28 @@ export function ItemSheet({
   );
 }
 
+/** TM-2117: what a dish's discount says at the top of its Cambiar sheet. */
+function keptWords(discount: Discount, reasons: Readonly<Record<string, string>>): string {
+  const reason = reasons[discount.reason_code] ?? discount.reason_code;
+  const T = S.pos.item;
+  if (discount.kind === 'courtesy') {
+    return discount.qty == null
+      ? T.courtesyKept(reason)
+      : T.courtesyUnitsKept(discount.qty, reason);
+  }
+  const what =
+    discount.kind === 'percent'
+      ? S.pos.discount.percentTag(discount.percent ?? '')
+      : formatCentavos(discount.amount ?? 0);
+  return T.discountKept(what, reason);
+}
+
 function ItemForm({
   target,
   quickNotes,
   authority,
+  canDiscount = false,
+  discountReasons = {},
   onSubmit,
   onRemove,
   onClose,
@@ -164,6 +195,9 @@ function ItemForm({
   const [tried, setTried] = useState(false);
   // #750 (proposed): the PIN pad of the manager who allows a price under the floor.
   const [asking, setAsking] = useState(false);
+  // TM-2117 (proposed): the PIN pad of the manager who allows the discount again at a new price.
+  const [askingDiscount, setAskingDiscount] = useState(false);
+  const discountPad = useRef<HTMLDivElement>(null);
   const groupRefs = useRef(new Map<string, HTMLDivElement>());
   const weightRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
@@ -227,6 +261,38 @@ function ItemForm({
             : null;
   const estimate = quantity === null || priceProblem !== null ? null : charged;
 
+  // TM-2117 (proposed, recommended default, waiter loop r120): a dish with a discount keeps it.
+  // The same dish, count and price (a note, a seat, an extra of the same price) needs nobody;
+  // a new price needs the discount given again: the person's own `pos.discount`, else a
+  // manager's PIN in this sheet (the PIN of a price under the floor serves: one PIN, not two).
+  const kept = editing?.line.discount ?? null;
+  const discountMoves =
+    kept !== null &&
+    editing !== undefined &&
+    (quantity === null ||
+      !chargesTheSame(editing.line, {
+        menu_item_id: item.id,
+        qty: quantity as OrderLine['qty'],
+        price: unitPrice as OrderLine['price'],
+        modifiers: [{ price_delta: extras, qty: 1 }] as NonNullable<OrderLine['modifiers']>,
+      }));
+  const discountProblem =
+    kept === null || !discountMoves
+      ? null
+      : kept.kind === 'amount' && charged !== null && (kept.amount ?? 0) > charged
+        ? S.pos.item.discountOverPrice(formatCentavos(kept.amount ?? 0))
+        : kept.kind === 'courtesy' && kept.qty != null && count <= kept.qty
+          ? S.pos.errors.courtesy_qty_invalid
+          : !canDiscount && !needsManager && approvers === null
+            ? S.pos.item.discountNoApprover
+            : null;
+  const needsDiscountPin =
+    discountMoves && discountProblem === null && !canDiscount && !needsManager;
+  const showDiscountPad = needsDiscountPin && askingDiscount && approvers !== null;
+  useEffect(() => {
+    if (showDiscountPad) discountPad.current?.scrollIntoView({ block: 'nearest' });
+  }, [showDiscountPad]);
+
   const submit = () => {
     const [first] = pending;
     if (first !== undefined) {
@@ -245,9 +311,18 @@ function ItemForm({
       document.getElementById(`${formId}-note`)?.focus();
       return;
     }
+    if (discountProblem !== null) {
+      setTried(true);
+      return;
+    }
     if (needsManager) {
       // Not an error: the manager's PIN is next.
       setAsking(true);
+      return;
+    }
+    if (needsDiscountPin) {
+      // TM-2117: the choice stays; the manager's PIN for the discount is next, in this sheet.
+      setAskingDiscount(true);
       return;
     }
     onSubmit(choice(), target);
@@ -317,7 +392,7 @@ function ItemForm({
               S.pos.menu.choose(pending.map((rule) => rule.group.name))
             ) : needsOtherNote(allergy, note) ? (
               <span>{S.pos.allergy.writeOther}</span>
-            ) : needsManager ? (
+            ) : needsManager || needsDiscountPin ? (
               <span>{S.pos.item.askManager}</span>
             ) : (
               <>
@@ -343,6 +418,17 @@ function ItemForm({
           submit();
         }}
       >
+        {kept !== null && (
+          // TM-2117: said before anything is changed, so a new price's PIN is no surprise.
+          <p className="pos-field-hint" data-testid="item-discount-kept">
+            {keptWords(kept, discountReasons)}
+          </p>
+        )}
+        {tried && discountProblem !== null && (
+          <p className="pos-field-error" role="alert">
+            {discountProblem}
+          </p>
+        )}
         {/* #1544: what the dish has, when the restaurant wrote it (the card's "i" shows it always). */}
         {((item.description ?? '').trim() !== '' || hasAllergenData(item)) && (
           <DishInfo item={item} />
@@ -645,6 +731,29 @@ function ItemForm({
             )}
           </div>
         </div>
+        {showDiscountPad && (
+          // TM-2117: one PIN keeps the discount on the new price; Cancelar leaves the dish as it was.
+          <div ref={discountPad} data-testid="item-discount-pin">
+            <PriceApproval
+              authority={approvers}
+              typePin={S.pos.item.discountTypePin}
+              onApproved={(manager, keys) => {
+                // The pad zeroes its key when this returns; the order command needs its own.
+                onSubmit(
+                  {
+                    ...choice(),
+                    discountApproval: {
+                      staffId: manager.id,
+                      keys: { proofKey: Uint8Array.from(keys.proofKey) },
+                    },
+                  },
+                  target,
+                );
+                return Promise.resolve();
+              }}
+            />
+          </div>
+        )}
       </form>
     </Sheet>
   );

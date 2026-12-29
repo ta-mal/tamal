@@ -1733,6 +1733,8 @@ export function OrderScreen({
         }
         quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
         authority={pos?.authority ?? null}
+        canDiscount={pos !== null && hasPermission(pos.permissions, 'pos.discount')}
+        discountReasons={discountLabels}
         onClose={() => {
           setSheet(null);
         }}
