@@ -361,7 +361,7 @@ def test_no_data_without_a_period(
     [
         (
             "¿cuál es el platillo que más ganancia en pesos me deja este mes?",
-            "Todavía no tengo costos de tus platillos para calcular la ganancia de este mes.",
+            "Todavía no tengo costos de tus platillos para calcular la utilidad de este mes.",
         ),
         ("los 5 platillos más vendidos este mes", "No tengo datos de este mes todavía."),
     ],
