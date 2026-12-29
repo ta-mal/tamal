@@ -115,9 +115,9 @@ test.describe('a main course held back stays "En espera" (#1714)', () => {
     }
     await expect(page.getByTestId('leave-unsent')).toHaveCount(0);
     await expect(floor(page)).toBeVisible();
-    await expect(tile(page, setup.table).getByTestId('tile-waiting')).toHaveText(
-      /^1 en espera( · \d+ min)?$/,
-    );
+    await expect(
+      tile(page, setup.table).getByTestId('tile-waiting').locator('[aria-hidden="true"]'),
+    ).toHaveText(/^1 en espera( · \d+ min)?$/);
     await expect(tile(page, setup.table)).not.toContainText('sin enviar');
 
     // Reopened: the single held main keeps its box, its chip and "Enviar en espera (1)".
@@ -136,9 +136,9 @@ test.describe('a main course held back stays "En espera" (#1714)', () => {
     // A restart keeps it.
     await page.reload();
     await enter(page, 'Ana', '3333');
-    await expect(tile(page, setup.table).getByTestId('tile-waiting')).toHaveText(
-      /^1 en espera( · \d+ min)?$/,
-    );
+    await expect(
+      tile(page, setup.table).getByTestId('tile-waiting').locator('[aria-hidden="true"]'),
+    ).toHaveText(/^1 en espera( · \d+ min)?$/);
 
     // Fire it later: open the table, "Enviar en espera" = 2 taps.
     taps = 0;
@@ -182,8 +182,8 @@ test.describe('a main course held back stays "En espera" (#1714)', () => {
     if (await page.getByRole('heading', { name: `Mesa ${setup.table}` }).isVisible()) {
       await page.getByRole('button', { name: 'Volver a las mesas' }).click();
     }
-    await expect(tile(page, setup.table).getByTestId('tile-waiting')).toHaveText(
-      /^1 en espera( · \d+ min)?$/,
-    );
+    await expect(
+      tile(page, setup.table).getByTestId('tile-waiting').locator('[aria-hidden="true"]'),
+    ).toHaveText(/^1 en espera( · \d+ min)?$/);
   });
 });

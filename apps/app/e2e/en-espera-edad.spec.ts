@@ -85,7 +85,8 @@ test('a held main shows its age, turns amber after the starter is Listo, and one
 
   // The starter is still in the kitchen: the held main has its age, calm, and no chip.
   const waiting = tile(page, label).getByTestId('tile-waiting');
-  await expect(waiting).toHaveText(/^1 en espera · \d+ min$/);
+  await expect(waiting.locator('[aria-hidden="true"]')).toHaveText(/^1 en espera · \d+ min$/);
+  await expect(waiting.locator('.pos-sr')).toHaveText(/^1 en espera desde hace \d+ min/);
   await expect(waiting).not.toHaveAttribute('data-late', 'true');
   await expect(wrap(page, label).getByTestId('tile-send-held')).toHaveCount(0);
 

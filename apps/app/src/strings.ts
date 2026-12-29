@@ -546,9 +546,11 @@ export const S = {
     // long the rest of its order has been out ("1 en espera · 12 min"); once every sent dish is
     // Listo a chip sends the held ones in one tap ("Mandar 1 en espera").
     waitingFor: (n: number, minutes: number) => `${n} en espera · ${elapsedText(minutes)}`,
+    // Spoken: the minutes in words, and the amber (colour only on the screen) said as "ya puede salir".
+    waitingForSpoken: (n: number, minutes: number, late: boolean) =>
+      `${n} en espera desde hace ${elapsedSpokenText(minutes)}${late ? ', ya puede salir' : ''}`,
     sendWaiting: (n: number) => `Mandar ${n} en espera`,
-    sendWaitingSpoken: (n: number, table: string) =>
-      `Mandar ${n} en espera de Mesa ${table} a Cocina`,
+    sendWaitingSpoken: (n: number, table: string) => `Mandar ${n} en espera de Mesa ${table}`,
     // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
     // dish nobody sent says how long it has waited, after the total on its line.
     // Copy detail chosen by the supervisor (proposed): after the total, on its line, "· sin enviar

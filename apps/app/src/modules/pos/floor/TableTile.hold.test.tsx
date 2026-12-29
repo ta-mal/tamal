@@ -45,6 +45,9 @@ describe('the floor tile reads dishes "En espera" (#1714)', () => {
     );
     expect(late).toContain('1 en espera · 1 h 15');
     expect(late).toContain('is-late');
+    // The screen reader hears the time in words and the amber (colour alone) as words too.
+    expect(late).toContain('1 en espera desde hace 1 hora 15 minutos, ya puede salir');
+    expect(calm).toContain('1 en espera desde hace 12 minutos<');
   });
 
   it('says both when a dish nobody held is also unsent', () => {

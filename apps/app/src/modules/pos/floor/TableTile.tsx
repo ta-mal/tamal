@@ -106,7 +106,10 @@ export function OrderFacts({
         data-testid="tile-waiting"
         data-late={heldAge.late ? 'true' : undefined}
       >
-        {S.pos.waitingFor(held, heldAge.minutes)}
+        <Said
+          seen={S.pos.waitingFor(held, heldAge.minutes)}
+          spoken={S.pos.waitingForSpoken(held, heldAge.minutes, heldAge.late)}
+        />
       </b>,
     );
   } else if (held > 0) {
