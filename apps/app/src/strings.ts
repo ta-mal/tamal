@@ -548,9 +548,10 @@ export const S = {
     waitingFor: (n: number, minutes: number) => `${n} en espera · ${elapsedText(minutes)}`,
     // Spoken: the minutes in words, and the amber (colour only on the screen) said as "ya puede salir".
     waitingForSpoken: (n: number, minutes: number, late: boolean) =>
-      `${n} en espera desde hace ${elapsedSpokenText(minutes)}${late ? ', ya puede salir' : ''}`,
+      `${n} en espera desde hace ${minutes < 1 ? 'menos de un minuto' : elapsedSpokenText(minutes)}${late ? ', ya puede salir' : ''}`,
     sendWaiting: (n: number) => `Mandar ${n} en espera`,
-    sendWaitingSpoken: (n: number, table: string) => `Mandar ${n} en espera de Mesa ${table}`,
+    sendWaitingSpoken: (n: number, table: string) =>
+      `Mandar ${n} en espera de Mesa ${table} a Cocina`,
     // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
     // dish nobody sent says how long it has waited, after the total on its line.
     // Copy detail chosen by the supervisor (proposed): after the total, on its line, "· sin enviar

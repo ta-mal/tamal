@@ -50,6 +50,18 @@ describe('the floor tile reads dishes "En espera" (#1714)', () => {
     expect(calm).toContain('1 en espera desde hace 12 minutos<');
   });
 
+  it('says the age in words for 0, 1, 60 and 120 minutes', () => {
+    const order = { lines: [line('b', true, null)], table_id: 't1' } as unknown as Order;
+    const said = (minutes: number) =>
+      renderToStaticMarkup(
+        <>{OrderFacts({ order, who: 'Ana', heldAge: { minutes, late: false } })}</>,
+      );
+    expect(said(0)).toContain('desde hace menos de un minuto<');
+    expect(said(1)).toContain('desde hace 1 minuto<');
+    expect(said(60)).toContain('desde hace 1 hora<');
+    expect(said(120)).toContain('desde hace 2 horas<');
+  });
+
   it('says both when a dish nobody held is also unsent', () => {
     const markup = facts([line('a', false, null), line('b', true, null), line('c', true, null)]);
     expect(markup).toContain('1 sin enviar');
