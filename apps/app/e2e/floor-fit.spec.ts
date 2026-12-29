@@ -7,6 +7,7 @@ import {
   leaveOrder,
   pairByLink,
   tapDish,
+  tapTable,
 } from './helpers';
 
 /**
@@ -112,8 +113,9 @@ for (const size of SIZES) {
     }) => {
       const { labels, dish } = await floor(page, size);
       const [first] = labels;
-      await tile(page, first).click();
       const menu = page.getByRole('region', { name: 'Menú', exact: true });
+      // TM-2025: the floor still moves while the first pull ends: tap once it has settled.
+      await tapTable(page, tile(page, first), menu);
       await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
       await tapDish(menu.getByRole('button', { name: dish }));
       await expect(page.getByTestId('order-total')).toHaveText('$40.00');
