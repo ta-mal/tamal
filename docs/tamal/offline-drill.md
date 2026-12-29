@@ -6,8 +6,9 @@
 - **The server half** (this file, automated): two devices sell with no network, then their pushes
   reach the real server in different orders, with retries and old copies. A test checks that the
   server ends right, to the centavo. It runs in CI with the other database tests.
-- **The tablet half** (manual, not run yet): the same service on real devices in airplane mode,
-  once the POS app can sell offline (the client work under #143). Its script is at the end.
+- **The tablet half**: the real app on several devices with no network. An automated browser
+  drill runs on every CI run (below, "The tablet half, automated"). A manual run on real devices
+  in airplane mode is still to do (#1976); its script is at the end.
 
 ## Run it
 
@@ -131,7 +132,43 @@ the pushed side) fails all three runs.
   close (contract section 5.2). Each device here pays into its own drawer, so no such flag is
   expected.
 
-## The tablet half (manual, when the app sells offline)
+## The tablet half, automated
+
+`apps/app/e2e/offline-drill.spec.ts` (its steps are in `offline-drill-rig.ts`) runs the real app
+against the mock, which merges with the same `merge_push`. Three devices each have their own
+browser: registers **a** and **b** (Beto on both) and the kitchen screen **c** (Chuy). They
+share six tables only this test has (S and M1 to M5).
+
+1. **Online:** a opens S with a taco and sends it; b sees S taken, and c gets the ticket.
+2. **Offline (all three):** c marks S's taco Listo. a opens its drawer with 506.00, sells M1
+   (plate and taco, cash) and M2 (plate and taco split by dish: the plate cash, the taco by
+   card). b opens its drawer with 384.00, sells M3 (taco and water; the water voided with
+   Marisol's PIN, the taco by card with a 10.00 tip), and sells a plate on M4, moves it to M5
+   and takes cash there. b adds a water to S and a adds a plate; neither sees the other. b
+   closes its shift and counts 500.00.
+3. **Back online, one device at a time** in a random order (the test notes it; pass
+   `TAMAL_DRILL_ORDER=BCA` to replay one). Each device hands over its whole outbox before the
+   next one comes back.
+4. c gets both offline rounds of S and marks them Listo. b sees S at 204.00, a takes it in
+   cash and closes its shift counting 1,000.00.
+
+The test then checks:
+
+- **The server:** each table has exactly one order, and M4 has none. Each order has the
+  dishes, the total and the payments (method, amount, tip and the drawer that took them) of the
+  hand count, to the centavo. The void and all three rounds of S stay, and so does the
+  kitchen's Listo on S. Every line, payment and event id appears once, and nothing is flagged.
+- **The money:** both shifts are closed with the expected cash (1,000.00 and 500.00) and no
+  difference. a's report has 3 tickets, 552.00 of sales and no tips: cash 3 / 494.00, card 1 /
+  58.00. b's report has 2 tickets, 174.00 of sales, a 10.00 tip and one void of 30.00: cash
+  1 / 116.00, card 1 / 58.00 + 10.00.
+- **The devices:** both registers show every table free, and the kitchen has no ticket of S
+  left.
+
+The mock flags dishes made in a test as `unknown_menu_item` because it knows only its demo
+catalog (#1975). The test ignores that one flag.
+
+## The tablet half on real devices (manual)
 
 1. Pair a tablet and a phone to the same location. Sync both, then open four tables.
 2. Put both in airplane mode. Open a drawer on each and sell the service above.
