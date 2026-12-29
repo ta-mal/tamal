@@ -1612,6 +1612,10 @@ export const S = {
       sending: 'Enviando…',
       sentToast: 'Rehacer enviado a cocina.',
       sentToastTo: (station: string) => `Rehacer enviado a ${station}.`,
+      // DECISION (proposed, recommended default (waiter loop r113), 2026-12-29, #2095): after
+      // "Rehacer" on a closed (paid) bill, a note on the bill says it went and nothing was charged.
+      sentClosed: 'Se mandó a cocina otra vez. La cuenta sigue pagada.',
+      sentClosedTo: (station: string) => `Se mandó a ${station} otra vez. La cuenta sigue pagada.`,
       printFailed: (why: string) =>
         `El rehacer quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
     },
