@@ -7,6 +7,7 @@ import { type PinKeys, walkoutAuthorizationMessage } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0, VOID_MANAGER } from './fixtures.testing';
+import { awaitingPickup } from './handedOut';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
@@ -123,6 +124,17 @@ describe('walkOut from the store (#1994)', () => {
     // The dishes stay cooked: nothing voided.
     expect((after.lines ?? []).every((l) => l.void == null)).toBe(true);
     expect((await readOrder(db, order.id))?.status).toBe('closed');
+  });
+
+  it('a take-out the guest walked out on never waits in "Para llevar" (#1817)', async () => {
+    const { commands, order } = await tablet();
+    const after = await commands.walkOut(order.id, {
+      note: null,
+      authorizer: { staffId: MANAGER, keys: proofKey() },
+    });
+    expect(after.status).toBe('closed');
+    // the guest is gone: there is no bag to hand over, so it goes to "Cuentas cerradas"
+    expect(awaitingPickup({ ...after, channel: 'takeout' })).toBe(false);
   });
 
   it('refuses a person who may not void, and forgets the key', async () => {

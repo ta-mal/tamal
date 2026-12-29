@@ -4,7 +4,7 @@ Ana's table owes two P001; $50.00 was paid by card into the demo shift and the g
 manager's PIN closes the bill as a walkout (a `closed` and a `walked_out` event). Pushed to the
 mock, it is stored closed with nothing to look at; the shift's report (`GET /v1/shifts/{id}`) and
 the day's sales (`GET /v1/reports/sales`) count the $50.00 paid as the sale and list the rest
-apart, never in `net_sales`. The day is the test's own (2026-03-24), so other tests' bills are
+apart, never in `net_sales`. The day is the test's own (2026-03-31), so other tests' bills are
 never in its sums; the shift report is compared before and after the push."""
 
 import datetime as dt
@@ -29,7 +29,8 @@ PAID = 5000
 @pytest.fixture
 def night(monkeypatch: pytest.MonkeyPatch) -> Iterator[dt.date]:
     """The server's clock at 11 p.m. of a day of this test's own."""
-    day = dt.date(2026, 3, 24)
+    # no other test's day (#1970's voids test took 2026-03-24)
+    day = dt.date(2026, 3, 31)
     monkeypatch.setattr(routes_erp, "_now", lambda: _local(day, 23, 2))
     yield day
 

@@ -11,9 +11,11 @@ select is(
      join pg_type t on t.oid = e.enumtypid
      join pg_namespace n on n.oid = t.typnamespace
     where n.nspname = 'app' and t.typname = 'order_event_kind'
-      and e.enumsortorder >= (select e2.enumsortorder from pg_enum e2 where e2.enumtypid = t.oid and e2.enumlabel = 'allergy_checked')),
-  array['allergy_checked', 'event_vouched', 'line_remade', 'kitchen_recalled', 'dish_refunded', 'kitchen_fired', 'change_corrected', 'table_allergy', 'walked_out'],
-  'line_remade sits after event_vouched (then #1658''s kitchen_recalled, #1679''s dish_refunded, #1649''s kitchen_fired, #1810''s change_corrected, #1775''s table_allergy and #1994''s walked_out), where tamal_contracts.pos.OrderEventKind has it'
+      and e.enumsortorder >= (select e2.enumsortorder from pg_enum e2 where e2.enumtypid = t.oid and e2.enumlabel = 'allergy_checked')
+      -- up to kitchen_fired: values added after it (#1810's change_corrected, #1817's picked_up) are their own tests'
+      and e.enumsortorder <= (select e3.enumsortorder from pg_enum e3 where e3.enumtypid = t.oid and e3.enumlabel = 'kitchen_fired')),
+  array['allergy_checked', 'event_vouched', 'line_remade', 'kitchen_recalled', 'dish_refunded', 'kitchen_fired'],
+  'line_remade sits after event_vouched (then #1658''s kitchen_recalled, #1679''s dish_refunded and #1649''s kitchen_fired), where tamal_contracts.pos.OrderEventKind has it'
 );
 
 select has_column('public', 'pos_order_event', 'waste_cost', 'an event has the server''s cost of a remade dish');

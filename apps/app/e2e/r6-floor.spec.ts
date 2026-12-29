@@ -122,6 +122,11 @@ for (const size of SIZES) {
         async () => {
           measured.shown = await page.evaluate(() => {
             if (document.querySelector('[data-testid="join-notice"]') !== null) return null;
+            // #1817: this test's sales stay on its tablet, so a "Para llevar" row is another
+            // test's paid bag reaching this floor from the shared mock: its row (one, folded) is
+            // that test's doing too, so the screen is measured as if it were not there.
+            const bags = document.querySelector('.pos-pickup-row');
+            const lent = bags === null ? 0 : bags.getBoundingClientRect().height + 6;
             const seen = new Map<number, { top: number; height: number }>();
             for (const el of document.querySelectorAll('.pos-table')) {
               const r = el.getBoundingClientRect();
@@ -130,7 +135,7 @@ for (const size of SIZES) {
             // Each row's share (of its height) above the bottom edge, capped to one whole row.
             return [...seen.values()]
               .sort((a, b) => a.top - b.top)
-              .map((row) => (window.innerHeight - row.top) / row.height)
+              .map((row) => (window.innerHeight + lent - row.top) / row.height)
               .reduce((sum, share) => sum + Math.min(1, Math.max(0, share)), 0);
           });
           return measured.shown !== null;

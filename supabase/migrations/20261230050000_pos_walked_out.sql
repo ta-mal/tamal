@@ -5,7 +5,7 @@
 -- (`pos.void`), an optional note. Without this value the server could not store the event a
 -- device pushes.
 --
--- A new value of app.order_event_kind, `walked_out`, last (after #1775's table_allergy), where
+-- A new value of app.order_event_kind, `walked_out`, last (after #1817's picked_up), where
 -- tamal_contracts.pos.OrderEventKind has it. Stored as the push sends it, like any event (union
 -- by id, never rewritten). What it means for the money (the payments taken stay sales, what the
 -- bill still owes is no sale, the dishes stay cooked) is tamal_pos_core.walkout, which the sales

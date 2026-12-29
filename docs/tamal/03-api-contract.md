@@ -1313,6 +1313,7 @@ day, else the general `card_fee_pct`).
 |---|---|---|---|
 | GET | `/v1/reports/dashboard` | The owner's home screen in one call | `finance.read` |
 | GET | `/v1/reports/sales` | Sales grouped one way | `reports.read` |
+| GET | `/v1/reports/voids` | The voids of business days, one row each (#1970) | `reports.read` |
 | GET | `/v1/reports/losses` | Money lost: missing in counts, wasted, and paid over the cost before a rise | `finance.read` and `costing.read` |
 
 Today's sales (v0.182.0, #1757, proposed, recommended default "ventas-hoy", waiter loop r36): `GET /v1/reports/sales` takes
@@ -1337,6 +1338,17 @@ out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own 
 less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
 (the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,
 to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish.
+
+Today's voids (#1970, note `changes/contract/TM-1970.md`, proposed, recommended default "anulaciones-del-dia", waiter loop r90): `GET /v1/reports/voids`
+takes `start` and `end` as `GET /v1/reports/sales` does (together or neither; neither is the location's business day now, by
+the server's clock; at most 7 days), and `location_id` (a caller who sees more than one location names one, else `422`; one it
+does not see is `404`). It answers a `VoidsReport`: every dish taken off after a station got it (the corte's voids,
+`corte_voids.counted_voids`, a carried copy of a joined bill once) on the location's bills whose server-set `business_date` is
+in the days, open, closed or cancelled (`tamal_pos_core.day_voids`). Each item is a `DayVoid`: the corte's `VoidItem` (dish,
+units, gross in centavos, reason, made or not, `by`, `authorized_by`, `at`) plus the bill's `table_label`; oldest first, the
+most recent 200 kept (`items_omitted` the rest); `count` and `amount` cover every one; `staff_names` names each person an item
+names (`?` for one the tenant does not have). Needs `reports.read`: a manager's PIN session reads it ("Cancelaciones" in
+"Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403` and reads nothing. Nothing here writes.
 
 **Alerts**
 
@@ -2500,6 +2512,23 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    Once the check owes nothing (the dish charged, or the cobro reversed) it clears. Both clocks
    are the tablets' own: a move stamped before the cobro (a clock running behind) is not seen
    (#1748).
+   A third exception (#2018, waiter loop r103, proposed, recommended default) **"Cambiar
+   división" after a cobro**: a split by dish or by seat may be split again by dish when every
+   check any payment points at (a reversed one included) is in the split, every check a standing
+   payment points at is paid in full (none owes), and, in a
+   split by seat, every counting dish has a seat or a share. The checks a payment points at (a
+   reversed one included) keep their `id` and `seq`; a counting dish on a check paid in full
+   keeps its `check_id` and `share_check_ids`; no other dish goes on such a check. A check with
+   no dish and no payment that is not before one that is kept may be dropped (`in_split:
+   false`). It is written as any split (this rule's first paragraph, `split_mode: by_item`), so
+   the paid checks' totals do not change. Refused on the device otherwise
+   (`tamal_pos_core.regroup`, the tablet's `regroup.ts`, shared vectors
+   `packages/pos-core/tests/vectors/regroup.json`); the server merges it as any split. Equal
+   parts, by seat and back to one check stay fixed once a payment stands. In the same split, a
+   new counting dish with no seat (the waiter's "Mesa" or "Al centro") goes on the checks with no
+   payment standing, shared: `share_check_ids` = those checks in id order, `check_id` the first
+   of them by `seq`, `changed_at.check` its creation time, when there are two or more; with fewer
+   it goes on the picked check as before.
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the
@@ -4129,6 +4158,37 @@ its own station); the server stores it as it does any pushed sale.
 
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
+
+### 5.15 A take-out paid before pickup, "Entregar" (#1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
+
+A guest pays a take-out before it is ready (a transfer, say). The bill closes as always; the bag
+has not gone yet.
+
+1. **Waiting** (`tamal_pos_core.handed_out.awaiting_pickup`): an order with `channel: takeout`,
+   `status: closed` and no `picked_up` event. Mesas lists it in "Para llevar" (the tablet: closed in
+   the last 12 hours, as "Cuentas cerradas"). An open take-out, a table's order and a quick sale
+   (`counter`) never wait. Nor does a take-out its dish refunds gave back in full (proposed with
+   the #1857 merge: the bill less every standing refund's `amount` is $0.00 or less,
+   `given_back_in_full`, as "Devolver toda la cuenta" leaves it): nothing is left to hand over, so
+   it shows in "Cuentas cerradas"; one dish given back leaves the rest waiting.
+2. **"Entregar"**: an `OrderEvent` of kind `picked_up` (`data` `{}`), added like any event to the
+   closed order, which is never reopened for it. Set once: the order was handed over at the
+   earliest one (`handed_out_at`); nothing takes it back, a later one changes nothing, and a cook's
+   `kitchen_ready` before or after it changes nothing either, so any devices end the same in any
+   order of arrival. Its `by` needs `pos.sell` (stored and flagged `permission_missing` without it,
+   never refused); no manager's PIN. A marked (`unproven`) or flagged one still counts, like
+   "Mandar ya": it moves a card on the floor and no money.
+3. **"+ Agregar"**: a new take-out (its own id, folio, checks and payments, paid on its own) whose
+   `opened` event carries `data.add_on_of`, the id of the waiting bill it goes out with (`add_on_of`:
+   the earliest `opened` event's, only an id in canonical form that is not the order's own). Stored
+   as sent; the server reads nothing from it. The paid bill is never touched, so no PIN is asked.
+4. **What the device does**: a take-out paid at the counter when the kitchen has nothing left for it
+   (every dish sent to a kitchen station counted "Listo", or none sent there) writes its `picked_up`
+   with the payment, in the same save: the guest is there (so does #1854's close at $0.00, proposed
+   with the #1858 merge; such a bag that waits reads "Cerrada sin cobro"). A "+ Agregar" bill never does; it waits
+   with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
+5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
+   `apps/app/src/local/handedOut.ts`).
 
 ## 6. Alert data
 
