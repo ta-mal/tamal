@@ -3,7 +3,7 @@ import { totalsMatch } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import { GRINGA, id, item, LOCATION_ID } from './fixtures.testing';
 import { type Actor, addLine, CENTER_PICK, openOrder, PosError } from './orderDocs';
-import { addPayment } from './paymentDocs';
+import { addPayment, reversePayment } from './paymentDocs';
 import { splitBySeat, splitByItem, splitEqual } from './splitDocs';
 
 /**
@@ -138,5 +138,27 @@ describe('Dividir after a check was paid (#2018)', () => {
     );
     expect(refusal(() => splitByItem(paid, 3, place([]), ana(40)))).toBe('empty_check');
     expect(refusal(() => splitEqual(paid, 2, ana(40)))).toBe('split_locked');
+  });
+
+  it('keeps a check whose only payment was reversed, even with no dish left (as the sheet plans)', () => {
+    const paid = table();
+    const payment = paid.payments?.[0]?.id ?? '';
+    const back = reversePayment(
+      paid,
+      payment,
+      { reasonCode: 'wrong_amount', authorizedBy: id(301), authorizationProof: 'proof' },
+      ana(25),
+    );
+    const first = bySeq(back)[0];
+    const seatOne = (back.lines ?? []).find((line) => line.seat === 1)?.id ?? '';
+    const placement = new Map(
+      (back.lines ?? []).map((line) => [line.id, line.id === seatOne ? 2 : (line.seat ?? 1)]),
+    );
+    const again = splitByItem(back, 5, placement, ana(40));
+    const kept = bySeq(again)[0];
+    expect(kept?.id).toBe(first?.id);
+    expect(kept?.totals.total).toBe(0);
+    expect(bySeq(again)[1]?.totals.total).toBe(13000);
+    expect(again.payments).toHaveLength(1);
   });
 });

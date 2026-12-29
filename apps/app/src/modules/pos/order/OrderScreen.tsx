@@ -538,10 +538,19 @@ export function OrderScreen({
       setPickedSeat(seat);
       const home = order === null ? null : seatHome(order, seat);
       if (home !== null) pickCheck(home);
-      // #2018: "Mesa" (no seat) is a dish for the whole table: al centro.
-      if (seat === null) pickCheck(CENTER_PICK);
+      // #2018: "Mesa" (no seat) is a dish for the whole table: al centro, once the bill is split
+      // by dish (before that there is no check to pick, and nothing is kept for later). A seat
+      // with no check of its own yet leaves "Al centro": its dish goes on the lit check.
+      if (order === null || orderKey === null) return;
+      if (seat === null && checkPickable(order)) pickCheck(CENTER_PICK);
+      if (seat !== null && home === null) {
+        setPickedChecks((was) => {
+          if (was[orderKey] !== CENTER_PICK) return was;
+          return Object.fromEntries(Object.entries(was).filter(([key]) => key !== orderKey));
+        });
+      }
     },
-    [order, pickCheck],
+    [order, orderKey, pickCheck],
   );
   /** The check a dish for `seat` goes on: a seat chosen in the dish's sheet picks its own. */
   const checkFor = useCallback(

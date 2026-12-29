@@ -75,7 +75,13 @@ function docOf(spec: Spec): Order {
         reversal: reversed ? { at: '2026-12-28T00:00:00Z' } : null,
       }) as unknown as Payment,
   );
-  return { status: spec.status, split_mode: spec.split, checks, lines, payments } as unknown as Order;
+  return {
+    status: spec.status,
+    split_mode: spec.split,
+    checks,
+    lines,
+    payments,
+  } as unknown as Order;
 }
 
 describe('Dividir after a cobro, the shared vectors (#2018)', () => {

@@ -93,9 +93,12 @@ export function regroupBlocked(
   if (order.split_mode !== 'by_item' && order.split_mode !== 'by_seat') {
     return { refused: 'not_split', seq: null };
   }
-  // A cobro on a check the split dropped (`in_split: false`) is a manager's to settle.
+  // A payment (a reversed one too) on a check the split dropped (`in_split: false`): a new split
+  // would drop the check a payment points at, and a cobro there is a manager's to settle.
   const kept = new Set(inSplit(order).map((c) => canonical(c.id)));
-  if ([...paid].some((id) => !kept.has(id))) return { refused: 'paid_outside', seq: null };
+  if ((order.payments ?? []).some((x) => !kept.has(canonical(x.check_id)))) {
+    return { refused: 'paid_outside', seq: null };
+  }
   if (
     order.split_mode === 'by_seat' &&
     (order.lines ?? []).some(

@@ -200,6 +200,16 @@
       "expect": {"refused": "paid_outside", "check": null, "count": 0, "places": {}, "owed": null}
     },
     {
+      "name": "a reversed payment on a check the split dropped: that check must stay, so nothing changes",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [3],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500], [3, 2, null, [], false, 8500]],
+        "payments": [[1, false], [3, true]], "owing": []
+      },
+      "choice": {"count": 2, "place": {"1": 1, "2": 2, "3": 2}, "share": {}},
+      "expect": {"refused": "paid_outside", "check": null, "count": 0, "places": {}, "owed": null}
+    },
+    {
       "name": "a paid dish also shared with a check the split dropped cannot be kept as it is: refused",
       "order": {
         "split": "by_item", "status": "open", "checks": 3, "out": [3],

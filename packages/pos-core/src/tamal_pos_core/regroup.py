@@ -92,8 +92,10 @@ def blocked(order: Order) -> tuple[Refusal, int | None] | None:
         return None
     if order.split_mode not in (SplitMode.by_item, SplitMode.by_seat):
         return ("not_split", None)
-    if standing - {c.id for c in order.checks if c.in_split}:
-        return ("paid_outside", None)  # a cobro on a check the split dropped: a manager's
+    # A payment (a reversed one too) on a check the split dropped: a new split would drop the check
+    # a payment points at, and a cobro there is a manager's to settle.
+    if {x.check_id for x in order.payments} - {c.id for c in order.checks if c.in_split}:
+        return ("paid_outside", None)
     if order.split_mode is SplitMode.by_seat and any(
         counts(x) and x.seat is None and not x.share_check_ids for x in order.lines
     ):

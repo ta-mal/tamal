@@ -142,6 +142,10 @@ test('after the grandparents paid, the rest regroup by family and share the flan
         .getByRole('button', { name: /^Enviar/ })
         .click();
       await expect(ticket(page)).toContainText('Todo enviado');
+      // "Mesa" tapped before any split keeps nothing for later (checked once the bill is split).
+      const table = strip(page).getByRole('button', { name: 'Toda la mesa, sin asiento' });
+      await table.click();
+      await expect(table).toHaveAttribute('aria-pressed', 'true');
 
       // Por asiento, then seats 1 and 2 on one check: Cambiar división, "1" on seat 2, Dividir.
       // Check 2 is left with no dish and drops by itself (no "Una parte menos").
@@ -157,6 +161,11 @@ test('after the grandparents paid, the rest regroup by family and share the flan
       await split(page).getByRole('button', { name: 'Dividir', exact: true }).click();
       await expect(split(page)).toBeHidden();
       await expect(checks(page)).toContainText(`Cuenta 1 de ${String(SEATS - 1)}`);
+      // Before any cobro "Al centro" is offered but not lit: the lit check stays the default.
+      await expect(checks(page).getByRole('button', { name: /^Al centro/ })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
 
       // The grandparents pay Cuenta 1, cash, exact.
       await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));

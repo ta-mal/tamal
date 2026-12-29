@@ -312,7 +312,8 @@ export function splitByItem(
   // #2018: after a cobro the dishes not paid may still be regrouped (`regroupPlan`); a paid check
   // and every dish on it or shared with it stay exactly as they are.
   const afterPay = splitLocked(order);
-  const held = afterPay ? heldInSplit(order) : null;
+  // A check any payment points at (a reversed one too) stays, even with no dish left.
+  const held = (order.payments ?? []).length > 0 ? heldInSplit(order) : null;
   if (afterPay) {
     requireOpen(order);
     const plan = regroupPlan(
