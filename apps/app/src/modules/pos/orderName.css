@@ -262,13 +262,17 @@
     white-space: nowrap;
   }
 }
+/* A phone's table bar holds back, the name, these two, "Mover o unir" and "Cancelar cuenta": the two
+   are 40 px wide (44 tall, as a short phone's bar buttons are 40 tall) so a table's name of 11
+   letters ("Mesa M0cfvu") stays whole in Firefox's wider type too. */
 @media (max-width: 720px) {
   .pos-order-head:has(> .pos-table-note-chip) {
     gap: 4px;
   }
+  .pos-order-head .pos-table-note-chip,
   .pos-order-head .pos-table-note-chip + .pos-table-allergy,
   .pos-order-head .pos-table-note-chip + .pos-table-allergy.is-marked {
-    width: 44px;
+    width: 40px;
     min-height: 44px;
   }
 }
