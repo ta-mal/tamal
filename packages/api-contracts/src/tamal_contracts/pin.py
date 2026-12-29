@@ -397,6 +397,7 @@ def change_fix_authorization_message(
 WALKOUT_SUBJECT = "walkout"
 
 
+# TODO: #2012: add a walkout case to vectors/pin.json (tests/build_vectors.py) for the TS twin.
 def walkout_authorization_message(
     staff_id: UUID,
     device_id: UUID,
