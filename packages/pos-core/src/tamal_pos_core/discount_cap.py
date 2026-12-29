@@ -55,7 +55,9 @@ def grew_past_its_pin(order: Order, staff: Mapping[UUID, Collection[Permission]]
 def _worth_then(line: OrderLine, at: dt.datetime) -> int:
     """What `line` added to the base at the PIN's instant `at`. A dish whose own discount changed
     after it (a courtesy taken off, say) had a value the order no longer tells: it counts as
-    nothing then, so a removal that grows the bill's percent is held, never missed."""
+    nothing then, so a removal that grows the bill's percent is held, never missed. Strict on
+    purpose: a dish discount added after the PIN holds the order too (#2128)."""
+    # TODO: #2128 compare with when the server received each fact, not device clocks alone.
     if line.changed_at.discount is not None and line.changed_at.discount > at:
         return 0
     gross = line_gross(line)

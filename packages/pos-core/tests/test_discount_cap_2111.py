@@ -187,6 +187,21 @@ def test_an_uncapped_pin_percent_grown_by_taking_a_courtesy_off_is_held() -> Non
     assert SyncFlag.permission_missing in merged.result.flags
 
 
+def test_a_dish_discount_added_after_an_uncapped_pin_is_held_too() -> None:
+    """Strict on purpose (#2128): the dish's value at the PIN is gone once its discount changed,
+    so the older tablet's order is held for a manager even though the bill's share went down."""
+    bill = order([line(1, BEER), line(2, BEER), line(3, ALAMBRE)], discount=pin_half(None))
+    assert merge_order(None, bill, WITH_STAFF).result.flags == []
+    ten = discount("10", t=30)
+    cheaper = edit(bill, 30, lines=with_line(bill, line(3).id, t=30, discount=ten))
+    # $14.50 off the Alambre, then 50 % of $220.50 = $110.25, under the $117.50 the PIN saw
+    assert bill.totals.discount == 11750
+    assert cheaper.totals.discount == 1450 + 11025
+    merged = merge_order(None, cheaper, WITH_STAFF)
+    assert merged.result.outcome is not PushOutcome.rejected
+    assert SyncFlag.permission_missing in merged.result.flags
+
+
 def test_a_percent_given_by_a_person_who_may_discount_may_grow() -> None:
     mine = discount("50", t=10, by=MANAGER)
     merged = merge_order(None, grown(two_beers(mine)), WITH_STAFF)
