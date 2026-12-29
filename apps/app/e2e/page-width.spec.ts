@@ -10,7 +10,7 @@ import {
   tapDish,
 } from './helpers';
 import { navigation } from './shell-helpers';
-import { addWaiter, giveUp, makeDish, ownTeam } from './team';
+import { addWaiter, giveUp, makeDish, OWNER, ownTeam } from './team';
 
 /**
  * TM-1985 (waiter loop r94): a strip that scrolls sideways (the manager's waiter chips, the
@@ -135,6 +135,7 @@ test('six waiters on the strip and a long category list never widen the page', a
   test.setTimeout(300_000);
   const scope = await ownTeam(context);
   const added: string[] = [];
+  let dishId: string | null = null;
   try {
     for (const person of NEW_WAITERS)
       added.push(await addWaiter(page, scope, person.name, person.pin));
@@ -142,7 +143,9 @@ test('six waiters on the strip and a long category list never widen the page', a
     const tables: string[] = [];
     for (let n = 0; n < who.length; n += 1) tables.push(await giveOwnTable(page));
     await giveLongCategoryList(page, EXTRA_CATEGORIES);
-    const dish = (await makeDish(page)).name;
+    const made = await makeDish(page);
+    dishId = made.id;
+    const dish = made.name;
     await keepSalesOnTablet(page);
     await page.setViewportSize(TABLET);
     await pairByLink(page);
@@ -201,5 +204,6 @@ test('six waiters on the strip and a long category list never widen the page', a
     await fits(page, 'Ventas de hoy at 390x844');
   } finally {
     for (const id of added) await giveUp(page, scope, id);
+    if (dishId !== null) await page.request.delete(`/v1/menu/items/${dishId}`, { headers: OWNER });
   }
 });
