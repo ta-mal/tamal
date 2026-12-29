@@ -665,6 +665,12 @@ not all, dishes are done; **Lista para servir** only once all are. A dish marked
 Listo for that dish in Rehacer's replace-or-separate rule (§5.6). Options, seat and the age read
 18 px in ink.
 
+Change (#1924, waiter loop r76, proposed, recommended default "comanda-grande"). A ticket with
+more than 4 dish rows takes two columns of the wall with its dishes in two columns, so the whole
+ticket and **Listo** fit a 1024x768 tablet; **Listo** sticks to the bottom of the screen. Dish
+names read 26 px (the count 30 px). The same dish is one row with its count ("2 Pastor"); one tap
+marks all its plates.
+
 Addition (#1883, proposed, recommended default "nota-de-mesa"): a ticket of a table with a note
 (§5.1 "Nota de mesa") shows "Nota de mesa: Silla para bebé" in bold on a quiet band under its
 head, above the dishes; the printed ticket has it under the table, before the folio.
