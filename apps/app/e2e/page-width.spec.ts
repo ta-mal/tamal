@@ -103,22 +103,23 @@ async function goTo(page: Page, place: string, phone: boolean): Promise<void> {
   await bar.getByRole('button', { name: place, exact: true }).click();
 }
 
+interface Seated {
+  name: string;
+  pin: string;
+  table: string;
+}
+
+const tile = (page: Page, label: string) =>
+  page.locator('.pos-table', {
+    has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
+  });
+
 /** Each of the six holds one table with a dish nobody sent, then the tablet locks. */
-async function sixHoldATable(
-  page: Page,
-  who: readonly { name: string; pin: string }[],
-  tables: readonly string[],
-  dish: string,
-): Promise<void> {
-  for (const [at, person] of who.entries()) {
+async function sixHoldATable(page: Page, who: readonly Seated[], dish: string): Promise<void> {
+  for (const person of who) {
     await enter(page, person.name, person.pin);
     await floorDrawn(page);
-    const label = tables[at] as string;
-    await page
-      .locator('.pos-table', {
-        has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
-      })
-      .click();
+    await tile(page, person.table).click();
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
     await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
@@ -139,9 +140,14 @@ test('six waiters on the strip and a long category list never widen the page', a
   try {
     for (const person of NEW_WAITERS)
       added.push(await addWaiter(page, scope, person.name, person.pin));
-    const who = [{ name: 'Ana', pin: '3333' }, { name: 'Beto', pin: '2222' }, ...NEW_WAITERS];
-    const tables: string[] = [];
-    for (let n = 0; n < who.length; n += 1) tables.push(await giveOwnTable(page));
+    const who: Seated[] = [];
+    for (const person of [
+      { name: 'Ana', pin: '3333' },
+      { name: 'Beto', pin: '2222' },
+      ...NEW_WAITERS,
+    ]) {
+      who.push({ ...person, table: await giveOwnTable(page) });
+    }
     await giveLongCategoryList(page, EXTRA_CATEGORIES);
     const made = await makeDish(page);
     dishId = made.id;
@@ -150,7 +156,7 @@ test('six waiters on the strip and a long category list never widen the page', a
     await page.setViewportSize(TABLET);
     await pairByLink(page);
 
-    await sixHoldATable(page, who, tables, dish);
+    await sixHoldATable(page, who, dish);
 
     await enter(page, 'Marisol', '1111');
     await floorDrawn(page);
@@ -167,13 +173,7 @@ test('six waiters on the strip and a long category list never widen the page', a
       await fits(page, `Mesas at ${at}`);
 
       // The order screen (the long category tabs live here).
-      await page
-        .locator('.pos-table', {
-          has: page.locator('.pos-table-label', {
-            hasText: new RegExp(`(^|\\s)${tables[0] as string}$`),
-          }),
-        })
-        .click();
+      await tile(page, who[0]?.table ?? '').click();
       await expect(page.getByRole('region', { name: 'Menú', exact: true })).toBeVisible();
       await expect(page.getByRole('group', { name: 'Categorías' })).toBeVisible();
       await fits(page, `the order at ${at}`);
