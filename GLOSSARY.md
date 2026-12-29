@@ -21,5 +21,5 @@ A person with their own account (an email) who enters a Tenant with a role and a
 _Avoid_: User, account
 
 **Utilidad**:
-What the owner keeps in a period: sales minus cost of goods, waste, inventory shortages, expenses, payroll and card fees (`net_profit`). The screen shows it as "Utilidad de operación", and below zero as "Pérdida de operación". "Utilidad bruta" is before expenses, payroll and card fees.
+What the owner keeps in a period: sales minus cost of goods, waste, inventory shortages, expenses, payroll and card fees (`net_profit`). The screen shows it as "Utilidad de operación", and below zero as "Pérdida de operación". "Utilidad bruta" is before expenses and payroll, and before card fees unless its label says "con comisión de tarjeta".
 _Avoid_: Ganancia, "ganaste" (on screen), "utilidad negativa", margen (that is a percentage of sales, not pesos), ingreso

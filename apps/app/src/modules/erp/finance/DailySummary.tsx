@@ -267,7 +267,7 @@ function Hero({ day: { date, lines } }: { day: Told }) {
         <p className="finance-hero-label">
           {loss ? SUMMARY_ES.result.loss : SUMMARY_ES.result.profit}, {longDay(date)}
         </p>
-        <p className="daily-won">
+        <p className="daily-result">
           <span className="finance-hero-value mono" data-testid="daily-profit">
             {pesos(Math.abs(profit))}
           </span>

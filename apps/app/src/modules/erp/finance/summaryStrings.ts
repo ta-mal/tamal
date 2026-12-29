@@ -97,7 +97,7 @@ export const SUMMARY_ES = {
     best: 'Mejor',
     worst: 'Peor',
     bar: (day: string, value: string) => `${day}: ${value}`,
-    lost: (value: string) => `perdiste ${value}`,
+    lost: (value: string) => `pérdida de ${value}`,
     met: '✓ Meta',
     short: 'Faltó',
     going: 'Van',
