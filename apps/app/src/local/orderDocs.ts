@@ -610,7 +610,11 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     ? weightQty(item, input.weightKg)
     : (String(wholeQty(input.qty)) as DecimalString);
   // What is already on the order may be kept or reduced after the dish ran out.
-  if (!alreadyOrdered && (item.is_active === false || item.is_available === false)) {
+  // #2131: a dish the owner archived is gone for good, not sold out (that one may come back).
+  if (!alreadyOrdered && item.is_active === false) {
+    throw new PosError('item_archived', `"${item.name}" is no longer on the menu`);
+  }
+  if (!alreadyOrdered && item.is_available === false) {
     throw new PosError('item_unavailable', `"${item.name}" cannot be sold right now`);
   }
   // #796 (proposed): what the line charges, with its options, is at least 1 peso: the server
