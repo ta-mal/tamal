@@ -1307,6 +1307,7 @@ export function OrderScreen({
       {notingTable && (
         <TableNoteSheet
           note={tableNoteState.note}
+          sent={(order?.lines ?? []).some((line) => line.sent_at != null)}
           onSave={tableNoteState.choose}
           onClose={() => {
             setNotingTable(false);

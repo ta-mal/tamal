@@ -2160,6 +2160,11 @@ export const S = {
         chip: 'Nota de mesa',
         title: 'Nota de la mesa',
         subtitle: 'La ven los meseros en Mesas y la cocina en la comanda.',
+        // DECISION (proposed, recommended default (waiter loop r132), TM-2156): once the order is
+        // sent, no printed comanda follows a note: Cocina's screen marks it new. Text: "La ven
+        // los meseros en Mesas. La cocina la verá marcada como nueva en su pantalla."
+        subtitleSent:
+          'La ven los meseros en Mesas. La cocina la verá marcada como nueva en su pantalla.',
         label: 'Nota',
         placeholder: 'Otra indicación',
         quick: ['Silla para bebé', 'Cumpleaños', 'Prisa'] as readonly string[],

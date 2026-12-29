@@ -11,6 +11,7 @@ import {
 } from '../modules/pos/order/allergy';
 import { partLine } from './comboParts';
 import { remadeLine } from './corteRemakes';
+import { lateNoteAt } from './kitchenNote';
 import { namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
 import { heldFromKitchen, pickupMs } from './pickup';
@@ -233,6 +234,11 @@ export interface KitchenTicketView {
    * ticket left the hold, so its minutes start there.
    */
   pickupMs: number | null;
+  /**
+   * TM-2156: when the table's note last changed, if that was after this ticket was sent (the
+   * cook has not read it on this ticket); null: the note is as sent, or the ticket is a REHACER.
+   */
+  noteNewAt: string | null;
 }
 
 /**
@@ -404,6 +410,7 @@ function remakeTickets(
         doubtful: [],
         remakeIds: [event.id],
         pickupMs: null,
+        noteNewAt: null,
         remake: {
           change: event.note ?? null,
           reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
@@ -521,6 +528,7 @@ export function kitchenTickets(
         remakeIds: [],
         remake: null,
         pickupMs: order.pickup_at == null ? null : pickupMs(order),
+        noteNewAt: lateNoteAt(order, event.at),
       });
     });
     found.push(
