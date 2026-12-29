@@ -17,9 +17,9 @@ select ok(
   '"Mandar ya" is an order event'
 );
 select is(
-  (enum_range(null::app.order_event_kind))[cardinality(enum_range(null::app.order_event_kind)) - 3]::text,
-  'kitchen_fired',
-  'added after dish_refunded, where the contract has it (#1810''s change_corrected, #1775''s table_allergy and #1811''s kitchen_moved come after it)'
+  array_position(enum_range(null::app.order_event_kind)::text[], 'kitchen_fired'),
+  array_position(enum_range(null::app.order_event_kind)::text[], 'dish_refunded') + 1,
+  'right after dish_refunded, where the contract has it (#1810''s change_corrected, #1775''s table_allergy and #1817''s picked_up come after it)'
 );
 
 select ok(

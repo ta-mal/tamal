@@ -53,6 +53,8 @@ import { WholeRefundSheet } from './WholeRefundSheet';
 import { standingFixOf } from '../../../local/changeFix';
 import { FixChangeSheet } from './FixChangeSheet';
 import { useNow } from '../floor/FloorScreen';
+import { readyLineIdsOf } from '../floor/kitchenWait';
+import { useKitchenStaff } from '../../../local/useKitchen';
 import { QrNotes } from './QrNotes';
 import { RefundQrSheet } from './RefundQrSheet';
 import { useQrRefunds } from './useQrRefunds';
@@ -76,7 +78,7 @@ import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
 import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
 import { usePayAsk } from './usePayAsk';
-import { ClosedAccount } from './ClosedAccount';
+import { ClosedBill } from './ClosedBill';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { swapOptions } from './swap';
@@ -103,6 +105,7 @@ import { PickupBar } from './PickupBar';
 import { usePickup } from './usePickup';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
+import { sheetAddMerges } from './sheetMerge';
 import { droppableSoldOut } from './soldOutDrop';
 import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
@@ -303,6 +306,15 @@ export function OrderScreen({
     },
   );
   const stations = useStations();
+  // #1916: the sent dishes the kitchen marked done, read as the Mesas tile reads them.
+  const kitchenStaff = useKitchenStaff();
+  const readyLines = useMemo(
+    () =>
+      order === null
+        ? new Set<string>()
+        : readyLineIdsOf([order], now, { stations, kitchen: kitchenStaff }),
+    [order, now, stations, kitchenStaff],
+  );
   // #1854: "Cerrar cuenta · $0.00": one tap, no payment, back to Mesas with a toast naming why
   // the bill was free (the reason of its discount: "Comida de personal").
   const closeAtZeroNow = () => {
@@ -1118,12 +1130,16 @@ export function OrderScreen({
           order?.status === 'closed' && (
             <>
               {cancelUnprinted !== null && <span role="alert">{cancelUnprinted}</span>}
-              <ClosedAccount
+              <ClosedBill
                 order={order}
                 names={voidInfo.names}
                 discountReasons={discountLabels}
                 weightItems={weightItems}
-                {...(canRemake ? { onRemake: setRemaking } : {})}
+                // #2095: the remake sheet of a closed bill is drawn there (this branch returns
+                // before the open order's sheets)
+                remake={canRemake ? actions.remakeSent : null}
+                quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
+                stations={stations}
                 {...(heldNow
                   ? {}
                   : {
@@ -1378,6 +1394,7 @@ export function OrderScreen({
         <Ticket
           order={order}
           stations={stations}
+          readyLines={readyLines}
           rows={rows}
           origins={origins}
           guestChips={
@@ -1751,7 +1768,7 @@ export function OrderScreen({
             actions.add(
               chosen.item,
               { ...choice, ...checkFor(choice.seat) },
-              false,
+              sheetAddMerges(chosen.item, chosen.mode),
               withExtra && text !== null
                 ? later((rowKey, saved) => {
                     const where = rowWhere(saved, rowKey, origins);

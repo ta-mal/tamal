@@ -483,6 +483,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   onToggleHold?: (rowKey: string) => void;
   /** #1623: the unsent rows whose dish ran out: they wait by themselves, Enviar leaves them. */
   soldOut?: ReadonlySet<string>;
+  /** #1916: the sent lines the kitchen marked done and nobody served yet ("Listo para llevar"). */
+  readyLines?: ReadonlySet<string>;
   /** #1623: "Cambiar" on a sold-out row: the menu opens to pick the dish that takes its place. */
   onSwap?: ((rowKey: string) => void) | undefined;
   /** The location's time zone: "Enviado 13:42" reads as on the printed ticket (#1038). */
@@ -549,6 +551,7 @@ export function Ticket({
   held,
   onToggleHold,
   soldOut,
+  readyLines,
   onSwap,
   timeZone = null,
   onBill,
@@ -948,6 +951,11 @@ export function Ticket({
                       {movedTo.has(row.line.id) && (
                         <span className="pos-moved-to" data-testid="moved-to">
                           {S.pos.ticket.movedTo(movedTo.get(row.line.id) ?? '')}
+                        </span>
+                      )}
+                      {readyLines?.has(row.line.id) === true && (
+                        <span className="pos-line-ready" data-testid="line-ready">
+                          {S.pos.ticket.lineReady}
                         </span>
                       )}
                     </span>
