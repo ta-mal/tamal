@@ -946,6 +946,8 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
 | GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` (an open shift also `pos.reopen`, since v0.143.0) |
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
+| GET | `/v1/closed-shifts` | List closed shifts to read a corte again (#2000) | `pos.shift` (without `reports.read`: only one's own) |
+| GET | `/v1/closed-shifts/{id}` | Read a closed shift's corte (#2000) | `pos.shift` (without `reports.read`: only one's own) |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
 
@@ -2660,6 +2662,20 @@ reads the tablet's own storage. Without a network the device prints its own sum 
 payment into a shift of the location. An order with none, closed or cancelled on another device
 before this one's snapshot, is not in it (see below), so the device's own sum can lack it and
 its stray payment; the server's report has them.
+
+**A past corte, read again** (#2000, proposed, recommended default (waiter loop r101)
+"cortes-anteriores"). Caja's "Ver cortes anteriores" lists the closed shifts of the last 7
+business days with `GET /v1/closed-shifts` (`location_id`, `start` and `end` business dates, pages
+of at most 50 by id) and opens one with `GET /v1/closed-shifts/{id}` (its `ShiftReport`), through
+the PIN session's token. Each row is a `ClosedShift`: the shift, its `cashier_name` and the
+corte's `expected_cash`, `counted_cash` and `difference` as the server works them out, so a row
+says what the corte it opens says. Both routes need `pos.shift`. A caller who also holds
+`reports.read` reads every closed shift of their locations (a PIN session: its device's); anyone
+else only the shifts they opened (`opened_by`: a PIN session's person, or the staff row an
+account is linked to, `staff.user_id`). An open shift is never listed or read here: its drawer
+stays `pos.reopen`'s (the blind count above, `GET /v1/shifts/{id}`). A `location_id` of another
+location, or a shift of another location, not closed, or (without `reports.read`) opened by
+someone else, answers `404`. The rule is `tamal_pos_core.past_cortes`.
 
 **Which shift a sale counts in** (since v0.9, #358; v0.10, #377 to #380). An order can be paid in two shifts: half
 in the afternoon drawer, the rest in the night drawer. Its sale counts in one shift report

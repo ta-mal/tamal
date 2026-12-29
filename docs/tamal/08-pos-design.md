@@ -733,6 +733,16 @@ the safe and a shortage shows at the close. A drop someone else made in her draw
 amount ("El monto se ve en el corte.") until the count. A manager keeps the chip and every amount.
 Entry in `docs/decisions/pos-sync.md` ("A cashier drops what she counts").
 
+Note, proposed (#2000 "cortes-anteriores", 2026-12-28, waiter loop r101, recommended default, design
+addition; ERMO did not answer): Caja shows **Ver cortes anteriores** with or without an open shift:
+the closed shifts of the last 7 days, the latest first, one row each (cajero, day and times,
+"Debía haber $X · Contó $Y", the difference, the closer's note), and one tap opens that corte with
+**Reimprimir corte**: 2 taps from Caja to a past corte. A manager sees every closed shift of the
+location, a cashier only hers (the server decides); an open shift is never in it. On a PIN tablet,
+Reportes > Turnos de caja is the same list. The recount of the last shift keeps its rules and reads
+**Corregir conteo del último turno**. Entry in `docs/decisions/pos-sync.md` ("A past corte is 2
+taps from Caja").
+
 Note, proposed (#1736 "caja-con-fondo", 2026-12-27, waiter loop r33, recommended default, design
 addition; ERMO did not answer): the line under Caja's title says who opened the drawer and when,
 "Abrió Beto a las 06:05 a. m.". Who may reopen also reads the float there, "Fondo inicial $500.00 ·
