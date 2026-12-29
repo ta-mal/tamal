@@ -581,6 +581,16 @@ class OrderEventKind(StrEnum):
     merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
+    # Since v0.241.0 (#1854, proposed, recommended default "cerrar-en-cero"): "Cerrar cuenta ·
+    # $0.00" closes a bill its discounts or courtesies leave at $0.00 with no payment (open, a
+    # line that counts, total 0, nothing due, no payment standing: `tamal_pos_core.zero_close`,
+    # vectors `close_at_zero.json`). Its `closed` event's `data` is `{line_ids}`: the canonical
+    # ids of the lines that counted when it closed. Its `by` needs `pos.pay` (stored and flagged
+    # `permission_missing` without it). A bill stored closed with no payment standing that holds
+    # a line that counts named by no such event (a dish another tablet added meanwhile), or whose
+    # such events name more different lists than its reopenings plus one (once per cycle, never
+    # a "Deshacer cobro"), is
+    # `sync_conflict`.
     closed = "closed"
     receipt_printed = "receipt_printed"
     # What happened to a ticket on its way to paper. `data` says which one (section 5.6).
@@ -590,7 +600,7 @@ class OrderEventKind(StrEnum):
     # Since v0.57.0 (#1090, proposed): `data` is `{cycle}`, a whole number: the `reopen_count`
     # a reopening starts, or the one a cancel ends. The manager's PIN proof signs it (5.7).
     reopened = "reopened"
-    # Since v0.240.0 (#1922, proposed, "liberar-mesa"): a cancel the tablet made to free a table
+    # Since v0.260.0 (#1922, proposed, "liberar-mesa"): a cancel the tablet made to free a table
     # whose bill came to nothing adds `released: true` to `data` (no `authorized_by`); one that
     # stands over a line another device added is flagged `sync_conflict` (5.2,
     # `tamal_pos_core.release`).
