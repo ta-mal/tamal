@@ -326,7 +326,22 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
     for one in hand:
         held.reverse(one.id)
     held.replaced |= dict.fromkeys(typed, id)
+    _count_what_nobody_typed(held, made, typed)
     return made
+
+
+def _count_what_nobody_typed(held: InventoryState, made: pu.Purchase, typed: list[UUID]) -> None:
+    """What the invoice brought and its deliveries did not say counts for what ordered it."""
+    said = {x.ingredient_id for id in typed for x in held.purchases[id].lines}
+    theirs = {held.purchases[id].purchase_order_id for id in typed}
+    shown = [order_shown(held, id) for id in held.orders if id in theirs]
+    for x in made.lines:
+        if x.ingredient_id is None or x.ingredient_id in said:
+            continue
+        lines = [y for o in shown for y in o.lines if y.ingredient_id == x.ingredient_id]
+        lines.sort(key=lambda y: _gap(y.qty_base, y.received_base) <= 0)
+        if lines:
+            held.deliveries.setdefault(lines[0].id, []).append((made.id, x.qty_base or D(0)))
 
 
 def shown(held: InventoryState, id: UUID, spends: bool) -> pu.Purchase:

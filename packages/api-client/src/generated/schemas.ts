@@ -3815,7 +3815,7 @@ export interface PurchaseConfirm {
   /** How it was paid. Needed when a line is an expense. */
   payment_method?: PaymentMethod | null;
   /**
-   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands. What this invoice brings counts for the orders they were deliveries of.
+   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.
    * @maxItems 100
    */
   same_goods?: string[];

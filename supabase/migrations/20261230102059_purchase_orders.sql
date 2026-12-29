@@ -72,7 +72,8 @@ alter table public.purchase_line
   add foreign key (tenant_id, purchase_order_line_id) references public.purchase_order_line (tenant_id, id) on delete restrict;
 create index purchase_line_order_line_idx on public.purchase_line (tenant_id, purchase_order_line_id);
 select app.tag('public.purchase_line', 'unit=quantity', array['invoiced_qty_base']);
-comment on column public.purchase_line.purchase_order_line_id is 'The line of the order it delivers';
+comment on column public.purchase_line.purchase_order_line_id is
+  'The line of the order it delivers; on an invoice, only of what it brought and the delivery it replaced did not say';
 comment on column public.purchase_line.includes_iva is 'Typed by hand: what was paid included 16 % IVA; null = an invoice, or from before TM-2069';
 
 -- What is missing of what was ordered (negative = it came over). A pack received in parts leaves a trace of rounding, which is not goods:
@@ -85,8 +86,8 @@ $$;
 
 -- The lines of the orders with what came of each, in the base unit: its deliveries that stand, or what the invoice saved over one says.
 -- `documents`: those purchases, the reversed ones too, each with its invoice in its place while that one stands.
--- Each line looks its deliveries up by index. A join of the two whole sets is faster while the planner's statistics are right, but took
--- minutes for a restaurant they had not seen yet.
+-- Each line looks its deliveries up by itself: joined as two whole sets, the planner could rescan one for every row of the other when its
+-- statistics were behind.
 create view app.v_order_line with (security_invoker = true) as
   select o.id, o.tenant_id, o.location_id, o.purchase_order_id, o.ingredient_id, o.qty, o.unit, o.qty_base, x.received,
          app.order_gap(o.qty_base, x.received) as gap, x.documents
@@ -349,13 +350,14 @@ end
 $$;
 
 -- The invoice saved in this transaction stands for what had been typed by hand (`same_goods`), reversed now or before. What it says came is
--- what came: its quantity of each ingredient is shared among those deliveries in the proportion they had. One that another standing
--- invoice already took stays with it.
-create function app.replace_deliveries(p_deliveries uuid[], p_invoice uuid) returns void
+-- what came: its quantity of each ingredient is shared among those deliveries in the proportion they had. What nobody typed counts for the
+-- line that ordered it, the first one still pending. A delivery that another standing invoice already took stays with it.
+create function app.replace_deliveries(p_deliveries uuid[], p_invoice uuid, p_request_id text default null) returns void
 language plpgsql security definer set search_path = ''
 as $$
 declare
   w record;
+  taken uuid[];
 begin
   w := app.finance_actor('purchasing.write');
   perform app.inventory_lock(w.tenant_id);
@@ -366,15 +368,29 @@ begin
     and app.menu_in_scope(w.tenant_id, w.all_locations, w.location_ids, d.location_id)
     and not exists (select 1 from public.purchase_doc x
                     where x.tenant_id = d.tenant_id and x.id = d.replaced_by_purchase_id and x.status = 'confirmed');
+  taken := array(select d.id from public.purchase_doc d where d.tenant_id = w.tenant_id and d.replaced_by_purchase_id = p_invoice order by d.id);
+  if taken = '{}' then
+    return;
+  end if;
   update public.purchase_line x set invoiced_qty_base = share.qty
   from (
     select l.id, round(l.qty_base / sum(l.qty_base) over (partition by l.ingredient_id)
                        * coalesce((select sum(i.qty_base) from public.purchase_line i
                                    where i.tenant_id = w.tenant_id and i.purchase_doc_id = p_invoice and i.ingredient_id = l.ingredient_id), 0), 6) as qty
     from public.purchase_line l
-    join public.purchase_doc d on d.tenant_id = l.tenant_id and d.id = l.purchase_doc_id
-    where d.tenant_id = w.tenant_id and d.replaced_by_purchase_id = p_invoice) share
+    where l.tenant_id = w.tenant_id and l.purchase_doc_id = any (taken)) share
   where x.tenant_id = w.tenant_id and x.id = share.id;
+  update public.purchase_line x set purchase_order_line_id = (
+    select o.id from app.v_order_line o
+    where o.tenant_id = w.tenant_id and o.ingredient_id = x.ingredient_id and o.purchase_order_id in (
+      select y.purchase_order_id from public.purchase_line l
+      join public.purchase_order_line y on y.tenant_id = l.tenant_id and y.id = l.purchase_order_line_id
+      where l.tenant_id = w.tenant_id and l.purchase_doc_id = any (taken))
+    order by o.gap > 0 desc, o.purchase_order_id limit 1)
+  where x.tenant_id = w.tenant_id and x.purchase_doc_id = p_invoice and x.ingredient_id is not null
+    and not exists (select 1 from public.purchase_line l
+                    where l.tenant_id = w.tenant_id and l.purchase_doc_id = any (taken) and l.ingredient_id = x.ingredient_id);
+  perform app.api_audit('purchase.replaced_deliveries', 'purchase', p_invoice, null, jsonb_build_object('deliveries', taken), p_request_id);
 end
 $$;
 
@@ -460,8 +476,8 @@ $$;
 revoke all on function app.purchase_order_of(uuid, boolean, uuid[], uuid), app.bought_ingredient(uuid, uuid), app.enter_goods(uuid, jsonb)
   from public, anon, authenticated, service_role;
 revoke all on function app.order_gap(numeric, numeric), app.purchase_order_status(uuid), app.create_purchase_order(jsonb, text),
-  app.cancel_purchase_order(uuid, text), app.receive_purchase_order(uuid, jsonb, text), app.replace_deliveries(uuid[], uuid)
+  app.cancel_purchase_order(uuid, text), app.receive_purchase_order(uuid, jsonb, text), app.replace_deliveries(uuid[], uuid, text)
   from public, anon, service_role;
 grant execute on function app.order_gap(numeric, numeric), app.purchase_order_status(uuid), app.create_purchase_order(jsonb, text),
-  app.cancel_purchase_order(uuid, text), app.receive_purchase_order(uuid, jsonb, text), app.replace_deliveries(uuid[], uuid)
+  app.cancel_purchase_order(uuid, text), app.receive_purchase_order(uuid, jsonb, text), app.replace_deliveries(uuid[], uuid, text)
   to authenticated;

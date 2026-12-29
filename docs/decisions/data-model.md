@@ -62,7 +62,9 @@ Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `2026
     brings less, the rest is pending again; when it brings more, that counts. Decided by Arturo (in chat, 2026-12-29). It holds too for a delivery that was
     reversed before the invoice was saved*. When one invoice replaces several deliveries, its quantity of each ingredient is shared among them in the
     proportion they were typed (`purchase_line.invoiced_qty_base`)*.
-    Known limit: an invoice reversed and imported again is a new document, so the order stays pending unless `same_goods` names the delivery again.
+    An ingredient of the order that nobody typed and the invoice brings counts too, for the first line still pending*.
+    Known limits: a standing delivery with an ingredient the invoice does not bring is not the same goods (`422`, the rule from before), so one delivery split over two
+    invoices cannot be replaced; `same_goods` sent again for an invoice already saved without it changes nothing when the delivery is reversed; and an invoice reversed and imported again is a new document, so the order stays pending unless `same_goods` names the delivery again.
   - A difference of up to a hundred-thousandth of what was ordered, and never more than 0.01 of the base unit, is rounding and not something pending or extra*.
   - The IVA box is per line (`purchase_line.includes_iva`)*, as one delivery can mix both.
 - Links: #2069, #2070, `supabase/migrations/20261230102059_purchase_orders.sql`, `apps/api/tests/pos/test_purchase_orders_route_db.py`.

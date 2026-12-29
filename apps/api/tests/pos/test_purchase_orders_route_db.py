@@ -475,6 +475,39 @@ def test_one_invoice_is_shared_among_what_it_replaces(d: Desk) -> None:
     assert d.left(b) == ("pending", "6000", "4000", "0")
 
 
+def test_the_invoice_counts_what_nobody_typed(d: Desk) -> None:
+    """Tomato and salt were ordered and only the tomato was typed; the invoice brings both."""
+    salt = d.ingredient("Sal", levels=[
+        {"location_id": str(d.w.loc), "min_qty": "8000", "max_qty": "20000"}])  # fmt: skip
+    order = d.order((d.tomato, "10", "kg"), (salt, "5", "kg"))
+    came = d.came(order, (0, "10", "kg", 20000))
+    draft = upload(d, "10", "5")
+    says = [
+        {"line_id": x["id"], "ingredient_id": i, "qty_per_unit": "1000"}
+        for x, i in zip(draft["lines"], (d.tomato, salt), strict=True)
+    ]
+    body = {"lines": says, "same_goods": [came["id"]]}
+    saved = d.ok("POST", f"/v1/purchases/{draft['id']}/confirm", json=body)
+    assert saved["purchase_order_id"] is None
+    now = d.read(order)
+    assert (now["status"], [x["received_base"] for x in now["lines"]]) == (
+        "received", ["10000", "5000"])  # fmt: skip
+    assert [x["purchase_id"] for x in now["deliveries"]] == [draft["id"]]
+    assert d.send(order, (1, "5", "kg", 1)).status_code == 409 and d.on_hand(salt) == 5000
+    low = d.ok("GET", "/v1/purchasing/reorder-suggestions", params={"location_id": str(d.w.loc)})
+    [line] = [x for g in low["groups"] for x in g["lines"]]
+    assert (line["on_order"], line["suggested_qty"]) == ("0", "15000")
+    said = d.w.one(
+        "select after -> 'deliveries' ->> 0 from public.audit_log"
+        " where action = 'purchase.replaced_deliveries' and tenant_id = %s",
+        d.w.mine.tenant,
+    )
+    assert said == came["id"]
+    assert undo(d, draft).status_code == 200
+    now = d.read(order)
+    assert [x["pending_base"] for x in now["lines"]] == ["10000", "5000"]
+
+
 def test_a_delivery_stays_with_the_invoice_that_stands_for_it(d: Desk) -> None:
     order = d.order()
     came = d.came(order, (0, "10", "kg", 20000))

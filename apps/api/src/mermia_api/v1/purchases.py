@@ -377,5 +377,5 @@ def _cancel_same(s: Session, id: UUID, typed: list[UUID]) -> None:
         _ask(s, P.purchasing_write, NOUN, call, (hand, s.request_id), hand)
     # what came for an order still came, as this invoice says, though the delivery was undone before
     if rows[0][2]:
-        call = "select app.replace_deliveries(%s, %s)"
-        _ask(s, P.purchasing_write, NOUN, call, (typed, id), id)
+        call = "select app.replace_deliveries(%s, %s, %s)"
+        _ask(s, P.purchasing_write, NOUN, call, (typed, id, s.request_id), id)

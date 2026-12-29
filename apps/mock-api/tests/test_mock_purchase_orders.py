@@ -110,6 +110,23 @@ def test_what_the_invoice_says_came_is_what_came(
     assert left(shop, order) == ("pending", "0", f"{asked}000")
 
 
+def test_the_invoice_counts_what_nobody_typed(shop: Shop) -> None:
+    read = shop.upload("1042")["purchase"]
+    lines = [
+        {"ingredient_id": ID[x], "qty": q, "unit": "kg"}
+        for x, q in ((NAME, "20"), ("Aguacate Hass", "9"))
+    ]
+    order = shop.call("POST", URL, 201, json={"location_id": LOC, "lines": lines})
+    shop.confirm(read, SAYS, same=(send(shop, order, "20")["id"],))
+    now = shop.call("GET", f"{URL}/{order['id']}")
+    assert (now["status"], [x["received_base"] for x in now["lines"]]) == (
+        "received", ["20000", "9000"])  # fmt: skip
+    assert [x["purchase_id"] for x in now["deliveries"]] == [read["id"]]
+    shop.call("POST", f"/purchases/{read['id']}/reverse")
+    now = shop.call("GET", f"{URL}/{order['id']}")
+    assert [x["pending_base"] for x in now["lines"]] == ["20000", "9000"]
+
+
 def test_a_trace_of_rounding_is_not_pending(shop: Shop) -> None:
     order = ask(shop, qty="1")
     for _ in "123":
