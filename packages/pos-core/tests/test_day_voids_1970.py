@@ -16,13 +16,15 @@ from uuid import UUID
 from pos_documents import LOC, T0, at, line, order, uid, void
 
 from tamal_contracts import pos as p
-from tamal_contracts.finance import VOIDS_REPORT_LIST_MAX
-from tamal_pos_core.day_voids import day_voids, people_of
+from tamal_contracts.finance import VOIDS_REPORT_LIST_MAX, SalesGroupBy
 from tamal_pos_core.corte_voids import kitchen_voids
+from tamal_pos_core.day_sales import day_sales
+from tamal_pos_core.day_voids import day_voids, people_of
 
 ANA, MARISOL, NOBODY = UUID(int=15), UUID(int=16), UUID(int=17)
 NAMES = {ANA: "Ana", MARISOL: "Marisol"}
 DAY = T0.date()
+ZONE = "America/Mexico_City"
 
 
 def _mesa(n: int, *lines: p.OrderLine, closed: bool = True, day: dt.date = DAY,
@@ -71,6 +73,19 @@ def test_an_open_bill_s_void_shows_and_an_unsent_dish_taken_off_is_no_void() -> 
     assert [(r.line_id, r.table_label, r.was_prepared) for r in report.items] == [
         (uid(2, 4), None, True)
     ]
+
+
+def test_an_open_bill_s_void_is_listed_before_the_day_s_sales_total_counts_it() -> None:
+    """The list says a void as soon as it syncs; the sales total (`day_sales`, the corte's rule)
+    counts a void only once its bill ended. Once every bill is closed the two agree."""
+    open_one = _mesa(2, _beer(4), closed=False)
+    paid = _mesa(1, _beer(1))
+    report = day_voids([open_one, paid], location_id=LOC, start=DAY, end=DAY, names=NAMES)
+    _, total = day_sales(
+        [open_one, paid], group_by=SalesGroupBy.hour, start=DAY, end=DAY, timezone=ZONE
+    )
+    assert (report.count, report.amount) == (2, 9000)
+    assert (total.voids_count, total.voids_amount) == (1, 4500)
 
 
 def test_only_the_days_asked_oldest_first_and_unknown_people_say_so() -> None:

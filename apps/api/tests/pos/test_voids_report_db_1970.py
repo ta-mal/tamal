@@ -6,7 +6,8 @@ business day's bills, after they are paid: the dish, the table, the amount in ce
 it off, who allowed it and why, with the people named from `public.staff`. The server decides
 who is told (`reports.read`: a manager's PIN session yes; a cashier's, a waiter's or a cook's
 `403`, which reads nothing) and which day "today" is (its clock and the location's cutoff, as
-`GET /v1/reports/sales`). On a day one shift sold, the count is that shift's corte's."""
+`GET /v1/reports/sales`). On a day one shift sold, once its bills are closed, the count is that
+shift's corte's (an open bill's void is listed at once; the corte counts it when the bill ends)."""
 
 import datetime as dt
 from collections.abc import Iterator
