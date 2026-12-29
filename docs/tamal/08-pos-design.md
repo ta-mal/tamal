@@ -536,6 +536,14 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   today's (who, who allowed, why, prepared). Built in #1216: no picker with one approver or with
   approvers whose PINs share a length (the PIN says who); a person who holds `pos.void` asks for
   no PIN, the second answer voids and the trail names only them.
+- **Cambiar on a dish with a discount** (proposed, recommended default, waiter loop r120, TM-2117;
+  revises decision 4 of "Discounts and courtesies"): the sheet opens with "Tiene 20 % de descuento
+  (Promoción)" at the top and keeps what the waiter picks. A note, a seat or an extra of the same
+  price saves with no PIN and the discount as it was. A new price (Maíz instead of Harina, one more)
+  turns Guardar into **Pedir PIN de gerente** and the pad opens in the same sheet: the PIN keeps the
+  same percent and reason on the new price (20 % of $65.00 = $13.00). Cambiar, Maíz, Guardar, PIN =
+  3 taps + PIN, one PIN; Cancelar leaves the dish and its discount as they were. A person who may
+  discount saves on their own name, no PIN.
 - **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet
@@ -1054,7 +1062,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 
 | State | Where | What it looks like | What the person can do |
 |---|---|---|---|
-| **Al día** | header chip | green dot + "Al día" | nothing to do |
+| **Al día** | header chip | green dot + "Al día" | nothing to do; a manager's tap lists every tablet of the location: "Todas las tablets al día" or "1 tablet sin subir ventas", each "Al día" or "Sin conexión desde 18:40" with "2 sin subir" (#1927, proposed, "tablets-al-dia") |
 | **Sincronizando** | header chip | spinner + "Sincronizando 3" | nothing; it clears by itself |
 | **Sin internet** | header chip, yellow (tablet and phone) | "Sin internet · se guarda aquí" | keep selling; tapping the chip explains: sales are kept on this device and go up when it reconnects; other devices do not see new orders until then |
 | **Sin internet for 10 min+** | a quiet line on Mesas | "3 pedidos esperan internet. Se guardan en este equipo." | tell the manager if it lasts |
