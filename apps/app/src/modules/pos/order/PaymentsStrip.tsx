@@ -3,15 +3,21 @@ import { chargedOf } from '@tamal/money';
 import { formatCentavos, S } from '../../../strings';
 import { fixable, standingFixOf } from '../../../local/changeFix';
 import { standingRefunds } from '../../../local/dishRefund';
+import { isTipOnly } from '../../../local/tipAfterDocs';
 import { UNDO_CHARGE_REASON } from '../../../local/undoCharge';
 import { readableReason } from './reopenTrail';
 import { useScrollStop } from './useScrollStop';
 
 const T = S.pos.reversePayment;
 
-/** What a payment is called on the screen: "Efectivo $40.00". */
+/**
+ * What a payment is called on the screen: "Efectivo $40.00"; #2043: a tip added after the charge
+ * "Propina · Tarjeta $32.25".
+ */
 export function paymentLabel(payment: Payment): string {
-  return `${T.methods[payment.method] ?? payment.method} ${formatCentavos(payment.amount)}`;
+  const method = T.methods[payment.method] ?? payment.method;
+  if (isTipOnly(payment)) return T.tipOnly(method, formatCentavos(payment.tip ?? 0));
+  return `${method} ${formatCentavos(payment.amount)}`;
 }
 
 /** "Pagado por QR · $580.00 + propina $58.00" for a QR payment (#880); else `paymentLabel`. */
@@ -31,6 +37,10 @@ interface Props {
   onRefund?: ((payment: Payment) => void) | undefined;
   /** #1810: "Corregir cambio" on a cash payment into the drawer. Left out: no button. */
   onFixChange?: ((payment: Payment) => void) | undefined;
+  /** #2043: "Agregar propina" on a standing card or cash charge of a closed bill. Left out: none. */
+  onAddTip?: ((payment: Payment) => void) | undefined;
+  /** #2043: why "Agregar propina" cannot be used now (no shift open): shown disabled with it. */
+  addTipBlocked?: string | null | undefined;
   /** How the server says each QR payment's refund stands (a payment with none is absent). */
   refundStates?: ReadonlyMap<string, QrRefundState> | undefined;
   /**
@@ -49,6 +59,7 @@ interface Props {
  * keeps its own words.
  */
 export function closedPaymentText(payment: Payment): string {
+  if (isTipOnly(payment)) return paymentLabel(payment); // #2043: the tip is all it charged
   const tip = payment.tip ?? 0;
   const charged = tip > 0 ? formatCentavos(chargedOf(payment)) : null;
   if (payment.method === 'qr') return T.closedQr(paymentText(payment), charged);
@@ -84,6 +95,8 @@ export function PaymentsStrip({
   onReverse,
   onRefund,
   onFixChange,
+  onAddTip,
+  addTipBlocked = null,
   refundStates,
   detail,
 }: Props) {
@@ -161,6 +174,26 @@ export function PaymentsStrip({
                           {S.pos.changeFix.button}
                         </button>
                       )}
+                      {onAddTip !== undefined &&
+                        (payment.method === 'card' || payment.method === 'cash') &&
+                        !isTipOnly(payment) && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-pos"
+                              disabled={addTipBlocked !== null}
+                              data-testid="add-tip-button"
+                              onClick={() => {
+                                onAddTip(payment);
+                              }}
+                            >
+                              {S.pos.tipAfter.button}
+                            </button>
+                            {addTipBlocked !== null && (
+                              <span className="pos-void-trail">{addTipBlocked}</span>
+                            )}
+                          </>
+                        )}
                     </>
                   );
                 })()}

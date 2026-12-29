@@ -224,6 +224,19 @@ function paymentBlocks(payment: Payment, check: Check | undefined): TicketBlock[
   ]
     .filter((part) => part !== null)
     .join(' ');
+  if (payment.amount === 0) {
+    // TM-2043: a tip added after the charge, its own payment of its tip alone
+    const tipOnly: TicketBlock[] = [
+      row(`${paper.bill.tip} · ${label}`, formatCentavos(payment.tip ?? (0 as Centavos))),
+    ];
+    if (payment.tendered != null) {
+      tipOnly.push(row(`   ${paper.bill.tendered}`, formatCentavos(payment.tendered)));
+    }
+    if (payment.change != null && payment.change > 0) {
+      tipOnly.push(row(`   ${paper.bill.change}`, formatCentavos(payment.change)));
+    }
+    return tipOnly;
+  }
   const blocks: TicketBlock[] = [row(label, formatCentavos(payment.amount))];
   if (payment.tip !== undefined && payment.tip > 0) {
     blocks.push(row(`   ${paper.bill.tip}`, formatCentavos(payment.tip)));

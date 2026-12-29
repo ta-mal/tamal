@@ -75,6 +75,7 @@ import {
 import { undoCharge } from './undoCharge';
 import { closeAtZero } from './closeAtZero'; // #1854
 import { changeFixSigned, recordChangeFix } from './changeFixDocs';
+import { type TipAfterCommandInput, tipAfterOn } from './tipAfterCommand'; // #2043
 import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
 import { moveLineTo } from './moveLine';
@@ -504,6 +505,8 @@ export interface OrderCommands {
    * `authorizer.keys` makes the one proof of it, zeroed whatever happens.
    */
   fixChange(orderId: string, input: FixChangeInput): Promise<Order>;
+  /** #2043 (proposed): "Agregar propina": one tip-only payment on a closed bill (`tipAfterOn`). */
+  tipAfter(orderId: string, input: TipAfterCommandInput): Promise<Order>;
   /** #727: closes a reopened check that is paid in full; any other check is left as it is. */
   closeAgain(orderId: string): Promise<Order>;
   /**
@@ -2719,6 +2722,12 @@ export function createOrderCommands(
       } finally {
         authorizer?.keys.proofKey.fill(0);
       }
+    },
+
+    // #2043: the bill stays closed (no settle): the tip changes nothing it owes
+    tipAfter: async (orderId, input) => {
+      requirePay(who);
+      return onOrder(orderId, (o, actor, db) => tipAfterOn(db, who, o, input, actor), false);
     },
 
     reversePayment: async (orderId, paymentId, input) => {

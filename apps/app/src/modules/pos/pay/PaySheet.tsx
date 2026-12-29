@@ -16,6 +16,7 @@ import { isBigTipOn } from '../../../local/paymentDocs';
 import { activeQrCheckout, activeQrCheckouts } from '../../../local/qrPay';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import { BigTipSheet } from './BigTipSheet';
+import { AddTipOnPaid } from './AddTipOnPaid'; // #2043
 import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import { messageOf, printFailureText, type SendNote } from '../useOrderActions';
@@ -289,6 +290,8 @@ export function PaySheet({
               {S.pos.ticket.facturaHint}
             </p>
           )}
+          {/* #2043: the guest adds the tip right after the charge */}
+          <AddTipOnPaid order={done.order} payment={payment} />
           {done.order.status === 'closed' && (
             <ClosedNotice
               orderId={done.order.id}

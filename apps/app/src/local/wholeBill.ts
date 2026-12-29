@@ -91,6 +91,7 @@ export function planWhole(
 }
 
 /** `planWhole` of `order`: its lines in their order, its payments by (`created_at`, id). */
+// TODO: #2083 a tip-only payment (#2043) gives a part of amount 0 and its tip: prove the server takes it.
 export function wholeBillRefund(order: Order): WholePlan | null {
   const { lines, payments } = factsOf(order);
   const taken = [...(order.payments ?? [])].sort(

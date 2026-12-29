@@ -17,6 +17,7 @@ import '../closedAccount.css';
 import { billView } from './billView';
 import { counts } from './lines';
 import { PaymentsStrip } from './PaymentsStrip';
+import { TipAfterPanel, usePaymentShiftOpen } from './TipAfterSheet';
 
 /** The live, sent line a bill row stands for, or null (an unsent line has nothing to remake). */
 function remakeable(order: Order, lineId: string): OrderLine | null {
@@ -74,6 +75,9 @@ export function ClosedAccount({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const mayReprint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
+  // #2043 (proposed): "Agregar propina" on a charge, into this tablet's open shift
+  const [tipping, setTipping] = useState<Payment | null>(null);
+  const shiftOpen = usePaymentShiftOpen(mayReprint ? pos.deviceId : null, order);
   // #1679: "Devolver un platillo" for a person who may take payments, while a dish and a payment
   // with something left to give back remain
   // #1851: once "Total actual" is $0.00 the bill was given back whole: nothing more to refund,
@@ -223,9 +227,24 @@ export function ClosedAccount({
             names={names}
             detail
             onFixChange={mayReprint ? onFixChange : undefined}
+            onAddTip={mayReprint && !allBack ? setTipping : undefined}
+            addTipBlocked={shiftOpen === false ? S.pos.tipAfter.noShift : null}
           />
         </div>
       </div>
+      {tipping !== null && (
+        <TipAfterPanel
+          order={order}
+          payment={tipping}
+          shiftOpen={shiftOpen}
+          onClose={() => {
+            setTipping(null);
+          }}
+          onDone={(tip) => {
+            setNote({ bad: false, text: S.pos.tipAfter.done(formatCentavos(tip)) });
+          }}
+        />
+      )}
       {note !== null && (
         <p
           className={note.bad ? 'pos-receipt-note is-bad' : 'pos-receipt-note'}
