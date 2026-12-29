@@ -35,7 +35,6 @@ WIDENED = frozenset({DiscountKind.percent, DiscountKind.courtesy})
 def joins_under_discount(order: Order) -> list[tuple[UUID, UUID | None]]:
     """The person and the authorizer of each join that put dishes under the order's discount."""
     given = order.discount
-    # TODO: #2182 a percent with a cap (TM-2111) never grows past it: it needn't ask at a join.
     if given is None or given.kind not in WIDENED:
         return []
     brought = {line.created_at for line in order.lines if line.void is None}

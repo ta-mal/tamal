@@ -232,7 +232,7 @@ def joined(off: p.Discount, *, authorized_by: UUID | None = None) -> p.Order:
 
 
 def test_a_join_into_a_capped_bill_keeps_the_discount_at_the_cap() -> None:
-    """#2001's PIN at the join still applies (#2182: a capped percent needn't ask it); with
+    """#2001's PIN at the join still applies (the tablet gives the percent again on it, next test); with
     it the bill is clean and the joined Alambre never pushes the discount past the cap."""
     merged = merge_order(None, joined(pin_half(4500), authorized_by=MANAGER), WITH_STAFF)
     assert merged.document is not None
