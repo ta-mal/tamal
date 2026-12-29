@@ -321,7 +321,7 @@ def test_de_el_is_contracted(
         (
             "get_top_dishes",
             {"period": "last_month", "metric": "margin_pct"},
-            "Todavía no tengo costos de tus platillos para calcular la ganancia del mes pasado.",
+            "Todavía no tengo costos de tus platillos para calcular la utilidad del mes pasado.",
         ),
     ],
 )

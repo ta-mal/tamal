@@ -38,6 +38,7 @@ from . import (
     staff_today,
     stock,
     stock_entries,
+    voids_report,
 )
 
 # At startup: a malformed POS setting or an ambiguous secret version stops the service here.
@@ -77,5 +78,6 @@ router.include_router(alerts.router)  # TM-212: what needs a look
 router.include_router(dashboard.router)  # TM-1111: the owner's dashboard
 router.include_router(losses.router)  # TM-210: the money lost
 router.include_router(sales_report.router)  # #1757: a business day's sales by hour and waiter
+router.include_router(voids_report.router)  # #1970: a business day's voids, who and who allowed
 router.include_router(finance.router)  # TM-193: expense categories and expenses
 router.include_router(files.router)  # TM-1116: a receipt photo, private, with short-lived links

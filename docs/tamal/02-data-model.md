@@ -376,7 +376,7 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   out until the order changes again.
 - The day's batch moves its `applied_at` to the last change of its facts (`meta.as_of`), and it
   is never rolled back or superseded: its tickets follow their orders.
-- **`pos_factura_request`** (#1904, proposed "nota-factura", `03-api-contract.md` section 5.15):
+- **`pos_factura_request`** (#1904, proposed "nota-factura", `03-api-contract.md` section 5.16):
   a guest's invoice data, one row per request the device made (`id` the device's). `tenant_id`,
   `location_id`, `device_id`, `order_id` and `check_id` (no foreign key to the order: it may arrive
   later), `rfc`, `email`, `name`, `postal_code`, `tax_regime`, `flags` (what the server found
