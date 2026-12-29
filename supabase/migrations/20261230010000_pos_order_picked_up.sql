@@ -1,4 +1,4 @@
--- #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"; contract v0.255.0): a
+-- #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"; contract note TM-1817): a
 -- take-out paid before pickup stays on Mesas until a person taps "Entregar".
 --
 -- A new value of app.order_event_kind, `picked_up`, after #1775's `table_allergy`, where

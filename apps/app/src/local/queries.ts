@@ -2,6 +2,7 @@ import {
   type Area,
   hasPermission,
   type Location,
+  type MenuCategory,
   type MenuItem,
   type ModifierGroup,
   type Order,
@@ -39,13 +40,22 @@ export interface MenuSection {
 }
 
 /**
+ * TM-1934: the categories a manager has not hidden, in the order they set (`sort_order`, then
+ * name, then id). A hidden one (`is_active` false) is not a tab and its dishes cannot be sold.
+ */
+async function shownCategories(db: LocalDb): ReturnType<LocalDb['query']> {
+  const rows = await db.query(
+    `SELECT id, name, doc FROM menu_category ORDER BY sort_order, name, id`,
+  );
+  return rows.filter((r) => (JSON.parse(String(r.doc)) as MenuCategory).is_active !== false);
+}
+
+/**
  * The menu as the POS shows it: categories in their order with their items in theirs. Archived
  * items are left out, and so is a category with nothing left in it.
  */
 export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
-  const categories = await db.query(
-    `SELECT id, name FROM menu_category ORDER BY sort_order, name, id`,
-  );
+  const categories = await shownCategories(db);
   const items = await db.query(
     `SELECT category_id, doc FROM menu_item ORDER BY sort_order, name, id`,
   );
@@ -113,9 +123,7 @@ export async function readSoldOutItems(db: LocalDb): Promise<ReadonlySet<string>
 
 /** The menu with everything the order screen needs: whole dishes and their modifier groups. */
 export async function readCatalog(db: LocalDb): Promise<Catalog> {
-  const categories = await db.query(
-    `SELECT id, name FROM menu_category ORDER BY sort_order, name, id`,
-  );
+  const categories = await shownCategories(db);
   const items = await db.query(`SELECT doc FROM menu_item ORDER BY sort_order, name, id`);
   const groupRows = await db.query(`SELECT doc FROM modifier_group`);
   const byCategory = new Map<string, MenuItem[]>();
