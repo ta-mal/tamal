@@ -7,6 +7,7 @@ import { localWrites } from './writes';
  * order sits in `order_pending`). A clear after Enviar is "waiting for the server" only then.
  * Read again after every write, pull and push.
  */
+// TODO: #2120 wait for the server's copy (not just the push confirm), start as waiting, skip refused.
 export function useOrderWaiting(orderId: string): boolean {
   const { changes, outbox } = useSyncState();
   const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
