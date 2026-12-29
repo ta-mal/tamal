@@ -126,6 +126,7 @@ export function OrderHeader({
           onClick={onCancel}
         >
           <Icon name="trash" />
+          <span>{S.pos.cancelSheet.open}</span>
         </button>
       )}
     </header>

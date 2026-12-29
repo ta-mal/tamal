@@ -368,6 +368,8 @@ export interface Floor {
    * "Listo" as Cocina does (`marksReady`).
    */
   kitchen?: ReadonlyMap<string, boolean>;
+  /** #1903: the dishes agotado on this tablet's menu now: a tile's "Agotado: Pozole". */
+  soldOut?: ReadonlySet<string>;
 }
 
 /**
@@ -438,6 +440,7 @@ export async function readFloor(db: LocalDb): Promise<Floor> {
     names,
     stations: await readStations(db),
     kitchen: kitchenStaffOf(people),
+    soldOut: await readSoldOutItems(db),
   };
 }
 
