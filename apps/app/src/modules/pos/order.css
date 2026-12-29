@@ -1474,6 +1474,18 @@
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
+/* TM-2111: "Descuento hasta $45.00 · Pedir PIN para ampliar" under the discount in the foot. */
+.pos-paid-lines .pos-discount-cap {
+  align-items: center;
+  gap: 8px;
+}
+.pos-paid-lines .pos-discount-cap dt {
+  color: var(--accent-foreground);
+  font-weight: 600;
+}
+.pos-paid-lines div.pos-discount-cap:last-child dd {
+  font-size: inherit;
+}
 .pos-disc-btn.is-remove {
   border-color: var(--border);
   color: var(--muted-foreground);

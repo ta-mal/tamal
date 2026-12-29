@@ -198,7 +198,11 @@ export function OrderScreen({
   // #1597: the sent dish being remade.
   const [remaking, setRemaking] = useState<OrderLine | null>(null);
   // #169: the dish (or null: the whole order) the discount sheet is open on.
-  const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
+  // TM-2111: `widen`, "Pedir PIN para ampliar" on a whole-bill percent held at its pesos.
+  const [discounting, setDiscounting] = useState<{
+    line: OrderLine | null;
+    widen?: boolean;
+  } | null>(null);
   const [reopening, setReopening] = useState(false);
   // #1679: "Devolver un platillo" open on a closed account
   const [refundingDish, setRefundingDish] = useState(false);
@@ -1264,6 +1268,12 @@ export function OrderScreen({
       }
     />
   );
+  // TM-2111: "Pedir PIN para ampliar" opens the sheet on the bill's own percent and reason.
+  const billOff = order?.discount;
+  const widening =
+    discounting?.widen === true && billOff?.kind === 'percent' && billOff.percent != null
+      ? { percent: String(Number(billOff.percent)), reasonCode: billOff.reason_code }
+      : null;
   return (
     <div className="pos-order">
       {header}
@@ -1455,6 +1465,13 @@ export function OrderScreen({
           onDiscount={(line) => {
             setDiscounting({ line });
           }}
+          {...(canSell && order?.status === 'open'
+            ? {
+                onWidenDiscount: () => {
+                  setDiscounting({ line: null, widen: true });
+                },
+              }
+            : {})}
           onRemoveDiscount={(line) => {
             void actions.removeDiscount(line);
           }}
@@ -1629,14 +1646,17 @@ export function OrderScreen({
             discounting.line === null ? null : totalWith(order, discounting.line.id, value)
           }
           canGive={hasPermission(pos.permissions, 'pos.discount')}
+          initial={widening}
           authority={pos.authority}
           reasons={voidInfo.discountReasons}
           onClose={() => {
             setDiscounting(null);
           }}
           onConfirm={async (input) => {
+            // TM-2111: asked again with the same percent, reason and note, at what it is worth now
+            const note = widening === null ? {} : { note: order.discount?.note ?? null };
             await (discounting.line === null
-              ? actions.discountOrder(input)
+              ? actions.discountOrder({ ...input, ...note })
               : actions.discountLine(discounting.line, input));
             setDiscounting(null);
           }}

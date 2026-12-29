@@ -1052,6 +1052,8 @@ export interface Discount {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
+  /** Since TM-2111 (proposed, recommended default "tope-descuento", waiter loop r118): only for kind = percent: the most it takes off, in centavos (section 4 rule 5). A tablet sets it when a manager's PIN allows a percent off the whole order: the pesos the PIN sheet showed, the percent of the dishes that counted then. Dishes added later never take it past the cap; a new PIN gives a new cap. Null (or left out, from an older device): no cap, as before. The manager's proof signs it (section 5.7). */
+  cap?: Centavos | null;
   kind: DiscountKind;
   note?: string | null;
   /** Only for kind = percent. 0 < percent <= 100. */

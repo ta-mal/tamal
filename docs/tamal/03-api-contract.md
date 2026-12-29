@@ -1398,6 +1398,13 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    the lines still add up to the order. A discount for one check of a split is simply a line
    discount on its lines. "Earlier" is the order every merged document has: by `created_at`,
    then by `id` (section 5). A device must keep its lines in that order before it computes.
+   Since TM-2111 (proposed, recommended default "tope-descuento", waiter loop r118) a percent
+   with a `cap` (`Discount.cap`, centavos) takes the percent rounded half up once, then at most
+   the cap: `min(base, round(base x percent / 100), cap)`. A tablet sets it when a manager's PIN
+   allows a percent off the whole order: the percent of this base when the PIN was typed, the
+   pesos the PIN sheet showed. So a dish rung later never takes the discount past it, a dish taken
+   off lowers it under it, and a new PIN gives a new cap (vectors `percent_capped`,
+   `percent_under_cap`).
 6. **Line net** = gross - discounts. A line that does not count has net 0, no discount and
    no tax, and keeps its gross for the trail. A line counts unless it was voided (`void`) or
    another line replaced it (`superseded_by`, section 5.1 rule 10). Wherever these rules say
@@ -2258,6 +2265,13 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   to be stamped later than it (strict). A late event ends `permission_missing`,
   `identity_unverified` stays), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
+  Since TM-2111 (proposed, recommended default "tope-descuento") a percent on the whole order
+  that rests on a manager's PIN (`by` does not hold `pos.discount`) and has no `cap` (an older
+  tablet) is held too when it takes more now than it took on the dishes that counted at its `at`
+  (rung at or before it, not taken off or replaced by then): the PIN covered only those
+  (`tamal_pos_core.discount_cap`). A new PIN (a later `at`), or taking dishes off, ends the hold.
+  A capped percent never grows past its cap (section 4 rule 5): a device whose amounts took more
+  is stored and flagged `totals_mismatch`, never refused.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer; since v0.241.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
   at $0.00 with no payment), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
@@ -3462,7 +3476,9 @@ note, so a courtesy's reason cannot be edited after the proof. The message is
 discount's `at`, its `kind`, its value, its `reason_code` and its note (`discount_authorization_message`):
 a percent in its shortest form (`5.0000` is `5`, `012.50` is `12.5`), an amount in whole centavos, `-` for
 a courtesy (since v0.181.0, #1744, a courtesy with `qty` signs its `qty` as a whole number, `1`, so a proof
-for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
+for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`; since TM-2111,
+proposed, a percent with a `cap` signs `<percent>/<cap>`, the cap in whole centavos, `50/4500`, so a
+proof for $45.00 allows neither $150.00 nor no cap); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
 for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged

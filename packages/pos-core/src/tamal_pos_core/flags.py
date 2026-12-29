@@ -36,6 +36,7 @@ from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.change_fix import marked_fixes
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
+from tamal_pos_core.discount_cap import grew_past_its_pin
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.joined_table import on_joined_table
@@ -244,6 +245,10 @@ def _order_has_permissions(
     ]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
+        # TM-2111 (proposed): a PIN-backed percent with no cap (an older tablet) that grew past
+        # what the manager saw is held; a capped one never grows past its cap.
+        if grew_past_its_pin(order, staff):
+            return False
     for line in order.lines:
         if line.discount is not None:
             needs.append((Permission.pos_discount, line.discount.by, line.discount.authorized_by))
