@@ -2889,6 +2889,11 @@ export const S = {
     soldOutChanged: 'Este platillo cambió desde que lo viste. Ya está al día: intenta de nuevo.',
     soldOutDone: (name: string) => `“${name}” quedó agotado.`,
     backOnSaleDone: (name: string) => `“${name}” se vende otra vez.`,
+    // #1967 (proposed, recommended default "agotados", waiter loop r88)
+    soldOutChip: (n: number) => `Agotados (${String(n)})`,
+    soldOutNone: 'Nada está agotado.',
+    backAvailable: 'Volver a disponible',
+    backAvailableFor: (name: string) => `Volver a disponible: ${name}`,
   },
   modifiers: {
     newGroup: 'Nuevo grupo',
