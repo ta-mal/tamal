@@ -117,6 +117,12 @@ describe('groupLines across seats (#2004)', () => {
       ['2', false],
       ['1', true],
     ]);
+    // The row whose first line is done comes first, as that dish's first line did.
+    const doneFirst = groupLines([line('a', { done: true }), line('b'), line('c')]);
+    expect(doneFirst.map((r) => [r.qty, r.line.done])).toEqual([
+      ['1', true],
+      ['2', false],
+    ]);
   });
 
   it('lists no seats when no line of the row has one', () => {

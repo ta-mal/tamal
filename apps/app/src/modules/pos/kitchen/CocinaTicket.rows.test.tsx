@@ -110,6 +110,15 @@ describe('CocinaTicket rows (#1924)', () => {
     expect(html).not.toContain('class="cocina-seat"');
   });
 
+  it('disables every seat button while any plate of the row saves', () => {
+    const lines = [line('a', { seat: 1 }), line('b', { seat: 2 }), line('c', { seat: 3 })];
+    const saving = (l: KitchenLineView) => l.id === 'b';
+    const html = render(lines, no, saving);
+    const buttons = html.match(/<button[^>]*data-testid="cocina-seat"[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) expect(button).toContain('disabled=""');
+  });
+
   it('keeps a single seat as text, with no seat buttons', () => {
     const html = render([line('a', { seat: 4 }), line('b', { seat: 4 })], no, no);
     expect(count(html, 'data-testid="cocina-seat"')).toBe(0);

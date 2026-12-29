@@ -71,7 +71,7 @@ test.describe('Cocina groups a big table by dish (#2004)', () => {
     }
   });
 
-  test('a 12-seat round shows "9 × Gringa" and "3 × Gringa · sin cebolla", seats under each, Listo on screen at 1024x768', async ({
+  test('a 12-seat round shows "9 × Gringa" and "3 × Gringa" with "sin cebolla", seats under each, Listo on screen at 1024x768', async ({
     page,
   }) => {
     test.setTimeout(240_000); // the other runs may hold the location first
@@ -172,6 +172,7 @@ test.describe('Cocina groups a big table by dish (#2004)', () => {
       .nth(0)
       .getByRole('button', { name: new RegExp(`^Hecho: 9 ${dish}, Mesa`) })
       .click();
+    await expect(page.getByText(`Mesa ${label} lista`)).toBeVisible();
     await expect(ticket).toHaveCount(0);
   });
 });
