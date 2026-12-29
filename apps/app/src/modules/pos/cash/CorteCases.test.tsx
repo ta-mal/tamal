@@ -61,10 +61,22 @@ describe('the cases to review above the corte (#1686)', () => {
   it('lists the dish, the reason, who took it off and who allowed it, and when', () => {
     const words = text(html(DAY));
     expect(words).toContain('1 Coca-Cola · D-0002 $30.00');
-    expect(words).toContain('Motivo: Problema de calidad · Ya se preparó (merma)');
-    expect(words).toContain('Canceló Ana 19:20 · Autorizó Marisol');
+    // #1970: in the open order's words, "Anuló … · Autorizó …", then why and whether it was made
+    expect(words).toContain('19:20 · Anuló Ana · Autorizó Marisol');
+    expect(words).toContain('Problema de calidad · Ya estaba preparado (merma)');
+    expect(words).not.toContain('Canceló');
     expect(words).toContain('Motivo: Salió mal');
     expect(words).toContain('Pidió Ana 19:25');
+  });
+
+  it('names the void by its table when the bill had one (#1970)', () => {
+    const words = text(
+      renderToStaticMarkup(
+        <CorteCases report={DAY} context={CONTEXT} tables={{ o2: 'Mesa 2', o9: 'Mesa 9' }} />,
+      ),
+    );
+    expect(words).toContain('1 Coca-Cola · Mesa 2 $30.00');
+    expect(words).not.toContain('D-0002 $30.00');
   });
 
   it('says a quick void had no PIN, after who took it off (#2049)', () => {
@@ -74,8 +86,22 @@ describe('the cases to review above the corte (#1686)', () => {
       ...DAY,
       void_items: [{ ...first, was_prepared: false, authorized_by: null, quick: true }],
     };
-    expect(text(html(quick))).toContain('Canceló Ana 19:20 · sin PIN · anulación rápida');
-    expect(text(html(DAY))).not.toContain('anulación rápida');
+    expect(text(html(quick))).toContain('Anuló Ana · sin PIN (menos de 90 s)');
+    expect(text(html(DAY))).not.toContain('menos de 90 s');
+  });
+
+  it('says a void nobody allowed with no "Autorizó" and a person it cannot name as ?', () => {
+    const one = DAY.void_items?.[0];
+    if (one === undefined) throw new Error('no row');
+    const words = text(
+      html({
+        ...DAY,
+        void_items: [{ ...one, by: 'gone', authorized_by: null, was_prepared: false }],
+      }),
+    );
+    expect(words).toContain('19:20 · Anuló ?');
+    expect(words).not.toContain('Anuló ? · Autorizó');
+    expect(words).toContain('Problema de calidad · No se preparó');
   });
 
   it('gives the reverted payment its own row: method, folio, amount, tip, reason, who, PIN', () => {
