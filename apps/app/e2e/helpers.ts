@@ -84,9 +84,11 @@ export async function keepSalesOnTablet(page: Page): Promise<void> {
  * can occupy no one else's. The page's own `fetch` adds it, like `keepSalesOnTablet`, so a
  * closing context cannot skip it (#759). Call it before the page loads the app, once per test.
  * A fresh tablet is already its own: pairing with the demo code makes a new device each time.
+ * A layout check may pass its own `label` so the name it measures is the same width every run
+ * (the table's id is new either way, so it is still this test's alone).
  */
-export async function giveOwnTable(page: Page): Promise<string> {
-  const label = `M${Math.random().toString(36).slice(2, 7)}`;
+export async function giveOwnTable(page: Page, label?: string): Promise<string> {
+  label ??= `M${Math.random().toString(36).slice(2, 7)}`;
   // The id is made here, once: a second snapshot (after a `reset_required` or a `snapshot_due`)
   // must give the same table, or the test's open order would end up on a table the tablet lost.
   const id = randomUUID();
@@ -381,6 +383,42 @@ export async function addedNoticeGone(page: Page, dish: string): Promise<void> {
  */
 export async function floorDrawn(page: Page): Promise<void> {
   await expect(page.getByRole('group', { name: 'Áreas' })).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * TM-2025: waits until the floor is settled, by the app's own word: `data-settled="true"` on
+ * `.pos-floor` means no sync cycle is running and the floor is a read of the data as it is now
+ * (the next cycle can still start a moment later: `tapTable` covers that).
+ * The chip is no signal for this: it shows "Al día" before the first pull has run and says
+ * "Sincronizando…" only after a second, so a pull that brings another device's table (and moves
+ * every tile) shows nothing. A tap on a tile in that moment presses one tile and releases on the
+ * one that moved under the pointer: no click, and the screen never opens (main CI runs
+ * 52388773811, 52397163357).
+ */
+export async function floorSettled(page: Page): Promise<void> {
+  await expect(page.locator('.pos-floor[data-settled="true"]')).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * Taps a table's tile once the floor has settled, and checks that the tap did what it should:
+ * `opened` is what shows when it did. A pull can still start between the wait and the press (the
+ * tablet polls every 5 s); when the tile moved under the pointer, nothing opened, the floor is
+ * waited for again and the tile pressed again (up to 3 times). Opening a table twice is harmless.
+ * `opened` should be the screen the tap leads to (a heading, a sheet).
+ */
+export async function tapTable(page: Page, tile: Locator, opened: Locator): Promise<void> {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    // A slow screen may have opened after the last wait gave up: the floor is gone, so done.
+    if (await opened.isVisible()) return;
+    await floorSettled(page);
+    await tile.click();
+    const done = await opened.waitFor({ timeout: attempt < 3 ? 4_000 : 30_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (done) return;
+  }
+  await expect(opened).toBeVisible();
 }
 
 /**

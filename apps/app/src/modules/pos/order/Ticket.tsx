@@ -19,6 +19,7 @@ import { sendToLine } from '../stationNames';
 import type { SendNote } from '../useOrderActions';
 import { checkedAllergies, dishAllergy } from './allergy';
 import { lineCheckTag, moveTargets } from './checkNames';
+import { modifierText } from './modifierText';
 import './activeCheck.css';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
@@ -138,14 +139,7 @@ function LineBody({
   pick?: { selected: boolean; onPick: () => void };
 }) {
   const modifiers = line.modifiers ?? [];
-  const subs = modifiers.map((modifier) => {
-    const delta = modifier.price_delta ?? 0;
-    const times = modifier.qty ?? 1;
-    const name = times > 1 ? `${times} × ${modifier.name}` : modifier.name;
-    if (delta === 0) return name;
-    const amount = formatCentavos(delta);
-    return `${name} ${delta > 0 ? S.pos.item.extra(amount) : amount}`;
-  });
+  const subs = modifiers.map(modifierText);
   if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
   // #1306: a phone's open sheet also shows only the selected line's buttons, so four lines fit.
   const pick = pickOnTablet;
@@ -621,6 +615,13 @@ export function Ticket({
   const selectedKey = picked !== null && rows.some((row) => row.key === picked) ? picked : last;
   const selectedSent = rows.some((row) => row.key === selectedKey && isSent(row.line));
   const tablet = useTablet();
+  // TM-1968: on a tablet, several stations that did not print (each one sent, with a shared
+  // reason) are one row with one "Reimprimir"; tickets that were never sent keep their rows.
+  const noteItems = sendNote?.items ?? [];
+  const oneRow =
+    tablet &&
+    noteItems.length >= 2 &&
+    noteItems.every((item) => item.why === undefined && item.reprint);
   // The selected line opens its buttons: bring all of it into the lines' box (only the box moves).
   useLayoutEffect(() => {
     const list = scrollRef.current;
@@ -1040,7 +1041,37 @@ export function Ticket({
             <div className={`pos-send-note is-${sendNote.tone}`} role="alert">
               {sendNote.lead !== undefined && <p className="pos-send-lead">{sendNote.lead}</p>}
               <ul className="pos-send-list">
-                {sendNote.items.map((item) => (
+                {oneRow && (
+                  <li className="pos-send-item is-all">
+                    <strong>
+                      {S.pos.ticket.unprintedAll(
+                        sendNote.items.map((item) => item.stationName).join(', '),
+                      )}
+                    </strong>
+                    {onReprint !== undefined && (
+                      <button
+                        type="button"
+                        className="btn btn-outline pos-send-reprint"
+                        data-testid="reprint-kitchen"
+                        aria-label={S.pos.ticket.reprintStation(
+                          sendNote.items
+                            .filter((item) => item.reprint)
+                            .map((item) => item.stationName)
+                            .join(', '),
+                        )}
+                        disabled={sending}
+                        onClick={() => {
+                          for (const item of sendNote.items ?? []) {
+                            if (item.reprint) onReprint(item.stationId, item.stationName);
+                          }
+                        }}
+                      >
+                        {S.pos.ticket.reprintCopy}
+                      </button>
+                    )}
+                  </li>
+                )}
+                {(oneRow ? [] : sendNote.items).map((item) => (
                   <li key={item.stationId} className="pos-send-item">
                     <strong data-station={item.stationName}>{item.title}</strong>
                     {item.why !== undefined && <span>{item.why}</span>}

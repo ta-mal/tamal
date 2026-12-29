@@ -94,6 +94,8 @@ import { joinMarksOf } from '../floor/otherJoins';
 import { appsFor } from '../../../local/deliveryApps';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
+import { TableNoteSheet } from './TableNoteSheet';
+import { useTableNote } from './useTableNote';
 import { useOrderName } from './useOrderName';
 import { PickupBar } from './PickupBar';
 import { usePickup } from './usePickup';
@@ -274,12 +276,15 @@ export function OrderScreen({
   // #1246: the optional name of an order with no table.
   const nameState = useOrderName(guestState.target, order);
   const [naming, setNaming] = useState(false);
+  // #1883: "Nota de mesa", the note of a table's order.
+  const tableNoteState = useTableNote(nameState.target, order);
+  const [notingTable, setNotingTable] = useState(false);
   // #1649: "¿Para cuándo?" of a take-out.
   const pickupState = usePickup(nameState.target, order);
   // #1194: set while "Enviar y cobrar" waits for its send: the pay sheet follows, not Mesas.
   const payAfterSend = useRef(false);
   const actions = useOrderActions(
-    nameState.target,
+    tableNoteState.target,
     order,
     setOrderId,
     weightItems,
@@ -640,6 +645,7 @@ export function OrderScreen({
       fixingChange !== null ||
       transferring ||
       naming ||
+      notingTable ||
       cancelling ||
       leaving ||
       billing !== null ||
@@ -879,6 +885,17 @@ export function OrderScreen({
       ? nameState.offered
       : provisional.table_id == null && provisional.status === 'open';
   const chipName = provisional === null ? nameState.name : (provisional.name ?? null);
+  // #1883: the table note's chip too is in its place from the first frame (not pressable until read).
+  const tableNoteOffered =
+    provisional === null
+      ? tableNoteState.offered
+      : provisional.table_id != null && provisional.status === 'open';
+  const tableNoteShown =
+    provisional === null
+      ? tableNoteState.note
+      : (provisional.note?.trim() ?? '') === ''
+        ? null
+        : (provisional.note ?? null);
   // #1649: the pickup chip too is in its place from the first frame (not pressable until read).
   const pickupOffered =
     provisional === null
@@ -913,6 +930,16 @@ export function OrderScreen({
               name: chipName,
               onOpen: () => {
                 setNaming(true);
+              },
+            }
+          : undefined
+      }
+      tableNote={
+        canSell && tableNoteOffered
+          ? {
+              note: tableNoteShown,
+              onOpen: () => {
+                setNotingTable(true);
               },
             }
           : undefined
@@ -1241,10 +1268,20 @@ export function OrderScreen({
           onJoined={setOrderId}
         />
       )}
-      {(guestState.error ?? nameState.error ?? pickupState.error) !== null && (
+      {(guestState.error ?? nameState.error ?? pickupState.error ?? tableNoteState.error) !==
+        null && (
         <p role="alert" className="pos-detail-empty">
-          {guestState.error ?? nameState.error ?? pickupState.error}
+          {guestState.error ?? nameState.error ?? pickupState.error ?? tableNoteState.error}
         </p>
+      )}
+      {notingTable && (
+        <TableNoteSheet
+          note={tableNoteState.note}
+          onSave={tableNoteState.choose}
+          onClose={() => {
+            setNotingTable(false);
+          }}
+        />
       )}
       {naming && (
         <NameSheet

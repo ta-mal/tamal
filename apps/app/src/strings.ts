@@ -527,6 +527,11 @@ export const S = {
     },
     elapsed: elapsedText,
     elapsedSpoken: elapsedSpokenText,
+    // DECISION (proposed, recommended default "tiempo-abierta", waiter loop r87, TM-1974): a tile
+    // with no kitchen wait (only drinks sent, or the food served) says its minutes are the time the
+    // table has been open. Text: "Abierta 13 min", spoken "Abierta hace 13 minutos".
+    openFor: (minutes: number) => `Abierta ${elapsedText(minutes)}`,
+    openForSpoken: (minutes: number) => `Abierta hace ${elapsedSpokenText(minutes)}`,
     guests: (n: number) => `${n} pers.`,
     guestsSpoken: (n: number) => (n === 1 ? '1 persona' : `${n} personas`),
     unsent: (n: number) => (n === 1 ? '1 sin enviar' : `${n} sin enviar`),
@@ -665,6 +670,13 @@ export const S = {
       show: 'Mostrar',
       mine: 'Mis mesas',
       everyone: 'Todas',
+      // DECISION (proposed, recommended default, 2026-12-28, waiter loop r65, TM-1890): a third
+      // choice next to "Mis mesas" and "Todas" for everyone: every open table as a row, the one
+      // open the longest first, with the waiter, the time and the total. New Spanish: "Abiertas",
+      // "Mesas abiertas, la más antigua primero", "No hay mesas abiertas.".
+      open: 'Abiertas',
+      openList: 'Mesas abiertas, la más antigua primero',
+      openEmpty: 'No hay mesas abiertas.',
       mineHint: (n: number) => (n === 1 ? '1 mesa tuya' : `${n} mesas tuyas`),
       ofWaiter: (name: string) => `Mesa de ${name}`,
       // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
@@ -940,7 +952,16 @@ export const S = {
       note: 'Nota para cocina',
       optional: 'Opcional',
       notePlaceholder: 'Otra indicación',
-      quickNotes: ['Sin cebolla', 'Sin cilantro', 'Sin salsa', 'Bien dorado', 'Empacar'],
+      // #1883 (proposed, recommended default, waiter loop r62): "Porción de niño" is a note only;
+      // the price does not change.
+      quickNotes: [
+        'Sin cebolla',
+        'Sin cilantro',
+        'Sin salsa',
+        'Bien dorado',
+        'Empacar',
+        'Porción de niño',
+      ],
       // DECISION (proposed, 2026-12-19, #1173; design 08 section 5.2): the two buttons under a
       // dish's face, the sheets they open, and the notice after an extra.
       extrasButton: '+ Extras',
@@ -970,6 +991,9 @@ export const S = {
       quantity: 'Cantidad',
       less: 'Menos',
       more: 'Más',
+      // DECISION (proposed, recommended default, waiter loop r70, #1905): the "−" beside an option
+      // taken in a group of several ("elige 2") takes one of it off.
+      oneLess: (name: string) => `Uno menos de ${name}`,
       add: 'Agregar',
       save: 'Guardar',
       estimate: (amount: string) => `Aprox. ${amount}`,
@@ -1277,6 +1301,9 @@ export const S = {
       // #1129: with several stations the note is one short entry per station (title + its own
       // "Reimprimir"), and the shared tail once under them.
       unprintedTitle: (station: string) => `No se imprimió la comanda de ${station}`,
+      // DECISION (proposed, recommended default, supervisor, 2026-12-28, TM-1968): on a tablet,
+      // two stations or more that did not print are one row with one "Reimprimir" for all.
+      unprintedAll: (stations: string) => `No se imprimió: ${stations}`,
       unprintedTail: (stations: string) => `Quedó enviada; avísale a ${stations} a mano.`,
       // DECISION (proposed, recommended default, 2026-12-24, TM-1451): on a phone's collapsed bar
       // the entries are only station chips, so the bar's left label says what happened (the
@@ -1339,9 +1366,13 @@ export const S = {
       byOriginShared: (names: string) => `${names} · lo compartido se divide entre las mesas`,
       originName: (table: string | null) => (table === null ? 'Otra mesa' : `Mesa ${table}`),
       mode: 'Cómo dividir',
-      parts: 'Partes',
+      // DECISION (proposed, recommended default "entre-mitad", waiter loop r91, TM-1974): the
+      // split sheet says "Entre 2" like the payment sheet, and the 2-part chip says "Entre 2
+      // (mitad)" so "mitad" is findable. Was "Partes" and "2 partes".
+      parts: 'Entre',
       // #1165 (proposed): tapping a number splits at once (design 5.5); "Otro" opens the stepper.
-      partsChip: (count: number) => `${count} partes`,
+      partsChip: (count: number) => (count === 2 ? 'Entre 2 (mitad)' : `Entre ${count}`),
+      partsChipText: (count: number) => (count === 2 ? '2 (mitad)' : String(count)),
       other: 'Otro',
       fewer: 'Una parte menos',
       more: 'Una parte más',
@@ -2023,6 +2054,21 @@ export const S = {
         left: (n: number) =>
           n === 0 ? 'Ya no caben más letras' : n === 1 ? '1 letra más' : `${n} letras más`,
       },
+      // DECISION (proposed, recommended default "nota-de-mesa", 2026-12-28, #1883, waiter loop
+      // r62): a note for the whole table, in the bar of a table's order. Text: "Nota de mesa",
+      // "Nota de la mesa", "La ven los meseros en Mesas y la cocina en la comanda.", chips
+      // "Silla para bebé" "Cumpleaños" "Prisa", "Otra indicación", "Guardar", "Quitar nota".
+      tableNote: {
+        chip: 'Nota de mesa',
+        title: 'Nota de la mesa',
+        subtitle: 'La ven los meseros en Mesas y la cocina en la comanda.',
+        label: 'Nota',
+        placeholder: 'Otra indicación',
+        quick: ['Silla para bebé', 'Cumpleaños', 'Prisa'] as readonly string[],
+        save: 'Guardar',
+        clear: 'Quitar nota',
+        tip: (note: string) => `Nota de mesa: ${note}`,
+      },
       // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out can
       // be for later. One chip in the order's bar, "Ahora" (default) or "Recoge 13:40", opens
       // "¿Para cuándo?": "Ahora" "15 min" "30 min" "45 min" and "Otra hora"; the dishes reach the
@@ -2412,10 +2458,22 @@ export const S = {
         'Tú no puedes registrar movimientos de caja y ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo registre.',
       close: 'Cerrar turno',
       // #1822 (proposed, "mesas-abiertas"): asked once before the count when tables are open
-      openTablesAsk: (count: number) =>
-        count === 1
-          ? 'Hay 1 mesa abierta. ¿Cerrar el turno de todos modos?'
-          : `Hay ${count} mesas abiertas. ¿Cerrar el turno de todos modos?`,
+      // DECISION (proposed, recommended default "cerrar-por-que", waiter loop r91, TM-1974): the
+      // same warning also counts the dishes nobody sent and the bills paid in part. Text: "Hay 1
+      // mesa abierta · 2 platillos sin enviar · 1 cuenta con pago parcial. ¿Cerrar el turno de
+      // todos modos?" (each extra only when above 0).
+      openTablesAsk: (count: number, unsent = 0, partial = 0) => {
+        const facts = [
+          count === 1 ? 'Hay 1 mesa abierta' : `Hay ${count} mesas abiertas`,
+          ...(unsent > 0
+            ? [unsent === 1 ? '1 platillo sin enviar' : `${unsent} platillos sin enviar`]
+            : []),
+          ...(partial > 0
+            ? [partial === 1 ? '1 cuenta con pago parcial' : `${partial} cuentas con pago parcial`]
+            : []),
+        ];
+        return `${facts.join(' · ')}. ¿Cerrar el turno de todos modos?`;
+      },
       openTablesHint: 'Su venta cuenta en el corte en que se cierren.',
       openTablesGo: 'Cerrar de todos modos',
       openTablesBack: 'Volver',
@@ -2450,6 +2508,13 @@ export const S = {
       casesReversed: 'Cobros revertidos',
       casesTip: (amount: string) => `Propina ${amount}`,
       casesCost: (amount: string) => `costo ${amount}`,
+      // DECISION (proposed, recommended default "descuentos-en-corte", 2026-12-27, #1800): the
+      // discounts and courtesies as two more groups, by reason with their subtotals, then each
+      // one with its bill, who gave it and when, and who allowed it. "Descuentos" counts the
+      // courtesies too, so its list ends with them as one subtotal.
+      casesDiscounts: 'Descuentos',
+      casesCourtesies: 'Cortesías',
+      casesCourtesiesApart: 'Cortesías (ver abajo)',
       newShift: 'Abrir otro turno',
       // DECISION (proposed, 2026-12-15, #175): counting a closed shift's drawer again.
       recount: 'Volver a contar el cajón',
