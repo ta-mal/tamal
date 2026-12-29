@@ -1,12 +1,10 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.262.0** (`API_VERSION` 0.262.0; v0.262.0, 2026-12-28, #1750, proposed, recommended
-default "devolver-sin-cortesia": version only, no model or route; a dish refund that names a unit a courtesy freed is over
-(stored, flagged `sync_conflict`, its corte row `over`, worth nothing; it still uses up the units paid for it covers, a
-"Devolver toda la cuenta" too, every part over; section "Courtesies on the corte"), and the shared vectors
-`dish_refund.json` say so; no migration; minimum app unchanged (0.41.0 on main); 0.241.0 (#1854) is on main and open PRs
-name versions up to 0.261.0, so this takes 0.262.0 (it was 0.182.0, then 0.184.0, 0.192.0, 0.207.0, 0.214.0, 0.227.0 and
-0.239.0);
+Date: 2026-12-02. Status: **proposed, v0.241.0** (`API_VERSION` 0.241.0; 2026-12-28, #1750, proposed, recommended default
+"devolver-sin-cortesia", note `changes/contract/TM-1750.md` (the version is counted, TM-1931): no model or route; a dish
+refund that names a unit a courtesy freed is over (stored, flagged `sync_conflict`, its corte row `over`, worth nothing; it
+still uses up the units paid for it covers, a "Devolver toda la cuenta" too, every part over; section "Courtesies on the
+corte"), and the shared vectors `dish_refund.json` say so; no migration; minimum app unchanged;
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
