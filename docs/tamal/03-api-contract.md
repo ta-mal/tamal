@@ -2332,7 +2332,12 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   device may push the closed shift in one push and its payments in the pushes that follow,
   in either order. A payment or a cash movement may also point at a shift the server has not
   received yet: it is stored, and nothing is raised. A shift closed by the same push does
-  not count as closed before it.
+  not count as closed before it. TM-2043 (proposed, recommended default "propina-despues"):
+  a tip-only payment (`amount` 0, a tip the guest added after the bill was charged, taken on
+  the closed bill as its own payment) that names a shift the server holds closed before this
+  push raises it whatever its `created_at` or device: the server's record decides, never the
+  tablet's clock. It is still stored; its tip counts like any payment's (`Totals.tip`, the
+  corte's `tips`, the waiter's tips) and it adds nothing to the sale (`paid`, `due`).
 - `clock_skew`: the push's `sent_at` is more than 5 minutes from the server's clock, either
   way, or a document's `updated_at` (a cash movement's `created_at`) is more than 5 minutes
   ahead of it. Only documents the push changed are marked. Also (#1009): a document with any
