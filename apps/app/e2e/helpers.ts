@@ -387,7 +387,11 @@ export async function floorDrawn(page: Page): Promise<void> {
  * Taps a dish's face (a `.pos-item` button) with Enter: the same click, with no press to time
  * (#1339, #1341). Since TM-1346 a mouse press is never a long press, so a plain `click()` is
  * safe too; this stays for the specs that already use it.
+ *
+ * #1930: a search that finds nothing yet (a dish the tablet has not pulled) offers "Agregar «…»
+ * fuera de menú", whose name holds what was typed, so a face found by the dish's name could be
+ * that offer. It never is a dish: the tap waits for the dish's own face.
  */
 export async function tapDish(face: Locator): Promise<void> {
-  await face.press('Enter');
+  await face.and(face.page().locator(':not([data-testid="off-menu-open"])')).press('Enter');
 }
