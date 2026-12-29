@@ -1710,7 +1710,8 @@ export function createOrderCommands(
     actor: Actor,
   ): Promise<Order> {
     const fixed = { ...asked, lineId: asked.priceApproval?.lineId ?? uuidv7(actor.now) };
-    const allowed = input.discountApproval ?? input.priceApproval;
+    // `replaceDish` copied the price approval's key here when no other PIN was typed.
+    const allowed = input.discountApproval;
     if (allowed === undefined) {
       if (!hasPermission(who.permissions, 'pos.discount')) {
         throw new PosError('line_discounted', 'the new price needs a manager PIN for the discount');
@@ -1900,20 +1901,34 @@ export function createOrderCommands(
         });
       }),
 
-    replaceDish: (orderId, lineId, input) =>
-      forgetting(input, () => {
+    replaceDish: (orderId, lineId, input) => {
+      // One PIN for both (TM-2117): the price proof zeroes its key, so the discount's proof
+      // signs with a copy taken first, zeroed with the others whatever happens.
+      const price = input.priceApproval;
+      const both: DishInput =
+        input.discountApproval !== undefined || price === undefined
+          ? input
+          : {
+              ...input,
+              discountApproval: {
+                staffId: price.staffId,
+                keys: { proofKey: Uint8Array.from(price.keys.proofKey) },
+              },
+            };
+      return forgetting(both, () => {
         requireSell(who);
         return onOrder(orderId, async (order, actor, db) => {
-          const asked = await lineInput(db, input, actor);
+          const asked = await lineInput(db, both, actor);
           try {
             // A dish with no discount, or one that charges the same, needs nobody (TM-2117).
             return replaceLine(order, lineId, asked, actor);
           } catch (error) {
             if (!(error instanceof PosError) || error.code !== 'line_discounted') throw error;
-            return discountGivenAgain(db, order, lineId, asked, input, actor);
+            return discountGivenAgain(db, order, lineId, asked, both, actor);
           }
         });
-      }),
+      });
+    },
 
     repeatRound: (orderId, lineIds, checkId) =>
       selling(async () => {

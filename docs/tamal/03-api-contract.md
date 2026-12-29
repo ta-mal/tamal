@@ -3474,7 +3474,10 @@ two subjects no longer check. A discount whose proof does not check is stored an
 The new version (`replaces_line_id`) of an unsent dish whose line discount is exactly the one of the
 version it replaces, for the same `menu_item_id`, the same `qty` and the same gross (`line_gross`: a
 note, a seat, an extra of the same price), carries that same fact: it is no new act, because its proof
-was checked with the version it was made for. Any other dish, count or gross makes the discount a new
+was checked with the version it was made for. That holds only when the chain of such versions ends at
+a line the server holds (its stored copy wins over a pushed copy of it) or at a new line of the push
+whose own discount is checked as a new act; a line that names itself, a loop or a chain that ends at
+nothing is checked as a new act. Any other dish, count or gross makes the discount a new
 act of the new line: its `by` needs a PIN session and its `authorized_by` a proof for the new line's id
 and the discount's `at` (the tablet gives the same kind, value, reason and note again, `at` the new
 line's `created_at`, with the manager's PIN). One that kept the old proof is `identity_unverified`, one

@@ -140,6 +140,46 @@ def test_another_dish_at_the_same_price_needs_its_own_proof() -> None:
     assert flags == [SyncFlag.identity_unverified]
 
 
+def test_a_chain_of_changes_in_one_push_carries_from_its_first_proven_version() -> None:
+    # Sold, discounted and changed twice before the first push (an offline tablet): clean.
+    note = changed().model_copy(update={"discount": FIRST})
+    seat = line(3, PRICE, t=2).model_copy(
+        update={"replaces_line_id": note.id, "note": "sin cebolla", "seat": 2, "discount": FIRST}
+    )
+    merged = merge_order(None, order([GIVEN, note, seat]), CHECKED)
+    assert merged.result.flags == []
+
+
+FORGED = discount("100", t=1, by=WAITER, authorized_by=MANAGER).model_copy(
+    update={"authorization_proof": "A" * 43 + "="}
+)
+
+
+def test_a_line_that_names_itself_is_no_carry() -> None:
+    selfish = line(2, PRICE, t=1)
+    selfish = selfish.model_copy(update={"replaces_line_id": selfish.id, "discount": FORGED})
+    merged = merge_order(None, order([selfish]), CHECKED)
+    assert merged.result.flags == [SyncFlag.identity_unverified]
+
+
+def test_two_new_lines_that_name_each_other_are_no_carry() -> None:
+    a, b = line(2, PRICE, t=1), line(3, PRICE, t=1)
+    a = a.model_copy(update={"replaces_line_id": b.id, "discount": FORGED})
+    b = b.model_copy(update={"replaces_line_id": a.id, "discount": FORGED})
+    merged = merge_order(None, order([a, b]), CHECKED)
+    assert merged.result.flags == [SyncFlag.identity_unverified]
+
+
+def test_what_the_server_holds_wins_over_a_pushed_copy_of_it() -> None:
+    # The push claims the stored dish was two all along, so two with its proof would "carry".
+    stored = held_first()
+    claimed = GIVEN.model_copy(update={"qty": D("2")})
+    two = changed(qty="2").model_copy(update={"discount": FIRST})
+    merged = merge_order(stored, order([claimed, two]), CHECKED)
+    assert merged.document is not None
+    assert SyncFlag.identity_unverified in merged.result.flags
+
+
 def test_the_same_charge_from_another_count_needs_its_own_proof() -> None:
     # One dish with a $65.00 extra charges what two plain ones do: a courtesy on some units, or
     # the count itself, is not the same thing, so the discount is not carried as it was.

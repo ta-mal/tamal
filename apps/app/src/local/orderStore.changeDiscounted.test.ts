@@ -1,4 +1,4 @@
-import type { Permission, PosStaff } from '@tamal/api-client';
+import type { MenuItem, Permission, PosStaff } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -31,6 +31,14 @@ const BETO_STAFF = {
   role: 'waiter',
   permissions: ['pos.sell'],
 } satisfies PosStaff;
+/** An open price whose floor is $200.00: under it a manager's PIN allows the price. */
+const MERCADO = {
+  ...GRINGA,
+  id: id(212),
+  name: 'Pesca del mercado',
+  open_price: true,
+  min_price: 20000,
+} as MenuItem;
 const driver: PrintDriver = { print: () => Promise.resolve({ ok: true }) };
 
 async function hmac(key: Uint8Array<ArrayBuffer>, text: string): Promise<string> {
@@ -145,6 +153,57 @@ describe('Cambiar on a dish with a discount (TM-2117)', () => {
       authorization_proof: null,
     });
     expect(after.totals).toMatchObject({ discount: 2600, total: 10400 });
+  });
+
+  it("one PIN for both: a price under the floor's PIN also proves the discount again", async () => {
+    const who = { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A', permissions: ['pos.sell'] };
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(
+      db,
+      snapshotOf({ menu_items: [MERCADO], staff: [ANA, MARISOL_STAFF, BETO_STAFF] }),
+    );
+    let clock = Date.parse('2026-12-29T19:00:00Z');
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      who as Parameters<typeof createOrderCommands>[1],
+      () => (clock += 1000),
+      () => driver,
+    );
+    const opened = await commands.addDish(
+      { orderId: null, tableId: id(401) },
+      { menuItemId: MERCADO.id, unitPrice: 30000 },
+    );
+    const lineId = opened.lines?.[0]?.id ?? '';
+    await commands.discountLine(opened.id, lineId, {
+      kind: 'percent',
+      percent: '20',
+      reasonCode: 'promo',
+      authorizer: { staffId: MARISOL, keys: proofKey() },
+    });
+    const keys = proofKey();
+    const secret = Uint8Array.from(keys.proofKey);
+    const after = await commands.replaceDish(opened.id, lineId, {
+      menuItemId: MERCADO.id,
+      unitPrice: 15000,
+      priceApproval: { staffId: MARISOL, keys },
+    });
+    const [now] = counting(after);
+    const line = after.lines?.find((l) => l === now);
+    const discount = line?.discount;
+    expect(line?.price_approval?.authorized_by).toBe(MARISOL);
+    expect(discount).toMatchObject({ authorized_by: MARISOL, percent: '20' });
+    const message = discountAuthorizationMessage(
+      MARISOL,
+      who.deviceId,
+      'line_discount',
+      line?.id ?? '',
+      Date.parse(discount?.at ?? ''),
+      { kind: 'percent', percent: '20', reasonCode: 'promo', note: null },
+    );
+    expect(discount?.authorization_proof).toBe(await hmac(secret, message));
+    expect(keys.proofKey.every((b) => b === 0)).toBe(true);
   });
 
   it('a person who may not allow a discount cannot be the one who allows it again', async () => {

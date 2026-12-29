@@ -132,20 +132,43 @@ def _discount(
         )
 
 
-def _carried_as_it_was(line: OrderLine, versions: Mapping[UUID, OrderLine]) -> bool:
-    """TM-2117 (proposed, recommended default): a changed dish (a note, a seat, an extra of the
-    same price) that keeps the very discount of the version it replaces, for the same dish, count
-    and charge, carries that fact, not a new one: its proof was checked with the version it was
-    made for (in this push or when that one arrived), so it is no new act. Another dish, count or
-    price is a new discount on a new line, and needs a proof for that line (contract 5.7)."""
-    before = None if line.replaces_line_id is None else versions.get(line.replaces_line_id)
+def _same_fact(before: OrderLine, after: OrderLine) -> bool:
+    """The very discount, on the same dish, count and charge (a note, a seat, an extra of the same
+    price changed)."""
     return (
-        before is not None
-        and before.discount == line.discount
-        and before.menu_item_id == line.menu_item_id
-        and before.qty == line.qty
-        and line_gross(before) == line_gross(line)
+        before.discount == after.discount
+        and before.menu_item_id == after.menu_item_id
+        and before.qty == after.qty
+        and line_gross(before) == line_gross(after)
     )
+
+
+def _carried_as_it_was(
+    line: OrderLine, had: Mapping[UUID, OrderLine], pushed: Mapping[UUID, OrderLine]
+) -> bool:
+    """TM-2117 (proposed, recommended default): a new line that keeps the very discount of the
+    version it replaces (`_same_fact`) carries that fact, not a new one, so it is no new act, but
+    only when the chain of such versions ends at a proven one: a line the server holds (it was
+    checked when it arrived; what the server holds wins over a pushed copy of it), or a new line
+    of this push whose own discount is a new act, checked here. A line that names itself, a loop
+    or a chain that ends nowhere is no carry. Another dish, count or price is a new discount on a
+    new line, and needs a proof for that line (contract 5.7)."""
+    if line.id in had:
+        return False
+    seen = {line.id}
+    current = line
+    while True:
+        named = current.replaces_line_id
+        if named is not None and named in seen:
+            return False  # a loop: nothing in it was proven
+        before = None if named is None else had.get(named) or pushed.get(named)
+        if before is None or not _same_fact(before, current):
+            # `current` carries nothing, so its own discount is a new act, checked.
+            return current is not line
+        if before.id in had:
+            return True
+        seen.add(before.id)
+        current = before
 
 
 def void_act(line_id: UUID, void: LineVoid) -> Act:
@@ -171,7 +194,7 @@ def new_acts_of_order(
         acts += _discount(pushed.discount, "order_discount", pushed.id, sent.discount)
 
     had_lines = {line.id: line for line in stored.lines} if stored is not None else {}
-    versions = had_lines | {line.id: line for line in pushed.lines}
+    pushed_lines = {line.id: line for line in pushed.lines}
     for line, written in zip(pushed.lines, sent_lines, strict=True):
         had = had_lines.get(line.id)
         if had is None:
@@ -196,7 +219,7 @@ def new_acts_of_order(
         if (
             line.discount is not None
             and (had is None or had.discount != line.discount)
-            and not _carried_as_it_was(line, versions)  # TM-2117
+            and not _carried_as_it_was(line, had_lines, pushed_lines)  # TM-2117
         ):
             acts += _discount(line.discount, "line_discount", line.id, written.discount)
 
