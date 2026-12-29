@@ -370,8 +370,14 @@ function remakeTickets(
 ): KitchenTicketView[] {
   const ready = readyRemakeIds(order, kitchen);
   const ageOf = replacedAgeOf(order, replaced);
+  const byId = new Map((order.lines ?? []).map((each) => [each.id, each] as const));
   return (order.events ?? []).flatMap((event) => {
-    const line = remadeLine(order, event);
+    const remade = remadeLine(order, event);
+    // #1831: a dish whose extras changed after its REHACER (or partly voided) is what is left of
+    // it, with its CAMBIO: its first ticket is struck, so this one is where the cook reads it.
+    const live =
+      remade?.void == null ? remade : byId.get([...liveLineIds(order, [remade.id])][0] ?? '');
+    const line = live ?? remade;
     // A dish nobody sent has nothing to remake (only a modified tablet pushes one; the corte
     // does not count it either).
     if (line?.sent_at == null || ready.has(event.id) || Date.parse(event.at) < since) return [];
@@ -399,6 +405,7 @@ function remakeTickets(
             // is no longer what the cook reads.
             // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
             soldOut: !voided && replaced.replacing.has(event.id) && soldOutOf(line),
+            change: voided ? null : kitchenChange(order, line, { stationId, stations }),
           },
         ],
         addition: false,

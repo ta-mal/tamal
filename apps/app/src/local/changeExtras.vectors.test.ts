@@ -201,6 +201,28 @@ describe('Cambiar extras on a sent dish, the contract vectors (#1831)', () => {
     expect(text(jobs.at(-1))).toContain('CAMBIO: CON AGUACATE');
   });
 
+  // Skeptic review (merge of #1946): a change of a dish whose open REHACER replaced its ticket.
+  it('a dish under an open REHACER shows its new extras there, never vanishing', async () => {
+    const c = VECTORS.cases[1];
+    if (c === undefined) throw new Error('no case');
+    const { db, commands, order, line } = await sent(c);
+    await commands.remakeDish(order.id, line.id, { note: 'Bien dorado', reasonCode: null });
+    await commands.changeExtras(order.id, line.id, { options: counted(c.after), authorizer: null });
+    const after = await readOrder(db, order.id);
+    if (after === null) throw new Error('the order is gone');
+    const now = after.lines?.find((l) => l.void == null);
+    const shown = kitchenTickets(
+      [after],
+      [COCINA],
+      COCINA.id,
+      Date.parse(after.updated_at),
+      new Map(),
+    )
+      .flatMap((ticket) => ticket.lines)
+      .filter((l) => !l.voided && !l.replaced);
+    expect(shown.map((l) => [l.id, l.change])).toEqual([[now?.id, c.kitchen]]);
+  });
+
   it('a person who may void lowers the price with no PIN', async () => {
     const c = VECTORS.cases[0];
     if (c === undefined) throw new Error('no case');

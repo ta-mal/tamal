@@ -209,6 +209,7 @@ export function replacementsOf(
  * replaces the dish's first ticket). It names it whether or not that REHACER was marked Listo: the
  * rule above decides.
  */
+// TODO: #2008 a remake of a changed dish or a partial void's leftover replaces the first ticket of the line it continues.
 export function replacesFor(order: Order, lineId: string): string | null {
   const remakes = remakesOf(order);
   const targets = targetsOf(remakes);
