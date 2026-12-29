@@ -29,6 +29,7 @@ import { HandIns } from './HandIns';
 import { owedOf } from './owed';
 import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
+import { RevertedHandIns } from './RevertedHandIns';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
 import { NoPinRow } from './NoPinRow';
@@ -375,6 +376,7 @@ export function CashScreen() {
         }
       />
       <TipsReversed rows={desk.tipsReversed} />
+      <RevertedHandIns rows={desk.revertedHandIns} />
       <Ledger
         desk={desk}
         stampOf={stampOf}
