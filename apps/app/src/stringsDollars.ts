@@ -2,6 +2,8 @@
  * TM-2105 (proposed, recommended default "dolares"; design 08 sections 6.1 and 6.2): the copy of
  * US dollar payments, apart from `strings.ts` so that file does not grow. Mexican Spanish.
  */
+import { handInMoves, type HandInUsd, NO_USD } from './local/handInDollars';
+import { formatCentavos } from './strings';
 
 /** US cents as a person reads them: 2000 is "US$20.00", 123456 is "US$1,234.56". */
 export function formatUsd(cents: number): string {
@@ -69,4 +71,36 @@ export const DOLLARS = {
   over: (usd: string) => `Sobra ${usd}`,
   corteTitle: 'DÓLARES EN CAJA',
   notCounted: 'Sin contar',
+  // skeptic round 2: a rate outside 5 to 50 pesos per dollar asks once more ("172.5" for "17.25")
+  rateSure: (rate: string) => `¿Seguro? $${rateText(rate)} por dólar`,
+  rateSureYes: 'Sí, guardar',
+  rateSureFix: 'Corregir',
 } as const;
+
+/**
+ * TM-2105 (skeptic round 2): a waiter's hand-in holding dollars, in the cashier's words for
+ * Caja's rows ("US$20.00 · le das $85.00": she hands the dollars, he gives back the change she
+ * paid from her pocket; "US$20.00 y $15.00": pesos her way too). No dollars: the pesos alone.
+ */
+export function cashierHandIn(pending: number, usd: HandInUsd | undefined): string {
+  const moves = handInMoves(pending, usd ?? NO_USD);
+  if (moves === null) return formatCentavos(pending);
+  const dollars = formatUsd(moves.usd);
+  if (moves.pesos < 0) return `${dollars} · le das ${formatCentavos(-moves.pesos)}`;
+  return moves.pesos > 0 ? `${dollars} y ${formatCentavos(moves.pesos)}` : dollars;
+}
+
+/** The same in her words on Mi turno: "Entrega {big} {rest}". */
+export function mineHandIn(
+  pending: number,
+  usd: HandInUsd | undefined,
+): { big: string; rest: string } {
+  const moves = handInMoves(pending, usd ?? NO_USD);
+  if (moves === null) return { big: formatCentavos(pending), rest: 'al cajero' };
+  const big = formatUsd(moves.usd);
+  if (moves.pesos < 0) return { big, rest: `al cajero y recibe ${formatCentavos(-moves.pesos)}` };
+  return {
+    big,
+    rest: moves.pesos > 0 ? `y ${formatCentavos(moves.pesos)} al cajero` : 'al cajero',
+  };
+}

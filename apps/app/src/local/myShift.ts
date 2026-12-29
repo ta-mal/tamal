@@ -10,6 +10,7 @@ import { cappedSum } from '@tamal/money';
 import type { LocalDb } from '../db/types';
 import { amountLeft } from '../modules/pos/orders';
 import { leftHandIns, leftWrittenOff } from './leftHandIns';
+import { addUsd, type HandInUsd, leftUsd, NO_USD } from './handInDollars';
 import { heldOrders, heldShifts } from './shiftStore';
 import { countedPayments, countsAsTicket, shiftsById, tableCashOf } from './shiftRules';
 import { businessToday } from './orderDocs';
@@ -121,6 +122,8 @@ export interface MyShift {
    * #1474: plus what a closed shift's close left with her (`toHandInClosed`).
    */
   toHandIn: Centavos;
+  /** TM-2105: the dollars in `toHandIn`, so Mi turno says what changes hands (`mineHandIn`). */
+  toHandInUsd: HandInUsd;
   /**
    * #1474: the part of `toHandIn` that closed shifts left with her (`ShiftClose.hand_ins_left`,
    * the closes this device still holds): no cashier receives it in Caja, a manager follows up.
@@ -320,32 +323,41 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   const standing = (input.movements ?? []).filter((m) => !refusedMoves.has(m.id));
   // #1449: her cash at the table in each open shift's money, less what its cashier received;
   // #1511: and less what another open shift's drawer received of it, by shift
+  let toHandInUsd = NO_USD;
   const toHandInShifts = [...openList]
     .sort((a, b) => Date.parse(b.opened_at) - Date.parse(a.opened_at) || (a.id < b.id ? -1 : 1))
-    .map((s) => ({
-      shiftId: s.id,
-      cashier: input.staffNames?.get(s.opened_by) ?? null,
-      amount:
-        tableCashOf(
-          s,
-          here,
-          standing,
-          known,
-          weekdays,
-          countedPayments(s, here, known, weekdays).filter((p) => !inReview.has(p.id)),
-        ).hands.find((h) => h.staffId === staffId)?.pending ?? ZERO,
-    }))
+    .map((s) => {
+      const hand = tableCashOf(
+        s,
+        here,
+        standing,
+        known,
+        weekdays,
+        countedPayments(s, here, known, weekdays).filter((p) => !inReview.has(p.id)),
+      ).hands.find((h) => h.staffId === staffId);
+      if (hand !== undefined && hand.pending > 0) toHandInUsd = addUsd(toHandInUsd, hand.usd);
+      return {
+        shiftId: s.id,
+        cashier: input.staffNames?.get(s.opened_by) ?? null,
+        amount: hand?.pending ?? ZERO,
+      };
+    })
     .filter((s) => s.amount > 0);
   const toHandIn = cappedSum(toHandInShifts.map((s) => s.amount));
   // #1474: the device drops a closed shift's orders, so what its close left with her is read
   // from the close (the first close stands, so a recount does not change it); #1487: less what a
   // later shift received of it (`from_shift_id`), so it goes once she handed it over (#1505: a
   // refused receipt or write-off settles none of it)
-  const toHandInClosed = cappedSum(
-    leftHandIns(shifts, standing)
-      .filter((h) => h.staffId === staffId)
-      .map((h) => h.pending),
-  );
+  const leftHers = leftHandIns(shifts, standing).filter((h) => h.staffId === staffId);
+  const toHandInClosed = cappedSum(leftHers.map((h) => h.pending));
+  // TM-2105: and the dollars in it, from the payments this device holds (`leftUsd`)
+  const heldPayments = new Map(here.flatMap((o) => o.payments ?? []).map((p) => [p.id, p]));
+  for (const h of leftHers) {
+    const closed = shifts.find((s) => s.id === h.shiftId);
+    if (closed !== undefined) {
+      toHandInUsd = addUsd(toHandInUsd, leftUsd(closed, staffId, heldPayments));
+    }
+  }
   // #1502: what a manager wrote off of it is hers to hand over no more; she sees it said
   const writtenOffClosed = leftWrittenOff(shifts, standing, staffId);
   // #1576: what of her tips is in her hand, and what the cashier pays her
@@ -377,6 +389,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     pendingOrders: [...involved].filter((id) => input.pendingOrderIds.has(id)).length,
     refusedOrders: [...involved].filter((id) => refused.has(id)).length,
     toHandIn: cappedSum([toHandIn, toHandInClosed]),
+    toHandInUsd,
     toHandInClosed,
     toHandInShifts,
     writtenOffClosed,

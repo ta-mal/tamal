@@ -513,6 +513,8 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     rule(),
     text(paper.shift.byMethod, { bold: true }),
   );
+  // TODO: #2130 "Pagó con US$20.00 (17.25)" per dollar payment (design 6.1): the report lists
+  // payments by method only, with no payment's `usd`; the dollars print under DÓLARES EN CAJA
   for (const method of report.by_method) {
     blocks.push(
       row(

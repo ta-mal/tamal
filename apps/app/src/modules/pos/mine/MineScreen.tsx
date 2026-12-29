@@ -4,6 +4,7 @@ import type { OpenTable } from '../../../local/myShift';
 import { useLocalFloor } from '../../../local/store';
 import { useMyShift } from '../../../local/useMyShift';
 import { formatCentavos, S } from '../../../strings';
+import { mineHandIn } from '../../../stringsDollars';
 import { HandOverNames } from '../floor/HandOverNames';
 import { HandedAwayList } from './HandedAwayList';
 import { usePosContext } from '../PosContext';
@@ -116,6 +117,7 @@ export function MineScreen() {
     ),
   ].filter(Boolean);
   // #1449, #1474: what she still holds, the open shift's and what a closed corte left with her
+  const handInWords = mineHandIn(shift.toHandIn, shift.toHandInUsd);
   const handIn =
     shift.toHandIn > 0 || tipLines.length > 0 ? (
       <div
@@ -126,10 +128,11 @@ export function MineScreen() {
         {shift.toHandIn > 0 && (
           <h3>
             {T.toHandInParts.before}{' '}
+            {/* TM-2105: with dollars, what changes hands ("US$20.00 al cajero y recibe $85.00") */}
             <b className="mine-big" data-testid="mine-hand-in-amount">
-              {formatCentavos(shift.toHandIn)}
+              {handInWords.big}
             </b>{' '}
-            {T.toHandInParts.after}{' '}
+            {handInWords.rest}{' '}
             {shift.toHandIn > shift.toHandInClosed && (
               <span className="mine-hint" data-testid="mine-hand-in-hint">
                 {T.toHandInHint}

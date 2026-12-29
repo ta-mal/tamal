@@ -1,6 +1,7 @@
 import {
   type CashMovement,
   centavos,
+  type DecimalString,
   type Order,
   type Payment,
   type Shift,
@@ -598,5 +599,47 @@ describe('myShiftOf', () => {
     expect(mine.sales).toBe(23331);
     expect(mine.tips).toBe(2331);
     expect(Number.isInteger(mine.sales) && Number.isInteger(mine.tips)).toBe(true);
+  });
+});
+
+describe('myShiftOf, dollars at the table (TM-2105)', () => {
+  const TAKER = id(302);
+  // US$20.00 at 17.25 ($345.00) for a $260.00 bill; she gave $85.00 from her pocket
+  const inDollars = (o: Order): Order => ({
+    ...o,
+    payments: (o.payments ?? []).map((p) => ({
+      ...p,
+      usd: { amount: centavos(2000), rate: '17.25' as DecimalString },
+      tendered: centavos(34500),
+      change: centavos(8500),
+    })),
+  });
+  const orders = [
+    inDollars(orderOf({ n: 1, total: 26000, payments: [{ n: 1, amount: 26000, table: true }] })),
+  ];
+
+  it('says the dollars she holds, and what they were worth when taken', () => {
+    const mine = base(orders, { staffId: TAKER });
+    expect(mine.toHandIn).toBe(26000);
+    expect(mine.toHandInUsd).toEqual({ amount: 2000, tendered: 34500 });
+  });
+
+  it('none once the cashier received them', () => {
+    const got = {
+      id: id(9601),
+      shift_id: SHIFT.id,
+      kind: 'cash_in',
+      amount: 26000,
+      reason_code: 'waiter_hand_in',
+      from_staff_id: TAKER,
+      covers_payment_ids: [id(8001)],
+      created_at: T1,
+      created_by: BETO,
+      device_id: SHIFT.device_id,
+    } as unknown as CashMovement;
+    expect(base(orders, { staffId: TAKER, movements: [got] }).toHandInUsd).toEqual({
+      amount: 0,
+      tendered: 0,
+    });
   });
 });

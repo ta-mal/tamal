@@ -216,6 +216,7 @@ describe('the receipts of a Recibir (#1475)', () => {
     short: centavos(0),
     spare: centavos(0),
     reverted: centavos(0),
+    usd: { amount: 0, tendered: 0 },
   };
 
   it('one cash-in for all she owes, naming the payments it covers', () => {

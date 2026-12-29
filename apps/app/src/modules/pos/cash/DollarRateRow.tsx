@@ -31,6 +31,19 @@ export function rateTyped(text: string): string | null {
   return isUsdRate(clean) ? clean : null;
 }
 
+/** 5 and 50 pesos per dollar, in ten-thousandths (a rate has at most 4 decimals). */
+const USUAL_RATE = { min: 50_000, max: 500_000 };
+
+/**
+ * A valid rate outside 5 to 50 pesos per dollar: likely a slip ("172.5" for "17.25") that would
+ * make every dollar payment of the day wrong, so the pad asks once more. No floats.
+ */
+export function rateUnusual(rate: string): boolean {
+  const [whole = '0', fraction = ''] = rate.split('.');
+  const scaled = Number(whole) * 10_000 + Number(fraction.padEnd(4, '0').slice(0, 4));
+  return scaled < USUAL_RATE.min || scaled > USUAL_RATE.max;
+}
+
 export function DollarRateLine({
   rate,
   onOpen,
@@ -99,11 +112,15 @@ export function DollarRateSheet({
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const fieldId = useId();
+  // the unusual rate the person said yes to ("Sí, guardar"); typing again asks again
+  const [sure, setSure] = useState<string | null>(null);
   const rate = clearing ? null : rateTyped(typed);
-  const ready = clearing || rate !== null;
-  const save = async (allowedBy?: { who: PosStaff; keys: PinKeys }) => {
-    if (!ready || inFlight.current) {
-      if (!ready) setError(DOLLARS.rateBad);
+  const asking = rate !== null && rateUnusual(rate) && sure !== rate;
+  const ready = clearing || (rate !== null && !asking);
+  const save = async (allowedBy?: { who: PosStaff; keys: PinKeys }, confirmed = false) => {
+    const okNow = clearing || (rate !== null && (confirmed || !asking));
+    if (!okNow || inFlight.current) {
+      if (rate === null && !clearing) setError(DOLLARS.rateBad);
       return;
     }
     inFlight.current = true;
@@ -123,7 +140,7 @@ export function DollarRateSheet({
           <button type="button" className="btn btn-outline btn-pos" onClick={onClose}>
             {DOLLARS.cancel}
           </button>
-          {manager && (
+          {manager && !asking && (
             <button
               type="button"
               className="btn btn-primary btn-pos pos-submit"
@@ -160,6 +177,41 @@ export function DollarRateSheet({
             <p className="cash-note">{DOLLARS.padHint}</p>
           </>
         )}
+        {asking && (
+          // skeptic round 2: one more tap, only for a rate outside 5 to 50 pesos per dollar
+          <div className="cash-note" role="alert" data-testid="dollar-rate-sure">
+            <p>
+              <b>{DOLLARS.rateSure(rate)}</b>
+            </p>
+            <div className="pos-quick">
+              <button
+                type="button"
+                className="btn btn-primary btn-pos"
+                disabled={busy}
+                onClick={() => {
+                  setSure(rate);
+                  // a manager's own Caja saves now; anyone else's then gives the PIN
+                  if (manager) void save(undefined, true);
+                }}
+              >
+                {DOLLARS.rateSureYes}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                onClick={() => {
+                  const field = document.getElementById(fieldId);
+                  if (field instanceof HTMLInputElement) {
+                    field.focus();
+                    field.select();
+                  }
+                }}
+              >
+                {DOLLARS.rateSureFix}
+              </button>
+            </div>
+          </div>
+        )}
         {clearing && <p className="cash-note">{DOLLARS.clearAsk}</p>}
         {!manager && (
           <CashApproval
@@ -193,9 +245,25 @@ type DayRule = { timezone: string; business_day_cutoff: string } | null;
  * server's clock), or null: none set today, or turned off. Read again on every sync and write.
  */
 export function useDollarRateToday(location: DayRule): string | null {
+  const settings = useDollarSettings();
+  const serverNow = useServerNow();
+  if (location === null) return null;
+  const today = businessToday(location, new Date(onServerClock(serverNow)).toISOString());
+  return today === null ? null : dollarRateOn(settings, today);
+}
+
+/**
+ * The dollar rate for `businessDate` (an order's), read again on every sync and write: Cobrar
+ * loses "Dólares" as soon as the rate is turned off, even with the sheet open.
+ */
+export function useDollarRateOn(businessDate: string): string | null {
+  return dollarRateOn(useDollarSettings(), businessDate);
+}
+
+/** The tablet's dollar settings, read again on every sync and local write. */
+function useDollarSettings(): Awaited<ReturnType<typeof readDollarSettings>> {
   const { changes } = useSyncState();
   const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
-  const serverNow = useServerNow();
   const [settings, setSettings] = useState<Awaited<ReturnType<typeof readDollarSettings>>>(null);
   useEffect(() => {
     let stopped = false;
@@ -211,9 +279,7 @@ export function useDollarRateToday(location: DayRule): string | null {
       stopped = true;
     };
   }, [changes, writes]);
-  if (location === null) return null;
-  const today = businessToday(location, new Date(onServerClock(serverNow)).toISOString());
-  return today === null ? null : dollarRateOn(settings, today);
+  return settings;
 }
 
 /** The row in Caja, reading the tablet's settings and saving through the server. */

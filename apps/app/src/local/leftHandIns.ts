@@ -1,6 +1,7 @@
-import type { CashMovement, Centavos, Shift } from '@tamal/api-client';
+import type { CashMovement, Centavos, Order, Shift } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import type { LocalDb } from '../db/types';
+import { addUsd, type HandInUsd, leftUsd, NO_USD } from './handInDollars';
 import {
   isCrossReceipt,
   leftByClose,
@@ -105,6 +106,8 @@ export interface DeskLeftHandIn {
   pending: Centavos;
   /** The closed shifts it is from, oldest close first: one receipt each. */
   shiftIds: string[];
+  /** TM-2105: the dollars in it (`leftUsd`), so Caja says what changes hands. */
+  usd?: HandInUsd;
 }
 
 /**
@@ -162,6 +165,8 @@ export function receivedTwice(
 export async function readLeftHandIns(
   db: LocalDb,
   locationId: string,
+  /** TM-2105: the orders the device holds, to find the dollars a close left (`leftUsd`). */
+  orders: readonly Order[] = [],
 ): Promise<{ rows: LeftHandIn[]; desk: DeskLeftHandIn[]; twice: Set<string> }> {
   const [shiftRows, moveRows] = await Promise.all([
     db.query(`SELECT doc FROM pos_shift WHERE status = 'closed'`),
@@ -177,14 +182,22 @@ export async function readLeftHandIns(
   const names = new Map(
     (await db.query(`SELECT id, name FROM staff`)).map((r) => [String(r.id), String(r.name)]),
   );
+  const payments = new Map(orders.flatMap((o) => o.payments ?? []).map((p) => [p.id, p]));
+  const byId = new Map(shifts.map((s) => [s.id, s]));
   const desk = new Map<string, DeskLeftHandIn>();
   for (const h of rows) {
     const seen = desk.get(h.staffId);
+    const shift = byId.get(h.shiftId);
+    const usd = addUsd(
+      seen?.usd ?? NO_USD,
+      shift === undefined ? NO_USD : leftUsd(shift, h.staffId, payments),
+    );
     desk.set(h.staffId, {
       staffId: h.staffId,
       name: names.get(h.staffId) ?? null,
       pending: cappedSum([seen?.pending ?? (0 as Centavos), h.pending]),
       shiftIds: [...(seen?.shiftIds ?? []), h.shiftId],
+      ...(usd.amount > 0 ? { usd } : {}),
     });
   }
   return { rows, desk: [...desk.values()], twice };

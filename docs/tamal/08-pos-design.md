@@ -874,7 +874,9 @@ Fijar" until set, then "Dólar hoy $17.25 · Cambiar". **Fijar** opens a pad, "�
 dólar?", a decimal such as 17.25, then **Guardar**: a manager's own Caja saves at once (Caja, Fijar,
 type, Guardar); anyone else's asks a manager's PIN, and the last digit saves (checked by the server,
 so it needs the network; offline the sheet says so and saves nothing). **Quitar** turns dollars off for
-the rest of the day. The rate is the location's for its business day: the next day starts with none.
+the rest of the day. A rate outside 5 to 50 asks once "¿Seguro? $172.50 por dólar" (**Sí, guardar** ·
+**Corregir**). A waiter who collected dollars at the table reads on Mi turno what moves, "Entrega
+US$20.00 al cajero y recibe $85.00", and the cashier on Recibir "US$20.00 · le das $85.00". The rate is the location's for its business day: the next day starts with none.
 The count sheet adds one row after the peso bills, **Dólares (US$)**, a typed total in dollars and
 cents (not by bill), shown when a rate was set today or the drawer took dollars. The result shows
 **Debía haber · Contaste · Diferencia** for pesos and, under it, the same in dollars ("Cuadra", "Falta

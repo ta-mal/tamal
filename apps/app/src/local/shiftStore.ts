@@ -461,7 +461,7 @@ export async function readCashDesk(
   const refused = new Set(movements.filter((m) => allRefused.has(m.id)).map((m) => m.id));
   const standing = movements.filter((m) => !refused.has(m.id));
   const { handIns, revertedHandIns } = await handInsOf(db, shift);
-  const left = await readLeftHandIns(db, shift.location_id);
+  const left = await readLeftHandIns(db, shift.location_id, await heldOrders(db));
   const leftHandIns = left.desk;
   const mine = new Set(movements.map((m) => m.id));
   const receivedTwice = new Set([...left.twice].filter((one) => mine.has(one)));

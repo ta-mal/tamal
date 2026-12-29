@@ -40,16 +40,10 @@ import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
-import { readDollarSettings } from '../../../local/dollarRate';
+import { useDollarRateOn } from '../cash/DollarRateRow';
 import { DOLLARS, formatUsd } from '../../../stringsDollars';
 import { DollarPay } from './DollarPay';
-import {
-  type DollarDraft,
-  dollarRateOn,
-  pickDollars,
-  readDollarDraft,
-  withoutDollars,
-} from './dollars';
+import { type DollarDraft, pickDollars, readDollarDraft, withoutDollars } from './dollars';
 import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
@@ -376,7 +370,8 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const [terminalList, setTerminalList] = useState<readonly CardTerminal[] | null>(null);
   // TM-2105 (proposed): the location's dollar rate for the order's business day; null: no
   // "Dólares" (none set, turned off, or another day's)
-  const [usdRate, setUsdRate] = useState<string | null>(null);
+  // (read again on every sync and write, so a rate turned off takes "Dólares" away at once)
+  const usdRate = useDollarRateOn(order.business_date);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -418,18 +413,10 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           if (!stopped) setTerminalList([]);
         },
       );
-    void localDb()
-      .then(readDollarSettings)
-      .then(
-        (found) => {
-          if (!stopped) setUsdRate(dollarRateOn(found, order.business_date));
-        },
-        () => undefined, // unreadable settings: no "Dólares", every other method as always
-      );
     return () => {
       stopped = true;
     };
-  }, [order.business_date]);
+  }, []);
   // a rate turned off while the sheet is open takes "Dólares" away
   useEffect(() => {
     if (usdRate === null) setForm((before) => withoutDollars(before));

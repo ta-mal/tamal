@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import type { Centavos } from '@tamal/api-client';
 import type { OtherHandIn } from '../../../local/crossHandIns';
 import type { DeskHandIn, DeskTipsOwed } from '../../../local/shiftStore';
+import { addUsd, type HandInUsd, NO_USD } from '../../../local/handInDollars';
 import { formatCentavos, S } from '../../../strings';
+import { cashierHandIn } from '../../../stringsDollars';
 import { messageOf } from '../useOrderActions';
 
 const T = S.pos.cash;
@@ -12,6 +14,8 @@ interface Row {
   staffId: string;
   name: string;
   pending: number;
+  /** TM-2105: the dollars in `pending`: the row says what changes hands (`cashierHandIn`). */
+  usd: HandInUsd;
   elsewhere: { cashier: string | null; amount: number }[];
   /** #1576: her card tips "Recibir" pays from the drawer. */
   tips: number;
@@ -52,6 +56,7 @@ function rowsOf(
       staffId,
       name: names.get(staffId) ?? T.unknownWaiter,
       pending: 0,
+      usd: NO_USD,
       elsewhere: [],
       tips: 0,
       cashTips: 0,
@@ -65,10 +70,12 @@ function rowsOf(
     const row = rowOf(h.staffId);
     row.name = h.name ?? row.name;
     row.pending += h.pending;
+    row.usd = addUsd(row.usd, h.usd);
   }
   for (const o of others) {
     const row = rowOf(o.hand.staffId);
     row.pending += o.hand.pending;
+    row.usd = addUsd(row.usd, o.hand.usd);
     row.elsewhere.push({ cashier: names.get(o.openedBy) ?? null, amount: o.hand.pending });
   }
   for (const t of tips) {
@@ -138,7 +145,7 @@ export function HandIns(props: {
             <span className="cash-what">
               <b>
                 {h.pending > 0
-                  ? T.handInOwes(h.name, formatCentavos(h.pending as Centavos))
+                  ? T.handInOwes(h.name, cashierHandIn(h.pending, h.usd))
                   : T.tipsOnlyOwed(h.name, kindsOf(h))}
               </b>
               {h.elsewhere.map((e, i) => (
