@@ -581,6 +581,16 @@ class OrderEventKind(StrEnum):
     merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
+    # Since v0.241.0 (#1854, proposed, recommended default "cerrar-en-cero"): "Cerrar cuenta ·
+    # $0.00" closes a bill its discounts or courtesies leave at $0.00 with no payment (open, a
+    # line that counts, total 0, nothing due, no payment standing: `tamal_pos_core.zero_close`,
+    # vectors `close_at_zero.json`). Its `closed` event's `data` is `{line_ids}`: the canonical
+    # ids of the lines that counted when it closed. Its `by` needs `pos.pay` (stored and flagged
+    # `permission_missing` without it). A bill stored closed with no payment standing that holds
+    # a line that counts named by no such event (a dish another tablet added meanwhile), or whose
+    # such events name more different lists than its reopenings plus one (once per cycle, never
+    # a "Deshacer cobro"), is
+    # `sync_conflict`.
     closed = "closed"
     receipt_printed = "receipt_printed"
     # What happened to a ticket on its way to paper. `data` says which one (section 5.6).
@@ -725,13 +735,13 @@ class OrderEventKind(StrEnum):
     # only adds caution), and nothing takes one off. Joining a bill into another carries its marks
     # onto the one that stays (a new event naming the same allergens and words).
     table_allergy = "table_allergy"
-    # Since v0.235.0 (#1817, approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"):
+    # Since v0.255.0 (#1817, approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"):
     # "Entregar" on a take-out paid before pickup: the bag went to the guest. `data` is `{}`. No
     # manager's PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without
     # it, never refused). Added like any event (union by id) on the closed order, which is never
     # reopened for it; the order is handed over from the earliest one (set once) and nothing takes
     # it back (`tamal_pos_core.handed_out`): until then a closed take-out waits on Mesas
-    # ("Para llevar"). Also since v0.235.0: the `opened` event of a take-out made by "+ Agregar"
+    # ("Para llevar"). Also since v0.255.0: the `opened` event of a take-out made by "+ Agregar"
     # on such an order may carry `data.add_on_of`, that order's id in canonical form: a bill of
     # its own, paid on its own, that goes out with it. Stored as sent; only the tablet reads it.
     picked_up = "picked_up"
