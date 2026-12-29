@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.241.0** (`API_VERSION` counted from the notes since TM-1931, see `GET /v1/health`; #1824 (contract note `changes/contract/TM-1824.md`), 2026-12-27, proposed, recommended
+Date: 2026-12-02. Status: **proposed** (`API_VERSION` counted from the notes since TM-1931, see `GET /v1/health`; #1824 (contract note `changes/contract/TM-1824.md`), 2026-12-27, proposed, recommended
 default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the table that was reversed is never cash she owes a drawer,
 whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
 `expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
