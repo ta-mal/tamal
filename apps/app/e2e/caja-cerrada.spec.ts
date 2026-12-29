@@ -15,6 +15,21 @@ import { navigation } from './shell-helpers';
 const chip = (page: Page) => page.getByTestId('drawer-closed');
 const pay = (page: Page) => page.getByRole('dialog', { name: 'Cobrar' });
 
+/**
+ * Cobrado once it stops moving: the sheet sits on the bottom edge and grows upward as the receipt
+ * step ends ("Imprimiendo el recibo…" gives way to "No salió el recibo" and "Intentar otra vez"),
+ * so its close button moves; a tap before that can land on the text under it.
+ */
+async function closePaid(page: Page): Promise<void> {
+  const paid = page.getByRole('dialog', { name: 'Cobrado' });
+  await expect(paid).toContainText('La cuenta está pagada.');
+  const notice = paid.getByTestId('closed-notice');
+  await expect(notice).toContainText('Cuenta cerrada');
+  await expect(notice).not.toContainText('Imprimiendo el recibo');
+  await paid.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(paid).toBeHidden();
+}
+
 async function freshTablet(page: Page): Promise<void> {
   await keepSalesOnTablet(page);
   await pairByLink(page);
@@ -99,9 +114,7 @@ test.describe('A fresh tablet says its drawer is closed and opens it where the c
     // Only with another register's drawer open can the cash go without opening this one
     test.skip(!(await inSheet.isVisible()), 'the shared mock holds no other open drawer');
     await pay(page).getByRole('button', { name: 'Exacto' }).click();
-    const paid = page.getByRole('dialog', { name: 'Cobrado' });
-    await expect(paid).toContainText('La cuenta está pagada.');
-    await paid.getByRole('button', { name: 'Cerrar' }).click();
+    await closePaid(page);
 
     await navigation(page).getByRole('button', { name: 'Caja' }).click();
     const early = page.getByTestId('cash-early');
@@ -150,10 +163,7 @@ test.describe('A fresh tablet says its drawer is closed and opens it where the c
     await expect(chip(page)).toHaveCount(0);
 
     await sheet.getByRole('button', { name: 'Exacto' }).click();
-    const paid = page.getByRole('dialog', { name: 'Cobrado' });
-    await expect(paid).toContainText('La cuenta está pagada.');
-    await paid.getByRole('button', { name: 'Cerrar' }).click();
-    await expect(paid).toBeHidden();
+    await closePaid(page);
 
     // Her own drawer took it: $500.00 float and the $50.00 sale, counted, square
     await navigation(page).getByRole('button', { name: 'Caja' }).click();
