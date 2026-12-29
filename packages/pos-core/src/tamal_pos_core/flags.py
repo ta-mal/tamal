@@ -31,12 +31,14 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_pos_core.active_check import moved_onto_paid
+from tamal_pos_core.allergy_clear import waiting_allergy_clears
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.change_fix import marked_fixes
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
+from tamal_pos_core.event_proofs import vouched_events
 from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.joined_table import on_joined_table
 from tamal_pos_core.left_cash import left_by_close
@@ -85,6 +87,8 @@ STICKY = frozenset(
 # needs `pos.sell` as on the tablet (#170 rule 5), with no PIN.
 # #1649 (proposed): so does "Mandar ya" on a take-out held for later (`kitchen_fired`).
 # #1775 (proposed): and "Alergia en la mesa" (`table_allergy`); one without it still counts.
+# TM-2089 (proposed): and "Quitar" on it (`table_allergy_cleared`); after a send it also needs a
+# manager (`allergy_clear`), marked as it arrives.
 SELLING_EVENTS = frozenset(
     {
         OrderEventKind.sent,
@@ -93,6 +97,7 @@ SELLING_EVENTS = frozenset(
         OrderEventKind.table_changed,
         OrderEventKind.kitchen_fired,
         OrderEventKind.table_allergy,
+        OrderEventKind.table_allergy_cleared,
     }
 )
 
@@ -213,6 +218,10 @@ def _order_has_permissions(
     # #1810 (proposed, "corregir-cambio"): a change correction the server marked as it arrived
     # (neither the payment's cashier in its open shift nor a manager's PIN), counted nowhere
     if marked_fixes(order):
+        return False
+    # TM-2089 (proposed): a table allergy taken off a sent order with no manager behind it, the
+    # server marked as it arrived and no manager vouched for yet; it takes nothing off meanwhile.
+    if waiting_allergy_clears(order, vouched_events(order)):
         return False
     # Selling has no authorizer either: whoever added a line, sent to the kitchen or changed the
     # split needs `pos.sell` (#838). A modified or old tablet may still push it.

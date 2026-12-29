@@ -735,7 +735,24 @@ class OrderEventKind(StrEnum):
     # (`tamal_pos_core.table_allergy`), each one counting (flagged or `unproven` included: a mark
     # only adds caution), and nothing takes one off. Joining a bill into another carries its marks
     # onto the one that stays (a new event naming the same allergens and words).
+    # Since TM-2089 a mark can be taken off, but only by a `table_allergy_cleared` that counts.
     table_allergy = "table_allergy"
+    # TM-2089 (proposed, recommended default, waiter loop r111): "Quitar" on a chip of the table's
+    # allergy (a wrong tap: Nueces for Cacahuate). `data` is `{event_ids, allergens}`: the
+    # `table_allergy` marks the device saw carrying what it takes off (each id in its canonical
+    # form), and the codes it takes off; `note` is the "Otra" words it takes off, comma-separated.
+    # The marks are never rewritten: an allergen or word of a mark stops showing once a counted
+    # clear names both the mark and it (`tamal_pos_core.table_allergy`, vectors
+    # `table_allergy.json` "cleared"), so a mark it does not name (added later, on any tablet, in
+    # any order of arrival) still shows. Before any dish of the order was sent its `by` needs only
+    # `pos.sell`, no PIN. Once a dish was sent, its `by` or `authorized_by` (a manager's PIN,
+    # proven like any event's, section 5.7) needs `pos.void`: the server checks it as the clear
+    # first arrives, and one without it (or that arrives in the same push as a send: the safe side)
+    # is stored, marked `unproven`, flags the order `permission_missing` and takes nothing off
+    # until a counted `event_vouched` names it; never refused. One that counts with an
+    # `authorized_by` (or vouched) is a correction: Cocina and the kitchen paper say "CORRECCIÓN:
+    # sin alergia a Nueces" (`table_allergy_corrections`).
+    table_allergy_cleared = "table_allergy_cleared"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
