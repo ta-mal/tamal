@@ -8,7 +8,7 @@ import '../floorMarks.css';
 
 const M = S.pos.floor.tableMark;
 
-/** The longest name a hold takes (contract section 5.15). */
+/** The longest name a hold takes (contract section 5.16). */
 export const NAME_MAX = 24;
 
 interface Props {

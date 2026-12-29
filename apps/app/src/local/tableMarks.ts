@@ -13,7 +13,7 @@ import { S } from '../strings';
 import { notifyWrite } from './writes';
 
 /**
- * #1923 (proposed, "apartar-mesa", contract section 5.15): a table held for a guest ("Apartada
+ * #1923 (proposed, "apartar-mesa", contract section 5.16): a table held for a guest ("Apartada
  * 21:00 · García") or taken out of service, marked on this device. Modelled on a dish's
  * sold-out mark (`availability.ts`): the tablet shows it at once and keeps it in
  * `table_mark_pending` until the server answers; with no network it waits for the next push

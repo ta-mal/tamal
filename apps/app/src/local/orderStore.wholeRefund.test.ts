@@ -7,6 +7,7 @@ import { dishRefundAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { billNow, refundableLines, standingRefunds } from './dishRefund';
+import { awaitingPickup } from './handedOut';
 import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
@@ -257,5 +258,17 @@ describe('Devolver toda la cuenta on the tablet (#1851)', () => {
         authorizer: { staffId: MANAGER, keys: proofKey() },
       }),
     ).rejects.toMatchObject({ code: 'nothing_to_refund' });
+  });
+
+  it('a take-out given back in full no longer waits in "Para llevar" (#1817)', async () => {
+    const { commands, closed, payOf } = await closedSplit();
+    expect(awaitingPickup({ ...closed, channel: 'takeout' })).toBe(true);
+    const after = await commands.refundWholeBill(closed.id, {
+      reasonCode: 'otro',
+      expectedParts: shown(payOf),
+      authorizer: { staffId: MANAGER, keys: proofKey() },
+    });
+    expect(billNow(after)?.now).toBe(0);
+    expect(awaitingPickup({ ...after, channel: 'takeout' })).toBe(false);
   });
 });

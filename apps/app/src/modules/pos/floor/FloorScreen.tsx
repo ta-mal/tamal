@@ -12,6 +12,7 @@ import { FloorModes, type FloorMode } from './FloorModes';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { NewOrderButtons } from './NewOrderButtons';
 import { OpenTables } from './OpenTables';
+import { PickupRow } from './PickupRow';
 import { TableTile } from './TableTile';
 import { freeCount, seatable } from './tableMarkView';
 import { useFreeTableMarks } from './useFreeTableMarks';
@@ -22,6 +23,7 @@ import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, isFree, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
 import { useAutoJoin } from './useJoinBills';
+import { KitchenPaceChip } from './KitchenPaceChip';
 import { useNow } from './useNow';
 import { WaiterStrip } from './WaiterStrip';
 import { useWorkingWaiters } from './useWorkingWaiters';
@@ -44,7 +46,14 @@ export { useNow };
  * It reads the local database only, so it is the same with no network, and an order another
  * device opened appears when the next pull saves it.
  */
-export function FloorScreen({ onOrder }: { onOrder: (target: OrderTarget) => void }) {
+export function FloorScreen({
+  onOrder,
+  toKitchen,
+}: {
+  onOrder: (target: OrderTarget) => void;
+  /** #1915: the manager's kitchen chip opens Cocina; none: the chip only reads. */
+  toKitchen?: (() => void) | undefined;
+}) {
   const { floor, failed, current } = useLocalFloor();
   const { hasSnapshot, phase } = useSyncState();
   if (floor === null && !failed) {
@@ -77,17 +86,26 @@ export function FloorScreen({ onOrder }: { onOrder: (target: OrderTarget) => voi
     );
   }
   // TM-2025: no sync cycle is running and the floor is a read of the data as it is now.
-  return <FloorBody floor={floor} settled={current && phase === 'idle'} onOrder={onOrder} />;
+  return (
+    <FloorBody
+      floor={floor}
+      settled={current && phase === 'idle'}
+      onOrder={onOrder}
+      toKitchen={toKitchen}
+    />
+  );
 }
 
 function FloorBody({
   floor,
   settled,
   onOrder,
+  toKitchen,
 }: {
   floor: Floor;
   settled: boolean;
   onOrder: (target: OrderTarget) => void;
+  toKitchen: (() => void) | undefined;
 }) {
   const now = useNow();
   const { catalog } = useLocalCatalog();
@@ -315,7 +333,14 @@ function FloorBody({
         </div>
       </div>
 
-      {mayWatch && !moving && <WaiterStrip chips={chips} chosen={watched} onChoose={setWaiterId} />}
+      {mayWatch && !moving && (
+        <WaiterStrip
+          chips={chips}
+          chosen={watched}
+          onChoose={setWaiterId}
+          kitchen={<KitchenPaceChip stations={floor.stations ?? []} now={now} onOpen={toKitchen} />}
+        />
+      )}
 
       <p className="pos-floor-summary">
         <span>
@@ -326,6 +351,9 @@ function FloorBody({
         </span>
         {shown.bills > 0 && <span>{S.pos.floor.bills(shown.bills)}</span>}
       </p>
+
+      {/* #1817: paid take-outs waiting for "Entregar", near the top; hidden while choosing a table. */}
+      {!moving && <PickupRow now={now} kitchen={kitchenOptions} onOrder={onOrder} />}
 
       {floor.areas.length === 0 && (
         <div className="pos-empty">

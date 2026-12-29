@@ -78,7 +78,7 @@ import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
 import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
 import { usePayAsk } from './usePayAsk';
-import { ClosedAccount } from './ClosedAccount';
+import { ClosedBill } from './ClosedBill';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { swapOptions } from './swap';
@@ -105,6 +105,7 @@ import { PickupBar } from './PickupBar';
 import { usePickup } from './usePickup';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
+import { sheetAddMerges } from './sheetMerge';
 import { droppableSoldOut } from './soldOutDrop';
 import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
@@ -1129,12 +1130,16 @@ export function OrderScreen({
           order?.status === 'closed' && (
             <>
               {cancelUnprinted !== null && <span role="alert">{cancelUnprinted}</span>}
-              <ClosedAccount
+              <ClosedBill
                 order={order}
                 names={voidInfo.names}
                 discountReasons={discountLabels}
                 weightItems={weightItems}
-                {...(canRemake ? { onRemake: setRemaking } : {})}
+                // #2095: the remake sheet of a closed bill is drawn there (this branch returns
+                // before the open order's sheets)
+                remake={canRemake ? actions.remakeSent : null}
+                quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
+                stations={stations}
                 {...(heldNow
                   ? {}
                   : {
@@ -1762,7 +1767,7 @@ export function OrderScreen({
             actions.add(
               chosen.item,
               { ...choice, ...checkFor(choice.seat) },
-              false,
+              sheetAddMerges(chosen.item, chosen.mode),
               withExtra && text !== null
                 ? later((rowKey, saved) => {
                     const where = rowWhere(saved, rowKey, origins);

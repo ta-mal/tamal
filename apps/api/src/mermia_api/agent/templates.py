@@ -104,7 +104,7 @@ def _no_data(rpc: str, args: dict[str, Any]) -> TextMsg:
     # per-payment detail: "no data" would tell the owner something false
     costs = "Todavía no tengo costos de tus platillos para calcular"
     if rpc == "get_top_dishes" and args.get("metric") in ("margin", "margin_pct"):
-        return TextMsg(kind="text", text=f"{costs} la ganancia {of_period}.")
+        return TextMsg(kind="text", text=f"{costs} la utilidad {of_period}.")
     if rpc == "get_food_cost_pct" or args.get("metric") == "food_cost_pct":
         return TextMsg(kind="text", text=f"{costs} el food cost {of_period}.")
     if rpc == "get_sales_breakdown":
@@ -166,10 +166,10 @@ _DISH_PHRASES = {
     ("units", "asc"): ("menos vendido", "menos vendidos"),
     ("revenue", "desc"): ("que más vende en dinero", "que más venden en dinero"),
     ("revenue", "asc"): ("que menos vende en dinero", "que menos venden en dinero"),
-    ("margin", "desc"): ("que más ganancia deja", "que más ganancia dejan"),
-    ("margin", "asc"): ("que menos ganancia deja", "que menos ganancia dejan"),
-    ("margin_pct", "desc"): ("con mayor porcentaje de ganancia",) * 2,
-    ("margin_pct", "asc"): ("con menor porcentaje de ganancia",) * 2,
+    ("margin", "desc"): ("que más utilidad deja", "que más utilidad dejan"),
+    ("margin", "asc"): ("que menos utilidad deja", "que menos utilidad dejan"),
+    ("margin_pct", "desc"): ("con mayor porcentaje de utilidad",) * 2,
+    ("margin_pct", "asc"): ("con menor porcentaje de utilidad",) * 2,
 }
 
 

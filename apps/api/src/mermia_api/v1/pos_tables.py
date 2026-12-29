@@ -1,6 +1,6 @@
 """#1923 (contract change, proposed, recommended default "apartar-mesa", waiter loop r75):
 `PUT /v1/pos/tables/{table_id}/marks`, a free table held for a reservation or put out of service
-from a POS device (docs/tamal/03-api-contract.md section 5.15).
+from a POS device (docs/tamal/03-api-contract.md section 5.16).
 
 - **The device is the token's**; the tenant and the location are the device's. A table that is
   not an active one of the device's location is `404`, as another tenant's would be.
