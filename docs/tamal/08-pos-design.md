@@ -139,8 +139,11 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
 - **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
-  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per waiter with open
-  tables, the longest wait first: "Ana · 3 mesas · 18 min máx". A chip turns amber at the same
+  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per signed-in waiter
+  (proposed, recommended default "todos-en-tira", waiter loop r81, #1948; it was one chip per
+  waiter with open tables): those with open tables first, the longest wait first, "Ana · 3 mesas
+  · 18 min máx"; those signed in today with none read "Pepe · 0", faded, at the end (a tap says
+  "Pepe no tiene mesas abiertas"), first names only. A chip turns amber at the same
   mark as the tiles' "En cocina" (10 min). One tap on a chip shows only that waiter's tables,
   the longest wait first; the same chip again clears it. Only a person who holds `pos.void` (as
   the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
@@ -253,6 +256,15 @@ agent knows the contract part). "Today" names the file it changes.
   orders and for orders with no table); `order/GuestChips.tsx`.
 - **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
   table, as today.
+- **Pedido de app (design addition, #1888, proposed, recommended default (waiter loop r64)):**
+  on an order with no table, "Nombre del pedido" shows a second chip row, **Apps de reparto**:
+  `Rappi · Uber Eats · DiDi Food` after `Barra 1 · Barra 2 · Barra 3`. A tap picks the app (the
+  chip stays pressed) and puts "Número del pedido en Rappi (opcional)" in place of the name
+  field, keyboard up; **Guardar** (or Enter) names the order "Rappi 4821", or "Rappi" with no
+  number (2 taps). The number field keeps letters, digits, spaces, "-" and ".", short enough
+  that the payment's reference carries it. A second tap on the pressed chip goes back to a name of her own. The list is the
+  same for every location for now; the owner's setting is #1891. Cobrar then opens on the app
+  (6.1).
 - **Para cuándo (design addition, #1649, proposed, recommended default "para-cuando"; waiter
   loop r18):** a take-out order's bar has one chip beside the name's pencil, **Ahora** by default
   (0 extra taps; on a phone its clock alone), which opens the sheet "¿Para cuándo?" with
@@ -467,7 +479,8 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   left to cook, the ticket leaves the pending list and shows struck on "Listas" (5.10) for 15
   minutes, with no "Volver a cocina". The REHACER says "REEMPLAZA al anterior" under its header,
   on screen and on paper, then the change. A second Rehacer replaces the first REHACER while that
-  one is open. After the dish's Listo (or once served) it is a REHACER of its own, as above. The
+  one is open. A REHACER that replaces keeps the age and the place of the ticket it replaces
+  ("hace 7 min", oldest first; #1896, proposed). After the dish's Listo (or once served) it is a REHACER of its own, as above. The
   waiter's taps do not change; the corte counts every remake once either way. The order of the
   facts decides (a Listo the kitchen tapped before it saw the remake keeps the dish cooked), never
   a tablet's clock. The table's tile reads the replaced dish ready once its REHACER has its Listo.
@@ -517,6 +530,16 @@ From Mesas, long press (or **⋯**) on the table:
   Mi turno (5.9) lists "Mesas que ya no atiendes", each "Mesa 2 · propina: Pepe". No tap added.
   The rail's **Mesas** while an order is open goes back to Mesas as "Volver a las mesas" does
   (round 45 nit). Entry in `docs/decisions/pos-sync.md`.
+
+- **A joined table stays occupied** (design addition, #1830, waiter loop r52, proposed,
+  recommended default "mesa-unida"; not in the approved design, ERMO to accept or reject): after
+  a join, the table whose bill went away is not "Libre". Its tile is the occupied style with the
+  line "Unida a Mesa 5", and one tap opens Mesa 5's order (never an empty one); it is no free
+  table in "Cambiar de mesa". The table that took it in reads "Mesa 5 + 6". Both go back to plain
+  when that bill closes (a join has no undo, so no "Separar"; "Por mesa de origen" leaves the
+  join, the check of Mesa 6 being still open). An order another tablet opened on the joined table
+  before it heard of the join is stored and flagged for a manager: its tile adds "Mesa unida a
+  Mesa 5 · revisar", and the table's ⋯ moves or joins it. Entry in `docs/decisions/pos-sync.md`.
 
 ### 5.8 Reprint (rows 24, 25)
 
@@ -587,6 +610,20 @@ when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names 
 hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
 card's mark (manager's PIN) is "Por hoy" with no extra question.
 
+**Agotar varios** (#1877, waiter loop r61, proposed, recommended default "agotar-varios"; design
+addition, changes the one-tap mark above). When an ingredient runs out, several dishes go with it
+(aguacate: guacamole, a tostada, a torta), and the sheet used to close after each. Now a tap on a
+dish **ticks** it (wine outline, tap again to untick) and the sheet stays open; ticks stay across
+searches and categories. One button at the foot, **Agotar 3 platillos** ("Agotar 1 platillo"; off
+and reading "Elegir los platillos que se acabaron" with none ticked), marks them all with the
+chosen "¿Hasta cuándo?"; the toast says "3 platillos quedaron agotados." with **Deshacer** for all.
+The search says **Buscar platillo o ingrediente**: it finds a dish by name, then any whose
+description names the word ("aguacate"), because no recipe reaches the POS; with 2 or more results
+a chip **Elegir los 3** ticks them all. Laura: Agotar, "aguacate", Elegir los 3, Agotar 3 platillos
+(4 taps, the search typed once). A single dish is now 3 taps (was 2): the price of the tick. Empty
+search: "Ningún platillo ni ingrediente se llama “x”.". Each dish is still its own sold-out fact, so
+nothing changes for the waiters' tablets.
+
 **The morning notice** (#1740, proposed, recommended default "agotados-de-ayer"; design
 addition). The first time a manager (whoever holds `pos.sold_out`) opens **Mesas** in a business
 day and some "por hoy" dish came back, one quiet line sits over the floor (no modal, the tables
@@ -646,6 +683,18 @@ not all seats). It picks every such check at once (a tap leaves one out or puts 
 paid: Cobrar, Juntar asientos, Dividir entre 4 = 3 taps, then each guest pays their part by any
 method. A paid check never joins and keeps what it paid. Once a payment stands, "Ver división"
 points here instead of the old dead end.
+
+Design addition (#1888, waiter loop r64, proposed, recommended default; not in the approved
+design): an order with no table whose name starts with a delivery app as its chip spells it
+("Rappi 4821"; a guest typed as "Didi" or "rappi" is no app order) opens the pay sheet on that
+app instead of cash. The method row starts with the app's own segment, **Rappi**, already
+chosen, then `Efectivo · Tarjeta · Transferencia · Otro`; there is no tip row (the app pays the
+restaurant no tip), and in place of the reference field one line says "Lo paga la app. No entra
+efectivo al cajón." and **Cobrar $170.00** takes it: Cobrar plus 1 tap. Underneath it is an "Otro" payment whose reference is the
+order's name (or the app alone), so it is never cash: it is in no expected cash, no "Recibido"
+and no change, and the corte lists it under "Apps de reparto (en Otro)", one row per app
+(`Rappi (1) $170.00`), below the methods. A guest who pays cash after all: one tap on Efectivo,
+counted as cash as always.
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
