@@ -284,6 +284,18 @@
   font-weight: 800;
   letter-spacing: 0.02em;
 }
+/* #1883 "Nota de mesa": the table's note above the dishes, bold, on a quiet band. */
+.cocina-table-note {
+  margin: 0;
+  padding: 4px 8px;
+  border-left: 4px solid var(--primary);
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
 .cocina-line[data-replaced='true'] .cocina-dish {
   color: var(--muted-foreground);
 }

@@ -670,6 +670,13 @@ export const S = {
       show: 'Mostrar',
       mine: 'Mis mesas',
       everyone: 'Todas',
+      // DECISION (proposed, recommended default, 2026-12-28, waiter loop r65, TM-1890): a third
+      // choice next to "Mis mesas" and "Todas" for everyone: every open table as a row, the one
+      // open the longest first, with the waiter, the time and the total. New Spanish: "Abiertas",
+      // "Mesas abiertas, la más antigua primero", "No hay mesas abiertas.".
+      open: 'Abiertas',
+      openList: 'Mesas abiertas, la más antigua primero',
+      openEmpty: 'No hay mesas abiertas.',
       mineHint: (n: number) => (n === 1 ? '1 mesa tuya' : `${n} mesas tuyas`),
       ofWaiter: (name: string) => `Mesa de ${name}`,
       // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
@@ -952,7 +959,16 @@ export const S = {
       note: 'Nota para cocina',
       optional: 'Opcional',
       notePlaceholder: 'Otra indicación',
-      quickNotes: ['Sin cebolla', 'Sin cilantro', 'Sin salsa', 'Bien dorado', 'Empacar'],
+      // #1883 (proposed, recommended default, waiter loop r62): "Porción de niño" is a note only;
+      // the price does not change.
+      quickNotes: [
+        'Sin cebolla',
+        'Sin cilantro',
+        'Sin salsa',
+        'Bien dorado',
+        'Empacar',
+        'Porción de niño',
+      ],
       // DECISION (proposed, 2026-12-19, #1173; design 08 section 5.2): the two buttons under a
       // dish's face, the sheets they open, and the notice after an extra.
       extrasButton: '+ Extras',
@@ -1300,6 +1316,9 @@ export const S = {
       // #1129: with several stations the note is one short entry per station (title + its own
       // "Reimprimir"), and the shared tail once under them.
       unprintedTitle: (station: string) => `No se imprimió la comanda de ${station}`,
+      // DECISION (proposed, recommended default, supervisor, 2026-12-28, TM-1968): on a tablet,
+      // two stations or more that did not print are one row with one "Reimprimir" for all.
+      unprintedAll: (stations: string) => `No se imprimió: ${stations}`,
       unprintedTail: (stations: string) => `Quedó enviada; avísale a ${stations} a mano.`,
       // DECISION (proposed, recommended default, 2026-12-24, TM-1451): on a phone's collapsed bar
       // the entries are only station chips, so the bar's left label says what happened (the
@@ -1702,8 +1721,17 @@ export const S = {
       // #1327: with a manager's PIN to type, the chosen order stands alone so the keys fit.
       mergeChange: 'Elegir otra cuenta',
       mergeConfirm: (name: string) => `Unir con ${name}`,
-      mergePaid:
-        'Esta cuenta tiene pagos, aunque estén cancelados, y no se puede unir. Pide ayuda a un gerente.',
+      // DECISION (proposed, recommended default "unir-con-cobros", 2026-12-28, #1996): a bill
+      // with a payment stays and the other bill joins into it; a payment never moves.
+      mergeHintStays:
+        'Esta cuenta ya tiene cobros y se queda: los platillos de la cuenta que elijas pasan a esta y esa se cierra sin cobrar.',
+      otherPaid: 'Ya tiene un pago',
+      otherDiscounted: 'Tiene descuento en toda la cuenta',
+      noneJoinable: 'Ninguna cuenta abierta se puede unir con esta; cada una dice por qué.',
+      mergePaidAll:
+        'Esta cuenta ya tiene cobros y ninguna otra cuenta abierta se puede unir con ella. Cobra cada una por su lado.',
+      mergeManagerReopenedOther:
+        'La cuenta que se une se reabrió y tuvo platillos enviados a cocina: un gerente debe escribir su PIN para unirla.',
       mergeSplit: 'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
       mergeDiscounted:
         'Esta cuenta tiene un descuento sobre toda la cuenta. Quítalo antes de unirla; los descuentos de platillos sí pasan.',
@@ -2052,6 +2080,21 @@ export const S = {
         // "1 letra más" / "Ya no caben más letras".
         left: (n: number) =>
           n === 0 ? 'Ya no caben más letras' : n === 1 ? '1 letra más' : `${n} letras más`,
+      },
+      // DECISION (proposed, recommended default "nota-de-mesa", 2026-12-28, #1883, waiter loop
+      // r62): a note for the whole table, in the bar of a table's order. Text: "Nota de mesa",
+      // "Nota de la mesa", "La ven los meseros en Mesas y la cocina en la comanda.", chips
+      // "Silla para bebé" "Cumpleaños" "Prisa", "Otra indicación", "Guardar", "Quitar nota".
+      tableNote: {
+        chip: 'Nota de mesa',
+        title: 'Nota de la mesa',
+        subtitle: 'La ven los meseros en Mesas y la cocina en la comanda.',
+        label: 'Nota',
+        placeholder: 'Otra indicación',
+        quick: ['Silla para bebé', 'Cumpleaños', 'Prisa'] as readonly string[],
+        save: 'Guardar',
+        clear: 'Quitar nota',
+        tip: (note: string) => `Nota de mesa: ${note}`,
       },
       // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out can
       // be for later. One chip in the order's bar, "Ahora" (default) or "Recoge 13:40", opens
@@ -2492,6 +2535,13 @@ export const S = {
       casesReversed: 'Cobros revertidos',
       casesTip: (amount: string) => `Propina ${amount}`,
       casesCost: (amount: string) => `costo ${amount}`,
+      // DECISION (proposed, recommended default "descuentos-en-corte", 2026-12-27, #1800): the
+      // discounts and courtesies as two more groups, by reason with their subtotals, then each
+      // one with its bill, who gave it and when, and who allowed it. "Descuentos" counts the
+      // courtesies too, so its list ends with them as one subtotal.
+      casesDiscounts: 'Descuentos',
+      casesCourtesies: 'Cortesías',
+      casesCourtesiesApart: 'Cortesías (ver abajo)',
       newShift: 'Abrir otro turno',
       // DECISION (proposed, 2026-12-15, #175): counting a closed shift's drawer again.
       recount: 'Volver a contar el cajón',
@@ -2531,8 +2581,9 @@ export const S = {
       bad_pickup: 'No se entendió la hora. Elige otra.',
       waiter_not_allowed: 'Esa persona no puede tomar cuentas.',
       merge_same: 'Elige otra cuenta: una cuenta no se une consigo misma.',
+      // #1996: never a manager to "un gerente": what to do instead.
       merge_paid:
-        'Esta cuenta tiene pagos, aunque estén cancelados, y no se puede unir. Pide ayuda a un gerente.',
+        'Una cuenta con cobros no se pasa a otra: une la otra con ella. Si las dos tienen cobros, cobra cada una por su lado.',
       merge_split:
         'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
       merge_location: 'Esas cuentas son de sucursales distintas.',

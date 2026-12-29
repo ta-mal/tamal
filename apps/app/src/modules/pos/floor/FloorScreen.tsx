@@ -1,25 +1,27 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { useLocalCatalog, useVoidInfo } from '../../../local/orderStore';
-import { pickupClock } from '../../../local/pickupView';
 import { soldOutSentDishes } from '../../../local/soldOutSent';
 import { useLocalFloor, useSyncState } from '../../../local/store';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
-import { Icon } from '../../../ui/Icon';
 import type { OrderTarget } from '../useOrderActions';
 import { usePosContext } from '../PosContext';
-import { filterAreas, openOrdersOf, summarize } from './floor';
+import { filterAreas, openOrdersOf, openTablesOldestFirst, summarize } from './floor';
 import { ClosedChecks } from './ClosedChecks';
+import { ElsewhereSection } from './ElsewhereSection';
+import { FloorModes, type FloorMode } from './FloorModes';
 import { FloorSheet, type Picked } from './FloorSheet';
-import { OrderCard } from './OrderCard';
+import { NewOrderButtons } from './NewOrderButtons';
+import { OpenTables } from './OpenTables';
 import { TableTile } from './TableTile';
-import { dishSummary, takeoutKitchen, takeoutsReadyFirst } from './takeoutCard';
+import { takeoutsReadyFirst } from './takeoutCard';
 import { WaitingLine } from '../../../shell/WaitingLine';
 import { JoinNotice, useFloorJoinWatch, useJoinNotice } from './JoinNotice';
 import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, isFree, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
 import { useAutoJoin } from './useJoinBills';
+import { useNow } from './useNow';
 import { WaiterStrip } from './WaiterStrip';
 import { useWorkingWaiters } from './useWorkingWaiters';
 import { tablesOfWaiter, waiterChips } from './waiterWaits';
@@ -27,29 +29,12 @@ import '../floor.css';
 import '../floorPhone.css';
 import '../floorFit.css';
 import '../floorMove.css';
+import '../floorLetra.css';
 
 /** #1242: who chose "Todas" (true) or "Mis mesas" (false), kept while the app stays open. */
-const CHOSEN = new Map<string, boolean>();
+const CHOSEN = new Map<string, FloorMode>();
 
-/**
- * The device's clock, read again every `stepMs` and whenever the app comes back to the front.
- * For what is shown as time passed ("25 min"): one timer for the screen, not one per table.
- */
-export function useNow(stepMs = 30_000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const tick = () => {
-      setNow(Date.now());
-    };
-    const timer = setInterval(tick, stepMs);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [stepMs]);
-  return now;
-}
+export { useNow };
 
 /**
  * The floor: what is happening in the restaurant right now. Every table by area with its
@@ -107,22 +92,22 @@ function FloorBody({
   const { catalog } = useLocalCatalog();
   const [areaId, setAreaId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [allElsewhere, setAllElsewhere] = useState(false);
   const idBase = useId();
   const pos = usePosContext();
   const staffId = pos?.staffId ?? null;
   const allTables = useMemo(() => floor.areas.flatMap((each) => each.tables), [floor.areas]);
   // #1242: "Mis mesas" is the view of whoever holds a table; a cashier or a manager with none
   // sees them all. The person's own choice wins, and is kept while the app stays open (the floor
-  // is mounted again after every order).
+  // is mounted again after every order). TM-1890: "Abiertas" is a third choice, kept the same way.
   const holdsAny = staffId !== null && allTables.some((each) => heldBy(each, staffId));
-  const [choice, setChoice] = useState<boolean | null>(() =>
+  const [choice, setChoice] = useState<FloorMode | null>(() =>
     staffId === null ? null : (CHOSEN.get(staffId) ?? null),
   );
-  const showAll = choice ?? !holdsAny;
-  const choose = (all: boolean) => {
-    if (staffId !== null) CHOSEN.set(staffId, all);
-    setChoice(all);
+  const view = choice ?? (holdsAny ? 'mine' : 'all');
+  const showAll = view === 'all';
+  const choose = (mode: FloorMode) => {
+    if (staffId !== null) CHOSEN.set(staffId, mode);
+    setChoice(mode);
   };
 
   const who = useCallback((staffId: string) => floor.names[staffId] ?? null, [floor.names]);
@@ -161,7 +146,11 @@ function FloorBody({
   // TM-1948: a chosen waiter with no table says so, where the tables would be.
   const watchedIdle =
     watched === null ? undefined : chips.find((c) => c.staffId === watched && c.idle);
-  const listAll = showAll || moving || watched !== null;
+  // TM-1890: "Abiertas" gives way to a waiter's tables while one is chosen, like "Mis mesas".
+  const listOpen = view === 'open' && !moving && watched === null;
+  const listAll = showAll || moving || watched !== null || listOpen;
+  const openTables = useMemo(() => openTablesOldestFirst(areas), [areas]);
+  const openCount = useMemo(() => openTablesOldestFirst(floor.areas).length, [floor.areas]);
   const mine = useMemo(
     () =>
       listAll || staffId === null
@@ -278,54 +267,14 @@ function FloorBody({
       {actions.node}
       <JoinNotice text={joinNotice.text} />
       <WaitingLine />
-      <div className="pos-floor-new" role="group" aria-label={S.pos.floor.newOrder}>
-        <button
-          type="button"
-          className="pos-new"
-          onClick={() => {
-            onOrder({ orderId: null, tableId: null, channel: 'takeout' });
-          }}
-        >
-          <Icon name="bag" />
-          {S.pos.floor.newTakeout}
-        </button>
-        <button
-          type="button"
-          className="pos-new"
-          onClick={() => {
-            onOrder({ orderId: null, tableId: null, channel: 'counter' });
-          }}
-        >
-          <Icon name="bolt" />
-          {S.pos.floor.newQuickSale}
-        </button>
-      </div>
+      <NewOrderButtons onOrder={onOrder} />
 
       <div className="pos-floor-filters">
-        {/* "Mis mesas / Todas" shares the areas' row (a phone's row scrolls sideways): one row
-            before the first table, not two. */}
-        <div className="pos-floor-mode" role="group" aria-label={S.pos.floor.show}>
-          <button
-            type="button"
-            className="pos-chip"
-            aria-pressed={!listAll}
-            onClick={() => {
-              choose(false);
-            }}
-          >
-            {S.pos.floor.mine}
-          </button>
-          <button
-            type="button"
-            className="pos-chip"
-            aria-pressed={listAll}
-            onClick={() => {
-              choose(true);
-            }}
-          >
-            {S.pos.floor.everyone}
-          </button>
-        </div>
+        <FloorModes
+          shown={listOpen ? 'open' : listAll ? 'all' : 'mine'}
+          openCount={openCount}
+          onChoose={choose}
+        />
         <div className="pos-floor-areas" role="group" aria-label={S.pos.floor.areas}>
           <button
             type="button"
@@ -371,6 +320,7 @@ function FloorBody({
           <span>{S.pos.floor.noAreasBody}</span>
         </div>
       )}
+      {listOpen && <OpenTables tables={openTables} now={now} who={who} onOpen={openTable} />}
       {mine.length > 0 && (
         <section className="pos-area pos-mine" aria-labelledby={`${idBase}-mine`}>
           <div className="pos-area-head">
@@ -385,7 +335,7 @@ function FloorBody({
           {S.pos.floor.waiterNoTables(watchedIdle.name)}
         </p>
       )}
-      {areas.map(({ area, tables: inArea }) => {
+      {(listOpen ? [] : areas).map(({ area, tables: inArea }) => {
         // #1813: one waiter chosen: only their tables, the longest wait first.
         const tables =
           watched === null ? inArea : tablesOfWaiter(inArea, watched, now, waitOptions);
@@ -410,58 +360,24 @@ function FloorBody({
       })}
 
       {(floor.areas.length > 0 || open > 0) && (
-        <section
-          className={`pos-area pos-elsewhere${elsewhere.length > 0 ? ' has-orders' : ''}${allElsewhere ? ' is-all' : ''}`}
-          aria-labelledby={`${idBase}-elsewhere`}
-        >
-          <div className="pos-area-head">
-            <h3 id={`${idBase}-elsewhere`}>{S.pos.floor.elsewhere}</h3>
-            {elsewhere.length > 0 && <span>{S.pos.floor.elsewhereCount(elsewhere.length)}</span>}
-            {/* #1300: the list shows the first two cards (CSS), one row, so the tables stay in the
-                first screen; this button, in the head so it takes no row, opens the rest in place
-                and is there only past two. */}
-            {elsewhere.length > elsewhereShown && (
-              <button
-                type="button"
-                className="btn btn-outline pos-elsewhere-all"
-                aria-expanded={allElsewhere}
-                onClick={() => {
-                  setAllElsewhere(!allElsewhere);
-                }}
-              >
-                {allElsewhere
-                  ? S.pos.floor.elsewhereFewer
-                  : S.pos.floor.elsewhereAll(elsewhere.length)}
-              </button>
-            )}
-          </div>
-          {elsewhere.length === 0 ? (
-            <p className="pos-detail-empty">{S.pos.floor.elsewhereEmpty}</p>
-          ) : (
-            <ul className="pos-card-list">
-              {elsewhere.map((order, index) => (
-                <li key={order.id} className={index >= elsewhereShown ? 'is-folded' : undefined}>
-                  <OrderCard
-                    order={order}
-                    now={now}
-                    who={who}
-                    wait={takeoutKitchen(order, now, kitchenOptions)}
-                    summary={dishSummary(order, catalog?.weightItems)}
-                    pickup={pickupClock(order, timeZone)}
-                    outDishes={
-                      floor.soldOut === undefined
-                        ? undefined
-                        : soldOutSentDishes([order], floor.soldOut, floor.kitchen)
-                    }
-                    onOpen={(chosen) => {
-                      setPicked({ kind: 'order', orderId: chosen.id });
-                    }}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <ElsewhereSection
+          elsewhere={elsewhere}
+          shownCount={elsewhereShown}
+          now={now}
+          who={who}
+          kitchenOptions={kitchenOptions}
+          weightItems={catalog?.weightItems}
+          timeZone={timeZone}
+          labelId={`${idBase}-elsewhere`}
+          outDishes={
+            floor.soldOut === undefined
+              ? undefined
+              : (order) => soldOutSentDishes([order], floor.soldOut ?? new Set(), floor.kitchen)
+          }
+          onPick={(chosen) => {
+            setPicked({ kind: 'order', orderId: chosen.id });
+          }}
+        />
       )}
 
       <ClosedChecks onOrder={onOrder} />
