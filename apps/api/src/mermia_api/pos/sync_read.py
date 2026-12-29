@@ -292,6 +292,8 @@ order by m.id"""
 # regular's last order for a week (`tamal_pos_core.orders_of_recent_days`). The same orders every
 # device of the location already reads today; only the days grow. A device reads them as it reads
 # the day's: by its token, for its own location (`location` is the token's).
+# TODO: #1986 a week of 1,000 closed bills is about 5.5 MiB of snapshot, uncompressed: gzip the
+# responses, or send the older days on demand.
 _DAY_ORDERS = """
 select o.id from public.pos_order o
 where o.tenant_id = %(tenant)s and o.location_id = %(location)s and o.status <> 'open'

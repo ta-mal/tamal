@@ -540,8 +540,10 @@ From Mesas, long press (or **⋯**) on the table:
 - **Closed bill, "Pedir lo mismo"** (TM-1844, waiter loop r56, proposed, recommended default;
   ERMO did not answer): a regular's last order. **Cuentas cerradas** keeps **7 days** (was 12
   hours), each card says the day when it is not today, and a search box ("Buscar por mesa,
-  mesero o total") narrows it (the list draws the newest 30 and says how many more there are; a
-  search reads the whole week and draws its newest 30). The closed bill has a primary **Pedir lo mismo** (for anyone who
+  mesero o total") narrows it. #1983 (waiter loop r93, proposed, recommended default): the
+  heading counts every bill of the 7 days ("150 cuentas · últimos 7 días"), the list draws the
+  newest 30 with "Se muestran 30 de 150." and **Ver 30 más** draws the next 30, so every bill is
+  reachable without a search; a search reads the whole week, never only the drawn page. The closed bill has a primary **Pedir lo mismo** (for anyone who
   may sell, no PIN): it asks **¿En qué mesa?** with the free tables and "Sin mesa (para llevar)";
   one tap on a table copies every live dish, with its extras, notes and seat, into a new
   **unsent** order on that table, which opens ready to edit and send: bill, button, table = 3

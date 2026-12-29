@@ -1,4 +1,16 @@
-import type { Order } from '@tamal/api-client';
+/**
+ * What a search reads of a closed bill: a whole `Order` or the list's card (`ClosedCheck`,
+ * #1983) both have it.
+ */
+export interface SearchedBill {
+  folio: string;
+  table_id?: string | null | undefined;
+  table_label?: string | null | undefined;
+  name?: string | null | undefined;
+  assigned_to: string;
+  opened_by: string;
+  totals: { total: number };
+}
 
 /** Lower case and no accents: "López" is found by "lopez". */
 function plain(text: string): string {
@@ -22,7 +34,7 @@ function typedPesos(token: string): { centavos: number | null; pesos: number } |
 }
 
 function matchesToken(
-  order: Order,
+  order: SearchedBill,
   token: string,
   names: Readonly<Record<string, string | undefined>>,
 ) {
@@ -46,12 +58,16 @@ function matchesToken(
     : total === typed.centavos;
 }
 
-/** How many bills Mesas draws at once, searched or not: the rest is reached by a narrower search. */
+/**
+ * How many bills Mesas draws per page, searched or not (#1983): "Ver más" draws the next page, so
+ * every bill found is reachable without a search, and 1,000 bills never draw 1,000 cards at once.
+ */
 export const CLOSED_SHOWN = 30;
 
-/** The bills to draw out of what was found, and how many were left out. */
-export function shownClosed(found: readonly Order[]): { shown: Order[]; more: number } {
-  return { shown: found.slice(0, CLOSED_SHOWN), more: Math.max(0, found.length - CLOSED_SHOWN) };
+/** The first `pages` pages of what was found (at least one), and how many are left out. */
+export function shownClosed<T>(found: readonly T[], pages = 1): { shown: T[]; more: number } {
+  const upTo = Math.max(1, Math.floor(pages)) * CLOSED_SHOWN;
+  return { shown: found.slice(0, upTo), more: Math.max(0, found.length - upTo) };
 }
 
 /**
@@ -59,11 +75,11 @@ export function shownClosed(found: readonly Order[]): { shown: Order[]; more: nu
  * name of the waiter who had it or the name given to the order, or by total ("$145.50", "145").
  * Every word must match something; an empty search is every bill, in the order given.
  */
-export function searchClosedChecks(
-  orders: readonly Order[],
+export function searchClosedChecks<T extends SearchedBill>(
+  orders: readonly T[],
   query: string,
   names: Readonly<Record<string, string | undefined>>,
-): Order[] {
+): T[] {
   const tokens = plain(query)
     .split(/\s+/)
     .filter((token) => token !== '');

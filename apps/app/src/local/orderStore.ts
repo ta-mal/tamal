@@ -104,6 +104,7 @@ import { billNow } from './dishRefund';
 import { type WholePart, wholeBillRefund } from './wholeBill';
 import {
   type Catalog,
+  type ClosedCheck,
   readCatalog,
   readClosedChecks,
   readKitchenStaff,
@@ -3570,10 +3571,10 @@ export function useVoidInfo(): VoidInfo {
   return info;
 }
 
-/** The checks closed in the last 12 hours on this tablet's location (#727), read again on a change. */
-export function useClosedChecks(): Order[] {
+/** The checks closed in the last 7 days on this tablet's location (#727, TM-1844), read again on a change. */
+export function useClosedChecks(): ClosedCheck[] {
   const changes = useChanges();
-  const [checks, setChecks] = useState<Order[]>([]);
+  const [checks, setChecks] = useState<ClosedCheck[]>([]);
   useEffect(() => {
     let stopped = false;
     void localDb()

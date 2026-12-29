@@ -433,6 +433,14 @@
 .pos-card-list > li {
   min-width: 0;
 }
+/* #1983: "Se muestran 30 de 150." and "Ver 30 más" under the closed bills */
+.pos-closed-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
 .pos-card {
   display: flex;
   align-items: center;

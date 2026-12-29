@@ -177,25 +177,71 @@ async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
  */
 export const CLOSED_CHECKS_DAYS = 7;
 
-/** The most closed checks the list holds: a week of a very busy room (500 a day), never unbounded. */
-const CLOSED_CHECKS_CAP = 3500;
+/**
+ * The most closed checks the list holds: a week of a very busy room (500 a day), never unbounded.
+ * A list that reaches it says "Más de 3,500 cuentas" (#1983): nothing is cut without saying so.
+ */
+export const CLOSED_CHECKS_CAP = 3500;
+
+/**
+ * What "Cuentas cerradas" draws and searches of a closed check (#1983): a card, not the whole
+ * document. A week of a busy room is 1,000 bills of about 5 KB each, read again on every change
+ * of Mesas; the card is a few hundred bytes. The bill itself is read when it is opened.
+ */
+export interface ClosedCheck {
+  id: string;
+  folio: string;
+  channel: Order['channel'];
+  table_id: string | null;
+  table_label: string | null;
+  name: string | null;
+  assigned_to: string;
+  opened_by: string;
+  closed_at: string;
+  totals: { total: number };
+}
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
 /**
  * The closed checks of this location that closed within the last 7 days (before `nowMs`),
- * newest first (#727, TM-1844). A check reopened is open again, so it is not here.
+ * newest first (#727, TM-1844), as cards (#1983). A check reopened is open again, so it is not
+ * here.
  */
-export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Order[]> {
+export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<ClosedCheck[]> {
   const since = nowMs - CLOSED_CHECKS_DAYS * 24 * 3600_000;
   const rows = await db.query(
-    `SELECT doc FROM pos_order WHERE status = 'closed'
+    `SELECT id,
+            json_extract(doc, '$.folio') AS folio,
+            json_extract(doc, '$.channel') AS channel,
+            json_extract(doc, '$.table_id') AS table_id,
+            json_extract(doc, '$.table_label') AS table_label,
+            json_extract(doc, '$.name') AS name,
+            json_extract(doc, '$.assigned_to') AS assigned_to,
+            json_extract(doc, '$.opened_by') AS opened_by,
+            json_extract(doc, '$.closed_at') AS closed_at,
+            json_extract(doc, '$.totals.total') AS total
+       FROM pos_order WHERE status = 'closed'
         AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
         AND julianday(json_extract(doc, '$.closed_at')) >= julianday(?)
       ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ${String(CLOSED_CHECKS_CAP)}`,
     [new Date(since).toISOString()],
   );
   return rows
-    .map((row) => JSON.parse(String(row.doc)) as Order)
-    .filter((order) => Date.parse(order.closed_at ?? '') >= since);
+    .map((row): ClosedCheck => ({
+      id: text(row.id),
+      folio: text(row.folio),
+      channel: text(row.channel) as Order['channel'],
+      table_id: textOrNull(row.table_id),
+      table_label: textOrNull(row.table_label),
+      name: textOrNull(row.name),
+      assigned_to: text(row.assigned_to),
+      opened_by: text(row.opened_by),
+      closed_at: text(row.closed_at),
+      totals: { total: Number(row.total ?? 0) },
+    }))
+    .filter((check) => Date.parse(check.closed_at) >= since);
 }
 
 /**

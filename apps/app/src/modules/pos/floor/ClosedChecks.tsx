@@ -1,7 +1,8 @@
-import { hasPermission, type Order } from '@tamal/api-client';
+import { hasPermission } from '@tamal/api-client';
 import { useId, useMemo, useState } from 'react';
-import { searchClosedChecks, shownClosed } from '../../../local/closedSearch';
+import { CLOSED_SHOWN, searchClosedChecks, shownClosed } from '../../../local/closedSearch';
 import { useClosedChecks, useOrderCommands } from '../../../local/orderStore';
+import { CLOSED_CHECKS_CAP, type ClosedCheck } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { usePosContext } from '../PosContext';
@@ -37,13 +38,15 @@ export function ClosedChecks({
   /** Staff names by id: the waiter a search by name looks for. */
   names?: Readonly<Record<string, string>>;
 }) {
-  const all: Order[] = useClosedChecks();
+  const all: ClosedCheck[] = useClosedChecks();
   // TM-1844: a week of bills, found by table, waiter or total.
   const [query, setQuery] = useState('');
   const found = useMemo(() => searchClosedChecks(all, query, names), [all, query, names]);
-  // The week is searched whole, but Mesas draws only the newest few, searched or not.
+  // #1983: the week is searched whole and counted whole; Mesas draws 30 at a time and "Ver más"
+  // draws the next 30, so no bill is out of reach. A new search starts on the first page again.
   const searching = query.trim() !== '';
-  const { shown: checks, more } = shownClosed(found);
+  const [pages, setPages] = useState(1);
+  const { shown: checks, more } = shownClosed(found, pages);
   const heading = useId();
   const commands = useOrderCommands();
   const pos = usePosContext();
@@ -51,7 +54,7 @@ export function ClosedChecks({
   const mayReprint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
-  const reprint = (order: Order) => {
+  const reprint = (order: ClosedCheck) => {
     if (commands === null || busy !== null) return;
     setBusy(order.id);
     setNote({ bad: false, text: S.pos.floor.reprinting });
@@ -79,7 +82,11 @@ export function ClosedChecks({
     <section className="pos-area" aria-labelledby={heading}>
       <div className="pos-area-head">
         <h3 id={heading}>{S.pos.floor.closedChecks}</h3>
-        <span>{S.pos.floor.closedChecksHint}</span>
+        <span data-testid="closed-count">
+          {all.length === 0
+            ? S.pos.floor.closedChecksHint
+            : S.pos.floor.closedChecksCount(all.length, all.length >= CLOSED_CHECKS_CAP)}
+        </span>
       </div>
       {all.length > 0 && (
         <div className="pos-search">
@@ -96,6 +103,7 @@ export function ClosedChecks({
             enterKeyHint="search"
             onChange={(event) => {
               setQuery(event.target.value);
+              setPages(1);
             }}
           />
           {query !== '' && (
@@ -104,6 +112,7 @@ export function ClosedChecks({
               className="pos-search-clear"
               onClick={() => {
                 setQuery('');
+                setPages(1);
               }}
             >
               <Icon name="close" />
@@ -125,11 +134,6 @@ export function ClosedChecks({
               data-testid="reprint-note"
             >
               {note.text}
-            </p>
-          )}
-          {more > 0 && (
-            <p className="pos-field-hint" data-testid="closed-more">
-              {S.pos.floor.closedChecksMore(checks.length, found.length, searching)}
             </p>
           )}
           <ul className="pos-card-list" data-testid="closed-checks">
@@ -174,6 +178,23 @@ export function ClosedChecks({
               </li>
             ))}
           </ul>
+          {more > 0 && (
+            <div className="pos-closed-more">
+              <p className="pos-field-hint" data-testid="closed-more">
+                {S.pos.floor.closedChecksMore(checks.length, found.length, searching)}
+              </p>
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                data-testid="closed-show-more"
+                onClick={() => {
+                  setPages((page) => page + 1);
+                }}
+              >
+                {S.pos.floor.closedChecksShowMore(Math.min(CLOSED_SHOWN, more))}
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>
