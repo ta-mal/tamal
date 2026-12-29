@@ -3,6 +3,7 @@ import { encodeTicket, resolveProfile } from '@tamal/escpos';
 import { testTicket } from '@tamal/tickets';
 import { type PrinterConfig, type PrintingConfig, printerFor } from './config';
 import type { PrintDriver, PrintJob, PrintOutcome } from './queue';
+import { readOutcome } from './statusOutcome';
 import type { PrinterTransport } from './transport';
 
 /**
@@ -53,12 +54,15 @@ export function createRoutingDriver(deps: RoutingDeps): PrintDriver {
       const printer = printerFor(config, { to: 'receipts' });
       const transport = deps.transport();
       if (printer === null || transport === null) return NO_PRINTER;
-      if (transport.check === undefined) return { ok: true };
-      try {
-        return await transport.check({ host: printer.host, port: printer.port });
-      } catch {
-        return { ok: false, reason: 'offline' };
+      if (transport.check !== undefined) {
+        try {
+          const answer = await transport.check({ host: printer.host, port: printer.port });
+          if (!answer.ok) return answer;
+        } catch {
+          return { ok: false, reason: 'offline' };
+        }
       }
+      return readOutcome(transport, printer);
     },
     async print(job: PrintJob): Promise<PrintOutcome> {
       const browser = inBrowser();
@@ -78,6 +82,10 @@ export function createRoutingDriver(deps: RoutingDeps): PrintDriver {
       const transport = deps.transport();
       if (printer === null || transport === null) return NO_PRINTER;
       if (printed.includes(job.id)) return { ok: true };
+      // #1972: ask the printer how it is first; a job is never sent into a printer that says
+      // it has no paper or its cover open, and the answer names why.
+      const status = await readOutcome(transport, printer);
+      if (!status.ok) return status;
       const outcome = await deliver(printer, transport, job.id, job.ticket);
       if (outcome.ok) {
         printed.push(job.id);
