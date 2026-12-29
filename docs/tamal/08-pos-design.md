@@ -316,6 +316,11 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
   then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its
   required options.
+- **The same option twice** (design addition, waiter loop r70, #1905; proposed, recommended
+  default): in a required group that takes more than one ("elige 2"), a second tap on a chosen
+  option takes it again, up to the group's max; its mark reads "2" and a "−" beside it takes one
+  off. "Dos de pastor y una horchata": the dish, Pastor, Pastor, Horchata = 4 taps. Optional
+  groups (the extras) keep a tap on a chosen option taking it off.
 - **Weight and open price** still open the full sheet (they must be typed), as today.
 - **One more / one less** of an unsent line: the `−` and `+` on the line (1 tap), as today.
 - **Repeat a round:** each sent group in the order column has a header "Enviado 14:32" with a
@@ -642,7 +647,19 @@ with no dates, so the server picks the business day by its corte boundary, never
 clock, and refreshes every minute ("Actualizado 14:05"); the server answers only `reports.read`,
 so a cashier's or a waiter's token gets `403` and no list. Offline it keeps the last answer and
 says so ("No se pudieron leer las ventas; estas son las de las 14:05."). It is not the ERP's Reportes: no
-ranges, no export, no other grouping.
+ranges, no export, no other grouping than the three lists here.
+
+Design addition (#1859, waiter loop r59, proposed, recommended default "mas-vendido"; not in the
+approved design). Under "Por mesero", a third list **Lo más vendido hoy**: the server's first 5
+dishes of the business day, each with its units ("3 vendidos", "0.75 kg") and its money, most units
+first; **"Ver todos (N)"** opens the whole list in 1 tap when there are more (empty day: "Todavía
+no se vende nada hoy."). It reads `GET /v1/reports/sales?group_by=item`, the same day, bills and
+`reports.read` as the rest. Units are the ones paid for, as the corte counts them (voids,
+courtesies and refunded units out); "Vendido" keeps a refunded sale, so the list says what it
+leaves out ("No incluye $30.00 de platillos devueltos.") and the full list ends with "Suma de los
+platillos: $X". Reportes on the tablet is no dead end: it says "Reportes completos: en Tamal web
+(próximamente)." and offers **Ver Ventas de hoy** (1 tap). Cobrar's chips of an equal split say
+"Parte 1 de 3", as the strip does (§5.5).
 
 ## 6. Cashier flows
 
@@ -753,6 +770,19 @@ no PIN (from the tablet's own list, so also offline; hidden when none). "¿No ap
 on "¿Quién eres?" ends with the count, never the names: "Lista al día. 1 persona sin PIN no
 aparece: pide a un gerente que le asigne uno." Entry in `docs/decisions/pos-sync.md`.
 
+Note, proposed (#1990 "pin-cuenta", 2026-12-28, waiter loop r97, recommended default, design
+addition; ERMO did not answer): on the PIN pad of "¿Quién eres?", from the second wrong PIN in a
+row a quiet line reads **¿Olvidaste tu PIN? Pide a un gerente que te asigne uno nuevo.**; during
+the wait, under the countdown, **Espera 1 min o pide a un gerente un PIN nuevo.** (the whole
+wait's minutes). With either line an outline button **Pide a un gerente** opens the manager's own
+account sign-in on the tablet (email and password, never a PIN: a PIN never changes people, T7
+and contract 5.7), then the people that account may change at this location (the locked person
+first), then the new PIN twice. Saving clears the person's wrong-PIN count on this tablet, ends
+the manager's session and returns to the pad with the person picked once the tablet's list with
+the new PIN arrives (if it cannot fetch it, no pad opens and the screen says to tap
+"¿No apareces? Actualizar"). Leaving the page ends the flow too. The tablet's setup turns
+off the browser's password saving (#2002). Entry in `docs/decisions/pos-sync.md`.
+
 Note, proposed (#1770 "caja-de-ayer", 2026-12-27, waiter loop r38, recommended default, design
 addition; ERMO did not answer): a drawer still open from an earlier business day (the corte's
 cutoff, on the server's clock, never the tablet's) shows under Caja's title, in the warning colour,
@@ -761,6 +791,15 @@ días" when older) with **Cerrar caja**, which opens the count above: 0 extra ta
 usual 3 to close. The opening line names the date whenever it is not today ("abrió Beto el sáb 26
 dic, 11:21 a. m."). No amount for a cashier: the float rules above hold. Entry in
 `docs/decisions/pos-sync.md` ("Caja tells yesterday's drawer").
+
+Note, proposed (#1800 "descuentos-en-corte", 2026-12-27, waiter loop r44, recommended default,
+within the corte above): the corte's "Para revisar" lists the discounts and courtesies as two closed
+groups, **Descuentos** and **Cortesías**, each with its count and the total the corte prints (0 taps);
+one tap opens a group to each reason with its subtotal and, under it, each case with the bill and
+table, the value, who gave it and when, and who allowed it (the PIN holder). "Descuentos" counts the
+courtesies too and ends with them as one line, so the subtotals add up. The paper prints the same
+under each total. Who reads it is the report's rule (the blind count above). Entry in
+`docs/decisions/pos-sync.md` ("The corte lists each discount").
 
 Note, proposed (#1822 "mesas-abiertas", 2026-12-27, waiter loop r50, recommended default, a fix within
 this section): with tables still open, **Cerrar turno** asks once before the count "Hay 4 mesas

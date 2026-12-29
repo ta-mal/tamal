@@ -56,7 +56,7 @@ async function seat(page: Page): Promise<void> {
 async function split(page: Page, parts: number): Promise<void> {
   await page.getByRole('button', { name: 'Dividir cuenta' }).click();
   const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
-  await sheet.getByRole('button', { name: `${parts} partes` }).click();
+  await sheet.getByRole('button', { name: `Entre ${parts}` }).click();
   await expect(checks(page).getByRole('listitem')).toHaveCount(parts);
 }
 

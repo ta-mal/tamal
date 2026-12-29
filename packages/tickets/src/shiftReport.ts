@@ -10,6 +10,7 @@ import { reasonLabel, SAFE_DROP_REASON, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime } from './format';
 import { recountBlocks } from './recounts';
 import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
+import { courtesyReasonBlocks, discountBlocks } from './shiftReportDiscounts';
 import { netSalesBlocks, openOrdersBlocks, tieOutBlocks } from './shiftReportOpenOrders';
 import { paper } from './strings';
 import { uncountedCorrections } from './uncounted';
@@ -166,7 +167,9 @@ function courtesyBlocks(report: ShiftReport, context: TicketContext): TicketBloc
     // A courtesy always names its people on paper: one the report cannot name prints `?`, as
     // the cashier does, never a missing line (an audit gap nobody would see).
     const unknown = '?';
-    blocks.push(text(`      ${paper.shift.courtesyBy(report.staff_names[item.by] ?? unknown)}`));
+    // #1800: and when
+    const time = formatClock(item.at, context.location.timezone);
+    blocks.push(text(`      ${paper.shift.givenBy(report.staff_names[item.by] ?? unknown, time)}`));
     if (item.authorized_by != null) {
       const who = report.staff_names[item.authorized_by] ?? unknown;
       blocks.push(text(`      ${paper.shift.authorizedBy(who)}`));
@@ -487,8 +490,11 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
       formatCentavos(report.tax),
     ),
     row(paper.shift.discounts, formatCentavos(report.discounts)),
+    // #1800 (proposed, "descuentos-en-corte"): by reason, then each; the screen lists them apart
+    ...discountBlocks(report, context, detail),
     row(paper.shift.courtesies, formatCentavos(report.courtesies)),
-    ...courtesyBlocks(report, context),
+    ...courtesyReasonBlocks(report, context, detail),
+    ...(detail ? courtesyBlocks(report, context) : []),
     row(paper.shift.voids(report.voids_count), formatCentavos(report.voids_amount)),
     ...(detail ? voidCaseBlocks(report, context) : []),
     ...remakeBlocks(report),
