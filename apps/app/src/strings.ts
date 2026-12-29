@@ -1051,6 +1051,10 @@ export const S = {
       printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, recommended default, waiter loop r80, #1935): a round says who rang it,
+      // by first name ("Ronda de 14:51 · Ana · 2 artículos"); when one round holds the dishes of
+      // two people, each dish says whose it is ("Enviado 14:51 · Beto").
+      sentBy: (time: string, who: string) => `Enviado ${time} · ${who}`,
       // DECISION (proposed, recommended default, 2026-12-20, #1241; design 08 section 5.2): the
       // button on each sent round and what the waiter reads after it.
       repeatButton: 'Repetir',
@@ -2140,7 +2144,9 @@ export const S = {
         `Un gerente dio por perdidos ${amount} de un corte cerrado. Ya no los debes entregar.`,
       sales: 'Mis ventas',
       salesHint: (bills: number, tables: number) =>
-        `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa' : `${tables} mesas`}`,
+        // #1935 (proposed, recommended default, waiter loop r80): "2 mesas atendidas" says the
+        // tables include one still open, so it no longer contradicts "1 cuenta cobrada".
+        `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa atendida' : `${tables} mesas atendidas`}`,
       // DECISION (proposed, recommended default, 2026-12-21, #1287): what each total counts.
       // #1507 (proposed, "dia-de-negocio-mi-turno", 2026-12-25): her business day, not the open
       // cash shift, so a cashier's close does not take them away.

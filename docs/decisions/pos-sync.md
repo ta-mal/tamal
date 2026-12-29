@@ -4474,6 +4474,18 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - HEADS-UP: contract change, note `changes/contract/TM-1923.md` (additive `Table.hold`, `Table.service`, the new route), migration `20261230030000_pos_table_marks.sql`, minimum app unchanged (0.41.0): an older tablet keeps the table documents whole and ignores the new fields.
 - Links: issue #1923; `packages/api-contracts/src/tamal_contracts/table_marks.py`, `packages/pos-core/src/tamal_pos_core/table_marks.py`, `apps/api/src/mermia_api/v1/pos_tables.py`, `apps/mock-api/src/tamal_mock_api/routes_tables.py`, `apps/app/src/local/tableMarks.ts`, `apps/app/src/modules/pos/floor/FreeTableSheet.tsx`, `SeatAsk.tsx`; tests `packages/pos-core/tests/test_table_marks_1923.py`, `apps/mock-api/tests/test_mock_table_marks_1923.py`, `apps/api/tests/pos/test_table_marks_db_1923.py`, `supabase/tests/99_pos_table_marks.test.sql`, `apps/app/e2e/apartar-mesa.spec.ts`.
 
+### 2026-12-28 · The order says who rang each round, and Mi turno counts "mesas atendidas" ("quien-envio", #1935, proposed, recommended default (waiter loop r80))
+
+- Status: proposed, recommended default (waiter loop r80). Nobody decided it; ERMO to accept or reject. Inside `docs/tamal/08-pos-design.md` §5.2 (the round header), no design departure.
+- Recorded by: the TM-1935 PR, author Guillermo's build lane.
+- Context: waiter loop r80. A guest said another waiter took their order and it never came. The order showed only "Ronda de 14:51 · 2 artículos" and "Enviado 14:51"; Ana's flan and Beto's beer sat in one round with no name. Each line already stores its creator (`created_by`); only the screen left it out.
+- DECISION (proposed, recommended default): each round header says the first names of the people whose dishes it holds: "Ronda de 14:51 · Ana · 2 artículos", "Ronda de 14:51 · Ana y Beto · 2 artículos". When one round holds dishes of more than one person, each dish says whose it is under it: "Enviado 14:51 · Beto". A round of one person puts no name under its dishes, so the usual screen stays as quiet as before. First names only (staff privacy), read from the names already on the tablet; two people with the same first name show their full names; someone the staff list no longer names is left out.
+- DECISION (proposed, recommended default): the name is the one who added the dish (`created_by`), which is who rang it: a dish added by Ana and sent by Beto's Enviar reads Ana. "Cocina: lista" per round and a "Historial" list, also proposed in #1935, are not part of this change.
+- DECISION (proposed, recommended default): Mi turno's sales hint reads "1 cuenta cobrada · 2 mesas atendidas" (and "1 mesa atendida"), because the tables include one still open and "2 mesas" next to one paid bill read as a contradiction.
+- New Spanish text: "Ronda de 14:51 · Ana y Beto · 2 artículos", "Enviado 14:51 · Beto", "1 cuenta cobrada · 2 mesas atendidas", "1 mesa atendida".
+- HEADS-UP: no contract change, no migration, minimum app unchanged: the tablet alone.
+- Links: issue #1935; `apps/app/src/modules/pos/order/senders.ts`, `RoundHead.tsx`, `Ticket.tsx`, `apps/app/src/strings.ts` (`sentBy`, `salesHint`); tests `senders.test.ts`, `RoundHead.test.tsx`, `salesHint.test.ts`, `apps/app/e2e/quien-envio.spec.ts`.
+
 ### 2026-12-28 · A REHACER that replaces an open ticket keeps its age and its place, rehacer-conserva-edad (#1896, proposed, recommended default (waiter loop r67))
 
 - Status: proposed, recommended default (waiter loop r67). ERMO did not answer within 15 minutes; nobody decided it. ERMO to accept or reject. Refines `docs/tamal/08-pos-design.md` §5.6 "Replaces a ticket still open" (#1673) and #1605.
