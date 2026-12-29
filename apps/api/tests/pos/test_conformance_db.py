@@ -185,6 +185,25 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     )  # fmt: skip
     w.call("POST", "/v1/purchases/{id}/reverse", 200, who, id=bought["id"])
     w.call("POST", "/v1/purchases/{id}/reverse", 409, who, id=bought["id"])
+    asked = w.call(  # TM-2069: ordered, received in part, and the rest cancelled
+        "POST", "/v1/purchase-orders", 201, who,
+        body={
+            "location_id": loc["id"],
+            "lines": [{"ingredient_id": flour["id"], "qty": "2", "unit": "costal"}],
+        },
+    )  # fmt: skip
+    came = {"line_id": asked["lines"][0]["id"], "qty": "1", "unit": "costal", "paid": 50000}
+    w.call(
+        "POST", "/v1/purchase-orders/{id}/receipts", 201, who, id=asked["id"],
+        body={"lines": [came]},
+    )  # fmt: skip
+    w.call("GET", "/v1/purchase-orders/{id}", 200, who, id=asked["id"])
+    w.call("GET", "/v1/purchase-orders", 200, who)
+    w.call("POST", "/v1/purchase-orders/{id}/cancel", 200, who, id=asked["id"])
+    w.call(
+        "POST", "/v1/purchase-orders/{id}/receipts", 409, who, id=asked["id"],
+        body={"lines": [came]},
+    )  # fmt: skip
     read = w.call(  # TM-202: a supplier's invoice, a draft, then a purchase
         "POST", "/v1/purchases/import/cfdi", 201, who,
         files={"file": ("factura.xml", cfdi())}, form={"location_id": loc["id"]},

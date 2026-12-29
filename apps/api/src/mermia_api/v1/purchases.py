@@ -375,3 +375,5 @@ def _cancel_same(s: Session, id: UUID, typed: list[UUID]) -> None:
             raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
         call = "select app.reverse_purchase(%s, %s)"
         _ask(s, P.purchasing_write, NOUN, call, (hand, s.request_id), hand)
+        # what came for an order still came: this invoice stands for that delivery
+        _ask(s, P.purchasing_write, NOUN, "select app.replace_delivery(%s, %s)", (hand, id), hand)

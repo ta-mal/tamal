@@ -1,4 +1,5 @@
-"""TM-202: a supplier's invoice becomes a purchase, over the storeroom of `inventory`.
+"""TM-202: a supplier's invoice becomes a purchase, over the storeroom of `inventory`. TM-2069: what
+was ordered and is still to come, at the end.
 
 Reads a real CFDI 4.0 simply (the API's parser is the strict one), remembers what each supplier's
 words mean, and on confirm brings the goods in and makes the expenses.
@@ -7,6 +8,7 @@ words mean, and on confirm brings the goods in and makes the expenses.
 import datetime as dt
 import re
 import unicodedata
+from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID, uuid4, uuid5
 from xml.etree import ElementTree
@@ -314,6 +316,7 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             )
     for typed in hand:
         held.reverse(typed.id)
+        held.replaced[typed.id] = id
     return made
 
 
@@ -342,3 +345,142 @@ def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:
         )
         for p in rows
     ]
+
+
+# Orders -------------------------------------------------------------------------------------------
+
+
+def once[T: (pu.PurchaseOrder, pu.Purchase)](
+    held: InventoryState, key: str | None, said: str, run: Callable[[], T]
+) -> T:
+    """The first answer again for the same `Idempotency-Key`; 409 when it said something else."""
+    if key is None:
+        return run()
+    if key not in held.order_keys:
+        held.order_keys[key] = (said, run())
+    before, answer = held.order_keys[key]
+    if before != said:
+        raise ApiError(
+            409,
+            ErrorCode.idempotency_conflict,
+            "This Idempotency-Key was used for a different request.",
+            "Esta operación ya se envió con otros datos.",
+        )
+    return answer  # type: ignore[return-value]
+
+
+def _stands(held: InventoryState, id: UUID) -> pu.Purchase:
+    """A delivery, or the invoice that stands in its place."""
+    other = held.purchases.get(held.replaced.get(id, id))
+    if other is not None and other.status is pu.PurchaseStatus.confirmed:
+        return other
+    return held.purchases[id]
+
+
+def order_shown(held: InventoryState, id: UUID) -> pu.PurchaseOrder:
+    """With what came of it and what is pending now."""
+    saved = find(list(held.orders.values()), id, "purchase order")
+    lines, came = [], {}
+    for x in saved.lines:
+        got = D(0)
+        for purchase_id, qty in held.deliveries.get(x.id, []):
+            made = _stands(held, purchase_id)
+            came[made.id] = made
+            got += qty if made.status is pu.PurchaseStatus.confirmed else 0
+        left = D(0) if saved.cancelled_at else max(x.qty_base - got, D(0))
+        now = {"received_base": got, "pending_base": left}
+        lines.append(x.model_copy(update={**now, "extra_base": max(got - x.qty_base, D(0))}))
+    status = pu.PurchaseOrderStatus.received
+    if saved.cancelled_at:
+        status = pu.PurchaseOrderStatus.cancelled
+    elif any(x.pending_base for x in lines):
+        status = pu.PurchaseOrderStatus.pending
+    deliveries = [
+        pu.PurchaseOrderDelivery(
+            purchase_id=p.id, status=p.status, received_at=p.received_at, total=p.total
+        )
+        for p in sorted(came.values(), key=lambda p: str(p.received_at))
+        if p.received_at is not None
+    ]
+    return saved.model_copy(update={"lines": lines, "deliveries": deliveries, "status": status})
+
+
+def order(held: InventoryState, body: pu.PurchaseOrderCreate) -> pu.PurchaseOrder:
+    seller = find(demo.SUPPLIERS, body.supplier_id, "supplier") if body.supplier_id else None
+    lines = []
+    for x in body.lines:
+        row, base = held.bought(x.ingredient_id, x.qty, x.unit)
+        lines.append(
+            pu.PurchaseOrderLine(
+                id=uuid4(),
+                ingredient_id=row.id,
+                ingredient_name=row.name,
+                base_unit=row.base_unit,
+                qty=x.qty,
+                unit=x.unit,
+                qty_base=base,
+                received_base=D(0),
+                pending_base=base,
+                extra_base=D(0),
+            )
+        )
+    made = pu.PurchaseOrder(
+        id=uuid4(),
+        location_id=body.location_id,
+        supplier_id=seller.id if seller else None,
+        supplier_name=seller.name if seller else None,
+        status=pu.PurchaseOrderStatus.pending,
+        lines=lines,
+        deliveries=[],
+        created_by=demo.MARISOL,
+        created_at=dt.datetime.now(dt.UTC),
+    )
+    held.orders[made.id] = made
+    return made
+
+
+def deliver(held: InventoryState, id: UUID, body: pu.PurchaseOrderReceipt) -> pu.Purchase:
+    asked = order_shown(held, id)
+    if asked.status is not pu.PurchaseOrderStatus.pending:
+        says = "Este pedido ya se recibió completo."
+        if asked.status is pu.PurchaseOrderStatus.cancelled:
+            says = "Este pedido se canceló: registra la mercancía sin pedido."
+        raise ApiError(409, ErrorCode.conflict, "nothing is pending", says)
+    lines = {x.id: x for x in asked.lines}
+    if not {x.line_id for x in body.lines} <= lines.keys():
+        raise _bad(
+            "not a line of the order",
+            "Esos productos no son los de este pedido. Ábrelo otra vez.",
+        )
+    goods = [
+        inv.ReceiptCreate(
+            location_id=asked.location_id,
+            ingredient_id=lines[x.line_id].ingredient_id,
+            **x.model_dump(exclude={"line_id"}),
+        )
+        for x in body.lines
+    ]
+    made = held.enter_typed(goods, uuid4(), asked)
+    for said, got in zip(body.lines, made.lines, strict=True):
+        held.deliveries.setdefault(said.line_id, []).append((made.id, got.qty_base or D(0)))
+    return made
+
+
+def cancel_order(held: InventoryState, id: UUID) -> pu.PurchaseOrder:
+    now = order_shown(held, id)
+    if now.status is pu.PurchaseOrderStatus.received:
+        says = "Este pedido ya se recibió completo: no queda nada por cancelar."
+        raise ApiError(409, ErrorCode.conflict, "nothing is pending", says)
+    if now.status is pu.PurchaseOrderStatus.pending:
+        gone = {"cancelled_at": dt.datetime.now(dt.UTC), "cancelled_by": demo.MARISOL}
+        held.orders[id] = held.orders[id].model_copy(update=gone)
+    return order_shown(held, id)
+
+
+def on_order(held: InventoryState) -> dict[UUID, Decimal]:
+    """Still to come of each ingredient."""
+    coming: dict[UUID, Decimal] = {}
+    for id in held.orders:
+        for x in order_shown(held, id).lines:
+            coming[x.ingredient_id] = coming.get(x.ingredient_id, D(0)) + x.pending_base
+    return coming

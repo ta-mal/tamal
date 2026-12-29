@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 43803855ec902615b89379d56c1647a127adcfd31e16d092e3b91492974c932b
+migrations_sha256: c35a157d375221c0316c95a7899bdc63518a144c40cb3a07d6eb6cd627931e2e
 """
 
 import datetime as dt
@@ -1599,6 +1599,7 @@ class PurchaseDocRow(RowModel):
     folio: str | None = None
     issuer_name: str | None = None
     issuer_rfc: str | None = None
+    replaced_by_purchase_id: UUID | None = None
 
 
 class PurchaseLineRow(RowModel):
@@ -1620,6 +1621,39 @@ class PurchaseLineRow(RowModel):
     match: str
     expense_category_id: UUID | None = None
     unit_code: str | None = None
+    purchase_order_line_id: UUID | None = None
+    includes_iva: bool | None = None
+
+
+class PurchaseOrderRow(RowModel):
+    """Row of public.purchase_order. rls_class=L;loc_col=location_id;perm=purchasing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    supplier_id: UUID | None = None
+    created_by: UUID
+    cancelled_at: AwareDatetime | None = None
+    cancelled_by: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PurchaseOrderLineRow(RowModel):
+    """Row of public.purchase_order_line. rls_class=L;loc_col=location_id;perm=purchasing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    purchase_order_id: UUID
+    ingredient_id: UUID
+    qty: Quantity
+    unit: str
+    qty_base: Quantity
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
 
 
 class RawFileRow(RowModel):

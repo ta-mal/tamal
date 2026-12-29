@@ -3011,13 +3011,64 @@ export interface PageProductionBatch {
   next_cursor?: string | null;
 }
 
+export type PurchaseStatus = 'draft' | 'confirmed' | 'reversed';
+export interface PurchaseOrderDelivery {
+  /** `POST /v1/purchases/{id}/reverse` undoes it: what it brought is pending again. */
+  purchase_id: string;
+  received_at: string;
+  status: PurchaseStatus;
+  /** Centavos, >= 0. */
+  total: Centavos;
+}
+
+export interface PurchaseOrderLine {
+  base_unit: BaseUnit;
+  /** What came over what was ordered, in the base unit. */
+  extra_base: DecimalString;
+  id: string;
+  ingredient_id: string;
+  ingredient_name: string;
+  /** Still to come, in the base unit. 0 once cancelled. */
+  pending_base: DecimalString;
+  /** As it was ordered, in `unit`. */
+  qty: DecimalString;
+  /** What was ordered, in the ingredient's base unit. */
+  qty_base: DecimalString;
+  /** Of the deliveries that stand, in the base unit. */
+  received_base: DecimalString;
+  unit: string;
+}
+
+export type PurchaseOrderStatus = 'pending' | 'received' | 'cancelled';
+/**
+ * What was asked of a supplier. It moves no stock, no price and no money: its deliveries do.
+ */
+export interface PurchaseOrder {
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
+  created_at: string;
+  created_by: string;
+  /** The oldest first, the reversed ones too. One whose invoice was saved over it (`same_goods`) is that invoice. */
+  deliveries: PurchaseOrderDelivery[];
+  id: string;
+  lines: PurchaseOrderLine[];
+  location_id: string;
+  status: PurchaseOrderStatus;
+  supplier_id?: string | null;
+  supplier_name?: string | null;
+}
+
+export interface PagePurchaseOrder {
+  items: PurchaseOrder[];
+  next_cursor?: string | null;
+}
+
 export interface PurchasedGood {
   ingredient_id: string;
   /** Of all its lines, in the ingredient's base unit. */
   qty: DecimalString;
 }
 
-export type PurchaseStatus = 'draft' | 'confirmed' | 'reversed';
 export interface PurchaseSummary {
   capture: CaptureMethod;
   document_date: string;
@@ -3684,6 +3735,8 @@ export interface Purchase {
   lines: PurchaseLine[];
   location_id: string;
   note?: string | null;
+  /** The order this purchase is a delivery of. Null on the invoice saved over one: the order's `deliveries` name it. */
+  purchase_order_id?: string | null;
   received_at?: string | null;
   reverses_purchase_id?: string | null;
   status: PurchaseStatus;
@@ -3766,6 +3819,51 @@ export interface PurchaseImportResult {
   usage?: CaptureUsage | null;
   /** In Spanish, for the person reviewing. */
   warnings?: string[];
+}
+
+export interface PurchaseOrderLineInput {
+  /** A bought ingredient, not a prepared one. */
+  ingredient_id: string;
+  /** Above 0. */
+  qty: DecimalString;
+  unit: string;
+}
+
+export interface PurchaseOrderCreate {
+  /**
+   * Each ingredient once.
+   * @minItems 1
+   * @maxItems 500
+   */
+  lines: PurchaseOrderLineInput[];
+  location_id: string;
+  /** None = nobody said who sells it. */
+  supplier_id?: string | null;
+}
+
+export interface PurchaseOrderReceiptLine {
+  /** True: `paid` includes 16 % IVA, which is taken out of the cost. */
+  includes_iva?: boolean;
+  /** The order's line. */
+  line_id: string;
+  /** The total paid for it. 0 = a gift: stock rises and the cost stays as it was. */
+  paid: Centavos;
+  /** What came, above 0. It can be more than what is pending. */
+  qty: DecimalString;
+  /** Any unit of the ingredient, not only the one ordered. */
+  unit: string;
+}
+
+/**
+ * One delivery. A line that did not come is left out.
+ */
+export interface PurchaseOrderReceipt {
+  /**
+   * Each line of the order at most once.
+   * @minItems 1
+   * @maxItems 500
+   */
+  lines: PurchaseOrderReceiptLine[];
 }
 
 export interface PurchaseUnitQty {
@@ -4047,9 +4145,11 @@ export interface ReorderLine {
   name: string;
   /** Quantity as a decimal string, up to 6 decimals. */
   on_hand: DecimalString;
+  /** Still to come of the location's orders, in the base unit. */
+  on_order?: DecimalString;
   /** Rounded up to whole units. */
   suggested_purchase?: PurchaseUnitQty | null;
-  /** In the base unit: up to the maximum. */
+  /** In the base unit: up to the maximum, less what is on order. */
   suggested_qty: DecimalString;
 }
 
@@ -5250,6 +5350,30 @@ export type PullPosChangesParams = {
 
 export type PushPosChangesHeaders = {
   /** One key for one set of documents: send the same key every time you try to push the same documents. It stands for the documents, not for the bytes: `sent_at` changes on every try and is not compared. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListPurchaseOrdersParams = {
+  /** None = every location you can see. */
+  location_id?: string | null;
+  status?: PurchaseOrderStatus | null;
+  supplier_id?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreatePurchaseOrderHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ReceivePurchaseOrderHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
   'idempotency-key'?: string | null;
 };
 
