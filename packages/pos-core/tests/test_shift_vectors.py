@@ -74,6 +74,13 @@ def test_the_vectors_cover_the_cases_the_tablet_must_match() -> None:
     assert (r50["open_orders_count"], r50["open_orders_due"]) == (4, 63000)
     earlier = cases["open_tables_and_an_earlier_corte"]["expected"]
     assert (earlier["paid_not_in_sales"], earlier["paid_on_open_orders"]) == (7000, 4000)
+    # #1994: Mesa 1's $80.00 and Mesa 2's $130.00 and Mesa 5's $80.00 walked out; Mesa 3 (marked)
+    # and Mesa 4 (an earlier cycle) read as sold: 5 x $130.00 less the three walkouts
+    walked = cases["walkouts"]["expected"]
+    assert (walked["walkouts_count"], walked["walkouts_amount"]) == (3, 8000 + 13000 + 8000)
+    assert walked["net_sales"] == 5 * 13000 - (8000 + 13000 + 8000)
+    assert [w["folio"] for w in walked["walkout_items"]] == ["F-0001", "F-0002", "F-0005"]
+    assert walked["orders_closed"] == 5
 
 
 def test_the_close_carries_the_float_its_device_summed_from() -> None:

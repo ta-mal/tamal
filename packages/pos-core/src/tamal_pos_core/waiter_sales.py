@@ -20,6 +20,7 @@ from uuid import UUID
 
 from tamal_contracts.pos import Order
 from tamal_pos_core.hand_overs import _ms, canonical_staff, counted_hand_overs, waiter_at
+from tamal_pos_core.walkout import sale_total
 
 
 def holder_at_close(order: Order) -> UUID | None:
@@ -33,8 +34,9 @@ def holder_at_close(order: Order) -> UUID | None:
 # `GET /v1/reports/sales?group_by=staff` uses this rule, so such a payment moves a sale there too.
 def sales_by_waiter(order: Order) -> dict[UUID, int]:
     """The bill's total (`totals.total`, no tip) by who sold it, in centavos (see the module).
-    Only people with a share above 0."""
-    left = max(0, order.totals.total)
+    Only people with a share above 0. #1994 (proposed): a walkout's unpaid rest is nobody's
+    sale (`walkout.sale_total`), so the holder at the close is never credited it."""
+    left = sale_total(order)
     shares: dict[UUID, int] = {}
     standing = sorted(
         (pay for pay in order.payments if pay.reversal is None),

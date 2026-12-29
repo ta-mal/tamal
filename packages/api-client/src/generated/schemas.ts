@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.241.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.265.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2469,7 +2469,8 @@ export type OrderEventKind =
   | 'dish_refunded'
   | 'kitchen_fired'
   | 'change_corrected'
-  | 'table_allergy';
+  | 'table_allergy'
+  | 'walked_out';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -4065,6 +4066,10 @@ export interface SalesRow {
   /** Centavos, >= 0. */
   voids_amount: Centavos;
   voids_count: number;
+  /** Since TM-1994: what those bills still owe; never in `net_sales`. Null elsewhere. */
+  walkouts_amount?: Centavos | null;
+  /** Since TM-1994 (#1994, proposed, recommended default "fuga-gerente"): only on the total of a POS day's sales (`group_by` `hour` or `staff`): the closed bills a guest left without paying (`walked_out`). Null elsewhere. */
+  walkouts_count?: number | null;
 }
 
 export interface SalesReport {
@@ -4169,6 +4174,28 @@ export interface VoidItem {
   reason_code: string;
   /** The kitchen had already made it (waste). */
   was_prepared: boolean;
+}
+
+/**
+ * Since TM-1994 (#1994, proposed, "fuga-gerente"): a bill a guest left without paying
+ * ("Se fue sin pagar"), printed under "Se fueron sin pagar". Never charged to the waiter.
+ */
+export interface Walkout {
+  /** What the bill still owes (`totals.due`): no sale, not in `net_sales`. */
+  amount: Centavos;
+  at: string;
+  /** The manager whose PIN allowed it. Named in `staff_names`. */
+  authorized_by?: string | null;
+  /** The `walked_out` event. */
+  event_id: string;
+  folio: string;
+  note?: string | null;
+  order_id: string;
+  /** What its standing payments collected before the guest left (in the sales). */
+  paid: Centavos;
+  table_label?: string | null;
+  /** Who held the table when it closed. Named in `staff_names`, for the manager's information only: nothing is charged to the waiter. */
+  waiter_id: string;
 }
 
 /**
@@ -4413,6 +4440,23 @@ export interface ShiftReport {
   /** Centavos, >= 0. */
   voids_amount: Centavos;
   voids_count: number;
+  /**
+   * Since TM-1994: each walkout in `walkouts_amount`, by `at` (then the event's id). At most 50: the biggest `amount` are kept, listed in that order; `walkout_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  walkout_items?: Walkout[];
+  /**
+   * Since TM-1994: how many walkouts beyond the 50 listed are left out.
+   * @minimum 0
+   */
+  walkout_items_omitted?: number;
+  /** Since TM-1994: what those bills still owe: left out of `net_sales` (and its share of IVA out of `tax`), in no money. Printed "Se fueron sin pagar: N · $X". Never charged to the waiter. */
+  walkouts_amount?: Centavos;
+  /**
+   * Since TM-1994 (#1994, proposed, recommended default "fuga-gerente"): the closed bills whose sale is this shift's with a counted walkout (`walked_out`, `tamal_pos_core.walkout`). They are in `orders_closed` too.
+   * @minimum 0
+   */
+  walkouts_count?: number;
 }
 
 export interface StaffCreate {

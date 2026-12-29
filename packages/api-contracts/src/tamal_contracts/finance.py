@@ -560,6 +560,18 @@ class SalesRow(Model):
     voids_count: int
     voids_amount: NonNegativeCents
     tips: NonNegativeCents | None = None
+    walkouts_count: int | None = Field(
+        default=None,
+        ge=0,
+        description='Since TM-1994 (#1994, proposed, recommended default "fuga-gerente"): only '
+        "on the total of a POS day's sales (`group_by` `hour` or `staff`): the closed bills a "
+        "guest left without paying (`walked_out`). Null elsewhere.",
+    )
+    walkouts_amount: NonNegativeCents | None = Field(
+        default=None,
+        description="Since TM-1994: what those bills still owe; never in `net_sales`. Null "
+        "elsewhere.",
+    )
 
 
 class SalesReport(Model):

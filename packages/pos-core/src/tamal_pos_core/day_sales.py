@@ -19,6 +19,10 @@ days, by hour or by waiter, from the POS documents (`GET /v1/reports/sales` with
   `label` their name (`?` for one `names` lacks). Biggest sale first, then name, then id.
 - **The total**: every sale, the voids of the bills that ended (`kitchen_voids`), and every
   standing payment's tip. On a day one shift sold, its numbers are that corte's.
+- **Walkouts** (#1994, proposed, "fuga-gerente"): a bill a guest left without paying is a sale
+  only for what was paid (`walkout.sale_total`) in the total, each hour and each waiter's row;
+  the total alone counts the walkouts apart (`walkouts_count`, `walkouts_amount`, "Se fueron sin
+  pagar"). A row's are null.
 
 Rows carry no voids (`0`): they are counted on the total only. A waiter's row carries no
 discounts either. Every sum is capped (`money_cap.capped`). Pure.
@@ -36,6 +40,7 @@ from tamal_pos_core.hand_overs import waiter_at
 from tamal_pos_core.money_cap import capped
 from tamal_pos_core.shift_report import _in_review_ids, counts_as_ticket
 from tamal_pos_core.waiter_sales import holder_at_close, sales_by_waiter
+from tamal_pos_core.walkout import sale_total, walkout_amount
 
 UNKNOWN_NAME = "?"
 """The `label` of a person `names` does not have."""
@@ -99,15 +104,18 @@ def day_sales(
     standing = _standing(ours)
     ended = [o for o in ours if o.status is not OrderStatus.open]
     voids_count, voids_amount = kitchen_voids(ended, ended)
+    walked = [amount for o in closed if (amount := walkout_amount(o)) > 0]
     total = SalesRow(
         key="total",
         label="Total",
         tickets=len(closed),
-        net_sales=capped(o.totals.total for o in closed),
+        net_sales=capped(sale_total(o) for o in closed),
         discounts=capped(o.totals.discount for o in closed),
         voids_count=voids_count,
         voids_amount=capped([voids_amount]),
         tips=capped(pay.tip for _, pay in standing),
+        walkouts_count=len(walked),
+        walkouts_amount=capped(walked),
     )
     if group_by is SalesGroupBy.hour:
         return _by_hour(closed, ZoneInfo(timezone)), total
@@ -122,7 +130,7 @@ def _by_hour(closed: list[Order], zone: ZoneInfo) -> list[SalesRow]:
         _row(
             key,
             key[-5:],
-            net=capped(o.totals.total for o in bills),
+            net=capped(sale_total(o) for o in bills),
             tickets=len(bills),
             discounts=capped(o.totals.discount for o in bills),
         )

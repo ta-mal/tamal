@@ -8523,7 +8523,8 @@
           "dish_refunded",
           "kitchen_fired",
           "change_corrected",
-          "table_allergy"
+          "table_allergy",
+          "walked_out"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -14819,6 +14820,34 @@
           "voids_count": {
             "title": "Voids Count",
             "type": "integer"
+          },
+          "walkouts_amount": {
+            "anyOf": [
+              {
+                "description": "Centavos, >= 0.",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-1994: what those bills still owe; never in `net_sales`. Null elsewhere.",
+            "title": "Walkouts Amount"
+          },
+          "walkouts_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-1994 (#1994, proposed, recommended default \"fuga-gerente\"): only on the total of a POS day's sales (`group_by` `hour` or `staff`): the closed bills a guest left without paying (`walked_out`). Null elsewhere.",
+            "title": "Walkouts Count"
           }
         },
         "required": [
@@ -15757,6 +15786,38 @@
           },
           "voids_count": {
             "title": "Voids Count",
+            "type": "integer"
+          },
+          "walkout_items": {
+            "default": [],
+            "description": "Since TM-1994: each walkout in `walkouts_amount`, by `at` (then the event's id). At most 50: the biggest `amount` are kept, listed in that order; `walkout_items_omitted` counts the rest.",
+            "items": {
+              "$ref": "#/components/schemas/Walkout"
+            },
+            "maxItems": 50,
+            "title": "Walkout Items",
+            "type": "array"
+          },
+          "walkout_items_omitted": {
+            "default": 0,
+            "description": "Since TM-1994: how many walkouts beyond the 50 listed are left out.",
+            "minimum": 0.0,
+            "title": "Walkout Items Omitted",
+            "type": "integer"
+          },
+          "walkouts_amount": {
+            "default": 0,
+            "description": "Since TM-1994: what those bills still owe: left out of `net_sales` (and its share of IVA out of `tax`), in no money. Printed \"Se fueron sin pagar: N · $X\". Never charged to the waiter.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Walkouts Amount",
+            "type": "integer"
+          },
+          "walkouts_count": {
+            "default": 0,
+            "description": "Since TM-1994 (#1994, proposed, recommended default \"fuga-gerente\"): the closed bills whose sale is this shift's with a counted walkout (`walked_out`, `tamal_pos_core.walkout`). They are in `orders_closed` too.",
+            "minimum": 0.0,
+            "title": "Walkouts Count",
             "type": "integer"
           }
         },
@@ -18656,6 +18717,103 @@
         "title": "VoidItem",
         "type": "object"
       },
+      "Walkout": {
+        "additionalProperties": false,
+        "description": "Since TM-1994 (#1994, proposed, \"fuga-gerente\"): a bill a guest left without paying\n(\"Se fue sin pagar\"), printed under \"Se fueron sin pagar\". Never charged to the waiter.",
+        "properties": {
+          "amount": {
+            "description": "What the bill still owes (`totals.due`): no sale, not in `net_sales`.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager whose PIN allowed it. Named in `staff_names`.",
+            "title": "Authorized By"
+          },
+          "event_id": {
+            "description": "The `walked_out` event.",
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "maxLength": 500,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "paid": {
+            "description": "What its standing payments collected before the guest left (in the sales).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Paid",
+            "type": "integer"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Label"
+          },
+          "waiter_id": {
+            "description": "Who held the table when it closed. Named in `staff_names`, for the manager's information only: nothing is charged to the waiter.",
+            "format": "uuid",
+            "title": "Waiter Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "event_id",
+          "waiter_id",
+          "at",
+          "amount",
+          "paid"
+        ],
+        "title": "Walkout",
+        "type": "object"
+      },
       "WasteCreate": {
         "additionalProperties": false,
         "properties": {
@@ -18929,7 +19087,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.241.0"
+    "version": "0.265.0"
   },
   "openapi": "3.1.0",
   "paths": {

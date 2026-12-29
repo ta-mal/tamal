@@ -40,8 +40,11 @@ def unproven_events(acts: Iterable[Act], proven: Callable[[Act], bool]) -> froze
     )
 
 
-MANAGER_EVENTS = frozenset({OrderEventKind.event_vouched, OrderEventKind.dish_refunded})
-"""The events whose `authorized_by` needs `pos.void` every time (`flags`): marked without it."""
+MANAGER_EVENTS = frozenset(
+    {OrderEventKind.event_vouched, OrderEventKind.dish_refunded, OrderEventKind.walked_out}
+)
+"""The events whose `authorized_by` needs `pos.void` every time (`flags`): marked without it.
+#1994 (proposed): a walkout ("Se fue sin pagar") too."""
 
 
 # TODO: #1580 item 4 (threat model): the vouch's proof does not sign `data.event_id`, and a
