@@ -16,6 +16,7 @@ import { OrderScreen } from './order/OrderScreen';
 import { TodayScreen } from './today/TodayScreen';
 import { QrToast } from './QrToast';
 import { UndoChargeToast } from './UndoChargeToast';
+import { DoubleChargeNotice } from './DoubleChargeNotice';
 import type { OrderTarget } from './useOrderActions';
 
 /** The POS family (tables, cash), downloaded the first time one of its places opens. */
@@ -77,6 +78,7 @@ export default function PosModule(props: ModuleScreenProps) {
         />
         <QrToast />
         <UndoChargeToast onOpen={setOrdering} />
+        <DoubleChargeNotice />
       </>
     );
   }
@@ -100,6 +102,7 @@ export default function PosModule(props: ModuleScreenProps) {
       {paired && floor && <QrToast />}
       {paired && floor && <SoldOutNotice toKitchen={props.toModule?.('kitchen')} />}
       {paired && floor && <UndoChargeToast onOpen={setOrdering} />}
+      {paired && floor && <DoubleChargeNotice />}
       {paired && floor && (
         <SentToast
           notice={sentNotice}

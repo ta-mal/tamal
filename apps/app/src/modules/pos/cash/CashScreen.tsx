@@ -33,6 +33,7 @@ import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
 import { RevertedHandIns } from './RevertedHandIns';
 import { TipsReversed } from './TipsReversed';
+import { DoubleChargeCorte } from '../DoubleChargeList';
 import { HeldNote } from './HeldNote';
 import { NoPinRow } from './NoPinRow';
 import {
@@ -380,6 +381,7 @@ export function CashScreen() {
         }
       />
       <TipsReversed rows={desk.tipsReversed} />
+      <DoubleChargeCorte shiftId={desk.shift.id} />
       <RevertedHandIns rows={desk.revertedHandIns} />
       <Ledger
         desk={desk}
@@ -1214,6 +1216,8 @@ function Closed({
         </p>
       )}
       <CorteCases {...view.cases} />
+      {/* TM-2151: extra payments taken into this drawer, by who took them, until taken back */}
+      <DoubleChargeCorte shiftId={shiftId} />
       <h3>{T.report}</h3>
       <pre className="cash-ticket" data-testid="cash-ticket">
         {view.lines.join('\n')}

@@ -1604,6 +1604,29 @@ export const S = {
         // would cover the bar of the order that is still open.
         open: 'Abrir cuenta',
       },
+      // DECISION (proposed, recommended default (waiter loop r130), 2026-12-29, TM-2151): the
+      // person whose payment came after another tablet had already charged the whole bill is told
+      // on whatever screen she is on, first names only, and takes her own payment back with one
+      // tap while "Deshacer cobro" still could; after that a manager does it from the closed bill.
+      double: {
+        title: (table: string) => `${table}: cobrada dos veces`,
+        body: (first: string | null, clock: string, charged: string) =>
+          `${first === null ? 'Esta cuenta ya la cobró otra persona' : `Esta cuenta ya la cobró ${first}`} a las ${clock}. Tu cobro de ${charged} sobra.`,
+        cash: 'Si recibiste el efectivo, devuélveselo al cliente.',
+        undo: 'Deshacer mi cobro',
+        late: 'Ya no puedes deshacerlo tú: pide a un gerente que revierta tu cobro desde la cuenta cerrada.',
+        dismiss: 'Entendido',
+        done: (table: string, charged: string, cash: boolean) =>
+          `${table}: tu cobro de ${charged} se deshizo.${cash ? ' Devuélvele el efectivo al cliente.' : ''}`,
+        // Alertas and Caja (managers and cashiers), until the extra payment is taken back.
+        alertsTitle: 'Cobros dobles',
+        alertLine: (table: string, extra: string) => `${table} cobrada dos veces · ${extra} de más`,
+        alertWho: (first: string | null, second: string | null) =>
+          `Cobró ${first ?? 'alguien'} y luego ${second ?? 'alguien'}. Se resuelve al deshacer el segundo cobro.`,
+        corteTitle: 'Cobros dobles por resolver',
+        corteLine: (who: string | null, table: string, extra: string) =>
+          `${who ?? 'Sin nombre'} · ${table} · ${extra} de más`,
+      },
       giveChange: (amount: string) => `Da de cambio ${amount}`,
       exactDone: 'Pago exacto, sin cambio.',
       // DECISION (proposed, recommended default, 2026-12-26, #1610): a tip inside the total is

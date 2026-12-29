@@ -8,7 +8,7 @@ import {
 import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { localDb } from '../../../local/store';
+import { localDb, localSync } from '../../../local/store';
 import { type CardTerminal, readCardTerminals, readTipPresets } from '../../../local/queries';
 import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
 import { payableChecks } from '../../../local/leftoverChecks';
@@ -180,6 +180,13 @@ export function PaySheet({
   origins = null,
 }: PaySheetProps) {
   const commands = useOrderCommands();
+  // TM-2151 (proposed, recommended default (waiter loop r130)): opening Cobrar asks the server
+  // for what changed at once (a push and a pull) instead of waiting up to 5 seconds for the next
+  // one, so a payment another tablet just took shows before this one charges again. Nothing waits
+  // for it: offline, or slow, the sheet works as always.
+  useEffect(() => {
+    localSync.syncNow().catch(() => undefined);
+  }, []);
   const [done, setDone] = useState<{ payment: Payment; order: Order; quick: boolean } | null>(null);
   const [round, setRound] = useState(0);
   const [clean, setClean] = useState(false);
