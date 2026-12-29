@@ -138,7 +138,7 @@ for (const size of SIZES) {
     await seat(page, size, 1, { price: 9250 * 3 });
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
     const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
-    await sheet.getByRole('button', { name: '3 partes' }).click();
+    await sheet.getByRole('button', { name: 'Entre 3' }).click();
     await expect(checks(page).getByRole('listitem')).toHaveCount(3);
     await shot(page, 'split-3');
 

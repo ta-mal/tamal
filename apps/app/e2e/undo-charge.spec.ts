@@ -80,7 +80,7 @@ test.describe('Deshacer cobro (#1287)', () => {
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
     const split = page.getByRole('dialog', { name: 'Dividir cuenta' });
     await expect(split).not.toContainText('Ya hay un cobro');
-    await split.getByRole('button', { name: '3 partes' }).click();
+    await split.getByRole('button', { name: 'Entre 3' }).click();
     await expect(page.getByRole('region', { name: 'Cuentas' }).getByRole('listitem')).toHaveCount(
       3,
     );

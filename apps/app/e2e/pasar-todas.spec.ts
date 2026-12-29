@@ -2,6 +2,7 @@ import { type Locator, type Page } from '@playwright/test';
 import { expect, test } from './base';
 import {
   enter,
+  floorSettled,
   giveOwnTable,
   keepSalesOnTablet,
   keptSalesSettled,
@@ -9,6 +10,7 @@ import {
   lockTablet,
   pairByLink,
   tapDish,
+  tapTable,
 } from './helpers';
 
 /**
@@ -63,8 +65,7 @@ async function anaWithThreeTables(page: Page): Promise<[string, string, string]>
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   for (const label of labels) {
-    await tile(page, label).click();
-    await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
+    await tapTable(page, tile(page, label), page.getByRole('heading', { name: `Mesa ${label}` }));
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
     await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
@@ -86,6 +87,7 @@ test.describe('Pasar todas sus mesas (#1718)', () => {
     await expect(tile(page, first)).toContainText('Ana');
 
     const { tap, count } = tapper();
+    await floorSettled(page);
     await tap(more(page, first));
     const sheet = page.getByRole('dialog', { name: `Mesa ${first}` });
     const row = sheet.getByRole('button', { name: /^Pasar todas sus mesas a…/ });
@@ -106,8 +108,7 @@ test.describe('Pasar todas sus mesas (#1718)', () => {
 
     // Ana's unsent dish stays unsent for Beto: the manager leaving the table is not asked.
     await expect(tile(page, third)).toContainText('1 sin enviar');
-    await tile(page, third).click();
-    await expect(page.getByRole('heading', { name: `Mesa ${third}` })).toBeVisible();
+    await tapTable(page, tile(page, third), page.getByRole('heading', { name: `Mesa ${third}` }));
     await expect(page.getByTestId('order-total')).toHaveText('$40.00');
     await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
     await expect(tile(page, third)).toBeVisible();
@@ -122,8 +123,7 @@ test.describe('Pasar todas sus mesas (#1718)', () => {
     const [first] = await anaWithThreeTables(page);
     await lockTablet(page);
     await enter(page, 'Marisol', '1111');
-    await tile(page, first).click();
-    await expect(page.getByRole('heading', { name: `Mesa ${first}` })).toBeVisible();
+    await tapTable(page, tile(page, first), page.getByRole('heading', { name: `Mesa ${first}` }));
     await expect(page.getByTestId('order-total')).toHaveText('$40.00');
     await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
     await expect(tile(page, first)).toBeVisible();
@@ -135,6 +135,7 @@ test.describe('Pasar todas sus mesas (#1718)', () => {
     const labels = await anaWithThreeTables(page);
     await lockTablet(page);
     await enter(page, 'Marisol', '1111');
+    await floorSettled(page);
     await more(page, labels[1]).click();
     await page
       .getByRole('dialog', { name: `Mesa ${labels[1]}` })
@@ -157,8 +158,7 @@ test.describe('Pasar todas sus mesas (#1718)', () => {
   }) => {
     const labels = await anaWithThreeTables(page);
     const [first] = labels;
-    await tile(page, first).click();
-    await expect(page.getByRole('heading', { name: `Mesa ${first}` })).toBeVisible();
+    await tapTable(page, tile(page, first), page.getByRole('heading', { name: `Mesa ${first}` }));
     await expect(page.getByTestId('order-total')).toHaveText('$40.00');
     const { tap, count } = tapper();
     await tap(page.getByRole('button', { name: 'Mover o unir' }));
