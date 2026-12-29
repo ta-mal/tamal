@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
 import { expect, test } from './base';
 import { enter, lockTablet, pairByLink } from './helpers';
+import { pinLeaks } from './pin-leak';
 import { navigation, signInDemo } from './shell-helpers';
 import { giveUp, ownTeam, person } from './team';
 
@@ -12,6 +13,29 @@ import { giveUp, ownTeam, person } from './team';
  * (`X-Mock-Scope`) and gives up the person it adds. No PIN value is ever sent to the tablet.
  */
 const PIN = '48151';
+
+test.describe('the PIN leak check (TM-2006)', () => {
+  const noise = JSON.stringify({
+    id: '01a2bfba-4815-4815-8a87-a48151925750',
+    hex: 'ab48151cd',
+    at: '2026-12-29T02:56:08.148151Z',
+    frac: '2026-12-29T02:56:08.48151Z',
+    n: 1481510,
+  });
+
+  test('the old substring check fails on ids and timestamps, the whole-token check does not', () => {
+    expect(noise).toContain(PIN);
+    expect(pinLeaks([noise], PIN)).toEqual([]);
+  });
+
+  test('a real leak is still found, whatever its shape', () => {
+    expect(pinLeaks([JSON.stringify({ pin: '48151' })], PIN)).toHaveLength(1);
+    expect(pinLeaks([JSON.stringify({ staff: [{ pin: 48151 }] })], PIN)).toHaveLength(1);
+    expect(pinLeaks([JSON.stringify({ note: 'PIN 48151.' })], PIN)).toHaveLength(1);
+    expect(pinLeaks([JSON.stringify({ '48151': 'x' })], PIN)).toHaveLength(1);
+    expect(pinLeaks(['pin=48151&x=1', `[${noise},"48151"]`], PIN)).toHaveLength(2);
+  });
+});
 
 test.describe('a person with no PIN is visible to a manager (#1884)', () => {
   test('Laura adds a waiter with no PIN, sees him flagged, sets the PIN and he is on "¿Quién eres?"', async ({
@@ -84,7 +108,8 @@ test.describe('a person with no PIN is visible to a manager (#1884)', () => {
       await expect(person(page, 'Pepe')).toBeVisible({ timeout: 15_000 });
 
       // No PIN value ever reached the tablet.
-      expect(toTablet.join('\n')).not.toContain(PIN);
+      // (A whole-token search: a random id or a timestamp that holds the same digits is not a leak, TM-2006.)
+      expect(pinLeaks(toTablet, PIN)).toEqual([]);
     } finally {
       if (pepe !== null) await giveUp(page, scope, pepe);
     }
