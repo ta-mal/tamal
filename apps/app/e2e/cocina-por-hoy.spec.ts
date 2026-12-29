@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import { enter, pairByLink } from './helpers';
 import { makeDishes, OWNER, shot, unique } from './r6-helpers';
@@ -20,6 +21,38 @@ interface Held {
 async function held(page: Page, id: string): Promise<Held> {
   const answer = await page.request.get(`/v1/menu/items/${id}`, { headers: OWNER });
   return (await answer.json()) as Held;
+}
+
+const ZONE = 'America/Mexico_City';
+const dayIn = (ms: number): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(ms);
+
+/**
+ * What "Agotados" says of when a dish was marked: the clock alone ("21:04") on the day it is read,
+ * and with its day ("28 dic 23:59") on any other. A run that crosses midnight between the mark and
+ * the reading gets the second form, so the expectation is worked out from the same two instants
+ * the app compares (the mark's `since` the server holds, and now), in the location's zone, and
+ * read again at each poll: it never depends on what time of day the run happens to start.
+ */
+async function metaIs(
+  page: Page,
+  id: string,
+  row: Locator,
+  end: string,
+  serverShiftMs = 0,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const since = Date.parse((await held(page, id)).sold_out?.since ?? '');
+        const text = (await row.getByTestId('cocina-agotados-meta').textContent()) ?? '';
+        const when =
+          dayIn(since) === dayIn(Date.now() + serverShiftMs) ? '' : String.raw`\d{1,2} [a-z]{3} `;
+        return new RegExp(String.raw`^Chuy\b.* · ${when}\d{2}:\d{2} · ${end}$`).test(text);
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
 }
 
 /** The kitchen's own tablet (its own device), Chuy signed in, on Cocina. */
@@ -82,9 +115,7 @@ test.describe('"Por hoy" by default, who and when on Agotados (#1728)', () => {
     await expect(page.getByTestId('cocina-sold-out-done')).toHaveCount(0, { timeout: 15_000 });
     await page.getByTestId('cocina-agotados-chip').click();
     const row = page.getByTestId('cocina-agotados').locator('li', { hasText: flan });
-    await expect(row.getByTestId('cocina-agotados-meta')).toHaveText(
-      /^Chuy\b.* · \d{2}:\d{2} · por hoy$/,
-    );
+    await metaIs(page, id, row, 'por hoy');
     await shot(page, '1728-agotados-who-when');
     const back = row.getByRole('button', { name: `Hay de nuevo: ${flan}` });
     await expect(back).toBeEnabled();
@@ -92,6 +123,50 @@ test.describe('"Por hoy" by default, who and when on Agotados (#1728)', () => {
     await expect
       .poll(async () => (await held(page, id)).is_available, { timeout: 30_000 })
       .toBe(true);
+  });
+
+  test('a mark read on another calendar day names its day, as a run past midnight sees it', async ({
+    page,
+  }) => {
+    const sopa = unique('Sopa');
+    const [id = ''] = await makeDishes(page, [sopa]);
+    made.push(id);
+    await cocina(page);
+    await page.getByTestId('cocina-agotar-chip').click();
+    await page
+      .getByTestId('cocina-agotar-sheet')
+      .getByRole('button', { name: `Agotar ${sopa}` })
+      .click();
+    await page.getByTestId('cocina-agotar-confirm').click();
+    await expect
+      .poll(async () => (await held(page, id)).is_available, { timeout: 30_000 })
+      .toBe(false);
+    // From now on the server's answers say it is a day earlier (two agreeing pulls move the
+    // tablet), so the mark and "today" fall on different days whatever the real time of day is,
+    // and the mark has not ended.
+    const shift = -24 * 3_600_000;
+    let shifted = 0;
+    await page.route('**/v1/pos/sync/pull**', async (route) => {
+      const response = await route.fetch();
+      if (!response.ok()) {
+        await route.fulfill({ response });
+        return;
+      }
+      const body = (await response.json()) as { server_time: string };
+      body.server_time = new Date(Date.parse(body.server_time) + shift).toISOString();
+      shifted += 1;
+      await route.fulfill({ response, json: body });
+    });
+    // The list reads the clock when it draws: let the tablet take the moved clock (three shifted
+    // answers: the first is doubted, the second agrees with it) before "Agotados" is opened.
+    await expect.poll(() => shifted, { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
+    await page.getByTestId('cocina-agotados-chip').click();
+    const row = page.getByTestId('cocina-agotados').locator('li', { hasText: sopa });
+    await expect(row.getByTestId('cocina-agotados-meta')).toHaveText(
+      /^Chuy\b.* · \d{1,2} [a-z]{3} \d{2}:\d{2} · por hoy$/,
+      { timeout: 30_000 },
+    );
+    await metaIs(page, id, row, 'por hoy', shift);
   });
 
   test('"Hasta que lo quite" is one tap more and has no end', async ({ page }) => {
@@ -124,8 +199,6 @@ test.describe('"Por hoy" by default, who and when on Agotados (#1728)', () => {
     await expect(page.getByTestId('cocina-sold-out-done')).toHaveCount(0, { timeout: 15_000 });
     await page.getByTestId('cocina-agotados-chip').click();
     const row = page.getByTestId('cocina-agotados').locator('li', { hasText: mole });
-    await expect(row.getByTestId('cocina-agotados-meta')).toHaveText(
-      /^Chuy\b.* · \d{2}:\d{2} · hasta que lo quiten$/,
-    );
+    await metaIs(page, id, row, 'hasta que lo quiten');
   });
 });
