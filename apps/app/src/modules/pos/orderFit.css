@@ -99,7 +99,7 @@
   }
   .pos-send-lead,
   .pos-send-tail {
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.2;
   }
   .pos-send-tail {
@@ -256,15 +256,22 @@
     flex: 1 1 0;
     min-width: 0;
   }
-  .pos-send-item > strong {
-    overflow: hidden;
-    font-size: 0;
+  /* TM-1968: the title says what happened, "No se imprimió la comanda de Cocina", in words a
+     waiter sees; it was the station's name alone, the full title for a screen reader only. */
+  .pos-send-list {
+    flex-direction: column;
+    gap: 4px;
   }
-  .pos-send-item > strong::after {
-    content: attr(data-station);
+  .pos-send-item {
+    flex: none;
+    flex-wrap: wrap;
+  }
+  .pos-send-item > strong {
+    flex: 1 1 0;
+    min-width: 0;
     font-size: 14px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -319,7 +326,7 @@
   }
   .pos-send-lead,
   .pos-send-tail {
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.1;
   }
 }
