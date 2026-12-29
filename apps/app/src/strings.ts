@@ -545,6 +545,19 @@ export const S = {
     unsentFor: (minutes: number) => `· sin enviar ${unsentTimeText(minutes)}`,
     unsentForShort: (minutes: number) => `· ${unsentTimeText(minutes)}`,
     unsentForSpoken: (minutes: number) => `Sin enviar hace ${elapsedSpokenText(minutes)}`,
+    // DECISION (proposed, recommended default, waiter loop r117, TM-2108, revises 08 section 5.10):
+    // a quiet line on any screen while a dish of her own tables is Listo, with one tap to the table.
+    readyNotice: {
+      one: (table: string) => `Mesa ${table} lista`,
+      many: (count: number) => `${String(count)} mesas listas`,
+      seeTable: 'Ver mesa',
+      seeTables: 'Ver mesas',
+      /** The dot on the Mesas button, read out. */
+      dot: 'Hay platillos listos para servir',
+      /** The switch in Mi turno, saved on the tablet. */
+      switchLabel: 'Avisar con sonido y vibración',
+      switchHint: 'Suena y vibra cuando la cocina o la barra marca un platillo tuyo como listo.',
+    },
     // DECISION (proposed, 2026-12-25, #1541): a table's tile clock counts the food's wait.
     kitchen: {
       waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,

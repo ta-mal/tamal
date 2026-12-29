@@ -14,6 +14,8 @@ interface NavigationProps {
   onSection?: ((id: string) => void) | undefined;
   /** Alerts nobody has marked as seen: the number on "Alertas". */
   pendingAlerts?: number;
+  /** TM-2108: places (`Destination.key`) that wear a dot: a dish of hers is ready on Mesas. */
+  dotted?: ReadonlySet<string>;
 }
 
 /**
@@ -29,6 +31,7 @@ export function Navigation({
   section,
   onSection,
   pendingAlerts = 0,
+  dotted,
 }: NavigationProps) {
   const id = useId();
   const sheet = useRef<HTMLDialogElement>(null);
@@ -45,6 +48,12 @@ export function Navigation({
       <span className="nav-count">
         {pendingAlerts}
         <span className="sr-only"> {S.shell.pending}</span>
+      </span>
+    );
+  const dot = (d: Destination) =>
+    dotted?.has(d.key) === true && (
+      <span className="nav-dot" data-testid="nav-ready-dot">
+        <span className="sr-only">{S.pos.readyNotice.dot}</span>
       </span>
     );
 
@@ -64,6 +73,7 @@ export function Navigation({
       </span>
       <span className="nav-label">{destinationLabel(d)}</span>
       {count(d)}
+      {dot(d)}
     </button>
   );
 
