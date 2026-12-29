@@ -9209,6 +9209,104 @@
         "title": "OrderSummary",
         "type": "object"
       },
+      "OwingOrder": {
+        "additionalProperties": false,
+        "description": "Since TM-2168 (proposed, recommended default; #1991): one closed bill of the shift's sales\nthat still owes: a dish another tablet rang after the bill was charged and closed (the server\nkeeps it and flags the order `sync_conflict`, 5.3), or a take-out handed out with \"Entregar\nsin cobrar\". Its sale counts in `net_sales`; only what was paid is in the money. Read as the\norder is now, so a bill charged later drops off a reprint.",
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/OrderChannel"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order's `closed_at`.",
+            "title": "Closed At"
+          },
+          "due": {
+            "description": "The order's `totals.due` now, above 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Due",
+            "type": "integer"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "handed_out": {
+            "default": false,
+            "description": "A take-out with a `picked_up` event: it went to its guest unpaid.",
+            "title": "Handed Out",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces; up to 40 characters.",
+                "maxLength": 40,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order's, as it is now.",
+            "title": "Name"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "paid": {
+            "description": "The order's `totals.paid` now.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Paid",
+            "type": "integer"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order's, as it is now.",
+            "title": "Table Label"
+          },
+          "total": {
+            "description": "The order's `totals.total` now.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "channel",
+          "total",
+          "paid",
+          "due"
+        ],
+        "title": "OwingOrder",
+        "type": "object"
+      },
       "Page_Alert_": {
         "additionalProperties": false,
         "properties": {
@@ -15846,6 +15944,32 @@
           },
           "orders_reopened": {
             "title": "Orders Reopened",
+            "type": "integer"
+          },
+          "owing_orders": {
+            "default": [],
+            "description": "Since TM-2168 (proposed; #1991): the shift's closed bills that still owe (`OwingOrder`), by `closed_at` then id. Printed \"Cuentas cerradas con saldo\". At most 50, the biggest `due` kept, listed in order; `owing_orders_count` counts every one.",
+            "items": {
+              "$ref": "#/components/schemas/OwingOrder"
+            },
+            "maxItems": 50,
+            "title": "Owing Orders",
+            "type": "array"
+          },
+          "owing_orders_count": {
+            "default": 0,
+            "description": "Since TM-2168: how many such bills, listed or not.",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Owing Orders Count",
+            "type": "integer"
+          },
+          "owing_orders_due": {
+            "default": 0,
+            "description": "Since TM-2168: the `due` of every such bill, listed or not. Already in `net_sales`; in no sum of the money.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Owing Orders Due",
             "type": "integer"
           },
           "paid_into_closed": {

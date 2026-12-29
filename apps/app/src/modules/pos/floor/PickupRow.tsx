@@ -6,7 +6,16 @@ import { Icon } from '../../../ui/Icon';
 import { orderTitle } from '../orders';
 import { messageOf, type OrderTarget } from '../useOrderActions';
 import { type KitchenWaitOptions, kitchenWaitOf } from './kitchenWait';
-import { groupTotal, owedLine, paidLine, type PickupGroup, pickupGroups } from './pickupGroups';
+import { Sheet } from './FloorSheet';
+import {
+  groupTotal,
+  type HandOutAsk,
+  handOutAsk,
+  owedLine,
+  paidLine,
+  type PickupGroup,
+  pickupGroups,
+} from './pickupGroups';
 import '../floorPickup.css';
 
 /**
@@ -35,9 +44,12 @@ export function PickupRow({
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const [all, setAll] = useState(false);
-  if (groups.length === 0 && note === null) return null;
+  // #2168: the bag whose Entregar is asking "¿Cobrar ahora o entregar sin cobrar?"
+  const [asking, setAsking] = useState<{ group: PickupGroup; ask: HandOutAsk } | null>(null);
+  if (groups.length === 0 && note === null && asking === null) return null;
 
-  const handOut = (group: PickupGroup) => {
+  /** `owing`: what the bag still owed when "Entregar sin cobrar" was tapped (#2168). */
+  const handOut = (group: PickupGroup, owing: number | null = null) => {
     if (commands === null || busy !== null) return;
     setBusy(group.lead.id);
     setNote(null);
@@ -46,10 +58,11 @@ export function PickupRow({
       (done) => {
         setBusy(null);
         const whole = done.length >= group.orders.length;
-        setNote({
-          bad: !whole,
-          text: whole ? S.pos.floor.pickupHandedOut(name) : S.pos.floor.pickupHandedOutPart(name),
-        });
+        const said =
+          owing === null
+            ? S.pos.floor.pickupHandedOut(name)
+            : S.pos.floor.pickupHandedOutOwing(name, formatCentavos(owing));
+        setNote({ bad: !whole, text: whole ? said : S.pos.floor.pickupHandedOutPart(name) });
       },
       (failure: unknown) => {
         setBusy(null);
@@ -110,11 +123,59 @@ export function PickupRow({
                 });
               }}
               onHandOut={() => {
-                handOut(group);
+                // #2168: a bag that still owes asks once; a paid one (or $0.00) goes at once
+                const ask = handOutAsk(group.orders);
+                if (ask === null) handOut(group);
+                else setAsking({ group, ask });
               }}
             />
           ))}
         </ul>
+      )}
+      {asking !== null && (
+        <Sheet
+          title={S.pos.floor.pickupOwesAsk(formatCentavos(asking.ask.due))}
+          onClose={() => {
+            setAsking(null);
+          }}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                data-testid="pickup-owes-hand-out"
+                onClick={() => {
+                  setAsking(null);
+                  handOut(asking.group, asking.ask.due);
+                }}
+              >
+                {S.pos.floor.pickupOwesHandOut}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-pos pos-submit"
+                data-testid="pickup-owes-pay"
+                onClick={() => {
+                  const order = asking.ask.payOn;
+                  setAsking(null);
+                  onOrder({
+                    orderId: order.id,
+                    tableId: null,
+                    tableLabel: null,
+                    reopenToPay: true,
+                  });
+                }}
+              >
+                {S.pos.floor.pickupOwesPay}
+              </button>
+            </>
+          }
+        >
+          <p className="pos-sheet-sub" data-testid="pickup-owes-bag">
+            {orderTitle(asking.group.lead)} ·{' '}
+            {asking.group.orders.map((order) => order.folio).join(' + ')}
+          </p>
+        </Sheet>
       )}
     </section>
   );

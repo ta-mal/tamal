@@ -1390,7 +1390,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -2738,7 +2741,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -3672,7 +3678,35 @@
      }
     ],
     "open_orders_count": 1,
-    "open_orders_due": 7000
+    "open_orders_due": 7000,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895442",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:55-06:00",
+      "total": 5000,
+      "paid": 0,
+      "due": 5000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895443",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:01:05-06:00",
+      "total": 9000,
+      "paid": 0,
+      "due": 9000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 2,
+    "owing_orders_due": 14000
    }
   },
   {
@@ -4189,7 +4223,10 @@
      }
     ],
     "open_orders_count": 1,
-    "open_orders_due": 6000
+    "open_orders_due": 6000,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -4661,7 +4698,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -5486,7 +5526,10 @@
      }
     ],
     "open_orders_count": 2,
-    "open_orders_due": 12000
+    "open_orders_due": 12000,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -6238,7 +6281,10 @@
      }
     ],
     "open_orders_count": 1,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -6580,7 +6626,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -6922,7 +6971,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -7543,7 +7595,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -8164,7 +8219,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -8814,7 +8872,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -9345,7 +9406,10 @@
      }
     ],
     "open_orders_count": 1,
-    "open_orders_due": 2500
+    "open_orders_due": 2500,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -9765,7 +9829,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -10115,7 +10182,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -10457,7 +10527,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -12038,7 +12111,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -21198,7 +21274,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -21505,7 +21584,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -21834,7 +21916,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -22176,7 +22261,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -22499,7 +22587,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -23289,7 +23380,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -24079,7 +24173,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -24869,7 +24966,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -25377,7 +25477,10 @@
      }
     ],
     "open_orders_count": 1,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -25844,7 +25947,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -26397,7 +26503,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -26944,7 +27053,23 @@
      }
     ],
     "open_orders_count": 1,
-    "open_orders_due": 800
+    "open_orders_due": 800,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895447",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:04:21-06:00",
+      "total": 800,
+      "paid": 0,
+      "due": 800,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 800
    }
   },
   {
@@ -27533,7 +27658,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -27815,7 +27943,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -36188,7 +36319,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-0000008954d7",
+      "folio": "Q-0051",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:20-06:00",
+      "total": 1000,
+      "paid": 900,
+      "due": 100,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 100
    }
   },
   {
@@ -44354,7 +44501,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -56339,7 +56489,71 @@
      }
     ],
     "open_orders_count": 2,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-00000089547d",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 500,
+      "paid": 0,
+      "due": 500,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089547e",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 500,
+      "paid": 0,
+      "due": 500,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089547f",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 500,
+      "paid": 0,
+      "due": 500,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895480",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 500,
+      "paid": 0,
+      "due": 500,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895481",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 500,
+      "paid": 0,
+      "due": 500,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 5,
+    "owing_orders_due": 2500
    }
   },
   {
@@ -64650,7 +64864,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -66564,7 +66781,47 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895444",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895445",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 700,
+      "due": 300,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089544a",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1500,
+      "paid": 0,
+      "due": 1500,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 3,
+    "owing_orders_due": 2800
    }
   },
   {
@@ -75303,7 +75560,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -75793,7 +76053,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -76280,7 +76543,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -78518,7 +78784,35 @@
      }
     ],
     "open_orders_count": 2,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895445",
+      "folio": "D-0005",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:35-06:00",
+      "total": 4503599627370490,
+      "paid": 0,
+      "due": 4503599627370490,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895446",
+      "folio": "D-0006",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:36-06:00",
+      "total": 4503599627370490,
+      "paid": 0,
+      "due": 4503599627370490,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 2,
+    "owing_orders_due": 9007199254740980
    }
   },
   {
@@ -78718,7 +79012,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -86738,7 +87035,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -96069,7 +96369,611 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895442",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895443",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895444",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895445",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895446",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895447",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895448",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895449",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089544a",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089544b",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089544c",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089544d",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089544e",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089544f",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895450",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895451",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895452",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895453",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895454",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895455",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895456",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895457",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895458",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895459",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089545a",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089545b",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089545c",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089545d",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089545e",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089545f",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895460",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895461",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895462",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895463",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895464",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895465",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895466",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895467",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895468",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895469",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089546a",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089546b",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089546c",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089546d",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089546e",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-00000089546f",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895470",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895471",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895472",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:50-06:00",
+      "total": 1000,
+      "paid": 0,
+      "due": 1000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 51,
+    "owing_orders_due": 51000
    }
   },
   {
@@ -97358,7 +98262,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -98542,7 +99449,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -99842,7 +100752,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -100177,7 +101090,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895442",
+      "folio": "A-0002",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:22-06:00",
+      "total": 30000,
+      "paid": 0,
+      "due": 30000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 30000
    }
   },
   {
@@ -100705,7 +101634,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -109028,7 +109960,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -109533,7 +110468,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:21-06:00",
+      "total": 10000,
+      "paid": 0,
+      "due": 10000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 10000
    }
   },
   {
@@ -109997,7 +110948,35 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:21-06:00",
+      "total": 10000,
+      "paid": 0,
+      "due": 10000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895442",
+      "folio": "A-0002",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:22-06:00",
+      "total": 5000,
+      "paid": 0,
+      "due": 5000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 2,
+    "owing_orders_due": 15000
    }
   },
   {
@@ -110595,7 +111574,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -111096,7 +112078,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:21-06:00",
+      "total": 10000,
+      "paid": 0,
+      "due": 10000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 10000
    }
   },
   {
@@ -111390,7 +112388,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:21-06:00",
+      "total": 10000,
+      "paid": 0,
+      "due": 10000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 10000
    }
   },
   {
@@ -111710,7 +112724,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -112262,7 +113279,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -112823,7 +113843,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -113229,7 +114252,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -113623,7 +114649,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -114139,7 +115168,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -114785,7 +115817,35 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:21-06:00",
+      "total": 10000,
+      "paid": 0,
+      "due": 10000,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895442",
+      "folio": "A-0002",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:22-06:00",
+      "total": 5000,
+      "paid": 0,
+      "due": 5000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 2,
+    "owing_orders_due": 15000
    }
   },
   {
@@ -115378,7 +116438,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -115749,7 +116812,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:21-06:00",
+      "total": 12000,
+      "paid": 0,
+      "due": 12000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 12000
    }
   },
   {
@@ -116117,7 +117196,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:21-06:00",
+      "total": 10000,
+      "paid": 0,
+      "due": 10000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 10000
    }
   },
   {
@@ -116432,7 +117527,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -116765,7 +117863,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:21-06:00",
+      "total": 10000,
+      "paid": 0,
+      "due": 10000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 10000
    }
   },
   {
@@ -117116,7 +118230,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -117792,7 +118909,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895445",
+      "folio": "A-0005",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:55-06:00",
+      "total": 4500,
+      "paid": 0,
+      "due": 4500,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 4500
    }
   },
   {
@@ -118169,7 +119302,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -118538,7 +119674,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -118896,7 +120035,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -119251,7 +120393,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -119620,7 +120765,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -119978,7 +121126,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -120355,7 +121506,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -120886,7 +122040,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -121457,7 +122614,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -122014,7 +123174,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -122517,7 +123680,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -123041,7 +124207,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -123585,7 +124754,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -123982,7 +125154,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -124561,7 +125736,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -125168,7 +126346,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -125850,7 +127031,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -126509,7 +127693,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -126920,7 +128107,10 @@
      }
     ],
     "open_orders_count": 1,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -127770,7 +128960,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -128872,7 +130065,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -129736,7 +130932,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -130793,7 +131992,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -131366,7 +132568,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -132221,7 +133426,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -132785,7 +133993,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -133363,7 +134574,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -133941,7 +135155,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -134500,7 +135717,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -135073,7 +136293,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -135650,7 +136873,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -136213,7 +137439,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -137054,7 +138283,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -137698,7 +138930,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -138270,7 +139505,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -138842,7 +140080,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -139414,7 +140655,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -139972,7 +141216,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -140544,7 +141791,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -141133,7 +142383,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -141672,7 +142925,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -142488,7 +143744,10 @@
      }
     ],
     "open_orders_count": 1,
-    "open_orders_due": 3000
+    "open_orders_due": 3000,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -143634,7 +144893,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -144737,7 +145999,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -145967,7 +147232,35 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:21-06:00",
+      "total": 57900,
+      "paid": 0,
+      "due": 57900,
+      "handed_out": false
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895442",
+      "folio": "A-0002",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:23-06:00",
+      "total": 10000,
+      "paid": 0,
+      "due": 10000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 2,
+    "owing_orders_due": 67900
    }
   },
   {
@@ -146442,7 +147735,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -147308,7 +148604,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-00000089544e",
+      "folio": "A-0014",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:34-06:00",
+      "total": 33000,
+      "paid": 0,
+      "due": 33000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 33000
    }
   },
   {
@@ -148572,7 +149884,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -149094,7 +150409,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -149256,7 +150574,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -149454,7 +150775,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -149654,7 +150978,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -149854,7 +151181,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -150625,7 +151955,10 @@
      }
     ],
     "open_orders_count": 1,
-    "open_orders_due": 15000
+    "open_orders_due": 15000,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -152000,7 +153333,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -163755,7 +165091,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -164106,7 +165445,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -164463,7 +165805,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -165226,7 +166571,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -166793,7 +168141,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895573",
+      "folio": "C-0007",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:30-06:00",
+      "total": 4000,
+      "paid": 0,
+      "due": 4000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 4000
    }
   },
   {
@@ -168360,7 +169724,23 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895573",
+      "folio": "C-0007",
+      "channel": "dine_in",
+      "table_label": null,
+      "name": null,
+      "closed_at": "2026-12-01T14:00:30-06:00",
+      "total": 4000,
+      "paid": 0,
+      "due": 4000,
+      "handed_out": false
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 4000
    }
   },
   {
@@ -168729,7 +170109,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -169098,7 +170481,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -169903,7 +171289,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -170998,7 +172387,10 @@
      }
     ],
     "open_orders_count": 4,
-    "open_orders_due": 63000
+    "open_orders_due": 63000,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -172025,7 +173417,10 @@
      }
     ],
     "open_orders_count": 4,
-    "open_orders_due": 63000
+    "open_orders_due": 63000,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -172863,7 +174258,654 @@
      }
     ],
     "open_orders_count": 1,
-    "open_orders_due": 8000
+    "open_orders_due": 8000,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
+   }
+  },
+  {
+   "name": "owing_bag_handed_out",
+   "why": "A take-out that still owes $120.00 (a dish rung after it was charged and closed), handed out with Entregar sin cobrar, Mesa 1 paid in full and a bag closed at $0.00 (#2168): the corte lists the one closed bill with $120.00 still to charge.",
+   "shift_id": "00000000-0000-0000-0000-0000007a1233",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1233",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 50000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:05:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 50000,
+        "count": 1
+       },
+       {
+        "denomination": 10000,
+        "count": 1
+       },
+       {
+        "denomination": 5000,
+        "count": 1
+       },
+       {
+        "denomination": 1000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 66000,
+      "expected_cash": 66000,
+      "difference": 0,
+      "opening_float": 50000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "00000000-0000-0000-0000-000000895649",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "R-0021",
+     "channel": "takeout",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:31-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": "Lucía",
+     "pickup_at": null,
+     "pickup_due_at": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "pickup": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e98da",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 16000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "held": false,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null,
+        "hold": null
+       },
+       "amounts": {
+        "gross": 16000,
+        "discount": 0,
+        "net": 16000,
+        "tax": 2207
+       }
+      },
+      {
+       "id": "00000000-0000-0000-0000-0000001e98db",
+       "menu_item_id": "00000000-0000-0000-0000-000000000065",
+       "name": "Item 1",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 12000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "held": false,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null,
+        "hold": null
+       },
+       "amounts": {
+        "gross": 12000,
+        "discount": 0,
+        "net": 12000,
+        "tax": 1655
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "open",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 28000,
+        "subtotal": 24138,
+        "discount": 0,
+        "tax": 3862,
+        "total": 28000,
+        "tip": 0,
+        "paid": 16000,
+        "due": 12000
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b8f89",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1233",
+       "method": "cash",
+       "amount": 16000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": false,
+       "created_at": "2026-12-01T14:00:30-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000c",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006ad1c9",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:31-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      },
+      {
+       "id": "00000000-0000-0000-0000-0000006ad291",
+       "kind": "picked_up",
+       "at": "2026-12-01T14:01:00-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 28000,
+      "subtotal": 24138,
+      "discount": 0,
+      "tax": 3862,
+      "total": 28000,
+      "tip": 0,
+      "paid": 16000,
+      "due": 12000
+     },
+     "updated_at": "2026-12-01T14:00:31-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-00000089564a",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "R-0022",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": "22",
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:41-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "pickup_at": null,
+     "pickup_due_at": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "pickup": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e98e4",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 9000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "held": false,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null,
+        "hold": null
+       },
+       "amounts": {
+        "gross": 9000,
+        "discount": 0,
+        "net": 9000,
+        "tax": 1241
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 9000,
+        "subtotal": 7759,
+        "discount": 0,
+        "tax": 1241,
+        "total": 9000,
+        "tip": 0,
+        "paid": 9000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b8f8a",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1233",
+       "method": "card",
+       "amount": 9000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": false,
+       "created_at": "2026-12-01T14:00:40-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000c",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006ad1ca",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:41-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 9000,
+      "subtotal": 7759,
+      "discount": 0,
+      "tax": 1241,
+      "total": 9000,
+      "tip": 0,
+      "paid": 9000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:41-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-00000089564b",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "R-0023",
+     "channel": "takeout",
+     "table_id": null,
+     "table_label": "23",
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:50-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "pickup_at": null,
+     "pickup_due_at": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "pickup": null,
+      "split": null
+     },
+     "lines": [],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "open",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 0,
+        "subtotal": 0,
+        "discount": 0,
+        "tax": 0,
+        "total": 0,
+        "tip": 0,
+        "paid": 0,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006ad1cb",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:50-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 0,
+      "subtotal": 0,
+      "discount": 0,
+      "tax": 0,
+      "total": 0,
+      "tip": 0,
+      "paid": 0,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:50-06:00",
+     "flags": []
+    }
+   ],
+   "cash_movements": [],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1233",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 50000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:05:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 50000,
+        "count": 1
+       },
+       {
+        "denomination": 10000,
+        "count": 1
+       },
+       {
+        "denomination": 5000,
+        "count": 1
+       },
+       {
+        "denomination": 1000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 66000,
+      "expected_cash": 66000,
+      "difference": 0,
+      "opening_float": 50000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 3,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 37000,
+    "tax": 5103,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "discount_items": [],
+    "discount_items_omitted": 0,
+    "discount_reasons": [],
+    "courtesy_reasons": [],
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "void_items": [],
+    "void_items_omitted": 0,
+    "remake_items": [],
+    "remake_items_omitted": 0,
+    "reversed_payments_count": 0,
+    "reversed_payments_amount": 0,
+    "reversed_payments": [],
+    "reversed_payments_omitted": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
+    "dish_refunds": 0,
+    "dish_refund_tips": 0,
+    "dish_refund_items": [],
+    "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
+    "by_method": [
+     {
+      "method": "cash",
+      "count": 1,
+      "amount": 16000,
+      "tips": 0
+     },
+     {
+      "method": "card",
+      "count": 1,
+      "amount": 9000,
+      "tips": 0
+     }
+    ],
+    "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
+    "opening_float": 50000,
+    "expected_cash": 66000,
+    "counted_cash": 66000,
+    "difference": 0,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0,
+    "owing_orders": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895649",
+      "folio": "R-0021",
+      "channel": "takeout",
+      "table_label": null,
+      "name": "Lucía",
+      "closed_at": "2026-12-01T14:00:31-06:00",
+      "total": 28000,
+      "paid": 16000,
+      "due": 12000,
+      "handed_out": true
+     }
+    ],
+    "owing_orders_count": 1,
+    "owing_orders_due": 12000
    }
   }
  ]

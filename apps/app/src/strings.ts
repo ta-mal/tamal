@@ -672,6 +672,16 @@ export const S = {
       // A bill of the bag reopened on another tablet meanwhile is back in "Sin mesa".
       pickupHandedOutPart: (name: string) =>
         `${name}: entregado. Una de sus cuentas se reabrió y sigue en Sin mesa.`,
+      // DECISION (proposed, recommended default, 2026-12-29, #2168): Entregar on a bag that still
+      // owes asks once. "Cobrar" opens Cobrar for that bill (a closed bill is reopened first with
+      // a manager's PIN); "Entregar sin cobrar" hands it out and leaves the bill owing, for the
+      // manager and the corte.
+      pickupOwesAsk: (amount: string) =>
+        `Falta cobrar ${amount}. ¿Cobrar ahora o entregar sin cobrar?`,
+      pickupOwesPay: 'Cobrar',
+      pickupOwesHandOut: 'Entregar sin cobrar',
+      pickupHandedOutOwing: (name: string, amount: string) =>
+        `${name}: entregado sin cobrar. Falta cobrar ${amount}; queda en Cuentas cerradas y en el corte.`,
       handedOutAt: (time: string) => `Entregada a las ${time}`,
       // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
       // owes is marked on its card, so a manager on Mesas sees it without opening it.

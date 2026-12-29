@@ -1,6 +1,14 @@
 import type { Order, Payment } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { groupTotal, owedLine, paidLine, paidMethods, pickupGroups } from './pickupGroups';
+import { formatCentavos, S } from '../../../strings';
+import {
+  groupTotal,
+  handOutAsk,
+  owedLine,
+  paidLine,
+  paidMethods,
+  pickupGroups,
+} from './pickupGroups';
 
 // #1817: a paid bag and its "+ Agregar" bills are one card of "Para llevar".
 
@@ -71,5 +79,34 @@ describe('the cards of "Para llevar" (#1817)', () => {
     expect(owedLine([paid])).toBeNull();
     const owes = { ...paid, totals: { total: 19500, due: 3500 } } as unknown as Order;
     expect(owedLine([owes, bill(8, 5000, [{ method: 'card' }], 7)])).toBe('Falta cobrar $35.00');
+  });
+});
+
+// #2168 (proposed, recommended default): Entregar on a bag that still owes asks once.
+describe('what Entregar asks before handing a bag out (#2168)', () => {
+  const closed = (order: Order, due = 0) =>
+    ({ ...order, status: 'closed', totals: { ...order.totals, due } }) as unknown as Order;
+
+  it('a bag that still owes asks, with the amount and the bill to charge it on', () => {
+    const owes = closed(bill(9, 28000, [{ method: 'cash' }]), 12000);
+    const ask = handOutAsk([owes]);
+    expect(ask?.due).toBe(12000);
+    expect(ask?.payOn.id).toBe(owes.id);
+    expect(S.pos.floor.pickupOwesAsk(formatCentavos(12000))).toBe(
+      'Falta cobrar $120.00. ¿Cobrar ahora o entregar sin cobrar?',
+    );
+  });
+
+  it('what the bag owes adds up its bills, and Cobrar goes to the first one that owes', () => {
+    const paid = closed(bill(10, 16000, [{ method: 'transfer' }]));
+    const extra = closed(bill(11, 9000, [{ method: 'cash' }], 10), 4500);
+    const ask = handOutAsk([paid, extra]);
+    expect(ask?.due).toBe(4500);
+    expect(ask?.payOn.id).toBe(extra.id);
+  });
+
+  it('a paid bag and one closed at $0.00 hand out with no question', () => {
+    expect(handOutAsk([closed(bill(12, 16000, [{ method: 'card' }]))])).toBeNull();
+    expect(handOutAsk([closed(bill(13, 0, []))])).toBeNull();
   });
 });
