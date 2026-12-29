@@ -94,6 +94,7 @@ import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
 import { useAutoJoin } from '../floor/useJoinBills';
+import { useArrivingOrder } from './useArrivingOrder';
 import { joinMarksOf } from '../floor/otherJoins';
 import { appsFor } from '../../../local/deliveryApps';
 import { NameSheet } from './NameSheet';
@@ -676,6 +677,21 @@ export function OrderScreen({
     onJoined: (stays) => {
       setOrderId((current) => (current === null || current === stays ? current : stays));
     },
+  });
+  // TM-2147: a free table another tablet ordered at while this screen was empty: take that order.
+  const adoptArriving = useCallback((arrived: string) => {
+    setOrderId((current) => current ?? arrived);
+  }, []);
+  useArrivingOrder({
+    floor,
+    tableId: target.tableId,
+    orderId,
+    order,
+    saving: actions.saving,
+    deviceId,
+    timeZone: voidInfo.timeZone,
+    adopt: adoptArriving,
+    say: joinNotice.say,
   });
   // The lines this "Enviar" sends: all but the ones "En espera"; with only those left, the button
   // is "Enviar en espera" and sends them (#1714). A plain Enviar ends any "Enviar y cobrar" still
