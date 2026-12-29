@@ -385,6 +385,26 @@ export const S = {
         : `PIN incorrecto. Te quedan ${left} intentos.`,
     waitTitle: 'Demasiados intentos',
     wait: (name: string) => `${name} puede intentar de nuevo en`,
+    // DECISION (proposed, recommended default, 2026-12-28, #1990, waiter loop r97): from the
+    // second wrong PIN, and during the wait, the lock screen says to ask a manager for a new PIN.
+    forgot: '¿Olvidaste tu PIN? Pide a un gerente que te asigne uno nuevo.',
+    forgotWait: (minutes: number) => `Espera ${minutes} min o pide a un gerente un PIN nuevo.`,
+    // DECISION (proposed, recommended default, 2026-12-28, #1990 "pin-cuenta", waiter loop r97):
+    // with either line, "Pide a un gerente" opens the manager's own account sign-in on the tablet,
+    // then the people that account may change here, then the new PIN twice; the session ends.
+    askManager: 'Pide a un gerente',
+    resetLead:
+      'Gerente: entra con tu cuenta para poner un PIN nuevo. Tu sesión se cierra al terminar.',
+    resetWho: '¿A quién le pones un PIN nuevo?',
+    resetPick: 'Toca el nombre de la persona.',
+    resetNobody: 'No hay nadie en esta sucursal a quien puedas cambiarle el PIN.',
+    resetNotAllowed: 'Esta cuenta no puede cambiar PINs. Entra con la cuenta de un gerente.',
+    resetSignedOut: 'Tu sesión terminó. Entra de nuevo.',
+    resetRetry: (wait: string) => `Demasiados intentos. Intenta de nuevo en ${wait}.`,
+    resetDone: (name: string) => `Listo. ${name} ya puede entrar con su PIN nuevo.`,
+    resetDoneStale: (name: string) =>
+      `PIN nuevo de ${name} guardado, pero esta tablet no pudo actualizar la lista. Revisa el internet y toca «¿No apareces? Actualizar».`,
+    resetIdle: 'Se cerró la sesión del gerente porque nadie usó la tablet.',
     // #1295: a PIN box that names no one (`pinAsk`) names no one in its countdown either.
     waitFor: (name: string) =>
       name === '' ? 'Se puede intentar de nuevo en' : `${name} puede intentar de nuevo en`,
