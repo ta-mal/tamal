@@ -8698,7 +8698,8 @@
           "dish_refunded",
           "kitchen_fired",
           "change_corrected",
-          "table_allergy"
+          "table_allergy",
+          "picked_up"
         ],
         "title": "OrderEventKind",
         "type": "string"
