@@ -9,8 +9,11 @@ import { newPinSession } from '../pin/pinSession';
 import { NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
 import { clock, ROLE_ES, S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
+import { afterReset as afterResetStep } from './afterReset';
+import { forgotPinLine } from './forgotPin';
 import { PinPad } from './PinPad';
 import { refreshedText } from './refreshedText';
+import { type ResetClosed, ResetPin } from './ResetPin';
 
 interface Props {
   paired: Paired;
@@ -65,6 +68,10 @@ export function LockScreen({
   const pad = useRef<HTMLElement>(null);
   const [asked, setAsked] = useState<Asked>('idle');
   const mounted = useRef(false);
+  // #1990: "Pide a un gerente" is open (for the person locked out), and what it said when done.
+  const [asking, setAsking] = useState<{ locked: string | null } | null>(null);
+  const [resetNote, setResetNote] = useState<string | null>(null);
+  const [pickAfterReset, setPickAfterReset] = useState<string | null>(null);
 
   // #1764: the picker asks for the staff list each time it shows, and each time the tablet
   // comes back to the front on it; the list the tablet holds shows meanwhile.
@@ -113,6 +120,7 @@ export function LockScreen({
   }, [who]);
 
   const wait = waitLeft(tries, now);
+  const forgot = forgotPinLine(tries, wait);
   useEffect(() => {
     if (wait === 0) return;
     const t = window.setInterval(() => {
@@ -123,10 +131,11 @@ export function LockScreen({
     };
   }, [wait]);
 
-  async function choose(person: PosStaff) {
+  async function choose(person: PosStaff, keepNote = false) {
     digits.current = [];
     setTyped(0);
     setMessage(null);
+    if (!keepNote) setResetNote(null);
     const at = readClock();
     const t = await tablet.readTries(person.id, at);
     setTries(t);
@@ -145,6 +154,30 @@ export function LockScreen({
     // `choose` is stable in effect: it only reads the tablet and sets state (once, guarded above).
   }, [returning, people]);
   const resuming = returning !== null && who?.id === returning;
+
+  // #1990: after a new PIN, the person is picked again once the tablet's list has their new PIN.
+  useEffect(() => {
+    if (pickAfterReset === null) return;
+    const back = people.find((p) => p.id === pickAfterReset);
+    setPickAfterReset(null);
+    if (back !== undefined) void choose(back, true);
+    // `choose` is stable in effect, as above.
+  }, [pickAfterReset, people]);
+  async function afterReset(personId: string, name: string) {
+    setAsking(null);
+    setResetNote(S.lock.resetDone(name));
+    setWho(null); // no pad with the old PIN while the list is asked for
+    const got = onRefresh === undefined ? 'failed' : await onRefresh(true);
+    if (!mounted.current) return;
+    // A list that did not arrive still holds the old PIN: no pad for it, and the screen says so.
+    const next = afterResetStep(got, personId, name);
+    setResetNote(next.note);
+    if (next.pick !== null) setPickAfterReset(next.pick);
+  }
+  function resetClosed(why: ResetClosed) {
+    setAsking(null);
+    if (why === 'idle') setResetNote(S.lock.resetIdle);
+  }
 
   const check = useCallback(
     async (person: PosStaff, entered: number[]) => {
@@ -209,8 +242,23 @@ export function LockScreen({
     setTyped(digits.current.length);
   }, []);
 
+  const context = { strong: paired.location.name, rest: paired.name };
+  if (asking !== null) {
+    return (
+      <Shell context={context}>
+        <ResetPin
+          locationId={paired.location.id}
+          lockedId={asking.locked}
+          tablet={tablet}
+          onDone={(id, name) => void afterReset(id, name)}
+          onClose={resetClosed}
+        />
+      </Shell>
+    );
+  }
+
   return (
-    <Shell context={{ strong: paired.location.name, rest: paired.name }}>
+    <Shell context={context}>
       <div className="lock" data-picked={who !== null}>
         <section className="lock-people" aria-labelledby="who-title">
           <div className="lock-head">
@@ -219,7 +267,12 @@ export function LockScreen({
             </h1>
             {!online && <span className="chip chip-warn">{S.lock.offline}</span>}
           </div>
-          {notice !== null && (who === null || resuming) && (
+          {resetNote !== null && (
+            <p className="notice notice-ok" role="status">
+              {resetNote}
+            </p>
+          )}
+          {resetNote === null && notice !== null && (who === null || resuming) && (
             <p className="notice" role="status">
               {notice}
             </p>
@@ -290,6 +343,23 @@ export function LockScreen({
               onDigit={onDigit}
               onErase={onErase}
             />
+            {forgot !== null && (
+              <>
+                <p className="hint lock-forgot" role="status">
+                  {forgot}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={checking}
+                  onClick={() => {
+                    setAsking({ locked: who.id });
+                  }}
+                >
+                  {S.lock.askManager}
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="btn btn-ghost"
