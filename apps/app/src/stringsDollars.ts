@@ -3,7 +3,7 @@
  * US dollar payments, apart from `strings.ts` so that file does not grow. Mexican Spanish.
  */
 import { handInMoves, type HandInUsd, NO_USD } from './local/handInDollars';
-import { formatCentavos } from './strings';
+import { formatCentavos, S } from './strings';
 
 /** US cents as a person reads them: 2000 is "US$20.00", 123456 is "US$1,234.56". */
 export function formatUsd(cents: number): string {
@@ -103,4 +103,25 @@ export function mineHandIn(
     big,
     rest: moves.pesos > 0 ? `y ${formatCentavos(moves.pesos)} al cajero` : 'al cajero',
   };
+}
+
+/**
+ * Mi turno's line for a hand-in already received (TM-2100 "Entregaste $170.00 a Beto a las …"),
+ * worded like `mineHandIn` when the receipt took dollars: "Entregaste US$20.00 a Beto y
+ * recibiste $85.00 a las …", or "Entregaste US$20.00 y $15.00 a Beto a las …".
+ */
+export function handedInLine(
+  amount: number,
+  usd: HandInUsd | undefined,
+  cashier: string | null,
+  when: { date: string | null; time: string } | null,
+): string {
+  const moves = handInMoves(amount, usd ?? NO_USD);
+  if (moves === null) return S.pos.mine.handedIn(formatCentavos(amount), cashier, when);
+  const dollars = formatUsd(moves.usd);
+  const what = moves.pesos > 0 ? `${dollars} y ${formatCentavos(moves.pesos)}` : dollars;
+  const back = moves.pesos < 0 ? ` y recibiste ${formatCentavos(-moves.pesos)}` : '';
+  const time =
+    when === null ? '' : `${when.date === null ? '' : ` el ${when.date}`} a las ${when.time}`;
+  return `Entregaste ${what} ${cashier === null ? 'al cajero' : `a ${cashier}`}${back}${time}`;
 }

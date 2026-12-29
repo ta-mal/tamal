@@ -4,7 +4,7 @@ import type { OpenTable } from '../../../local/myShift';
 import { useLocalFloor } from '../../../local/store';
 import { useMyShift } from '../../../local/useMyShift';
 import { formatCentavos, S } from '../../../strings';
-import { mineHandIn } from '../../../stringsDollars';
+import { handedInLine, mineHandIn } from '../../../stringsDollars';
 import { useCajaStamps } from '../cash/ShiftHead';
 import { HandOverNames } from '../floor/HandOverNames';
 import { HandedAwayList } from './HandedAwayList';
@@ -146,7 +146,7 @@ export function MineScreen() {
         {/* TM-2100: what she already handed in, one quiet line per receipt */}
         {shift.handedIn.map((h) => (
           <p key={h.id} className="mine-tip-line is-done" data-testid="mine-handed-in">
-            {T.handedIn(formatCentavos(h.amount), h.cashier, stampOf(h.at))}
+            {handedInLine(h.amount, h.usd, h.cashier, stampOf(h.at))}
           </p>
         ))}
         {tipLines}

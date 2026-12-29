@@ -1,8 +1,9 @@
-import type { CashMovement } from '@tamal/api-client';
+import type { CashMovement, Payment } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, shiftOf } from './fixtures.testing';
 import { handedInOf } from './handedIn';
 import { S } from '../strings';
+import { handedInLine } from '../stringsDollars';
 import { myShiftOf } from './myShift';
 
 /**
@@ -134,5 +135,50 @@ describe('myShiftOf, the hand-in she made (TM-2100)', () => {
     });
     expect(shift.toHandIn).toBe(0);
     expect(shift.handedIn).toMatchObject([{ amount: 17000, cashier: 'Beto' }]);
+  });
+});
+
+describe('a hand-in with dollars (TM-2105, merge review)', () => {
+  // Ana took US$20.00 at 17.25 ($345.00) for a $260.00 bill and gave $85.00 from her pocket; a
+  // $100.00 peso sale beside it in the mixed case
+  const pay = (n: number, amount: number, usd: boolean): Payment =>
+    ({
+      id: id(8100 + n),
+      method: 'cash',
+      amount,
+      tip: 0,
+      at_table: true,
+      created_by: ANA,
+      ...(usd ? { usd: { amount: 2000, rate: '17.25' }, tendered: 34500, change: 8500 } : {}),
+    }) as unknown as Payment;
+  const DOLLARS = pay(1, 26000, true);
+  const PESOS = pay(2, 10000, false);
+  const payments = new Map([DOLLARS, PESOS].map((p) => [p.id, p]));
+
+  it('names the dollars a receipt took whole, and what they were worth', () => {
+    const r = receipt(26000, { covers_payment_ids: [DOLLARS.id] });
+    expect(run([r], { payments })).toMatchObject([
+      { amount: 26000, usd: { amount: 2000, tendered: 34500 } },
+    ]);
+  });
+
+  it('a receipt below what it names took no dollars (as the server’s `_covered_here`)', () => {
+    const r = receipt(20000, { covers_payment_ids: [DOLLARS.id] });
+    expect(run([r], { payments })[0]?.usd).toBeUndefined();
+  });
+
+  it('says "Entregaste US$20.00 a Beto y recibiste $85.00", and the mixed case', () => {
+    const at = { date: null, time: '12:00 p. m.' };
+    const usd = { amount: 2000, tendered: 34500 };
+    expect(handedInLine(26000, usd, 'Beto', at)).toBe(
+      'Entregaste US$20.00 a Beto y recibiste $85.00 a las 12:00 p. m.',
+    );
+    expect(handedInLine(36000, usd, 'Beto', at)).toBe(
+      'Entregaste US$20.00 y $15.00 a Beto a las 12:00 p. m.',
+    );
+    expect(handedInLine(34500, usd, null, null)).toBe('Entregaste US$20.00 al cajero');
+    expect(handedInLine(17000, undefined, 'Beto', at)).toBe(
+      S.pos.mine.handedIn('$170.00', 'Beto', at),
+    );
   });
 });

@@ -1,5 +1,6 @@
-import type { CashMovement, Centavos } from '@tamal/api-client';
-import { crossStands } from './handIn';
+import type { CashMovement, Centavos, Payment } from '@tamal/api-client';
+import { atTable, crossStands, handInWorth } from './handIn';
+import { type HandInUsd, NO_USD, usdOfPayments } from './handInDollars';
 import { chainFixes } from './uncountedCorrections';
 
 /**
@@ -17,6 +18,11 @@ export interface HandedIn {
   cashier: string | null;
   /** When the receipt was made (`created_at`). */
   at: string;
+  /**
+   * TM-2105: the dollars the receipt took (its named dollar payments, when it reached what they
+   * are worth, as the server's `_covered_here`): she handed those, not `amount` in pesos.
+   */
+  usd?: HandInUsd;
 }
 
 export interface HandedInInput {
@@ -26,6 +32,22 @@ export interface HandedInInput {
   staffNames?: ReadonlyMap<string, string> | undefined;
   today: string | null;
   dayOf?: ((instant: string) => string | null) | undefined;
+  /** TM-2105: the payments the device holds, by id, to find a receipt's dollars. */
+  payments?: ReadonlyMap<string, Payment>;
+}
+
+/** The dollars `receipt` took of `staffId`'s payments: all it names, once it reached their worth. */
+function usdTaken(
+  receipt: CashMovement,
+  amount: number,
+  staffId: string,
+  payments: ReadonlyMap<string, Payment>,
+): HandInUsd {
+  const named = (receipt.covers_payment_ids ?? [])
+    .map((one) => payments.get(one))
+    .filter((p): p is Payment => p !== undefined && atTable(p) && p.created_by === staffId);
+  const worth = named.reduce((sum, p) => sum + handInWorth(p), 0);
+  return amount >= worth ? usdOfPayments(named) : NO_USD;
 }
 
 const firstName = (name: string | undefined): string | null => {
@@ -57,12 +79,18 @@ export function handedInOf(input: HandedInInput): HandedIn[] {
         (m.from_shift_id == null || crossStands(m)) &&
         dayOf(m.created_at) === today,
     )
-    .map((m) => ({
-      id: m.id,
-      amount: Math.max(0, m.amount + fixOf(m)) as Centavos,
-      cashier: firstName(input.staffNames?.get(m.created_by)),
-      at: m.created_at,
-    }))
+    .map((m): HandedIn => {
+      const amount = Math.max(0, m.amount + fixOf(m));
+      const usd =
+        input.payments === undefined ? NO_USD : usdTaken(m, amount, staffId, input.payments);
+      return {
+        id: m.id,
+        amount: amount as Centavos,
+        cashier: firstName(input.staffNames?.get(m.created_by)),
+        at: m.created_at,
+        ...(usd.amount > 0 ? { usd } : {}),
+      };
+    })
     .filter((h) => h.amount > 0)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : 1));
 }
