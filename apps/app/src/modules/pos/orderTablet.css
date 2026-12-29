@@ -184,7 +184,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* #1811: a name and a move together ("Enviado 14:51 · Beto · En Barra") get room for both. */
+  /* #1811: a name and a move together ("Enviado 14:51 · Beto · En Barra") get room for both.
+     TODO: #2035 cut only a long name, never " · En Barra". */
   .pos-tline .pos-sent-mark.has-who.has-moved {
     max-width: 34ch;
   }
