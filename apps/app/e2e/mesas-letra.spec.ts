@@ -33,6 +33,18 @@ async function smallWords(page: Page): Promise<string[]> {
   });
 }
 
+/** How many tiles show whole in the first screen, with no scrolling. */
+async function tilesInView(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    let seen = 0;
+    for (const tile of document.querySelectorAll('.pos-table')) {
+      const box = tile.getBoundingClientRect();
+      if (box.top >= 0 && box.bottom <= window.innerHeight) seen += 1;
+    }
+    return seen;
+  });
+}
+
 for (const size of SIZES) {
   const tag = `${String(size.width)}x${String(size.height)}`;
 
@@ -70,7 +82,7 @@ for (const size of SIZES) {
             box.top < edge.top - 1 ||
             box.bottom > edge.bottom + 1
           ) {
-            bad.push(el.className.toString());
+            bad.push(el.getAttribute('class') ?? el.tagName);
           }
         }
         if (tile.scrollWidth > tile.clientWidth + 1) bad.push('tile scrolls sideways');
@@ -78,5 +90,36 @@ for (const size of SIZES) {
       });
       expect(spill, `tile ${String(i)}`).toEqual([]);
     }
+  });
+
+  test(`a tile's key lines are 16 px, its state word 14 px, and 12 tiles show at ${tag}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    for (let n = 0; n < 12; n += 1) await giveOwnTable(page);
+    await keepSalesOnTablet(page);
+    await pairByLink(page);
+    await enter(page, 'Beto', '2222');
+    await floorDrawn(page);
+    await expect(page.getByText('Sincronizando…')).toHaveCount(0);
+    // The first screen holds a dozen tiles at least, with 16 px key lines and 14 px state words.
+    expect(await page.locator('.pos-table').count()).toBeGreaterThanOrEqual(20);
+    expect(await tilesInView(page)).toBeGreaterThanOrEqual(12);
+    const sizes = await page.evaluate(() => {
+      const px = (el: Element) => Number.parseFloat(getComputedStyle(el).fontSize);
+      const visible = (el: Element) => el.getBoundingClientRect().width > 0;
+      const pick = (sel: string) => [...document.querySelectorAll(sel)].filter(visible).map(px);
+      return {
+        who: pick('.pos-floor .pos-table-who'),
+        foot: pick('.pos-floor .pos-table-foot'),
+        pill: pick('.pos-floor .pos-table .pos-pill'),
+      };
+    });
+    expect(sizes.foot.length).toBeGreaterThan(0);
+    expect(sizes.pill.length).toBeGreaterThan(0);
+    expect(sizes.who.length).toBeGreaterThan(0);
+    expect(Math.min(...sizes.who)).toBeGreaterThanOrEqual(16);
+    expect(Math.min(...sizes.foot)).toBeGreaterThanOrEqual(16);
+    expect(Math.min(...sizes.pill)).toBeGreaterThanOrEqual(14);
   });
 }

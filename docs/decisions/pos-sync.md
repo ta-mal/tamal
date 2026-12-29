@@ -4442,3 +4442,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - New Spanish text: "Apps de reparto", "Rappi", "Uber Eats", "DiDi Food", "Número del pedido en Rappi (opcional)", "Ej. 4821", "Lo paga la app. No entra efectivo al cajón.", "Apps de reparto (en Otro)".
 - HEADS-UP: no contract change (0.222.0 on main when merged), no migration, minimum app unchanged (0.41.0 on main, #1783's): an older tablet shows the order and its "Otro" payment as before, without the per-app rows.
 - Links: issue #1888, follow-up #1891, #1246 (the order's name), #173 (Otro needs a reference), D21; `apps/app/src/local/deliveryApps.ts`, `corteApps.ts`, `shiftReport.ts`, `apps/app/src/modules/pos/order/NameSheet.tsx`, `OrderScreen.tsx`, `apps/app/src/modules/pos/pay/appPay.ts`, `draft.ts`, `PaySheet.tsx`, `packages/tickets/src/shiftReport.ts`, `context.ts`; tests `apps/app/src/local/deliveryApps.test.ts`, `corteApps.test.ts`, `apps/app/src/modules/pos/pay/appPay.test.ts`, `apps/app/e2e/pedido-de-app.spec.ts`.
+
+### 2026-12-28 · Mesas tiles read at 16 px and no POS word is under 13 px, letra-mesas (#1965, proposed, recommended default (waiter loop r86))
+
+- Status: proposed, recommended default (waiter loop r86). Part 1 follows the approved design (rule 7 of `docs/tamal/08-pos-design.md`) and needs no decision. Part 2 was put to ERMO, who had not answered after 15 minutes, so the supervisor picked the recommended default ("letra-grande"); ERMO to accept or reject.
+- Recorded by: the TM-1965 PR, author Guillermo's build lane.
+- Context: waiter loop r86. On Mesas at 1024x768 the state words "Abierta" and "Libre" were 12 px, under the design's own 13 px floor, and the key lines of a tile ("Ana · 3 pers. · 1 sin enviar", "En cocina 2 min", the wait) were 13 to 14 px grey beside a 24 px table number.
+- DECISION (Part 1, from the design): nothing on a POS screen is smaller than 13 px outside the 12 px names under the rail and phone bar icons: the state pills, the chips' counts, the send target and tail, the hold word, the initials and a few phone lines went from 11 to 12.5 px to 13 px.
+- DECISION (Part 2, proposed, recommended default): on a tablet (721 px and wider) a tile's key lines (who and guests and unsent, "En cocina N min", the wait, the total) are 16 px and its state word 14 px. To keep "En cocina 2 h 03" and "Por cobrar $370.00" whole, a tile is at least 190 px wide (four to a row at 1024 px, not five). A phone's tile keeps its sizes.
+- What it means: Mariana reads "Ana · 3 pers. · 1 sin enviar" on the tile from an arm's length. At 1024x768 with 21 tables, 16 tiles show in the first screen (18 before), and the demo's 12 tables all show; at 800x1280 all 21 show, as before.
+- New Spanish text: none.
+- HEADS-UP: no contract change, no migration, no sync change.
+- Links: issue #1965; `apps/app/src/modules/pos/floorLetra.css`, `floor.css`; test `apps/app/e2e/mesas-letra.spec.ts`.

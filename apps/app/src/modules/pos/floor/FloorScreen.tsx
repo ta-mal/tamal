@@ -25,6 +25,7 @@ import '../floor.css';
 import '../floorPhone.css';
 import '../floorFit.css';
 import '../floorMove.css';
+import '../floorLetra.css';
 
 /** #1242: who chose "Todas" (true) or "Mis mesas" (false), kept while the app stays open. */
 const CHOSEN = new Map<string, boolean>();
