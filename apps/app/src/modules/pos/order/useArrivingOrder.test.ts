@@ -189,6 +189,13 @@ describe('useArrivingOrder', () => {
     expect(screen.said).toEqual(['joined away']);
   });
 
+  it('says so too when the bill that took the table in was made on this tablet', () => {
+    const holding = orderOf('o-5', { table_id: 'table-5', device_id: HERE });
+    show({ floor: floorOf([], TABLE, holding) });
+    show({ floor: floorOf([], TABLE, holding), order: holding });
+    expect(screen.said).toEqual(['joined away']);
+  });
+
   it('leaves a screen that already shows an order alone', () => {
     screen.orderId = 'o-own';
     const own = orderOf('o-own', { device_id: HERE });

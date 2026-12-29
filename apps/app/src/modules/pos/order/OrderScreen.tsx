@@ -182,6 +182,8 @@ export function OrderScreen({
   onClosedAtZero,
 }: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
+  // TM-2147: the order this screen took from another tablet before any dish of its own.
+  const [adoptedId, setAdoptedId] = useState<string | null>(null);
   const { order, loaded } = useLocalOrder(orderId);
   // #1621: after a join of another table, which table each dish came from.
   const joinedBills = useJoinedBills(order);
@@ -278,7 +280,7 @@ export function OrderScreen({
   const titleRef = useRef('');
   const orderIdRef = useRef<string | null>(null);
   orderIdRef.current = orderId;
-  const guestState = useGuests(target, order, pos?.deviceId ?? null);
+  const guestState = useGuests(target, order, adoptedId);
   // #1246: the optional name of an order with no table.
   const nameState = useOrderName(guestState.target, order);
   const [naming, setNaming] = useState(false);
@@ -679,7 +681,9 @@ export function OrderScreen({
     },
   });
   // TM-2147: a free table another tablet ordered at while this screen was empty: take that order.
+  // Called only while the screen has no order and no dish is saving (`useArrivingOrder`).
   const adoptArriving = useCallback((arrived: string) => {
+    setAdoptedId(arrived);
     setOrderId((current) => current ?? arrived);
   }, []);
   const sayTakenIn = useCallback(() => {

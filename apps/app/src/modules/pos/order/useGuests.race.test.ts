@@ -139,8 +139,9 @@ describe('useGuests: a tap and the count held before the order (#1185)', () => {
 });
 
 describe('useGuests: an order another tablet made, taken by an empty screen (TM-2147)', () => {
-  const HERE = 'device-b';
-  const onTablet = (o: Order | null): Hook => render(() => useGuests(target, o, HERE));
+  // The screen took Ana's order with no dish of its own (`useArrivingOrder`).
+  const onTablet = (o: Order | null, adopted: string | null = 'ANA'): Hook =>
+    render(() => useGuests(target, o, adopted));
   const theirs = (guests: number | null) =>
     ({ ...order, id: 'ANA', device_id: 'device-a', guests }) as unknown as Order;
 
@@ -171,9 +172,19 @@ describe('useGuests: an order another tablet made, taken by an empty screen (TM-
 
   it('this tablet’s own order still takes the newer held count', async () => {
     onTablet(null).choose(4);
-    onTablet({ ...order, device_id: HERE, guests: 2 });
+    onTablet({ ...order, guests: 2 }, null);
     flushEffects();
     await store.finish();
     expect(store.writes).toEqual([{ orderId: 'A', guests: 4 }]);
+  });
+
+  it('a tap made while the first dish was saving wins, also when that dish landed on Ana’s order', async () => {
+    // "2" held, a dish tapped (it carries the 2: `addDish` filled Ana's order, which had none),
+    // then "3" while it saves: the newest tap is the count that stays (#1185).
+    onTablet(null, null).choose(3);
+    onTablet(theirs(2), null);
+    flushEffects();
+    await store.finish();
+    expect(store.writes).toEqual([{ orderId: 'ANA', guests: 3 }]);
   });
 });

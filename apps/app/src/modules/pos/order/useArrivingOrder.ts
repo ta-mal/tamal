@@ -91,8 +91,13 @@ export function useArrivingOrder({
     if (order === null) return;
     if (told.current !== order.id) return;
     told.current = null;
+    // A bill of another table took this one in: this screen could not have made that join (the
+    // table was free on it), whoever made the bill, so it always says so.
+    if (order.table_id !== tableId) {
+      sayJoined();
+      return;
+    }
     if (deviceId === null || order.device_id === deviceId) return;
-    if (order.table_id !== tableId) sayJoined();
-    else say(arrivedText(order, names ?? {}, timeZone));
+    say(arrivedText(order, names ?? {}, timeZone));
   }, [order, deviceId, tableId, names, timeZone, say, sayJoined]);
 }

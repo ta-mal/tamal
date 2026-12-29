@@ -33,7 +33,8 @@ test.describe('a free table another tablet orders at (TM-2147)', () => {
   }) => {
     const own = { id: randomUUID(), label: `L${Math.random().toString(36).slice(2, 7)}` };
     const [corona, gringa] = [unique('Corona'), unique('Gringa')];
-    dishIds.push(await makeDish(page, corona, 4500), await makeDish(page, gringa, 8500));
+    dishIds.push(await makeDish(page, corona, 4500));
+    dishIds.push(await makeDish(page, gringa, 8500));
     const ana = await tablet(browser, baseURL, own, opened);
     const marisol = await tablet(browser, baseURL, own, opened, { name: 'Marisol', pin: '1111' });
     for (const each of [ana, marisol]) await each.setViewportSize({ width: 1024, height: 768 });

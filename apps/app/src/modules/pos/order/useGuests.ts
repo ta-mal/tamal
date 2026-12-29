@@ -7,17 +7,18 @@ import { messageOf, type OrderTarget } from '../useOrderActions';
 /**
  * What a tap held before the order existed still owes the order once it is read back: the count
  * to save, or `undefined` when the order already has it (or cannot take it). A tap made while the
- * first dish was being saved is the case: the dish left without it. TM-2147: an order another
- * tablet made (the screen took it while it had none) only takes the count when it has none, as
- * the first dish's write does (`addDish`): a count the other tablet set stays.
+ * first dish was being saved is the case: the dish left without it. TM-2147: an order the screen
+ * took from another tablet with no dish of its own (`adopted`) only takes the count when it has
+ * none, as the first dish's write does (`addDish`): a count the other tablet set stays. A tap made
+ * while a first dish was saving is still the newest tap, wherever that dish landed.
  */
 export function heldGuestsToSave(
   held: number | null,
   order: Pick<Order, 'status' | 'table_id' | 'guests'>,
-  madeElsewhere = false,
+  adopted = false,
 ): number | null | undefined {
   if (order.status !== 'open' || order.table_id == null) return undefined;
-  if (madeElsewhere && order.guests != null) return undefined;
+  if (adopted && order.guests != null) return undefined;
   return (order.guests ?? null) === held ? undefined : held;
 }
 
@@ -88,7 +89,8 @@ export function shownGuests({
 export function useGuests(
   target: OrderTarget,
   order: Order | null,
-  deviceId: string | null = null,
+  /** TM-2147: the order the screen took from another tablet before any dish of its own. */
+  adoptedId: string | null = null,
 ) {
   const commands = useOrderCommands();
   const last = useRef<GuestsChoice | undefined>(undefined);
@@ -141,8 +143,7 @@ export function useGuests(
     const held = last.current;
     if (order === null || held?.orderId !== null) return;
     keep({ orderId: order.id, value: held.value });
-    const elsewhere = deviceId !== null && order.device_id !== deviceId;
-    const owed = heldGuestsToSave(held.value, order, elsewhere);
+    const owed = heldGuestsToSave(held.value, order, order.id === adoptedId);
     if (owed !== undefined) save(order.id, owed);
     // Only when the order appears: later taps go straight to the order.
   }, [orderId]);
