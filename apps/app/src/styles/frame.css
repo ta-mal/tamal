@@ -530,7 +530,7 @@
     display: none;
   }
   .greeting-notes [data-testid='outbox-late'] {
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 .greeting-notes {

@@ -96,15 +96,30 @@ for (const size of SIZES) {
     page,
   }) => {
     await page.setViewportSize(size);
-    for (let n = 0; n < 12; n += 1) await giveOwnTable(page);
+    const own: string[] = [];
+    for (let n = 0; n < 12; n += 1) own.push(await giveOwnTable(page));
     await keepSalesOnTablet(page);
     await pairByLink(page);
     await enter(page, 'Beto', '2222');
     await floorDrawn(page);
     await expect(page.getByText('Sincronizando…')).toHaveCount(0);
+    // The test's own twelve tables are on the floor, so the count below is not the seed's.
+    for (const label of own) {
+      await expect(page.locator('.pos-table', { hasText: label })).toHaveCount(1);
+    }
     // The first screen holds a dozen tiles at least, with 16 px key lines and 14 px state words.
-    expect(await page.locator('.pos-table').count()).toBeGreaterThanOrEqual(20);
     expect(await tilesInView(page)).toBeGreaterThanOrEqual(12);
+    // No key line is cut or ends in an ellipsis: each is as wide as its own words.
+    const cut = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          '.pos-floor .pos-table-who, .pos-floor .pos-table-time, .pos-floor .pos-table-amount',
+        ),
+      ]
+        .filter((el) => el.getBoundingClientRect().width > 0 && el.scrollWidth > el.clientWidth + 1)
+        .map((el) => `${el.textContent} (${el.getAttribute('class') ?? ''})`),
+    );
+    expect(cut).toEqual([]);
     const sizes = await page.evaluate(() => {
       const px = (el: Element) => Number.parseFloat(getComputedStyle(el).fontSize);
       const visible = (el: Element) => el.getBoundingClientRect().width > 0;
