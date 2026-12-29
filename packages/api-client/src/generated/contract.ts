@@ -113,6 +113,7 @@ export const OPERATION_ACCESS = {
   getStorageArea: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   getSupplier: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
   getTable: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
+  getVoidsReport: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   importPurchaseCfdi: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   importPurchasePhoto: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   listAlerts: { auth: 'userAuth', permission: 'alerts.read', idempotencyKey: false },

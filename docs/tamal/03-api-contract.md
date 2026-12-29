@@ -1318,6 +1318,7 @@ day, else the general `card_fee_pct`).
 |---|---|---|---|
 | GET | `/v1/reports/dashboard` | The owner's home screen in one call | `finance.read` |
 | GET | `/v1/reports/sales` | Sales grouped one way | `reports.read` |
+| GET | `/v1/reports/voids` | The voids of business days, one row each (#1970) | `reports.read` |
 | GET | `/v1/reports/losses` | Money lost: missing in counts, wasted, and paid over the cost before a rise | `finance.read` and `costing.read` |
 
 Today's sales (v0.182.0, #1757, proposed, recommended default "ventas-hoy", waiter loop r36): `GET /v1/reports/sales` takes
@@ -1342,6 +1343,17 @@ out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own 
 less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
 (the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,
 to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish.
+
+Today's voids (#1970, note `changes/contract/TM-1970.md`, proposed, recommended default "anulaciones-del-dia", waiter loop r90): `GET /v1/reports/voids`
+takes `start` and `end` as `GET /v1/reports/sales` does (together or neither; neither is the location's business day now, by
+the server's clock; at most 7 days), and `location_id` (a caller who sees more than one location names one, else `422`; one it
+does not see is `404`). It answers a `VoidsReport`: every dish taken off after a station got it (the corte's voids,
+`corte_voids.counted_voids`, a carried copy of a joined bill once) on the location's bills whose server-set `business_date` is
+in the days, open, closed or cancelled (`tamal_pos_core.day_voids`). Each item is a `DayVoid`: the corte's `VoidItem` (dish,
+units, gross in centavos, reason, made or not, `by`, `authorized_by`, `at`) plus the bill's `table_label`; oldest first, the
+most recent 200 kept (`items_omitted` the rest); `count` and `amount` cover every one; `staff_names` names each person an item
+names (`?` for one the tenant does not have). Needs `reports.read`: a manager's PIN session reads it ("Cancelaciones" in
+"Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403` and reads nothing. Nothing here writes.
 
 **Alerts**
 
