@@ -14,7 +14,9 @@ import { type AllergyHints, AllergyRow, needsOtherNote } from './AllergyRow';
 import { hasAllergenData } from './dishInfo';
 import { DishInfo } from './DishInfoSheet';
 import { PriceApproval } from './PriceApproval';
-import { NOTE_MAX, normalizeNote, partsOf, toggleNote } from './noteParts';
+import { NOTE_MAX, normalizeNote, toggleNote } from './noteParts';
+import { quickPartOf, unitNote, unitsOf, withoutCounted } from './unitNote';
+import { UnitRow } from './UnitRow';
 import { QuickForm } from './QuickSheet';
 import {
   type GroupRule,
@@ -150,6 +152,9 @@ function ItemForm({
   const [count, setCount] = useState(() =>
     editing === undefined || byWeight ? 1 : (wholeQty(editing.line.qty) ?? 1),
   );
+  // #1865: the chip asked "¿A cuántos?" while the dish has more than one unit.
+  const [askUnits, setAskUnits] = useState<string | null>(null);
+  const units = byWeight ? 1 : unitsOf(item.name, count);
   // What is typed stays text until it is checked: a weight in kilos, a price in pesos.
   const [weightText, setWeightText] = useState(() =>
     editing !== undefined && byWeight ? editing.line.qty : '',
@@ -448,6 +453,8 @@ function ItemForm({
                 disabled={count <= 1}
                 onClick={() => {
                   setCount((before) => Math.max(1, before - 1));
+                  setAskUnits(null);
+                  setNote((before) => withoutCounted(before, quickNotes));
                 }}
               >
                 <Icon name="minus" />
@@ -461,6 +468,8 @@ function ItemForm({
                 aria-label={S.pos.item.more}
                 onClick={() => {
                   setCount((before) => before + 1);
+                  setAskUnits(null);
+                  setNote((before) => withoutCounted(before, quickNotes));
                 }}
               >
                 <Icon name="plus" />
@@ -541,15 +550,31 @@ function ItemForm({
                 key={quick}
                 type="button"
                 className="pos-chip"
-                aria-pressed={partsOf(note).includes(quick)}
+                aria-pressed={quickPartOf(note, quick) !== undefined}
                 onClick={() => {
-                  setNote((before) => toggleNote(before, quick));
+                  const own = quickPartOf(note, quick);
+                  // #1865: on more than one unit a chip first asks how many.
+                  if (own === undefined && units > 1) {
+                    setAskUnits(quick);
+                    return;
+                  }
+                  setAskUnits(null);
+                  setNote((before) => toggleNote(before, own ?? quick));
                 }}
               >
                 {quick}
               </button>
             ))}
           </div>
+          {askUnits !== null && (
+            <UnitRow
+              units={units}
+              onPick={(picked) => {
+                setAskUnits(null);
+                setNote((before) => toggleNote(before, unitNote(askUnits, picked, units)));
+              }}
+            />
+          )}
           <input
             id={`${formId}-note`}
             className="pos-input"
