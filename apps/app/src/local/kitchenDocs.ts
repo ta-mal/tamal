@@ -196,7 +196,8 @@ export interface KitchenTicketView {
   /** The order and the `sent` event: unique on the screen. */
   key: string;
   orderId: string;
-  order: Pick<Order, 'channel' | 'table_label' | 'name' | 'folio'>;
+  /** #1883: `note`, the table's note, shows at the top of the ticket. */
+  order: Pick<Order, 'channel' | 'table_label' | 'name' | 'note' | 'folio'>;
   stationId: string;
   /** When "Enviar" was tapped (ISO). */
   sentAt: string;
@@ -319,8 +320,9 @@ export function kitchenLineView(
     id: line.id,
     qty: formatLineQty(line, weightItems),
     name: sold !== undefined && sold !== '' ? sold : line.name,
+    // #1905: an option taken twice reads as a dish does on Cocina, the count first: "2 Pastor".
     modifiers: (line.modifiers ?? []).map((m) =>
-      m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ${m.name}` : m.name,
+      m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} ${m.name}` : m.name,
     ),
     note: allergy?.noteShown === true ? null : note,
     allergy: allergy?.text ?? null,
