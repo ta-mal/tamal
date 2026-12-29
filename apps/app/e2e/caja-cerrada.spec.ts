@@ -18,14 +18,15 @@ const pay = (page: Page) => page.getByRole('dialog', { name: 'Cobrar' });
 /**
  * Cobrado once it stops moving: the sheet sits on the bottom edge and grows upward as the receipt
  * step ends ("Imprimiendo el recibo…" gives way to "No salió el recibo" and "Intentar otra vez"),
- * so its close button moves; a tap before that can land on the text under it.
+ * so its close button moves; a tap before that can land on the text under it. These tablets have
+ * no printer, so the step ends in "Intentar otra vez" and the sheet never leaves on its own.
  */
 async function closePaid(page: Page): Promise<void> {
   const paid = page.getByRole('dialog', { name: 'Cobrado' });
   await expect(paid).toContainText('La cuenta está pagada.');
   const notice = paid.getByTestId('closed-notice');
   await expect(notice).toContainText('Cuenta cerrada');
-  await expect(notice).not.toContainText('Imprimiendo el recibo');
+  await expect(notice.getByRole('button', { name: 'Intentar otra vez' })).toBeVisible();
   await paid.getByRole('button', { name: 'Cerrar' }).click();
   await expect(paid).toBeHidden();
 }
