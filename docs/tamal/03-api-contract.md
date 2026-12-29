@@ -2453,7 +2453,8 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    (#1748).
    A third exception (#2018, waiter loop r103, proposed, recommended default) **"Cambiar
    división" after a cobro**: a split by dish or by seat may be split again by dish when every
-   check a standing payment points at is in the split and paid in full (none owes), and, in a
+   check any payment points at (a reversed one included) is in the split, every check a standing
+   payment points at is paid in full (none owes), and, in a
    split by seat, every counting dish has a seat or a share. The checks a payment points at (a
    reversed one included) keep their `id` and `seq`; a counting dish on a check paid in full
    keeps its `check_id` and `share_check_ids`; no other dish goes on such a check. A check with

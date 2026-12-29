@@ -371,6 +371,7 @@ export function splitByItem(
   // #2018: a paid check keeps its id, number, label and fiscal status (`checksOf` keeps the first
   // checks by number, and `regroupPlan` refused a count that would drop one).
   // A dish that no longer counts follows check 1: it never decides where anything is billed.
+  // TODO: #2024 after a cobro a voided line keeps its check if it stays (check 1 may be paid).
   const result = resplit(
     order,
     'by_item',

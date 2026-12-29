@@ -69,6 +69,7 @@ function fixedText(order: Order): string {
   const why = regroupBlocked(order);
   if (why?.refused === 'check_owing') return T.owingCheck(why.seq ?? 1);
   if (why?.refused === 'seat_shared') return T.seatShared;
+  // TODO: #2024 a `paid_outside` lock (a manager's case) gets its own text.
   return T.locked;
 }
 
