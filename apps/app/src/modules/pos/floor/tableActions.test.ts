@@ -120,7 +120,14 @@ describe('the actions of a table', () => {
     } as unknown as Order;
     const rows = reasons(withPayment, floorOf([withPayment]));
     expect(rows.bill).toBe(A.paidAll);
-    expect(rows.merge).toBe(S.pos.transferSheet.mergePaid);
+    // #1996: a paid bill is not greyed for its payment: the other bill joins into it.
+    expect(rows.merge).toBe(A.noMerge);
+    const other = openOrderOf(4, { table: T2, lines: [DISH] });
+    expect(reasons(withPayment, floorOf([withPayment, other])).merge).toBeNull();
+    const otherPaid = { ...other, payments: [{ id: id(2) }] } as unknown as Order;
+    expect(reasons(withPayment, floorOf([withPayment, otherPaid])).merge).toBe(
+      S.pos.transferSheet.mergePaidAll,
+    );
 
     const split = {
       ...openOrderOf(3, { table: T1, lines: [DISH] }),
@@ -135,6 +142,13 @@ describe('the actions of a table', () => {
       discount: { kind: 'percent' },
     } as unknown as Order;
     expect(reasons(discounted, floorOf([discounted])).merge).toBe(
+      S.pos.transferSheet.mergeDiscounted,
+    );
+    // #1996: a bill with a payment and a discount on all of it still takes the discount off first,
+    // even with another bill that could come in.
+    const paidDiscounted = { ...discounted, payments: [{ id: id(3) }] } as unknown as Order;
+    const joinable = openOrderOf(5, { table: T2, lines: [DISH] });
+    expect(reasons(paidDiscounted, floorOf([paidDiscounted, joinable])).merge).toBe(
       S.pos.transferSheet.mergeDiscounted,
     );
   });
