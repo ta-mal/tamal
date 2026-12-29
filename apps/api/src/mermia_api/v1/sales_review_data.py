@@ -30,7 +30,9 @@ select x.* from (
   select g.order_id, g.location_id, g.business_date,
          case when g.reason = 'cut-over pending' then k.reason else g.reason end as reason,
          g.change_seq, o.folio, o.status::text, o.total, o.paid, o.merged_into_order_id,
-         (select t.total from public.sale_ticket t
+         (select t.total + (select coalesce(sum(r.total), 0) from public.sale_ticket r
+                            where r.tenant_id = t.tenant_id and r.refund_of = t.id)::bigint
+          from public.sale_ticket t
           where t.tenant_id = %(tenant)s
             and t.id = app.pos_sales_fact_id(%(tenant)s, 'order', g.order_id)) as counted_total,
          app.pos_sales_lines_go_to(%(tenant)s, g.order_id) as lines_go_to
