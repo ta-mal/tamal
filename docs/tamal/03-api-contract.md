@@ -1,13 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed** (`API_VERSION` is counted from the note files; TM-1838, 2026-12-28, proposed,
-recommended default (waiter loop r55) "nota-en-cortesia": additive `OrderLine.changed_at.note` and the server's
-`OrderLine.sent_words_at`, migration
-`20261230040000_pos_line_kitchen_words.sql`, minimum app unchanged (0.41.0 on main); the note, `allergy`, `seat` and the
-free options of an unsent line may change in place under that clock (section 5 merge table, client rule 2, section 5.7),
-which a device does for a line with a discount or courtesy, so the manager's proof stays on the line id it signs; note `changes/contract/TM-1838.md` (the code comments that name an old number for it mean this change, from before the
-versions were counted);
-TM-1883, 2026-12-28, proposed, recommended
+Change log: since TM-2039 this header no longer grows. Each contract PR's one-line note `packages/api-contracts/src/tamal_contracts/changes/contract/TM-<n>.md` is its change log (the lines below are the older ones, kept as written); the decision behind a change is a file in `docs/decisions/entries/`.
+
+Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, TM-1931; TM-1883, 2026-12-28, proposed, recommended
 default (waiter loop r62) "nota-de-mesa": version only, a new shared vector `vectors/order_note.json` (two tablets editing a
 table's note, `Order.note`, end alike in any order of arrival: its own clock `changed_at.note`, a clear is a change, a tablet
 whose clock is behind writes 1 ms after the clock it replaces, the same note again changes nothing; section 5.1); no model or
