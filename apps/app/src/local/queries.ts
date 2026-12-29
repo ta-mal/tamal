@@ -207,7 +207,8 @@ const textOrNull = (value: unknown): string | null => (typeof value === 'string'
 /**
  * The closed checks of this location that closed within the last 7 days (before `nowMs`),
  * newest first (#727, TM-1844), as cards (#1983). A check reopened is open again, so it is not
- * here.
+ * here. At most one more than `CLOSED_CHECKS_CAP`: that one is never drawn, it only tells the
+ * list to say "Más de 3,500".
  */
 export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<ClosedCheck[]> {
   const since = nowMs - CLOSED_CHECKS_DAYS * 24 * 3600_000;
@@ -225,7 +226,7 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Clos
        FROM pos_order WHERE status = 'closed'
         AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
         AND julianday(json_extract(doc, '$.closed_at')) >= julianday(?)
-      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ${String(CLOSED_CHECKS_CAP)}`,
+      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ${String(CLOSED_CHECKS_CAP + 1)}`,
     [new Date(since).toISOString()],
   );
   return rows

@@ -38,7 +38,10 @@ export function ClosedChecks({
   /** Staff names by id: the waiter a search by name looks for. */
   names?: Readonly<Record<string, string>>;
 }) {
-  const all: ClosedCheck[] = useClosedChecks();
+  const read: ClosedCheck[] = useClosedChecks();
+  // #1983: the read brings one bill past the cap only to say "Más de 3,500"; it is never drawn.
+  const capped = read.length > CLOSED_CHECKS_CAP;
+  const all = useMemo(() => (capped ? read.slice(0, CLOSED_CHECKS_CAP) : read), [read, capped]);
   // TM-1844: a week of bills, found by table, waiter or total.
   const [query, setQuery] = useState('');
   const found = useMemo(() => searchClosedChecks(all, query, names), [all, query, names]);
@@ -85,7 +88,7 @@ export function ClosedChecks({
         <span data-testid="closed-count">
           {all.length === 0
             ? S.pos.floor.closedChecksHint
-            : S.pos.floor.closedChecksCount(all.length, all.length >= CLOSED_CHECKS_CAP)}
+            : S.pos.floor.closedChecksCount(all.length, capped)}
         </span>
       </div>
       {all.length > 0 && (

@@ -80,6 +80,12 @@ async function withClosedBills(page: Page, count: number): Promise<void> {
   });
 }
 
+/** The number the heading counts ("1,060 cuentas · últimos 7 días" is 1060). */
+async function countOf(page: Page): Promise<number> {
+  const text = (await page.getByTestId('closed-count').textContent()) ?? '';
+  return Number(text.split(' ')[0]?.replace(/,/g, ''));
+}
+
 const pesos = (centavos: number) =>
   `${String(Math.floor(centavos / 100))}.${String(centavos % 100).padStart(2, '0')}`;
 
@@ -95,20 +101,24 @@ test.describe('Cuentas cerradas reaches every bill (#1983)', () => {
 
     const list = page.getByTestId('closed-checks');
     await expect(list.locator('.pos-card')).toHaveCount(30);
-    // The heading counts every bill of the 7 days, never the 30 drawn.
+    // The heading counts every bill of the 7 days, never the 30 drawn. The shared mock holds the
+    // bills other tests close too, so the count is at least 60, and may grow while this runs.
     const count = page.getByTestId('closed-count');
     await expect(count).toHaveText(/^[\d,]+ cuentas · últimos 7 días$/);
-    const counted = Number(((await count.textContent()) ?? '').split(' ')[0]?.replace(/,/g, ''));
-    expect(counted).toBeGreaterThanOrEqual(60);
-    await expect(page.getByTestId('closed-more')).toHaveText(
-      `Se muestran 30 de ${counted.toLocaleString('en-US')}.`,
-    );
+    expect(await countOf(page)).toBeGreaterThanOrEqual(60);
+    await expect(page.getByTestId('closed-more')).toHaveText(/^Se muestran 30 de [\d,]+\.$/);
 
-    // The 45th newest bill is not drawn yet; "Ver 30 más" draws it.
+    // The 45th newest bill is not drawn yet; "Ver 30 más" draws it (bills other tests closed
+    // meanwhile sort above it, so it may take another page).
     const bill45 = list.locator('.pos-card', { hasText: folioOf(45) });
     await expect(bill45).toHaveCount(0);
-    await page.getByTestId('closed-show-more').click();
-    await expect(list.locator('.pos-card')).toHaveCount(Math.min(60, counted));
+    const more = page.getByTestId('closed-show-more');
+    for (let tries = 0; tries < 10; tries += 1) {
+      const before = await list.locator('.pos-card').count();
+      await more.click();
+      await expect.poll(() => list.locator('.pos-card').count()).toBeGreaterThan(before);
+      if ((await bill45.count()) > 0 || (await more.count()) === 0) break;
+    }
     await expect(bill45).toBeVisible();
     await bill45.click();
     await expect(page.getByTestId('closed-total')).toHaveText(`$${pesos(totalOf(45))}`);
@@ -133,7 +143,8 @@ test.describe('Cuentas cerradas reaches every bill (#1983)', () => {
     await floorDrawn(page);
     const list = page.getByTestId('closed-checks');
     await expect(list.locator('.pos-card')).toHaveCount(30);
-    await expect(page.getByTestId('closed-count')).toHaveText(/^1,0\d\d cuentas · últimos 7 días$/);
+    await expect(page.getByTestId('closed-count')).toHaveText(/^[\d,]+ cuentas · últimos 7 días$/);
+    expect(await countOf(page)).toBeGreaterThanOrEqual(1000);
     const drawn = Date.now() - started;
     const more = Date.now();
     await page.getByTestId('closed-show-more').click();
