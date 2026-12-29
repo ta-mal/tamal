@@ -66,6 +66,9 @@ import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
 import { RemakeSheet } from './RemakeSheet';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
+import { releasedOn, releasedOverALine, undoDishes } from '../../../local/release';
+import { orderTitle } from '../orders';
+import type { ReleasedNotice } from '../ReleasedToast';
 import { AddedToast, type AddedNotice } from './AddedToast';
 import { checkPickable, newDishCheck, seatHome } from '../../../local/activeCheck';
 import { rowWhere } from './checkNames';
@@ -80,7 +83,7 @@ import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
 import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
 import { usePayAsk } from './usePayAsk';
-import { ClosedAccount } from './ClosedAccount';
+import { ClosedBill } from './ClosedBill';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { swapOptions } from './swap';
@@ -107,6 +110,7 @@ import { PickupBar } from './PickupBar';
 import { usePickup } from './usePickup';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
+import { sheetAddMerges } from './sheetMerge';
 import { droppableSoldOut } from './soldOutDrop';
 import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
@@ -142,6 +146,11 @@ interface OrderScreenProps {
   }) => void;
   /** D32: "Abrir otra cuenta en Mesa N" after another device closed this check. */
   onOpenAnother?: (target: OrderTarget) => void;
+  /**
+   * #1922 (proposed, "liberar-mesa"): the last dish taken off here freed the table. The screen
+   * becomes the free table again, with "Mesa 5 liberada · Deshacer".
+   */
+  onReleased?: (notice: ReleasedNotice) => void;
   /**
    * #1854: "Cerrar cuenta · $0.00" closed the bill: back to Mesas with a toast that says so and
    * why ("Quedó como Comida de personal."). Left out, the screen shows the closed bill.
@@ -179,6 +188,7 @@ export function OrderScreen({
   onLeave,
   onSent,
   onOpenAnother,
+  onReleased,
   onClosedAtZero,
 }: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
@@ -242,6 +252,9 @@ export function OrderScreen({
   // Only the tablet that made the close prints: a close that arrives from another tablet's sync
   // was printed there.
   const closedHere = order != null && sawOpen.current && closedOnDevice(order, pos?.deviceId);
+  // #1922: the last dish this screen took off freed the table (a release of this tablet's, of a
+  // bill the screen saw open): it turns into the free table again, with Deshacer.
+  const releasedHere = order !== null && sawOpen.current ? releasedOn(order, pos?.deviceId) : null;
   const paidHere = useRef(false);
   // The order as this screen last saw it open (#1128).
   const lastOpen = useRef<Order | null>(null);
@@ -306,6 +319,19 @@ export function OrderScreen({
       });
     },
   );
+  // #1922: told once nothing this screen asked is still saving. A dish tapped while the trash was
+  // saving goes on a new bill of the table (`add`), and the screen follows it there: turning
+  // into the free table first would hide that bill and invite the same dish again.
+  const { saving } = actions;
+  useEffect(() => {
+    if (saving || releasedHere === null || order?.table_id == null) return;
+    onReleased?.({
+      title: orderTitle(order),
+      tableId: order.table_id,
+      tableLabel: order.table_label ?? null,
+      dishes: undoDishes(order, releasedHere),
+    });
+  }, [saving, releasedHere, order, onReleased]);
   const stations = useStations();
   // #1916: the sent dishes the kitchen marked done, read as the Mesas tile reads them.
   const kitchenStaff = useKitchenStaff();
@@ -1049,7 +1075,13 @@ export function OrderScreen({
     orderId !== null && loaded && order === null
       ? { title: S.pos.orderScreen.missingTitle, body: S.pos.orderScreen.missingBody }
       : order !== null && order.status !== 'open'
-        ? { title: S.pos.orderScreen.closedTitle, body: S.pos.orderScreen.closedBody }
+        ? // #1922: another tablet freed the table while this one added a dish to it.
+          releasedOverALine(order) &&
+          (order.lines ?? []).some(
+            (l) => l.void == null && l.superseded_by == null && l.device_id === pos?.deviceId,
+          )
+          ? { title: S.pos.release.overTitle, body: S.pos.release.overBody }
+          : { title: S.pos.orderScreen.closedTitle, body: S.pos.orderScreen.closedBody }
         : null;
   // The last payment closes the order under the pay sheet: the sheet stays (it shows the
   // receipt) and "Listo" takes the cashier back to the tables.
@@ -1141,12 +1173,16 @@ export function OrderScreen({
           order?.status === 'closed' && (
             <>
               {cancelUnprinted !== null && <span role="alert">{cancelUnprinted}</span>}
-              <ClosedAccount
+              <ClosedBill
                 order={order}
                 names={voidInfo.names}
                 discountReasons={discountLabels}
                 weightItems={weightItems}
-                {...(canRemake ? { onRemake: setRemaking } : {})}
+                // #2095: the remake sheet of a closed bill is drawn there (this branch returns
+                // before the open order's sheets)
+                remake={canRemake ? actions.remakeSent : null}
+                quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
+                stations={stations}
                 {...(heldNow
                   ? {}
                   : {
@@ -1774,7 +1810,7 @@ export function OrderScreen({
             actions.add(
               chosen.item,
               { ...choice, ...checkFor(choice.seat) },
-              false,
+              sheetAddMerges(chosen.item, chosen.mode),
               withExtra && text !== null
                 ? later((rowKey, saved) => {
                     const where = rowWhere(saved, rowKey, origins);
