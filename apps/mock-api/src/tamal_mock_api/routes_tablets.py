@@ -1,4 +1,4 @@
-"""#1927 (v0.261.0, proposed, recommended default "tablets-al-dia"; waiter loop r77): the
+"""#1927 (v0.263.0, proposed, recommended default "tablets-al-dia"; waiter loop r77): the
 location's tablets as the server last heard from them, for a manager closing the day ("¿todo al
 día?"). As the real API (`location_tablets.py` there): the rule and the rows are
 `tamal_pos_core.tablets`'s."""
@@ -21,7 +21,7 @@ from tamal_pos_core.tablets import DeviceSeen, may_see_tablets, tablet_status
 router = APIRouter(prefix="/v1", tags=["Staff and devices"], dependencies=[Depends(user_bearer)])
 
 DESCRIPTION = (
-    'Since v0.261.0 (#1927, proposed, recommended default "tablets-al-dia"): every paired '
+    'Since v0.263.0 (#1927, proposed, recommended default "tablets-al-dia"): every paired '
     "device of the location (an un-paired one is left out), by name: whether the server heard "
     "from it within `connected_within_seconds` by its own clock, when it last did "
     "(`last_seen_at`, written at most once a minute), and what its latest pull said it had not "

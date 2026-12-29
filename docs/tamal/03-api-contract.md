@@ -1,12 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.261.0** (`API_VERSION` 0.261.0; v0.261.0, 2026-12-28, #1927, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.263.0** (`API_VERSION` 0.263.0; v0.263.0, 2026-12-28, #1927, proposed, recommended
 default "tablets-al-dia" (waiter loop r77): additive `GET /v1/locations/{id}/tablets` (`TabletStatus`, `TabletStatusList`,
 module `tamal_contracts.tablets`), how every paired device of the location is (name, `connected` by the server's clock,
 `last_seen_at`, `unsent` from its latest pull's `outbox_count`), answered only to who may reopen (`pos.reopen`), see "How the
 location's tablets are"; the app now sends `outbox_count` and `outbox_oldest_at` on every pull, as section 9 asks; no
-migration; minimum app unchanged; HEADS-UP: 0.241.0 is on main (#1858) and open PRs claim up to 0.260.0 (#1926), so this takes
-0.261.0 (it was 0.241.0);
+migration; minimum app unchanged; HEADS-UP: 0.241.0 is on main (#1858) and open PRs claim up to 0.262.0 (#1782; 0.261.0 by #1912 and #1980), so this takes
+0.263.0 (it was 0.241.0, then 0.261.0);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
@@ -1075,7 +1075,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | DELETE | `/v1/staff/{id}` | Archive a staff member | `staff.manage` |
 | PUT | `/v1/staff/{id}/pin` | Set a person's PIN | `staff.manage` |
 | GET | `/v1/locations/{id}/staff-today` | Who works today at a location (v0.169.0, #1736) | `pos.reopen` |
-| GET | `/v1/locations/{id}/tablets` | How the location's tablets are (v0.261.0, #1927) | `pos.reopen` |
+| GET | `/v1/locations/{id}/tablets` | How the location's tablets are (v0.263.0, #1927) | `pos.reopen` |
 
 **Who works today** (v0.169.0, #1736, proposed, recommended default "caja-con-fondo"). A manager's
 Caja says "Hoy trabajan: Ana, Beto, Chuy". `GET /v1/locations/{id}/staff-today` lists every person
@@ -1087,7 +1087,7 @@ a PIN session's token (`tamal_pos_core.staff_today.may_see_staff_today`, vectors
 `staff_today.json`); anyone else is `403` before the location is read, a location not the caller's
 is `404`. It names people, never money: an open shift's figures stay `pos.reopen`'s (5.5, #1666).
 
-**How the location's tablets are** (v0.261.0, #1927, proposed, recommended default "tablets-al-dia").
+**How the location's tablets are** (v0.263.0, #1927, proposed, recommended default "tablets-al-dia").
 At closing a manager asks "¿todo al día?" of every tablet, not only the one in her hand.
 `GET /v1/locations/{id}/tablets` lists every paired device of the location (an un-paired one is left
 out), by name, at most `TABLETS_MAX` (100): `connected` when the server heard from it within
