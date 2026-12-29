@@ -13,6 +13,8 @@ interface Props {
    * caller that uses it later passes on a copy.
    */
   onApproved: (manager: PosStaff, keys: PinKeys) => Promise<void>;
+  /** What the pad asks once a manager is picked; left out: a price (TM-2117: or a discount). */
+  typePin?: (name: string) => string;
 }
 
 const T = S.pos.item;
@@ -22,7 +24,7 @@ const T = S.pos.item;
  * pad. Like the void sheet, the PIN is checked on the tablet and the digits are zeroed right
  * after; nothing is shown, logged or kept.
  */
-export function PriceApproval({ authority, onApproved }: Props) {
+export function PriceApproval({ authority, onApproved, typePin = T.approvalTypePin }: Props) {
   const pin = useManagerPin(authority, authority.priceApprovers, true, onApproved);
   const { manager, ready, waitMs } = pin;
   return (
@@ -59,7 +61,7 @@ export function PriceApproval({ authority, onApproved }: Props) {
             pin.busy
               ? S.lock.checking
               : ready
-                ? (pin.message ?? T.approvalTypePin(pin.pickedName))
+                ? (pin.message ?? typePin(pin.pickedName))
                 : T.approvalChoose
           }
           wait={

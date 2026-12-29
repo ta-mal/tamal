@@ -1,5 +1,5 @@
 import { expect, type Page, test } from './base';
-import { enter, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
+import { enter, keepSalesOnTablet, pairByLink, tapDish, typePin } from './helpers';
 
 /**
  * TM-2102 (proposed, recommended default, waiter loop r115): "35" typed for "0.35" kg of
@@ -140,5 +140,66 @@ test.describe('a weighed dish: quick weights and one question before a slip (TM-
       '$480.00 por kilo',
       '$480.00 por kilo',
     ]);
+  });
+
+  test('a new weight typed while a PIN pad is open closes the pad and asks about the slip first', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const dish = `Arrachera ${Math.random().toString(36).slice(2, 7)}`;
+    await makeKiloDish(page, dish);
+    await keepSalesOnTablet(page);
+    await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    await page
+      .getByRole('group', { name: 'Pedido sin mesa' })
+      .getByRole('button', { name: 'Venta rápida' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Venta rápida' })).toBeVisible();
+    await openDish(page, dish);
+    await sheet(page).getByRole('button', { name: '0.5 kg', exact: true }).click();
+    await sheet(page)
+      .getByRole('button', { name: /^Agregar.*\$240\.00/ })
+      .click();
+    await expect(sheet(page)).toHaveCount(0);
+
+    // 20 % Promoción that Marisol allowed: $240.00 - $48.00.
+    await ticket(page)
+      .getByRole('button', { name: `Descuento en ${dish}` })
+      .click();
+    const discount = page.getByRole('dialog', { name: /^Descuento / });
+    await discount.getByRole('button', { name: '20 %' }).click();
+    await discount.getByRole('radio', { name: 'Promoción' }).click();
+    await discount.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(discount).toHaveCount(0);
+    await expect(total(page)).toHaveText('$192.00');
+
+    // Cambiar to 0.75 kg: a new price, so Marisol's PIN pad opens in the sheet.
+    const item = page.getByRole('dialog', { name: dish });
+    await ticket(page)
+      .getByRole('button', { name: `Cambiar ${dish}` })
+      .click();
+    const weight = item.getByLabel('Peso en kilos');
+    await weight.fill('0.75');
+    await item.getByRole('button', { name: 'Pedir PIN de gerente' }).click();
+    const pad = item.getByTestId('item-discount-pin');
+    await expect(pad).toBeVisible();
+
+    // The slip typed while the pad is open: the pad closes, so no PIN can save 35 kg unasked.
+    await weight.fill('35');
+    await expect(pad).toHaveCount(0);
+    await item.getByRole('button', { name: 'Pedir PIN de gerente' }).click();
+    await expect(item.getByText(/^¿Seguro\? 35 kg = /)).toBeVisible();
+    await item.getByRole('button', { name: 'Corregir', exact: true }).click();
+
+    // Back to 0.75 kg: the pad again, Marisol's PIN, and 20 % off $360.00.
+    await weight.fill('0.75');
+    await item.getByRole('button', { name: 'Pedir PIN de gerente' }).click();
+    await expect(pad).toBeVisible();
+    await pad.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(item).toHaveCount(0);
+    await expect(total(page)).toHaveText('$288.00');
   });
 });

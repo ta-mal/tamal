@@ -2486,7 +2486,9 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      rule 10 of section 5.1, so the amounts are right before the push (the client's
      `addLine` with `replacesLineId` does both). Replace the line the person is
      looking at, which is the one of its family that counts. A superseded line is shown as
-     gone, is never sent to a station and is never printed on a bill.
+     gone, is never sent to a station and is never printed on a bill. A line with a discount
+     (TM-2117) keeps it as it was when the dish, count and gross stay the same; at another
+     price it gets the discount again, with a manager's proof for the new line (section 5.7).
    - **of a line a station received**: void it, which needs the permission, and add another
      without `replaces_line_id`.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
@@ -3537,6 +3539,22 @@ for the line feed that ends a part. The server checks the note as the device sen
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged
 `identity_unverified`; the sale is never refused.
+
+**A changed dish with a discount** (TM-2117, proposed, recommended default; client rule 2 of 5.3).
+The new version (`replaces_line_id`) of an unsent dish whose line discount is exactly the one of the
+version it replaces, for the same `menu_item_id`, the same `qty` and the same gross (`line_gross`: a
+note, a seat, an extra of the same price), carries that same fact: it is no new act, because its proof
+was checked with the version it was made for. That holds only when the chain of such versions ends at
+a line the server holds that still counts or is replaced by that very line (its stored copy wins
+over a pushed copy of it; of an id pushed twice, the first copy, the one the merge keeps), with no
+line of the chain sent or voided, or at a new line of the push
+whose own discount is checked as a new act; a line that names itself, a loop or a chain that ends at
+nothing is checked as a new act. Any other dish, count or gross makes the discount a new
+act of the new line: its `by` needs a PIN session and its `authorized_by` a proof for the new line's id
+and the discount's `at` (the tablet gives the same kind, value, reason and note again, `at` the new
+line's `created_at`, with the manager's PIN). One that kept the old proof is `identity_unverified`, one
+with no authorizer from a person without `pos.discount` is `permission_missing`; stored, never refused.
+No `discount_removed` event is written: the old version keeps its discount, the new one the re-approval.
 
 A discount or courtesy that is gone from the merged order, while the server held it, with no
 `discount_removed` event of that line (of the order, for the order's) whose `at` equals the removal's own
