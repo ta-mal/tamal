@@ -153,6 +153,19 @@ describe('which check a refunded dish and payment are on (#2019)', () => {
       'Este platillo se cobró en la Cuenta 2. ¿Devolver en Tarjeta $60.00 de la Cuenta 1?',
     );
   });
+
+  it('an equal split counts every check, one the split dropped included, as the money rules do', () => {
+    const order = family();
+    const equal: Order = {
+      ...order,
+      split_mode: 'equal',
+      checks: order.checks.map((c) => (c.seq === 2 ? { ...c, in_split: false } : c)),
+    };
+    const dish = [lineOfSeat(equal, 3).id];
+    const payments = equal.payments ?? [];
+    expect(otherCheckQuestion(equal, payments, paymentOf(equal, 2), dish, chip)).toBeNull();
+    expect(dishWhere(equal, lineOfSeat(equal, 3))).toBe('Asiento 3');
+  });
 });
 
 const authority = {

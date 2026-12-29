@@ -127,6 +127,7 @@ export function RefundSheet({ order, authority, onConfirm, onClose }: Props) {
   };
 
   if (done !== null) {
+    // TODO: #2051 on a split bill, name the card and its check here ("de la Cuenta 2").
     const money = formatCentavos(done.total);
     const how = howOf(done.payment);
     return (

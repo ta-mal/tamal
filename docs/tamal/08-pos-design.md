@@ -867,7 +867,8 @@ charging again took 24 taps and three PINs. Entry in `docs/decisions/pos-sync.md
 On a bill split into checks (#2019 "devolver-por-cuenta", proposed, recommended default, waiter
 loop r104): each dish chip has a second line with its seat and check ("Asiento 5 · Cuenta 2") and
 each payment chip its check ("Cuenta 2"); choosing a dish preselects the payment of its own check
-(none with several there), and a payment of another check asks first ("Este platillo se cobró en
+(none with several there), and a payment of another check than any chosen dish's asks first, the
+only payment left included ("Este platillo se cobró en
 la Cuenta 2 (Tarjeta $90.00). ¿Devolver en Tarjeta $140.00 de la Cuenta 3?", **Sí, devolver ahí**
 or **Cambiar**). "Por platillo" in Dividir cuenta names each dish's seat.
 
