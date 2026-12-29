@@ -7,14 +7,21 @@
 -- WEIGHT_CHECK_CENTAVOS). Raised by tamal_pos_core.weight_check when the push arrives and kept;
 -- it holds and refuses nothing.
 
--- As 20261226170000_pos_sold_out_sent.sql, plus the flag at the end.
-create or replace function app.sync_flags() returns text[]
+-- `app.sync_flags()` gains the flag at the end, built from the function's current list so flags
+-- that migrations of other branches added (whatever order they land in) stay.
+do $flags$
+declare
+  cur constant text[] := app.sync_flags();
+begin
+  if 'weight_check' = any (cur) then
+    raise exception 'sync_flags: weight_check is already there';
+  end if;
+  execute format($f$create or replace function app.sync_flags() returns text[]
 language sql immutable set search_path = ''
-as $$
-  select array[
-    'totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing',
-    'business_date_adjusted', 'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict',
-    'identity_unverified', 'price_changed', 'reference_redacted', 'device_qr_fact',
-    'table_cash_cleared', 'duplicate_hand_in', 'tip_not_theirs', 'tip_amount_mismatch',
-    'tip_paid_self', 'hand_over_unverified', 'sold_out_sent', 'weight_check']
-$$;
+as $body$
+  select array[%s]
+$body$$f$,
+    (select string_agg(quote_literal(f), ', ' order by n)
+     from unnest(cur || 'weight_check'::text) with ordinality u(f, n)));
+end
+$flags$;
