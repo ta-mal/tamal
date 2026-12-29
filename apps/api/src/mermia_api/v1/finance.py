@@ -341,7 +341,8 @@ def create_expense_category(
     tags=[TAG],
     summary="Update an expense category",
     description="Rename it, change its kind or its color, or deactivate it (`is_active`). "
-    '"Sin categoría" is neither renamed nor deactivated (`409`).',
+    '"Sin categoría" is neither renamed nor deactivated, and an inactive category cannot take its '
+    "name (`409`).",
     responses=_RESPONSES,
     **perm(P.finance_write),
 )
