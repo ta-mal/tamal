@@ -661,7 +661,8 @@ New enums: `app.storage_area_kind (kitchen, bar, storeroom, other)`,
 `app.stock_movement_kind (opening_balance, purchase, purchase_reversal, sale, sale_return,
 production_in, production_out, waste, count_adjustment, manual_adjustment)`,
 `app.count_status (open, closed)`, `app.purchase_status (draft, confirmed, reversed)`,
-`app.expense_kind (fixed, variable)`, `app.recurring_period (weekly, biweekly, monthly)`. A
+`app.expense_kind (fixed, variable)`, `app.recurring_period (weekly, biweekly, monthly)`,
+`app.palette_color (naranja, lila, celeste, rosa, amarillo, azul, lima, arena, durazno, gris)`. A
 purchase's capture method is the existing `purchase_doc.kind` (`cfdi`, `nota_photo`, `manual`);
 the API calls `nota_photo` `photo`.
 
