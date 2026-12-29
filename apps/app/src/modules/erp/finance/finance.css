@@ -1003,14 +1003,6 @@
   /* on the tinted bands a darker green keeps 4.5:1 */
   color: #126b33;
 }
-.finance .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
 .finance-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
