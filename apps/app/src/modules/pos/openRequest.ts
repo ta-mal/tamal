@@ -8,6 +8,7 @@ import type { OrderTarget } from './useOrderActions';
  */
 export type OpenRequest = OrderTarget | 'floor';
 
+// TODO: #2112 clear a request nobody took when the waiter locks, so the next person never gets it.
 let waiting: OpenRequest | null = null;
 let inside: string | null = null;
 const listeners = new Set<() => void>();

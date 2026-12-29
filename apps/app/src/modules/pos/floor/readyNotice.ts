@@ -28,6 +28,7 @@ function markOf(
   kitchen: KitchenStaff | undefined,
 ): string | null {
   // No `stations`: a bar's Listo counts as the kitchen's does.
+  // TODO: #2112 pass `served` (the "Deshacer" window) so the line clears the moment she serves.
   const wait = kitchenWaitOf(orders, nowMs, { kitchen });
   if (wait?.state === 'ready') return 'all';
   if (wait?.state === 'waiting' && wait.done !== undefined) {
