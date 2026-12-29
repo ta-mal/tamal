@@ -26,9 +26,10 @@ import {
  * Only the lines this tablet made are repriced here, under the name of the person who rang each
  * one: another tablet's lines are that tablet's to reprice from its own menu (this one may not
  * have the change yet), and its people's PINs were typed there (contract 5.7). Lines left as they
- * are: a manager's approved price, a discount (its proof is for that line's id), and a change the
- * order refuses (a paid check would move, an open price now under the dish's floor). An open
- * price keeps the price the waiter typed.
+ * are: a manager's approved price, a discount (its proof is for that line's id), a line whose new
+ * version would change what a paid check charges, and a change the order refuses (an open price
+ * now under the dish's floor). An open price keeps the price the waiter typed. Two lines join
+ * only when the same person rang both.
  */
 
 /** What changed, per dish: its menu name and new price, and how many unsent lines took it. */
@@ -78,10 +79,14 @@ export function staleLines(order: Order, inputFor: InputFor, deviceId: string): 
   });
 }
 
-/** Whether `twin` is the very dish `made` is, so the two may be one line (#2078). */
+/**
+ * Whether `twin` is the very dish `made` is, so the two may be one line (#2078). Never across
+ * the people who rang them: each one's dish stays theirs.
+ */
 function joins(twin: OrderLine, made: OrderLine, deviceId: string): boolean {
   return (
     twin.id !== made.id &&
+    twin.created_by === made.created_by &&
     unsentHere(twin, deviceId) &&
     twin.held !== true &&
     made.held !== true &&
@@ -91,6 +96,15 @@ function joins(twin: OrderLine, made: OrderLine, deviceId: string): boolean {
     whole(made) &&
     sameThing(made, twin) &&
     BigInt(twin.qty) + BigInt(made.qty) <= BigInt(MONEY_LIMITS.maxCount)
+  );
+}
+
+/** Whether a check that was paid would owe or charge another amount (a paid check never moves). */
+function movesPaid(before: Order, after: Order): boolean {
+  return before.checks.some(
+    (check) =>
+      check.status === 'paid' &&
+      after.checks.find((each) => each.id === check.id)?.totals.total !== check.totals.total,
   );
 }
 
@@ -110,6 +124,11 @@ export function repriceUnsent(
   inputFor: InputFor,
   deviceId: string,
   now: number,
+  /**
+   * Whether the unsent line `line` may join `twin`. At an Enviar of some lines only, a line it
+   * sends never joins one it leaves behind, and the other way round. Left out: any twin.
+   */
+  mayJoin: (twin: OrderLine, line: OrderLine) => boolean = () => true,
 ): Repriced {
   const stale = staleLines(order, inputFor, deviceId);
   if (stale.length === 0) return { order, changes: [], moved: new Map() };
@@ -130,10 +149,10 @@ export function repriceUnsent(
       throw error;
     }
     const made = (next.lines ?? []).find((each) => !had.has(each.id));
-    if (made === undefined) continue;
+    if (made === undefined || movesPaid(current, next)) continue;
     let landed = made.id;
     const twin = (current.lines ?? []).find(
-      (each) => each.id !== line.id && joins(each, made, deviceId),
+      (each) => each.id !== line.id && joins(each, made, deviceId) && mayJoin(each, line),
     );
     const both = twin === undefined ? null : inputFor(twin, Number(twin.qty) + Number(made.qty));
     if (twin !== undefined && both !== null) {
@@ -144,7 +163,7 @@ export function repriceUnsent(
           actor,
         );
         const kept = (joined.lines ?? []).find((each) => !had.has(each.id));
-        if (kept !== undefined) {
+        if (kept !== undefined && !movesPaid(current, joined)) {
           next = joined;
           landed = kept.id;
           moved.set(twin.id, kept.id);

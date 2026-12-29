@@ -116,7 +116,9 @@ export interface SyncRun {
   onStaff?: (change: StaffChange) => Promise<void>;
   /**
    * TM-2129: told once per cycle after a snapshot or a pull page brought menu items or modifier
-   * groups, so unsent lines take the new prices. A failure is not the sync's.
+   * groups, so unsent lines take the new prices. A failure is not the sync's, and the cycle does
+   * not wait for it: it waits behind the order commands and the printer, which must never hold
+   * up the push and pull.
    */
   onMenu?: () => Promise<void>;
 }
@@ -549,7 +551,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       // #1728: what the pull just wrote (or a mark that waits) may already have ended.
       await expireMarks(db, onServerClock(now())).catch(() => 0);
       // TM-2129: the new prices reach the unsent lines now; their versions go up next cycle.
-      if (menuArrived && run.onMenu !== undefined) await run.onMenu().catch(() => undefined);
+      if (menuArrived && run.onMenu !== undefined) void run.onMenu().catch(() => undefined);
       failures = 0;
       notBefore = 0;
       // TM-1563: the network went while the last answer was on its way. No cycle runs offline,

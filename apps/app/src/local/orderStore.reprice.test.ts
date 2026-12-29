@@ -184,6 +184,152 @@ describe('an unsent line takes the menu name a pull brings (#2135)', () => {
   });
 });
 
+describe('a reprice never gets in the way of an Enviar (TM-2129 review)', () => {
+  const COCINA: Station = { ...BARRA, id: id(702), name: 'Cocina', kind: 'kitchen' };
+  const TACO = item(221, 'Taco de prueba', 2500, { station_id: COCINA.id });
+  const DEVICE_WHO = {
+    staffId: 'device',
+    deviceId: WHO.deviceId,
+    folioPrefix: '',
+    permissions: [],
+  };
+
+  /** A tablet with a kitchen and a bar, whose printer is `driver`; `device` runs the pull's reprice. */
+  async function twoStations(driver: PrintDriver) {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(
+      db,
+      snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEER], staff: [ANA] }),
+    );
+    let clock = Date.parse('2026-12-13T18:00:00Z');
+    const tick = () => (clock += 1000);
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      tick,
+      () => driver,
+    );
+    const device = createOrderCommands(
+      () => Promise.resolve(db),
+      DEVICE_WHO,
+      tick,
+      () => driver,
+    );
+    /** The owner's new price for both dishes, so whichever station prints second has one. */
+    const owner = (price: number) =>
+      applyPull(
+        db,
+        pullOf('12', {
+          menu_items: {
+            upserts: [
+              { ...BEER, price: price as Centavos },
+              { ...TACO, price: (price - 2000) as Centavos },
+            ],
+          },
+        }),
+      );
+    return { db, commands, device, owner };
+  }
+
+  it('a new price while the kitchen ticket prints: the bar still gets the beer', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((done) => (release = done));
+    let started: () => void = () => undefined;
+    const atPrinter = new Promise<void>((done) => (started = done));
+    let jobs = 0;
+    const driver: PrintDriver = {
+      print: async () => {
+        jobs += 1;
+        if (jobs === 1) {
+          started();
+          await gate;
+        }
+        return { ok: true };
+      },
+    };
+    const { db, commands, device, owner } = await twoStations(driver);
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE },
+      { menuItemId: TACO.id },
+    );
+    await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEER.id });
+
+    const sending = commands.sendOrder(order.id);
+    await atPrinter;
+    await owner(5500);
+    const repricing = device.repriceUnsent();
+    // The reprice has listed the open orders and waits its turn on this one.
+    await new Promise((done) => setTimeout(done, 50));
+    release();
+    const result = await sending;
+    await repricing;
+
+    expect(result.sent.map((s) => s.stationName).sort()).toEqual(['Barra', 'Cocina']);
+    const lines = live(await readOrder(db, order.id));
+    expect(lines.every((l) => l.sent_at != null)).toBe(true);
+    priceNotices.take(order.id);
+  });
+
+  it('a ticket on paper but not saved: the pull leaves the order to the next Enviar', async () => {
+    const trouble = { armed: false };
+    const driver: PrintDriver = {
+      print: () => {
+        trouble.armed = true;
+        return Promise.resolve({ ok: true });
+      },
+    };
+    const { db, commands, device, owner } = await twoStations(driver);
+    const real = db.query.bind(db);
+    Object.defineProperty(db, 'query', {
+      value: (...args: Parameters<typeof real>) => {
+        if (trouble.armed) {
+          trouble.armed = false;
+          return Promise.reject(new Error('disk error'));
+        }
+        return real(...args);
+      },
+    });
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE },
+      { menuItemId: BEER.id },
+    );
+    await expect(commands.sendOrder(order.id)).rejects.toThrow('disk error');
+    await owner(5500);
+
+    expect(await device.repriceUnsent()).toBe(0);
+
+    const saved = await readOrder(db, order.id);
+    // Nothing written under the tablet's own name: every event is a person's (contract 5.7).
+    expect(saved?.events?.some((e) => e.by === 'device')).toBe(false);
+    await commands.sendOrder(order.id);
+    const sent = live(await readOrder(db, order.id));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.sent_at).not.toBeNull();
+    priceNotices.take(order.id);
+  });
+
+  it('Enviar of some lines: the line picked goes at the new price; the one left stays', async () => {
+    const { db, commands, owner } = await tablet();
+    const first = await commands.addDish(...beer(null));
+    const picked = live(await readOrder(db, first.id))[0]?.id ?? '';
+    await owner(5500);
+    // Rung after the change, by the same waiter: the same dish at the same price, not picked.
+    await commands.addDish(...beer(first.id, false));
+
+    const result = await commands.sendOrder(first.id, [picked]);
+
+    expect(result.sent).toEqual([{ stationName: 'Barra', lines: 1 }]);
+    const lines = live(await readOrder(db, first.id));
+    expect(lines.map((l) => [l.price, l.qty, l.sent_at != null]).sort()).toEqual([
+      [5500, '1', false],
+      [5500, '1', true],
+    ]);
+    priceNotices.take(first.id);
+  });
+});
+
 describe('Enviar sends unsent lines at the menu price (TM-2129)', () => {
   it.each([
     ['rise', 5500],
