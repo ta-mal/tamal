@@ -374,6 +374,13 @@ export const paper = {
     over: 'Sobrante',
     short: 'Faltante',
     exact: 'Sin diferencia',
+    // TM-2105 (proposed, "dolares"): the dollars apart from the pesos
+    usdDrawer: 'DÓLARES EN CAJA',
+    usdExpected: 'Dólares esperados',
+    usdCounted: 'Dólares contados',
+    usdShort: 'Falta',
+    usdOver: 'Sobra',
+    usdEven: 'Cuadra',
     count: 'CONTEO',
     countLine: (count: number, denomination: string) => `${count} x ${denomination}`,
     note: (note: string) => `Nota: ${note}`,

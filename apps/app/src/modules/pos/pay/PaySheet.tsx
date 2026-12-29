@@ -40,6 +40,16 @@ import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
+import { readDollarSettings } from '../../../local/dollarRate';
+import { DOLLARS, formatUsd } from '../../../stringsDollars';
+import { DollarPay } from './DollarPay';
+import {
+  type DollarDraft,
+  dollarRateOn,
+  pickDollars,
+  readDollarDraft,
+  withoutDollars,
+} from './dollars';
 import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
@@ -268,6 +278,12 @@ export function PaySheet({
               {T.tipIncluded(formatCentavos(payment.tip ?? 0))}
             </p>
           )}
+          {/* TM-2105 (proposed): "Pagó con US$20.00 (17.25)"; the change below is in pesos */}
+          {payment.usd != null && (
+            <p className="pos-paid-note" data-testid="paid-usd">
+              {DOLLARS.paidWith(formatUsd(payment.usd.amount), payment.usd.rate)}
+            </p>
+          )}
           {payment.method === 'cash' && (payment.change ?? 0) > 0 ? (
             <p className="pos-paid-change" data-testid="change-due">
               {T.giveChange(formatCentavos(payment.change ?? 0))}
@@ -358,6 +374,9 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   // #1399: the location's card terminals; those in use on the order's day are offered for a card.
   // Null until read: a card payment waits for it, or two terminals would pass as none.
   const [terminalList, setTerminalList] = useState<readonly CardTerminal[] | null>(null);
+  // TM-2105 (proposed): the location's dollar rate for the order's business day; null: no
+  // "Dólares" (none set, turned off, or another day's)
+  const [usdRate, setUsdRate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -366,7 +385,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const amountField = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState(false);
   // The payment a quick-cash tap asked a manager to approve (#1136).
-  const quickDraft = useRef<Draft | null>(null);
+  const quickDraft = useRef<Draft | DollarDraft | null>(null);
   // #880: the check the cashier chose to charge although a guest is paying it by QR.
   const [acked, setAcked] = useState<string | null>(null);
   // #1888: an order named for a delivery app opens on that app, any other on Efectivo
@@ -399,10 +418,22 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           if (!stopped) setTerminalList([]);
         },
       );
+    void localDb()
+      .then(readDollarSettings)
+      .then(
+        (found) => {
+          if (!stopped) setUsdRate(dollarRateOn(found, order.business_date));
+        },
+        () => undefined, // unreadable settings: no "Dólares", every other method as always
+      );
     return () => {
       stopped = true;
     };
-  }, []);
+  }, [order.business_date]);
+  // a rate turned off while the sheet is open takes "Dólares" away
+  useEffect(() => {
+    if (usdRate === null) setForm((before) => withoutDollars(before));
+  }, [usdRate]);
 
   if (check === undefined) {
     return (
@@ -420,14 +451,20 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const checkDue = { due: check.totals.due, total: check.totals.total, tipped: check.totals.tip };
   const offered = terminalsInUse(terminalList ?? [], order.business_date);
   const inUse = terminalList === null ? null : offered.map((t) => t.id);
-  const draft = readDraft(form, checkDue, inUse);
+  // TM-2105 (proposed): "Dólares" is cash in US dollars at the day's rate (`dollars.ts`)
+  const inDollars = form.dollars === true && usdRate !== null;
+  const draft: Draft | DollarDraft = inDollars
+    ? readDollarDraft(form, checkDue, usdRate)
+    : readDraft(form, checkDue, inUse);
   const problem = draft.ok
     ? null
-    : draft.problem === 'cash_short'
-      ? T.problems.cash_short(formatCentavos(draft.missing ?? 0))
-      : draft.problem === 'reference_bad'
-        ? T.referenceBad[form.method]
-        : T.problems[draft.problem];
+    : draft.problem === 'usd_bad'
+      ? DOLLARS.usdBad
+      : draft.problem === 'cash_short'
+        ? T.problems.cash_short(formatCentavos(draft.missing ?? 0))
+        : draft.problem === 'reference_bad'
+          ? T.referenceBad[form.method]
+          : T.problems[draft.problem];
   const amount = parsePesos(form.amountText);
   // What a tip preset is a percent of: what is being charged now (all that is due if unclear).
   const chargedNow =
@@ -445,7 +482,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   // `using` is the payment a quick-cash tap means (the form has not re-rendered yet).
   const pay = (
     authorizer?: { staffId: string; keys: PinKeys },
-    using: Draft = draft,
+    using: Draft | DollarDraft = draft,
     wasQuick = false,
   ): Promise<void> => {
     const draft = using;
@@ -506,6 +543,22 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
     setShown(true);
     if (qrHeld || commands === null || inFlight.current) return;
     const taken = readDraft({ ...form, tenderedText: tendered }, checkDue, inUse);
+    if (!taken.ok) return;
+    if (!mayAllowBigTip && isBigTipOn(order, { ...taken.input, checkId: check.id })) {
+      quickDraft.current = taken;
+      setAsking(true);
+      return;
+    }
+    void pay(undefined, taken, true);
+  };
+
+  // TM-2105 (proposed, design 6.1): a US bill takes the payment in the same tap, as a peso bill
+  const tapUsd = (cents: number) => {
+    const usdText = `${String(Math.floor(cents / 100))}.${String(cents % 100).padStart(2, '0')}`;
+    set({ usdText });
+    setShown(true);
+    if (usdRate === null || qrHeld || commands === null || inFlight.current) return;
+    const taken = readDollarDraft({ ...form, usdText }, checkDue, usdRate);
     if (!taken.ok) return;
     if (!mayAllowBigTip && isBigTipOn(order, { ...taken.input, checkId: check.id })) {
       quickDraft.current = taken;
@@ -661,17 +714,32 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
                 <input
                   type="radio"
                   name={`${formId}-method`}
-                  checked={form.method === method && form.app === undefined}
+                  checked={form.method === method && form.app === undefined && !inDollars}
                   onChange={() => {
                     // A reference belongs to its method: a card's last digits must not pass as a key.
                     // #1610: so does a tip: a card's 15 % never rides into a cash chip.
-                    setForm((before) => switchMethod(before, method));
+                    setForm((before) => withoutDollars(switchMethod(before, method)));
                     setError(null);
                   }}
                 />
                 <span>{T.methodNames[method]}</span>
               </label>
             ))}
+            {/* TM-2105 (proposed): only while the day's dollar rate is set */}
+            {usdRate !== null && (
+              <label className="pos-method">
+                <input
+                  type="radio"
+                  name={`${formId}-method`}
+                  checked={inDollars}
+                  onChange={() => {
+                    setForm((before) => pickDollars(before));
+                    setError(null);
+                  }}
+                />
+                <span>{DOLLARS.method}</span>
+              </label>
+            )}
           </div>
         </div>
 
@@ -828,7 +896,19 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           </div>
         )}
 
-        {form.method === 'cash' ? (
+        {inDollars ? (
+          <DollarPay
+            rate={usdRate}
+            charged={need}
+            usdText={form.usdText ?? ''}
+            draft={draft as DollarDraft}
+            busy={busy}
+            onType={(usdText) => {
+              set({ usdText });
+            }}
+            onBill={tapUsd}
+          />
+        ) : form.method === 'cash' ? (
           <div className="pos-group pos-pay-row pos-pay-cash">
             <label className="pos-label" htmlFor={`${formId}-tendered`}>
               <span>{T.tendered}</span>

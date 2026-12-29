@@ -48,3 +48,4 @@ export {
   netDuesOf,
 } from './credit';
 export { type DecimalLimits, MONEY_LIMITS, MoneyError } from './exact';
+export { isUsdRate, USD_RATE_LIMITS, usdValue } from './usd';

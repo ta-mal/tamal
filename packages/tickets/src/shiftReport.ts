@@ -11,6 +11,7 @@ import { formatCentavos, formatClock, formatDate, formatDateTime } from './forma
 import { recountBlocks } from './recounts';
 import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
 import { courtesyReasonBlocks, discountBlocks } from './shiftReportDiscounts';
+import { dollarBlocks } from './shiftReportDollars';
 import { netSalesBlocks, openOrdersBlocks, tieOutBlocks } from './shiftReportOpenOrders';
 import { paper } from './strings';
 import { uncountedCorrections } from './uncounted';
@@ -584,6 +585,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
       difference > 0 ? paper.shift.over : difference < 0 ? paper.shift.short : paper.shift.exact;
     blocks.push(row(label, formatCentavos(difference), { bold: true, size: 'tall' }));
   }
+  blocks.push(...dollarBlocks(report)); // TM-2105 (proposed): the dollars, apart
 
   const standing = standingClose(report);
   // #175 (proposed, "recontar-pin"): the first count beside every recount, with who allowed it

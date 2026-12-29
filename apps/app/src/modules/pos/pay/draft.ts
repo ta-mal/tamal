@@ -35,6 +35,12 @@ export interface Form {
    * names the app, with no field to fill. Left out on any other method.
    */
   app?: string;
+  /**
+   * TM-2105 (proposed): "Dólares" picked: a cash payment in US dollars (`method` stays cash),
+   * with the dollars typed in `usdText` (`dollars.ts`). Left out on any other method.
+   */
+  dollars?: true;
+  usdText?: string;
 }
 
 /**

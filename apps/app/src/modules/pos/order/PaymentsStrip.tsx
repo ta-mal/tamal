@@ -1,6 +1,7 @@
 import type { Order, Payment, QrRefundState } from '@tamal/api-client';
 import { chargedOf } from '@tamal/money';
 import { formatCentavos, S } from '../../../strings';
+import { DOLLARS, formatUsd } from '../../../stringsDollars';
 import { fixable, standingFixOf } from '../../../local/changeFix';
 import { standingRefunds } from '../../../local/dishRefund';
 import { UNDO_CHARGE_REASON } from '../../../local/undoCharge';
@@ -115,6 +116,12 @@ export function PaymentsStrip({
               >
                 {detail === true ? closedPaymentText(payment) : paymentText(payment)}
               </span>
+              {/* TM-2105 (proposed): "Pagó con US$20.00 (17.25)" */}
+              {payment.usd != null && (
+                <span className="pos-void-trail" data-testid="payment-usd">
+                  {DOLLARS.paidWith(formatUsd(payment.usd.amount), payment.usd.rate)}
+                </span>
+              )}
               {detail === true && (
                 <span className="pos-void-trail" data-testid="payment-detail">
                   {detailText(payment, names)}

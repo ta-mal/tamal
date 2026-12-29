@@ -11,6 +11,7 @@ import type {
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
 import { drawerChangeFixed } from './changeFix';
 import { standingRefunds } from './dishRefund';
+import { usdMoves } from './dollars';
 import {
   atTable,
   crossStands,
@@ -536,7 +537,62 @@ export function expectedCashOf(
     ),
     // #1679 (proposed): a dish refunded in cash from this drawer, with any tip given back
     ...dishRefundCash(shift, taken, known, closedWeekdays).map(negateCentavos),
+    // TM-2105 (proposed): the guest's dollars are no pesos (`usdMoves`)
+    shiftUsdMoves(shift, counted, taken, movements, all).pesos as Centavos,
   ]);
+}
+
+/**
+ * TM-2105 (proposed): the US cents that should be in the drawer (contract section 5): the
+ * dollars of its counted dollar payments taken at the drawer, and of those a waiter took at the
+ * table once a standing receipt of this drawer from her names them (`usdMoves`). The arguments
+ * are `expectedCashOf`'s; the server's `expected_usd_of`.
+ */
+export function expectedUsdOf(
+  shift: Shift,
+  taken: readonly Order[],
+  movements: readonly CashMovement[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): number {
+  const counted = countedPayments(shift, taken, known, closedWeekdays);
+  return shiftUsdMoves(shift, counted, taken, movements, new Map(known).set(shift.id, shift)).usd;
+}
+
+/** `usdMoves` of the shift, with the location's shifts held (a closed one may have left dollars). */
+function shiftUsdMoves(
+  shift: Shift,
+  counted: readonly Payment[],
+  taken: readonly Order[],
+  movements: readonly CashMovement[],
+  all: Shifts,
+) {
+  return usdMoves(shift.id, shift.close?.at ?? null, counted, taken, movements, [...all.values()]);
+}
+
+/**
+ * TM-2105 (proposed): the US cents counted by the close that stands: while held the kept close,
+ * else the standing recount's, and a recount with no dollar count keeps the close's. Null: open,
+ * or no dollar count. The server's `standing_usd_count`.
+ */
+export function standingUsdCount(shift: Shift): number | null {
+  if (shift.close == null) return null;
+  const recount = isHeld(shift) ? null : (shift.recount?.close ?? null);
+  return recount?.counted_usd ?? shift.close.counted_usd ?? null;
+}
+
+/**
+ * TM-2105 (proposed): `counted - expected` in US cents. Null while open; a close with no dollar
+ * count counts 0 when dollars were expected, else has none. The server's `_usd_difference`.
+ */
+export function usdDifference(
+  shift: Shift,
+  counted: number | null,
+  expected: number,
+): number | null {
+  if (shift.close == null) return null;
+  if (counted === null) return expected > 0 ? -expected : null;
+  return cappedSum([counted as Centavos, negateCentavos(expected as Centavos)]);
 }
 
 // Which shift a sale counts in ----------------------------------------------------------------

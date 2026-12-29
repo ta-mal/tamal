@@ -1,5 +1,6 @@
 import type { Permission, PinSession, PosStaff } from '@tamal/api-client';
 import { createContext, useContext } from 'react';
+import type { DollarRateCall } from '../../local/dollarRate';
 import type { PayLinkCall } from '../../local/payLink';
 import type { ReadRefundCall, RefundCall } from '../../local/qrRefund';
 import type { Authority } from '../../pin/authority';
@@ -41,6 +42,11 @@ export interface PosContextValue {
   readRefundQr: ReadRefundCall;
   /** #905: asks for a check's one-time pay link when the pre-check prints (device token). */
   payLink: PayLinkCall;
+  /**
+   * TM-2105 (proposed): sets today's dollar rate from Caja (online only), as this person or as
+   * the manager whose PIN session is given. Absent in tests that need none.
+   */
+  setDollarRate?: DollarRateCall;
 }
 
 export const PosContext = createContext<PosContextValue | null>(null);

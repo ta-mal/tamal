@@ -33,6 +33,8 @@ import { RevertedHandIns } from './RevertedHandIns';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
 import { NoPinRow } from './NoPinRow';
+import { DollarRateRow, useDollarRateToday } from './DollarRateRow';
+import { DollarCountRow, DollarResult, usdCounted } from './DollarCount';
 import {
   OpenedLine,
   StaffTodayRow,
@@ -159,6 +161,8 @@ export function CashScreen() {
   // #1770 (proposed, "caja-de-ayer"): the open drawer's business day against today's, on the
   // server's clock; read here, before any early return, and again every minute
   const day = useShiftDay(desk?.shift ?? null, desk?.location ?? null);
+  // TM-2105 (proposed): the count asks the dollars while a rate is set today or it took some
+  const rateToday = useDollarRateToday(desk?.location ?? null);
   // #1776: the ledger's times (and the opening's with no day) on the same clock and zone
   const stampOf = useCajaStamps(desk?.location ?? null);
   const recountable = (shift: Shift | null) =>
@@ -214,8 +218,13 @@ export function CashScreen() {
             ? recountAskOf(last, pos.staffId, pos.authority)
             : null
         }
-        onRecount={(counted, reason, approval) =>
-          commands.recount(finished, { counted, reason, ...(approval ? { approval } : {}) })
+        onRecount={(counted, reason, approval, countedUsd) =>
+          commands.recount(finished, {
+            counted,
+            reason,
+            countedUsd: countedUsd ?? null,
+            ...(approval ? { approval } : {}),
+          })
         }
         onDone={() => {
           setFinished(null);
@@ -338,6 +347,8 @@ export function CashScreen() {
           {T.safeDropOverSaved}
         </p>
       )}
+      {/* TM-2105 (proposed, "dolares"): today's dollar rate, set by a manager */}
+      {panel?.kind !== 'close' && <DollarRateRow location={desk.location ?? null} />}
       <div className="cash-actions">
         <button
           type="button"
@@ -493,8 +504,13 @@ export function CashScreen() {
           handInsLeft={desk.handIns.reduce((sum, h) => sum + h.pending, 0)}
           tipsLeft={desk.tipsOwedHere}
           mayLeaveHandIns={pos?.permissions.includes('pos.reopen') === true}
-          onSave={async (counted) => {
-            const closed = await commands.close({ counted, note: null });
+          showUsd={rateToday !== null || desk.expectedUsd > 0}
+          onSave={async (counted, _reason, _approval, countedUsd) => {
+            const closed = await commands.close({
+              counted,
+              note: null,
+              countedUsd: countedUsd ?? null,
+            });
             close();
             setFinished(closed.id);
           }}
@@ -959,11 +975,22 @@ function CloseSheet(props: {
   recount?: boolean;
   /** #175 "recontar-pin": the closer's recount is saved by another manager's PIN, not a button. */
   recountAsk?: RecountAsk | null;
-  onSave: (counted: DenominationCount[], reason: string, approval?: Approval) => Promise<unknown>;
+  /** TM-2105 (proposed): the "Dólares (US$)" row: a rate is set today or the drawer took some. */
+  showUsd?: boolean;
+  onSave: (
+    counted: DenominationCount[],
+    reason: string,
+    approval?: Approval,
+    /** TM-2105: the US cents counted; null: not counted. */
+    countedUsd?: number | null,
+  ) => Promise<unknown>;
   onClose: () => void;
 }) {
   const [counts, setCounts] = useState<Counts>({});
   const [reason, setReason] = useState('');
+  const [usdText, setUsdText] = useState('');
+  const usd = props.showUsd === true ? usdCounted(usdText) : { ok: true as const, cents: null };
+  const countedUsd = usd.ok ? usd.cents : null;
   const reasonId = useId();
   const save = useSave(() => undefined);
   const total = countTotal(counts);
@@ -1005,12 +1032,13 @@ function CloseSheet(props: {
       disabled={
         props.tooBig ||
         blocked ||
+        !usd.ok ||
         toCounted(counts).length === 0 ||
         (recount && reason.trim() === '')
       }
       onClose={props.onClose}
       onSave={() => {
-        save.run(() => props.onSave(toCounted(counts), reason));
+        save.run(() => props.onSave(toCounted(counts), reason, undefined, countedUsd));
       }}
     >
       {waiting && props.handIns}
@@ -1073,6 +1101,7 @@ function CloseSheet(props: {
           </li>
         ))}
       </ul>
+      {props.showUsd === true && <DollarCountRow value={usdText} onChange={setUsdText} />}
       {recount && (
         <>
           <label htmlFor={reasonId} className="cash-label">
@@ -1101,9 +1130,14 @@ function CloseSheet(props: {
             typePin={T.recountTypePin}
             noApprovers={T.recountNoApprovers}
             choose={T.recountChoose}
-            formReady={toCounted(counts).length > 0 && reason.trim() !== ''}
+            formReady={toCounted(counts).length > 0 && reason.trim() !== '' && usd.ok}
             onApproved={async (manager, keys) => {
-              await props.onSave(toCounted(counts), reason, { staffId: manager.id, keys });
+              await props.onSave(
+                toCounted(counts),
+                reason,
+                { staffId: manager.id, keys },
+                countedUsd,
+              );
             }}
           />
         </>
@@ -1141,6 +1175,7 @@ function Closed({
     counted: DenominationCount[],
     reason: string,
     approval?: Approval,
+    countedUsd?: number | null,
   ) => Promise<unknown>;
   onDone: () => void;
 }) {
@@ -1151,6 +1186,8 @@ function Closed({
     expected: number;
     counted: number;
     difference: number;
+    /** TM-2105 (proposed): the dollars, when the drawer took or counted any. */
+    usd: { expected: number; counted: number | null; difference: number | null } | null;
     owed: ReturnType<typeof owedOf>;
     cases: Parameters<typeof CorteCases>[0];
   } | null>(null);
@@ -1169,6 +1206,14 @@ function Closed({
           expected: report.expected_cash,
           counted: report.counted_cash ?? 0,
           difference: report.difference ?? 0,
+          usd:
+            (report.expected_usd ?? 0) > 0 || report.counted_usd != null
+              ? {
+                  expected: report.expected_usd ?? 0,
+                  counted: report.counted_usd ?? null,
+                  difference: report.usd_difference ?? null,
+                }
+              : null,
           owed: owedOf(report),
           cases: { report, context },
         });
@@ -1196,6 +1241,8 @@ function Closed({
           </dd>
         </div>
       </dl>
+      {/* TM-2105 (proposed): the dollars under the pesos, the same three figures */}
+      {view.usd !== null && <DollarResult {...view.usd} />}
       {view.owed !== null && (
         // #1510: "Cuadra" is the drawer's count; the waiters' cash still to receive is said here
         <p className="cash-owed" role="status" data-testid="result-owed">
@@ -1251,8 +1298,9 @@ function Closed({
           recount
           recountAsk={recountAsk}
           tooBig={false}
-          onSave={async (counted, reason, approval) => {
-            await onRecount(counted, reason, approval);
+          showUsd={view.usd !== null}
+          onSave={async (counted, reason, approval, countedUsd) => {
+            await onRecount(counted, reason, approval, countedUsd);
             setRecounts((n) => n + 1);
             setRecounting(false);
           }}
