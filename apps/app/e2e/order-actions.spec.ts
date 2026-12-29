@@ -2,8 +2,11 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './base';
 import {
   backToTable,
+  closedCheck,
   enter,
+  floorDrawn,
   giveOwnTable,
+  handOutPaid,
   keepSalesOnTablet,
   openPay,
   pairByLink,
@@ -102,13 +105,19 @@ async function reopened(page: Page): Promise<string[]> {
   await enter(page, 'Beto', '2222');
   await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
   await tap(page, names[0] ?? '');
+  const head = page.locator('.pos-order-head .pos-folio');
+  await expect(head).toHaveText(/\S/);
+  const folio = ((await head.textContent()) ?? '').trim();
   await openPay(page, pay(page));
   const dialog = page.getByRole('dialog', { name: 'Cobrar' });
   await dialog.getByLabel('Recibido').fill('300');
   await dialog.getByRole('button', { name: 'Cobrar $35.00' }).click();
   await expect(page.getByTestId('closed-notice')).toContainText('Recibo impreso.');
   await page.getByRole('button', { name: 'Listo' }).click();
-  await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+  // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar.
+  await floorDrawn(page);
+  await handOutPaid(page, folio);
+  await closedCheck(page, folio).click();
   await page.getByRole('button', { name: 'Reabrir cuenta' }).click();
   const sheet = page.getByRole('dialog', { name: /^Reabrir la cuenta / });
   await sheet.getByRole('radio', { name: 'El cliente pidió algo más' }).click();
