@@ -17,7 +17,7 @@ import { takeoutsReadyFirst } from './takeoutCard';
 import { WaitingLine } from '../../../shell/WaitingLine';
 import { JoinNotice, useFloorJoinWatch, useJoinNotice } from './JoinNotice';
 import { TwoBillsBand } from './TwoBillsBand';
-import { heldBy, mineFirst } from './tableActions';
+import { heldBy, isFree, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
 import { useAutoJoin } from './useJoinBills';
 import { useNow } from './useNow';
@@ -171,6 +171,12 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   const openTable = useCallback(
     (floorTable: FloorTable) => {
       const [first, second] = floorTable.orders;
+      // TM-1830: a table another table's bill took in opens that bill, never an empty order.
+      if (first === undefined && floorTable.joinedInto !== undefined) {
+        const { order, table } = floorTable.joinedInto;
+        onOrder({ orderId: order.id, tableId: table.id, tableLabel: table.label });
+        return;
+      }
       // A free table goes straight to the menu (design 5.1, ERMO 2026-12-19, #1134): the order
       // exists at the first dish, and the guests are an optional row of chips inside it.
       if (first === undefined) {
@@ -215,7 +221,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           onOpen={moving ? moveTo : openTable}
           onActions={actions.open}
           dimmedFor={dimmed}
-          pick={moving ? (floorTable.orders.length === 0 ? 'target' : 'blocked') : null}
+          pick={moving ? (isFree(floorTable) ? 'target' : 'blocked') : null}
           stations={floor.stations}
           kitchen={floor.kitchen}
           held={actions.held}
@@ -329,7 +335,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         const tables =
           watched === null ? inArea : tablesOfWaiter(inArea, watched, now, waitOptions);
         if (watched !== null && tables.length === 0) return null;
-        const free = tables.filter((table) => table.orders.length === 0).length;
+        const free = tables.filter(isFree).length;
         // Each table appears once: the ones in "Mis mesas" are not here again.
         const rest = tables.filter((each) => !mineIds.has(each.table.id));
         if (rest.length === 0 && tables.length > 0) return null;
@@ -385,7 +391,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
                 actions.seat?.(order);
               }
         }
-        hasFreeTable={allTables.some((each) => each.orders.length === 0)}
+        hasFreeTable={allTables.some(isFree)}
       />
     </div>
   );

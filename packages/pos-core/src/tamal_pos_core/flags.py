@@ -38,11 +38,13 @@ from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
+from tamal_pos_core.joined_table import on_joined_table
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
 from tamal_pos_core.tip_payout import paid_twice, payout_flags
 from tamal_pos_core.undo_charge import undo_charge_of
+from tamal_pos_core.zero_close import missed_by_zero_close, zero_closers
 
 Staff = Mapping[UUID, Collection[Permission]]
 
@@ -201,6 +203,9 @@ def _order_has_permissions(
     table merge's voids need `pos.void` too (#626, proposed: `merge_voids`)."""
     needs: list[tuple[Permission, UUID, UUID | None]] = []
     needs += [(Permission.pos_pay, payment.created_by, None) for payment in order.payments]
+    # #1854 (proposed): "Cerrar cuenta · $0.00" closes with no payment; its person needs
+    # `pos.pay`, as a payment's would (a waiter where waiters collect holds it, #1250).
+    needs += [(Permission.pos_pay, who, None) for who in zero_closers(order) if who in staff]
     # A big tip (#858, proposed) is allowed like a discount: by a person who may discount or by
     # a manager's PIN. A small one needs nobody else.
     if big_tip_checks(order, staff):
@@ -362,6 +367,9 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
         # crossed), so the check owes a dish its guests may never pay
         # TODO: #1748 a dish added offline onto a check another tablet charged meanwhile
         or moved_onto_paid(order, tolerance)
+        # #1854 (proposed): closed at $0.00 with no payment, and a dish no such close saw (one
+        # another tablet added meanwhile, free too under a 100 % bill discount)
+        or missed_by_zero_close(order)
     )
 
 
@@ -381,6 +389,12 @@ def state_flags_of_order(
         ctx.table_ids is not None
         and order.table_id is not None
         and order.table_id not in ctx.table_ids
+    ):
+        flags.add(SyncFlag.sync_conflict)
+    # TM-1830 (proposed): opened on a table another bill took in, after the join (a tablet that
+    # had not heard of it): kept as sent, a manager merges or moves it.
+    if ctx.joined_tables is not None and on_joined_table(
+        order, ctx.joined_tables, ctx.clock_skew_tolerance
     ):
         flags.add(SyncFlag.sync_conflict)
     # #1689 (proposed): a dish refund paid from a drawer that is no shift of the location the

@@ -103,7 +103,8 @@ export function summarize(floor: Floor, staffId?: string | null): FloorSummary {
     : openOrdersOf(floor);
   return {
     tables: tables.length,
-    occupied: tables.filter((table) => table.orders.length > 0).length,
+    occupied: tables.filter((table) => table.orders.length > 0 || table.joinedInto !== undefined)
+      .length,
     orders: orders.length,
     // An order paid twice owes nothing; it must not take away what the others owe (#908).
     due: cappedSum(orders.map((order) => (order.totals.due > 0 ? order.totals.due : centavos(0)))),
