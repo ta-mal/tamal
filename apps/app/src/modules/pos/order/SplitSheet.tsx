@@ -429,6 +429,12 @@ export function SplitSheet({
                           <span>
                             {formatLineQty(line, weightItems)} {S.pos.ticket.times} {line.name}
                           </span>
+                          {/* #2019: three "1 × Coca-Cola" rows are three guests: say whose. */}
+                          {line.seat != null && (
+                            <small className="pos-split-origin" data-testid="split-dish-seat">
+                              {S.pos.item.seatN(line.seat)}
+                            </small>
+                          )}
                           {origin !== null && (
                             <small className="pos-split-origin" data-testid="split-origin">
                               {origin}
