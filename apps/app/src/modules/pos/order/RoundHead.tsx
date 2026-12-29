@@ -10,11 +10,14 @@ import { S } from '../../../strings';
 export function RoundHead({
   time,
   origin = null,
+  who = null,
   count,
   onRepeat,
 }: {
   time: string;
   origin?: string | null;
+  /** TM-1935: the first names of who rang it ("Ana", "Ana y Beto"); null when none is known. */
+  who?: string | null;
   count: number;
   onRepeat: () => void;
 }) {
@@ -22,6 +25,7 @@ export function RoundHead({
     <li className="pos-round" data-testid="round-head">
       <span>
         {S.pos.ticket.roundOf(time)}
+        {who !== null && <span data-testid="round-who"> · {who}</span>}
         {origin !== null && <span data-testid="round-origin"> · {origin}</span>} ·{' '}
         {S.pos.ticket.pieces(count)}
       </span>

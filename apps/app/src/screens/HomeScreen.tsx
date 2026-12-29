@@ -297,10 +297,10 @@ export function HomeScreen({
               headingLevel={2}
               focus={moved}
               toModule={(id) => {
-                // #1740: Mesas' notice goes to Cocina ("kitchen.screen"). Only that place: the
-                // ERP screens on the tablet keep the links they had (none).
-                if (id !== 'kitchen') return undefined;
-                const place = destinations.find((d) => d.key.startsWith('kitchen.'));
+                // #1740: Mesas' notice goes to Cocina ("kitchen.screen"); #1859: Reportes goes to
+                // Ventas de hoy ("today.screen"). Only those places, and only for who has them.
+                if (id !== 'kitchen' && id !== 'today') return undefined;
+                const place = destinations.find((d) => d.key.startsWith(`${id}.`));
                 return place === undefined
                   ? undefined
                   : () => {
