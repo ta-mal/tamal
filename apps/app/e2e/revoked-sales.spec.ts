@@ -98,6 +98,13 @@ async function pairAgainAndExpectSale(page: Page, dish: string, tableLabel: stri
 }
 
 test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
+  // #2041: a manager's Mesas asks who works today (#1952) with the PIN session's token, and on a
+  // revoked tablet that ask is answered `device_revoked` too, so it could find out before the way
+  // each test names. Held back in every test, as the pull is.
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/staff-today**', (route) => route.abort());
+  });
+
   test('found out by the stock screen', async ({ page }) => {
     await holdPush(page);
     await page.route('**/v1/pos/sync/pull**', (route) => route.abort());
@@ -126,7 +133,8 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
 
   test('found out by the PIN session’s own check', async ({ page }) => {
     await holdPush(page);
-    // Nothing else may notice first: the pull is held back, so only the session's check can.
+    // Nothing else may notice first: the pull is held back (and who works today, above), so only
+    // the session's check can.
     await page.route('**/v1/pos/sync/pull**', (route) => route.abort());
     const label = await giveOwnTable(page);
     const dish = await ownDish(page, 3500);
