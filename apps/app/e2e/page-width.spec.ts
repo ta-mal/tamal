@@ -203,7 +203,7 @@ test('six waiters on the strip and a long category list never widen the page', a
     await expect(page.getByRole('heading', { name: 'Ventas de hoy', level: 2 })).toBeVisible();
     await fits(page, 'Ventas de hoy at 390x844');
   } finally {
-    for (const id of added) await giveUp(page, scope, id);
     if (dishId !== null) await page.request.delete(`/v1/menu/items/${dishId}`, { headers: OWNER });
+    for (const id of added) await giveUp(page, scope, id);
   }
 });
