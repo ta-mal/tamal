@@ -263,10 +263,20 @@ export async function unfold(page: Page, card: Locator): Promise<void> {
 export async function lockTablet(page: Page, { sameUser = false } = {}): Promise<void> {
   await page.getByRole('button', { name: 'Bloquear' }).click();
   const other = page.getByRole('button', { name: 'Soy otra persona' });
-  await expect(other).toBeVisible();
-  if (sameUser) return;
-  await other.click();
-  await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+  const heading = page.getByRole('heading', { name: '¿Quién eres?' });
+  if (sameUser) {
+    await expect(other).toBeVisible();
+    return;
+  }
+  await expect(heading).toBeVisible();
+  // The person's own PIN screen has "Soy otra persona"; a tablet whose list no longer holds them
+  // (#1768) shows the names straight away.
+  const waiting = await other.waitFor({ state: 'visible', timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (waiting) await other.click();
+  await expect(heading).toBeVisible();
 }
 
 /**
