@@ -12,7 +12,7 @@ Closes #
 
 ## Decisions
 
-<!-- Links to entries added or changed in docs/decisions/<topic>.md, or the single word: none. -->
+<!-- Links to entries added or changed in docs/decisions/<topic>.md or docs/decisions/entries/<topic>/TM-<n>.md (pos-sync and process use entry files), or the single word: none. -->
 
 ## Contract / migration / breaking changes
 
@@ -36,4 +36,4 @@ Closes #
 
 ## Status
 
-<!-- Which topics' "Now" this PR updated in docs/decisions/, written as it reads after the merge. -->
+<!-- Which topics' "Now" this PR updated in docs/decisions/ (for pos-sync and process: the `- Now:` line of its entry file), written as it reads after the merge. -->

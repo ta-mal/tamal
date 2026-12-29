@@ -63,6 +63,7 @@ from shift_vectors_refunds import (
     hand_ins_refunded_elsewhere,
 )
 from shift_vectors_remakes import remakes
+from shift_vectors_reverted import hand_ins_reverted
 from shift_vectors_safe_drops import safe_drops
 from shift_vectors_walkouts import walkouts
 from test_shift_report import NAMES, _courtesy, _day, _sent
@@ -602,7 +603,8 @@ CASES: list[Callable[[], list[Case]]] = [
     lists_edges, sums_past_the_cap, ranking_at_the_cap, partial_voids, hand_ins, hand_ins_flood,
     hand_ins_covered, hand_ins_after_close, hand_ins_written_off, hand_ins_elsewhere,
     hand_ins_refunded_elsewhere, hand_ins_refunded_after_close,
-    hand_ins_received_then_refunded_elsewhere, carried_take_offs, remakes, drawer_tips,
+    hand_ins_received_then_refunded_elsewhere, hand_ins_reverted, carried_take_offs, remakes,
+    drawer_tips,
     safe_drops, corte_detail, dish_refunds, recount_pin, courtesy_units, change_fixes,
     corte_discounts, open_orders_cases, walkouts,
 ]  # fmt: skip

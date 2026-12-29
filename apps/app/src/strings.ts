@@ -644,6 +644,9 @@ export const S = {
       closedChecksHint: 'Las últimas 12 horas',
       closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
+      // owes is marked on its card, so a manager on Mesas sees it without opening it.
+      closedDue: (amount: string) => `Falta cobrar ${amount}`,
       // DECISION (proposed, 2026-12-14, #727): a copy of a closed check's receipt from that list,
       // for people who can take payments. It never opens the cash drawer.
       reprint: 'Reimprimir recibo',
@@ -975,6 +978,10 @@ export const S = {
       // button that does not exist yet ("Otro extra" appears in the notice after the first extra).
       extrasHint: 'Cada extra se agrega al momento; después puedes sumar otro.',
       writeNote: 'Escribe una nota',
+      // DECISION (proposed, recommended default, 2026-12-28, #1865; waiter loop r60): a note chip
+      // on a dish of more than one unit asks how many it is for; the last number is all of them.
+      howMany: '¿A cuántos?',
+      howManyAll: (count: number) => `${String(count)} (todos)`,
       anotherExtra: 'Otro extra',
       // DECISION (proposed, recommended default, 2026-12-20, #1174; design 08 section 5.2): the
       // notice after a face tap, with the way to take that one off for 5 s.
@@ -2033,6 +2040,12 @@ export const S = {
       // closed at $0.00 with no payment says so on its closed account, with why it was free.
       closedFree: (reason: string | null) =>
         reason === null ? 'Cerrada sin cobro' : `Cerrada sin cobro · ${reason}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1988, waiter loop r96): a closed
+      // bill that still owes (a dish another tablet rang offline before the close) says so in
+      // red at its head and in its sums; "Reabrir cuenta" (a manager's PIN) is how it is charged.
+      closedDue: (amount: string) => `Falta cobrar ${amount}`,
+      closedDueHint: 'Se cerró sin cobrar todo. Reabre la cuenta para cobrarlo.',
+      closedDueRow: 'Falta cobrar',
       closedDishes: 'Platillos',
       closedPayments: 'Cobros',
       closedNoDishes: 'Esta cuenta no tiene platillos.',
@@ -2138,6 +2151,17 @@ export const S = {
       closedElsewhereTitle: 'Otro equipo cerró esta cuenta',
       closedElsewhereSaved: 'Lo que agregaste aquí se guardó y el gerente lo revisa.',
       closedElsewhereNothing: 'Ya no se puede agregar nada a esta cuenta.',
+      // DECISION (proposed, recommended default, 2026-12-28, #1988, waiter loop r96): the closed
+      // bill still owes what the closing tablet never saw (a dish rung offline): the panel says
+      // how much and, when the newest dishes add up to it, which. "Se guardó en la cuenta y el
+      // gerente lo revisa." when the dishes are not this tablet's.
+      closedElsewhereDue: (amount: string, items: string | null) =>
+        items === null
+          ? `Falta cobrar ${amount} en esta cuenta.`
+          : `Falta cobrar ${amount}: ${items}.`,
+      closedElsewhereKept: 'Se guardó en la cuenta y el gerente lo revisa.',
+      // #1988: a dish rung again on the new bill would be cooked and charged twice.
+      closedElsewhereNoAgain: 'No lo vuelvas a pedir ni a cobrar en otra cuenta.',
       openAnother: (table: string) => `Abrir otra cuenta en Mesa ${table}`,
       // DECISION (proposed, 2026-12-19, #1128): another tablet cancelled the order, or joined it
       // to another table, while the cashier had the pay sheet open; nothing was charged here.
@@ -2370,6 +2394,12 @@ export const S = {
       reversedTipNobody: 'un mesero',
       reversedTipsHint:
         'El cobro se revirtió después de pagar la propina. El mesero ya la tiene: el gerente decide si la devuelve (anótala como entrada de efectivo) o si la absorbe el restaurante.',
+      // DECISION (proposed, recommended default, 2026-12-27, #1824 "revertido-no-se-entrega"):
+      // cash a waiter handed over of a payment reversed since is in the drawer, which gives it
+      // back; Caja says so on its own line (no button), so it is never silently lost
+      revertedHandInRow: (name: string, amount: string) =>
+        `${name} entregó ${amount} de un cobro revertido: devuélvelo o regístralo como ajuste.`,
+      revertedHandInNobody: 'Un mesero',
       // DECISION (proposed, recommended default, 2026-12-26, #1576 "propina-tuya"): the same
       // "Recibir" pays her card tips from the drawer; said on her row before the tap.
       handInPayTips: (amount: string) =>
