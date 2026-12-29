@@ -103,8 +103,23 @@ def test_a_new_now_bullet_or_entry_is_refused() -> None:
     new += "\n### 2026-12-29 · Mine\n"
     found = de.shared_list_violations("docs/decisions/pos-sync.md", TOPIC, new)
     assert len(found) == 2
-    assert "Now bullet" in found[0]
-    assert "decision entry" in found[1]
+    assert "Now list" in found[0]
+    assert "Decisions heading" in found[1]
+
+
+def test_an_append_to_the_end_of_the_real_pos_sync_file_is_refused() -> None:
+    # pos-sync.md keeps dated `## ` sections after Decisions; an append lands in one of them.
+    real = (Path(__file__).resolve().parents[2] / "docs/decisions/pos-sync.md").read_text()
+    path = "docs/decisions/pos-sync.md"
+    assert de.shared_list_violations(path, real, real) == []
+    assert de.shared_list_violations(path, real, real + "\n### 2026-12-30 · Mine\n- Status: x\n")
+    assert de.shared_list_violations(path, real, real + "\n## 2026-12-30: mine\n")
+
+
+def test_rewording_or_moving_a_now_bullet_is_allowed() -> None:
+    path = "docs/decisions/process.md"
+    new = TOPIC.replace("- 2026-12-01: old bullet.", "- 2026-12-01: old bullet, now on main.")
+    assert de.shared_list_violations(path, TOPIC, new) == []
 
 
 def test_editing_what_is_there_and_open_questions_is_allowed() -> None:

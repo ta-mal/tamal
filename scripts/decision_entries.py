@@ -114,24 +114,47 @@ def render_index(entries: list[Entry], area: str | None = None, now: bool = Fals
 
 def shared_list_violations(path: str, old: str, new: str) -> list[str]:
     """Lines `new` adds to a shared list of `path` that must be an entry file instead."""
-    seen = set(old.splitlines())
+    if path == CONTRACT:
+        grew = len(_header(new)) > len(_header(old))
+        return [f"{path}: the header grew; its change log is changes/contract/TM-<n>.md"] * grew
+    old_now, old_end = _shared_counts(old)
+    new_now, new_end = _shared_counts(new)
     found: list[str] = []
-    section = ""
-    in_header = path == CONTRACT
-    for line in new.splitlines():
-        if line.startswith("## "):
-            section = line[3:].strip()
-            in_header = False
-        if line in seen or not line.strip():
-            continue
-        if path == CONTRACT:
-            if in_header and not line.startswith(CONTRACT_POINTER_PREFIX):
-                found.append(f"{path}: header line added: {line[:70]!r}")
-        elif section == "Now" and line.startswith("- "):
-            found.append(f"{path}: Now bullet added: {line[:70]!r}")
-        elif section == "Decisions" and line.startswith("### "):
-            found.append(f"{path}: decision entry added: {line[:70]!r}")
+    if new_now > old_now:
+        found.append(f"{path}: a bullet was added to the Now list")
+    if new_end > old_end:
+        found.append(f"{path}: an entry or section was added after the Decisions heading")
     return found
+
+
+def _header(text: str) -> str:
+    """The contract's text before its first `## ` heading, without the pointer line."""
+    head = text.split("\n## ", 1)[0]
+    kept = (x for x in head.splitlines() if x.strip() and not x.startswith(CONTRACT_POINTER_PREFIX))
+    return "\n".join(kept)
+
+
+def _shared_counts(text: str) -> tuple[int, int]:
+    """Bullets in the Now list, and `##`/`###` headings from `## Decisions` to the end of the file.
+
+    Counting (not comparing lines) lets a PR edit or move what is there, and catches an append to
+    the end even when the file keeps dated `## ` sections after Decisions.
+    """
+    bullets = headings = 0
+    section = ""
+    for line in text.splitlines():
+        if line.startswith("## "):
+            name = line[3:].strip()
+            if name == "Decisions":
+                section = name
+                continue
+            if section != "Decisions":  # after Decisions, later `## ` sections are still its tail
+                section = name
+        if section == "Now" and line.startswith("- "):
+            bullets += 1
+        elif section == "Decisions" and line.startswith(("## ", "### ")):
+            headings += 1
+    return bullets, headings
 
 
 def _git(*args: str) -> str:
