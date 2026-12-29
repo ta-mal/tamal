@@ -1,6 +1,6 @@
 """#1838 (proposed, recommended default "nota-en-cortesia"): the note, the allergy marks, the seat
 and the free options of an unsent line change in place and the server keeps them (migration
-20261229160000). The document answers them with their clock `changed_at.note`; a push from a
+20261230040000). The document answers them with their clock `changed_at.note`; a push from a
 tablet that never saw the change leaves it; two tablets end the same in either order of arrival.
 Every clock is fixed (`at(minutes)` from `T0`)."""
 
