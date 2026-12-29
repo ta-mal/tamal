@@ -7,9 +7,11 @@ from pathlib import Path
 import check_branch_clash as cbc
 import pytest
 
-VERSION_FILE = cbc.VERSION_FILE
 MIGRATIONS = "supabase/migrations"
 CONTRACT_SRC = "packages/api-contracts/src/tamal_contracts/pos.py"
+CONTRACT_NOTES = f"{cbc.CHANGES_DIR}/contract"
+MIN_APP_NOTES = f"{cbc.CHANGES_DIR}/min_app"
+BASES = '{"contract": 15, "min_app": 3}\n'
 
 # No inherited GIT_* variables: run from a git hook, GIT_DIR or GIT_INDEX_FILE would point the
 # throwaway repos' commits and checkouts at the real one.
@@ -52,7 +54,8 @@ def head(repo: Path) -> str:
 
 
 def make_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A throwaway repo on `main` with one migration and a contract version, on branch `pr`.
+    """A throwaway repo on `main` with one migration and the note folders (contract base 15,
+    min_app base 3, no notes yet), on branch `pr`.
     Each test module wraps it in a `repo` fixture (a conftest.py would clash for mypy with the
     one of apps/api/tests/pos)."""
     # The script's own git calls (run_main) read os.environ: drop GIT_* there too.
@@ -62,7 +65,9 @@ def make_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     git(tmp_path, "init", "-b", "main")
     write(tmp_path, f"{MIGRATIONS}/20261210170000_base.sql", "select 1;\n")
-    write(tmp_path, VERSION_FILE, 'API_VERSION = "0.15.0"\n')
+    write(tmp_path, cbc.BASES_FILE, BASES)
+    write(tmp_path, f"{CONTRACT_NOTES}/.gitkeep", "")
+    write(tmp_path, f"{MIN_APP_NOTES}/.gitkeep", "")
     write(tmp_path, CONTRACT_SRC, "x = 1\n")
     commit_all(tmp_path, "base")
     git(tmp_path, "checkout", "-b", "pr")

@@ -17608,7 +17608,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.258.0 (#1923, proposed): the table's hold, kept with its clock also once taken off; null: never held. Only a POS device sets it (`PUT /v1/pos/tables/{table_id}/marks`)."
+            "description": "Since #1923 (proposed): the table's hold, kept with its clock also once taken off; null: never held. Only a POS device sets it (`PUT /v1/pos/tables/{table_id}/marks`)."
           },
           "id": {
             "format": "uuid",
@@ -17650,7 +17650,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.258.0 (#1923, proposed): whether the table is out of service, with its clock; null: never marked (in service)."
+            "description": "Since #1923 (proposed): whether the table is out of service, with its clock; null: never marked (in service)."
           },
           "sort_order": {
             "default": 0,
@@ -17712,7 +17712,7 @@
       },
       "TableHold": {
         "additionalProperties": false,
-        "description": "#1923 (proposed, v0.258.0, recommended default \"apartar-mesa\"): a free table kept for a\nreservation (\"Apartada 21:00 · García\"). A fact with its own clock (contract section 5.15).",
+        "description": "#1923 (proposed, recommended default \"apartar-mesa\"): a free table kept for a\nreservation (\"Apartada 21:00 · García\"). A fact with its own clock (contract section 5.15).",
         "properties": {
           "by": {
             "anyOf": [
@@ -17948,7 +17948,7 @@
       },
       "TableService": {
         "additionalProperties": false,
-        "description": "#1923 (proposed, v0.258.0): a table out of use (\"Fuera de servicio\": a broken chair). Its own\nfact with its own clock, apart from the hold, so who may change it never depends on the hold.",
+        "description": "#1923 (proposed): a table out of use (\"Fuera de servicio\": a broken chair). Its own\nfact with its own clock, apart from the hold, so who may change it never depends on the hold.",
         "properties": {
           "by": {
             "anyOf": [
@@ -19161,7 +19161,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.258.0"
+    "version": "see GET /v1/health"
   },
   "openapi": "3.1.0",
   "paths": {

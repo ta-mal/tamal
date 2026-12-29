@@ -1,6 +1,6 @@
 import { createApiClient } from '@tamal/api-client';
 import { useSyncExternalStore } from 'react';
-import pkg from '../../package.json';
+import { APP_VERSION } from '../appVersion';
 import { type ConnectivityState, createConnectivity, observeApi } from './connectivity';
 
 /**
@@ -14,7 +14,7 @@ export const connectivity = createConnectivity({
 const health = observeApi(
   createApiClient({
     baseUrl: () => window.location.origin,
-    appVersion: pkg.version,
+    appVersion: APP_VERSION,
     getToken: () => null,
   }),
   (reachable, startedAt) => {

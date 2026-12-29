@@ -1,4 +1,4 @@
--- #1923 (contract v0.258.0, proposed, recommended default "apartar-mesa", waiter loop r75): a free
+-- #1923 (contract change, proposed, recommended default "apartar-mesa", waiter loop r75): a free
 -- table held for a reservation ("Apartada 21:00 · García") or out of service, from a POS device.
 --
 -- Two facts of a table, each with its own clock (contract section 5.15): the hold (held, the hour,

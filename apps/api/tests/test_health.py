@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from mermia_api.main import app
 from mermia_api.v1 import pos_config
-from tamal_contracts import API_VERSION
+from tamal_contracts import API_VERSION, MIN_APP_VERSION
 from tamal_contracts.identity import Health
 
 
@@ -42,7 +42,7 @@ def test_v1_health_defaults_the_minimum_when_the_host_sets_none(
 
     response = TestClient(app).get("/v1/health")
 
-    assert response.json()["min_app_version"] == pos_config.DEFAULT_MIN_APP_VERSION == "0.1.0"
+    assert response.json()["min_app_version"] == MIN_APP_VERSION  # counted from the notes
 
 
 def test_v1_health_never_asks_an_old_app_to_update(monkeypatch: pytest.MonkeyPatch) -> None:

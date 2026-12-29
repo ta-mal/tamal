@@ -1,4 +1,4 @@
-"""#1923 (contract v0.258.0, proposed, recommended default "apartar-mesa"): a free table held for a
+"""#1923 (contract change, proposed, recommended default "apartar-mesa"): a free table held for a
 reservation, taken off, out of service and back, from a POS device; who may; the clocks decide in
 any order of arrival; and a sale on a held table is stored with no flag."""
 

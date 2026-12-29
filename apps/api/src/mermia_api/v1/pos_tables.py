@@ -1,4 +1,4 @@
-"""#1923 (contract v0.258.0, proposed, recommended default "apartar-mesa", waiter loop r75):
+"""#1923 (contract change, proposed, recommended default "apartar-mesa", waiter loop r75):
 `PUT /v1/pos/tables/{table_id}/marks`, a free table held for a reservation or put out of service
 from a POS device (docs/tamal/03-api-contract.md section 5.15).
 

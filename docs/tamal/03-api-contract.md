@@ -1,12 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.258.0** (`API_VERSION` 0.258.0; v0.258.0, 2026-12-28, #1923, proposed, recommended
+Date: 2026-12-02. Status: **proposed** (`API_VERSION` is counted from the notes in
+`packages/api-contracts/src/tamal_contracts/changes/` since TM-1931; `GET /v1/health` shows it; 2026-12-28, #1923, note
+`changes/contract/TM-1923.md`, proposed, recommended
 default (waiter loop r75) "apartar-mesa": additive, `Table.hold` (`TableHold`) and `Table.service` (`TableService`), each a
 fact with its own clock, and `PUT /v1/pos/tables/{table_id}/marks` (`TableMarkRequest`, answer `TableMarks`; the hold needs
 `pos.sell`, the service `pos.void`, proven by the person's PIN session); see section 5.15; shared vectors
 `table_marks.json`; migration `20261230030000_pos_table_marks.sql`; minimum app unchanged (0.41.0: an older tablet keeps the
-table document whole and ignores the new fields); main is 0.241.0 (#1854) and open PRs claim versions up to 0.257.0, so this
-takes 0.258.0 (it was 0.240.0, then 0.246.0); v0.241.0, 2026-12-28, #1854, proposed, recommended
+table document whole and ignores the new fields); v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
@@ -4039,7 +4040,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 A free table held or out of service (v0.258.0, #1923, proposed, recommended default "apartar-mesa")
+### 5.15 A free table held or out of service (#1923, proposed, recommended default "apartar-mesa")
 
 A table document (`Table`, catalog) carries two facts a tablet can change, each with its own clock:
 

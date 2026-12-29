@@ -1,4 +1,4 @@
-"""#1923 (contract v0.258.0, proposed, recommended default "apartar-mesa") against the database.
+"""#1923 (contract change, proposed, recommended default "apartar-mesa") against the database.
 
 A waiter holds a free table for 21:00 · García and takes the hold off; a manager puts it out of
 service and back; a waiter may not touch the service; another tablet's session, a forged proof or

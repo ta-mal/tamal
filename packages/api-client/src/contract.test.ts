@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  API_VERSION,
   canCall,
   centavos,
   decimal,
@@ -28,8 +29,15 @@ describe('the generated files', () => {
     expect(check.status, check.stderr || check.stdout).toBe(0);
   }, 60_000);
 
-  it('carry the version of the contract', () => {
-    expect(API_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+  // TM-1931: the contract version is counted from note files once a PR is on main (`GET
+  // /v1/health`). A number in these files would make every contract PR rewrite them and clash.
+  it('name no contract version, so two contract PRs never clash on them', () => {
+    const dir = fileURLToPath(new URL('./generated/', import.meta.url));
+    for (const name of readdirSync(dir).filter((file) => file.endsWith('.ts'))) {
+      const text = readFileSync(path.join(dir, name), 'utf8');
+      expect(text, name).not.toMatch(/\(contract \d+\.\d+\.\d+\)/);
+      expect(text, name).not.toMatch(/API_VERSION/);
+    }
   });
 });
 
@@ -91,6 +99,7 @@ describe('permissions', () => {
       'pushPosChanges',
       'refundQrPayment',
       'setItemAvailability',
+      'setTableMark',
       'startPinSession',
     ]);
     // #870: the guest page's routes and the provider's webhook are not the app's.
