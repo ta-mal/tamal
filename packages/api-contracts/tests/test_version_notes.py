@@ -29,8 +29,8 @@ def _changes(tmp_path: Path, contract: int = 223, min_app: int = 41) -> Path:
 
 
 def test_with_no_notes_the_versions_are_mains_at_the_switch() -> None:
-    # main had API_VERSION 0.223.0 and app 0.41.0 when the notes replaced the typed numbers.
-    assert versions.version("contract", notes=0) == "0.223.0"
+    # main had API_VERSION 0.241.0 (#1858) and app 0.41.0 when the notes replaced typed numbers.
+    assert versions.version("contract", notes=0) == "0.241.0"
     assert versions.version("min_app", notes=0) == "0.41.0"
 
 
@@ -45,7 +45,7 @@ def test_the_versions_are_the_bases_plus_the_notes_in_the_package() -> None:
 
 
 def test_the_versions_never_go_below_mains_at_the_switch() -> None:
-    assert _numbers(API_VERSION) >= (0, 223, 0)
+    assert _numbers(API_VERSION) >= (0, 241, 0)
     assert _numbers(MIN_APP_VERSION) >= (0, 41, 0)
 
 
