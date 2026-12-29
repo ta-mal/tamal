@@ -7,7 +7,7 @@ Date: 2026-12-02. Status: **proposed** (`API_VERSION` is counted from the notes 
 before pickup, `data` `{}`, `pos.sell`, no PIN, after #1775's `table_allergy`; set once, the earliest stands) and an
 optional `data.add_on_of` on the `opened` event of a "+ Agregar" take-out (the bill it goes out with; stored as sent),
 section 5.15; shared vectors `packages/pos-core/tests/vectors/handed_out.json`; migration
-`20261230010000_pos_order_picked_up.sql`; minimum app unchanged (0.41.0, #1783's: an older tablet keeps a paid take-out in
+`20261230010000_pos_order_picked_up.sql`; minimum app unchanged (no min_app note: an older tablet keeps a paid take-out in
 "Cuentas cerradas" and carries the new event as it carries any); v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
