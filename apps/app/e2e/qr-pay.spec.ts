@@ -1,5 +1,6 @@
 import { expect, type Page, test } from './base';
 import { enter, giveOwnTable, leaveOrder, openPay, pairByLink, tapDish, typePin } from './helpers';
+import { closeOwnShift, openOwnShift } from './own-shift';
 
 /**
  * Pay at the table by QR on the waiter's tablet (#880), against the mock API: the guest's side is
@@ -22,7 +23,11 @@ interface Guest {
 }
 
 /** A tablet on the order of a table of its own, with one dish, already on the server. */
-async function seated(page: Page, price: number): Promise<{ label: string; guest: Guest }> {
+async function seated(
+  page: Page,
+  price: number,
+  ownShift = false,
+): Promise<{ label: string; guest: Guest }> {
   const label = await giveOwnTable(page);
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
@@ -34,6 +39,8 @@ async function seated(page: Page, price: number): Promise<{ label: string; guest
   expect(made.ok()).toBe(true);
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
+  // TM-2050: a test that takes cash has a drawer of its own, so its cash is in no one else's.
+  if (ownShift) await openOwnShift(page);
   await table(page, label).click();
   const pushed = page.waitForRequest(
     (r) => r.url().endsWith('/v1/pos/sync/push') && r.postData()?.includes('"lines"') === true,
@@ -119,7 +126,7 @@ test.describe('pay at the table by QR (#880)', () => {
   test('the cashier is warned before charging a check a guest is paying, and may go on', async ({
     page,
   }) => {
-    const { guest } = await seated(page, 4000);
+    const { guest } = await seated(page, 4000, true);
     await startCheckout(page, guest, 0);
     await expect(page.getByTestId('qr-paying')).toBeVisible(WAIT);
 
@@ -144,6 +151,9 @@ test.describe('pay at the table by QR (#880)', () => {
     await page.getByRole('button', { name: 'Listo' }).click();
     await expect(page.getByTestId('qr-paying')).toBeVisible();
     await expect(page.getByTestId('qr-settled')).toHaveCount(0);
+    await leaveOrder(page);
+    // $50.00 float + the $40.00 charged in cash
+    await closeOwnShift(page, { '$50.00': '1', '$20.00': '2' }, '$90.00');
   });
 
   test('a manager refunds a QR payment: the PIN is checked, then the reversal comes back', async ({
