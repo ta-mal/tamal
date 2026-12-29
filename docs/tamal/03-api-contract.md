@@ -1302,7 +1302,7 @@ at most 7 days and refuses the other groupings with `422` until they are built.
 Since v0.249.0 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
 permission and location rule ("Lo más vendido hoy" on the tablet): one row per dish (`key` the menu item's id, `label` the
 name its latest line was sold under); `units` the units paid for on closed bills that count as tickets (a voided or replaced
-line, the units a courtesy freed, all of a bill a courtesy freed and the units a dish refund the rule accepts gave back are
+line, the units a courtesy freed, all of a bill a courtesy freed or that was left at $0.00 (#1854's close, a staff meal) and the units a dish refund the rule accepts gave back are
 out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own discount and their share of the bill's out)
 less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
 (the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,

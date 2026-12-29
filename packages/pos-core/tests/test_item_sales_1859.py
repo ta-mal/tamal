@@ -191,6 +191,19 @@ def test_a_courtesy_bill_a_refund_after_a_courtesy_and_a_replaced_line() -> None
     assert sum(r.net_sales for r in rows) + total.dish_refunds == total.net_sales
 
 
+def test_a_bill_a_100_percent_discount_left_at_zero_sells_no_unit() -> None:
+    """A staff meal (the whole bill at 100 %, closed at $0.00 with no payment, #1854) is no sale:
+    it adds no unit, so free meals never push paid dishes down the list."""
+    staff_meal = p.Discount(kind=p.DiscountKind.percent, percent=D("100"), reason_code="staff",
+                            at=at(10), by=MANAGER)  # fmt: skip
+    free = _closed(1, [line(1, 5000, "4", item=0)], discount=staff_meal)
+    paid = _closed(2, [line(2, 1000, "1", item=1)])
+    assert free.totals.total == 0 and not free.payments
+    rows, total = _items([free, paid])
+    assert [(r.key, r.units, r.net_sales) for r in rows] == [(str(ITEMS[1]), D("1"), 1000)]
+    assert total.net_sales == paid.totals.total == 1000
+
+
 def test_a_sale_before_the_cutoff_counts_toward_the_day_before() -> None:
     """The server dated a bill closed at 1 a.m. by the 05:00 cutoff: it is yesterday's."""
     yesterday = DAY - dt.timedelta(days=1)

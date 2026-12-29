@@ -3,9 +3,9 @@
 hoy"), from the closed bills `day_sales` counts as sales.
 
 - **Units**: of each line that counts (not voided, not replaced), the units paid for: none when a
-  courtesy freed the whole line or the whole bill, `qty` less the units a courtesy freed
-  (`Discount.qty`, #1744) otherwise, less the units a dish refund gave back. As the corte counts
-  them: voids and courtesies out.
+  courtesy freed the whole line or the whole bill or the bill was left at $0.00, `qty` less the
+  units a courtesy freed (`Discount.qty`, #1744) otherwise, less the units a dish refund gave
+  back. As the corte counts them: voids and courtesies out.
 - **Money**: each line's `amounts.net` (its price with IVA, less its own discount and its share
   of the bill's), less what a refund gave back of it: what the rule's ledger says the refunds
   took of each line (`dish_refund.ledger`, the parts of one "Devolver toda la cuenta" once,
@@ -36,6 +36,8 @@ MAX_UNITS = Decimal("999999999999.999999")
 def _paid_units(order: Order, line: OrderLine) -> Decimal:
     """The units of a line that counts that were paid for, before any refund."""
     if order.discount is not None and order.discount.kind is DiscountKind.courtesy:
+        return Decimal(0)
+    if order.totals.total == 0:  # a bill left at $0.00 (a staff meal, #1854) is no sale
         return Decimal(0)
     if line.discount is not None and line.discount.kind is DiscountKind.courtesy:
         free = courtesy_units(line.discount, line.qty)
