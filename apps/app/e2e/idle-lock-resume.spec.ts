@@ -90,7 +90,7 @@ for (const size of [
     // once, with no sheet, and the same person's PIN returns to the open order, draft intact.
     test("Bloquear locks at once and Ana's PIN returns to her open order", async ({ page }) => {
       const { label, dish } = await anaMidOrder(page);
-      await lockTablet(page);
+      await lockTablet(page, { sameUser: true });
       await expect(page.getByTestId('leave-sheet')).toHaveCount(0);
       await expect(page.getByText('Ana, escribe tu PIN para seguir')).toBeVisible();
       await typePin(page, '3333');
@@ -101,7 +101,7 @@ for (const size of [
 
     test('after Bloquear another person lands on Mesas, never on her order', async ({ page }) => {
       const { label } = await anaMidOrder(page);
-      await lockTablet(page);
+      await lockTablet(page, { sameUser: true });
       await page.getByRole('button', { name: 'Soy otra persona' }).click();
       await enter(page, 'Beto', '2222');
       await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();

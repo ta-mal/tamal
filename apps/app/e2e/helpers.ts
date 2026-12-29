@@ -255,9 +255,17 @@ export async function unfold(page: Page, card: Locator): Promise<void> {
   await expect(card.first()).toBeVisible();
 }
 
-/** "Bloquear" and the lock screen: one tap, always (TM-2046). */
-export async function lockTablet(page: Page): Promise<void> {
+/**
+ * "Bloquear" and the lock screen: one tap, always (TM-2046). The lock then waits for the same
+ * person's PIN (their place is kept), so by default this taps "Soy otra persona" to get the
+ * name list the callers sign in from; `sameUser` stays on that PIN screen.
+ */
+export async function lockTablet(page: Page, { sameUser = false } = {}): Promise<void> {
   await page.getByRole('button', { name: 'Bloquear' }).click();
+  const other = page.getByRole('button', { name: 'Soy otra persona' });
+  await expect(other).toBeVisible();
+  if (sameUser) return;
+  await other.click();
   await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
 }
 
