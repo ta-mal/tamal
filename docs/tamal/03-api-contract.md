@@ -6,7 +6,7 @@ default (waiter loop r100) "falta-motivo": additive, `AlertKind.cash_difference`
 shift whose standing close counted other than it should hold (`counted_cash - expected_cash`, the closing device's figures)
 is one alert for 7 days after the close, named after who counted and carrying `ShiftClose.note`, which the app now asks
 before the close when the count differs (section 6); only `reports.read` reads it, as `pos_shift`; migration
-`20261230050000_alert_cash_difference.sql` (`alert.shift_id`); notes `changes/contract/TM-1998.md` and
+`20261230070000_alert_cash_difference.sql` (`alert.shift_id`); notes `changes/contract/TM-1998.md` and
 `changes/min_app/TM-1998.md` (an older Alertas has no words or icon for the new kind and stops drawing the list);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its

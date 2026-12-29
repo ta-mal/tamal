@@ -1,7 +1,7 @@
 """TM-1998 (#1998, proposed "falta-motivo"): a closed shift whose count differs from what the drawer
 should hold is one `cash_difference` alert, named after who counted and carrying their reason.
 
-The rule is SQL (`migrations/20261230050000_alert_cash_difference.sql`); the mock's twin is
+The rule is SQL (`migrations/20261230070000_alert_cash_difference.sql`); the mock's twin is
 `tamal_mock_api.cash_alerts`. Only who holds `reports.read` as well as `alerts.read` reads it.
 """
 

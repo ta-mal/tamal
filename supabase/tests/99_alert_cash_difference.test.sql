@@ -1,5 +1,5 @@
 -- TM-1998 (#1998): a closed shift whose count differs from what the drawer should hold is one `cash_difference` alert
--- (migrations/20261230050000_alert_cash_difference.sql). Own tenants; rolled back.
+-- (migrations/20261230070000_alert_cash_difference.sql). Own tenants; rolled back.
 begin;
 select * from no_plan();
 
