@@ -1,7 +1,7 @@
 import { computeOrder } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import { id } from '../../local/fixtures.testing';
-import { closedDue } from './closedDue';
+import { closedDue, MAX_CANDIDATES } from './closedDue';
 import { r96, r96BRangMore } from './closedDue.testing';
 
 describe('what a closed bill still owes (#1988, waiter loop r96)', () => {
@@ -29,6 +29,24 @@ describe('what a closed bill still owes (#1988, waiter loop r96)', () => {
     const due = closedDue(merged);
     expect(due?.due).toBe(6500);
     expect(due?.lines?.map((l) => l.name)).toEqual(['Gringa']);
+  });
+
+  it('names nothing when a third tablet’s paid dish could be it as well as the offline one', () => {
+    const merged = r96BRangMore('C');
+    expect(merged.status).toBe('closed');
+    expect(closedDue(merged)).toEqual({ due: 6500, lines: null });
+  });
+
+  it('names nothing when there are too many dishes to choose from', () => {
+    const { merged } = r96();
+    const [taco] = merged.lines ?? [];
+    if (taco === undefined) throw new Error('r96 has a taco');
+    const many = Array.from({ length: MAX_CANDIDATES }, (_, n) => ({
+      ...taco,
+      id: `${taco.id.slice(0, -4)}${String(1000 + n)}`,
+    }));
+    const big = { ...merged, lines: [...(merged.lines ?? []), ...many] };
+    expect(closedDue(big)?.lines).toBeNull();
   });
 
   it('names nothing once a payment was reversed: the due is then a paid dish', () => {

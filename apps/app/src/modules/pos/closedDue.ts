@@ -9,21 +9,25 @@ import { isLive } from './orders';
  * The closed bill, Cuentas cerradas and the waiter's panel say "Falta cobrar" from this.
  *
  * `due` is the order's own `totals.due`; nothing is worked out here. `lines` names the dishes
- * that make it up when that can be told for sure: the newest live dishes (by `created_at`) of
- * other devices than the one that closed the bill (it charged what it had), whose own
- * `amounts.net` add up to the due exactly. Otherwise null, and the screens say the amount alone:
- * so too when a payment was reversed (the due is then a paid dish's) or no close names a device.
- * Null when nothing is due.
+ * that make it up only when that can be told for sure: among the live dishes of other devices
+ * than the one that closed the bill (it charged what it had rung), exactly one set whose own
+ * `amounts.net` add up to the due, newest first. Two sets that could be it (an offline Gringa
+ * and another waiter's Cerveza at its price, which the cashier charged), more than
+ * `MAX_CANDIDATES` dishes, a payment reversed (the due is then a paid dish's) or no close that
+ * names a device: null, and the screens say the amount alone. Null when nothing is due.
  */
 export interface ClosedDue {
   due: Centavos;
   lines: OrderLine[] | null;
 }
 
+/** Beyond this many dishes to choose from, the search for the one set is not worth it. */
+export const MAX_CANDIDATES = 16;
+
 // TODO: #1991 the corte lists the closed bills that still owe ("Cuentas cerradas con saldo").
 export function closedDue(order: Order): ClosedDue | null {
   if (order.status !== 'closed' || order.totals.due <= 0) return null;
-  return { due: order.totals.due, lines: newestMakingUp(order, order.totals.due) };
+  return { due: order.totals.due, lines: onlySetMakingUp(order, order.totals.due) };
 }
 
 const newerFirst = (a: OrderLine, b: OrderLine): number =>
@@ -40,20 +44,31 @@ function closingDevice(order: Order): string | null {
   return latest?.device ?? null;
 }
 
-function newestMakingUp(order: Order, due: number): OrderLine[] | null {
+function onlySetMakingUp(order: Order, due: number): OrderLine[] | null {
   if ((order.payments ?? []).some((p) => p.reversal != null)) return null;
   const closer = closingDevice(order);
   if (closer === null) return null;
-  const taken: OrderLine[] = [];
-  let sum = 0;
-  const unseen = (order.lines ?? []).filter((l) => isLive(l) && l.device_id !== closer);
-  for (const line of unseen.sort(newerFirst)) {
-    if (sum === due) break;
-    const net = line.amounts.net;
-    if (net === 0) continue;
-    taken.push(line);
-    sum += net;
-    if (sum > due) return null;
-  }
-  return sum === due ? taken : null;
+  const pool = (order.lines ?? []).filter(
+    (l) => isLive(l) && l.device_id !== closer && l.amounts.net > 0,
+  );
+  if (pool.length > MAX_CANDIDATES) return null;
+  const found: OrderLine[][] = [];
+  const picked: OrderLine[] = [];
+  // Every subset of the pool, stopping at the second one that adds up to the due.
+  const walk = (at: number, left: number): void => {
+    if (found.length > 1 || left < 0) return;
+    if (left === 0) {
+      found.push([...picked]);
+      return;
+    }
+    const line = pool[at];
+    if (line === undefined) return;
+    picked.push(line);
+    walk(at + 1, left - line.amounts.net);
+    picked.pop();
+    walk(at + 1, left);
+  };
+  walk(0, due);
+  const [only] = found;
+  return found.length === 1 && only !== undefined ? only.sort(newerFirst) : null;
 }

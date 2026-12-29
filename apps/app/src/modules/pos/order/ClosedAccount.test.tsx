@@ -54,6 +54,12 @@ describe('a closed account that still owes (#1988, waiter loop r96)', () => {
     expect(page).toMatch(/data-testid="closed-due-amount"[^>]*>\$65\.00</);
   });
 
+  it('never says "Ya está pagada" above it when the close time cannot be read', () => {
+    const page = html({ ...r96().merged, closed_at: 'not a time' });
+    expect(page).toContain('Falta cobrar $65.00');
+    expect(page).not.toContain('Ya está pagada');
+  });
+
   it('says nothing of it on a bill closed paid in full', () => {
     expect(html(r96().closedByB)).not.toContain('Falta cobrar');
   });

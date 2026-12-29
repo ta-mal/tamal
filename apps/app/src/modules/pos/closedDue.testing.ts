@@ -42,17 +42,19 @@ export function r96(paid = 2500): { closedByB: Order; merged: Order } {
 }
 
 /**
- * The same, but B also rang a Cerveza at the Gringa's price after A went offline, and charged
- * the taco and the Cerveza: the newest dish is B's paid Cerveza, the one owed is A's Gringa.
+ * The same, but after A went offline a Cerveza at the Gringa's price was rung on the table, by
+ * B itself or (`by` C) by a third tablet online, and B charged the taco and the Cerveza: the
+ * newest dish is the paid Cerveza, the one owed is A's Gringa.
  */
-export function r96BRangMore(): Order {
+export function r96BRangMore(by: 'B' | 'C' = 'B'): Order {
   const open = openOrder(
     { location: LOCATION, folio: 'A-0007', table: { id: id(407), label: '7' } },
     ana(0),
   );
   const sent = addLine(open, { item: PASTOR }, ana(1_000));
   const offlineOnA = addLine(sent, { item: GRINGA }, ana(3_000));
-  const onB = addLine(sent, { item: item(203, 'Cerveza', 6500) }, beto(4_000));
+  const carla: Actor = { by: id(302), deviceId: id(902), now: T + 4_000 };
+  const onB = addLine(sent, { item: item(203, 'Cerveza', 6500) }, by === 'B' ? beto(4_000) : carla);
   const check = sent.checks[0]?.id ?? '';
   const charged = addPayment(
     onB,
