@@ -6,6 +6,11 @@ Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, 
 section 5.15, after #1775's `table_allergy`; migration `20261230030000_pos_kitchen_moved.sql` (the enum value and
 `app.pos_push_stations`, a move to a station that is not the location's, archived ones counting as its own, flags
 `sync_conflict`); shared vectors `packages/api-contracts/vectors/kitchen_moves.json`; raises the minimum app (its note);
+TM-1883, 2026-12-28, proposed, recommended
+default (waiter loop r62) "nota-de-mesa": version only, a new shared vector `vectors/order_note.json` (two tablets editing a
+table's note, `Order.note`, end alike in any order of arrival: its own clock `changed_at.note`, a clear is a change, a tablet
+whose clock is behind writes 1 ms after the clock it replaces, the same note again changes nothing; section 5.1); no model or
+route change, no migration, minimum app not raised; note `changes/contract/TM-1883.md`;
 TM-1905, #1905, 2026-12-28, proposed,
 recommended default (waiter loop r70): version only, a new shared vector `modifiers_repeated` in `vectors/totals.json` (an option
 taken twice, `LineModifier.qty` 2, charges its `price_delta` twice inside the unit price, rounded once); no field, route or rule
@@ -14,6 +19,10 @@ TM-1859, #1859, 2026-12-27, proposed,
 recommended default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
 `GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged;
 note `changes/contract/TM-1859.md`;
+TM-1800, 2026-12-28, #1800, proposed,
+recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
+`discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
+on the corte"); no migration; minimum app not raised by this PR (note `changes/contract/TM-1800.md`);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
@@ -1567,6 +1576,10 @@ The details:
    carry the instant of their own last change, and so do the check and the discount of every
    line. A device that changes the note cannot undo a change of table it never saw. Removing a
    discount is a change: it moves the clock. `updated_at` decides nothing in a merge.
+   Since TM-1883 ("Nota de mesa"): the shared vector `vectors/order_note.json` holds
+   what a tablet writes when it edits a table's note (`note` and `changed_at.note`) and what the
+   server stores after two tablets' edits arrive in either order; the tablet and `merge_order`
+   both run it.
 2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
    wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
    its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two
@@ -3010,6 +3023,19 @@ its row's `qty` is the units freed and its `amount` the courtesy's own money (wi
 an order discount), and `courtesies` sums those (case `courtesy_units`). A dish refund (`dish_refunded`)
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
 back nothing (`vectors/dish_refund.json`).
+
+**Discounts on the corte** (since TM-1800, #1800, proposed, "descuentos-en-corte"). `discounts` counts
+every discount of the shift's closed tickets, the courtesies included. `ShiftReport.discount_items` lists
+each one that is not a dish's courtesy: a percent or amount off a live line (its own part, money rule 4)
+and the whole bill's discount (what it shared out over the live lines: their `amounts.discount` less their
+own parts), with the folio, the order's `table_label`, the dish or none, the kind and percent, the
+`amount`, the `reason_code`, who gave it and who allowed it (named in `staff_names`) and `at`; by `at` to
+the millisecond, then the order's id, then the line's (the whole bill's first); at most 50, the biggest
+kept, `discount_items_omitted` counting the rest. `discount_reasons` and `courtesy_reasons` sum every
+row, listed or not, by reason, the biggest first, then the code: `discount_reasons` plus `courtesies` add
+up to `discounts`, and `courtesy_reasons` to `courtesies`, to the centavo. `CourtesyItem.table_label` names
+the table too. A tablet works it out by the same rules (case `corte_discounts`). Who reads them is the
+report's own rule (the blind count, #1666).
 
 **A discount taken off** (since v0.50.0, #847, proposed) leaves a trail too: a device that removes a
 line's or the order's discount or courtesy adds an `OrderEvent` of kind `discount_removed`, with `by`

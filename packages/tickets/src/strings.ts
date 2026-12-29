@@ -36,6 +36,9 @@ export const paper = {
     voidSection: 'NO PREPARAR',
     waiter: (name: string) => `Mesero: ${name}`,
     orderNote: (note: string) => `Nota: ${note}`,
+    // DECISION (proposed, recommended default "nota-de-mesa", #1883): the table's note prints at
+    // the top, under the table. Text: "NOTA DE MESA: Silla para bebé" ("NOTA: …" with no table).
+    tableNote: (note: string, table: boolean) => `${table ? 'NOTA DE MESA' : 'NOTA'}: ${note}`,
     seat: (seat: number) => `Comensal ${seat}`,
     reason: (label: string) => `Motivo: ${label}`,
     wasPrepared: 'Ya estaba preparado',
@@ -190,6 +193,15 @@ export const paper = {
     // Wording proposed (#847), not yet approved.
     courtesyReason: (reason: string) => `Motivo: ${reason}`,
     courtesyBy: (name: string) => `Dio ${name}`,
+    // DECISION (proposed, recommended default "descuentos-en-corte", 2026-12-27, #1800): each
+    // discount and courtesy under its total, summed by reason first, with who gave it and when.
+    givenBy: (name: string, time: string) => `Dio ${name} ${time}`,
+    reasonTotal: (reason: string, count: number) => `${reason} (${count})`,
+    courtesiesInDiscounts: (count: number) => `Cortesías (${count})`,
+    discountWhole: 'Toda la cuenta',
+    courtesyValue: 'Cortesía',
+    discountCase: (bill: string, what: string) => `${bill} ${what}`,
+    discountReason: (reason: string, value: string) => `Motivo: ${reason} · ${value}`,
     voids: (count: number) => `Cancelaciones (${count})`,
     // DECISION (proposed, recommended default "rehacer-libre", 2026-12-26, #1597): the dishes
     // remade with "Rehacer", at what the dishes thrown away cost.

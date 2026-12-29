@@ -106,7 +106,7 @@
   }
   .pos-send-lead,
   .pos-send-tail {
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.2;
   }
   .pos-send-tail {
@@ -251,27 +251,52 @@
   }
 }
 
-/* Every tablet (#1303; a 1024 px one since #1191): the printer notice's stations are side by
-   side, "Cocina [Reimprimir]", the reason under them; the title's full words stay in the page for
-   a screen reader. Three stacked rows of it left the order four lines at 1280 px. */
+/* Every tablet (#1303, #1191; TM-1968): the printer notice has one row per station, the title
+   in sight ("No se imprimió la comanda de Cocina", it was the station's name alone, the full
+   words for a screen reader only) with its "Reimprimir" beside it, and a station's own reason
+   under them. */
 @media (min-width: 721px) {
   .pos-send-list {
     display: flex;
-    gap: 8px;
+    flex-direction: column;
+    gap: 4px;
   }
   .pos-send-item {
-    flex: 1 1 0;
+    flex: none;
+    flex-wrap: wrap;
     min-width: 0;
   }
-  .pos-send-item > strong {
-    overflow: hidden;
-    font-size: 0;
+  .pos-send-item > span {
+    flex: 1 0 100%;
+    order: 3;
   }
-  .pos-send-item > strong::after {
-    content: attr(data-station);
+  .pos-send-item > strong {
+    flex: 1 1 0;
+    min-width: 0;
     font-size: 14px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  /* Two stations' rows cost the lines a whole row (TM-1968): the button is drawn 32 px tall and
+     keeps its 44 px tap with an invisible band over the air around it. */
+  .pos-send-reprint {
+    position: relative;
+    min-height: 32px;
+  }
+  /* The notice is as tall as its words and one row of 32 px: a split check's foot has little
+     to spare (r8-ticket keeps 4 whole lines over it). */
+  .pos-ticket-sums > .pos-send-note {
+    padding-block: 2px;
+  }
+  .pos-ticket-sums > .pos-send-note .pos-send-tail {
+    margin: 0;
+    line-height: 1.2;
+  }
+  .pos-send-reprint::after {
+    content: '';
+    position: absolute;
+    inset-block: -6px;
+    inset-inline: 0;
   }
 }
 
@@ -326,7 +351,7 @@
   }
   .pos-send-lead,
   .pos-send-tail {
-    font-size: 11px;
+    font-size: 14px;
     line-height: 1.1;
   }
 }
