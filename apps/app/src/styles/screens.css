@@ -455,6 +455,34 @@
 .menu-toolbar .btn {
   white-space: nowrap;
 }
+/* #1967: the "Agotados (N)" chip, and a sold-out row with its own "Volver a disponible". */
+.menu-out-chip {
+  min-height: 44px;
+  justify-self: start;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  font: 600 15px var(--font-sans, inherit);
+  cursor: pointer;
+}
+.menu-out-chip[aria-pressed='true'] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.menu-out-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.menu-out-who {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.menu-out-back {
+  width: calc(100% - 28px);
+  margin: 0 14px 12px;
+}
 /* Inside the section's own card the form needs no second box; beside the list it lifts. */
 .menu-form {
   padding: 0;
