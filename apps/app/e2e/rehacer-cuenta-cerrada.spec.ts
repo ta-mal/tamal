@@ -65,7 +65,7 @@ async function paidSplitBill(page: Page): Promise<{ dish: string; label: string 
   await expect(page.getByTestId('order-total')).toHaveText('$130.00');
   await page.getByRole('button', { name: /^Enviar \(/ }).click();
   await expect(page.getByRole('button', { name: /^Enviar \(/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Volver a la mesa' }).click();
+  await expect(page.getByText(/^Enviado \d/).last()).toBeVisible();
 
   await tap(page.getByRole('button', { name: 'Dividir cuenta' }));
   const split = page.getByRole('dialog', { name: 'Dividir cuenta' });
