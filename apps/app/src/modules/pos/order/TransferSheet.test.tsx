@@ -127,13 +127,13 @@ describe('a bill with a payment joins the other bill into itself (#1996)', () =>
     { item: GRINGA },
     ana(11),
   );
-  const markupOf = (order: Order, others: Order[]) =>
+  const markupOf = (order: Order, others: Order[], canVoid = true) =>
     renderToStaticMarkup(
       <TransferSheet
         order={order}
         floor={{ ...floor, elsewhere: others }}
         authority={authority}
-        canVoid
+        canVoid={canVoid}
         canDiscount
         initialMode="merge"
         onMove={() => Promise.resolve()}
@@ -157,6 +157,38 @@ describe('a bill with a payment joins the other bill into itself (#1996)', () =>
     expect(markup).toMatch(/data-order-id="[^"]*" disabled=""/);
     expect(markup).not.toContain('Unir con ');
     expect(markup).not.toContain('gerente');
+  });
+
+  // The bill that goes away is the other one: its sent dishes are what a manager allows.
+  const sentOther = (() => {
+    const withDish = addLine(
+      openOrder({ location: LOCATION, folio: 'A-0003', table: null }, ana(20)),
+      { item: GRINGA },
+      ana(21),
+    );
+    return sendLines(withDish, [withDish.lines?.[0]?.id ?? ''], null, ana(22));
+  })();
+
+  it("asks a manager's PIN for the other bill's sent dishes, not for this bill's", () => {
+    const markup = markupOf(withPayment(check(false)), [sentOther], false);
+    expect(markup).toContain(T.mergeManager);
+    expect(markup).toContain('pos-void-pad');
+    // This bill's own sent dishes stay where they are: nothing of it is voided, no PIN.
+    expect(markupOf(withPayment(check(true)), [other], false)).not.toContain(T.mergeManager);
+  });
+
+  it('tells a manager the other bill was reopened when that is why he types his PIN', () => {
+    const markup = markupOf(withPayment(check(false)), [reopened(sentOther)], true);
+    expect(markup).toContain(T.mergeManagerReopenedOther);
+    expect(markup).not.toContain(T.mergeManagerReopened);
+  });
+
+  it('still asks to take a discount on the whole bill off first, also on the bill that stays', () => {
+    const discounted = {
+      ...withPayment(check(false)),
+      discount: { kind: 'percent', value: '10' },
+    } as unknown as Order;
+    expect(markupOf(discounted, [other])).toContain(T.mergeDiscounted);
   });
 
   it('a payment taken back blocks nothing: the bill joins into the other as before (#1301)', () => {

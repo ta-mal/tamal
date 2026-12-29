@@ -84,16 +84,18 @@ async function tablet(
   return page;
 }
 
-async function makeDish(page: Page, price: number): Promise<string> {
+/** A dish of this test's own; its id goes in `made` so the test deletes it when it ends. */
+async function makeDish(page: Page, price: number, made: string[]): Promise<string> {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
   if (category === undefined) throw new Error('The demo menu has no categories.');
   const name = `Plato ${Math.random().toString(36).slice(2, 7)}`;
-  const made = await page.request.post('/v1/menu/items', {
+  const answer = await page.request.post('/v1/menu/items', {
     headers: OWNER,
     data: { name, category_id: category.id, price, modifier_group_ids: [] },
   });
-  expect(made.ok()).toBe(true);
+  expect(answer.ok()).toBe(true);
+  made.push(((await answer.json()) as { id: string }).id);
   return name;
 }
 
@@ -128,7 +130,27 @@ test('a table with a partial payment joins another from its own sheet; both tabl
   test.setTimeout(180_000);
   const four = { id: randomUUID(), label: `M${Math.random().toString(36).slice(2, 7)}` };
   const five = { id: randomUUID(), label: `M${Math.random().toString(36).slice(2, 7)}` };
-  const [big, small] = [await makeDish(page, 21500), await makeDish(page, 9000)];
+  const made: string[] = [];
+  try {
+    await joinAndAgree(page, browser, baseURL, four, five, made);
+  } finally {
+    // The mock is shared: the dishes this test added go with it. A bill a failed run leaves
+    // open is on this test's own tables, and the run's janitor cancels it (`menu-reporter.ts`).
+    for (const id of made) {
+      await page.request.delete(`/v1/menu/items/${id}`, { headers: OWNER });
+    }
+  }
+});
+
+async function joinAndAgree(
+  page: Page,
+  browser: Browser,
+  baseURL: string | undefined,
+  four: Shared,
+  five: Shared,
+  made: string[],
+): Promise<void> {
+  const [big, small] = [await makeDish(page, 21500, made), await makeDish(page, 9000, made)];
   const cashier = await tablet(browser, baseURL, [four, five], { name: 'Beto', pin: '2222' });
   const waiter = await tablet(browser, baseURL, [four, five], { name: 'Ana', pin: '3333' });
 
@@ -185,4 +207,4 @@ test('a table with a partial payment joins another from its own sheet; both tabl
     await expect(tile(each, four.label)).toContainText('Libre', { timeout: 30_000 });
     await expect(tile(each, five.label)).toContainText('Libre', { timeout: 30_000 });
   }
-});
+}

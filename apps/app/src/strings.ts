@@ -1648,7 +1648,7 @@ export const S = {
       otherDiscounted: 'Tiene descuento en toda la cuenta',
       noneJoinable: 'Ninguna cuenta abierta se puede unir con esta; cada una dice por qué.',
       mergePaidAll:
-        'Esta cuenta ya tiene cobros, y las otras cuentas abiertas tienen cobros o un descuento en toda la cuenta: no se pueden unir con esta. Cobra cada una por su lado.',
+        'Esta cuenta ya tiene cobros y ninguna otra cuenta abierta se puede unir con ella. Cobra cada una por su lado.',
       mergeManagerReopenedOther:
         'La cuenta que se une se reabrió y tuvo platillos enviados a cocina: un gerente debe escribir su PIN para unirla.',
       mergeSplit: 'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
@@ -2466,7 +2466,7 @@ export const S = {
       merge_same: 'Elige otra cuenta: una cuenta no se une consigo misma.',
       // #1996: never a manager to "un gerente": what to do instead.
       merge_paid:
-        'Una cuenta con cobros no se puede pasar a otra. Abre la cuenta que tiene cobros y une la otra con ella.',
+        'Una cuenta con cobros no se pasa a otra: une la otra con ella. Si las dos tienen cobros, cobra cada una por su lado.',
       merge_split:
         'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
       merge_location: 'Esas cuentas son de sucursales distintas.',

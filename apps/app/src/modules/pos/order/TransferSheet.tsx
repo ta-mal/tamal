@@ -229,7 +229,14 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   const joinable = options.filter((each) => reasons.get(each.id) == null);
   // #1432: with one other open account there is nothing to choose: it is chosen already, so a
   // join is as many taps as a move (the sheet, "Unir cuentas", "Unir con ...").
-  const picked = chosen ?? (joinable.length === 1 ? (joinable[0] ?? null) : null);
+  // The bill picked as this tablet has it now (another tablet may have added a payment or a sent
+  // dish since the tap): one that cannot come in any more is no longer picked.
+  const picked =
+    chosen === null
+      ? joinable.length === 1
+        ? (joinable[0] ?? null)
+        : null
+      : (joinable.find((each) => each.id === chosen.id) ?? null);
   // The bill that goes away: its dishes are the ones voided and copied, so it is what needs a PIN.
   const leaving = stays ? picked : order;
   const needsVoid = leaving !== null && mergeNeedsManager(leaving, canVoid);
@@ -245,11 +252,13 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   const noApprover =
     needsManager && approvers.length === 0 ? noApproverText(needsVoid, needsDiscount) : null;
   // A payment that stands no longer blocks (the other bill joins into this one); one taken back
-  // never did (#1301). Who may allow it depends on the bill picked when this one stays.
+  // never did (#1301). Who may allow it depends on the bill picked when this one stays. A discount
+  // on the whole bill still comes off first, also on a bill that stays: the dishes that come in
+  // would fall under it, given for them by nobody (#2001).
   const blocked =
     order.split_mode === 'by_item' || order.split_mode === 'by_seat'
       ? T.mergeSplit
-      : !stays && order.discount != null
+      : order.discount != null
         ? T.mergeDiscounted
         : stays
           ? null

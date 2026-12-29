@@ -281,6 +281,7 @@ export function mergeBlock(source: Order, target: Order): PosError | null {
   // A discount on the whole order would spread to the dishes of the other order, which it was
   // never given for: taking it off first (it leaves a `discount_removed` trail) needs no PIN.
   // The discounts of single dishes go with their copies (`discountedToCopy`).
+  // TODO: #2001 a whole-bill discount on the target spreads to the dishes that come in, unasked.
   if (source.discount != null) {
     return new PosError(
       'merge_discounted',

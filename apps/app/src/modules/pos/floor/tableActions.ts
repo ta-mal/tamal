@@ -2,7 +2,7 @@ import type { Order } from '@tamal/api-client';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
 import { counts } from '../order/lines';
-import { candidates, hasStandingPayment, otherBlockText } from '../order/mergeRules';
+import { candidates, otherBlockText } from '../order/mergeRules';
 
 /**
  * #1242: what the floor works out for a table's actions (design 08 sections 3 and 5.7): whose
@@ -96,7 +96,7 @@ export function actionRows(order: Order, floor: Floor, canSell: boolean): Action
     noSell ??
     (order.split_mode === 'by_item' || order.split_mode === 'by_seat'
       ? T.mergeSplit
-      : order.discount != null && !hasStandingPayment(order)
+      : order.discount != null
         ? T.mergeDiscounted
         : others.length === 0
           ? A.noMerge
