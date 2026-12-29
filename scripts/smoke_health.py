@@ -1,5 +1,5 @@
 """Waits until a deployed API runs a given commit and answers `GET /v1/health` with this
-checkout's API_VERSION.
+checkout's API_VERSION (counted from its contract notes, TM-1931).
 
 Run by .github/workflows/deploy.yml after it triggers a deploy:
 
@@ -21,16 +21,35 @@ import time
 import urllib.request
 from pathlib import Path
 
-VERSION_FILE = Path(__file__).resolve().parent.parent / (
-    "packages/api-contracts/src/tamal_contracts/__init__.py"
-)
+CHANGES_PATH = "packages/api-contracts/src/tamal_contracts/changes"
+CHANGES_DIR = Path(__file__).resolve().parent.parent / CHANGES_PATH
+# The same rule as tamal_contracts.versions (TM-1931): 0.(contract base + contract notes).0.
+NOTE = re.compile(r"TM-[0-9]+(?:-[a-z0-9]+)*\.md")
 
 
-def expected_version(path: Path = VERSION_FILE) -> str:
-    match = re.search(r'^API_VERSION\s*=\s*"([^"]+)"', path.read_text(), re.MULTILINE)
-    if match is None:
-        raise ValueError(f"{path} has no API_VERSION line")
-    return match.group(1)
+def counted(bases_text: str, names: list[str], kind: str = "contract") -> str:
+    base = json.loads(bases_text)[kind]
+    if type(base) is not int or base < 0:
+        raise ValueError(f"changes/bases.json has no whole number for {kind!r}")
+    return f"0.{base + sum(1 for name in names if NOTE.fullmatch(name))}.0"
+
+
+def expected_version(changes: Path = CHANGES_DIR, kind: str = "contract") -> str:
+    """This checkout's API_VERSION (or, with kind "min_app", its least app), counted from its
+    notes."""
+    folder = changes / kind  # missing: an error, never a count of zero
+    names = [p.name for p in folder.iterdir() if p.is_file()]
+    return counted((changes / "bases.json").read_text(encoding="utf-8"), names, kind)
+
+
+def least_app_holds(seen: str | None, least: str) -> bool:
+    """Whether the deployed least app is this checkout's counted one or higher (the host's
+    TAMAL_MIN_APP_VERSION may raise it, never lower it)."""
+    if seen is None or re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6}){0,3}", seen) is None:
+        return False
+    a, b = [int(x) for x in seen.split(".")], [int(x) for x in least.split(".")]
+    width = max(len(a), len(b))
+    return a + [0] * (width - len(a)) >= b + [0] * (width - len(b))
 
 
 def _get(base_url: str, path: str, field: str) -> str | None:
@@ -38,12 +57,11 @@ def _get(base_url: str, path: str, field: str) -> str | None:
     try:
         with urllib.request.urlopen(f"{base_url.rstrip('/')}{path}", timeout=30) as resp:
             return str(json.load(resp).get(field))
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError):  # AttributeError: JSON that is no object
         return None
 
 
 REPO = Path(__file__).resolve().parent.parent
-VERSION_PATH = "packages/api-contracts/src/tamal_contracts/__init__.py"
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -62,9 +80,15 @@ def later_version(repo: Path, wanted: str, seen: str) -> str | None:
         _git(repo, "fetch", "--no-tags", "--depth=200", "origin", seen)
     if _git(repo, "merge-base", "--is-ancestor", wanted, seen).returncode != 0:
         return None
-    shown = _git(repo, "show", f"{seen}:{VERSION_PATH}")
-    match = re.search(r'^API_VERSION\s*=\s*"([^"]+)"', shown.stdout, re.MULTILINE)
-    return match.group(1) if match else None
+    bases = _git(repo, "show", f"{seen}:{CHANGES_PATH}/bases.json")
+    listed = _git(repo, "ls-tree", "-z", "--name-only", seen, f"{CHANGES_PATH}/contract/")
+    if bases.returncode != 0 or listed.returncode != 0:
+        return None
+    names = [path.rsplit("/", 1)[-1] for path in listed.stdout.split("\0") if path]
+    try:
+        return counted(bases.stdout, names)
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def live(base_url: str, commit: str, version: str, repo: Path = REPO) -> tuple[bool, str]:
@@ -91,13 +115,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=int, default=480, help="seconds")
     args = parser.parse_args(argv)
     want = expected_version()
+    least = expected_version(kind="min_app")
     deadline = time.monotonic() + args.timeout
     seen = "no answer"
     while time.monotonic() < deadline:
         ok, seen = live(args.base_url, args.commit, want)
         if ok:
-            print(f"live: {seen}")
-            return 0
+            seen_least = _get(args.base_url, "/v1/health", "min_app_version")
+            if least_app_holds(seen_least, least):
+                print(f"live: {seen}, min_app_version {seen_least}")
+                return 0
+            if seen_least not in (None, "None"):  # an answer, and too low: no retry helps
+                print(f"live: {seen}, but min_app_version {seen_least} is below {least}")
+                return 1
+            seen += ", min_app_version not read yet"
         time.sleep(15)
     print(f"not live after {args.timeout} s: want {args.commit}, api_version {want}; saw {seen}")
     return 1

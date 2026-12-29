@@ -1,7 +1,8 @@
 """The settings of `/v1/pos/*` that come from the host's environment, read and checked in one place.
 
-- `TAMAL_MIN_APP_VERSION`: the least app version that may take a snapshot or pull (default
-  `0.1.0`). Up to four whole numbers of 1 to 6 digits, `1.4.0`.
+- `TAMAL_MIN_APP_VERSION`: a floor for the least app version that may take a snapshot or pull.
+  The least app is counted from the min_app notes (`tamal_contracts.MIN_APP_VERSION`, TM-1931);
+  this setting only raises it. Up to four whole numbers of 1 to 6 digits, `1.4.0`.
 - `TAMAL_POS_DB_CONNECTIONS`: how many database connections the POS routes may hold at once in
   this process (default 10). Past it a request answers `503` with `Retry-After`.
 - `TAMAL_SERVER_SECRET_V<n>`: the server secret (`mermia_api.server_secret`).
@@ -16,9 +17,9 @@ import re
 from collections.abc import Mapping
 
 from mermia_api import server_secret
+from tamal_contracts import MIN_APP_VERSION
 
 MIN_APP_VERSION_ENV = "TAMAL_MIN_APP_VERSION"
-DEFAULT_MIN_APP_VERSION = "0.1.0"
 MAX_CONNECTIONS_ENV = "TAMAL_POS_DB_CONNECTIONS"
 DEFAULT_MAX_CONNECTIONS = 10
 _MOST_CONNECTIONS = 500
@@ -48,13 +49,14 @@ def at_least(version: tuple[int, ...], least: tuple[int, ...]) -> bool:
 
 def min_app_version(environ: Mapping[str, str] | None = None) -> str:
     """The least app version that may sync, also sent in `PosSettings.min_app_version` and
-    `GET /v1/health`."""
+    `GET /v1/health`: the one the min_app notes count (`tamal_contracts.MIN_APP_VERSION`), or the
+    host's setting when that is higher. A stale lower setting never lowers it."""
     value = (os.environ if environ is None else environ).get(MIN_APP_VERSION_ENV)
     if value is None:
-        return DEFAULT_MIN_APP_VERSION
+        return MIN_APP_VERSION
     if not _SETTING.fullmatch(value):
         raise RuntimeError(f"{MIN_APP_VERSION_ENV} is not a version such as 1.4.0")
-    return value
+    return value if at_least(_numbers(value), _numbers(MIN_APP_VERSION)) else MIN_APP_VERSION
 
 
 def min_app_numbers(environ: Mapping[str, str] | None = None) -> tuple[int, ...]:

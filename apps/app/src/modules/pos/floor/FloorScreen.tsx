@@ -3,7 +3,6 @@ import { useLocalCatalog, useVoidInfo } from '../../../local/orderStore';
 import { useLocalFloor, useSyncState } from '../../../local/store';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
-import { Icon } from '../../../ui/Icon';
 import type { OrderTarget } from '../useOrderActions';
 import { usePosContext } from '../PosContext';
 import { filterAreas, openOrdersOf, openTablesOldestFirst, summarize } from './floor';
@@ -11,6 +10,7 @@ import { ClosedChecks } from './ClosedChecks';
 import { ElsewhereSection } from './ElsewhereSection';
 import { FloorModes, type FloorMode } from './FloorModes';
 import { FloorSheet, type Picked } from './FloorSheet';
+import { NewOrderButtons } from './NewOrderButtons';
 import { OpenTables } from './OpenTables';
 import { TableTile } from './TableTile';
 import { takeoutsReadyFirst } from './takeoutCard';
@@ -22,6 +22,7 @@ import { useFloorActions } from './useFloorActions';
 import { useAutoJoin } from './useJoinBills';
 import { useNow } from './useNow';
 import { WaiterStrip } from './WaiterStrip';
+import { useWorkingWaiters } from './useWorkingWaiters';
 import { tablesOfWaiter, waiterChips } from './waiterWaits';
 import '../floor.css';
 import '../floorPhone.css';
@@ -119,9 +120,11 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     () => ({ stations: floor.stations, kitchen: floor.kitchen, served: actions.held }),
     [floor.stations, floor.kitchen, actions.held],
   );
+  // TM-1948: waiters who signed in today show too, "Pepe · 0", when they hold no table.
+  const working = useWorkingWaiters(mayWatch);
   const chips = useMemo(
-    () => (mayWatch ? waiterChips(floor, now, waitOptions) : []),
-    [mayWatch, floor, now, waitOptions],
+    () => (mayWatch ? waiterChips(floor, now, waitOptions, working) : []),
+    [mayWatch, floor, now, waitOptions, working],
   );
   const [waiterId, setWaiterId] = useState<string | null>(null);
   // A waiter whose last table closed while chosen: back to every table.
@@ -129,6 +132,9 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     !moving && waiterId !== null && chips.some((chip) => chip.staffId === waiterId)
       ? waiterId
       : null;
+  // TM-1948: a chosen waiter with no table says so, where the tables would be.
+  const watchedIdle =
+    watched === null ? undefined : chips.find((c) => c.staffId === watched && c.idle);
   // TM-1890: "Abiertas" gives way to a waiter's tables while one is chosen, like "Mis mesas".
   const listOpen = view === 'open' && !moving && watched === null;
   const listAll = showAll || moving || watched !== null || listOpen;
@@ -246,28 +252,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
       {actions.node}
       <JoinNotice text={joinNotice.text} />
       <WaitingLine />
-      <div className="pos-floor-new" role="group" aria-label={S.pos.floor.newOrder}>
-        <button
-          type="button"
-          className="pos-new"
-          onClick={() => {
-            onOrder({ orderId: null, tableId: null, channel: 'takeout' });
-          }}
-        >
-          <Icon name="bag" />
-          {S.pos.floor.newTakeout}
-        </button>
-        <button
-          type="button"
-          className="pos-new"
-          onClick={() => {
-            onOrder({ orderId: null, tableId: null, channel: 'counter' });
-          }}
-        >
-          <Icon name="bolt" />
-          {S.pos.floor.newQuickSale}
-        </button>
-      </div>
+      <NewOrderButtons onOrder={onOrder} />
 
       <div className="pos-floor-filters">
         <FloorModes
@@ -329,6 +314,11 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           </div>
           <ul className="pos-tables">{mine.map(renderTile)}</ul>
         </section>
+      )}
+      {watchedIdle !== undefined && (
+        <p className="pos-detail-empty" data-testid="waiter-no-tables">
+          {S.pos.floor.waiterNoTables(watchedIdle.name)}
+        </p>
       )}
       {(listOpen ? [] : areas).map(({ area, tables: inArea }) => {
         // #1813: one waiter chosen: only their tables, the longest wait first.

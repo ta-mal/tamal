@@ -133,13 +133,17 @@ def crud(
     listed: bool = True,
     patch: Callable[[Any, Any], Any] = patched,
     archive: Callable[[Any], None] | None = None,
+    guard: Callable[[HTTPAuthorizationCredentials | None], None] | None = None,
 ) -> None:
     """Register list, create, read, update and archive for one resource.
 
     The mock answers from the demo restaurant and stores nothing: a create echoes what it
     would have saved, an update returns the demo row with the change applied. `changed` is
-    for the few resources the mock does remember: it is given the updated row. `shown` is what
-    the caller may see of a row, given their token (an ingredient's cost needs `costing.read`).
+    for the few resources the mock does remember: it is given the updated row. `guard` (TM-1934)
+    is given the caller's token before a create, update or archive, and raises the real API's
+    `403` for a role without the write permission; without it the mock answers every role.
+    `shown` is what the caller may see of a row, given their token (an ingredient's cost needs
+    `costing.read`).
     `listed=False` leaves out the list route: the caller registers its own, with filters;
     `can_read=False` the read by id, for a resource the contract only lists. `patch` is for an
     update with a field the resource does not have (an ingredient's `unit_cost`). `archive` is
@@ -179,6 +183,8 @@ def crud(
         **perm(write),
     )
     def create_(body: create, auth: UserAuth, idempotency_key: IdempotencyKey = None) -> resource:  # type: ignore[valid-type]
+        if guard is not None:
+            guard(auth)
         return show(build(body), auth)
 
     if can_read:
@@ -197,6 +203,8 @@ def crud(
         **perm(write),
     )
     def update_(id: UUID, body: update, auth: UserAuth) -> resource:  # type: ignore[valid-type]
+        if guard is not None:
+            guard(auth)
         old = find(items(), id, what_es)
         row = patch(old, body)
         if settle is not None:
@@ -216,7 +224,9 @@ def crud(
             summary=f"Archive a {label}",
             description="Hides it from now on. History that points at it is kept.",
         )
-        def archive_(id: UUID) -> Response:
+        def archive_(id: UUID, auth: UserAuth) -> Response:
+            if guard is not None:
+                guard(auth)
             row = find(items(), id, what_es)
             if archive is not None:
                 archive(row)
