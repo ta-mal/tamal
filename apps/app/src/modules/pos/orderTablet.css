@@ -178,6 +178,12 @@
     font-size: 13px;
     white-space: nowrap;
   }
+  /* #1935: a name never squeezes the dish: a long one is cut with an ellipsis. */
+  .pos-tline .pos-sent-mark.has-who {
+    max-width: 22ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .pos-tline.is-sent > .pos-tline-main {
     grid-column: 1;
   }
