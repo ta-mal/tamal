@@ -80,7 +80,7 @@ for (const size of SIZES) {
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
     await page
       .getByRole('dialog', { name: 'Dividir cuenta' })
-      .getByRole('button', { name: '3 partes' })
+      .getByRole('button', { name: 'Entre 3' })
       .click();
     await expect(checks(page).getByRole('listitem')).toHaveCount(3);
     await shot(page, `1260-${size.name}-split3`);

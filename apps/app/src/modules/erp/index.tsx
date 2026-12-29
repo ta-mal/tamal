@@ -8,6 +8,7 @@ import { DishCosting } from './costing/DishCosting';
 import { ExpensesHome } from './finance/expenses/ExpensesHome';
 import { FinanceSummary } from './finance/FinanceSummary';
 import { PurchasingHome } from './purchasing/PurchasingHome';
+import { ReportsOnTablet } from './ReportsOnTablet';
 import { InventoryHome } from './inventory/InventoryHome';
 import type { InventoryAccess } from './inventory/kit';
 import { askNewExpense, canRecordExpense } from './finance/expenses/expenses';
@@ -94,6 +95,12 @@ export default function ErpModule(props: ModuleScreenProps) {
       <PurchasingHome access={stock} canSpend={roleHasPermission(admin.role, 'finance.write')} />
     );
   }
+  // #1859: on a PIN tablet Reportes says where the full reports will be and opens Ventas de hoy
+  const reportsNote = admin === null && tablet !== null && props.moduleId === 'reports';
+  if (reportsNote) {
+    const note = <ReportsOnTablet onToday={props.toModule?.('today')} />;
+    for (const section of props.sections) built[section.id] = note;
+  }
   // #2000 (proposed, "cortes-anteriores"): on a PIN tablet, Turnos de caja is Caja's "Cortes
   // anteriores" (the server decides whose: a manager's every closed shift of the location)
   // TODO: #2022 the back office (an account session) lists them too, not the placeholder
@@ -122,9 +129,16 @@ export default function ErpModule(props: ModuleScreenProps) {
         'counts',
         'purchases',
         'inbox',
+        ...(reportsNote ? props.sections.map((s) => s.id) : []),
         ...(built.shifts !== undefined ? ['shifts'] : []),
       ]}
-      bare={['costing', 'inventory', 'purchasing', 'alerts']}
+      bare={[
+        'costing',
+        'inventory',
+        'purchasing',
+        'alerts',
+        ...(reportsNote ? ['reports' as const] : []),
+      ]}
     />
   );
 }

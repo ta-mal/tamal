@@ -29,7 +29,6 @@ from pydantic import BaseModel, ValidationError
 from mermia_api.pos.drawer_sql import REACH, in_reach, may_take
 from tamal_contracts.pos import (
     CashMovement,
-    DiscountKind,
     Order,
     OrderEventKind,
     OrderStatus,
@@ -41,6 +40,7 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_pos_core.corte_detail import case_people
+from tamal_pos_core.corte_discounts import discount_people
 from tamal_pos_core.dish_refund import REFUND_REACH_DAYS
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.recount_pin import recount_people
@@ -457,13 +457,8 @@ def read_shift_report(
     }
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     people |= {z.opened_by for z in others}  # the other side of a moved sale (#383)
-    # who gave and who allowed each courtesy the corte lists (#847)
-    for o in orders:
-        for line in o.lines:
-            if line.discount is not None and line.discount.kind is DiscountKind.courtesy:
-                people.add(line.discount.by)
-                if line.discount.authorized_by is not None:
-                    people.add(line.discount.authorized_by)
+    # who gave and who allowed each courtesy (#847) and each other discount (#1800) the corte lists
+    people |= discount_people(orders)
     # who entered each `qr` payment in review (#950)
     # TODO: #954 a database test of the names once the database knows `qr` (#871)
     people |= {
