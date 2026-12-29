@@ -265,6 +265,13 @@ agent knows the contract part). "Today" names the file it changes.
   fine. "+" adds one from 7 (up to 99); tapping the chosen chip again clears it. Before the order
   exists the tap is held and goes in with the first dish. ERMO decided 2026-12-19 (#1134): optional,
   like Toast, never a sheet or a keyboard.
+- **The count after the first send (#2172, proposed, recommended default (waiter loop r135)):**
+  the folded title "Mesa 7 · 4 pers." is a button: one tap opens the chips as a small sheet
+  "Personas" (a number or a clear saves and closes it: 2 taps in all; "+" goes on from 7, "Listo"
+  closes). With no count, a dashed chip "+ Personas" stands beside the folio and does the same.
+  The table's actions (⋯ on Mesas) offer "Personas" too, for a manager covering the floor. Same
+  `guests` fact and `changed_at.guests` clock, open table orders only. Rules:
+  `docs/decisions/entries/pos-sync/TM-2172.md`.
 - **Nota de mesa (design addition, #1883, proposed, recommended default "nota-de-mesa"; waiter
   loop r62):** a table's order bar has one chip, **Nota de mesa** (dashed while empty), for what
   the whole floor must know and is no dish's business ("Silla para bebé", "Cumpleaños",

@@ -101,6 +101,7 @@ import { joinMarksOf } from '../floor/otherJoins';
 import { appsFor } from '../../../local/deliveryApps';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
+import { GuestsSheet } from './GuestsSheet';
 import { TableNoteSheet } from './TableNoteSheet';
 import { useTableNote } from './useTableNote';
 import { useOrderName } from './useOrderName';
@@ -296,6 +297,8 @@ export function OrderScreen({
   // #1883: "Nota de mesa", the note of a table's order.
   const tableNoteState = useTableNote(nameState.target, order);
   const [notingTable, setNotingTable] = useState(false);
+  // TM-2172: the guests sheet, reopened from the folded title after the first send.
+  const [guestsOpen, setGuestsOpen] = useState(false);
   // #1649: "¿Para cuándo?" of a take-out.
   const pickupState = usePickup(nameState.target, order);
   // #1194: set while "Enviar y cobrar" waits for its send: the pay sheet follows, not Mesas.
@@ -692,6 +695,7 @@ export function OrderScreen({
       transferring ||
       naming ||
       notingTable ||
+      guestsOpen ||
       cancelling ||
       leaving ||
       billing !== null ||
@@ -967,6 +971,18 @@ export function OrderScreen({
       order={shown}
       pending={provisional !== null}
       foldGuests={!guestState.offered}
+      onGuests={
+        // TM-2172: after the first send the folded count can still be changed (open table order).
+        canSell &&
+        provisional === null &&
+        order?.status === 'open' &&
+        order.table_id != null &&
+        !guestState.offered
+          ? () => {
+              setGuestsOpen(true);
+            }
+          : undefined
+      }
       fallbackTitle={
         nameState.name === null ? fallbackTitle : `${nameState.name} · ${fallbackTitle}`
       }
@@ -1334,6 +1350,15 @@ export function OrderScreen({
         <p role="alert" className="pos-detail-empty">
           {guestState.error ?? nameState.error ?? pickupState.error ?? tableNoteState.error}
         </p>
+      )}
+      {guestsOpen && (
+        <GuestsSheet
+          guests={guestState.guests}
+          onChoose={guestState.choose}
+          onClose={() => {
+            setGuestsOpen(false);
+          }}
+        />
       )}
       {notingTable && (
         <TableNoteSheet

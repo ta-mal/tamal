@@ -8,6 +8,7 @@ import { useOrderCommands } from '../../../local/orderStore';
 import { localDb } from '../../../local/store';
 import { S } from '../../../strings';
 import { BillSheet } from '../order/BillSheet';
+import { GuestsSheet } from '../order/GuestsSheet';
 import { TransferSheet } from '../order/TransferSheet';
 import { usePosContext } from '../PosContext';
 import { messageOf, type OrderTarget } from '../useOrderActions';
@@ -53,6 +54,7 @@ export function useFloorActions({
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   const [tableId, setTableId] = useState<string | null>(null);
   const [joining, setJoining] = useState<string | null>(null);
+  const [guesting, setGuesting] = useState<string | null>(null);
   const [moving, setMoving] = useState<{ order: Order; label: string } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -281,10 +283,14 @@ export function useFloorActions({
   );
 
   const act = useCallback(
-    (action: 'free' | 'bill' | 'split' | 'move' | 'merge', order: Order) => {
+    (action: 'free' | 'bill' | 'split' | 'move' | 'merge' | 'guests', order: Order) => {
       if (floorTable === null) return;
       setTableId(null);
-      if (action === 'free') {
+      if (action === 'guests') {
+        // TM-2172: the count of people, set from the table's actions (any seller, any waiter's table).
+        setFailure(null);
+        setGuesting(order.id);
+      } else if (action === 'free') {
         // #1922 (proposed, "liberar-mesa"): the empty bill is cancelled as a release. Nothing is
         // lost, so there is no Deshacer: a tap on the free table opens it again.
         const label = S.pos.release.done(S.pos.orderTitle.table(floorTable.table.label));
@@ -313,6 +319,7 @@ export function useFloorActions({
 
   const billOrder = allOrders.find((each) => each.id === bill.shown) ?? null;
   const joinOrder = allOrders.find((each) => each.id === joining) ?? null;
+  const guestOrder = allOrders.find((each) => each.id === guesting) ?? null;
 
   const undo = toast?.undo;
   const node: ReactNode = (
@@ -353,6 +360,19 @@ export function useFloorActions({
           permissions={permissions ?? []}
           onHandOverAll={handOverAll}
           onClose={closeSheet}
+        />
+      )}
+      {guestOrder !== null && commands !== null && (
+        <GuestsSheet
+          guests={guestOrder.guests ?? null}
+          onChoose={(next) => {
+            commands.setGuests(guestOrder.id, next).catch((error: unknown) => {
+              setFailure(messageOf(error));
+            });
+          }}
+          onClose={() => {
+            setGuesting(null);
+          }}
         />
       )}
       {billOrder !== null && (

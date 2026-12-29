@@ -159,6 +159,33 @@
   }
 }
 
+/* TM-2172: the folded count in the title ("Mesa 2 · 4 pers.") is a button that looks like the
+   title's own text; with no count a dashed "+ Personas" chip stands next to the folio. */
+.pos-order-head .pos-title-people {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.pos-guests-chip {
+  flex: none;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 /* #1883 "Nota de mesa": a table's chip in the bar, dashed while empty ("Nota de mesa"), solid
    with the note itself once set, cut with "…" so the bar keeps one row (its tip is the whole
    note). It pushes itself to the right; "Mover o unir" stays next to it. */
