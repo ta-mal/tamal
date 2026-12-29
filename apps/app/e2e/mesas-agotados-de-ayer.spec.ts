@@ -47,6 +47,7 @@ async function mark(page: Page, dish: string, kept: boolean): Promise<void> {
   const button = pick.getByRole('button', { name: `Agotar ${dish}` });
   await expect(button).toBeEnabled();
   await button.click();
+  await page.getByTestId('cocina-agotar-confirm').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByTestId('cocina-sold-out-done')).toContainText(`${dish} quedó agotado.`);
   await expect(page.getByTestId('cocina-sold-out-done')).toHaveCount(0, { timeout: 15_000 });
