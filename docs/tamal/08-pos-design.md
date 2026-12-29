@@ -61,7 +61,9 @@ Eight rules. A screen that breaks one needs a written reason.
    button says "Imprimiendo en Cocina…" and gives up after 8 seconds (proposed; section 9).
 7. **Words, not colour alone, and nothing smaller than 13 px** (DESIGN.md), except the 12 px
    names under the rail and phone bar icons, which DESIGN.md allows. Every primary action is
-   56 px tall; every target is at least 48 px each way.
+   56 px tall; every target is at least 48 px each way. On a tablet's Mesas tile the key lines
+   (who and guests, "En cocina N min", the wait, the total) are 16 px and the state word 14 px
+   (TM-1965, proposed, recommended default (waiter loop r86); `docs/decisions/pos-sync.md`).
 8. **The same action has the same name everywhere.** "Enviar" sends to the kitchen, "Imprimir
    cuenta" prints the bill, "Cobrar" takes money, "Cambiar de mesa" moves an order. The toast after an action repeats its verb
    ("Enviado a Cocina y Barra").
