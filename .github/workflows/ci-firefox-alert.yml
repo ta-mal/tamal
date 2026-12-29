@@ -60,6 +60,13 @@ jobs:
               echo "CI run $RUN_ID was cancelled before any Firefox shard started."
               exit 0
             fi
+            # TM-2026: a docs-only push skips the shards; a skipped matrix job keeps its unexpanded name.
+            skipped=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
+              --jq '.jobs[] | select((.name | startswith("App (Playwright,")) and .conclusion == "skipped") | .name')
+            if [ -n "$skipped" ]; then
+              echo "The Playwright shards were skipped in CI run $RUN_ID (a docs-only change): nothing to report."
+              exit 0
+            fi
             echo "No Firefox shard found in CI run $RUN_ID: the job names changed? Fix this step's filter."
             exit 1
           fi
