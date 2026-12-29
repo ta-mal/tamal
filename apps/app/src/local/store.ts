@@ -90,6 +90,13 @@ export interface LocalFloor {
   floor: Floor | null;
   /** True when the read failed (the database would not open): nothing to show yet. */
   failed: boolean;
+  /**
+   * True when `floor` is a read of the data as it is now: the last sync change and the last write
+   * of this device are both in it (TM-2025). While a read is on its way the floor is about to
+   * move (a table another device opened, a takeout gone), and a tap on a tile in that moment
+   * presses it and releases on the one that moved under the pointer.
+   */
+  current: boolean;
 }
 
 /** The last floor read, kept for `peekFloorOrder`. */
@@ -122,7 +129,12 @@ export function useLocalFloor(): LocalFloor {
   // Also when this device wrote an order: the table shows it at once.
   const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
   const changes = `${String(synced)}:${String(writes)}`;
-  const [state, setState] = useState<LocalFloor>({ floor: null, failed: false });
+  const [state, setState] = useState<{ floor: Floor | null; failed: boolean; read: string }>({
+    floor: null,
+    failed: false,
+    read: '',
+  });
+  const readKey = `${changes}:${String(hasSnapshot)}`;
   useEffect(() => {
     let stopped = false;
     void localDb()
@@ -131,17 +143,17 @@ export function useLocalFloor(): LocalFloor {
       .then(
         (floor) => {
           lastFloor = floor;
-          if (!stopped) setState({ floor, failed: false });
+          if (!stopped) setState({ floor, failed: false, read: readKey });
         },
         () => {
-          if (!stopped) setState({ floor: null, failed: true });
+          if (!stopped) setState({ floor: null, failed: true, read: readKey });
         },
       );
     return () => {
       stopped = true;
     };
-  }, [changes, hasSnapshot]);
-  return state;
+  }, [changes, hasSnapshot, readKey]);
+  return { floor: state.floor, failed: state.failed, current: state.read === readKey };
 }
 
 const NO_FLOOR: Floor = { areas: [], elsewhere: [], names: {}, waiters: [] };

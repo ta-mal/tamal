@@ -382,6 +382,16 @@
   margin: 2px 0 0;
   color: var(--muted-foreground);
 }
+/* #1800: a reason's subtotal over its cases (the cases indent under it by their left rule). */
+.corte-case-reason {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
 .corte-case-more {
   margin: 0;
   padding: 0 14px 10px;

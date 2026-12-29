@@ -8,8 +8,9 @@ import {
   reversalReason,
   type TicketContext,
 } from '@tamal/tickets';
-import type { ReactNode } from 'react';
 import { formatCentavos, S } from '../../../strings';
+import { CorteDiscounts } from './CorteDiscounts';
+import { Case, Group } from './CorteGroup';
 
 const T = S.pos.cash;
 const P = paper.shift;
@@ -36,10 +37,13 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
   const reversedCount = report.reversed_payments_count ?? 0;
   const remakesCount = report.remakes_count ?? 0;
   // TODO: #1691 a fourth group, "Cuentas reabiertas": folio, reason, who and who allowed it
-  if (report.voids_count === 0 && remakesCount === 0 && reversedCount === 0) return null;
+  // #1800: and the discounts and courtesies
+  const given = (report.discount_reasons ?? []).length + (report.courtesy_reasons ?? []).length > 0;
+  if (report.voids_count === 0 && remakesCount === 0 && reversedCount === 0 && !given) return null;
   return (
     <section className="corte-cases" aria-labelledby="corte-cases-title" data-testid="corte-cases">
       <h3 id="corte-cases-title">{T.casesTitle}</h3>
+      <CorteDiscounts report={report} context={context} />
       <Group
         id="voids"
         label={T.casesVoids}
@@ -122,46 +126,5 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
         ))}
       </Group>
     </section>
-  );
-}
-
-/** One kind of case: a native disclosure, closed, its summary the count and the sum. */
-function Group(props: {
-  id: string;
-  label: string;
-  count: number;
-  amount: string;
-  omitted: number;
-  children: ReactNode;
-}) {
-  if (props.count === 0) return null;
-  return (
-    <details className="corte-case-group" data-testid={`corte-cases-${props.id}`}>
-      <summary>
-        <span className="corte-case-label">{props.label}</span>
-        <span className="corte-case-count">{props.count}</span>
-        <span className="corte-case-amount">{props.amount}</span>
-      </summary>
-      <ol>{props.children}</ol>
-      {props.omitted > 0 && <p className="corte-case-more">{P.omitted(props.omitted)}</p>}
-    </details>
-  );
-}
-
-/** One case: what and how much, then its facts, a line per group of them. */
-function Case(props: { title: string; amount: string; lines: (string | null)[][] }) {
-  return (
-    <li className="corte-case" data-testid="corte-case">
-      <div className="corte-case-what">
-        <b>{props.title}</b>
-        <span className="corte-case-amount">{props.amount}</span>
-      </div>
-      {props.lines
-        .map((facts) => facts.filter((f): f is string => f !== null && f !== ''))
-        .filter((facts) => facts.length > 0)
-        .map((facts) => (
-          <p key={facts.join('|')}>{facts.join(' · ')}</p>
-        ))}
-    </li>
   );
 }
