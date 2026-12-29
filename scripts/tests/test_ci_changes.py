@@ -39,6 +39,7 @@ def test_light_changes_skip_the_heavy_jobs(paths: list[str]) -> None:
         ["docs/a.md", OPENAPI],  # a note with the OpenAPI file
         [f"{NOTES}bases.json"],  # only the notes are light, not the version file
         [f"{NOTES}contract/x.py"],
+        [f"{NOTES}min_app/TM-5.md"],  # raises the least app version the build reads
         ["pnpm-lock.yaml"],
         ["uv.lock"],
         ["packages/money/README.md"],  # a markdown file inside a code folder

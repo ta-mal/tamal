@@ -29,6 +29,9 @@ def is_light(path: str) -> bool:
         return True
     # A contract change note. The OpenAPI file and the contract code are not light, so a change
     # that also touches them is heavy through its own paths.
+    # min_app notes are not light: they raise the least app version the app build reads.
+    if path.startswith(NOTES_DIR + "min_app/"):
+        return False
     return path.startswith(NOTES_DIR) and path.endswith(NOTE_SUFFIXES)
 
 
