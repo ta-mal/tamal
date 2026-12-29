@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials
 
 from tamal_contracts import API_VERSION
 from tamal_contracts import catalog as c
@@ -29,6 +30,7 @@ from tamal_mock_api.kit import (
     UserAuth,
     crud,
     find,
+    forbidden,
     page,
     patched,
     perm,
@@ -344,7 +346,38 @@ def _remember_category(body: c.MenuCategoryCreate) -> c.MenuCategory:
     """A category made in the menu editor is listed and can hold items (TM-158)."""
     made = c.MenuCategory(id=uuid4(), version=1, **body.model_dump())
     STATE.new_categories.append(made)
+    STATE.mark_category(made)  # TM-1934: the tablets get it with their next pull
     return made
+
+
+def _may_write_categories(auth: HTTPAuthorizationCredentials | None) -> None:
+    """TM-1934, as the real API: a category is written only with `catalog.write`."""
+    if P.catalog_write not in me_of(auth.credentials if auth else "").permissions:
+        raise forbidden()
+
+
+def _category_in_use(category: c.MenuCategory) -> ApiError:
+    return ApiError(
+        409,
+        ErrorCode.conflict,
+        "The category still has active items or subcategories.",
+        "Esta categoría todavía tiene productos o subcategorías activos. "
+        "Archívalos o muévelos primero.",
+    )
+
+
+def _hidden_only_when_empty(old: c.MenuCategory, row: c.MenuCategory) -> c.MenuCategory:
+    """As the real API: a category with active dishes is not archived (`is_active: false`)."""
+    if old.is_active and not row.is_active:
+        held = any(m.is_active and m.category_id == old.id for m in STATE.full_menu())
+        if held:
+            raise _category_in_use(old)
+    return row
+
+
+def _archive_category(row: c.MenuCategory) -> None:
+    _hidden_only_when_empty(row, row.model_copy(update={"is_active": False}))
+    STATE.change_category(row.model_copy(update={"is_active": False, "version": row.version + 1}))
 
 
 crud(
@@ -362,6 +395,9 @@ crud(
     write=P.catalog_write,
     what_es="category",
     build=_remember_category,
+    settle=_hidden_only_when_empty,
+    archive=_archive_category,
+    guard=_may_write_categories,
 )
 
 

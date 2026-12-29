@@ -49,29 +49,55 @@ export function indexMenu(items: readonly MenuItem[]): SearchIndex {
 export function search(index: SearchIndex, query: string): MenuItem[] {
   const typed = wordsOf(query);
   if (typed.length === 0) return [];
-  const starts: MenuItem[] = [];
+  // TM-1930: each word typed is also tried as its singular ("quesadillas", "limones").
+  const forms = typed.map((part) => {
+    const one = singular(part);
+    return one === part ? [part] : [part, one];
+  });
+  const starts = (words: readonly string[], i: number) =>
+    (forms[i] ?? []).some((form) => words.some((word) => word.startsWith(form)));
+  const has = (words: readonly string[], i: number) =>
+    (forms[i] ?? []).some((form) => words.some((word) => word.includes(form)));
+  const exacts: MenuItem[] = [];
+  const prefixes: MenuItem[] = [];
   const contains: MenuItem[] = [];
   const told: MenuItem[] = [];
+  const wanted = new Set(typed.map(singular));
   for (const { item, words, info } of index.entries) {
     let every = true;
     let prefix = true;
-    for (const part of typed) {
-      if (words.some((word) => word.startsWith(part))) continue;
+    for (let i = 0; i < typed.length; i++) {
+      if (starts(words, i)) continue;
       prefix = false;
-      if (!words.some((word) => word.includes(part))) {
+      if (!has(words, i)) {
         every = false;
         break;
       }
     }
-    if (every) (prefix ? starts : contains).push(item);
-    else if (
-      info.length > 0 &&
-      typed.every((part) => [...words, ...info].some((word) => word.startsWith(part)))
-    ) {
+    if (every && prefix) {
+      // Exact: the name is made of the words typed and nothing else ("Quesadillas").
+      const named = wordsOf(item.name).map(singular);
+      const exact =
+        named.length > 0 &&
+        named.every((w) => wanted.has(w)) &&
+        wanted.size === new Set(named).size;
+      (exact ? exacts : prefixes).push(item);
+    } else if (every) contains.push(item);
+    else if (info.length > 0 && typed.every((_, i) => starts([...words, ...info], i))) {
       told.push(item);
     }
   }
-  return [...starts, ...contains, ...told];
+  return [...exacts, ...prefixes, ...contains, ...told];
+}
+
+/** A Spanish plural without its ending, for search only: "quesadillas" to "quesadilla",
+ * "limones" to "limon" (-es after a consonant). Short words are left alone. */
+export function singular(word: string): string {
+  if (word.length > 4 && word.endsWith('es') && !'aeiou'.includes(word.charAt(word.length - 3))) {
+    return word.slice(0, -2);
+  }
+  if (word.length > 3 && word.endsWith('s')) return word.slice(0, -1);
+  return word;
 }
 
 /**

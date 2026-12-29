@@ -163,6 +163,9 @@ class PosState:
         self.menu: dict[UUID, tuple[int, MenuItem]] = {}
         self.new_categories: list[MenuCategory] = []
         self.changed_categories: dict[UUID, MenuCategory] = {}  # demo ones changed (#1236)
+        # TM-1934: every category the menu editor made or changed, with the number of its last
+        # change: the devices get it in their pull (the snapshot lists them all).
+        self.category_marks: dict[UUID, tuple[int, MenuCategory]] = {}
         # #1244: the clock of the change that stands for each dish's `is_available` (a manager's
         # mark from a tablet, or the back office's PATCH at the mock's clock); none until set.
         self.availability_clock: dict[UUID, dt.datetime] = {}
@@ -392,7 +395,12 @@ class PosState:
             *self.new_categories,
         ]
 
+    def mark_category(self, category: MenuCategory) -> None:
+        """TM-1934: a made or changed category goes to the devices with their next pull."""
+        self.category_marks[category.id] = (self._next(), category)
+
     def change_category(self, category: MenuCategory) -> None:
+        self.mark_category(category)
         made = [m.id for m in self.new_categories]
         if category.id in made:
             self.new_categories[made.index(category.id)] = category
@@ -639,6 +647,7 @@ class PosState:
             *self.shifts.values(),
             *self.cash.values(),
             *self.menu.values(),
+            *self.category_marks.values(),
             *self.groups.values(),
             self.location,
             self.settings,
@@ -654,6 +663,9 @@ class PosState:
             settings=self.pos_settings()
             if any(isinstance(x, TenantSettings) for x in sent)
             else None,
+            menu_categories=Changes[MenuCategory](
+                upserts=demo.for_device(x for x in sent if isinstance(x, MenuCategory))
+            ),
             menu_items=Changes[MenuItem](
                 upserts=demo.for_device(shown_menu(x for x in sent if isinstance(x, MenuItem)))
             ),
