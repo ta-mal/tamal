@@ -66,7 +66,7 @@ export function cardReference(text: string | null | undefined): string | null {
   return clean;
 }
 
-const TRANSFER_REFERENCE_MAX = 30;
+export const TRANSFER_REFERENCE_MAX = 30;
 /** A SPEI tracking key is much longer; 4 only catches a slip of the finger (TM-1895). */
 const TRANSFER_REFERENCE_MIN = 4;
 
