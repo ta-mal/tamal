@@ -105,7 +105,8 @@ test.describe('a dish that runs out after the table sent it (#1903)', () => {
     await expect(tile(page, label)).toBeVisible();
     await expect(tile(page, label).getByTestId('tile-sold-out')).toHaveCount(0);
 
-    // The cook runs out: "Agotar", the dish (2 taps, no PIN).
+    // The cook runs out: "Agotar", the dish, then the one button (#1877: the sheet stays open
+    // to tick more dishes; no PIN).
     const cook = await kitchenTablet(browser, baseURL);
     marked.push(pozoleId);
     await cook.getByTestId('cocina-agotar-chip').click();
@@ -113,6 +114,7 @@ test.describe('a dish that runs out after the table sent it (#1903)', () => {
       .getByTestId('cocina-agotar-sheet')
       .getByRole('button', { name: `Agotar ${pozole}` })
       .click();
+    await cook.getByTestId('cocina-agotar-confirm').click();
     await expect(cook.getByTestId('cocina-sold-out-done')).toContainText(
       `${pozole} quedó agotado.`,
     );
