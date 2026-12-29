@@ -152,7 +152,8 @@ test.describe('"Nota de mesa" (#1883)', () => {
       page,
     }) => {
       await page.setViewportSize(size);
-      const table = await giveOwnTable(page);
+      // A fixed label: the name measured is the same width every run (the table is still new).
+      const table = await giveOwnTable(page, 'M12345');
       const dish = await makeDish(page);
       try {
         await keepSalesOnTablet(page);
