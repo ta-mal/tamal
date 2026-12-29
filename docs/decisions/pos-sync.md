@@ -2,6 +2,8 @@
 
 Owner: Guillermo (POS and `/v1/pos/*`). The rules are in `docs/tamal/03-api-contract.md` section 5 and the code in `packages/pos-core`.
 
+New entries and "Now" lines no longer go in this file: each ticket adds its own file in `entries/pos-sync/` (newest first: `python3 scripts/decision_entries.py index pos-sync --now`). The entries below stay where they are (TM-2039).
+
 ## Now
 
 Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); a tablet reads the server's shift report and the back office reads orders, shifts and shift reports (TM-176), and since contract v0.9 a sale counts in one shift report, the one of its closing payment (TM-358, proposed), decided since v0.10 when the order first ends, with a closed shift keeping what its cashier counted and listing later changes (TM-377 to TM-380, proposed); a push has a time cap and runs one at a time per tablet (#329); each tablet has its own rate limits on the three routes, and a push checks its token and derives its proof keys before any lock (#330); closed orders reach the sales facts, with gaps, a reconcile, a re-project, holds a manager clears and a cut-over date per location (TM-291); contract v0.6 defines the back office's routes for held sales and the start date (TM-312 contract PR) and the #312 routes PR serves them for real with ERMO's `ownerdate` and `warn` answers of 2026-12-08, switchable in `mermia_api.pos.sales_rules` (under `ownerdate` only owners and admins clear holds until #157 links manager accounts to staff rows); `ingredient_effects`, the reset-clock, the late-fact and the settings pick-list and owner (#305) questions are open; the IVA 16 % settings default was decided on 2026-12-07.
