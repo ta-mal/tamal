@@ -127,6 +127,7 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) 
             "generated_at": now,
             "location": STATE.location[1],
             "settings": STATE.pos_settings(),
+            "menu_categories": demo.for_device(STATE.categories()),
             "menu_items": STATE.menu_items(),
             "modifier_groups": STATE.modifier_groups(),
             "staff": pos_staff(caller.verifier_key, caller.scope),
