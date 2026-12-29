@@ -87,14 +87,15 @@ export function SeatButtons({
   name,
   title,
   doneOf,
-  busyOf,
+  busy,
   onDish,
 }: {
   seats: readonly SeatPart[];
   name: string;
   title: string;
   doneOf: (line: KitchenLineView) => boolean;
-  busyOf: (line: KitchenLineView) => boolean;
+  /** Any plate of the row still saving: no seat is tapped meanwhile, so none is written twice. */
+  busy: boolean;
   onDish: (lines: KitchenLineView[]) => void;
 }) {
   return (
@@ -104,9 +105,9 @@ export function SeatButtons({
       </span>
       {seats.map((part) => {
         const done = part.lines.every(doneOf);
-        const busy = part.lines.some(busyOf);
         const seat = seatName(part.seat);
-        const dish = `${String(part.plates)} ${name}`;
+        const tap = tapLines(part.lines, doneOf);
+        const dish = `${String(tap.reduce((sum, l) => sum + l.plates, 0))} ${name}`;
         return (
           <button
             key={part.seat ?? 'mesa'}
@@ -118,7 +119,7 @@ export function SeatButtons({
             aria-busy={busy}
             aria-label={done ? K.seatUndoFor(seat, dish, title) : K.seatDoneFor(seat, dish, title)}
             onClick={() => {
-              onDish(tapLines(part.lines, doneOf));
+              onDish(tap);
             }}
           >
             {done && (

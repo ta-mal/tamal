@@ -156,5 +156,22 @@ test.describe('Cocina groups a big table by dish (#2004)', () => {
     await seatsOf(1).filter({ hasText: /^10$/ }).click();
     await expect(seatsOf(1).filter({ hasText: /10$/ })).toHaveAttribute('aria-pressed', 'true');
     await expect(rows).toHaveCount(2);
-    await expect(listo).toHaveText('Listo lo que falta (11)');  });
+    await expect(listo).toHaveText('Listo lo que falta (11)');
+
+    // The kids' row then marks only the plates left (9 and 11): 10 stays done, not taken back.
+    await rows
+      .nth(1)
+      .getByRole('button', { name: new RegExp(`^Hecho: 2 ${dish}, Mesa`) })
+      .click();
+    await expect(rows.nth(1)).toHaveAttribute('data-done', 'true');
+    await expect(seatsOf(1).filter({ hasText: /10$/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(listo).toHaveText('Listo lo que falta (9)');
+
+    // The last row left is the ticket's Listo: the ticket goes to Listas.
+    await rows
+      .nth(0)
+      .getByRole('button', { name: new RegExp(`^Hecho: 9 ${dish}, Mesa`) })
+      .click();
+    await expect(ticket).toHaveCount(0);
+  });
 });

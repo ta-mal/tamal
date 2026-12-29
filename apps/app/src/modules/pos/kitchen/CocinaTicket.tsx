@@ -106,7 +106,15 @@ export function CocinaTicket({
         {rows.map((row) => {
           const { line } = row;
           const done = tappable(line) && row.lines.every(doneOf);
-          const dish = `${row.qty} ${line.name}`;
+          // #2004: what the row's tap writes (the plates left, or all of them to take back), and
+          // the count it names: "Hecho: 2 Gringa" when 1 of 3 is already done.
+          const tap = tapLines(row.lines, doneOf);
+          const tapQty =
+            tap.length === row.lines.length
+              ? row.qty
+              : String(tap.reduce((sum, l) => sum + Number(l.qty), 0));
+          const dish = `${tapQty} ${line.name}`;
+          const busy = row.lines.some(busyOf);
           // #2004: two seats or more show under the row, as buttons when the dish can be marked.
           const manySeats = row.seats.length > 1;
           const body = (
@@ -132,11 +140,11 @@ export function CocinaTicket({
                   type="button"
                   className="cocina-line-tap"
                   aria-pressed={done}
-                  disabled={row.lines.some(busyOf)}
-                  aria-busy={row.lines.some(busyOf)}
+                  disabled={busy}
+                  aria-busy={busy}
                   aria-label={done ? K.dishUndoFor(dish, title) : K.dishDoneFor(dish, title)}
                   onClick={() => {
-                    onDish(tapLines(row.lines, doneOf));
+                    onDish(tap);
                   }}
                 >
                   {body}
@@ -150,7 +158,7 @@ export function CocinaTicket({
                   name={line.name}
                   title={title}
                   doneOf={doneOf}
-                  busyOf={busyOf}
+                  busy={busy}
                   onDish={onDish}
                 />
               )}

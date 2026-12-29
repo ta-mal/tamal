@@ -99,6 +99,26 @@ describe('groupLines across seats (#2004)', () => {
     ]);
   });
 
+  it('splits the done plates off a row with no seat buttons, so the count is what is left', () => {
+    const rows = groupLines([
+      line('a', { done: true }),
+      line('b'),
+      line('c'),
+      line('d', { seat: 4, done: true }),
+      line('e', { seat: 4, name: 'Taco' }),
+    ]);
+    // "Gringa": seats "no seat" and 4 are two seat buttons, so it stays one row.
+    expect(rows.map((r) => [r.line.name, r.qty, r.lines.map((l) => l.done)])).toEqual([
+      ['Gringa', '4', [true, false, false, true]],
+      ['Taco', '1', [false]],
+    ]);
+    const plain = groupLines([line('a'), line('b', { done: true }), line('c')]);
+    expect(plain.map((r) => [r.qty, r.line.done])).toEqual([
+      ['2', false],
+      ['1', true],
+    ]);
+  });
+
   it('lists no seats when no line of the row has one', () => {
     expect(groupLines([line('a'), line('b')])[0]?.seats).toEqual([]);
   });

@@ -112,20 +112,41 @@ export async function eachLine(
 
 /** The ticket's rows, in order of each dish's first line, each with its seats. */
 export function groupLines(lines: readonly KitchenLineView[]): DishRow[] {
-  const rows: DishRow[] = [];
-  const byKey = new Map<string, DishRow>();
+  const groups: KitchenLineView[][] = [];
+  const byKey = new Map<string, KitchenLineView[]>();
   for (const line of lines) {
     const key = sameKey(line);
-    const row = key === null ? undefined : byKey.get(key);
-    if (row === undefined) {
-      const fresh: DishRow = { line, lines: [line], qty: line.qty, seats: [] };
-      rows.push(fresh);
+    const group = key === null ? undefined : byKey.get(key);
+    if (group === undefined) {
+      const fresh = [line];
+      groups.push(fresh);
       if (key !== null) byKey.set(key, fresh);
     } else {
-      row.lines.push(line);
-      row.qty = String(Number(row.qty) + Number(line.qty));
+      group.push(line);
     }
   }
-  for (const row of rows) row.seats = seatsOf(row.lines);
-  return rows;
+  return groups.flatMap(withSeats);
+}
+
+/** A row's count: the quantities of its lines added (only whole ones are ever grouped). */
+function rowOf(lines: KitchenLineView[]): DishRow {
+  const [line] = lines;
+  if (line === undefined) throw new Error('A row has at least one line.');
+  const qty =
+    lines.length === 1 ? line.qty : String(lines.reduce((sum, l) => sum + Number(l.qty), 0));
+  return { line, lines, qty, seats: seatsOf(lines) };
+}
+
+/**
+ * #2004: a row of two seats or more stays one row, its seat buttons showing which plates are
+ * done. A row with no seat buttons has nothing else to show it, so its done plates (as the list
+ * says, `line.done`, never a tap still saving) make a row of their own, as in #1924.
+ */
+function withSeats(lines: KitchenLineView[]): DishRow[] {
+  const whole = rowOf(lines);
+  if (whole.seats.length > 1 || whole.line.voided || whole.line.replaced) return [whole];
+  const done = lines.filter((l) => l.done);
+  if (done.length === 0 || done.length === lines.length) return [whole];
+  const pending = lines.filter((l) => !l.done);
+  return lines[0]?.done === true ? [rowOf(done), rowOf(pending)] : [rowOf(pending), rowOf(done)];
 }
