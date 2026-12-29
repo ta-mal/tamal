@@ -24,6 +24,9 @@ export const paper = {
   table: (label: string) => `Mesa ${label}`,
   guests: (count: number) => `${count} pers.`,
   folio: (folio: string) => `Folio ${folio}`,
+  // DECISION (proposed, recommended default, waiter loop r115, TM-2102): under a dish sold by
+  // weight, on the bill and the kitchen ticket, its price per kilo: "$480.00 por kilo".
+  perKilo: (amount: string) => `${amount} por kilo`,
 
   kitchen: {
     title: (station: string, destination: string, folio: string) =>

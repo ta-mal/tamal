@@ -108,6 +108,11 @@ export function BillSheet({
                     ? row.share
                     : `${row.share} de ${formatLineQty({ qty: row.qty, menu_item_id: row.menuItemId }, weightItems)}`}{' '}
                 {row.name}
+                {row.perKilo !== null && (
+                  <small className="pos-bill-extra" data-testid="bill-row-per-kilo">
+                    {S.pos.item.perKilo(row.perKilo)}
+                  </small>
+                )}
                 {row.choices.length > 0 && (
                   <small className="pos-bill-extra" data-testid="bill-row-choices">
                     {row.choices.join(', ')}

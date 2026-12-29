@@ -350,6 +350,13 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   off. "Dos de pastor y una horchata": the dish, Pastor, Pastor, Horchata = 4 taps. Optional
   groups (the extras) keep a tap on a chosen option taking it off.
 - **Weight and open price** still open the full sheet (they must be typed), as today.
+  **A weighed dish** (TM-2102, proposed, recommended default (waiter loop r115), for ERMO to
+  confirm): chips `0.25 kg` · `0.5 kg` · `0.75 kg` · `1 kg` above the field fill it in one tap
+  (tile, chip, Agregar = 3 taps); the field stays for any other weight. A weight over 5 kg, or a
+  line over $2,000.00, asks once before it goes on: "¿Seguro? 35 kg = $16,800.00" with **Sí,
+  agregar** and **Corregir** (where Agregar was; back to the field). The server flags such a line
+  `weight_check` for the manager and never refuses it. The bill and the kitchen ticket print the
+  price per kilo under the dish ("$480.00 por kilo").
 - **One more / one less** of an unsent line: the `−` and `+` on the line (1 tap), as today.
 - **Repeat a round:** each sent group in the order column has a header "Enviado 14:32" with a
   **Repetir** button: it adds copies of that group's live lines as new unsent lines (new ids,

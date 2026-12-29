@@ -1,4 +1,4 @@
-import type { LineAllergy, MenuItem, OrderLine } from '@tamal/api-client';
+import type { DecimalString, LineAllergy, MenuItem, OrderLine } from '@tamal/api-client';
 import { MONEY_LIMITS } from '@tamal/money';
 import { useId, useRef, useState } from 'react';
 import { OPEN_PRICE_FLOOR, PosError, weightQty } from '../../../local/orderDocs';
@@ -8,7 +8,9 @@ import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
-import { estimateCentavos, parseKilos, seatChoices, wholeQty } from './lines';
+import { estimateCentavos, kilosText, parseKilos, seatChoices, wholeQty } from './lines';
+import { asksToConfirm } from './weightCheck';
+import { WeightField } from './WeightField';
 import { stillMarking } from './allergy';
 import { type AllergyHints, AllergyRow, needsOtherNote } from './AllergyRow';
 import { hasAllergenData } from './dishInfo';
@@ -164,6 +166,8 @@ function ItemForm({
   const [tried, setTried] = useState(false);
   // #750 (proposed): the PIN pad of the manager who allows a price under the floor.
   const [asking, setAsking] = useState(false);
+  // TM-2102 (proposed): "¿Seguro? 35 kg = $16,800.00" is on screen, in place of the buttons.
+  const [confirming, setConfirming] = useState(false);
   const groupRefs = useRef(new Map<string, HTMLDivElement>());
   const weightRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
@@ -226,6 +230,11 @@ function ItemForm({
             ? S.pos.item.chargeTooLow(formatCentavos(OPEN_PRICE_FLOOR))
             : null;
   const estimate = quantity === null || priceProblem !== null ? null : charged;
+  // TM-2102: the question, when this weight and what it charges look like a slip.
+  const weightCheck =
+    byWeight && weightValue !== null && charged !== null && asksToConfirm(weightValue, charged)
+      ? S.pos.item.weightCheck(kilosText(weightValue as DecimalString), formatCentavos(charged))
+      : null;
 
   const submit = () => {
     const [first] = pending;
@@ -245,12 +254,28 @@ function ItemForm({
       document.getElementById(`${formId}-note`)?.focus();
       return;
     }
+    // TM-2102 (proposed): a weight over 5 kg or a line over $2,000.00 is asked about once, so a
+    // missed decimal point ("35" for "0.35") is caught before it reaches the kitchen.
+    if (weightCheck !== null) {
+      setConfirming(true);
+      return;
+    }
+    proceed();
+  };
+
+  const proceed = () => {
     if (needsManager) {
       // Not an error: the manager's PIN is next.
       setAsking(true);
       return;
     }
     onSubmit(choice(), target);
+  };
+
+  const fixWeight = () => {
+    setConfirming(false);
+    weightRef.current?.focus();
+    weightRef.current?.select();
   };
 
   // #1135 (design 08 §1 rule 3): on a new line with a fixed price, the tap on the last required
@@ -294,45 +319,72 @@ function ItemForm({
               : formatCentavos(item.price),
           })}
       footer={
-        <>
-          {editing !== undefined && (
+        confirming && weightCheck !== null ? (
+          // TM-2102: "Corregir" takes the place of "Agregar", so a second tap by reflex lands on
+          // the safe answer.
+          <>
+            <p className="pos-weight-check" role="alert">
+              {weightCheck}
+            </p>
             <button
               type="button"
-              className="btn btn-outline btn-pos"
+              className="btn btn-outline btn-pos pos-weight-check-btn"
               onClick={() => {
-                onRemove(editing.rowKey);
+                setConfirming(false);
+                proceed();
               }}
             >
-              <Icon name="trash" />
-              {S.pos.item.remove}
+              {editing === undefined ? S.pos.item.weightCheckAdd : S.pos.item.weightCheckSave}
             </button>
-          )}
-          <button
-            type="submit"
-            form={formId}
-            className="btn btn-primary btn-pos pos-submit"
-            aria-disabled={pending.length > 0}
-          >
-            {pending.length > 0 ? (
-              S.pos.menu.choose(pending.map((rule) => rule.group.name))
-            ) : needsOtherNote(allergy, note) ? (
-              <span>{S.pos.allergy.writeOther}</span>
-            ) : needsManager ? (
-              <span>{S.pos.item.askManager}</span>
-            ) : (
-              <>
-                <span>{editing === undefined ? S.pos.item.add : S.pos.item.save}</span>
-                {estimate !== null && (
-                  <span>
-                    {varies
-                      ? S.pos.item.estimate(formatCentavos(estimate))
-                      : formatCentavos(estimate)}
-                  </span>
-                )}
-              </>
+            <button
+              type="button"
+              className="btn btn-primary btn-pos pos-weight-check-btn"
+              onClick={fixWeight}
+            >
+              {S.pos.item.weightCheckFix}
+            </button>
+          </>
+        ) : (
+          <>
+            {editing !== undefined && (
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                onClick={() => {
+                  onRemove(editing.rowKey);
+                }}
+              >
+                <Icon name="trash" />
+                {S.pos.item.remove}
+              </button>
             )}
-          </button>
-        </>
+            <button
+              type="submit"
+              form={formId}
+              className="btn btn-primary btn-pos pos-submit"
+              aria-disabled={pending.length > 0}
+            >
+              {pending.length > 0 ? (
+                S.pos.menu.choose(pending.map((rule) => rule.group.name))
+              ) : needsOtherNote(allergy, note) ? (
+                <span>{S.pos.allergy.writeOther}</span>
+              ) : needsManager ? (
+                <span>{S.pos.item.askManager}</span>
+              ) : (
+                <>
+                  <span>{editing === undefined ? S.pos.item.add : S.pos.item.save}</span>
+                  {estimate !== null && (
+                    <span>
+                      {varies
+                        ? S.pos.item.estimate(formatCentavos(estimate))
+                        : formatCentavos(estimate)}
+                    </span>
+                  )}
+                </>
+              )}
+            </button>
+          </>
+        )
       }
     >
       <form
@@ -348,34 +400,17 @@ function ItemForm({
           <DishInfo item={item} />
         )}
         {byWeight && (
-          <div className="pos-group">
-            <label className="pos-label" htmlFor={`${formId}-weight`}>
-              <span>{S.pos.item.weight}</span>
-            </label>
-            <input
-              id={`${formId}-weight`}
-              ref={weightRef}
-              className="pos-input pos-input-number"
-              type="text"
-              inputMode="decimal"
-              value={weightText}
-              placeholder={S.pos.item.weightPlaceholder}
-              autoComplete="off"
-              maxLength={9}
-              aria-invalid={tried && weightProblem !== null}
-              aria-describedby={
-                tried && weightProblem !== null ? `${formId}-weight-err` : undefined
-              }
-              onChange={(event) => {
-                setWeightText(event.target.value);
-              }}
-            />
-            {tried && weightProblem !== null && (
-              <p className="pos-field-error" id={`${formId}-weight-err`} role="alert">
-                {weightProblem}
-              </p>
-            )}
-          </div>
+          <WeightField
+            id={`${formId}-weight`}
+            inputRef={weightRef}
+            value={weightText}
+            error={tried ? weightProblem : null}
+            onChange={(typed) => {
+              setWeightText(typed);
+              // Another weight is another thing to ask about.
+              setConfirming(false);
+            }}
+          />
         )}
         {openPrice && (
           <div className="pos-group">
@@ -398,6 +433,7 @@ function ItemForm({
                 setPriceText(event.target.value);
                 // Another price is another thing to allow.
                 setAsking(false);
+                setConfirming(false);
               }}
             />
             {tried && priceProblem !== null && (

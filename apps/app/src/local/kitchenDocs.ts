@@ -1,5 +1,11 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
-import { formatLineQty, paper, type TableAllergy, tableAllergyOf } from '@tamal/tickets';
+import {
+  formatLineQty,
+  kiloPriceText,
+  paper,
+  type TableAllergy,
+  tableAllergyOf,
+} from '@tamal/tickets';
 import {
   checkedAllergies,
   dishAllergy,
@@ -163,6 +169,8 @@ export interface KitchenLineView {
   id: string;
   /** "2", or "0.35 kg". */
   qty: string;
+  /** TM-2102: a weighed dish's price per kilo ("$480.00"), as the comanda prints it; else null. */
+  perKilo: string | null;
   name: string;
   modifiers: string[];
   note: string | null;
@@ -319,6 +327,7 @@ export function kitchenLineView(
   return {
     id: line.id,
     qty: formatLineQty(line, weightItems),
+    perKilo: kiloPriceText(line, weightItems),
     name: sold !== undefined && sold !== '' ? sold : line.name,
     // #1905: an option taken twice reads as a dish does on Cocina, the count first: "2 Pastor".
     modifiers: (line.modifiers ?? []).map((m) =>

@@ -50,9 +50,33 @@ export function formatLineQty(
   line: { qty: DecimalString; menu_item_id: string; sold_by_weight?: boolean | null },
   weightItems?: ReadonlySet<string>,
 ): string {
-  const kilos =
-    line.qty.includes('.') || (line.sold_by_weight ?? weightItems?.has(line.menu_item_id) === true);
-  return kilos ? `${trimDecimal(line.qty)} kg` : formatQty(line.qty);
+  return isKilos(line, weightItems) ? `${trimDecimal(line.qty)} kg` : formatQty(line.qty);
+}
+
+function isKilos(
+  line: { qty: DecimalString; menu_item_id: string; sold_by_weight?: boolean | null },
+  weightItems?: ReadonlySet<string>,
+): boolean {
+  return (
+    line.qty.includes('.') || (line.sold_by_weight ?? weightItems?.has(line.menu_item_id) === true)
+  );
+}
+
+/**
+ * TM-2102 (proposed, recommended default, waiter loop r115): the price per kilo of a line whose
+ * quantity is kilos ("$480.00"), so a guest and the kitchen can check the weight against the
+ * menu; null for a count. The line's own `price`, as sold: digits moved, never computed with.
+ */
+export function kiloPriceText(
+  line: {
+    qty: DecimalString;
+    menu_item_id: string;
+    sold_by_weight?: boolean | null;
+    price: Centavos;
+  },
+  weightItems?: ReadonlySet<string>,
+): string | null {
+  return isKilos(line, weightItems) ? formatCentavos(line.price) : null;
 }
 
 /** Percent points: "10" is "10%", "12.50" is "12.5%". */
