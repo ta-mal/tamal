@@ -1,7 +1,17 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './base';
-import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish, typePin } from './helpers';
+import {
+  closedCheck,
+  enter,
+  floorDrawn,
+  handOutPaid,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+  typePin,
+} from './helpers';
 import { listOrderIds } from './server-orders';
 
 /**
@@ -105,7 +115,11 @@ const sheet = (page: Page) => page.getByRole('dialog', { name: /^Reabrir la cuen
 const closedChecks = (page: Page) => page.getByTestId('closed-checks');
 
 /** A takeout order of one dish, paid in cash by the cashier (Beto) and closed. Gives the dish. */
-async function paidCheck(page: Page, push = false, cashier = 'Beto'): Promise<string> {
+async function paidCheck(
+  page: Page,
+  push = false,
+  cashier = 'Beto',
+): Promise<{ name: string; folio: string }> {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
   if (first === undefined) throw new Error('The demo menu has no categories.');
@@ -124,6 +138,9 @@ async function paidCheck(page: Page, push = false, cashier = 'Beto'): Promise<st
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
+  const head = page.locator('.pos-order-head .pos-folio');
+  await expect(head).toHaveText(/\S/);
+  const folio = ((await head.textContent()) ?? '').trim();
   await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });
   await pay.getByLabel('Recibido').fill('300');
@@ -133,11 +150,16 @@ async function paidCheck(page: Page, push = false, cashier = 'Beto'): Promise<st
     timeout: 20_000,
   });
   await page.getByRole('button', { name: 'Listo' }).click();
-  return name;
+  // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar (which
+  // also keeps a pushed one off other tests' floors).
+  await floorDrawn(page);
+  await handOutPaid(page, folio);
+  return { name, folio };
 }
 
-async function openReopenSheet(page: Page): Promise<void> {
-  await closedChecks(page).locator('.pos-card').first().click();
+/** This test's own closed check (by folio: other tests' checks reach this floor too). */
+async function openReopenSheet(page: Page, folio: string): Promise<void> {
+  await closedCheck(page, folio).click();
   await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Reabrir cuenta' }).click();
   await expect(sheet(page)).toBeVisible();
@@ -147,8 +169,8 @@ test.describe('reopen a closed check (#727)', () => {
   test('closing it again puts "Listo" above the notice, so what arrives later grows below (#1182)', async ({
     page,
   }) => {
-    await paidCheck(page);
-    await openReopenSheet(page);
+    const { folio } = await paidCheck(page);
+    await openReopenSheet(page, folio);
     await sheet(page).getByRole('radio', { name: 'El cliente pidió algo más' }).click();
     await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
     await typePin(page, '1111');
@@ -175,9 +197,9 @@ test.describe('reopen a closed check (#727)', () => {
   test('a manager reopens it with a PIN and a reason, and the check can be closed again', async ({
     page,
   }) => {
-    await paidCheck(page);
+    const { folio } = await paidCheck(page);
     await expect(closedChecks(page)).toContainText('$210.00');
-    await openReopenSheet(page);
+    await openReopenSheet(page, folio);
     // Nothing chosen yet: the keys do nothing.
     await expect(sheet(page).locator('.pin-key').first()).toBeDisabled();
     await sheet(page).getByRole('radio', { name: 'El cliente pidió algo más' }).click();
@@ -221,8 +243,8 @@ test.describe('reopen a closed check (#727)', () => {
     expect(LONG_NOTE).toHaveLength(200);
     await lengthenNames(page);
     await page.setViewportSize({ width: 1024, height: 768 });
-    const dish = await paidCheck(page, false, LONG.Beto);
-    await openReopenSheet(page);
+    const { name: dish, folio } = await paidCheck(page, false, LONG.Beto);
+    await openReopenSheet(page, folio);
     await sheet(page).getByRole('radio', { name: 'Corregir un platillo o una cantidad' }).click();
     await sheet(page).getByRole('radio', { name: LONG.Marisol }).click();
     await sheet(page).getByLabel('Nota (opcional)').fill(LONG_NOTE);
@@ -294,8 +316,8 @@ test.describe('reopen a closed check (#727)', () => {
   test('digits typed in the note stay in the note and never reach the PIN pad (#803)', async ({
     page,
   }) => {
-    await paidCheck(page);
-    await openReopenSheet(page);
+    const { folio } = await paidCheck(page);
+    await openReopenSheet(page, folio);
     await sheet(page).getByRole('radio', { name: 'Otro motivo' }).click();
     await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
     const note = sheet(page).getByLabel('Nota (opcional)');
@@ -311,8 +333,8 @@ test.describe('reopen a closed check (#727)', () => {
   test('a wrong PIN reopens nothing and says so; the right one still goes through', async ({
     page,
   }) => {
-    await paidCheck(page);
-    await openReopenSheet(page);
+    const { folio } = await paidCheck(page);
+    await openReopenSheet(page, folio);
     await sheet(page).getByRole('radio', { name: 'Otro motivo' }).click();
     await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
     await typePin(page, '9999');
@@ -325,8 +347,8 @@ test.describe('reopen a closed check (#727)', () => {
   test('the reopen reaches the server with the manager and a proof, and is not flagged', async ({
     page,
   }) => {
-    const name = await paidCheck(page, true);
-    await openReopenSheet(page);
+    const { name, folio } = await paidCheck(page, true);
+    await openReopenSheet(page, folio);
     await sheet(page).getByRole('radio', { name: 'Corregir un platillo o una cantidad' }).click();
     await sheet(page).getByLabel('Nota (opcional)').fill('  Faltó quitar la cebolla  ');
     await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
@@ -393,8 +415,8 @@ test.describe('reopen a closed check (#727)', () => {
         if (document.querySelector('.pin-wait') !== null) w.pinWaitSeen = true;
       }).observe(document, { childList: true, subtree: true });
     });
-    await paidCheck(page);
-    await openReopenSheet(page);
+    const { folio } = await paidCheck(page);
+    await openReopenSheet(page, folio);
     await sheet(page).getByRole('radio', { name: 'Otro motivo' }).click();
     await expect(sheet(page).locator('.pin-key').first()).toBeEnabled();
     // Past the 500 ms tick that would have cleared a phantom wait.
@@ -405,8 +427,8 @@ test.describe('reopen a closed check (#727)', () => {
   });
 
   test('the reopen sheet has no accessibility violations', async ({ page }) => {
-    await paidCheck(page);
-    await openReopenSheet(page);
+    const { folio } = await paidCheck(page);
+    await openReopenSheet(page, folio);
     // The sheet slides and fades in (220 ms) and the manager pad fades (160 ms): axe measured
     // mid-fade reads blended colours (#697389 instead of #757f93), so scan once all are done.
     await expect
@@ -421,8 +443,8 @@ test.describe('reverse a payment (#803)', () => {
   test('a cashier reverses a cash payment with a manager PIN and a reason, then charges again; it reaches the server unflagged', async ({
     page,
   }) => {
-    const name = await paidCheck(page, true);
-    await openReopenSheet(page);
+    const { name, folio } = await paidCheck(page, true);
+    await openReopenSheet(page, folio);
     await sheet(page).getByRole('radio', { name: 'Corregir un platillo o una cantidad' }).click();
     await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
     await typePin(page, '1111');

@@ -2430,6 +2430,126 @@
         "title": "Dashboard",
         "type": "object"
       },
+      "DayVoid": {
+        "additionalProperties": false,
+        "description": "One void of a business day (since #1970, proposed, recommended default\n\"anulaciones-del-dia\"; waiter loop r90): the corte's row (`VoidItem`) plus where it was.",
+        "properties": {
+          "amount": {
+            "description": "What those units were worth (the gross).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager whose PIN allowed it. Named in `ShiftReport.staff_names`.",
+            "title": "Authorized By"
+          },
+          "by": {
+            "description": "Who took it off. Named in `ShiftReport.staff_names`.",
+            "format": "uuid",
+            "title": "By",
+            "type": "string"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "name": {
+            "description": "The dish's name when it was sold.",
+            "pattern": "\\S",
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "maxLength": 500,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "qty": {
+            "description": "The units the void took: the line's quantity, or what a partial void left out of it (#1309).",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Qty",
+            "type": "string"
+          },
+          "reason_code": {
+            "maxLength": 60,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_]+$",
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bill's table when it had one ('Mesa 2'), else null.",
+            "title": "Table Label"
+          },
+          "was_prepared": {
+            "description": "The kitchen had already made it (waste).",
+            "title": "Was Prepared",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "line_id",
+          "name",
+          "qty",
+          "amount",
+          "reason_code",
+          "was_prepared",
+          "by",
+          "at"
+        ],
+        "title": "DayVoid",
+        "type": "object"
+      },
       "DenominationCount": {
         "additionalProperties": false,
         "properties": {
@@ -8685,7 +8805,8 @@
           "dish_refunded",
           "kitchen_fired",
           "change_corrected",
-          "table_allergy"
+          "table_allergy",
+          "picked_up"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -18072,6 +18193,102 @@
         "title": "TableUpdate",
         "type": "object"
       },
+      "TabletStatus": {
+        "additionalProperties": false,
+        "description": "One paired device of the location (an un-paired one is left out).",
+        "properties": {
+          "connected": {
+            "description": "The server heard from it within `connected_within_seconds` of `server_time`, by the server's clock (never the tablet's).",
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the server last heard from it (written at most once a minute); null when never since it was paired.",
+            "title": "Last Seen At"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "this_device": {
+            "description": "The device the caller's PIN session's token was given through; always false for an account.",
+            "title": "This Device",
+            "type": "boolean"
+          },
+          "unsent": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its latest pull said it had not sent yet (`outbox_count`); null when the server does not know: no pull said it since the pairing or since its last push.",
+            "title": "Unsent"
+          }
+        },
+        "required": [
+          "name",
+          "this_device",
+          "connected",
+          "last_seen_at",
+          "unsent"
+        ],
+        "title": "TabletStatus",
+        "type": "object"
+      },
+      "TabletStatusList": {
+        "additionalProperties": false,
+        "description": "The location's paired devices, by name.",
+        "properties": {
+          "connected_within_seconds": {
+            "description": "How recent `last_seen_at` must be for `connected`.",
+            "minimum": 1.0,
+            "title": "Connected Within Seconds",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TabletStatus"
+            },
+            "maxItems": 100,
+            "title": "Items",
+            "type": "array"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "server_time": {
+            "description": "The server's clock when it answered.",
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location_id",
+          "server_time",
+          "connected_within_seconds",
+          "items"
+        ],
+        "title": "TabletStatusList",
+        "type": "object"
+      },
       "TenantRef": {
         "additionalProperties": false,
         "properties": {
@@ -18899,6 +19116,79 @@
           "at"
         ],
         "title": "VoidItem",
+        "type": "object"
+      },
+      "VoidsReport": {
+        "additionalProperties": false,
+        "description": "`GET /v1/reports/voids` (since #1970, proposed): every dish taken off after a\nstation got it on the bills of business days `start` to `end`, open bills too, with who took\nit off, who allowed it and why, so a manager answers \"who voided what, who approved it\" after\nthe bill is paid. Worked out from the bills' set-once voids (`tamal_pos_core.day_voids`).",
+        "properties": {
+          "amount": {
+            "description": "What they were worth (the gross), capped.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "count": {
+            "description": "Every void of the days, listed or not.",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "items": {
+            "description": "Oldest first, at most 200: the most recent are kept.",
+            "items": {
+              "$ref": "#/components/schemas/DayVoid"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "items_omitted": {
+            "description": "The voids left out of `items`.",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Items Omitted",
+            "type": "integer"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "staff_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The name of each person `items` names (`by`, `authorized_by`).",
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Staff Names",
+            "type": "object"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location_id",
+          "start",
+          "end",
+          "count",
+          "amount",
+          "items",
+          "items_omitted",
+          "staff_names"
+        ],
+        "title": "VoidsReport",
         "type": "object"
       },
       "WasteCreate": {
@@ -33963,6 +34253,152 @@
         "x-permission": "catalog.write"
       }
     },
+    "/v1/locations/{id}/tablets": {
+      "get": {
+        "description": "Since #1927 (proposed, recommended default \"tablets-al-dia\"): every paired device of the location (an un-paired one is left out), by name: whether the server heard from it within `connected_within_seconds` by its own clock, when it last did (`last_seen_at`, written at most once a minute), and what its latest pull said it had not sent (`unsent`, the pull's `outbox_count`; null when no pull said it since its pairing or its last push). `this_device` marks the device of the caller's PIN session. Only someone who may reopen (`pos.reopen`: an owner, an admin or a manager) is told, in their own account or in a PIN session on a device of the location (`tamal_pos_core.tablets`); anyone else is `403`, before the location is looked at. A location the caller does not have is `404`. Names devices, never tokens, ids, people or money.",
+        "operationId": "get_location_tablets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabletStatusList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: not there, or not yours."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request does not match the contract."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "How the location's tablets are",
+        "tags": [
+          "Staff and devices"
+        ],
+        "x-permission": "pos.reopen"
+      }
+    },
     "/v1/me": {
       "get": {
         "description": "The app builds its navigation from `permissions`. Mock: send `Authorization: Bearer\nmock-waiter` (or any other role) to see the app as that role; the default is the owner.",
@@ -41037,6 +41473,199 @@
           }
         ],
         "summary": "Sales grouped one way",
+        "tags": [
+          "Reports"
+        ],
+        "x-permission": "reports.read"
+      }
+    },
+    "/v1/reports/voids": {
+      "get": {
+        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since #1970 (proposed, recommended default \"anulaciones-del-dia\"; waiter loop r90): every dish taken off after a station got it (the corte's voids, `tamal_pos_core.day_voids`) on the location's bills of those business days, open ones too, oldest first: the corte's row (`VoidItem`: dish, units, gross, reason, made or not, who took it off, who allowed it, when) and the bill's `table_label`. `count` and `amount` cover every one; `items` keeps the most recent 200 (`items_omitted` the rest); `staff_names` names each person a row names. `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, as `GET /v1/reports/sales`). A caller who can see more than one location names one.",
+        "operationId": "get_voids_report",
+        "parameters": [
+          {
+            "description": "First business date, inclusive. Left out with `end`: today.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First business date, inclusive. Left out with `end`: today.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Last business date, inclusive. Left out with `start`: today.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last business date, inclusive. Left out with `start`: today.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "None = every location you can see.",
+            "in": "query",
+            "name": "location_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "None = every location you can see.",
+              "title": "Location Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoidsReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: not there, or not yours."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`validation_error`."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "The voids of business days, one row each",
         "tags": [
           "Reports"
         ],
