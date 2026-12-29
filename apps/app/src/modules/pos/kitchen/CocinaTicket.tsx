@@ -1,6 +1,10 @@
 import type { Station } from '@tamal/api-client';
 import { useRef } from 'react';
-import type { KitchenLineView, KitchenTicketView } from '../../../local/kitchenDocs';
+import {
+  allVoided,
+  type KitchenLineView,
+  type KitchenTicketView,
+} from '../../../local/kitchenDocs';
 import { K } from './kitchenStrings';
 
 /** #1811: how long a press on a dish lasts before it opens "Pasar a…" in place of "hecho". */
@@ -76,6 +80,8 @@ export function CocinaTicket({
   onVouch,
 }: CocinaTicketProps) {
   const press = useLongPress(onMoveAsk);
+  // TM-1960: every dish voided: "Quitar" clears it, it was never made.
+  const cancelled = allVoided(ticket.lines);
   const live = ticket.lines.filter(tappable);
   const anyDone = live.some(doneOf);
   const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
@@ -235,10 +241,10 @@ export function CocinaTicket({
       <button
         type="button"
         className="cocina-ready"
-        aria-label={K.readyFor(title)}
+        aria-label={cancelled ? K.dismissFor(title) : K.readyFor(title)}
         onClick={onReady}
       >
-        {anyDone && rest > 0 ? K.readyRest(rest) : K.ready}
+        {cancelled ? K.dismiss : anyDone && rest > 0 ? K.readyRest(rest) : K.ready}
       </button>
     </li>
   );

@@ -4,7 +4,9 @@ import type { KitchenStaff } from '../modules/pos/order/allergy';
 import { partLine, partOf } from './comboParts';
 import { remadeLine } from './corteRemakes';
 import {
+  allVoided,
   KITCHEN_HOURS,
+  readyIdsOf,
   kitchenLineView,
   type KitchenLineView,
   moveStationOf,
@@ -48,6 +50,8 @@ export interface ReadyTicketView {
    * struck, "REEMPLAZADO · ver REHACER", nothing to take back (`eventIds` is empty).
    */
   replaced: boolean;
+  /** TM-1960: every dish of the ticket was voided: cleared with "Quitar", it reads "Anulada". */
+  voided: boolean;
 }
 
 /**
@@ -82,7 +86,13 @@ function rowOf(
   const readyAt = all.map((e) => e.at).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
   if (Date.parse(readyAt) < since) return null;
   const eventIds = unique.map((e) => e.id).sort();
-  return { ...base, readyAt, eventIds, replaced: eventIds.length === 0 };
+  return {
+    ...base,
+    readyAt,
+    eventIds,
+    replaced: eventIds.length === 0,
+    voided: eventIds.length > 0 && base.voided,
+  };
 }
 
 export function readyTickets(
@@ -141,7 +151,9 @@ export function readyTickets(
         for (const id of idsOf(event.data?.line_ids)) sentHere.add(id);
         const ids = idsOf(event.data?.line_ids).filter(here);
         const gone = (id: string) => byLine.has(id) || replaced.firstTickets.has(id);
-        if (ids.length === 0 || !ids.every(gone)) continue;
+        // TM-1960: a voided dish is not waited for while another dish of the ticket is live.
+        const named = new Set(readyIdsOf(order, ids));
+        if (ids.length === 0 || !ids.filter((id) => named.has(id)).every(gone)) continue;
         const shown = [...liveLineIds(order, ids)]
           .map((id) => byId.get(id))
           .filter((line): line is OrderLine => line !== undefined);
@@ -159,7 +171,13 @@ export function readyTickets(
         });
         const covering = ids.flatMap((id) => byLine.get(id) ?? []);
         const replacing = ids.flatMap((id) => replaced.by.get(id) ?? []);
-        const head = { ...base, sentAt: event.at, lines, remake: false };
+        // TM-1960: "anulada" only when every dish was voided before the first "Listo": dishes
+        // cooked and voided after it were made.
+        const firstReady = Math.min(...covering.map((e) => Date.parse(e.at)));
+        const voided =
+          allVoided(lines) &&
+          shown.every((line) => line.void == null || Date.parse(line.void.at) <= firstReady);
+        const head = { ...base, sentAt: event.at, lines, remake: false, voided };
         const row = rowOf(head, covering, replacing, since);
         if (row !== null) found.push(row);
       } else if (event.kind === 'line_remade') {
@@ -174,7 +192,7 @@ export function readyTickets(
         ];
         const covering = byRemake.get(event.id) ?? [];
         const replacing = struck ? (replaced.by.get(event.id) ?? []) : [];
-        const head = { ...base, sentAt: event.at, lines, remake: true };
+        const head = { ...base, sentAt: event.at, lines, remake: true, voided: false };
         const row = rowOf(head, covering, replacing, since);
         if (row !== null) found.push(row);
       }
@@ -182,28 +200,38 @@ export function readyTickets(
     for (const [lineId, move] of moves) {
       if (moveStationOf(move, stations) !== stationId) continue;
       if (move.stationId === stationId && sentHere.has(lineId)) continue;
-      const line = byId.get(lineId);
-      if (line?.sent_at == null || Date.parse(line.sent_at) < sentSince) continue;
+      const moved = byId.get(lineId);
+      if (moved?.sent_at == null || Date.parse(moved.sent_at) < sentSince) continue;
+      // A part void after the move: the rest of the dish stands on a line of its own (#1302), as
+      // on its Cocina ticket; the "Listo" still names the moved line's id.
+      const [shownId] = liveLineIds(order, [lineId]);
+      const line = (shownId === undefined ? undefined : byId.get(shownId)) ?? moved;
       const covering = byLine.get(lineId) ?? [];
       const replacing = replaced.by.get(lineId) ?? [];
       if (covering.length === 0 && !replaced.firstTickets.has(lineId)) continue;
       const struck = replaced.firstTickets.has(lineId);
       const doneBy = struck ? [] : [...new Set(covering.map((e) => e.id))];
+      const lines = [
+        {
+          ...kitchenLineView(line, weightItems, table),
+          replaced: struck,
+          done: doneBy.length > 0,
+          doneBy,
+        },
+      ];
+      // TM-1960: as on a sent ticket, "anulada" only when the dish was voided before its "Listo".
+      const firstReady = Math.min(...covering.map((e) => Date.parse(e.at)));
+      const voided =
+        allVoided(lines) && (line.void == null || Date.parse(line.void.at) <= firstReady);
       const head = {
         key: `${order.id}:${move.eventId}`,
         orderId: order.id,
         order,
         stationId,
-        sentAt: line.sent_at,
-        lines: [
-          {
-            ...kitchenLineView(line, weightItems, table),
-            replaced: struck,
-            done: doneBy.length > 0,
-            doneBy,
-          },
-        ],
+        sentAt: moved.sent_at,
+        lines,
         remake: false,
+        voided,
       };
       const row = rowOf(head, covering, replacing, since);
       if (row !== null) found.push(row);
