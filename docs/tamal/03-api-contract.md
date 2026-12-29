@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, TM-1931; `API_VERSION` is counted from the note files since TM-1931: see `GET /v1/health`;
+Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, TM-1931; TM-1905, #1905, 2026-12-28, proposed,
+recommended default (waiter loop r70): version only, a new shared vector `modifiers_repeated` in `vectors/totals.json` (an option
+taken twice, `LineModifier.qty` 2, charges its `price_delta` twice inside the unit price, rounded once); no field, route or rule
+change; no migration; minimum app unchanged; note `changes/contract/TM-1905.md`;
 TM-1859, #1859, 2026-12-27, proposed,
 recommended default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
 `GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged;
