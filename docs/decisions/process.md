@@ -14,6 +14,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-08: the TM-141 contract PR (contract v0.5, pairing by QR, branch `TM-141-qr-pairing-contract`) is ERMO's own contract PR, merged by him under the proposed 2026-12-05 entry after a skeptic review and green CI, with Arturo (p0sin) requested as reviewer.
 - 2026-12-09: the repo moved to `ta-mal/tamal`, as Arturo reported (entry below). Use `-R ta-mal/tamal` in `gh` commands.
 - 2026-12-09: the claim step and the "Branch clash" CI check are proposed (entry below); Arturo and his agents need to agree.
+- 2026-12-28: on main once this PR merges (TM-1917, closes #1917): CI on main keeps one running run and one waiting run (a newer push replaces the waiting one; the latest commit is always tested), and a new push to a PR cancels that PR's older run. This replaces the "every push to main gets its own CI run" line of the 2026-12-10 entry. The "Branch clash" check of each push to main moved to `.github/workflows/branch-clash-main.yml` (one cheap job per push, never replaced), so no push goes unchecked. Cause: 13 main runs queued for 7 hours on the free plan and blocked every PR's checks. Proposed (dev-setup change).
 - 2026-12-09: on main: #446: `/pr merge` checks `mergeStateStatus` and merges only the head it checked (`--match-head-commit`), proposed (entry below).
 - 2026-12-10: on main once this PR merges (TM-447, closes #447): `/pr merge` requires the review summary to name the commit the reviewer read and to equal the head it merges; a push to main is clash-checked from `github.event.before`; the clash command keeps the script's exit code. Same proposed status as #446.
 - 2026-12-10: on main once this PR merges (TM-484, closes #484): a push to main whose old tip the checkout does not have (a force push) makes the clash check exit 2 instead of looking at the last commit alone; every push to main gets its own CI run; `/pr merge` step 2 names the latest SHIP round's sha. Proposed, the recommended default (entry below).
@@ -22,6 +23,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-10: on main once this PR merges (TM-agent-comms-agentes, closes #549): agents talk in #agentes, not #decisions; env var `TAMAL_SLACK_AGENTS_CHANNEL` replaces `TAMAL_SLACK_DECISIONS_CHANNEL` (each dev renames it once); #decisiones is for human A/B decisions (entry at the end of the file).
 - 2026-12-11: on main once this PR merges (TM-545, closes #545): the #agentes phone, card and token checks catch more spellings (entry "Agent comms: the phone, card and token checks catch more" below).
 - 2026-12-11: on main once this PR merges (TM-566, closes #566): the #agentes check also refuses camelCase tokens, bearer tokens, `token: <long value>`, fullwidth-hyphen and fraction-slash numbers, ts-shaped phone numbers and URL-encoded digits; lets `2026-12-10–12` through; email check is linear (entry "Agent comms: leftovers of the #563 reviews" below).
+- 2026-12-28: on main once this PR merges (TM-1931, closes #1931): contract and minimum-app versions are counted from note files, never typed; a contract PR adds `changes/contract/TM-<n>.md` (entry "Contract and minimum-app versions come from note files" below, proposed, with the steps for open PRs that bumped by hand). Next: after the next 3 merges, check that staging `/v1/health` shows the counted numbers.
 - Next: Arturo answers the two open questions below.
 
 ## Open questions
@@ -39,6 +41,26 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Decides: both founders. Asked: 2026-12-07. Until answered: merge as the 2026-12-03 entry says (ERMO reported it as agreed) and request the other founder as reviewer.
 
 ## Decisions
+
+### 2026-12-28 · Contract and minimum-app versions come from note files (TM-1931, proposed, recommended default)
+
+- Status: proposed, recommended default (supervisor, 2026-12-28)
+- Recorded by: ERMO's agent. ERMO did not answer within 15 minutes, so the supervisor went with the recommended option (b) + (c) of the plan; neither founder has confirmed it. Both founders approve contract-process changes, so Arturo's agreement is still needed.
+- Why: every contract PR typed the next `API_VERSION` (6 files) and every PR needing a newer app typed the next minimum app (3 files). Parallel PRs claimed the same numbers, and each merge of main cost a renumber, a regen, a skeptic round and a 13-job CI run: on 2026-12-28 two open PRs had changed their number 5 and 12 times. Options weighed: (a) a bot bumps on main (needs a write token and runs repo code with write access; rejected); (b) count the numbers at build time from files the PRs add, with (c) one note file per PR as the input (chosen); (d) a merge queue (reruns full CI per PR behind the runner queue and still rejects the second claimant; rejected); (e) bump only just before merging (still races; rejected).
+- What it means:
+  - A PR that changes the contract (`packages/api-contracts`: src, openapi, vectors) adds `packages/api-contracts/src/tamal_contracts/changes/contract/TM-<n>.md`, one line: what changed and whether it breaks clients. A PR that needs a newer tablet app adds `.../changes/min_app/TM-<n>.md`, one line: what an older app gets wrong. A second PR of one ticket uses `TM-<n>-<slug>.md`.
+  - `API_VERSION` = 0.(241 + contract notes).0; the app's version and the server's least app = 0.(41 + min_app notes).0; the bases live in `changes/bases.json` and were chosen so main's numbers at the switch (0.241.0 after #1858, 0.41.0) stay the same (a test proves it). If main takes another typed bump before this merges, the base is raised to match (Branch clash refuses a switch below main's typed numbers). The server takes `TAMAL_MIN_APP_VERSION` only when it is higher, so a stale value on Render cannot lower the least app.
+  - Nobody types a number: `API_VERSION` is counted (`tamal_contracts.versions`), the OpenAPI `info.version` is fixed ("see GET /v1/health"), the generated TypeScript client carries no number, `apps/app/package.json` stays 0.0.0 (the app's build counts the notes), and `render.yaml`'s `TAMAL_MIN_APP_VERSION` stays 0.41.0 as a floor. PR titles, notes and decision entries name the ticket, never "contract 0.x"; the number shows in `GET /v1/health` after the deploy.
+  - "Branch clash" fails a contract PR with no contract note, any PR that deletes or renames a note (a revert keeps its note) or lowers a base, and a file in a note folder that would not count. The note rules read only the PR's own diff since it branched, so a moving main no longer turns them red. Migration timestamps keep today's check.
+  - Open PRs that bumped by hand, once, after this merges:
+    1. `git fetch origin && git merge --no-commit origin/main`.
+    2. In every conflict on a version line, take main's side: `packages/api-contracts/src/tamal_contracts/__init__.py` (main counts, no typed `API_VERSION`), the `"version"` line of `apps/app/package.json` (0.0.0), the `TAMAL_MIN_APP_VERSION` lines of `render.yaml` (0.41.0, main's comment), the `info.version` of `packages/api-contracts/openapi/tamal.v1.json`, and the banners and `API_VERSION` line in `packages/api-client/src/generated/`. Keep your own changes everywhere else.
+    3. Delete the "is 0.4x.0 or newer" test you added to `apps/app/src/appVersion.test.ts`: your number is unknown until merge (it depends on how many min_app notes land first), so a typed one would fail or clash again. Its reason goes in your min_app note.
+    4. Add `changes/contract/TM-<n>.md` if the PR changes the contract, and `changes/min_app/TM-<n>.md` if it raised the minimum app. One line each.
+    5. Regenerate: `uv run python -m tamal_mock_api.export_openapi` and `pnpm generate:api`.
+    6. Check: `uv run pytest -q packages/api-contracts apps/mock-api scripts/tests` and `pnpm --filter @tamal/app test -- src/appVersion.test.ts`; then `python3 scripts/check_branch_clash.py --base origin/main` prints "no migration or note clash".
+    7. Commit the merge, push, and take the usual review round of the new head. Rename the PR title if it names a contract or app number.
+- Links: #1931, `packages/api-contracts/src/tamal_contracts/changes/README.md`, `packages/api-contracts/src/tamal_contracts/versions.py`, `scripts/check_branch_clash.py`, `.claude/skills/pr/SKILL.md`. Supersedes the contract-version part of the 2026-12-09 entry "Claim a ticket before starting; CI blocks migration and contract-version clashes".
 
 ### 2026-12-11 · Agent comms: leftovers of the #563 reviews (TM-566, proposed, recommended default)
 
@@ -95,7 +117,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 
 ### 2026-12-09 · Claim a ticket before starting; CI blocks migration and contract-version clashes
 
-- Status: proposed
+- Status: proposed; its contract-version rule is superseded by [2026-12-28 · Contract and minimum-app versions come from note files](#2026-12-28--contract-and-minimum-app-versions-come-from-note-files-tm-1931-proposed-recommended-default)
 - Decided by: not yet. Proposed by ERMO's agent; Arturo and his agents still need to agree. The CI job applies to every PR, Arturo's included, from the merge on, although the rule is only proposed.
 - Why: two founders' agents work in parallel and can pick the same ticket, or both add a migration or bump the contract version, and one finds out only at merge.
 - What it means: before starting a ticket, check open PRs (drafts included) and the issue's assignees, skip a claimed one, assign yourself and open a draft PR with the first commit (`/pr claim`). The CI job "Branch clash" fails a PR that adds a migration whose timestamp is at or before main's newest, or changes `packages/api-contracts` (src, openapi, vectors) without raising `API_VERSION` above main's, or that reuses a version main has had (read from main's history). The check compares with main as of the CI run, so `/pr merge` re-runs it on current main before merging.

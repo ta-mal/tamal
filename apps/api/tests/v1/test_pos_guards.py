@@ -30,6 +30,7 @@ from mermia_api.v1.pos_device import (
     pos_secrets,
     well_formed,
 )
+from tamal_contracts import MIN_APP_VERSION
 from tamal_contracts.sync import MAX_PUSH_BYTES
 
 LOCATION = str(uuid4())
@@ -199,7 +200,7 @@ def test_a_crafted_app_version_is_426_and_not_echoed(
         assert raw(version).decode("latin-1") not in error["message"]
 
 
-@pytest.mark.parametrize("version", ["0.1.0", "1.4.0-beta.2", "1.4.0+57", "10.0"])
+@pytest.mark.parametrize("version", [MIN_APP_VERSION, "1.4.0-beta.2", "1.4.0+57", "10.0"])
 def test_a_current_app_version_passes(client: TestClient, version: str) -> None:
     answer = client.get(SNAPSHOT, headers={"X-Tamal-App-Version": version})
     assert body_of(answer, 401)["code"] == "unauthenticated"  # past the version, at the token

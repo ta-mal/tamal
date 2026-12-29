@@ -6,10 +6,12 @@ on:
     branches: [main]
 
 concurrency:
-  # A push to main has its own group (its sha), so a quick third push never replaces the waiting
-  # run of the second, whose commits would then never be clash-checked (#484).
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  # Cancel superseded PR runs only; every commit on main gets a full result.
+  # One group per ref. A new push to a PR cancels that PR's older run. On main nothing running is
+  # cancelled, but only one run waits: a newer push replaces the waiting one (GitHub's documented
+  # behaviour), so main's latest commit is always tested and runs cannot pile up on the free
+  # plan's 20 concurrent jobs (TM-1917). The Branch clash check of every push to main lives in
+  # branch-clash-main.yml, with a group per sha, because it needs each push's own `before` tip (#484).
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # No job here writes to the repo or to GitHub: the token is read-only unless a job says more.
@@ -199,14 +201,18 @@ jobs:
           echo "Browser jobs: $RESULT"
           test "$RESULT" = "success"
 
-  # TM-agent-sync: a PR must not add a migration that sorts before main's newest, nor change the
-  # contract without raising API_VERSION above main's. Only reads git, no secrets. The script is
-  # the one on the PR's merge commit, so a PR that edits it is judged in review, not by the check.
-  # It compares with main as it is when CI runs: two PRs that clash with each other can both be
-  # green, so `/pr merge` re-runs it on current main, and a push to main is checked against the
-  # commit before it.
+  # TM-agent-sync: a PR must not add a migration that sorts before main's newest. TM-1931: a
+  # contract PR adds a note (changes/contract/TM-<n>.md), and no PR deletes or renames a note or
+  # lowers changes/bases.json, so a counted version never goes back. Only reads git, no secrets.
+  # The script is the one on the PR's merge commit, so a PR that edits it is judged in review, not
+  # by the check. Migrations are compared with main as it is when CI runs: two PRs that clash with
+  # each other can both be green, so `/pr merge` re-runs it on current main. The note rules read
+  # only the PR's own changes. A push to main is checked against the commit before it by
+  # branch-clash-main.yml (one run per push, never replaced by a newer push).
+  # TODO: #1947 run main's copy of the script, so a PR cannot switch its own check off.
   branch-clash:
     name: Branch clash (migrations, contract version)
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -219,17 +225,8 @@ jobs:
 
       - name: No migration or contract version clash with the base branch
         env:
-          EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
-          BEFORE: ${{ github.event.before }}
-        # A push to main is judged as a whole against the tip before the push (`--before`, see
-        # push_base in the script): a migration added by any commit of a multi-commit push counts.
-        run: |
-          if [ "$EVENT" = "pull_request" ]; then
-            python3 scripts/check_branch_clash.py --base "origin/${BASE_REF}"
-          else
-            python3 scripts/check_branch_clash.py --before "$BEFORE"
-          fi
+        run: python3 scripts/check_branch_clash.py --base "origin/${BASE_REF}"
 
   db:
     name: Database (pgTAP, db and REST contract tests)

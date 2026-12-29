@@ -23,7 +23,7 @@ export function WaiterStrip({
         <button
           key={chip.staffId}
           type="button"
-          className={`pos-chip pos-waiter-chip${chip.slow ? ' is-slow' : ''}`}
+          className={`pos-chip pos-waiter-chip${chip.slow ? ' is-slow' : ''}${chip.idle ? ' is-idle' : ''}`}
           data-testid="waiter-chip"
           aria-pressed={chosen === chip.staffId}
           onClick={() => {
