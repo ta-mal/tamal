@@ -1,13 +1,16 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed** (`API_VERSION` is counted from the notes in
-`packages/api-contracts/src/tamal_contracts/changes/` since TM-1931; `GET /v1/health` shows it; 2026-12-28, #1923, note
-`changes/contract/TM-1923.md`, proposed, recommended
+Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, TM-1931; `GET /v1/health` shows it;
+TM-1923, #1923, 2026-12-28, note `changes/contract/TM-1923.md`, proposed, recommended
 default (waiter loop r75) "apartar-mesa": additive, `Table.hold` (`TableHold`) and `Table.service` (`TableService`), each a
 fact with its own clock, and `PUT /v1/pos/tables/{table_id}/marks` (`TableMarkRequest`, answer `TableMarks`; the hold needs
 `pos.sell`, the service `pos.void`, proven by the person's PIN session); see section 5.15; shared vectors
 `table_marks.json`; migration `20261230030000_pos_table_marks.sql`; minimum app unchanged (0.41.0: an older tablet keeps the
-table document whole and ignores the new fields); v0.241.0, 2026-12-28, #1854, proposed, recommended
+table document whole and ignores the new fields); TM-1859, #1859, 2026-12-27, proposed,
+recommended default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
+`GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged;
+note `changes/contract/TM-1859.md`;
+v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
@@ -1301,6 +1304,14 @@ biggest sale first. Rows carry no voids, and a person's row no discounts; the to
 the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte's. Needs `reports.read`: a manager's PIN session
 reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers `hour` and `staff` for
 at most 7 days and refuses the other groupings with `422` until they are built.
+Since TM-1859 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
+permission and location rule ("Lo más vendido hoy" on the tablet): one row per dish (`key` the menu item's id, `label` the
+name its latest line was sold under); `units` the units paid for on closed bills that count as tickets (a voided or replaced
+line, the units a courtesy freed, all of a bill a courtesy freed or that was left at $0.00 (#1854's close, a staff meal) and the units a dish refund the rule accepts gave back are
+out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own discount and their share of the bill's out)
+less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
+(the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,
+to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish.
 
 **Alerts**
 
