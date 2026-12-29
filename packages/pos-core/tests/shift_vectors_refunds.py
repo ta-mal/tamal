@@ -1,9 +1,10 @@
 """#1489, #1433: the shared corte cases of a waiter's cash at the table that was refunded (see
 `build_shift_vectors.py`).
 
-- #1489 (proposed): register 2's cashier (device id 22, shift `S2`, open) refunds Pedro's cash
-  charged into `S1` (register 1) from her drawer: it comes out of `S2`'s expected cash, and Pedro
-  still has it to hand over in `S1`. One he undoes himself there never left his hand.
+- #1489, replaced by #1824 (proposed): register 2's cashier (device id 22, shift `S2`, open)
+  reverses Pedro's cash charged into `S1` (register 1). The register moves no money: cash no
+  receipt covers went back from Pedro's hand (his no more, out of no drawer); cash a drawer
+  received is given back by that drawer. One he undoes himself never left his hand either.
 - #1433: a hand-in taken before the close and refunded after it stays in the money the close
   counted, so it stays his line.
 """
@@ -43,8 +44,8 @@ def _at_table(n: int, amount: int, back: p.PaymentReversal | None) -> p.Order:
 
 
 def hand_ins_refunded_elsewhere() -> list[tuple[Any, ...]]:
-    """Pedro's 100.00 refunded by register 2's cashier (her drawer's), his 50.00 undone by him
-    there (no money moved), and his 30.00 he still holds."""
+    """Pedro's 100.00 reversed by register 2's cashier, his 50.00 undone by him there (neither
+    moved a drawer's money), and his 30.00 he still holds."""
     second = shift(2, device_id=REGISTER_2, opened_at=at(5))
     sales = [
         _at_table(1, 10000, reversal(40, by=CASHIER, authorized_by=MANAGER, device_id=REGISTER_2)),
@@ -55,24 +56,24 @@ def hand_ins_refunded_elsewhere() -> list[tuple[Any, ...]]:
     return [
         (
             "hand_ins_refunded_on_another_register",
-            "Register 2's cashier refunded Pedro's 100.00 from her drawer before Recibir, he "
-            "undid his 50.00 himself there, and he holds 30.00: he still has 130.00 to hand over, "
-            "and this drawer expects its float.",
+            "Register 2's cashier reversed Pedro's 100.00 before Recibir and he undid his 50.00 "
+            "himself there: both went back from his hand (#1824). He holds 30.00, so he has "
+            "30.00 to hand over, and this drawer expects its float.",
             S1, shifts, sales, [], [],
         ),
         (
             "refund_paid_by_another_register",
-            "The same documents, register 2's shift: its drawer paid the 100.00 back, so it "
-            "expects its float less 100.00; it has no hand-in.",
+            "The same documents, register 2's shift: since #1824 it paid nothing back (the cash "
+            "was never in a drawer), so it expects its float; it has no hand-in.",
             S2, shifts, sales, [], [],
         ),
     ]  # fmt: skip
 
 
 def hand_ins_received_then_refunded_elsewhere() -> list[tuple[Any, ...]]:
-    """Pedro's 100.00 is received, then register 2's cashier refunds it from her drawer: received
-    in `S1` by its own cashier, or in `S2` itself (#1511, `from_shift_id`). The drawer that
-    received it keeps it; register 2's drawer paid the refund."""
+    """Pedro's 100.00 is received, then register 2's cashier reverses it: received in `S1` by its
+    own cashier, or in `S2` itself (#1511, `from_shift_id`). Since #1824 the drawer that received
+    it gives it back (#1489 had register 2's drawer pay it and the receiving one keep it)."""
     second = shift(2, device_id=REGISTER_2, opened_at=at(5))
     shifts = [shift(1), second]
     back = reversal(40, by=CASHIER, authorized_by=MANAGER, device_id=REGISTER_2)
@@ -90,14 +91,15 @@ def hand_ins_received_then_refunded_elsewhere() -> list[tuple[Any, ...]]:
     return [
         (
             "hand_ins_received_then_refunded_on_another_register",
-            "This drawer received Pedro's 100.00, then register 2's cashier refunded it from her "
-            "drawer: this drawer keeps the 100.00, and Pedro owes nothing.",
+            "This drawer received Pedro's 100.00, then register 2's cashier reversed it: this "
+            "drawer gives the 100.00 back (it expects its float) and lists it as handed over of "
+            "a reverted payment; Pedro owes nothing.",
             S1, shifts, sales, [here], [],
         ),
         (
             "refund_of_cash_received_elsewhere_paid_by_another_register",
-            "The same documents, register 2's shift: it paid the 100.00 back, so it expects its "
-            "float less 100.00.",
+            "The same documents, register 2's shift: it never held that cash, so it pays nothing "
+            "back and expects its float.",
             S2, shifts, sales, [here], [],
         ),
         (
@@ -108,8 +110,8 @@ def hand_ins_received_then_refunded_elsewhere() -> list[tuple[Any, ...]]:
         ),
         (
             "refund_of_cash_it_received_paid_by_another_register",
-            "The same documents, register 2's shift: it received the 100.00 and paid it back, so "
-            "it expects its float.",
+            "The same documents, register 2's shift: it received the 100.00 and gives it back "
+            "(#1824), so it expects its float and lists it as handed over of a reverted payment.",
             S2, shifts, sales, [there], [],
         ),
     ]  # fmt: skip
