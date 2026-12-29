@@ -80,10 +80,10 @@ for (const [name, size] of [
 
     test('names the star dish and the ones that leave little (#1112)', async ({ page }) => {
       await openSummary(page);
-      const star = page.getByRole('region', { name: 'Mayor ganancia' });
+      const star = page.getByRole('region', { name: 'Mayor utilidad' });
       await expect(star.getByText('Tacos al pastor (orden de 3)')).toBeVisible();
       await expect(star.getByText(/^dejó \$[\d,]+$/)).toBeVisible();
-      const little = page.getByRole('region', { name: 'Menor ganancia' });
+      const little = page.getByRole('region', { name: 'Menor utilidad' });
       await expect(little.getByText('Agua mineral')).toBeVisible();
       await expect(little.getByText(/^dejó \$[\d,]+$/)).toBeVisible();
       const a = await star.boundingBox();

@@ -85,7 +85,7 @@ test.describe('dish costing (#191, #1237)', () => {
       'Platillo',
       'Precio (con IVA)',
       'Costo',
-      'Ganancia bruta',
+      'Utilidad bruta',
       'Margen',
     ]);
     const first = rows(page).first();
@@ -111,7 +111,7 @@ test.describe('dish costing (#191, #1237)', () => {
     await expect(jamaica).toContainText('llega a su meta');
     // the price to charge is told only in the detail
     await expect(table(page)).not.toContainText('Cóbralo');
-    await expect(page.getByText(/^Ganancia bruta = precio sin IVA/)).toBeVisible();
+    await expect(page.getByText(/^Utilidad bruta = precio sin IVA/)).toBeVisible();
     const tint = await first.evaluate(
       (el) => getComputedStyle(el.querySelectorAll('td')[0] ?? el).backgroundColor,
     );
@@ -328,7 +328,7 @@ test.describe('dish costing (#191, #1237)', () => {
     expect(overflow).toBeLessThanOrEqual(0);
     await expect(cards(page).first()).toContainText('meta 80%'); // a drink: its category's
     await expect(cards(page).first()).toContainText('▼');
-    await expect(cards(page).first()).toContainText('Ganancia bruta');
+    await expect(cards(page).first()).toContainText('Utilidad bruta');
     await expect(cards(page).first()).not.toContainText('Cóbralo');
     const list = await new AxeBuilder({ page }).analyze();
     expect(list.violations).toEqual([]);
