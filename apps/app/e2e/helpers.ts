@@ -255,17 +255,10 @@ export async function unfold(page: Page, card: Locator): Promise<void> {
   await expect(card.first()).toBeVisible();
 }
 
-/**
- * "Bloquear" and the lock screen. A person with open tables is asked first to hand them over
- * (#1245): this answers "Salir así", so the tablet locks as before.
- */
+/** "Bloquear" and the lock screen: one tap, always (TM-2046). */
 export async function lockTablet(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Bloquear' }).click();
-  const leave = page.getByTestId('leave-sheet');
-  const lock = page.getByRole('heading', { name: '¿Quién eres?' });
-  await expect(leave.or(lock)).toBeVisible();
-  if (await leave.isVisible()) await leave.getByRole('button', { name: 'Salir así' }).click();
-  await expect(lock).toBeVisible();
+  await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
 }
 
 /**

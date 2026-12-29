@@ -2240,21 +2240,12 @@ export const S = {
         other: 'Otro',
         qr: 'QR',
       } as Readonly<Record<string, string>>,
-      // Salir (Bloquear) with open tables: ask first (design 5.9, text `shift.handOverFirst`).
-      leaveTitle: 'Antes de salir',
-      leaveBody: (n: number) =>
+      // TM-2046 (proposed, recommended default, waiter loop r107, revises #1245): Bloquear locks at
+      // once; the hand-over reminder (design 5.9, text `shift.handOverFirst`) is a line here.
+      handOverNote: (n: number) =>
         n === 1
-          ? 'Tienes 1 mesa abierta. Pásala a otro mesero antes de salir.'
-          : `Tienes ${n} mesas abiertas. Pásalas a otro mesero antes de salir.`,
-      // DECISION (proposed, recommended default, 2026-12-25, #1509): the sheet also says when she
-      // still holds cash to hand over (design 5.9, #1474); it never blocks.
-      // #1576: the same words as Mi turno: her sale cash alone, her cash tips are hers
-      leaveCash: (amount: string) =>
-        `Entrega ${amount} al cajero (tus ventas en efectivo) antes de salir.`,
-      leaveSeeShift: 'Ver mi turno',
-      leaveSeeTables: 'Ver mis mesas',
-      leaveAnyway: 'Salir así',
-      leaveCancel: 'Cancelar',
+          ? 'Tienes 1 mesa abierta. Pásala a otro mesero antes de irte.'
+          : `Tienes ${n} mesas abiertas. Pásalas a otro mesero antes de irte.`,
     },
     cash: {
       title: 'Caja',

@@ -4,7 +4,8 @@ import { floorAsAna, makeDishes, openOwnTable, shot, tapFace, ticket, unique } f
 
 /**
  * D27 (design 3 and 9): after an idle lock the same person's PIN returns to the screen that was
- * open; "Soy otra persona" and a lock the person asked for both start from Mesas.
+ * open, and so does the same person's PIN after "Bloquear" (TM-2046); "Soy otra persona" starts
+ * from Mesas.
  */
 
 /** The tablet's 3 idle minutes, with no request in flight while the fake clock jumps. */
@@ -85,12 +86,27 @@ for (const size of [
       await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toHaveCount(0);
     });
 
-    test('a lock Ana asked for starts on Mesas', async ({ page }) => {
-      const { label } = await anaMidOrder(page);
-      await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
-      await page.getByRole('button', { name: 'Dejar sin enviar' }).click();
-      await openOwnTable(page, label);
+    // TM-2046 (proposed, recommended default, waiter loop r107, revises #1245): Bloquear locks at
+    // once, with no sheet, and the same person's PIN returns to the open order, draft intact.
+    test("Bloquear locks at once and Ana's PIN returns to her open order", async ({ page }) => {
+      const { label, dish } = await anaMidOrder(page);
+      await lockTablet(page);
+      await expect(page.getByTestId('leave-sheet')).toHaveCount(0);
+      await expect(page.getByText('Ana, escribe tu PIN para seguir')).toBeVisible();
+      await typePin(page, '3333');
+      await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
       await orderOpened(page);
+      await expectDish(page, dish);
+    });
+
+    test('after Bloquear another person lands on Mesas, never on her order', async ({ page }) => {
+      const { label } = await anaMidOrder(page);
+      await lockTablet(page);
+      await page.getByRole('button', { name: 'Soy otra persona' }).click();
+      await enter(page, 'Beto', '2222');
+      await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toHaveCount(0);
+      // Ana, after Beto, starts from Mesas: her way back was given up when Beto signed in.
       await lockTablet(page);
       await enter(page, 'Ana', '3333');
       await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible();
