@@ -13,13 +13,27 @@ from decimal import Decimal as D
 from itertools import permutations
 from uuid import UUID
 
-from pos_documents import MANAGER, TABLE, at, edit, event, line, order, payment, with_line
+from pos_documents import (
+    ITEMS,
+    MANAGER,
+    T0,
+    TABLE,
+    at,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    with_line,
+)
 from test_dish_refund_1679 import CHECKED, _corte, _merge, _refund, _with
 from test_waiter_tips_1576 import OPEN
 
 from tamal_contracts import pos as p
+from tamal_contracts.finance import SalesGroupBy
 from tamal_contracts.pos import SyncFlag
 from tamal_pos_core import merge_order
+from tamal_pos_core.day_sales import day_sales
 from tamal_pos_core.dish_refund import cash_out, refund_amount, refunds_off, standing_refunds
 
 GRINGA_PRICE = 8500
@@ -107,6 +121,20 @@ def test_both_gringas_at_once_is_over_and_the_rule_gives_only_the_one_paid_for()
     assert refund_amount(both, [(_gringas(doc), D(1))]) is None
     at_zero = _with(doc, _refund(1, doc, [(_gringas(doc), "2")], amount=0))
     assert refund_amount(at_zero, [(_gringas(doc), D(1))]) == GRINGA_PRICE  # no money went
+
+
+def test_lo_mas_vendido_takes_off_the_gringa_an_old_tablets_2_of_2_gave_back() -> None:
+    """#1859's "Lo más vendido" reads the rule's ledger: the over "2 of 2, $85.00" took the
+    Gringa paid for, so no Gringa is left on the list, and the rows still add up to the day."""
+    doc = _mesa1()
+    both = _with(doc, _refund(1, doc, [(_gringas(doc), "2")], amount=GRINGA_PRICE))
+    day = T0.date()
+    rows, total = day_sales(
+        [both], group_by=SalesGroupBy.item, start=day, end=day, timezone="America/Mexico_City"
+    )
+    assert [(r.key, r.units, r.net_sales) for r in rows] == [(str(ITEMS[2]), D(1), 4500)]
+    assert total.dish_refunds == GRINGA_PRICE
+    assert sum(r.net_sales for r in rows) + total.dish_refunds == total.net_sales
 
 
 def test_a_courtesy_and_a_refund_from_two_devices_end_the_same_in_either_order() -> None:

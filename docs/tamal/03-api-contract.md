@@ -1310,7 +1310,8 @@ line, the units a courtesy freed, all of a bill a courtesy freed or that was lef
 out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own discount and their share of the bill's out)
 less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
 (the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,
-to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish.
+to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish, except one over only
+because it names a unit a courtesy freed (#1750): it takes the units paid for it covers.
 
 **Alerts**
 
