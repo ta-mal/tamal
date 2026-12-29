@@ -31,6 +31,7 @@ from mermia_api.v1.pos_device import (
     pos_secrets,
     this_device,
 )
+from tamal_contracts import MIN_APP_VERSION
 from tamal_contracts.sync import PushResponse
 
 LOCATION = uuid4()
@@ -119,7 +120,7 @@ def test_an_idempotency_conflict_says_what_the_mock_says(
 
 def test_an_old_app_is_told_what_the_mock_tells_it(client: TestClient) -> None:
     body = error(client.get(SNAPSHOT, headers={**TOKEN, "X-Tamal-App-Version": "0.0.1"}), 426)
-    assert body["message"] == "this app version is below 0.1.0"
+    assert body["message"] == f"this app version is below {MIN_APP_VERSION}"
     assert body["message_es"] == "Hay que actualizar la app para seguir sincronizando."
 
 

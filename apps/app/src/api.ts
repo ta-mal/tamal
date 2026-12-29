@@ -1,9 +1,9 @@
 import { type ApiClient, createApiClient, isApiError } from '@tamal/api-client';
-import pkg from '../package.json';
+import { APP_VERSION } from './appVersion';
 import { observeApi } from './connectivity/connectivity';
 import { connectivity } from './connectivity/store';
 
-export const APP_VERSION: string = pkg.version;
+export { APP_VERSION };
 
 /**
  * The API on this page's own origin: the dev server (and later the web host) passes `/v1` on,

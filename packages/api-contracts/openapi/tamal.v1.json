@@ -19025,7 +19025,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.263.0"
+    "version": "see GET /v1/health"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -33816,7 +33816,7 @@
     },
     "/v1/locations/{id}/tablets": {
       "get": {
-        "description": "Since v0.263.0 (#1927, proposed, recommended default \"tablets-al-dia\"): every paired device of the location (an un-paired one is left out), by name: whether the server heard from it within `connected_within_seconds` by its own clock, when it last did (`last_seen_at`, written at most once a minute), and what its latest pull said it had not sent (`unsent`, the pull's `outbox_count`; null when no pull said it since its pairing or its last push). `this_device` marks the device of the caller's PIN session. Only someone who may reopen (`pos.reopen`: an owner, an admin or a manager) is told, in their own account or in a PIN session on a device of the location (`tamal_pos_core.tablets`); anyone else is `403`, before the location is looked at. A location the caller does not have is `404`. Names devices, never tokens, ids, people or money.",
+        "description": "Since #1927 (proposed, recommended default \"tablets-al-dia\"): every paired device of the location (an un-paired one is left out), by name: whether the server heard from it within `connected_within_seconds` by its own clock, when it last did (`last_seen_at`, written at most once a minute), and what its latest pull said it had not sent (`unsent`, the pull's `outbox_count`; null when no pull said it since its pairing or its last push). `this_device` marks the device of the caller's PIN session. Only someone who may reopen (`pos.reopen`: an owner, an admin or a manager) is told, in their own account or in a PIN session on a device of the location (`tamal_pos_core.tablets`); anyone else is `403`, before the location is looked at. A location the caller does not have is `404`. Names devices, never tokens, ids, people or money.",
         "operationId": "get_location_tablets",
         "parameters": [
           {
