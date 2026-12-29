@@ -49,6 +49,8 @@ export interface OrderTarget {
   guests?: number | null;
   /** #1246: the name an order with no table opens with, when the waiter said (optional). */
   name?: string | null;
+  /** #1817 "+ Agregar": the paid take-out the new bill goes out with (its own bill). */
+  addOnOf?: string | null;
   /** #1883: the table note a table's order opens with, when the waiter said it first (optional). */
   note?: string | null;
   /** Open the order with the pay sheet already up: "Cobrar" from the table's sheet (#1136). */
@@ -340,8 +342,12 @@ export interface OrderActions {
   printBill: (check?: { id: string; seq: number }) => void;
   /** #168: voids a sent line with a manager's PIN proof; rejects with a `PosError`. */
   voidSent: (line: OrderLine, input: VoidDishInput) => Promise<void>;
-  /** #1597: sends a sent dish to the kitchen again, no PIN; rejects with a `PosError`. */
-  remakeSent: (line: OrderLine, input: RemakeDishInput) => Promise<void>;
+  /**
+   * #1597: sends a sent dish to the kitchen again, no PIN; rejects with a `PosError`. Answers the
+   * words of a ticket that did not come out (also put in `sendNote`), or null (#2095: a closed
+   * bill, which shows no `sendNote`, says them itself).
+   */
+  remakeSent: (line: OrderLine, input: RemakeDishInput) => Promise<string | null>;
   /** #169: a discount or courtesy on a dish; rejects with a `PosError`. The PIN is spent by then. */
   discountLine: (line: OrderLine, input: DiscountCommandInput) => Promise<void>;
   /** #169: a discount on the whole order. */
@@ -442,6 +448,7 @@ export function useOrderActions(
             ...(target.channel === undefined ? {} : { channel: target.channel }),
             ...(target.guests === undefined ? {} : { guests: target.guests }),
             ...(target.name === undefined ? {} : { name: target.name }),
+            ...(target.addOnOf == null ? {} : { addOnOf: target.addOnOf }),
             ...(target.note === undefined ? {} : { note: target.note }),
           },
           { ...input, menuItemId: item.id },
@@ -462,7 +469,15 @@ export function useOrderActions(
         return saved;
       }, input.priceApproval?.keys);
     },
-    [queue, target.tableId, target.channel, target.guests, target.name, target.note],
+    [
+      queue,
+      target.tableId,
+      target.channel,
+      target.guests,
+      target.name,
+      target.addOnOf,
+      target.note,
+    ],
   );
 
   const step = useCallback<OrderActions['step']>(
@@ -1184,11 +1199,11 @@ export function useOrderActions(
         setSaid(remakeToast(line, input, stationsRef.current));
         // The remake stands; a ticket that did not come out is said where sends are.
         if (outcome !== null && !outcome.ok && outcome.reason !== 'no_printer') {
-          setSendNote({
-            tone: 'bad',
-            text: S.pos.remake.printFailed(printFailureText(outcome.reason)),
-          });
+          const text = S.pos.remake.printFailed(printFailureText(outcome.reason));
+          setSendNote({ tone: 'bad', text });
+          return text;
         }
+        return null;
       });
     },
     [commands],
