@@ -470,8 +470,7 @@
 }
 .pos-search:focus-within {
   border-color: var(--ring);
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
+  box-shadow: inset 0 0 0 1px var(--ring);
 }
 .pos-search input {
   flex: 1;
@@ -770,6 +769,10 @@
 }
 .pos-tline.is-sent {
   color: var(--muted-foreground);
+}
+/* The ticket's rows are too tight for an edge under these: it would cover the prices below. */
+:is(.pos-head-repeat, .pos-round-repeat, .pos-reprint-button) {
+  --edge-size: 1px;
 }
 /* "Repetir" (#1241, 48 px: a thumb, not a pin): the head's, for the last round... */
 .pos-head-repeat {

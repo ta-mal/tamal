@@ -6,13 +6,14 @@ design and approves it alone), with the 12 answers in section 11. Every POS scre
 Mockups: `docs/tamal/pos-design/index.html` (open it from the file system; no build, no network).
 
 **Look (ERMO, 2026-12-19):** colors, fonts, radii and buttons come from `DESIGN.md` and
-`apps/app/src/styles/tokens.css` (Forest Glaze), the same as the rest of the app. The layout and
+`apps/app/src/styles/tokens.css`, the same as the rest of the app (since #2052, the redesign; its
+use on the POS waits for ERMO's yes, see the decision log, product-scope). The layout and
 tap rules in this file stay as written. The mockups show the earlier cobalt colors and are for
 layout only; do not copy their colors.
 
 This file builds on what exists and does not replace it:
 
-- `DESIGN.md` is the visual system (tokens, the tiled wall, the One Lifted Rule) and its
+- `DESIGN.md` is the visual system (tokens, sheets, buttons) and its
   section "POS Flows (TM-135)" chose **tiles with shortcuts**: a tile face adds the dish,
   **+ Extras** and **Nota** sit under it. This file keeps that choice and goes further on taps.
 - `docs/tamal/05-app-shell.md` is the frame (rail, phone bar, the four layouts).
@@ -176,7 +177,7 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   is a shortcut, never the only way.
 - **POS mode rail.** On a paired POS device the rail shrinks to icons (76 px) so the menu gets
   the width; names show under the icons at 12 px, as the phone bar does. Owner and manager
-  sessions on a laptop keep DESIGN.md's 232 px rail. (Open question 8.)
+  sessions on a laptop keep the 232 px rail. (Open question 8.)
 
 ## 4. Tap counts
 

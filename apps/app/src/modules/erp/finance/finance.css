@@ -270,7 +270,6 @@
     background: none;
     border: 0;
     box-shadow: none;
-    backdrop-filter: none;
   }
   .finance-lead .finance-chart {
     padding: 0 20px 18px;
@@ -417,13 +416,13 @@
   height: 12px;
   border-radius: 4px;
   flex-shrink: 0;
-  background: #c9d6cd;
+  background: var(--chart-neutral);
 }
 .finance-missing-dot.kind-payroll {
-  background: #f2b705;
+  background: var(--split-payroll);
 }
 .finance-missing-dot.kind-recipe {
-  background: #a7c4ff;
+  background: var(--split-supplies);
 }
 .finance-missing-link {
   min-height: 44px;
@@ -516,8 +515,15 @@
   animation: finance-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   animation-delay: calc(var(--i) * 60ms);
 }
+/* Sales are blue and profit is green: the bars take the colour of what the chart shows. */
+.finance-chart {
+  --view: var(--profit);
+}
+.finance-chart[data-view='sales'] {
+  --view: var(--sales);
+}
 .finance-bar.is-today .finance-bar-fill {
-  background: linear-gradient(180deg, var(--lime) 0%, var(--emerald) 100%);
+  background: var(--view);
 }
 .finance-bar.is-neg .finance-bar-fill {
   background: var(--chart-loss);
@@ -643,10 +649,10 @@
 }
 .finance-split-bar {
   display: flex;
-  height: 22px;
-  border-radius: 999px;
+  height: 26px;
+  border-radius: 8px;
   overflow: hidden;
-  background: var(--secondary);
+  background: var(--bar-track);
 }
 .finance-split-bar span {
   display: block;
@@ -665,7 +671,7 @@
   background: var(--split-fees);
 }
 .part-profit {
-  background: var(--emerald);
+  background: var(--profit);
 }
 .part-loss {
   background: var(--loss);
@@ -749,7 +755,7 @@
   opacity: 1;
   background: var(--card);
   color: var(--foreground);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-lift);
   padding: 2px 8px;
 }
 .finance-bars.is-month .finance-bar:hover .finance-bar-fill {
@@ -973,9 +979,9 @@
 .finance-share-track {
   flex: 1;
   min-width: 80px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--secondary);
+  height: 14px;
+  border-radius: 6px;
+  background: var(--bar-track);
   overflow: hidden;
 }
 .finance-share-track span {
@@ -987,7 +993,7 @@
   text-align: right;
 }
 .part-sales {
-  background: var(--primary-hover);
+  background: var(--sales);
 }
 .part-gross {
   background: #9db0a5;
@@ -1054,22 +1060,22 @@
 .finance-prime-scale {
   position: relative;
   display: flex;
-  height: 12px;
-  border-radius: 999px;
-  background: var(--secondary);
+  height: 14px;
+  border-radius: 6px;
+  background: var(--bar-track);
 }
 .finance-even-bar .is-costs {
-  background: #c9d6cd;
-  border-radius: 999px 0 0 999px;
+  background: var(--chart-neutral);
+  border-radius: 6px 0 0 6px;
 }
 .finance-even-bar .is-over {
-  background: var(--emerald);
-  border-radius: 0 999px 999px 0;
+  background: var(--profit);
+  border-radius: 0 6px 6px 0;
 }
 .finance-even-bar i,
 .finance-prime-scale i {
   position: absolute;
-  top: -4px;
+  top: -3px;
   width: 4px;
   height: 20px;
   margin-left: -2px;
@@ -1278,9 +1284,9 @@
   cursor: pointer;
 }
 .finance-period-views button[aria-pressed='true'] {
-  background: var(--foreground);
-  border-color: var(--foreground);
-  color: var(--card);
+  background: var(--selected);
+  border-color: var(--selected);
+  color: var(--selected-foreground);
 }
 .finance-dates {
   display: grid;
@@ -1379,7 +1385,7 @@
   background: var(--chart-neutral);
 }
 .finance-cmp-key .is-now {
-  background: var(--emerald);
+  background: var(--view);
 }
 .finance-cmp-key .is-goal {
   width: 22px;
@@ -1447,7 +1453,7 @@
   background: var(--chart-neutral);
 }
 .finance-cmp-fill.is-now::after {
-  background: var(--emerald);
+  background: var(--view);
 }
 .finance-cmp-goal {
   position: absolute;

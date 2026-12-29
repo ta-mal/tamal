@@ -1,93 +1,82 @@
-/* DESIGN.md "The Forest Glaze" tokens, under the shadcn variable names. */
+/* DESIGN.md "El rediseño" tokens, under the shadcn variable names (mockup: design/rediseno). */
 :root {
   --primary: #047857;
   --primary-hover: #065f46;
   --primary-foreground: #ffffff;
-  --background: #f4f7f3;
+  --selected: #064e3b; /* the option chosen in a row of chips, filters or keys */
+  --selected-foreground: #ffffff;
+  --background: #f3f6f3;
   --foreground: #0b1f17;
   --card: #ffffff;
-  --secondary: #e6eee8;
-  --muted: #f1f6f2;
-  --muted-foreground: #55665d;
-  --accent: #e3f4ea;
-  --accent-foreground: #047857;
-  --border: #dfe7e1;
-  --input: #c9d6cd;
+  --secondary: #e4ebe5;
+  --muted: #f3f6f3;
+  --muted-foreground: #55625b;
+  --accent: #e1f1e8;
+  --accent-foreground: #064e3b;
+  --border: #dce4de;
+  --input: #7c857f;
   --ring: #047857;
+  --sidebar: #064e3b;
   --sidebar-foreground: #cfefe0;
   --sidebar-muted: #d4f1e2;
-  --sidebar-accent: rgba(255, 255, 255, 0.16);
-  --focus-on-dark: #d9f99d;
+  --sidebar-hover: #0a5c47;
+  --sidebar-accent: #0e6b53;
+  --focus-on-dark: #ffd24a;
   --destructive: #9f1f3a;
   --destructive-soft: #fbe9ed;
   --destructive-line: rgba(159, 31, 58, 0.25);
-  --success: #15803d;
-  --success-soft: #dcfce7;
-  --warning: #f2b705;
-  --warning-soft: #fff4cc;
-  --warning-line: #eed98a;
-  --warning-foreground: #5c4500;
+  --success: #047857;
+  --success-soft: #e1f1e8;
+  /* Maize: the one accent. Warnings are maize too. */
+  --maize: #ffd24a;
+  --maize-foreground: #4a3800;
+  --warning: var(--maize);
+  --warning-soft: #fff3cc;
+  --warning-line: var(--maize);
+  --warning-foreground: var(--maize-foreground);
   --loss: #b5340e;
   --rise: #dc2626; /* a cost that went up: brighter than --loss so it is seen at a glance */
   --loss-soft: #fcebe4;
 
-  /* Brand: the forest shell, its lime glint and the chart colours. */
-  --shell-from: #064e3b;
-  --shell-mid: #065f46;
-  --shell-to: #0b7a5b;
-  --lime: #84cc16;
-  --emerald: #10b981;
+  /* Charts: sales are blue, profit is green. */
+  --sales: #2f6bde;
+  --sales-foreground: #2458bd; /* the same blue as text */
+  --profit: #047857;
   --chart-past: #ddefe5;
   --chart-neutral: #b9c8bf;
-  /* "De cada $100": four muted categorical tones that read on white (no red, no emerald). */
-  --split-supplies: #7b8fd1;
-  --split-payroll: #d48aa8;
-  --split-expenses: #8a6fb0;
-  --split-fees: #7fa7b5;
-
-  /* Gradients only where they have a job: shell, panel glow, hero card, primary button. */
-  --shell:
-    radial-gradient(120% 60% at 0% 0%, rgba(132, 204, 22, 0.3) 0%, rgba(132, 204, 22, 0) 55%),
-    linear-gradient(165deg, var(--shell-from) 0%, var(--shell-mid) 55%, var(--shell-to) 100%);
-  --panel-glow:
-    radial-gradient(60% 40% at 0% 0%, rgba(132, 204, 22, 0.14), transparent 60%),
-    radial-gradient(60% 40% at 100% 100%, rgba(16, 185, 129, 0.12), transparent 60%);
-  --hero:
-    radial-gradient(90% 120% at 100% 0%, rgba(132, 204, 22, 0.35), transparent 60%),
-    linear-gradient(140deg, var(--primary-hover) 0%, var(--primary) 100%);
-  /* a loss drawn on that green, and a day lost on a white card */
-  --loss-on-green: #ffb3a7;
   --chart-loss: #e07a68;
-  --btn-primary: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
+  --loss-on-green: #ffb3a7; /* a loss drawn on the dark green card */
+  /* "De cada $100": one fixed colour per kind of cost. */
+  --split-supplies: #f2a35e;
+  --split-payroll: #a792ea;
+  --split-expenses: #6cc0d6;
+  --split-fees: #ec93bb;
+  /* A bar that fills: its track, and how much is left. */
+  --bar-track: #f3f5f3;
+  --level-ok: #bce3cf;
+  --level-low: #ffde7d;
+  --level-out: #f5c0b7;
 
-  /* Glass: ERP cards only. POS tiles and cards stay solid (--card). */
-  --glass-bg: rgba(255, 255, 255, 0.78);
-  --glass-blur: blur(14px);
-
-  /* Module colours: small squares on the forest rail, never fills (DESIGN.md). */
-  --mod-ventas: #f2b705;
-  --mod-inventario: #7dd3fc;
-  --mod-recetas: #a7c4ff;
-  --mod-compras: #c9d4ff;
-  --mod-gastos: #f28b4b;
-  --mod-alertas: #ffc9b8;
-  --mod-admin: rgba(255, 255, 255, 0.55);
+  --hero: #064e3b;
 
   --radius-xs: 8px;
-  --radius-sm: 12px;
+  --radius-sm: 14px;
   --radius-md: 14px;
-  --radius: 18px;
-  --radius-panel: 20px;
+  --radius: 20px;
+  --radius-panel: 24px;
 
-  --shadow-sm: 0 1px 2px rgba(6, 46, 35, 0.06);
-  --shadow-card: 0 1px 2px rgba(6, 46, 35, 0.05), 0 4px 12px rgba(6, 46, 35, 0.07);
-  --shadow-glass: 0 8px 24px rgba(6, 46, 35, 0.08), inset 0 1px 0 #fff;
+  /* Sheets lie flat (a transparent shadow, so it can sit in a list); only what floats has one. */
+  --shadow-sm: 0 0 #0000;
+  --shadow-card: 0 0 #0000;
   --shadow-lift: 0 2px 4px rgba(6, 46, 35, 0.08), 0 12px 24px rgba(6, 46, 35, 0.16);
-  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 4px 12px rgba(6, 78, 59, 0.22);
-  --glaze: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+
+  /* The edge under a button: it flattens when pressed. */
+  --edge-size: 4px;
+  --edge: #bfccc3;
+  --edge-primary: #02452f;
+  --edge-destructive: #5f0f22;
 
   --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, monospace;
+  --font-mono: var(--font-sans); /* figures: the same letter, with digits of one width */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }

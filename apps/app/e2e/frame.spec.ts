@@ -128,6 +128,56 @@ test.describe('the four layouts (#139)', () => {
     });
   }
 
+  test('360 px wide: no place of the owner is wider than the screen (#2052)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await signInDemo(page, 'dueño');
+    const more = navigation(page).getByRole('button', { name: 'Más' });
+    const sheet = page.getByRole('dialog', { name: 'Más secciones' });
+    for (const place of [
+      'Inventario',
+      'Compras',
+      'Costos',
+      'Finanzas',
+      'Alertas',
+      'Menú',
+      'Personal',
+      'Ajustes',
+    ]) {
+      await more.click();
+      await sheet.getByRole('button', { name: new RegExp(`^${place}`) }).click();
+      await expect(sheet).toBeHidden();
+      await expect(page.locator('main .module-loading, main [aria-busy="true"]')).toHaveCount(0);
+      await noSidewaysScroll(page);
+      const panel = await page
+        .locator('main')
+        .evaluate((main) => main.scrollWidth - main.clientWidth);
+      expect(panel, place).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test('a main button sinks when pressed and shows its focus (#2052)', async ({ page }) => {
+    await signInDemo(page, 'dueño');
+    const button = page.getByRole('button', { name: 'Crear QR' });
+    const look = () =>
+      button.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { top: el.getBoundingClientRect().top, edge: style.boxShadow };
+      });
+    const resting = await look();
+    await button.hover();
+    await page.mouse.down();
+    await expect.poll(async () => (await look()).top - resting.top).toBe(3);
+    expect((await look()).edge).not.toBe(resting.edge);
+    // Let go outside: pressed, never clicked.
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    await expect(button).toHaveCSS('outline-style', 'solid');
+    await expect(button).toHaveCSS('outline-width', '3px');
+  });
+
   test('the keyboard reaches the navigation and lands on the screen it opens', async ({ page }) => {
     await signInDemo(page, 'dueño');
     const reports = navigation(page).getByRole('button', { name: 'Reportes' });

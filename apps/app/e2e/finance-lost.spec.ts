@@ -96,6 +96,8 @@ for (const [device, width, height] of [
           await page.screenshot({ path: `${SHOTS}/${name.slice(0, 5)}-${width}.png` });
         }
         if (name === 'Merma') {
+          // the window fades in (#1372): its contrast is measured once it is still
+          await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
           const open = await new AxeBuilder({ page }).include('.pos-sheet').analyze();
           expect(open.violations).toEqual([]);
         }

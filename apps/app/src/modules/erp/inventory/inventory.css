@@ -141,7 +141,7 @@
 }
 .inv-find:focus-within {
   border-color: var(--ring);
-  box-shadow: 0 0 0 3px rgb(4 120 87 / 0.2);
+  box-shadow: inset 0 0 0 1px var(--ring);
 }
 .inv-find input {
   width: 100%;
@@ -405,13 +405,9 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
-:is(.inv-text, .inv-unit input, .inv-amount > input):focus {
-  outline: 0;
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px rgb(4 120 87 / 0.25);
-}
 .inventory input[aria-invalid='true'] {
   border-color: var(--destructive);
+  box-shadow: inset 0 0 0 1px var(--destructive);
 }
 .inv-unit {
   display: flex;
@@ -745,6 +741,10 @@
 }
 .inv-write:has([aria-invalid='true']) {
   border-color: var(--destructive);
+  box-shadow: inset 0 0 0 1px var(--destructive);
+}
+.inventory .inv-write input[aria-invalid='true'] {
+  box-shadow: none; /* the box around it carries the mark */
 }
 .inv-sum {
   display: grid;

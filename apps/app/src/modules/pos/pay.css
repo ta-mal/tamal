@@ -131,9 +131,9 @@
   cursor: inherit;
 }
 .pos-method:has(input:checked) {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
 }
 .pos-method:has(input:focus-visible) {
   outline: 2px solid var(--ring);

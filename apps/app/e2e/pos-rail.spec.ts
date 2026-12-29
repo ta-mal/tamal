@@ -6,7 +6,7 @@ import { navigation, signInDemo } from './shell-helpers';
 /**
  * D26 (design 3, 7 and question 8): on a paired POS device the rail is icons 76 px wide with the
  * names under them, so the menu gets 4 tile columns at 1280 x 800. A manager's laptop keeps
- * DESIGN.md's 232 px rail.
+ * 232 px rail.
  */
 
 const SIZES = [
