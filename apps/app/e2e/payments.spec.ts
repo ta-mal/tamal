@@ -44,6 +44,11 @@ async function closeOwnShift(page: Page): Promise<void> {
   await count.getByLabel('Cuántos $500.00').fill('1');
   await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
   await expect(page.getByTestId('result-expected')).toHaveText('$480.00');
+  // The close is on the server only when the recount button comes on (#1019): a page that ends
+  // before that leaves the drawer open on the shared mock.
+  await expect(page.getByRole('button', { name: 'Volver a contar el cajón' })).toBeEnabled({
+    timeout: 40_000,
+  });
 }
 
 const table = (page: Page, label: string) =>
