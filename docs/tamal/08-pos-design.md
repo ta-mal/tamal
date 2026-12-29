@@ -333,6 +333,10 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   price does not change; a location's own list still wins), then a text field. **Tapping a chip adds the dish
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
+  **A dish of more than one unit** (a quantity above 1, or "(orden de N)" in its name): the chip
+  first shows a row "¿A cuántos? 1 · 2 · 3 (todos)" with all preselected, and the number tapped
+  adds the dish with the note "2 sin cebolla"; "todos" keeps the plain chip text (#1865, proposed,
+  recommended default). A dish of one unit adds at the chip, as before.
 - **Alergia** (#1547, #1775, proposed, recommended default, waiter loop r39): the Nota sheet's red
   "Alergia" row offers the dish's own allergens, then Cacahuate, Nueces, Mariscos, Trigo/gluten,
   Leche, Huevo, Soya, then what was typed as "Otra" on the table, then "Otra". The kitchen bar
@@ -573,6 +577,13 @@ From Mesas, long press (or **⋯**) on the table:
   join, the check of Mesa 6 being still open). An order another tablet opened on the joined table
   before it heard of the join is stored and flagged for a manager: its tile adds "Mesa unida a
   Mesa 5 · revisar", and the table's ⋯ moves or joins it. Entry in `docs/decisions/pos-sync.md`.
+
+- **A table with a payment joins too** (design addition, #1996, waiter loop r99, proposed,
+  recommended default "unir-con-cobros"; not in the approved design, ERMO to accept or reject):
+  the paid rule stays (a bill with a payment is never folded away), so when the table on screen
+  has one, the bill picked joins into it instead: same taps, same PIN rules, "Esta cuenta ya tiene
+  cobros y se queda: …" above the list. A bill that has a payment too reads "Ya tiene un pago" on
+  its chip, greyed. No message sends anyone to "un gerente". Entry in `docs/decisions/pos-sync.md`.
 
 ### 5.8 Reprint (rows 24, 25)
 
