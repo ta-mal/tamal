@@ -77,7 +77,8 @@ def sale_shift_id(order: Order, shifts: Iterable[Shift]) -> UUID | None:
         return None
     instant, device = ended
     known = {s.id for s in shifts}
-    paid = [pay for pay in order.payments if pay.shift_id in known]
+    # TM-2043: a tip added after the charge (no amount) never closed the bill, whatever its stamp
+    paid = [pay for pay in order.payments if pay.shift_id in known and not pay.tip_only]
     closing = _closing_payment(order, paid, instant)
     if closing is not None:
         return closing.shift_id

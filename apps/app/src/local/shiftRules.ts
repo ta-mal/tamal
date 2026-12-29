@@ -582,7 +582,8 @@ export function saleShiftId(order: Order, shifts: readonly Shift[]): string | nu
   const ended = firstEnd(order);
   if (ended === null) return null;
   const known = new Set(here.map((s) => s.id));
-  const paid = (order.payments ?? []).filter((p) => known.has(p.shift_id));
+  // TM-2043: a tip added after the charge (no amount) never closed the bill, whatever its stamp
+  const paid = (order.payments ?? []).filter((p) => known.has(p.shift_id) && p.amount !== 0);
   const closing = closingPayment(order, paid, ended.at);
   if (closing !== undefined) return closing.shift_id;
   const openThen = here.filter(

@@ -60,6 +60,7 @@ export function addTipAfter(
   if (order.status !== 'closed') {
     throw new PosError('order_not_closed', `order ${order.folio} is ${order.status}`);
   }
+  // TODO: #2085 how old a bill may be for a tip added after (ERMO to decide; server flags it)
   if (shiftId === '') throw new PosError('no_open_shift_tip', 'no cash shift is open');
   const check = order.checks.find((each) => each.id === input.checkId);
   if (check === undefined) {

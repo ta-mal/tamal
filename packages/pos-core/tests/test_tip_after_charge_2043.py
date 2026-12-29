@@ -25,6 +25,7 @@ from pos_documents import (
     order,
     payment,
     shift_close,
+    uid,
 )
 from pos_documents import shift as a_shift
 from pydantic import ValidationError
@@ -34,8 +35,10 @@ from tamal_contracts.finance import SalesGroupBy
 from tamal_contracts.pos import SyncFlag
 from tamal_pos_core import merge_order
 from tamal_pos_core.day_sales import day_sales
+from tamal_pos_core.sale_shift import sale_shift_id
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.shifts import expected_cash_of
+from tamal_pos_core.waiter_sales import sales_by_waiter
 
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
 OPEN = a_shift(1)
@@ -157,6 +160,34 @@ def test_a_tip_into_the_open_shift_is_not_flagged() -> None:
     ctx = replace(KNOWS, closed_shifts={S1: a_shift(1, close=shift_close(90))})
     _, flags = _stored(sale, _tip_after(sale, t=120, shift_id=later.id), ctx=ctx)
     assert SyncFlag.shift_closed not in flags
+
+
+def test_a_tip_after_never_becomes_the_closing_payment() -> None:
+    """Review round 1: the closing tablet's clock was behind, so its charge is stamped after the
+    close (40 > 30). The tip taken later in the next shift must not become the closing payment
+    and carry the sale into that shift."""
+    first = a_shift(1, close=shift_close(90))
+    second = a_shift(2, t=100, opened_at=at(100))
+    doc = order([line(1, BILL)], payments=[payment(1, BILL, t=40, shift_id=S1)])
+    sale = edit(doc, 40, status=p.OrderStatus.closed, closed_at=at(30),
+                events=[event(1, "closed", t=30)])  # fmt: skip
+    stored, _ = _stored(sale, _tip_after(sale, t=120, shift_id=second.id))
+    assert sale_shift_id(stored, [first, second]) == first.id
+
+
+def test_a_tip_after_does_not_stop_the_sale_split_by_waiter() -> None:
+    """Review round 1: a tip-only payment stamped before the charge (a clock behind) must not end
+    the split of the sale by who held the table when each payment was taken."""
+    other = UUID(int=15)
+    handed = p.OrderEvent(
+        id=uid(5, 1), kind=p.OrderEventKind.waiter_changed, at=at(50), by=WAITER,
+        device_id=CTX.device_id, data={"from": str(WAITER), "to": str(other)},
+    )  # fmt: skip
+    tip_first = payment(2, 0, t=10, tip=TIP, shift_id=S1)
+    doc = order([line(1, BILL)], payments=[tip_first, payment(1, BILL, t=20, shift_id=S1)])
+    sale = edit(doc, 60, status=p.OrderStatus.closed, closed_at=at(60), assigned_to=other,
+                events=[handed, event(1, "closed", t=60)])  # fmt: skip
+    assert sales_by_waiter(sale) == {WAITER: BILL}
 
 
 def test_the_sale_stays_in_its_shift_when_the_tip_lands_in_the_next() -> None:

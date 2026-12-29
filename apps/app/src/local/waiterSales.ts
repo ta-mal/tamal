@@ -31,6 +31,7 @@ export function salesByWaiter(order: Order): Map<string, number> {
     .map((p) => ({ p, at: Date.parse(p.created_at) }))
     .sort((a, b) => a.at - b.at || (key(a.p.id) < key(b.p.id) ? -1 : 1));
   for (const { p, at } of standing) {
+    if (p.amount === 0) continue; // TM-2043: a tip added after the charge carries no sale
     const part = Math.min(p.amount, left);
     if (part <= 0) break;
     left -= part;
