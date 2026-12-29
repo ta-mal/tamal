@@ -96,6 +96,7 @@ from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_cap
 from tamal_pos_core.pickup import with_pickup_due
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.qr import made_by_a_device
+from tamal_pos_core.quick_void import quick_void_lines
 from tamal_pos_core.recount_pin import RecountApproval, recount_approval, unapproved_recount
 from tamal_pos_core.references import (
     redact_cash_movement,
@@ -115,7 +116,6 @@ from tamal_pos_core.shift_values import (
     with_received,
 )
 from tamal_pos_core.sold_out import sold_out_sent
-from tamal_pos_core.quick_void import quick_void_lines
 from tamal_pos_core.undo_charge import unvouched_undos
 
 

@@ -486,6 +486,18 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   today's (who, who allowed, why, prepared). Built in #1216: no picker with one approver or with
   approvers whose PINs share a length (the PIN says who); a person who holds `pos.void` asks for
   no PIN, the second answer voids and the trail names only them.
+  **Quick void and "Cambiar por otro"** (revision, proposed, recommended default
+  "anulacion-rapida", waiter loop r108, #2049): for 90 seconds after Enviar, on a dish the
+  person at the screen sent and nothing says the kitchen or bar started, Anular asks no PIN and
+  no "¿Ya se preparó?" (it counts as No): the sheet says "Se envió hace menos de 90 segundos y
+  cocina no la ha empezado. No hace falta PIN." and the reason tap voids (Ver pedido, line,
+  Anular, reason = 4). The line also offers **Cambiar por otro**, first in its row: it voids the
+  dish the same way ("Se capturó mal") and opens the menu at that dish's category; the tile
+  tapped is added unsent, then Enviar (3 taps from the line). The trail reads "Anuló Ana · sin
+  PIN (menos de 90 s)" and the corte lists it "sin PIN · anulación rápida" by who took it off.
+  The server decides (contract 5.1 rule 2h): late, offline with the send, another person's
+  dish or a started one is kept and held for a manager. Outside the window the PIN path above
+  is unchanged.
 - **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet

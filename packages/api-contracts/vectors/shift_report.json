@@ -167,7 +167,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -637,7 +638,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -1206,7 +1208,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -1220,7 +1223,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:40-06:00"
+      "at": "2026-12-01T14:00:40-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -1537,7 +1541,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -2007,7 +2012,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -2554,7 +2560,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -2568,7 +2575,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:40-06:00"
+      "at": "2026-12-01T14:00:40-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -10549,7 +10557,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -10742,7 +10751,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -10935,7 +10945,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -11128,7 +11139,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -11321,7 +11333,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -11514,7 +11527,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -11707,7 +11721,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -11898,7 +11913,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -11912,7 +11928,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895443",
@@ -11926,7 +11943,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -11940,7 +11958,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895445",
@@ -11954,7 +11973,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895446",
@@ -11968,7 +11988,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895447",
@@ -11982,7 +12003,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -64764,7 +64786,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -66353,7 +66376,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:03:20-06:00"
+      "at": "2026-12-01T14:03:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -77524,7 +77548,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -77659,7 +77684,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -78419,7 +78445,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-00000089544a",
@@ -78433,7 +78460,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -96183,7 +96211,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": true
+        "was_prepared": true,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -96376,7 +96405,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": true
+        "was_prepared": true,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -96569,7 +96599,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": true
+        "was_prepared": true,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -96616,7 +96647,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": true
+        "was_prepared": true,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -96809,7 +96841,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -96963,7 +96996,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": true
+        "was_prepared": true,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -97176,7 +97210,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:50-06:00"
+      "at": "2026-12-01T14:00:50-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -97190,7 +97225,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:02:30-06:00"
+      "at": "2026-12-01T14:02:30-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -97204,7 +97240,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:02:40-06:00"
+      "at": "2026-12-01T14:02:40-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895443",
@@ -97218,7 +97255,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:02:50-06:00"
+      "at": "2026-12-01T14:02:50-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895443",
@@ -97232,7 +97270,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:03:00-06:00"
+      "at": "2026-12-01T14:03:00-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -97246,7 +97285,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:03:10-06:00"
+      "at": "2026-12-01T14:03:10-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -117129,7 +117169,8 @@
         "authorization_proof": null,
         "reason_code": "merged",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -117176,7 +117217,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -117416,7 +117458,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -117659,7 +117702,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -117831,7 +117875,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -117979,7 +118024,8 @@
         "authorization_proof": null,
         "reason_code": "merged",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -118026,7 +118072,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -118266,7 +118313,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -118511,7 +118559,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -118723,7 +118772,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -118919,7 +118969,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -118933,7 +118984,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:11:40-06:00"
+      "at": "2026-12-01T14:11:40-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -119081,7 +119133,8 @@
         "authorization_proof": null,
         "reason_code": "merged",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -119128,7 +119181,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -119368,7 +119422,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -119611,7 +119666,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -119783,7 +119839,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -119797,7 +119854,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:10-06:00"
+      "at": "2026-12-01T14:08:10-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -119945,7 +120003,8 @@
         "authorization_proof": null,
         "reason_code": "merged",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -119992,7 +120051,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -120232,7 +120292,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -120475,7 +120536,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -120648,7 +120710,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -120840,7 +120903,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -120854,7 +120918,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -121041,7 +121106,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -121241,7 +121307,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -121413,7 +121480,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -121427,7 +121495,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -121614,7 +121683,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -121857,7 +121927,8 @@
         "authorization_proof": null,
         "reason_code": "merged",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -121904,7 +121975,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -122085,7 +122157,8 @@
         "authorization_proof": null,
         "reason_code": "merged",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -122240,7 +122313,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:05:00-06:00"
+      "at": "2026-12-01T14:05:00-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -122254,7 +122328,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:06:00-06:00"
+      "at": "2026-12-01T14:06:00-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -122268,7 +122343,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:06:40-06:00"
+      "at": "2026-12-01T14:06:40-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -122282,7 +122358,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:06:40-06:00"
+      "at": "2026-12-01T14:06:40-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -122469,7 +122546,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -122674,7 +122752,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -122846,7 +122925,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -123033,7 +123113,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -123238,7 +123319,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -123410,7 +123492,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -123424,7 +123507,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -123611,7 +123695,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -123816,7 +123901,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -123988,7 +124074,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -124002,7 +124089,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -124189,7 +124277,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -124389,7 +124478,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -124561,7 +124651,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -124748,7 +124839,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -124948,7 +125040,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -125120,7 +125213,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -125134,7 +125228,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -125321,7 +125416,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -125525,7 +125621,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -125697,7 +125794,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -125711,7 +125809,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -125898,7 +125997,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -126102,7 +126202,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -126274,7 +126375,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -126461,7 +126563,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -126704,7 +126807,8 @@
         "authorization_proof": null,
         "reason_code": "merged",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -126751,7 +126855,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -126932,7 +127037,8 @@
         "authorization_proof": null,
         "reason_code": "merged",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -127087,7 +127193,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:05:00-06:00"
+      "at": "2026-12-01T14:05:00-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -127101,7 +127208,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:06:00-06:00"
+      "at": "2026-12-01T14:06:00-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -127115,7 +127223,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:06:40-06:00"
+      "at": "2026-12-01T14:06:40-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -127302,7 +127411,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -127349,7 +127459,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -127573,7 +127684,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -127745,7 +127857,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -127759,7 +127872,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -127946,7 +128060,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -128145,7 +128260,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -128317,7 +128433,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -128331,7 +128448,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -128518,7 +128636,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -128717,7 +128836,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -128889,7 +129009,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -128903,7 +129024,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -129090,7 +129212,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -129289,7 +129412,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -129461,7 +129585,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -129475,7 +129600,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20.000400-06:00"
+      "at": "2026-12-01T14:08:20.000400-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -129662,7 +129788,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -129861,7 +129988,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -130033,7 +130161,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -130220,7 +130349,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -130419,7 +130549,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -130591,7 +130722,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -130605,7 +130737,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -130792,7 +130925,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -130991,7 +131125,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -131180,7 +131315,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -131194,7 +131330,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -131381,7 +131518,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -131580,7 +131718,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -131733,7 +131872,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -132139,7 +132279,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -132494,7 +132635,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:19-06:00"
+      "at": "2026-12-01T14:00:19-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,
@@ -140128,7 +140270,8 @@
         "authorization_proof": null,
         "reason_code": "quality",
         "note": "Sin gas",
-        "was_prepared": true
+        "was_prepared": true,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -140175,7 +140318,8 @@
         "authorization_proof": null,
         "reason_code": "wrong_item",
         "note": null,
-        "was_prepared": false
+        "was_prepared": false,
+        "quick": false
        },
        "replaces_line_id": null,
        "superseded_by": null,
@@ -140596,7 +140740,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:00:20-06:00"
+      "at": "2026-12-01T14:00:20-06:00",
+      "quick": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -140610,7 +140755,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:00:20-06:00"
+      "at": "2026-12-01T14:00:20-06:00",
+      "quick": false
      }
     ],
     "void_items_omitted": 0,

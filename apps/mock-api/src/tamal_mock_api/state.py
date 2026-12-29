@@ -161,6 +161,7 @@ class PosState:
         self.reversals_received: dict[UUID, dt.datetime] = {}  # #1334, by payment id
         self.events_received: dict[UUID, dt.datetime] = {}
         self.voids_received: dict[UUID, dt.datetime] = {}  # #1539 items 4 and 7, by line id
+        self.sends_received: dict[UUID, dt.datetime] = {}  # #2049, by line id
         self.shifts_received: dict[UUID, dt.datetime] = {}
         self.closes_received: dict[UUID, dt.datetime] = {}
         # #466: when each order's `closed_at` or `cancelled_at` was first stored, by order id
@@ -244,6 +245,7 @@ class PosState:
             # #1539 items 4 and 7: order a take-off against the fold and the carry
             voids_received=self.voids_received,
             events_received=self.events_received,
+            sends_received=self.sends_received,  # #2049: bound a quick void
         )
         # #1250: a waiter holds `pos.pay` while the location lets its waiters collect
         collect = self.location[1].waiters_collect
@@ -318,6 +320,10 @@ class PosState:
                 # the void the line holds, a new one when another void replaces it
                 held_voids = {x.id: x.void for x in previous.lines} if previous else {}
                 for x in order.lines:
+                    # as `pos_order_line_stamp_sent_received` (#2049): the first time it is
+                    # stored sent, kept after that
+                    if x.sent_at is not None:
+                        self.sends_received.setdefault(x.id, received_at)
                     if x.void is None:
                         self.voids_received.pop(x.id, None)
                     elif held_voids.get(x.id) != x.void:
