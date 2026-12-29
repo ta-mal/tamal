@@ -58,12 +58,13 @@ def _listed(headers: dict[str, str], **params: str) -> set[UUID]:
     """Every page (other tests push into the mock's one STATE too)."""
     seen: set[UUID] = set()
     cursor: str | None = None
-    for _ in range(20):
-        asked = {"limit": "50", **params, **({"cursor": cursor} if cursor else {})}
+    for _ in range(200):
+        # small pages, so the walk crosses pages (the cursor) on the test's own three shifts
+        asked = {"limit": "2", **params, **({"cursor": cursor} if cursor else {})}
         answer = client.get(LIST, headers=headers, params=asked)
         assert answer.status_code == 200, answer.text
         page = Page[p.ClosedShift].model_validate(answer.json())
-        assert len(page.items) <= 50
+        assert len(page.items) <= 2
         for row in page.items:
             assert row.shift.status is p.ShiftStatus.closed and row.shift.close is not None
             # the row says what the corte it opens says: the server's figures

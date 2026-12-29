@@ -109,6 +109,7 @@ test.describe('Cortes anteriores (#2000)', () => {
     await expect(page.getByText('El corte salió.')).toBeVisible();
     await expect.poll(async () => (await cortes(page)).length).toBe(1);
     expect((await cortes(page))[0]).toContain(first.typed);
+    expect((await cortes(page))[0]).toContain('"copy":true'); // REIMPRESIÓN, never a 2nd original
 
     // Back to Caja; the third drawer is closed so no open shift stays on the shared mock.
     await page.getByRole('button', { name: 'Volver a la lista' }).click();

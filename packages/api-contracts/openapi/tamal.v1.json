@@ -19538,7 +19538,7 @@
     },
     "/v1/closed-shifts": {
       "get": {
-        "description": "Since #2000 (proposed, \"cortes-anteriores\"): the closed (counted) shifts of the caller's locations, to read a corte again and reprint it. A caller who also holds `reports.read` gets every one; anyone else (a cashier) only the shifts they opened (`opened_by`, the corte's cajero; an account through its linked staff row). An open shift is never listed here. Each row (`ClosedShift`) carries the corte's expected, counted and difference as `GET /v1/closed-shifts/{id}` answers them. Filter by location and business date; a page of at most 50 at a time, by id.",
+        "description": "Since #2000 (proposed, \"cortes-anteriores\"): the closed (counted) shifts of the caller's locations, to read a corte again and reprint it. A caller who also holds `reports.read` gets every one; anyone else (a cashier) only the shifts they opened (`opened_by`, the corte's cajero; an account through its linked staff row). An open shift is never listed here. Each row (`ClosedShift`) carries the corte's expected, counted and difference as `GET /v1/closed-shifts/{id}` answers them. Filter by location and business date; a page of at most 20 at a time, by id.",
         "operationId": "list_closed_shifts",
         "parameters": [
           {
@@ -19601,8 +19601,8 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 50,
-              "maximum": 50,
+              "default": 20,
+              "maximum": 20,
               "minimum": 1,
               "title": "Limit",
               "type": "integer"

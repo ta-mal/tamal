@@ -2,7 +2,7 @@
 of the last days, so a corte can be read again and reprinted from Caja ("Cortes anteriores").
 
 - `GET /v1/closed-shifts`: the closed (counted) shifts of the caller's locations, filtered by
-  location and business date, in pages of at most 50 by id; each row (`ClosedShift`) carries its
+  location and business date, in pages of at most 20 by id; each row (`ClosedShift`) carries its
   corte's expected, counted and difference, the server's own.
 - `GET /v1/closed-shifts/{id}`: the report of one of them, the same `ShiftReport` as
   `GET /v1/shifts/{id}`.
@@ -41,8 +41,8 @@ from .orders_shifts import _backend
 from .pages import CursorParam, after, page
 from .session import Session, UserSession
 
-RowLimit = Annotated[int, Query(ge=1, le=50)]
-"""Each row carries its corte's figures, worked out per shift: at most 50 to a page."""
+RowLimit = Annotated[int, Query(ge=1, le=20)]
+"""Each row carries its corte's figures, worked out per shift: at most 20 to a page."""
 
 router = APIRouter(
     tags=["Orders and shifts"],
@@ -83,7 +83,7 @@ def list_closed_shifts(
     location_id: Annotated[UUID | None, Query()] = None,
     start: Annotated[dt.date | None, Query(description="First business date.")] = None,
     end: Annotated[dt.date | None, Query(description="Last business date.")] = None,
-    limit: RowLimit = 50,
+    limit: RowLimit = 20,
     cursor: CursorParam = None,
 ) -> Page[p.ClosedShift]:
     locations = _locations(s, location_id)

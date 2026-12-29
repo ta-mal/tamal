@@ -537,6 +537,8 @@ def pos(w: Walk, review: Review, qr: Pairing, who: dict[str, str]) -> None:
     w.call("GET", "/v1/shifts", 200, who)
     w.call("GET", "/v1/shifts/{id}", 200, who, id=day.shift.id)
     w.call("GET", "/v1/shifts/{id}/stray-payments", 200, who, id=day.shift.id)
+    w.call("GET", "/v1/closed-shifts", 200, who)  # #2000: "Cortes anteriores"
+    w.call("GET", "/v1/closed-shifts/{id}", 200, who, id=day.shift.id)
 
     held, held_seq = review.held()
     merged, merged_seq = review.merged_away()

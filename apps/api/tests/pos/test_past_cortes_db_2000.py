@@ -53,10 +53,21 @@ def world(rig: Rig, db_url: str) -> Iterator[tuple[World, Pins]]:
 
 
 def _listed(pins: Pins, headers: dict[str, str], **params: str) -> set[UUID]:
-    answer = pins.api.get(LIST, params={"limit": "50", **params}, headers=headers)
-    assert answer.status_code == 200, answer.text
-    assert answer.json()["next_cursor"] is None, "the test reads one page"
-    rows = [p.ClosedShift.model_validate(x) for x in answer.json()["items"]]
+    """Every page, one row at a time, so the walk crosses the cursor."""
+    rows: list[p.ClosedShift] = []
+    cursor: str | None = None
+    for _ in range(50):
+        asked = {"limit": "1", **params, **({"cursor": cursor} if cursor else {})}
+        answer = pins.api.get(LIST, params=asked, headers=headers)
+        assert answer.status_code == 200, answer.text
+        items = answer.json()["items"]
+        assert len(items) <= 1
+        rows += [p.ClosedShift.model_validate(x) for x in items]
+        cursor = answer.json()["next_cursor"]
+        if cursor is None:
+            break
+    assert cursor is None, "more pages than the test pushed"
+    assert len({row.shift.id for row in rows}) == len(rows), "a row on two pages"
     for row in rows:
         assert row.shift.status is p.ShiftStatus.closed and row.shift.close is not None
         # the row's figures are its corte's, as the server works it out

@@ -59,7 +59,7 @@ export function PastCortes({ onBack }: { onBack?: () => void }) {
     if (api === null || locationId === null || start === null) return;
     let stopped = false;
     setShown({ kind: 'loading' });
-    api.listAll('listClosedShifts', { query: { location_id: locationId, start, limit: 50 } }).then(
+    api.listAll('listClosedShifts', { query: { location_id: locationId, start, limit: 20 } }).then(
       (found: ClosedShift[]) => {
         if (!stopped) setShown({ kind: 'rows', rows: pastCorteRows(found) });
       },

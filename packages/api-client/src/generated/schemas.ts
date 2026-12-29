@@ -4742,7 +4742,7 @@ export type ListClosedShiftsParams = {
   end?: string | null;
   /**
    * @minimum 1
-   * @maximum 50
+   * @maximum 20
    */
   limit?: number;
   /** `next_cursor` of the previous page. */

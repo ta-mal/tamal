@@ -34,8 +34,8 @@ from tamal_pos_core.past_cortes import may_read_past_corte, reads_past_cortes
 
 router = APIRouter(prefix="/v1", tags=["Orders and shifts"], dependencies=[Depends(user_bearer)])
 
-RowLimit = Annotated[int, Query(ge=1, le=50)]
-"""Each row carries its corte's figures, worked out per shift: at most 50 to a page."""
+RowLimit = Annotated[int, Query(ge=1, le=20)]
+"""Each row carries its corte's figures, worked out per shift: at most 20 to a page."""
 
 _LIST_DESCRIPTION = (
     'Since #2000 (proposed, "cortes-anteriores"): the closed (counted) shifts of the caller\'s '
@@ -44,7 +44,7 @@ _LIST_DESCRIPTION = (
     "cajero; an account through its linked staff row). An open shift is never listed here. Each "
     "row (`ClosedShift`) carries the corte's expected, counted and difference as "
     "`GET /v1/closed-shifts/{id}` answers them. Filter by location and business date; a page of "
-    "at most 50 at a time, by id."
+    "at most 20 at a time, by id."
 )
 _READ_DESCRIPTION = (
     'Since #2000 (proposed, "cortes-anteriores"): the report of a closed shift, the same one '
@@ -101,7 +101,7 @@ def list_closed_shifts(
     location_id: Annotated[UUID | None, Query()] = None,
     start: Annotated[dt.date | None, Query(description="First business date.")] = None,
     end: Annotated[dt.date | None, Query(description="Last business date.")] = None,
-    limit: RowLimit = 50,
+    limit: RowLimit = 20,
     cursor: CursorParam = None,
 ) -> Page[p.ClosedShift]:
     if location_id is not None and not _here(reader, location_id):

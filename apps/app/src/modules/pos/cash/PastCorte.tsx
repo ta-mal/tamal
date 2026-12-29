@@ -137,6 +137,7 @@ export function PastCorte({
               report,
               context,
               nowIso: new Date().toISOString(),
+              reprint: true,
             }),
           );
         }}

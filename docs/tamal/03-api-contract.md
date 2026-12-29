@@ -2666,7 +2666,7 @@ its stray payment; the server's report has them.
 **A past corte, read again** (#2000, proposed, recommended default (waiter loop r101)
 "cortes-anteriores"). Caja's "Ver cortes anteriores" lists the closed shifts of the last 7
 business days with `GET /v1/closed-shifts` (`location_id`, `start` and `end` business dates, pages
-of at most 50 by id) and opens one with `GET /v1/closed-shifts/{id}` (its `ShiftReport`), through
+of at most 20 by id) and opens one with `GET /v1/closed-shifts/{id}` (its `ShiftReport`), through
 the PIN session's token. Each row is a `ClosedShift`: the shift, its `cashier_name` and the
 corte's `expected_cash`, `counted_cash` and `difference` as the server works them out, so a row
 says what the corte it opens says. Both routes need `pos.shift`. A caller who also holds

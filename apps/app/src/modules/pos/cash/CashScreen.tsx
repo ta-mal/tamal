@@ -49,6 +49,7 @@ import { recountAskOf, type RecountAsk } from './recountAsk';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { CorteCases } from './CorteCases';
 import { PastCortes } from './PastCortes';
+import { useTabletErp } from '../../../shell/tabletErp';
 import { mayOpenPastCortes } from './pastCorteRules';
 import { PAST_ES } from './pastCortesStrings';
 import { P as PRINT } from '../../../print/printStrings';
@@ -118,6 +119,8 @@ export function CashScreen() {
   const [reasons, setReasons] = useState<Reason[]>([]);
   const { changes, hasSnapshot } = useSyncState();
   const pos = usePosContext();
+  // #2000: none while the tablet's clock is off (Tamal is not asked; the clock note says why)
+  const tamal = useTabletErp();
   // The shift this tablet closed last, offered for a recount while no shift is open (#175).
   const [last, setLast] = useState<Shift | null>(null);
   const deviceId = pos?.deviceId ?? null;
@@ -203,7 +206,7 @@ export function CashScreen() {
   // TODO: offline or failing first download leaves Caja empty; show a Spanish status like FloorScreen.
   if (commands === null || !ready || hasSnapshot !== true) return null;
   // #2000 (proposed, "cortes-anteriores"): read or reprint a past corte, open shift or not
-  const seesPast = pos !== null && mayOpenPastCortes(pos.permissions);
+  const seesPast = tamal !== null && pos !== null && mayOpenPastCortes(pos.permissions);
   const openPast = () => {
     setPast(true);
   };

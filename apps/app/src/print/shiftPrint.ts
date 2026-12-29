@@ -5,13 +5,37 @@ import type { PrintQueue } from './jobQueue';
 /**
  * Prints the corte of a closed shift through the queue (#175). The first press prints it; a
  * press after that is a reprint, so it comes out marked REIMPRESIÓN. Either way the person is
- * not kept waiting: a printer that is off holds the ticket and the queue tries again.
+ * not kept waiting: a printer that is off holds the ticket and the queue tries again. A past corte
+ * (`reprint`, "Cortes anteriores", #2000) is always a reprint: its original came out at the close,
+ * maybe on another tablet, so even its first press here is marked and never opens the drawer.
  */
 export function printShiftReport(
   queue: PrintQueue,
-  input: { shiftId: string; report: ShiftReport; context: TicketContext; nowIso: string },
+  input: {
+    shiftId: string;
+    report: ShiftReport;
+    context: TicketContext;
+    nowIso: string;
+    reprint?: boolean;
+  },
 ): 'printing' | 'copy' {
   const prefix = `shift:${input.shiftId}:`;
+  if (input.reprint === true) {
+    const ticket = shiftReportTicket({
+      report: input.report,
+      printedAt: input.nowIso,
+      context: input.context,
+    });
+    const id = `${prefix}copy:${newIdempotencyKey().slice(0, 8)}`;
+    queue.submit({
+      id,
+      stationId: 'cashier',
+      stationName: input.context.location.name,
+      document: 'report',
+      ticket: { ...ticket, openDrawer: false, copy: true },
+    });
+    return 'copy';
+  }
   // The latest corte of this shift in the queue that is not itself a copy.
   const before = [...queue.jobs()]
     .reverse()
