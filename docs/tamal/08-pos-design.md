@@ -458,6 +458,20 @@ moves ("Ese platillo está en una cuenta que ya tiene un cobro, así que se qued
 by seat or in equal parts has no current check. Nothing new is stored: the current check is the
 tablet's choice for the next dish, and a move is the dish's check fact (`activeCheck.ts`).
 
+Design addition (#2018, waiter loop r103, proposed, recommended default; it relaxes "once any
+payment exists the split is fixed" above): after a check is paid in full, **"Cambiar división"**
+still opens the sheet, on **Por platillo** only, with "Lo ya cobrado se queda como está: reparte
+lo que falta entre las cuentas sin cobro." The paid check keeps its number, dishes and total: its
+dishes read "Cuenta 1 · ya cobrada" with no chips, and its chip is disabled on every other dish.
+The rest regroup as before (a family of three onto one check, a dish shared with "Compartir");
+checks left empty after the last kept one drop by themselves. Equal parts, Por asiento and
+"Volver a una cuenta" stay fixed, and a check paid in part blocks it ("La Cuenta 2 tiene un cobro
+a medias: termina de cobrarla y luego cambia la división."). A dish added with no seat ("Mesa"
+on the seat strip, or **"Al centro"**, first on the Cuentas strip of a split by dish) is shared by
+every check with no cobro, never put whole on one; the notice reads "Entre 4 cuentas · 1 × Flan".
+Leftover centavos of a shared dish go to the first check (T8). Nothing new is stored
+(`regroup.ts`, contract 5.3.5).
+
 ### 5.6 Discount, courtesy, void (rows 14 to 16)
 
 Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), **Nota**,
@@ -759,8 +773,20 @@ US$100), then **Otro** opens the pad under "Paga en dólares con" (cents allowed
 in pesos: the change screen says "Da de cambio $85.00" and **Listo**. Dollars worth less than what is
 due pay that much and the sheet stays on "Falta cobrar $X" for the rest, by any method. Cobrar,
 Dólares, US$20 = 3 taps, against 6 and mental arithmetic before. The paid bill, the closed bill and
-the corte's payment rows say "Pagó con US$20.00 (17.25)". The payment stores the dollars, the rate
-and their peso value, rounded once to the centavo (contract section 5).
+the corte's payment rows say "Pagó con US$20.00 (17.25)" (the printed corte's rows: #2130). The
+payment stores the dollars, the rate and their peso value, rounded once to the centavo (contract
+section 5). Dollars are cash: with no drawer open anywhere they wait for the opening, as below.
+
+Design addition (#1954 "caja-cerrada", waiter loop r83, proposed, recommended default; not in the
+approved design): with **Efectivo** chosen on a tablet whose own drawer is not open, who may open a
+shift reads it in the sheet. With another drawer of the location open, the amber chip "Caja
+cerrada · Abrir turno" sits beside the title "Cobrar" (no extra height, so the sheet still fits a
+phone, #1192); a tap shows above the cash "Caja cerrada. Si cobras así, el efectivo cuenta en la
+caja de Beto.", "Fondo de caja" and **Abrir turno**; untapped, the bills stay and work as before
+(the cash then counts in that drawer, #1250); card and the other methods never see it. With none open anywhere no method
+can be charged, so every method shows "Caja cerrada. Abre el turno para cobrar." with the float
+field at once, and the method's fields and **Cobrar** wait for the opening. Entry in
+`docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
@@ -884,6 +910,17 @@ US$5.00" in Loss Red, "Sobra US$5.00"); the dollars follow the blind count above
 count for who may not reopen). The pesos the drawer should hold leave the guest's dollars out and keep
 the peso change that went out. The corte prints **DÓLARES EN CAJA** with the same three figures. Entry
 in `docs/decisions/entries/pos-sync/TM-2105.md`.
+
+Note, proposed (#1954 "caja-cerrada", 2026-12-28, waiter loop r83, recommended default, design
+addition; ERMO did not answer): while this tablet has no open shift of its own, who may open one
+(`pos.shift`) sees an amber chip **Caja cerrada · Abrir turno** after "Con internet" and "Al día"
+on every screen but Caja; one tap opens Caja with **Fondo de caja** focused (0 taps to notice, 1
+to get there). Caja's opening text reads "Cuenta el efectivo que dejas en el cajón y ábrelo para
+llevar el corte de hoy." (it no longer says the shift is needed to charge, which was false with
+another drawer open), and Caja lists, before and after the opening, "Efectivo cobrado antes de
+abrir caja · $85.00" with "Lo cuenta el corte de Beto, no el de esta caja." for the cash this
+tablet charged into another register's drawer before its own opened. The pay sheet's inline
+opening is in 6.1. Entry in `docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
 
 ### 6.3 Refund a dish of a closed bill (addition)
 
