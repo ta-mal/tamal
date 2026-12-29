@@ -1,4 +1,4 @@
-"""#1811 (contract v0.250.0, approved by ERMO 2026-12-27, waiter loop r47, "pasar-a-estacion"):
+"""#1811 (contract note TM-1811, approved by ERMO 2026-12-27, waiter loop r47, "pasar-a-estacion"):
 "Pasar a…" is a `kitchen_moved` event stored with its order like any other (migration
 20261230030000). The line is not rewritten. A move by a person without `pos.kitchen` is stored and
 flagged `permission_missing`; a move to a station that is not one of the device's location

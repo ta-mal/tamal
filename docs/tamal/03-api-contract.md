@@ -1,13 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.250.0** (`API_VERSION` 0.250.0; v0.250.0, 2026-12-28, #1811,
-approved by ERMO 2026-12-27 (waiter loop r47), "pasar-a-estacion": order event kind `kitchen_moved`
-(`{line_id, from_station_id, to_station_id}`, `pos.kitchen`), section 5.15, after #1775's `table_allergy`; migration
-`20261230030000_pos_kitchen_moved.sql` (the enum value and `app.pos_push_stations`, a move to a station
-that is not the location's, archived ones counting as its own, flags `sync_conflict`); shared vectors
-`packages/api-contracts/vectors/kitchen_moves.json`; minimum app 0.57.0 (open PRs claim up to 0.55.0); 0.241.0 (#1858) is
-on main and open PRs claim versions up to 0.248.0, so this takes 0.250.0 (it was 0.197.0, then 0.208.0, 0.212.0, 0.222.0 and
-0.230.0);
+Date: 2026-12-02. Status: **proposed** (`API_VERSION` counted from the contract notes, TM-1931, `GET /v1/health`;
+2026-12-28, #1811 (contract and min_app notes `TM-1811.md`), approved by ERMO 2026-12-27 (waiter loop r47),
+"pasar-a-estacion": order event kind `kitchen_moved` (`{line_id, from_station_id, to_station_id}`, `pos.kitchen`),
+section 5.15, after #1775's `table_allergy`; migration `20261230030000_pos_kitchen_moved.sql` (the enum value and
+`app.pos_push_stations`, a move to a station that is not the location's, archived ones counting as its own, flags
+`sync_conflict`); shared vectors `packages/api-contracts/vectors/kitchen_moves.json`; raises the minimum app (its note);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
@@ -4041,7 +4039,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 A dish moved to another station, "Pasar a…" (v0.250.0, #1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
+### 5.15 A dish moved to another station, "Pasar a…" (#1811, contract note TM-1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
 
 A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves it to Barra with
 `kitchen_moved`, an order event added by id like any other: never a rewrite of the line.
@@ -4080,7 +4078,7 @@ A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves i
    it does not have (unknown or archived) at the location's first kitchen station, as a ticket of
    its own that prints there; its `kitchen_ready` names the station the move names (rule 4).
 
-Minimum app 0.57.0: an older tablet does not read `kitchen_moved`, so its Barra never shows the
+It raises the minimum app (min_app note TM-1811): an older tablet does not read `kitchen_moved`, so its Barra never shows the
 dish and its Cocina keeps it. Follow-ups: "¿Siempre a Barra?" to fix the menu slip (#1818); reprint,
 cancellation and the table's tile at the new station (#1819).
 

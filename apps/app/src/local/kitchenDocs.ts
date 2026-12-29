@@ -16,6 +16,7 @@ import { movesOf, namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchen
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
 import { heldFromKitchen, pickupMs } from './pickup';
 import { waitingSince } from './pickupView';
+import { replacedAgeOf } from './remakeAge';
 import { type Replacements, replacementsOf } from './remakeReplaces';
 
 /**
@@ -410,6 +411,7 @@ function remakeTickets(
   soldOutOf: (line: OrderLine) => boolean,
 ): KitchenTicketView[] {
   const ready = readyRemakeIds(order, kitchen);
+  const ageOf = replacedAgeOf(order, replaced);
   return (order.events ?? []).flatMap((event) => {
     const line = remadeLine(order, event);
     // A dish nobody sent has nothing to remake (only a modified tablet pushes one; the corte
@@ -427,7 +429,8 @@ function remakeTickets(
         orderId: order.id,
         order,
         stationId,
-        sentAt: event.at,
+        // #1896: a REHACER that replaces an open ticket keeps that ticket's age and place.
+        sentAt: ageOf(event),
         lineIds: [],
         lines: [
           {
@@ -686,7 +689,12 @@ export function kitchenTickets(
       ),
     );
   }
-  return found.sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.key.localeCompare(b.key));
+  return found.sort(
+    (a, b) =>
+      a.sentAt.localeCompare(b.sentAt) ||
+      Number(a.remake !== null) - Number(b.remake !== null) ||
+      a.key.localeCompare(b.key),
+  );
 }
 
 /** Whole minutes since the ticket was sent; never negative (a device clock can be behind). */

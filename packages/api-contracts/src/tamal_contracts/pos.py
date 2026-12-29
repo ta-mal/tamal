@@ -735,7 +735,7 @@ class OrderEventKind(StrEnum):
     # only adds caution), and nothing takes one off. Joining a bill into another carries its marks
     # onto the one that stays (a new event naming the same allergens and words).
     table_allergy = "table_allergy"
-    # Since v0.250.0 (#1811, approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47):
+    # Since #1811 (contract note TM-1811, approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47):
     # "Pasar a…" on a dish of a Cocina ticket: the dish goes to another station's screen and
     # printer (a drink whose menu slip said Cocina goes to Barra). `data` is
     # `{line_id, from_station_id, to_station_id}`, each id in its canonical form. Added like any
