@@ -1,0 +1,69 @@
+name: CI Firefox alert
+
+# TM-1981: PRs run the browser tests in Chromium only; a push to main and the nightly run of CI add
+# the Firefox shards. When such a CI run ends red, this opens one issue labelled `ci-firefox`, or
+# comments on the open one, if a Firefox shard of that run is not green, so a Firefox-only
+# regression is seen. It is its own workflow, not a CI job, so a PR never shows it as a skipped
+# check (`/pr merge` wants every check SUCCESS). GitHub runs it from main's copy of this file.
+# It checks out nothing and runs no third-party code: it reads the CI run's jobs (actions: read)
+# and writes issues (issues: write) with the workflow's own token.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  firefox-alert:
+    name: Firefox alert (main and nightly)
+    # `branches` matches the run's branch name only (a fork's PR branch may be called main), so
+    # the event decides: a push to main or the nightly run. A cancelled run is not a failure.
+    if: >-
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule')
+      && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Open or update the ci-firefox issue when a Firefox shard is not green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+          # filter=latest: each job's newest attempt, so a re-run of failed jobs still sees every shard.
+          # The prefix is CI's matrix job name "App (Playwright, <project> <shard>/4)".
+          jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("App (Playwright, firefox ")) | "\(.conclusion) \(.name)"')
+          if [ -z "$jobs" ]; then
+            echo "No Firefox shard found in CI run $RUN_ID: the job names changed? Fix this step's filter."
+            exit 1
+          fi
+          echo "$jobs"
+          red=$(printf '%s\n' "$jobs" | grep -v '^success ' || true)
+          if [ -z "$red" ]; then
+            echo "Every Firefox shard passed; something else made the run red."
+            exit 0
+          fi
+          # The backticks are Markdown for the issue, not shell.
+          # shellcheck disable=SC2016
+          body=$(printf 'Firefox e2e not green on `%s` (%s run).\n\nRun: %s\n\n```\n%s\n```\n\nPRs run Chromium only (TM-1981); fix the Firefox failure on a branch and close this issue when main is green again.' \
+            "$SHA" "$EVENT" "$RUN_URL" "$red")
+          # The label exists after the first time; creating it again only fails, which is fine.
+          gh label create ci-firefox -R "$REPO" --color d73a4a \
+            --description "Firefox e2e failed on main or in the nightly run" 2>/dev/null || true
+          open=$(gh issue list -R "$REPO" --label ci-firefox --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" -R "$REPO" --body "$body"
+            echo "Commented on #$open"
+          else
+            gh issue create -R "$REPO" --title "Firefox e2e failed on main" --label ci-firefox --body "$body"
+          fi
