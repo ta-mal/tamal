@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import { enter, floorDrawn, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 import { navigation } from './shell-helpers';
@@ -101,6 +102,30 @@ test('a held main shows its age, turns amber after the starter is Listo, and one
   await expect(waiting).toHaveAttribute('data-late', 'true');
   const chip = wrap(page, label).getByTestId('tile-send-held');
   await expect(chip).toHaveText('Mandar 1 en espera');
+
+  // Both chips ("Lista para servir" and this one) sit whole inside the tile, one above the other.
+  const serve = wrap(page, label).getByTestId('tile-kitchen-ready');
+  await expect(serve).toHaveText('Lista para servir');
+  const box = async (target: Locator) => {
+    const at = await target.boundingBox();
+    if (at === null) throw new Error('Not drawn.');
+    return at;
+  };
+  const [frame, held, ready, amount] = [
+    await box(tile(page, label)),
+    await box(chip),
+    await box(serve),
+    await box(tile(page, label).locator('.pos-table-amount')),
+  ];
+  for (const inner of [held, ready, amount]) {
+    expect(inner.x).toBeGreaterThanOrEqual(frame.x - 0.5);
+    expect(inner.x + inner.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5);
+    expect(inner.y + inner.height).toBeLessThanOrEqual(frame.y + frame.height + 0.5);
+  }
+  expect(ready.y + ready.height).toBeLessThanOrEqual(held.y + 0.5);
+  if (process.env.TAMAL_TILE_SHOTS !== undefined) {
+    await page.screenshot({ path: `${process.env.TAMAL_TILE_SHOTS}/held-chip.png` });
+  }
 
   // One tap sends it to Cocina; the hold and the chip are gone.
   await chip.click();

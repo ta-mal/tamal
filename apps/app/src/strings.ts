@@ -547,7 +547,8 @@ export const S = {
     // Listo a chip sends the held ones in one tap ("Mandar 1 en espera").
     waitingFor: (n: number, minutes: number) => `${n} en espera · ${elapsedText(minutes)}`,
     sendWaiting: (n: number) => `Mandar ${n} en espera`,
-    sendWaitingSpoken: (n: number, table: string) => `Mandar ${n} en espera de ${table} a Cocina`,
+    sendWaitingSpoken: (n: number, table: string) =>
+      `Mandar ${n} en espera de Mesa ${table} a Cocina`,
     // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
     // dish nobody sent says how long it has waited, after the total on its line.
     // Copy detail chosen by the supervisor (proposed): after the total, on its line, "· sin enviar
