@@ -1,4 +1,4 @@
-"""#1904 (v0.258.0, proposed, "pide-factura"): the rules a waiter's tablet and the server share to
+"""#1904 (proposed, "pide-factura"): the rules a waiter's tablet and the server share to
 judge an RFC, an email and a postal code for a factura request. The server only FLAGS with them.
 `rfc_ok` takes the RFC as the tablet keeps it: trimmed and upper-case (the caller normalises)."""
 

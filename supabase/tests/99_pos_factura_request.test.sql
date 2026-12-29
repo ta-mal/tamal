@@ -1,4 +1,4 @@
--- #1904 (migration 20261230030000, proposed, "nota-factura"): a guest asks for a factura at the
+-- #1904 (migration 20261230060000, proposed, "nota-factura"): a guest asks for a factura at the
 -- table. Only who may reopen (`pos.reopen`: owner, admin, manager, by account or PIN session) reads
 -- the requests of a location; waiter, cashier, kitchen and support read none; another location's
 -- and another tenant's are not read. `anon` and `authenticated` write nothing and run neither

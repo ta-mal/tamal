@@ -1,4 +1,4 @@
-"""#1904 (proposed, v0.258.0, "nota-factura") in the mock: a waiter's tablet saves a factura request
+"""#1904 (proposed, "nota-factura") in the mock: a waiter's tablet saves a factura request
 (`PUT /v1/pos/factura-requests/{id}`), a manager reads the pending ones in Caja and marks each done.
 The server never refuses a well-formed body: it stores it and flags it. Personal data (RFC, email)
 is never echoed by an acknowledgement or an error. Fake RFCs only."""

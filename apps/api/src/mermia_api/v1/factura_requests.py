@@ -1,4 +1,4 @@
-"""#1904 (proposed, "nota-factura", contract v0.258.0): a guest asks for a factura at the table.
+"""#1904 (proposed, "nota-factura"): a guest asks for a factura at the table.
 
 - `PUT /v1/pos/factura-requests/{id}`: a tablet saves the request (the device's token; the tenant
   and the location are the device's). Added by id, first write wins: a new id is `applied`, one the

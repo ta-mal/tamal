@@ -1,12 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.258.0** (`API_VERSION` 0.258.0; v0.258.0, 2026-12-28, #1904, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.241.0** (`API_VERSION` 0.241.0; #1904, 2026-12-28, proposed, recommended
 default (waiter loop r69) "nota-factura": additive, `PUT /v1/pos/factura-requests/{id}` (a device writes down a guest's
 invoice data), `GET /v1/factura-requests` (`pos.reopen`) and `POST /v1/pos/factura-requests/{id}/done` (the manager's PIN
 session), `tamal_contracts.factura`
-(section 5.15); migration `20261230030000_pos_factura_request.sql` (`pos_factura_request`, read with `pos.reopen`); minimum app
-not raised (0.41.0, #1775's: an older tablet never sends one); main is 0.241.0 and open PRs claim up to 0.257.0, so this
-takes 0.258.0; v0.241.0, 2026-12-28, #1854, proposed, recommended
+(section 5.15), contract note `changes/contract/TM-1904.md`; migration `20261230060000_pos_factura_request.sql`
+(`pos_factura_request`, read with `pos.reopen`); minimum app not raised (an older tablet never sends one);
+v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
@@ -936,8 +936,8 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
-| PUT | `/v1/pos/factura-requests/{id}` | Write down a guest's invoice data from a device, added by id (v0.258.0, #1904, section 5.15) | `device token` |
-| POST | `/v1/pos/factura-requests/{id}/done` | A manager marks a guest's factura as made (v0.258.0, #1904) | `device token` and the manager's PIN session (`pos.reopen`) |
+| PUT | `/v1/pos/factura-requests/{id}` | Write down a guest's invoice data from a device, added by id (#1904, section 5.15) | `device token` |
+| POST | `/v1/pos/factura-requests/{id}/done` | A manager marks a guest's factura as made (#1904) | `device token` and the manager's PIN session (`pos.reopen`) |
 | PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.145.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
@@ -954,7 +954,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
 | GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` (an open shift also `pos.reopen`, since v0.143.0) |
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
-| GET | `/v1/factura-requests` | The invoice data guests left, oldest first (v0.258.0, #1904, section 5.15) | `pos.reopen` |
+| GET | `/v1/factura-requests` | The invoice data guests left, oldest first (#1904, section 5.15) | `pos.reopen` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
 
@@ -4042,7 +4042,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 A guest asks for a factura (v0.258.0, #1904, proposed, recommended default "nota-factura")
+### 5.15 A guest asks for a factura (#1904, proposed, recommended default "nota-factura")
 
 Until Tamal makes CFDI invoices (#215), a device writes down a guest's invoice data so a manager
 makes the factura later. It is personal data (an RFC and an email), so it is not part of the order:
