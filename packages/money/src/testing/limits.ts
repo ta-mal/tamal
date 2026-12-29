@@ -171,7 +171,9 @@ function aBreak(): fc.Arbitrary<Mutation> {
     onSomeLine(aBrokenDiscount().map((discount) => ({ discount }))),
     aBrokenDiscount().map((discount) => onOrder({ discount })),
     // payments
-    onSomePayment(from(...NOT_CENTAVOS, 0, -1).map((amount) => fixed({ amount }))),
+    onSomePayment(from(...NOT_CENTAVOS, -1).map((amount) => fixed({ amount }))),
+    // TM-2043: an amount of 0 is only a tip-only payment's, with a tip above 0
+    onSomePayment(fc.constant(fixed({ amount: 0, tip: 0, tendered: null, change: null }))),
     onSomePayment(from(...NOT_CENTAVOS, -1).map((tip) => fixed({ tip }))),
     onSomePayment(from<unknown>(0, -1, MAX + 1, 1.5).map((tendered) => fixed({ tendered }))),
     onSomePayment(from<unknown>(-1, MAX + 1, 1.5).map((change) => fixed({ change }))),

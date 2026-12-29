@@ -556,7 +556,7 @@ describe('what is refused instead of rounded', () => {
   });
 
   it('TM-2043: a tip-only payment adds its tip and nothing to what was paid', () => {
-    const tipAfter = { ...pay(9, 1, 'card', 2800), amount: 0, tip: 420 };
+    const tipAfter = pay(9, 1, 'card', 0, { tip: 420 });
     const done = computeOrder(
       order([line(1, 2800)], { payments: [pay(1, 1, 'card', 2800), tipAfter] }),
     );
@@ -564,7 +564,7 @@ describe('what is refused instead of rounded', () => {
     expect(done.totals.tip).toBe(420);
     expect(done.totals.due).toBe(0);
     // cash: what was handed over is the tip and its change
-    const cash = { ...pay(9, 1, 'cash', 2800), amount: 0, tip: 420, tendered: 500, change: 80 };
+    const cash = pay(9, 1, 'cash', 0, { tip: 420, tendered: 500 }); // change 80
     expect(() =>
       computeOrder(order([line(1, 2800)], { payments: [pay(1, 1, 'card', 2800), cash] })),
     ).not.toThrow();
