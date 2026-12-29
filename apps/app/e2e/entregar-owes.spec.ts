@@ -127,6 +127,10 @@ test.describe('Entregar on a take-out that still owes asks once (#2168)', () => 
     await expect(onWaiter.first()).toBeAttached({ timeout: 45_000 });
     await unfold(waiter, onWaiter);
     await onWaiter.first().click();
+    await waiter
+      .getByRole('dialog', { name: `${owes} · Para llevar` })
+      .getByRole('button', { name: 'Seguir pedido' })
+      .click();
     await expect(waiter.getByTestId('order-total')).toHaveText('$160.00');
     await context.setOffline(true);
     await addDish(waiter, gringa);
