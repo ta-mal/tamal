@@ -1618,6 +1618,9 @@ export const S = {
         dismiss: 'Entendido',
         done: (table: string, charged: string, cash: boolean) =>
           `${table}: tu cobro de ${charged} se deshizo.${cash ? ' Devuélvele el efectivo al cliente.' : ''}`,
+        // The undo saved but the bill no longer adds up to paid (someone changed it meanwhile).
+        stillOpen: (table: string) =>
+          `${table}: tu cobro se deshizo, pero la cuenta quedó abierta con saldo. Revísala en Mesas.`,
         // Alertas and Caja (managers and cashiers), until the extra payment is taken back.
         alertsTitle: 'Cobros dobles',
         alertLine: (table: string, extra: string) => `${table} cobrada dos veces · ${extra} de más`,

@@ -175,6 +175,8 @@ test.describe('a bill charged on two tablets (TM-2151)', () => {
     await chargeExact(beto);
     await beto.context().setOffline(false);
 
+    // TODO: #2163 take the real 10 s cash window out of the race (page.clock or a card payment),
+    // and see the Alertas line on Marisol's tablet before the undo.
     // Over his Cobrado sheet: a cashier, with no pos.void nor pos.reopen, undoes with no PIN.
     const notice = beto.getByTestId('double-charge');
     await expect(notice).toContainText(`Mesa ${own.label}: cobrada dos veces`, { timeout: 8_000 });

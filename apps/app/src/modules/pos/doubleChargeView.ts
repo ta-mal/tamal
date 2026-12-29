@@ -65,6 +65,7 @@ export function noticeOf(
     ),
     cash: charge.payment.method === 'cash' ? T.cash : null,
     // The charger's own undo (#1287), by its rules and window; past it a manager reverses it.
+    // TODO: #2163 own wording when the undo is refused as not_last (same instant, three tablets).
     canUndo: whyNotUndo(order, charge.payment.id, charge.payment.created_by, nowMs) === null,
   };
 }

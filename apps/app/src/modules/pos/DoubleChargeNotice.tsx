@@ -14,6 +14,7 @@ const T = S.pos.pay.double;
 const DONE_MS = 8_000;
 
 /** The notices the person closed with "Entendido" on this tablet (the manager still sees them). */
+// TODO: #2163 keep "Entendido" across an app reload (local_state).
 const dismissed = new Set<string>();
 
 /**
@@ -99,7 +100,12 @@ export function DoubleChargeNotice() {
     try {
       await commands.undoCharge(order.id, charge.payment.id);
       // The other tablet's payment still pays the bill: it closes again, as it was.
-      await commands.closeAgain(order.id);
+      const after = await commands.closeAgain(order.id);
+      // A bill someone changed meanwhile (the first payment reversed) stays open, owing.
+      if (after.status !== 'closed') {
+        setError(T.stillOpen(label));
+        return;
+      }
       setDone(T.done(label, formatCentavos(chargedOf(charge)), charge.payment.method === 'cash'));
     } catch (failure) {
       setError(messageOf(failure));
