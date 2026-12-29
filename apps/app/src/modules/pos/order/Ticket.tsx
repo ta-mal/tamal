@@ -709,10 +709,7 @@ export function Ticket({
   const orderDiscount = order?.discount ?? null;
   // TM-2111: a whole-bill percent a manager allowed is held at its pesos once dishes are added;
   // the foot says so and asks again in one tap.
-  const capHeld =
-    order !== null && order.status === 'open' && onWidenDiscount !== undefined
-      ? heldAtCap(order)
-      : null;
+  const capHeld = order !== null && order.status === 'open' ? heldAtCap(order) : null;
   // #1303: on a tablet the whole-check buttons (Descuento a la cuenta, Dividir cuenta) end the
   // list of lines, where a receipt has them, and cost the foot no row; #1306: so they do in a
   // phone's open sheet (the bar has no list, and its foot hides them).
@@ -1136,17 +1133,19 @@ export function Ticket({
               {capHeld !== null && (
                 <div className="pos-discount-cap" data-testid="discount-cap">
                   <dt>{S.pos.discount.capFoot(formatCentavos(capHeld.cap))}</dt>
-                  <dd>
-                    <button
-                      type="button"
-                      className="pos-disc-btn"
-                      onClick={() => {
-                        onWidenDiscount?.();
-                      }}
-                    >
-                      {S.pos.discount.widen}
-                    </button>
-                  </dd>
+                  {onWidenDiscount !== undefined && (
+                    <dd>
+                      <button
+                        type="button"
+                        className="pos-disc-btn"
+                        onClick={() => {
+                          onWidenDiscount();
+                        }}
+                      >
+                        {S.pos.discount.widen}
+                      </button>
+                    </dd>
+                  )}
                 </div>
               )}
             </dl>

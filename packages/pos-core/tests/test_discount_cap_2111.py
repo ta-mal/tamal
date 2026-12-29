@@ -171,6 +171,22 @@ def test_an_uncapped_pin_percent_with_a_dish_swapped_for_a_cheaper_one_is_clean(
     assert merge_order(None, swapped, WITH_STAFF).result.flags == []
 
 
+def test_an_uncapped_pin_percent_grown_by_taking_a_courtesy_off_is_held() -> None:
+    """Review round 1: a courtesy on the Alambre, Marisol's PIN for 50 % with no cap (an older
+    tablet), then the courtesy comes off: the PIN never saw the Alambre's $145.00."""
+    free = discount("100", t=5).model_copy(
+        update={"kind": p.DiscountKind.courtesy, "percent": None}
+    )
+    alambre = line(3, ALAMBRE).model_copy(update={"discount": free})
+    bill = order([line(1, BEER), line(2, BEER), alambre], discount=pin_half(None))
+    assert merge_order(None, bill, WITH_STAFF).result.flags == []
+    paid_full = edit(bill, 30, lines=with_line(bill, line(3).id, t=30, discount=None))
+    assert paid_full.totals.discount == 11750
+    merged = merge_order(None, paid_full, WITH_STAFF)
+    assert merged.result.outcome is not PushOutcome.rejected
+    assert SyncFlag.permission_missing in merged.result.flags
+
+
 def test_a_percent_given_by_a_person_who_may_discount_may_grow() -> None:
     mine = discount("50", t=10, by=MANAGER)
     merged = merge_order(None, grown(two_beers(mine)), WITH_STAFF)

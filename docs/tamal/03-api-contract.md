@@ -2268,7 +2268,8 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   Since TM-2111 (proposed, recommended default "tope-descuento") a percent on the whole order
   that rests on a manager's PIN (`by` does not hold `pos.discount`) and has no `cap` (an older
   tablet) is held too when it takes more now than it took on the dishes that counted at its `at`
-  (rung at or before it, not taken off or replaced by then): the PIN covered only those
+  (rung at or before it, not taken off or replaced by then; a dish whose own discount changed
+  after it counts as nothing then): the PIN covered only those
   (`tamal_pos_core.discount_cap`). A new PIN (a later `at`), or taking dishes off, ends the hold.
   A capped percent never grows past its cap (section 4 rule 5): a device whose amounts took more
   is stored and flagged `totals_mismatch`, never refused.

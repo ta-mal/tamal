@@ -9,12 +9,14 @@ took more is stored and flagged `totals_mismatch`, never refused.
 An older tablet sends no cap. Its percent then grows with every dish rung after the PIN, and the
 manager's PIN covers only what the order was worth when it was typed. `grew_past_its_pin` tells:
 the percent of the dishes that count now is more than the percent of the dishes that counted at
-the discount's `at` (rung at or before it, not taken off or replaced by then). The order is then
+the discount's `at` (rung at or before it, not taken off or replaced by then; a dish whose own
+discount changed after it counts as nothing then, since its old value is gone). The order is then
 held `permission_missing` for a manager to look at, never refused. A person who holds
 `pos.discount` gave it on their own name and may let it grow; a new PIN (a new `at`) covers the
 dishes rung by then. Pure: no clock, no database.
 """
 
+import datetime as dt
 from collections.abc import Collection, Mapping
 from uuid import UUID
 
@@ -46,9 +48,15 @@ def grew_past_its_pin(order: Order, staff: Mapping[UUID, Collection[Permission]]
         return False
     if off.authorized_by is None or Permission.pos_discount in staff.get(off.by, ()):
         return False  # no PIN behind it (the permission check's business), or the giver's own
-    then = sum(
-        line_gross(x) - discount_amount(line_gross(x), x.discount, qty=x.qty)
-        for x in order.lines
-        if _counted_then(x, order)
-    )
+    then = sum(_worth_then(x, off.at) for x in order.lines if _counted_then(x, order))
     return discount_amount(order_discount_base(order), off) > discount_amount(then, off)
+
+
+def _worth_then(line: OrderLine, at: dt.datetime) -> int:
+    """What `line` added to the base at the PIN's instant `at`. A dish whose own discount changed
+    after it (a courtesy taken off, say) had a value the order no longer tells: it counts as
+    nothing then, so a removal that grows the bill's percent is held, never missed."""
+    if line.changed_at.discount is not None and line.changed_at.discount > at:
+        return 0
+    gross = line_gross(line)
+    return gross - discount_amount(gross, line.discount, qty=line.qty)

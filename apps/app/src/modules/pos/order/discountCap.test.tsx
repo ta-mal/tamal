@@ -77,6 +77,12 @@ describe('a whole-bill percent held at the pesos a manager allowed (TM-2111)', (
     expect(markup).toContain('Pedir PIN para ampliar');
   });
 
+  it('a person who may not sell sees the cap but no button', () => {
+    const markup = foot(bill());
+    expect(markup).toContain('Descuento hasta $32.50');
+    expect(markup).not.toContain('Pedir PIN para ampliar');
+  });
+
   it('says nothing about a cap while the discount is under it', () => {
     const held = bill();
     if (held.discount == null) throw new Error('no discount');
