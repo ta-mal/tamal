@@ -18,7 +18,7 @@ export interface Shared {
 }
 
 /** A Salón table only this test's tablets have: each snapshot of theirs gets it, with one id. */
-async function shareTable(context: BrowserContext, own: Shared): Promise<void> {
+export async function shareTable(context: BrowserContext, own: Shared): Promise<void> {
   await context.addInitScript((t) => {
     const send = window.fetch.bind(window);
     window.fetch = async (input, init) => {
@@ -52,7 +52,8 @@ async function shareTable(context: BrowserContext, own: Shared): Promise<void> {
   }, own);
 }
 
-export async function makeDish(page: Page, name: string, price: number): Promise<void> {
+/** Makes a dish on the shared menu and gives its id (a caller may take it off the menu after). */
+export async function makeDish(page: Page, name: string, price: number): Promise<string> {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
   if (first === undefined) throw new Error('The demo menu has no categories.');
@@ -61,6 +62,7 @@ export async function makeDish(page: Page, name: string, price: number): Promise
     data: { name, category_id: first.id, price },
   });
   expect(made.ok()).toBe(true);
+  return ((await made.json()) as { id: string }).id;
 }
 
 export const tile = (page: Page, label: string) =>

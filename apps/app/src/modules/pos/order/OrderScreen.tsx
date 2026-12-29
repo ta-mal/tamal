@@ -33,7 +33,7 @@ import { owedPartsOf } from '../../../local/comboParts';
 import { lineOrigins } from '../../../local/lineOrigins';
 import { useJoinedBills } from '../../../local/useJoinedBills';
 import { lastTickets, lastVoidTickets } from './lastTickets';
-import { addedHereAfterClose, otherBillTarget } from './closedElsewhere';
+import { closedElsewhereText, otherBillTarget } from './closedElsewhere';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
 import { noteWhere } from '../../../pin/resume';
 import { S } from '../../../strings';
@@ -984,6 +984,9 @@ export function OrderScreen({
   const closedElsewhere =
     !paying && !closedHere && sawOpen.current && order !== null && order.status === 'closed';
   const anotherBill = closedElsewhere ? otherBillTarget(order, floor, target) : null;
+  const elsewhereText = closedElsewhere
+    ? closedElsewhereText(order, pos?.deviceId, weightItems)
+    : null;
   const lostUnderSheet =
     paying && !paidHere.current && (order === null || order.status === 'cancelled');
   if (unavailable !== null) {
@@ -1027,11 +1030,13 @@ export function OrderScreen({
           // D32: another device closed the check this one had open.
           <div className="pos-empty" role="alert" data-testid="closed-elsewhere">
             <b>{S.pos.orderScreen.closedElsewhereTitle}</b>
-            <span>
-              {addedHereAfterClose(order, pos?.deviceId)
-                ? S.pos.orderScreen.closedElsewhereSaved
-                : S.pos.orderScreen.closedElsewhereNothing}
-            </span>
+            {/* #1988: what the closing tablet never saw is still owed: how much, and which */}
+            {elsewhereText?.due != null && (
+              <span className="pos-receipt-note is-bad" data-testid="closed-elsewhere-due">
+                {elsewhereText.due}
+              </span>
+            )}
+            <span>{elsewhereText?.note}</span>
             {anotherBill !== null && onOpenAnother !== undefined && (
               <button
                 type="button"

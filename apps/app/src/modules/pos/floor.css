@@ -487,6 +487,11 @@
   color: var(--muted-foreground);
   font-size: 14px;
 }
+/* #1988: a closed check that still owes, on its card in Cuentas cerradas. */
+.pos-card-text small.pos-card-owed {
+  color: var(--destructive);
+  font-weight: 700;
+}
 .pos-folio {
   color: var(--muted-foreground);
   font-weight: 500;

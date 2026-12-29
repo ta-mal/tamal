@@ -1,5 +1,8 @@
 import type { Order } from '@tamal/api-client';
+import { formatLineQty } from '@tamal/tickets';
 import type { Floor } from '../../../local/queries';
+import { formatCentavos, S } from '../../../strings';
+import { closedDue } from '../closedDue';
 import type { OrderTarget } from '../useOrderActions';
 
 /**
@@ -30,6 +33,41 @@ export function otherBillTarget(
  * guardó". With none, the panel does not claim it. Times are read as instants.
  * TODO: #803 this trusts each tablet's clock, as `closedOnDevice` does.
  */
+/**
+ * #1988 (waiter loop r96): the words of the D32 panel. `due`: "Falta cobrar $85.00: 1 Gringa de
+ * pastor." when the closed bill still owes (a dish this or another tablet rang that the closing
+ * tablet never saw), else null. `note`: the design's "Lo que agregaste aquí se guardó y el
+ * gerente lo revisa." when this tablet's dishes are among what is owed or came after the close;
+ * "Se guardó en la cuenta y el gerente lo revisa." when what is owed is not this tablet's;
+ * otherwise "Ya no se puede agregar nada a esta cuenta.".
+ */
+export function closedElsewhereText(
+  order: Order,
+  deviceId: string | undefined,
+  weightItems?: ReadonlySet<string>,
+): { due: string | null; note: string } {
+  const owed = closedDue(order);
+  const T = S.pos.orderScreen;
+  const items =
+    owed?.lines
+      ?.map(
+        (l) =>
+          `${formatLineQty({ qty: l.qty, menu_item_id: l.menu_item_id }, weightItems)} ${l.name}`,
+      )
+      .join(', ') ?? null;
+  const mine =
+    addedHereAfterClose(order, deviceId) ||
+    (deviceId !== undefined && (owed?.lines ?? []).some((l) => l.device_id === deviceId));
+  return {
+    due: owed === null ? null : T.closedElsewhereDue(formatCentavos(owed.due), items),
+    note: mine
+      ? T.closedElsewhereSaved
+      : owed !== null
+        ? T.closedElsewhereKept
+        : T.closedElsewhereNothing,
+  };
+}
+
 export function addedHereAfterClose(order: Order, deviceId: string | undefined): boolean {
   if (deviceId === undefined) return false;
   let closedAt: number | null = null;

@@ -6,6 +6,7 @@ import { billNow, paymentLeft, refundableLines } from '../../../local/dishRefund
 import { useOrderCommands } from '../../../local/orderStore';
 import { wholeBillRefund } from '../../../local/wholeBill';
 import { formatCentavos, S } from '../../../strings';
+import { closedDue } from '../closedDue';
 import { usePosContext } from '../PosContext';
 import { isSent } from '../orders';
 import { printerCutOff } from '../printCutOff';
@@ -94,6 +95,8 @@ export function ClosedAccount({
     (order.lines ?? []).some(counts) &&
     !(order.payments ?? []).some((p) => p.reversal == null);
   const freeCode = free ? freeReason(order) : null;
+  // #1988: closed with something still due (a dish another tablet rang offline before the close)
+  const owed = closedDue(order);
   const closed = order.closed_at == null ? null : new Date(order.closed_at);
   const time =
     closed === null || Number.isNaN(closed.getTime())
@@ -132,6 +135,11 @@ export function ClosedAccount({
           <span data-testid="closed-free">
             {T.closedFree(freeCode === null ? null : (discountReasons[freeCode] ?? null))}
           </span>
+        )}
+        {owed !== null && (
+          <p className="pos-receipt-note is-bad" role="alert" data-testid="closed-due">
+            <b>{T.closedDue(formatCentavos(owed.due))}</b> {T.closedDueHint}
+          </p>
         )}
       </div>
       <div className="pos-bill">
@@ -193,6 +201,14 @@ export function ClosedAccount({
                 {formatCentavos(view.total)}
               </dd>
             </div>
+            {owed !== null && (
+              <div className="pos-bill-due is-owed">
+                <dt>{T.closedDueRow}</dt>
+                <dd className="pos-bill-money" data-testid="closed-due-amount">
+                  {formatCentavos(owed.due)}
+                </dd>
+              </div>
+            )}
             {after !== null && (
               <>
                 <div>

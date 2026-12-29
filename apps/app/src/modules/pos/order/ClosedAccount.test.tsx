@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing';
 import { type Actor, addLine, openOrder } from '../../../local/orderDocs';
+import { r96 } from '../closedDue.testing';
 import { ClosedAccount } from './ClosedAccount';
 
 // #1391: an old closed line with no `sold_by_weight` is told apart from a count by the menu.
@@ -40,6 +41,23 @@ const rows = (weightItems?: ReadonlySet<string>) =>
       />,
     ).match(/<li>/g) ?? []
   ).length;
+
+describe('a closed account that still owes (#1988, waiter loop r96)', () => {
+  const html = (order: Order) =>
+    renderToStaticMarkup(<ClosedAccount order={order} names={{}} onReopen={() => undefined} />);
+
+  it('says "Falta cobrar $65.00" at its head and in its sums, and how to charge it', () => {
+    const page = html(r96().merged);
+    expect(page).toContain('data-testid="closed-due"');
+    expect(page).toContain('Falta cobrar $65.00');
+    expect(page).toContain('Se cerró sin cobrar todo. Reabre la cuenta para cobrarlo.');
+    expect(page).toMatch(/data-testid="closed-due-amount"[^>]*>\$65\.00</);
+  });
+
+  it('says nothing of it on a bill closed paid in full', () => {
+    expect(html(r96().closedByB)).not.toContain('Falta cobrar');
+  });
+});
 
 describe('the closed account on screen (#1391)', () => {
   it('merges two old lines of one dish when the menu does not say kilos', () => {

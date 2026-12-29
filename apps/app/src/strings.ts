@@ -619,6 +619,9 @@ export const S = {
       closedChecksHint: 'Las últimas 12 horas',
       closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
+      // owes is marked on its card, so a manager on Mesas sees it without opening it.
+      closedDue: (amount: string) => `Falta cobrar ${amount}`,
       // DECISION (proposed, 2026-12-14, #727): a copy of a closed check's receipt from that list,
       // for people who can take payments. It never opens the cash drawer.
       reprint: 'Reimprimir recibo',
@@ -1940,6 +1943,12 @@ export const S = {
       // closed at $0.00 with no payment says so on its closed account, with why it was free.
       closedFree: (reason: string | null) =>
         reason === null ? 'Cerrada sin cobro' : `Cerrada sin cobro · ${reason}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1988, waiter loop r96): a closed
+      // bill that still owes (a dish another tablet rang offline before the close) says so in
+      // red at its head and in its sums; "Reabrir cuenta" (a manager's PIN) is how it is charged.
+      closedDue: (amount: string) => `Falta cobrar ${amount}`,
+      closedDueHint: 'Se cerró sin cobrar todo. Reabre la cuenta para cobrarlo.',
+      closedDueRow: 'Falta cobrar',
       closedDishes: 'Platillos',
       closedPayments: 'Cobros',
       closedNoDishes: 'Esta cuenta no tiene platillos.',
@@ -2030,6 +2039,15 @@ export const S = {
       closedElsewhereTitle: 'Otro equipo cerró esta cuenta',
       closedElsewhereSaved: 'Lo que agregaste aquí se guardó y el gerente lo revisa.',
       closedElsewhereNothing: 'Ya no se puede agregar nada a esta cuenta.',
+      // DECISION (proposed, recommended default, 2026-12-28, #1988, waiter loop r96): the closed
+      // bill still owes what the closing tablet never saw (a dish rung offline): the panel says
+      // how much and, when the newest dishes add up to it, which. "Se guardó en la cuenta y el
+      // gerente lo revisa." when the dishes are not this tablet's.
+      closedElsewhereDue: (amount: string, items: string | null) =>
+        items === null
+          ? `Falta cobrar ${amount} en esta cuenta.`
+          : `Falta cobrar ${amount}: ${items}.`,
+      closedElsewhereKept: 'Se guardó en la cuenta y el gerente lo revisa.',
       openAnother: (table: string) => `Abrir otra cuenta en Mesa ${table}`,
       // DECISION (proposed, 2026-12-19, #1128): another tablet cancelled the order, or joined it
       // to another table, while the cashier had the pay sheet open; nothing was charged here.
