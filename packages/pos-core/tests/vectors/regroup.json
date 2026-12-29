@@ -1,0 +1,268 @@
+{
+  "about": "#2018 (proposed, recommended default, waiter loop r103): \"Dividir\" after a check was paid, and a dish \"al centro\". The server (`tamal_pos_core.regroup`, `test_regroup_2018.py`) and the tablet (`apps/app/src/local/regroup.ts`, `regroup.vectors.test.ts`) read these cases alike. Ids: check n is 00000000-0000-0000-0001-<n as 12 hex digits>, line n is 00000000-0000-0000-0002-<n as 12 hex digits>. `order`: `split` (split_mode), `status`, `checks` (how many, numbered 1..n), `out` (check numbers with in_split false), `lines` as [line n, check n, seat or null, [check ns that share it], voided, price in centavos], `payments` as [check n, reversed]; a payment that stands pays its check in full unless the check is in `owing` (paid in half). `regroup` cases: `choice` is what the split sheet holds (`count` checks, `place` each dish's check number, `share` the check numbers that share a dish); `expect.refused` is the refusal (null: it splits), `expect.check` the check number it names, `expect.count` the checks after the empty ones drop, `expect.places` each counting dish as [check number, [check numbers that share it]], `expect.owed` each check by number as [total, paid] once saved (null: not checked). `center` cases: `expect` is the check numbers a new dish with no seat is shared by (empty: it is no share).",
+  "regroup": [
+    {
+      "name": "r103: the grandparents paid, eight seats regrouped into four families and the flan shared by them",
+      "order": {
+        "split": "by_item",
+        "status": "open",
+        "checks": 9,
+        "out": [],
+        "lines": [
+          [1, 1, 1, [], false, 8500], [2, 1, 2, [], false, 8500],
+          [3, 2, 3, [], false, 8500], [4, 3, 4, [], false, 8500], [5, 4, 5, [], false, 8500], [6, 5, 6, [], false, 8500],
+          [7, 6, 7, [], false, 8500], [8, 7, 8, [], false, 8500], [9, 8, 9, [], false, 8500], [10, 9, 10, [], false, 8500],
+          [11, 2, null, [2, 3, 4, 5, 6, 7, 8, 9], false, 4501]
+        ],
+        "payments": [[1, false]],
+        "owing": []
+      },
+      "choice": {
+        "count": 9,
+        "place": {"1": 1, "2": 1, "3": 2, "4": 2, "5": 3, "6": 3, "7": 4, "8": 4, "9": 5, "10": 5, "11": 2},
+        "share": {"11": [2, 3, 4, 5]}
+      },
+      "expect": {
+        "refused": null,
+        "check": null,
+        "count": 5,
+        "places": {
+          "1": [1, []], "2": [1, []], "3": [2, []], "4": [2, []], "5": [3, []], "6": [3, []],
+          "7": [4, []], "8": [4, []], "9": [5, []], "10": [5, []], "11": [2, [2, 3, 4, 5]]
+        },
+        "owed": [[17000, 17000], [18126, 0], [18125, 0], [18125, 0], [18125, 0]]
+      }
+    },
+    {
+      "name": "a dish on the paid check never moves",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500]],
+        "payments": [[1, false]], "owing": []
+      },
+      "choice": {"count": 3, "place": {"1": 2, "2": 2, "3": 3}, "share": {}},
+      "expect": {"refused": "line_paid", "check": 1, "count": 0, "places": {}, "owed": null}
+    },
+    {
+      "name": "no dish goes onto the paid check",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500]],
+        "payments": [[1, false]], "owing": []
+      },
+      "choice": {"count": 3, "place": {"1": 1, "2": 1, "3": 3}, "share": {}},
+      "expect": {"refused": "check_paid", "check": 1, "count": 0, "places": {}, "owed": null}
+    },
+    {
+      "name": "no dish is shared with the paid check",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500]],
+        "payments": [[1, false]], "owing": []
+      },
+      "choice": {"count": 3, "place": {"1": 1, "2": 2, "3": 1}, "share": {"3": [1, 3]}},
+      "expect": {"refused": "check_paid", "check": 1, "count": 0, "places": {}, "owed": null}
+    },
+    {
+      "name": "a dish shared with the paid check before the cobro keeps its share, and its other check stays",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 4, "out": [],
+        "lines": [[1, 1, null, [1, 2], false, 9001], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500], [4, 4, null, [], false, 8500]],
+        "payments": [[1, false]], "owing": []
+      },
+      "choice": {"count": 4, "place": {"1": 1, "2": 3, "3": 3, "4": 3}, "share": {"1": [1, 2]}},
+      "expect": {
+        "refused": null, "check": null, "count": 3,
+        "places": {"1": [1, [1, 2]], "2": [3, []], "3": [3, []], "4": [3, []]},
+        "owed": [[4501, 4501], [4500, 0], [25500, 0]]
+      }
+    },
+    {
+      "name": "a dish shared with the paid check is not unshared",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, null, [1, 2], false, 9000], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500]],
+        "payments": [[1, false]], "owing": []
+      },
+      "choice": {"count": 3, "place": {"1": 2, "2": 2, "3": 3}, "share": {}},
+      "expect": {"refused": "line_paid", "check": 1, "count": 0, "places": {}, "owed": null}
+    },
+    {
+      "name": "a check left empty before the paid one is refused",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500]],
+        "payments": [[3, false]], "owing": []
+      },
+      "choice": {"count": 3, "place": {"1": 2, "2": 2, "3": 3}, "share": {}},
+      "expect": {"refused": "empty_check", "check": 1, "count": 0, "places": {}, "owed": null}
+    },
+    {
+      "name": "fewer checks than the paid one's number drop it: refused",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500]],
+        "payments": [[3, false]], "owing": []
+      },
+      "choice": {"count": 2, "place": {"1": 1, "2": 2, "3": 3}, "share": {}},
+      "expect": {"refused": "drops_paid", "check": 3, "count": 0, "places": {}, "owed": null}
+    },
+    {
+      "name": "before any payment an empty check drops: seat 2's dish onto check 1",
+      "order": {
+        "split": "by_seat", "status": "open", "checks": 4, "out": [],
+        "lines": [[1, 1, 1, [], false, 8500], [2, 2, 2, [], false, 8500], [3, 3, 3, [], false, 8500], [4, 4, 4, [], false, 8500]],
+        "payments": [], "owing": []
+      },
+      "choice": {"count": 4, "place": {"1": 1, "2": 1, "3": 3, "4": 4}, "share": {}},
+      "expect": {
+        "refused": null, "check": null, "count": 3,
+        "places": {"1": [1, []], "2": [1, []], "3": [2, []], "4": [3, []]},
+        "owed": [[17000, 0], [8500, 0], [8500, 0]]
+      }
+    },
+    {
+      "name": "one check left is no split",
+      "order": {
+        "split": "none", "status": "open", "checks": 1, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 1, null, [], false, 8500]],
+        "payments": [], "owing": []
+      },
+      "choice": {"count": 2, "place": {"1": 1, "2": 1}, "share": {}},
+      "expect": {"refused": "empty_check", "check": 2, "count": 0, "places": {}, "owed": null}
+    },
+    {
+      "name": "a check paid in part still owes: the split waits for its cobro",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500]],
+        "payments": [[1, false]], "owing": [1]
+      },
+      "choice": {"count": 3, "place": {"1": 1, "2": 2, "3": 2}, "share": {}},
+      "expect": {"refused": "check_owing", "check": 1, "count": 0, "places": {}, "owed": null}
+    },
+    {
+      "name": "by seat: a dish with no seat is shared by every check, the paid one too",
+      "order": {
+        "split": "by_seat", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, 1, [], false, 8500], [2, 2, 2, [], false, 8500], [3, 3, 3, [], false, 8500], [4, 1, null, [], false, 4500]],
+        "payments": [[1, false]], "owing": []
+      },
+      "choice": {"count": 3, "place": {"1": 1, "2": 2, "3": 2, "4": 1}, "share": {}},
+      "expect": {"refused": "seat_shared", "check": null, "count": 0, "places": {}, "owed": null}
+    },
+    {
+      "name": "by seat with every dish seated regroups as a split by dish",
+      "order": {
+        "split": "by_seat", "status": "open", "checks": 4, "out": [],
+        "lines": [[1, 1, 1, [], false, 8500], [2, 2, 2, [], false, 8500], [3, 3, 3, [], false, 8500], [4, 4, 4, [], false, 8500], [5, 2, null, [2, 3, 4], false, 4500]],
+        "payments": [[1, false]], "owing": []
+      },
+      "choice": {"count": 4, "place": {"1": 1, "2": 2, "3": 2, "4": 3, "5": 2}, "share": {"5": [2, 3]}},
+      "expect": {
+        "refused": null, "check": null, "count": 3,
+        "places": {"1": [1, []], "2": [2, []], "3": [2, []], "4": [3, []], "5": [2, [2, 3]]},
+        "owed": [[8500, 8500], [19250, 0], [10750, 0]]
+      }
+    },
+    {
+      "name": "an equal split stays fixed after a cobro",
+      "order": {
+        "split": "equal", "status": "open", "checks": 2, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 1, null, [], false, 8500]],
+        "payments": [[1, false]], "owing": []
+      },
+      "choice": {"count": 2, "place": {"1": 1, "2": 2}, "share": {}},
+      "expect": {"refused": "not_split", "check": null, "count": 0, "places": {}, "owed": null}
+    },
+    {
+      "name": "a reversed payment moves no money: its dishes move, its check stays in its place",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500]],
+        "payments": [[2, true]], "owing": []
+      },
+      "choice": {"count": 3, "place": {"1": 1, "2": 1, "3": 3}, "share": {}},
+      "expect": {
+        "refused": null, "check": null, "count": 3,
+        "places": {"1": [1, []], "2": [1, []], "3": [3, []]},
+        "owed": [[17000, 0], [0, 0], [8500, 0]]
+      }
+    },
+    {
+      "name": "a closed order splits nothing",
+      "order": {
+        "split": "by_item", "status": "closed", "checks": 2, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500]],
+        "payments": [[1, false], [2, false]], "owing": []
+      },
+      "choice": {"count": 2, "place": {"1": 1, "2": 2}, "share": {}},
+      "expect": {"refused": "closed", "check": null, "count": 0, "places": {}, "owed": null}
+    }
+  ],
+  "center": [
+    {
+      "name": "r103: split by dish, the grandparents paid: the flan goes to the other checks",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 4, "out": [],
+        "lines": [[1, 1, 1, [], false, 8500], [2, 2, 3, [], false, 8500], [3, 3, 4, [], false, 8500], [4, 4, 5, [], false, 8500]],
+        "payments": [[1, false]], "owing": []
+      },
+      "expect": [2, 3, 4]
+    },
+    {
+      "name": "split by dish, no payment: every check of the split",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [2],
+        "lines": [[1, 1, null, [], false, 8500], [2, 3, null, [], false, 8500], [3, 2, null, [], false, 8500]],
+        "payments": [], "owing": []
+      },
+      "expect": [1, 3]
+    },
+    {
+      "name": "split by seat, no payment: the split already shares it, so no share",
+      "order": {
+        "split": "by_seat", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, 1, [], false, 8500], [2, 2, 2, [], false, 8500], [3, 3, 3, [], false, 8500]],
+        "payments": [], "owing": []
+      },
+      "expect": []
+    },
+    {
+      "name": "split by seat after a cobro: only the checks with no payment",
+      "order": {
+        "split": "by_seat", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, 1, [], false, 8500], [2, 2, 2, [], false, 8500], [3, 3, 3, [], false, 8500]],
+        "payments": [[2, false]], "owing": []
+      },
+      "expect": [1, 3]
+    },
+    {
+      "name": "a check paid in part has a payment standing: it gets no part",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500]],
+        "payments": [[1, false]], "owing": [1]
+      },
+      "expect": [2, 3]
+    },
+    {
+      "name": "one check left with no payment takes it whole: no share",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 2, "out": [],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500]],
+        "payments": [[1, false]], "owing": []
+      },
+      "expect": []
+    },
+    {
+      "name": "not split: no share",
+      "order": {
+        "split": "none", "status": "open", "checks": 1, "out": [],
+        "lines": [[1, 1, null, [], false, 8500]],
+        "payments": [], "owing": []
+      },
+      "expect": []
+    }
+  ]
+}
