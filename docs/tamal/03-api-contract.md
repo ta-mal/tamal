@@ -1,10 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.261.0** (`API_VERSION` 0.261.0; v0.261.0, 2026-12-28, #1905, proposed, recommended
+Date: 2026-12-02. Status: **proposed** (`API_VERSION` is counted from the notes in
+`packages/api-contracts/src/tamal_contracts/changes/contract/` since TM-1931; the number shows in `GET /v1/health`;
+TM-1905, 2026-12-28, #1905, proposed, recommended
 default (waiter loop r70): version only, a new shared vector `modifiers_repeated` in `vectors/totals.json` (an option taken twice,
 `LineModifier.qty` 2, charges its `price_delta` twice inside the unit price, rounded once); no field, route or rule change; no
-migration; minimum app unchanged; HEADS-UP: 0.241.0 is on main and open PRs claim up to 0.260.0, so this takes 0.261.0 (it was
-0.241.0);
+migration; minimum app unchanged;
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
