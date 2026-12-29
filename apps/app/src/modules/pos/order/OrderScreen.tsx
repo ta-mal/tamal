@@ -100,6 +100,7 @@ import { PickupBar } from './PickupBar';
 import { usePickup } from './usePickup';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
+import { sheetAddMerges } from './sheetMerge';
 import { droppableSoldOut } from './soldOutDrop';
 import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
@@ -1714,7 +1715,7 @@ export function OrderScreen({
             actions.add(
               chosen.item,
               { ...choice, ...checkFor(choice.seat) },
-              false,
+              sheetAddMerges(chosen.item, chosen.mode),
               withExtra && text !== null
                 ? later((rowKey, saved) => {
                     const where = rowWhere(saved, rowKey, origins);
