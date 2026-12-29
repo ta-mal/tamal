@@ -581,6 +581,16 @@ class OrderEventKind(StrEnum):
     merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
+    # Since v0.241.0 (#1854, proposed, recommended default "cerrar-en-cero"): "Cerrar cuenta ·
+    # $0.00" closes a bill its discounts or courtesies leave at $0.00 with no payment (open, a
+    # line that counts, total 0, nothing due, no payment standing: `tamal_pos_core.zero_close`,
+    # vectors `close_at_zero.json`). Its `closed` event's `data` is `{line_ids}`: the canonical
+    # ids of the lines that counted when it closed. Its `by` needs `pos.pay` (stored and flagged
+    # `permission_missing` without it). A bill stored closed with no payment standing that holds
+    # a line that counts named by no such event (a dish another tablet added meanwhile), or whose
+    # such events name more different lists than its reopenings plus one (once per cycle, never
+    # a "Deshacer cobro"), is
+    # `sync_conflict`.
     closed = "closed"
     receipt_printed = "receipt_printed"
     # What happened to a ticket on its way to paper. `data` says which one (section 5.6).
@@ -1637,7 +1647,7 @@ class CourtesyItem(Model):
     folio: str
     table_label: Text | None = Field(
         default=None,
-        description="Since v0.242.0 (#1800, proposed): the order's `table_label` (Mesa 4), "
+        description="Since v0.259.0 (#1800, proposed): the order's `table_label` (Mesa 4), "
         "or none.",
     )
     line_id: UUID
@@ -1656,7 +1666,7 @@ class CourtesyItem(Model):
 
 
 class DiscountItem(Model):
-    """One discount of a shift's sales that is not a dish's courtesy (since v0.242.0, #1800,
+    """One discount of a shift's sales that is not a dish's courtesy (since v0.259.0, #1800,
     proposed, recommended default "descuentos-en-corte"): a percent or amount off a live line of
     a closed ticket, or the discount of the whole bill ("Descuento a la cuenta"), with the bill,
     the reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its
@@ -1689,7 +1699,7 @@ class DiscountItem(Model):
 
 
 class ReasonTotal(Model):
-    """Since v0.242.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
+    """Since v0.259.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
     shift's sales gave, and what they took off, every one counted, listed or not."""
 
     reason_code: Code
@@ -1985,25 +1995,25 @@ class ShiftReport(Model):
     discount_items: list[DiscountItem] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.242.0 (#1800, proposed): each discount of this shift's closed "
+        description="Since v0.259.0 (#1800, proposed): each discount of this shift's closed "
         "tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; "
         "the whole bill's first). At most 50: the biggest `amount` first, then the earliest, "
         "listed in `at` order; `discount_items_omitted` counts the rest.",
     )
     discount_items_omitted: Omitted = Field(
         default=0,
-        description="Since v0.242.0 (#1800): how many discounts beyond the 50 listed are left "
+        description="Since v0.259.0 (#1800): how many discounts beyond the 50 listed are left "
         "out of `discount_items`.",
     )
     discount_reasons: list[ReasonTotal] = Field(
         default=[],
-        description="Since v0.242.0 (#1800, proposed): every row of `discount_items`, listed "
+        description="Since v0.259.0 (#1800, proposed): every row of `discount_items`, listed "
         "or not, summed by reason, the biggest first (then the code). With `courtesies` they "
         "add up to `discounts`.",
     )
     courtesy_reasons: list[ReasonTotal] = Field(
         default=[],
-        description="Since v0.242.0 (#1800, proposed): every courtesy that `courtesies` "
+        description="Since v0.259.0 (#1800, proposed): every courtesy that `courtesies` "
         "counts, listed or not, summed by reason, the biggest first (then the code). They add "
         "up to `courtesies`.",
     )

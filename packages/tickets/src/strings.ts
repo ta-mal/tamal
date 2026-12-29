@@ -240,6 +240,9 @@ export const paper = {
     methodTips: 'Propinas',
     // Wording proposed (D21), not yet approved.
     cardNoReference: (count: number) => `Tarjeta sin referencia (${count})`,
+    // DECISION (proposed, recommended default (waiter loop r64), 2026-12-28, #1888): what each
+    // delivery app pays, already in "Otro" above, one row per app under its own heading.
+    deliveryApps: 'Apps de reparto (en Otro)',
     paidNotInSales: 'Cobros de ventas de otros cortes',
     salesPaidElsewhere: 'Ventas cobradas en otro turno',
     // DECISION (proposed, recommended default "mesas-abiertas", 2026-12-27, #1822): the tables
