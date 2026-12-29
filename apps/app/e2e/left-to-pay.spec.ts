@@ -52,7 +52,7 @@ test.describe('a partly paid table shows what is left (#1220)', () => {
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
     await page
       .getByRole('dialog', { name: 'Dividir cuenta' })
-      .getByRole('button', { name: '3 partes' })
+      .getByRole('button', { name: 'Entre 3' })
       .click();
     await openPay(page, cobrar(page));
     const sheet = page.getByRole('dialog', { name: 'Cobrar' });
@@ -75,7 +75,7 @@ test.describe('a partly paid table shows what is left (#1220)', () => {
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
     await page
       .getByRole('dialog', { name: 'Dividir cuenta' })
-      .getByRole('button', { name: '3 partes' })
+      .getByRole('button', { name: 'Entre 3' })
       .click();
     await expect(page.getByTestId('order-bar-amount')).toHaveText('$35.00');
     await openPay(page, cobrar(page));
