@@ -18,16 +18,22 @@ import { messageOf, type OrderTarget, printFailureText } from '../useOrderAction
 const timeOf = (iso: string | null | undefined) =>
   new Date(iso ?? '').toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 
-/** "Cerrada a las 11:14" for a bill of today; "Cerrada el lun 21 a las 11:14" for an older one. */
-function closedText(iso: string | null | undefined): string {
-  const closed = new Date(iso ?? '');
-  const sameDay = closed.toDateString() === new Date().toDateString();
-  return sameDay
-    ? S.pos.floor.closedAt(timeOf(iso))
-    : S.pos.floor.closedOnDay(
-        closed.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' }),
-        timeOf(iso),
-      );
+/**
+ * "Cerrada a las 11:14" for a bill of today; "Cerrada el lun 21 a las 11:14" for an older one.
+ * #1817: a take-out handed over says when it went out instead ("Entregada a las 11:30", or
+ * "Entregada el lun 21 a las 11:30" on an older day).
+ */
+function closedText(check: ClosedCheck): string {
+  const out = check.handed_out_at;
+  const iso = out ?? check.closed_at;
+  const at = new Date(iso);
+  if (at.toDateString() === new Date().toDateString()) {
+    return out === null ? S.pos.floor.closedAt(timeOf(iso)) : S.pos.floor.handedOutAt(timeOf(iso));
+  }
+  const day = at.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' });
+  return out === null
+    ? S.pos.floor.closedOnDay(day, timeOf(iso))
+    : S.pos.floor.handedOutOnDay(day, timeOf(iso));
 }
 
 /**
@@ -162,7 +168,7 @@ export function ClosedChecks({
                     <b>
                       {orderTitle(order)} <small className="pos-folio">{order.folio}</small>
                     </b>
-                    <small>{closedText(order.closed_at)}</small>
+                    <small>{closedText(order)}</small>
                     {order.totals.due > 0 && (
                       <small className="pos-card-owed" data-testid="closed-check-due">
                         {S.pos.floor.closedDue(formatCentavos(order.totals.due))}

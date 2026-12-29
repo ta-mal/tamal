@@ -16,6 +16,7 @@ import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { type JoinedInto, joinedTablesOf } from './joinedTables';
 import { readTopSellersOfDay } from './topSellers';
+import { awaitingPickup, handedOutAtMs } from './handedOut';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
 
@@ -184,6 +185,13 @@ async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
  * regular's last order is found. The tablet keeps that many business days (`apply.ts`).
  */
 export const CLOSED_CHECKS_DAYS = 7;
+/** #1817: how far back "Para llevar" on Mesas lists the paid take-outs waiting for "Entregar". */
+export const CLOSED_CHECKS_HOURS = 12;
+/**
+ * #1817: rows read past the cap, for the bags waiting on "Para llevar" that the list leaves out
+ * (they are on Mesas instead), so the cap and its "Más de" still count closed checks only.
+ */
+const CLOSED_CHECKS_READ_AHEAD = 200;
 
 /**
  * The most closed checks the list holds: a week of a very busy room (500 a day), never unbounded.
@@ -206,6 +214,8 @@ export interface ClosedCheck {
   assigned_to: string;
   opened_by: string;
   closed_at: string;
+  /** #1817: when a take-out was handed over ("Entregar"), ISO; null for any other bill or not yet. */
+  handed_out_at: string | null;
   /** `due` is what a closed bill still owes (#1988, "Falta cobrar"); 0 when nothing is. */
   totals: { total: number; due: number };
 }
@@ -221,6 +231,7 @@ const textOrNull = (value: unknown): string | null => (typeof value === 'string'
  */
 export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<ClosedCheck[]> {
   const since = nowMs - CLOSED_CHECKS_DAYS * 24 * 3600_000;
+  const pickupSince = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
   const rows = await db.query(
     `SELECT id,
             json_extract(doc, '$.folio') AS folio,
@@ -232,27 +243,86 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Clos
             json_extract(doc, '$.opened_by') AS opened_by,
             json_extract(doc, '$.closed_at') AS closed_at,
             json_extract(doc, '$.totals.total') AS total,
-            json_extract(doc, '$.totals.due') AS due
+            json_extract(doc, '$.totals.due') AS due,
+            -- #1817: a take-out's "Entregar" instants (the card says when it went out).
+            CASE WHEN json_extract(doc, '$.channel') = 'takeout' THEN
+              (SELECT json_group_array(json_extract(e.value, '$.at')) FROM json_each(doc, '$.events') e
+                WHERE json_extract(e.value, '$.kind') = 'picked_up') END AS picked_up_ats,
+            -- #1817: only a take-out not handed over, closed within "Para llevar"'s 12 hours, may
+            -- wait there: only its whole bill is read (as text, a day earlier, as
+            -- readAwaitingPickup; the exact window is read below on the instants).
+            CASE WHEN json_extract(doc, '$.channel') = 'takeout'
+                  AND json_extract(doc, '$.closed_at') >= ?
+                  AND NOT EXISTS (SELECT 1 FROM json_each(doc, '$.events') e
+                                   WHERE json_extract(e.value, '$.kind') = 'picked_up')
+                 THEN doc END AS waiting_doc
        FROM pos_order WHERE status = 'closed'
         AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
         AND julianday(json_extract(doc, '$.closed_at')) >= julianday(?)
-      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ${String(CLOSED_CHECKS_CAP + 1)}`,
-    [new Date(since).toISOString()],
+      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ?`,
+    // #1817: read past the cap, so the bags waiting on "Para llevar" (dropped below) never cut
+    // the closed checks short of it.
+    [
+      new Date(pickupSince - 24 * 3600_000).toISOString(),
+      new Date(since).toISOString(),
+      CLOSED_CHECKS_CAP + 1 + CLOSED_CHECKS_READ_AHEAD,
+    ],
+  );
+  return (
+    rows
+      // #1817: a paid take-out not handed over yet is on Mesas' "Para llevar" instead, while
+      // "Para llevar" lists it (its 12 hours); an older one stays here, so no bill is lost.
+      .filter((row) => {
+        if (typeof row.waiting_doc !== 'string') return true;
+        const order = JSON.parse(row.waiting_doc) as Order;
+        return !(Date.parse(order.closed_at ?? '') >= pickupSince && awaitingPickup(order));
+      })
+      .map((row): ClosedCheck => {
+        const ats =
+          typeof row.picked_up_ats === 'string' ? (JSON.parse(row.picked_up_ats) as unknown[]) : [];
+        // The same rule as `handedOutAtMs`: the earliest instant that reads.
+        const out = handedOutAtMs({
+          events: ats.map((at) => ({ kind: 'picked_up', at: typeof at === 'string' ? at : '' })),
+        } as unknown as Pick<Order, 'events'>);
+        return {
+          id: text(row.id),
+          folio: text(row.folio),
+          channel: text(row.channel) as Order['channel'],
+          table_id: textOrNull(row.table_id),
+          table_label: textOrNull(row.table_label),
+          name: textOrNull(row.name),
+          assigned_to: text(row.assigned_to),
+          opened_by: text(row.opened_by),
+          closed_at: text(row.closed_at),
+          handed_out_at: out === null ? null : new Date(out).toISOString(),
+          totals: { total: Number(row.total ?? 0), due: Number(row.due ?? 0) },
+        };
+      })
+      .filter((check) => Date.parse(check.closed_at) >= since)
+      .slice(0, CLOSED_CHECKS_CAP + 1)
+  );
+}
+
+/**
+ * #1817 "para-llevar-en-mesas": this location's take-outs paid before pickup and not handed over
+ * yet ("Entregar"), closed within the last 12 hours, oldest first.
+ */
+export async function readAwaitingPickup(db: LocalDb, nowMs: number): Promise<Order[]> {
+  const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
+  const rows = await db.query(
+    `SELECT doc FROM pos_order WHERE status = 'closed'
+        AND json_extract(doc, '$.channel') = 'takeout'
+        AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
+        AND json_extract(doc, '$.closed_at') >= ?
+      ORDER BY json_extract(doc, '$.closed_at'), id`,
+    // Compared as text, so a day earlier: an instant written with another offset is not lost;
+    // the exact window is read below on the instants themselves.
+    [new Date(since - 24 * 3600_000).toISOString()],
   );
   return rows
-    .map((row): ClosedCheck => ({
-      id: text(row.id),
-      folio: text(row.folio),
-      channel: text(row.channel) as Order['channel'],
-      table_id: textOrNull(row.table_id),
-      table_label: textOrNull(row.table_label),
-      name: textOrNull(row.name),
-      assigned_to: text(row.assigned_to),
-      opened_by: text(row.opened_by),
-      closed_at: text(row.closed_at),
-      totals: { total: Number(row.total ?? 0), due: Number(row.due ?? 0) },
-    }))
-    .filter((check) => Date.parse(check.closed_at) >= since);
+    .map((row) => JSON.parse(String(row.doc)) as Order)
+    .filter((order) => Date.parse(order.closed_at ?? '') >= since && awaitingPickup(order))
+    .sort((a, b) => Date.parse(a.closed_at ?? '') - Date.parse(b.closed_at ?? ''));
 }
 
 /**

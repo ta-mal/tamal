@@ -34,6 +34,13 @@
   background: var(--warning-soft);
   color: var(--warning-foreground);
 }
+/* #1915: the kitchen's chip is red while any ticket is late. */
+.pos-kitchen-chip.is-late {
+  border-color: var(--destructive);
+  background: var(--destructive);
+  color: #fff;
+  font-weight: 800;
+}
 /* TM-1948: signed in today, no table: faded, never amber (a chosen one stays readable). */
 .pos-waiter-chip.is-idle:not([aria-pressed='true']) {
   opacity: 0.55;

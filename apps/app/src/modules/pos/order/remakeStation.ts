@@ -24,3 +24,19 @@ export function remakeToast(
   const name = remakeStationName(line, input.stationId, stations);
   return name === null ? S.pos.remake.sentToast : S.pos.remake.sentToastTo(name);
 }
+
+/**
+ * #2095: the note on a closed bill once a remake is saved: it went, and, when the bill was paid
+ * in full (`paid`), that it stays paid. One that still owes, was given back whole or closed at
+ * $0.00 is not called paid.
+ */
+export function closedRemakeNote(
+  line: Pick<OrderLine, 'station_id'>,
+  input: Pick<RemakeDishInput, 'stationId'>,
+  stations: readonly Station[],
+  paid: boolean,
+): string {
+  const name = remakeStationName(line, input.stationId, stations);
+  const sent = name === null ? S.pos.remake.sentClosed : S.pos.remake.sentClosedTo(name);
+  return paid ? `${sent} ${S.pos.remake.stillPaid}` : sent;
+}

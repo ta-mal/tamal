@@ -76,6 +76,8 @@ describe('Cuentas cerradas pages through every bill (#1983)', () => {
       totals: { total: 14550, due: 8500 },
       lines: [{ id: id(70), name: 'Pozole' }],
       payments: [{ id: id(71) }],
+      // #1817: handed over, so it is a closed check and not a bag waiting on "Para llevar"
+      events: [{ id: id(72), kind: 'picked_up', at: new Date(NOW - 30_000).toISOString() }],
     } as unknown as Order;
     await applySnapshot(db, snapshotOf({ shift_orders: [bill] }));
     const [card] = await readClosedChecks(db, NOW);
@@ -89,8 +91,46 @@ describe('Cuentas cerradas pages through every bill (#1983)', () => {
       assigned_to: id(300),
       opened_by: id(301),
       closed_at: bill.closed_at,
+      handed_out_at: new Date(NOW - 30_000).toISOString(),
       totals: { total: 14550, due: 8500 },
     });
+  });
+});
+
+// #1817 with the week of TM-1844: a paid take-out not handed over yet is on Mesas' "Para llevar"
+// (its 12 hours), not in "Cuentas cerradas"; one older than that is back in the list, so no bill
+// of the week is out of reach.
+describe('Cuentas cerradas and the bags waiting on "Para llevar" (#1817)', () => {
+  const bag = (n: number, ago: number, handedAgo: number | null): Order =>
+    ({
+      ...closed(n, ago),
+      channel: 'takeout',
+      table_id: null,
+      table_label: null,
+      events:
+        handedAgo === null
+          ? []
+          : [{ id: id(n + 50), kind: 'picked_up', at: new Date(NOW - handedAgo).toISOString() }],
+    }) as unknown as Order;
+
+  it('leaves out a bag waiting within 12 hours, keeps an older one and a handed-over one', async () => {
+    const db = openTestDb();
+    await migrate(db);
+    const waiting = bag(11, 2 * 3600_000, null);
+    const stale = bag(12, 13 * 3600_000, null);
+    const handed = bag(13, 3 * 3600_000, 2 * 3600_000);
+    const table = closed(14, 4 * 3600_000);
+    // handed over two days ago: its card still says when it went out
+    const old = bag(15, 50 * 3600_000, 49 * 3600_000);
+    await applySnapshot(db, snapshotOf({ shift_orders: [waiting, stale, handed, table, old] }));
+    const found = await readClosedChecks(db, NOW);
+    expect(found.map((c) => c.id)).toEqual([handed.id, table.id, stale.id, old.id]);
+    expect(found.map((c) => c.handed_out_at)).toEqual([
+      new Date(NOW - 2 * 3600_000).toISOString(),
+      null,
+      null,
+      new Date(NOW - 49 * 3600_000).toISOString(),
+    ]);
   });
 });
 

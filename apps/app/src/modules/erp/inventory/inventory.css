@@ -4,8 +4,7 @@
   gap: 0;
 }
 /* The sections name the page, so the module's own title is only for screen readers. */
-.module:has(.inventory) > .module-head,
-.inventory .sr-only {
+.module:has(.inventory) > .module-head {
   position: absolute;
   width: 1px;
   height: 1px;
