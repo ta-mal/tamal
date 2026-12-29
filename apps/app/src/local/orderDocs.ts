@@ -13,6 +13,7 @@ import type {
 } from '@tamal/api-client';
 import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
 import { newDishCheck } from './activeCheck'; // #1737
+import { centerChecks } from './regroup'; // #2018
 import { allergyOf, sameAllergy } from './allergyDocs'; // #1547
 import { partSent } from './comboParts'; // #1725
 import { type Births, birthsOf, instantUs } from './copyOf'; // #1445
@@ -444,6 +445,13 @@ function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
   return modifiers;
 }
 
+/**
+ * #2018: what the waiter picks to put the next dishes "al centro" (shared by the checks with no
+ * payment, `placeNewDish`) instead of on one check: `LineInput.checkId`, and the Cuentas strip's
+ * current pick.
+ */
+export const CENTER_PICK = 'centro';
+
 /** A new dish goes to the first check of the split that is not paid yet (the first, if all are). */
 export function firstCheck(order: Order): string {
   const inSplit = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
@@ -467,12 +475,26 @@ function seatOrFirstCheck(order: Order, seat: number | null | undefined): string
  * on the unpaid checks: it takes the seat of the first unpaid check's dishes and counts whole
  * there. Before any payment (or with no seat to take) it stays shared. Returns the seat to store
  * and the check it goes on.
+ *
+ * #2018 (proposed, recommended default, waiter loop r103): a dish with no seat "al centro" (the
+ * "Mesa" chip, or "Al centro" on the Cuentas strip: `picked` is `CENTER_PICK`) on a split by dish,
+ * and any dish with no seat on a split by seat after a cobro, is shared by every check of the
+ * split with no payment standing (`centerChecks`), its own check the first of them: never whole on
+ * the check that happened to be lit, never on a paid one. With one such check left it goes there
+ * whole (as before).
  */
 export function placeNewDish(
   order: Order,
   seat: number | null | undefined,
   picked?: string | null,
-): { seat: number | null; check_id: string } {
+): { seat: number | null; check_id: string; share_check_ids?: string[] } {
+  if (seat == null && (order.split_mode === 'by_seat' || picked === CENTER_PICK)) {
+    const center = centerChecks(order);
+    const home = order.checks
+      .filter((c) => center.includes(c.id))
+      .sort((a, b) => a.seq - b.seq)[0]?.id;
+    if (home !== undefined) return { seat: null, check_id: home, share_check_ids: center };
+  }
   // #1737: in a split by dish the dish goes on the check the waiter picked, else on the one the
   // Cuentas strip lights (`activeCheck.ts`).
   const check_id =
@@ -606,6 +628,8 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     item.min_price != null &&
     price >= OPEN_PRICE_FLOOR &&
     (price < item.min_price || price + extras < item.min_price);
+  const placed = placeNewDish(order, input.seat, input.checkId);
+  const createdAt = instantOf(actor.now);
   return {
     id: approval?.lineId ?? uuidv7(actor.now),
     menu_item_id: item.id,
@@ -626,9 +650,9 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     modifiers,
     note: textOrNull(input.note),
     ...(input.allergy == null ? {} : { allergy: allergyOf(input.allergy) }),
-    ...placeNewDish(order, input.seat, input.checkId),
+    ...placed,
     station_id: item.station_id ?? null,
-    created_at: instantOf(actor.now),
+    created_at: createdAt,
     created_by: actor.by,
     device_id: actor.deviceId,
     sent_at: null,
@@ -636,7 +660,8 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     discount: null,
     replaces_line_id: null,
     superseded_by: null,
-    changed_at: { check: null, discount: null },
+    // #2018: a dish shared al centro is a share set with the line (contract client rule 5.3.5).
+    changed_at: { check: placed.share_check_ids === undefined ? null : createdAt, discount: null },
     amounts: { gross: ZERO, discount: ZERO, net: ZERO, tax: ZERO },
   };
 }
@@ -712,6 +737,11 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     // #1618: a dish some checks share stays shared by them when it is edited.
     if ((replaces.share_check_ids ?? []).length > 0) {
       added.share_check_ids = [...(replaces.share_check_ids ?? [])];
+    } else if (added.share_check_ids !== undefined) {
+      // #2018: an edited dish stays where it was, so the share "al centro" gives a new dish is not
+      // for the dish it replaces.
+      delete added.share_check_ids;
+      added.changed_at = { ...added.changed_at, check: null };
     }
     // #1369: a shared dish that is only edited stays shared (it was placed when it was added).
     if (replaces.seat == null && input.seat == null) added.seat = null;
@@ -733,7 +763,10 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     }
   }
   const result = saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
-  if (order.split_mode === 'by_seat') refusePaidMoved(order, result, added);
+  // #2018: a dish shared al centro in a split by dish is held to the same rule.
+  if (order.split_mode === 'by_seat' || (added.share_check_ids ?? []).length > 0) {
+    refusePaidMoved(order, result, added);
+  }
   return result;
 }
 

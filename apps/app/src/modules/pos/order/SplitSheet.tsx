@@ -13,8 +13,10 @@ import {
   splitByItem,
   splitBySeat,
   splitEqual,
+  splitFixed,
   splitLocked,
 } from '../../../local/splitDocs';
+import { heldInSplit, regroupBlocked, regroupPlan } from '../../../local/regroup';
 import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
@@ -62,11 +64,24 @@ function refusalText(error: unknown): string {
   return (error instanceof PosError ? T.refusals[error.code] : undefined) ?? messageOf(error);
 }
 
+/** #2018: why the sheet changes nothing after a cobro, in words. */
+function fixedText(order: Order): string {
+  const why = regroupBlocked(order);
+  if (why?.refused === 'check_owing') return T.owingCheck(why.seq ?? 1);
+  if (why?.refused === 'seat_shared') return T.seatShared;
+  return T.locked;
+}
+
 /**
  * Splitting the bill (#172). Two ways, like every POS: the total in N equal parts (the first
  * parts take the extra centavos), or each dish on the check of whoever ate it. The amounts shown
  * are the ones the saved order will carry: the same pure function runs here and on save, and the
- * money is `@tamal/money`'s. Once a payment exists nothing here can change.
+ * money is `@tamal/money`'s.
+ *
+ * #2018 (proposed, recommended default, waiter loop r103): once a payment stands only "Por
+ * platillo" is left, for what is not paid: the paid check's dishes stay put and no other dish can
+ * go on it (`regroupPlan`). A check left with no dish drops when nothing that must stay comes after
+ * it (before any payment: every empty check), so "Dividir" needs no "Una parte menos".
  */
 export function SplitSheet({
   order,
@@ -80,14 +95,18 @@ export function SplitSheet({
   onSingle,
   onClose,
 }: Props) {
-  const locked = splitLocked(order);
+  // #2018: after a cobro the sheet regroups what is not paid ("Por platillo" only), unless even
+  // that cannot change (`splitFixed`).
+  const locked = splitFixed(order);
+  const afterPay = splitLocked(order) && !locked;
+  const held = useMemo(() => (afterPay ? heldInSplit(order) : null), [afterPay, order]);
   // #1621 "Por mesa de origen": one check per table the dishes came from (1 tap).
   const byOrigin =
-    origins === null || onByOrigin === undefined || locked
+    origins === null || onByOrigin === undefined || splitLocked(order)
       ? null
       : originSplit(order, new Map(), origins);
   // #1201 "Por asiento": one check per seat in use (design 5.5, 1 tap).
-  const bySeat = seatsEnabled === true && !locked ? seatSplit(order) : null;
+  const bySeat = seatsEnabled === true && !splitLocked(order) ? seatSplit(order) : null;
   const bySeatSaved = useMemo(() => {
     if (bySeat === null || order.split_mode !== 'by_seat' || order.checks.length !== bySeat.count) {
       return false;
@@ -121,8 +140,17 @@ export function SplitSheet({
   const placement = useMemo(() => {
     const placed = placeDishes(order, picked, count);
     for (const [line, seqs] of Object.entries(shareRows)) placed[line] = seqs[0] ?? 1;
+    // #2018: a dish not paid that would land on a paid check (a check dropped by "−" sends its
+    // dishes to check 1) goes on the first check with no cobro instead.
+    if (held !== null) {
+      const open = Array.from({ length: count }, (_, i) => i + 1).find((n) => !held.paid.has(n));
+      for (const [line, seq] of Object.entries(placed)) {
+        const free = !held.frozen.has(line) && shareRows[line] === undefined;
+        if (free && held.paid.has(seq) && open !== undefined) placed[line] = open;
+      }
+    }
     return placed;
-  }, [order, picked, count, shareRows]);
+  }, [order, picked, count, shareRows, held]);
   const waitingShare = Object.values(shareRows).some((seqs) => seqs.length < 2);
   // The quick numbers (design 5.5); "Otro" opens the stepper for 7 and up, and a split already
   // saved with more than 6 parts opens on it.
@@ -179,6 +207,24 @@ export function SplitSheet({
     );
   }, [order, byOrigin, mode, count, placement, shareRows]);
 
+  // #2018: what "Por platillo" saves: the checks left with no dish dropped (`regroupPlan`), or the
+  // refusal that stops it (after a cobro: a paid dish moved, a dish onto a paid check...).
+  const plan = useMemo(
+    () => (mode === 'by_item' && !keepsSeats ? regroupPlan(order, count, placement, shares) : null),
+    [order, mode, keepsSeats, count, placement, shares],
+  );
+  const saving = useMemo(() => {
+    if (plan?.refused !== null) return { count, placement, shares };
+    const places = [...plan.places];
+    return {
+      count: plan.count,
+      placement: Object.fromEntries(places.map(([line, [home]]) => [line, home])),
+      shares: Object.fromEntries(
+        places.filter(([, [, together]]) => together.length > 1).map(([line, [, t]]) => [line, t]),
+      ),
+    };
+  }, [plan, count, placement, shares]);
+
   // What the order would look like: the check totals, or the refusal that stops it.
   const preview = useMemo(() => {
     const actor = { by: order.opened_by, deviceId: order.device_id, now: Date.now() };
@@ -189,25 +235,34 @@ export function SplitSheet({
           ? splitEqual(order, parts, actor)
           : splitByItem(
               order,
-              count,
-              new Map(Object.entries(placement)),
+              saving.count,
+              new Map(Object.entries(saving.placement)),
               actor,
-              new Map(Object.entries(shares)),
+              new Map(Object.entries(saving.shares)),
             );
       return { totals: [...result.checks].sort((a, b) => a.seq - b.seq), problem: null };
     } catch (error) {
       return { totals: [], problem: error };
     }
-  }, [order, mode, parts, count, placement, shares, keepsSeats]);
+  }, [order, mode, parts, saving, keepsSeats]);
 
+  const planProblem =
+    plan?.refused == null
+      ? null
+      : plan.refused === 'empty_check'
+        ? T.emptyCheck(plan.seq ?? 0)
+        : (T.refusals[`regroup_${plan.refused}`] ?? T.refusals[plan.refused] ?? null);
   const problem =
     mode === 'by_item' && waitingShare
       ? T.shareOne
-      : preview.problem instanceof PosError && preview.problem.code === 'empty_check'
-        ? T.emptyCheck(Number(/check (\d+)/.exec(preview.problem.message)?.[1] ?? 0))
-        : preview.problem === null
-          ? null
-          : refusalText(preview.problem);
+      : (planProblem ??
+        (preview.problem instanceof PosError && preview.problem.code === 'empty_check'
+          ? T.emptyCheck(Number(/check (\d+)/.exec(preview.problem.message)?.[1] ?? 0))
+          : preview.problem === null
+            ? null
+            : refusalText(preview.problem)));
+  // #2018: the paid check stays in the split, so the count never goes under it.
+  const fewest = held === null ? 2 : Math.max(2, ...held.pinned);
 
   // Equal parts with the quick numbers showing: a tap on a number is the whole split.
   const quickParts = mode === 'equal' && !other;
@@ -224,13 +279,13 @@ export function SplitSheet({
     }
   }
 
-  const stepper = (value: number, set: (n: number) => void) => (
+  const stepper = (value: number, set: (n: number) => void, min = 2) => (
     <div className="pos-split-step">
       <button
         type="button"
         className="pos-chip"
         aria-label={T.fewer}
-        disabled={busy || value <= 2}
+        disabled={busy || value <= min}
         onClick={() => {
           set(value - 1);
         }}
@@ -260,7 +315,7 @@ export function SplitSheet({
       footer={
         locked || (quickParts && order.checks.length <= 1) ? undefined : (
           <>
-            {order.checks.length > 1 && (
+            {order.checks.length > 1 && !afterPay && (
               <button
                 type="button"
                 className="btn btn-outline btn-pos"
@@ -284,7 +339,7 @@ export function SplitSheet({
                       ? onBySeat()
                       : mode === 'equal'
                         ? onEqual(parts)
-                        : onByItem(count, placement, shares),
+                        : onByItem(saving.count, saving.placement, saving.shares),
                   );
                 }}
               >
@@ -298,10 +353,11 @@ export function SplitSheet({
       <div className="pos-item-form pos-split">
         {locked ? (
           <p className="pos-ticket-error" role="alert">
-            <span>{T.locked}</span>
+            <span>{fixedText(order)}</span>
           </p>
         ) : (
           <>
+            {afterPay && <p className="pos-split-note">{T.afterPay}</p>}
             {byOrigin !== null && onByOrigin !== undefined && (
               <div className="pos-group">
                 <button
@@ -348,26 +404,31 @@ export function SplitSheet({
             )}
             <div className="pos-group" role="radiogroup" aria-label={T.mode}>
               <div className="pos-quick">
-                {(
-                  [
-                    ['equal', T.equal],
-                    ['by_item', T.byItem],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={mode === value}
-                    className="pos-chip"
-                    disabled={busy}
-                    onClick={() => {
-                      setMode(value);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
+                {
+                  // #2018: after a cobro only "Por platillo" can change the split.
+                  (
+                    (afterPay
+                      ? [['by_item', T.byItem]]
+                      : [
+                          ['equal', T.equal],
+                          ['by_item', T.byItem],
+                        ]) as readonly (readonly ['equal' | 'by_item', string])[]
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={mode === value}
+                      className="pos-chip"
+                      disabled={busy}
+                      onClick={() => {
+                        setMode(value);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))
+                }
               </div>
             </div>
             {mode === 'equal' ? (
@@ -416,13 +477,39 @@ export function SplitSheet({
                 <div className="pos-group">
                   <span className="pos-label">{T.list}</span>
                   {/* A dish on a check that no longer exists shows on check 1 (`placeDishes`). */}
-                  {stepper(count, setCount)}
+                  {stepper(count, setCount, fewest)}
                 </div>
                 <ul className="pos-split-lines">
                   {lines.map((line) => {
                     const shared = shareRows[line.id];
                     const seqs = Array.from({ length: count }, (_, index) => index + 1);
                     const origin = dishOriginText(origins, line.id);
+                    // #2018: a dish on a paid check, or shared with one, stays where it is.
+                    const paidSeq =
+                      held?.frozen.has(line.id) === true
+                        ? ([...(shared ?? []), placement[line.id] ?? 1].find((n) =>
+                            held.paid.has(n),
+                          ) ??
+                          placement[line.id] ??
+                          1)
+                        : null;
+                    if (paidSeq !== null) {
+                      return (
+                        <li key={line.id}>
+                          <span className="pos-split-dish">
+                            <span>
+                              {formatLineQty(line, weightItems)} {S.pos.ticket.times} {line.name}
+                            </span>
+                            {shared !== undefined && shared.length > 1 && (
+                              <small className="pos-split-shared">
+                                {T.sharedIn(shared.length)}
+                              </small>
+                            )}
+                          </span>
+                          <small className="pos-split-paid">{T.paidRow(paidSeq)}</small>
+                        </li>
+                      );
+                    }
                     return (
                       <li key={line.id}>
                         <span className="pos-split-dish">
@@ -453,7 +540,7 @@ export function SplitSheet({
                                   aria-checked={placement[line.id] === seq}
                                   aria-label={S.pos.pay.checkName(seq)}
                                   className="pos-chip"
-                                  disabled={busy}
+                                  disabled={busy || held?.paid.has(seq) === true}
                                   onClick={() => {
                                     setPlacement((now) => ({ ...now, [line.id]: seq }));
                                   }}
@@ -475,7 +562,7 @@ export function SplitSheet({
                                   aria-pressed={shared.includes(seq)}
                                   aria-label={S.pos.pay.checkName(seq)}
                                   className="pos-chip"
-                                  disabled={busy}
+                                  disabled={busy || held?.paid.has(seq) === true}
                                   onClick={() => {
                                     // A tap adds or takes off a check; the last one stays.
                                     const next = shared.includes(seq)

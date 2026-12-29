@@ -190,6 +190,16 @@
       }
     },
     {
+      "name": "a cobro on a check the split dropped is a manager's: nothing changes",
+      "order": {
+        "split": "by_item", "status": "open", "checks": 3, "out": [3],
+        "lines": [[1, 1, null, [], false, 8500], [2, 2, null, [], false, 8500], [3, 3, null, [], false, 8500]],
+        "payments": [[3, false]], "owing": []
+      },
+      "choice": {"count": 2, "place": {"1": 1, "2": 2, "3": 2}, "share": {}},
+      "expect": {"refused": "paid_outside", "check": null, "count": 0, "places": {}, "owed": null}
+    },
+    {
       "name": "a closed order splits nothing",
       "order": {
         "split": "by_item", "status": "closed", "checks": 2, "out": [],

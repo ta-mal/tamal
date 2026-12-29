@@ -2451,6 +2451,22 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    Once the check owes nothing (the dish charged, or the cobro reversed) it clears. Both clocks
    are the tablets' own: a move stamped before the cobro (a clock running behind) is not seen
    (#1748).
+   A third exception (#2018, waiter loop r103, proposed, recommended default) **"Cambiar
+   división" after a cobro**: a split by dish or by seat may be split again by dish when every
+   check a standing payment points at is in the split and paid in full (none owes), and, in a
+   split by seat, every counting dish has a seat or a share. The checks a payment points at (a
+   reversed one included) keep their `id` and `seq`; a counting dish on a check paid in full
+   keeps its `check_id` and `share_check_ids`; no other dish goes on such a check. A check with
+   no dish and no payment that is not before one that is kept may be dropped (`in_split:
+   false`). It is written as any split (this rule's first paragraph, `split_mode: by_item`), so
+   the paid checks' totals do not change. Refused on the device otherwise
+   (`tamal_pos_core.regroup`, the tablet's `regroup.ts`, shared vectors
+   `packages/pos-core/tests/vectors/regroup.json`); the server merges it as any split. Equal
+   parts, by seat and back to one check stay fixed once a payment stands. In the same split, a
+   new counting dish with no seat (the waiter's "Mesa" or "Al centro") goes on the checks with no
+   payment standing, shared: `share_check_ids` = those checks in id order, `check_id` the first
+   of them by `seq`, `changed_at.check` its creation time, when there are two or more; with fewer
+   it goes on the picked check as before.
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the

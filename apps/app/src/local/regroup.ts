@@ -18,8 +18,9 @@ import { counts } from '@tamal/money';
  *   points at, a reversed one too, or one sharing a dish with a paid check); an empty check before
  *   one of those is refused. Before any payment that is every empty check.
  *
- * Refused after a cobro: an equal split, a split by seat that still has a dish with no seat and no
- * share (the split shares it with the paid check), and a check paid in part.
+ * Refused after a cobro: an equal split, a cobro on a check the split no longer has (a manager's),
+ * a split by seat that still has a dish with no seat and no share (the split shares it with the
+ * paid check), and a check paid in part.
  *
  * A new dish with no seat ("Mesa", al centro) on a split by dish or by seat is shared by every
  * check of the split with no payment standing (`centerChecks`); before any payment a split by
@@ -29,6 +30,7 @@ import { counts } from '@tamal/money';
 export type RegroupRefusal =
   | 'closed'
   | 'not_split'
+  | 'paid_outside'
   | 'seat_shared'
   | 'check_owing'
   | 'invalid_parts'
@@ -82,13 +84,18 @@ const refused = (reason: RegroupRefusal, seq: number | null = null): RegroupPlan
 });
 
 /** Why the split sheet cannot split this order at all, or null. */
-export function regroupBlocked(order: Order): { refused: RegroupRefusal; seq: number | null } | null {
+export function regroupBlocked(
+  order: Order,
+): { refused: RegroupRefusal; seq: number | null } | null {
   if (order.status !== 'open') return { refused: 'closed', seq: null };
   const paid = standing(order);
   if (paid.size === 0) return null;
   if (order.split_mode !== 'by_item' && order.split_mode !== 'by_seat') {
     return { refused: 'not_split', seq: null };
   }
+  // A cobro on a check the split dropped (`in_split: false`) is a manager's to settle.
+  const kept = new Set(inSplit(order).map((c) => canonical(c.id)));
+  if ([...paid].some((id) => !kept.has(id))) return { refused: 'paid_outside', seq: null };
   if (
     order.split_mode === 'by_seat' &&
     (order.lines ?? []).some(
@@ -107,7 +114,11 @@ export function regroupBlocked(order: Order): { refused: RegroupRefusal; seq: nu
  * (on a paid check or shared with one). For the sheet: no chip moves those dishes, and the count
  * never goes under the last such check.
  */
-export function heldInSplit(order: Order): { pinned: Set<number>; paid: Set<number>; frozen: Set<string> } {
+export function heldInSplit(order: Order): {
+  pinned: Set<number>;
+  paid: Set<number>;
+  frozen: Set<string>;
+} {
   const position = new Map(inSplit(order).map((c, i) => [canonical(c.id), i + 1]));
   const paidIds = standing(order);
   const at = (ids: Iterable<string>): number[] =>

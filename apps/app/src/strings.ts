@@ -1369,6 +1369,22 @@ export const S = {
       // payment, and the way on: the checks not paid yet split equally from Cobrar.
       locked:
         'Ya hay un cobro en esta mesa: lo cobrado se queda como está. Para repartir lo que falta en partes iguales, abre Cobrar y toca «Juntar cuentas».',
+      // DECISION (proposed, recommended default, waiter loop r103, #2018, design addition to 5.5):
+      // after a cobro "Dividir" still regroups what is not paid ("Por platillo" only); the paid
+      // check and its dishes stay. A dish with no seat ("Mesa", or "Al centro" on the strip) is
+      // shared by the checks with no cobro. Text: "Lo ya cobrado se queda como está: reparte lo
+      // que falta entre las cuentas sin cobro.", "Cuenta 1 · ya cobrada", "Al centro", "Entre 4
+      // cuentas".
+      afterPay:
+        'Lo ya cobrado se queda como está: reparte lo que falta entre las cuentas sin cobro.',
+      paidRow: (seq: number) => `Cuenta ${seq} · ya cobrada`,
+      owingCheck: (seq: number) =>
+        `La Cuenta ${seq} tiene un cobro a medias: termina de cobrarla y luego cambia la división.`,
+      seatShared:
+        'Hay platillos sin asiento repartidos también en la cuenta ya cobrada, así que la división se queda como está. Para repartir lo que falta en partes iguales, abre Cobrar y toca «Juntar cuentas».',
+      center: 'Al centro',
+      centerSpoken: 'Al centro: lo que agregues se reparte entre las cuentas sin cobro',
+      sharedAmong: (parts: number) => `Entre ${parts} cuentas`,
       emptyCheck: (seq: number) => `La cuenta ${seq} no tiene ningún platillo.`,
       paid: 'Pagada',
       open: 'Por cobrar',
@@ -1387,6 +1403,14 @@ export const S = {
         nothing_to_split: 'Agrega un platillo antes de dividir la cuenta.',
         empty_check: 'Cada cuenta necesita al menos un platillo.',
         line_without_check: 'Elige la cuenta de cada platillo.',
+        // #2018: after a cobro, what stays as it is.
+        regroup_line_paid: 'Ese platillo ya se cobró, así que se queda en su cuenta.',
+        regroup_check_paid: 'Esa cuenta ya se cobró: no se le pueden pasar platillos.',
+        regroup_drops_paid: 'Una cuenta que ya tiene un cobro no se puede quitar.',
+        regroup_paid_moved: 'Ese cambio movería lo que ya pagó una cuenta cobrada.',
+        regroup_not_split:
+          'Ya hay un cobro en esta mesa: lo cobrado se queda como está. Para repartir lo que falta en partes iguales, abre Cobrar y toca «Juntar cuentas».',
+        regroup_closed: 'Esta cuenta ya está cerrada.',
       } as Readonly<Record<string, string>>,
     },
     pay: {

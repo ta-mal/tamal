@@ -12,10 +12,12 @@ import {
   closedOnDevice,
   failedVoidStations,
   cancelVoidedLineIds,
+  CENTER_PICK,
   PosError,
   voidWouldOverpay,
   wholeUnits,
 } from '../../../local/orderDocs';
+import { centerChecks } from '../../../local/regroup';
 import { freeReason } from '../../../local/closeAtZero';
 import {
   useLocalCatalog,
@@ -503,8 +505,18 @@ export function OrderScreen({
   // #1737 "cuenta-activa": after a split by dish, the check tapped on the Cuentas strip, per order;
   // every dish added goes there until another is tapped. Lit: that one, else the first open one.
   const [pickedChecks, setPickedChecks] = useState<Readonly<Record<string, string>>>({});
+  // #2018 (proposed, recommended default, waiter loop r103): "Al centro" is a pick too: the next
+  // dishes with no seat are shared by the checks with no cobro. With seats on, the seat strip's
+  // "Mesa" chip ("Toda la mesa, sin asiento") is that pick until a check or a seat is tapped.
+  const rawPick = order === null ? undefined : pickedChecks[order.id];
+  const wantsCenter =
+    rawPick === CENTER_PICK || (rawPick === undefined && seatStrip && seatNow === null);
   const activeCheck =
-    order !== null && checkPickable(order) ? newDishCheck(order, pickedChecks[order.id]) : null;
+    order !== null && checkPickable(order)
+      ? wantsCenter && centerChecks(order).length >= 2
+        ? CENTER_PICK
+        : newDishCheck(order, rawPick)
+      : null;
   const orderKey = order?.id ?? null;
   const pickCheck = useCallback(
     (checkId: string) => {
@@ -518,6 +530,8 @@ export function OrderScreen({
       setPickedSeat(seat);
       const home = order === null ? null : seatHome(order, seat);
       if (home !== null) pickCheck(home);
+      // #2018: "Mesa" (no seat) is a dish for the whole table: al centro.
+      if (seat === null) pickCheck(CENTER_PICK);
     },
     [order, pickCheck],
   );

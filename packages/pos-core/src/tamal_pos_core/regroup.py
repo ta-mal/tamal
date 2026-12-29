@@ -16,8 +16,10 @@ platillo" still works on what is not paid:
   stay changes its number; an empty check before one of those is refused. Before any payment this
   is every empty check (seat 2's dish put on check 1 needs no "Una parte menos").
 
-Refused after a cobro: an equal split (every check shares every dish, the paid one too), a split by
-seat that still has a dish with no seat and no share (the split shares it with the paid check), and
+Refused after a cobro: an equal split (every check shares every dish, the paid one too), a cobro on
+a check the split no longer has (`in_split` false: a manager settles it, contract 5.1 rule 4), a
+split by seat that still has a dish with no seat and no share (the split shares it with the paid
+check), and
 a check paid in part (its cobro is not finished; the server's `moved_onto_paid` reads a split made
 after a cobro on a check that still owes as two tablets that crossed).
 
@@ -44,6 +46,7 @@ MAX_CHECKS = 20
 Refusal = Literal[
     "closed",
     "not_split",
+    "paid_outside",
     "seat_shared",
     "check_owing",
     "invalid_parts",
@@ -89,6 +92,8 @@ def blocked(order: Order) -> tuple[Refusal, int | None] | None:
         return None
     if order.split_mode not in (SplitMode.by_item, SplitMode.by_seat):
         return ("not_split", None)
+    if standing - {c.id for c in order.checks if c.in_split}:
+        return ("paid_outside", None)  # a cobro on a check the split dropped: a manager's
     if order.split_mode is SplitMode.by_seat and any(
         counts(x) and x.seat is None and not x.share_check_ids for x in order.lines
     ):

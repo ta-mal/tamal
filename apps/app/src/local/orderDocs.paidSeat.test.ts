@@ -199,7 +199,9 @@ describe('after a payment in a split by seat, further edits (#1369 item 3)', () 
     expect(bySeq(more.checks)[0]?.status).toBe('paid');
   });
 
-  it('looks at the next unpaid check when the first has no seated dish left', () => {
+  // #2018 (proposed, recommended default, waiter loop r103): with two or more checks not paid, a
+  // dish with no seat is shared by them (al centro) instead of taking one check's seat.
+  it('shares a dish with no seat between the unpaid checks, even one with no seated dish left', () => {
     const empty = openOrder(
       { location: LOCATION, folio: 'A-0010', table: { id: id(410), label: '10' } },
       ana(),
@@ -221,9 +223,11 @@ describe('after a payment in a split by seat, further edits (#1369 item 3)', () 
     const emptied = removeLine(paid, taco2?.id ?? '', ana(6));
     const more = addLine(emptied, { item: AGUA }, ana(10));
     const water = more.lines?.at(-1);
-    expect(water?.check_id).toBe(thirdCheck?.id);
-    expect(water?.seat).toBe(3);
+    expect(water?.check_id).toBe(two?.id);
+    expect(water?.share_check_ids).toEqual([two?.id, thirdCheck?.id].sort());
+    expect(water?.seat).toBeNull();
     expect(more.checks.find((c) => c.id === one?.id)?.status).toBe('paid');
+    expect(more.checks.find((c) => c.id === two?.id)?.totals.total).toBe(1500);
   });
 });
 

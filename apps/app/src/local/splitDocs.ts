@@ -10,6 +10,7 @@ import {
   saved,
   uuidv7,
 } from './orderDocs';
+import { heldInSplit, regroupBlocked, regroupPlan } from './regroup';
 import { groupChecks } from './seatGroups';
 
 /**
@@ -20,8 +21,10 @@ import { groupChecks } from './seatGroups';
  *   `@tamal/money`; nothing is divided here).
  * - By item: each dish sits on one check and each check sums its own dishes (rule 9).
  * - A payment is never rewritten and a split is one fact that is replaced whole, so once any
- *   payment exists (even a reversed one) the split cannot change: what was paid would no
- *   longer line up with what the checks owe.
+ *   payment exists (even a reversed one) equal parts, by seat and "Volver a una cuenta" cannot
+ *   change it: what was paid would no longer line up with what the checks owe. #2018: a split by
+ *   dish (or by seat) may still be regrouped by dish when every check a payment stands on is paid
+ *   in full; those checks keep their number, their dishes and their total (`regroup.ts`).
  */
 
 /** More than this many checks does not fit on a tablet screen or a table. */
@@ -33,6 +36,16 @@ export const MAX_CHECKS = 20;
  */
 export function splitLocked(order: Order): boolean {
   return (order.payments ?? []).some((payment) => payment.reversal == null);
+}
+
+/**
+ * #2018: true when the split sheet can change nothing: a cobro stands and what is not paid cannot
+ * be regrouped either (an equal split, a split by seat sharing a dish with the paid check, a check
+ * paid in part: `regroupBlocked`). After a cobro only `splitByItem` changes the split; equal parts,
+ * "Por asiento" and "Volver a una cuenta" stay refused (`split_locked`).
+ */
+export function splitFixed(order: Order): boolean {
+  return splitLocked(order) && regroupBlocked(order) !== null;
 }
 
 /**
@@ -296,7 +309,30 @@ export function splitByItem(
   actor: Actor,
   shares: ReadonlyMap<string, readonly number[]> = new Map(),
 ): Order {
-  requireChangeable(order, count);
+  // #2018: after a cobro the dishes not paid may still be regrouped (`regroupPlan`); a paid check
+  // and every dish on it or shared with it stay exactly as they are.
+  const afterPay = splitLocked(order);
+  const held = afterPay ? heldInSplit(order) : null;
+  if (afterPay) {
+    requireOpen(order);
+    const plan = regroupPlan(
+      order,
+      count,
+      Object.fromEntries(placement),
+      Object.fromEntries(shares),
+    );
+    if (plan.refused !== null) {
+      const own = ['invalid_parts', 'line_without_check', 'empty_check'].includes(plan.refused);
+      throw new PosError(
+        own ? plan.refused : `regroup_${plan.refused}`,
+        `this split cannot change after a cobro: ${plan.refused} (check ${String(plan.seq)})`,
+      );
+    }
+    // The sheet drops the empty checks before it saves (`regroupPlan`'s count).
+    if (plan.count !== count) throw new PosError('empty_check', 'a check has no dish');
+  } else {
+    requireChangeable(order, count);
+  }
   if (!Number.isInteger(count) || count < 2 || count > MAX_CHECKS) {
     throw new PosError('invalid_parts', `a split has 2 to ${MAX_CHECKS} checks`);
   }
@@ -324,12 +360,17 @@ export function splitByItem(
   }
   if (live.length === 0) throw new PosError('nothing_to_split', 'the order has no dish to split');
   for (let seq = 1; seq <= count; seq += 1) {
-    if (!used.has(seq)) throw new PosError('empty_check', `check ${String(seq)} has no dish`);
+    // #2018: a check that must stay (a payment points at it) may be left with no dish.
+    if (!used.has(seq) && held?.pinned.has(seq) !== true) {
+      throw new PosError('empty_check', `check ${String(seq)} has no dish`);
+    }
   }
   const checks = checksOf(order, count, actor, false);
   const idOf = (seq: number): string => checks[seq - 1]?.id ?? '';
+  // #2018: a paid check keeps its id, number, label and fiscal status (`checksOf` keeps the first
+  // checks by number, and `regroupPlan` refused a count that would drop one).
   // A dish that no longer counts follows check 1: it never decides where anything is billed.
-  return resplit(
+  const result = resplit(
     order,
     'by_item',
     checks,
@@ -338,6 +379,25 @@ export function splitByItem(
     actor,
     (line) => (sharedSeqs.get(line.id) ?? []).map(idOf),
   );
+  if (afterPay) refusePaidChanged(order, result);
+  return result;
+}
+
+/**
+ * #2018: the last word on a split after a cobro: every check with a payment standing owes what it
+ * owed, to the centavo (an order-wide discount, say, never moves on to it). Otherwise refused.
+ */
+function refusePaidChanged(before: Order, after: Order): void {
+  const standing = new Set(
+    (before.payments ?? []).filter((x) => x.reversal == null).map((x) => x.check_id),
+  );
+  for (const check of before.checks) {
+    if (!standing.has(check.id)) continue;
+    const now = after.checks.find((c) => c.id === check.id);
+    if (now?.totals.total !== check.totals.total || now.seq !== check.seq) {
+      throw new PosError('regroup_paid_moved', 'the split would change what a paid check owes');
+    }
+  }
 }
 
 /**

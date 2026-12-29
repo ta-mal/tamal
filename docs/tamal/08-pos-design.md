@@ -425,6 +425,20 @@ moves ("Ese platillo está en una cuenta que ya tiene un cobro, así que se qued
 by seat or in equal parts has no current check. Nothing new is stored: the current check is the
 tablet's choice for the next dish, and a move is the dish's check fact (`activeCheck.ts`).
 
+Design addition (#2018, waiter loop r103, proposed, recommended default; it relaxes "once any
+payment exists the split is fixed" above): after a check is paid in full, **"Cambiar división"**
+still opens the sheet, on **Por platillo** only, with "Lo ya cobrado se queda como está: reparte
+lo que falta entre las cuentas sin cobro." The paid check keeps its number, dishes and total: its
+dishes read "Cuenta 1 · ya cobrada" with no chips, and its chip is disabled on every other dish.
+The rest regroup as before (a family of three onto one check, a dish shared with "Compartir");
+checks left empty after the last kept one drop by themselves. Equal parts, Por asiento and
+"Volver a una cuenta" stay fixed, and a check paid in part blocks it ("La Cuenta 2 tiene un cobro
+a medias: termina de cobrarla y luego cambia la división."). A dish added with no seat ("Mesa"
+on the seat strip, or **"Al centro"**, first on the Cuentas strip of a split by dish) is shared by
+every check with no cobro, never put whole on one; the notice reads "Entre 4 cuentas · 1 × Flan".
+Leftover centavos of a shared dish go to the first check (T8). Nothing new is stored
+(`regroup.ts`, contract 5.3.5).
+
 ### 5.6 Discount, courtesy, void (rows 14 to 16)
 
 Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), **Nota**,

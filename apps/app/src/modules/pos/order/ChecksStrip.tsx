@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import type { Check, Order } from '@tamal/api-client';
 import { canPick, checkPickable, newDishCheck } from '../../../local/activeCheck';
 import { leftoverChecks, netDues } from '../../../local/leftoverChecks';
-import { splitLocked } from '../../../local/splitDocs';
+import { CENTER_PICK } from '../../../local/orderDocs';
+import { centerChecks } from '../../../local/regroup';
+import { splitFixed } from '../../../local/splitDocs';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import type { Origins } from '../../../local/lineOrigins';
@@ -22,7 +24,10 @@ interface Props {
   busy: boolean;
   /** #1621: after a join, a check of one table's dishes reads "Mesa 2". */
   origins?: Origins | null;
-  /** #1737: the check the waiter tapped to order for (null: none yet, the first open one is lit). */
+  /**
+   * #1737: the check the waiter tapped to order for (null: none yet, the first open one is lit).
+   * #2018: `CENTER_PICK` lights "Al centro".
+   */
   current?: string | null;
   /** #1737: a tap on a check of a split by dish makes it the current one. Left out: no tap. */
   onPick?: (checkId: string) => void;
@@ -105,7 +110,8 @@ function CheckText({
 
 /** What the button that opens the split sheet says: Dividir, Cambiar or Ver división. */
 export function splitWords(order: Order): string {
-  return isSplit(order) ? (splitLocked(order) ? T.view : T.change) : T.button;
+  // #2018: after a cobro the split may still change ("Cambiar división") unless it is fixed.
+  return isSplit(order) ? (splitFixed(order) ? T.view : T.change) : T.button;
 }
 
 export function ChecksStrip({
@@ -120,7 +126,14 @@ export function ChecksStrip({
   // #1737: after a split by dish the checks are what the waiter orders for; the lit one is where
   // the next dish goes (`newDishCheck`: the tapped one, else the first not paid).
   const picking = onPick !== undefined && checkPickable(order);
-  const lit = picking ? newDishCheck(order, current) : null;
+  // #2018: "Al centro" first, when two or more checks have no cobro: the next dishes with no seat
+  // are shared by them (`placeNewDish`), never put whole on one.
+  const centerOn = picking && centerChecks(order).length >= 2;
+  const lit = picking
+    ? current === CENTER_PICK && centerOn
+      ? CENTER_PICK
+      : newDishCheck(order, current)
+    : null;
   const nameOf = (check: Check): string | null =>
     seatCheckName(order, check) ?? originCheckName(order, origins, check);
   const checks = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
@@ -133,6 +146,23 @@ export function ChecksStrip({
       {split && (
         <>
           <b>{T.list}</b>
+          {/* #2018: "Al centro" is no check, so it is not in the list of checks. */}
+          {centerOn && (
+            <span className="pos-check-center">
+              <CheckText
+                pick={{
+                  lit: lit === CENTER_PICK,
+                  onPick: () => {
+                    onPick(CENTER_PICK);
+                  },
+                }}
+              >
+                <span className="pos-check-name" aria-label={T.centerSpoken}>
+                  {T.center}
+                </span>
+              </CheckText>
+            </span>
+          )}
           <ul
             ref={scroll.ref}
             tabIndex={scroll.tabIndex}
