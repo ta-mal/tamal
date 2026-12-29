@@ -149,6 +149,12 @@
 .lock-refresh .hint {
   margin: 0;
 }
+/* #1990: what to do with a forgotten PIN, under the pad */
+.lock-forgot {
+  margin: -8px 0 0;
+  text-align: center;
+  font-size: 14px;
+}
 
 .person {
   width: 100%;

@@ -9,6 +9,7 @@ import { newPinSession } from '../pin/pinSession';
 import { NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
 import { clock, ROLE_ES, S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
+import { forgotPinLine } from './forgotPin';
 import { PinPad } from './PinPad';
 import { refreshedText } from './refreshedText';
 
@@ -113,6 +114,7 @@ export function LockScreen({
   }, [who]);
 
   const wait = waitLeft(tries, now);
+  const forgot = forgotPinLine(tries, wait);
   useEffect(() => {
     if (wait === 0) return;
     const t = window.setInterval(() => {
@@ -290,6 +292,11 @@ export function LockScreen({
               onDigit={onDigit}
               onErase={onErase}
             />
+            {forgot !== null && (
+              <p className="hint lock-forgot" role="status">
+                {forgot}
+              </p>
+            )}
             <button
               type="button"
               className="btn btn-ghost"

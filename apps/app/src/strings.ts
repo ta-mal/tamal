@@ -385,6 +385,10 @@ export const S = {
         : `PIN incorrecto. Te quedan ${left} intentos.`,
     waitTitle: 'Demasiados intentos',
     wait: (name: string) => `${name} puede intentar de nuevo en`,
+    // DECISION (proposed, recommended default, 2026-12-28, #1990, waiter loop r97): from the
+    // second wrong PIN, and during the wait, the lock screen says to ask a manager for a new PIN.
+    forgot: '¿Olvidaste tu PIN? Pide a un gerente que te asigne uno nuevo.',
+    forgotWait: (minutes: number) => `Espera ${minutes} min o pide a un gerente un PIN nuevo.`,
     // #1295: a PIN box that names no one (`pinAsk`) names no one in its countdown either.
     waitFor: (name: string) =>
       name === '' ? 'Se puede intentar de nuevo en' : `${name} puede intentar de nuevo en`,
