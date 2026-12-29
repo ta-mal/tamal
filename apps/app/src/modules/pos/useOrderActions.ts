@@ -27,6 +27,7 @@ import {
   unsentRows,
   wholeQty,
 } from './order/lines';
+import { addedRow } from './order/addedRow';
 import { addedWhere, checkShortName } from './order/checkNames';
 import { remakeToast } from './order/remakeStation';
 import { seatPrinted } from './order/seatChecks';
@@ -446,9 +447,7 @@ export function useOrderActions(
           { ...input, menuItemId: item.id },
           { merge },
         );
-        const row = ticketRows(saved, weightRef.current)
-          .filter(({ line }) => line.menu_item_id === item.id)
-          .at(-1);
+        const row = addedRow(ticketRows(saved, weightRef.current), item.id);
         if (row !== undefined) onAdded?.(row.key, saved);
         const qty = row === undefined ? 1 : (wholeQty(row.line.qty) ?? 1);
         // #1737: after a split by dish, the check it went on ("en la Cuenta 2").
