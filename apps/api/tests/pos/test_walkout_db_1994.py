@@ -35,8 +35,12 @@ WALKED = 8100
 """What the guest left owing: the cash part of `_bill`, never paid."""
 
 
-def _walked_out(shop: Shop, *, manager: Any = "manager", t: float = 40) -> p.Order:
-    """The bill, paid $75 by card, closed at minute `t` as a walkout allowed by `manager`."""
+def _walked_out(
+    shop: Shop, *, manager: Any = "manager", t: float = 40, cancel_style: bool = False
+) -> p.Order:
+    """The bill, paid $75 by card, closed at minute `t` as a walkout allowed by `manager`, whose
+    PIN signs the walkout's own message (its amount too); `cancel_style`: the v3 event message a
+    cancel's proof uses instead, which never checks for a walkout."""
     bill = _bill(shop.rig, shop.tablet, shop.cashier, shop.shift.id, 0, opened_at=at(0),
                  business_date=at(0).date(), guests=2)  # fmt: skip
     card = [x for x in bill.payments if x.method is p.PaymentMethod.card]
@@ -45,9 +49,14 @@ def _walked_out(shop: Shop, *, manager: Any = "manager", t: float = 40) -> p.Ord
     proof = None
     if who is not None:
         key = pin.proof_key(verifier_key(shop.rig.salts[shop.tablet]), shop.rig.pin_keys[who])
-        message = pin.event_authorization_message(
-            who, shop.tablet, event_id, at(t), "walked_out", bill.id, 0
-        )
+        if cancel_style:
+            message = pin.event_authorization_message(
+                who, shop.tablet, event_id, at(t), "walked_out", bill.id, 0
+            )
+        else:
+            message = pin.walkout_authorization_message(
+                who, shop.tablet, event_id, at(t), order_id=bill.id, cycle=0, amount=WALKED
+            )
         proof = pin.prove(key, message)
     closing = p.OrderEvent(
         id=uuid4(), kind=p.OrderEventKind.closed, at=at(t), by=shop.cashier,
@@ -142,5 +151,18 @@ def test_a_walkout_no_manager_allowed_is_stored_marked_and_held(shop: Shop, case
         assert kept.unproven
     # it counts for nothing until vouched: a closed bill with money due, for a person to look at
     assert "sync_conflict" in _flags(result), result
+    assert (gap(shop.rig, bill.id) or "").startswith("held: ")
+    assert shop.day(THU) is None
+
+
+def test_a_manager_proof_that_does_not_sign_the_amount_never_checks(shop: Shop) -> None:
+    """Security review round 1: a cancel-style proof (kind, order, cycle, no amount) is unproven."""
+    bill = _walked_out(shop, cancel_style=True)
+    result = _push(shop, bill)
+    stored = shop.rig.stored(bill.id)
+    assert stored is not None and stored.status is p.OrderStatus.closed
+    assert {"identity_unverified", "sync_conflict"} <= _flags(result), result
+    (kept,) = [e for e in stored.events if e.kind is p.OrderEventKind.walked_out]
+    assert kept.unproven
     assert (gap(shop.rig, bill.id) or "").startswith("held: ")
     assert shop.day(THU) is None
