@@ -484,7 +484,7 @@ class PaymentReversal(Model):
         default=None,
         description="Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set "
         "by the server: a reversal it does not hold yet gets the device whose push brought it, "
-        "whatever was sent. Part of the reversal, so set once with it. Since v0.242.0 (#1824, "
+        "whatever was sent. Part of the reversal, so set once with it. Since v0.256.0 (#1824, "
         "proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) "
         "went back from: one no receipt covers went back from her hand, one received from the "
         "drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since "
@@ -582,6 +582,16 @@ class OrderEventKind(StrEnum):
     merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
+    # Since v0.241.0 (#1854, proposed, recommended default "cerrar-en-cero"): "Cerrar cuenta ·
+    # $0.00" closes a bill its discounts or courtesies leave at $0.00 with no payment (open, a
+    # line that counts, total 0, nothing due, no payment standing: `tamal_pos_core.zero_close`,
+    # vectors `close_at_zero.json`). Its `closed` event's `data` is `{line_ids}`: the canonical
+    # ids of the lines that counted when it closed. Its `by` needs `pos.pay` (stored and flagged
+    # `permission_missing` without it). A bill stored closed with no payment standing that holds
+    # a line that counts named by no such event (a dish another tablet added meanwhile), or whose
+    # such events name more different lists than its reopenings plus one (once per cycle, never
+    # a "Deshacer cobro"), is
+    # `sync_conflict`.
     closed = "closed"
     receipt_printed = "receipt_printed"
     # What happened to a ticket on its way to paper. `data` says which one (section 5.6).
@@ -1525,7 +1535,7 @@ class HandIn(Model):
         default=None,
         description="Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: "
         "her cash at the table no receipt covers (`CashMovement.covers_payment_ids`) and that "
-        "is not reversed (since v0.242.0, #1824; before, one reversed on the register counted "
+        "is not reversed (since v0.256.0, #1824; before, one reversed on the register counted "
         "as a refund the drawer paid and stayed hers), plus what receipts "
         "fell short of the payments they cover, less what receipts from before v0.93.0 "
         "received. Null: a report from before v0.93.0 (`amount + tips - received`). Since "
@@ -1554,7 +1564,7 @@ class HandIn(Model):
     )
     reverted: NonNegativeCents = Field(
         default=0,
-        description="Since v0.242.0 (#1824, proposed, recommended default "
+        description="Since v0.256.0 (#1824, proposed, recommended default "
         '"revertido-no-se-entrega"): what this shift\'s receipts received from her of her cash '
         "at the table that was reversed since (each payment worth its `amount`), her cash of "
         "another open shift its receipts received (`CashMovement.from_shift_id`, naming her) "

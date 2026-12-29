@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.242.0** (`API_VERSION` 0.242.0; v0.242.0, 2026-12-27, #1824, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.256.0** (`API_VERSION` 0.256.0; v0.256.0, 2026-12-27, #1824, proposed, recommended
 default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the table that was reversed is never cash she owes a drawer,
 whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
 `expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
@@ -14,9 +14,17 @@ arrival on any number of devices ends the same; shared vectors `packages/api-con
 expected cash counts them, and a receiving drawer never gives back more than its expected cash says it took in. It replaces #1485's rule for cash reversed on the drawer's register before a receipt
 (paid from the drawer, still hers), #1489's (paid from another register's open shift) and #1560's listing of such refunds after a close;
 `payment_shifts` no longer carries the reversal's register's shift; no migration. Caja says "Ana entregó
-$230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.51.0
+$230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.56.0
 (an older tablet keeps asking the waiter for that cash and counts the drawer short; 0.41.0 is #1775's, below, and open PRs claim
-up to 0.50.0); 0.223.0 (#1830) is on main and open PRs claim versions up to 0.241.0;
+up to 0.55.0); 0.241.0 (#1854) is on main and open PRs claim versions up to 0.255.0;
+v0.241.0, 2026-12-28, #1854, proposed, recommended
+default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
+discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
+names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
+such close named, or whose such closes name more different lists than its reopenings plus one, is `sync_conflict`
+(section 5.2); shared vectors `packages/api-contracts/vectors/close_at_zero.json`;
+main is 0.223.0 (#1835) and open PRs claim up to 0.240.0, so this takes 0.241.0 (it was 0.199.0, 0.200.0, 0.210.0, 0.211.0,
+0.222.0, then 0.231.0);
 v0.223.0, 2026-12-28, #1830, proposed, recommended
 default (waiter loop r52, design addition to 08 section 5.7): no field change; a table whose bill was joined into another table's
 stays taken while that bill is open, and an order a tablet that had not heard of the join opened on it afterwards is stored and
@@ -2175,6 +2183,26 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   nobody reopened (a `reopen_count` above the
   `reopened` events is `permission_missing`'s case instead). It is worked out again on every
   push, so a `reopened` event that arrives later, from any device, ends it.
+  Since v0.241.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
+  an order stored `closed` with no payment standing that holds a line that counts named by no
+  `closed` event's `data.line_ids`: "Cerrar cuenta · $0.00" closes a bill its discounts or
+  courtesies leave at $0.00 with no payment (open, a line that counts, total 0, nothing due, no
+  payment standing; `tamal_pos_core.zero_close.closes_at_zero`, the tablet's `canCloseAtZero`,
+  shared vectors `packages/api-contracts/vectors/close_at_zero.json`), and its `closed` event
+  names in `data.line_ids` (canonical ids) the lines that counted then. A dish another tablet
+  added meanwhile is kept and the bill is held, in any order of arrival, also when a 100 %
+  discount of the whole bill makes that dish free too (nothing is due, so the rule above never
+  sees it); a close with no payment that names nothing is held the same way, and so is a bill
+  whose $0.00 closes name more different lists than its reopenings plus one (a second close,
+  with no reopening between, naming a dish added after the first; a reopening counts once per
+  `data.cycle`, and the `reopened` half of a "Deshacer cobro" never counts). Two tablets that
+  close the same bill with different views (one added a free dish first) are held the same
+  way. Counted, never read by clocks: a reopening of an earlier, paid cycle still allows one
+  more list, and a tampered tablet can name a dish it has yet to add in its one close (its
+  limit is the PIN its 100 % discount needed). An id in another spelling (upper case, no
+  dashes) names nothing. The corte counts
+  such a bill like any closed one: its discount in `discounts`, each courtesy in
+  `courtesy_items`, nothing in sales, voids or waste; the kitchen keeps its dishes as sent.
   Each device may have been right about what it knew, and the money rules have nothing to
   report: this flag is for that.
 - `sync_conflict` on a shift: a push brought an opening or a close the server had not
@@ -2201,7 +2229,8 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   `identity_unverified` stays), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
-  authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
+  authorizer; since v0.241.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
+  at $0.00 with no payment), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
   (`created_by`) and who did a `sent` or `split_changed` event (`by`; since v0.158.0, #1693, a
@@ -2605,7 +2634,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3); since v0.97.0 (#1507, proposed), also every order no longer open whose `business_date` is the location's business today (`business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day, and a device keeps such an order until its business day is over. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.241.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.242.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.255.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.256.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -2617,7 +2646,7 @@ order with no payment into a shift of the location (a courtesy, a cancelled orde
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
 is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
-The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.242.0
+The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.256.0
 (#1824, proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
 shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
 if that payment is reversed the device's expected cash leaves the give-back out; the server's corte counts it.
