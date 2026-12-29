@@ -107,6 +107,30 @@ test.describe('a weighed dish: quick weights and one question before a slip (TM-
     await expect(ticket(page)).toContainText('4.5 kg');
     await expect(total(page)).toHaveText('$2,568.00');
 
+    // Cambiar on the newest line (4.5 kg, the one open on the ticket) asks the same before
+    // Guardar ("Sí, guardar"); Corregir goes back, and 4 kg ($1,920.00) saves with no question.
+    await ticket(page)
+      .getByRole('button', { name: `Cambiar ${dish}` })
+      .first()
+      .click();
+    const weight = sheet(page).getByLabel('Peso en kilos');
+    await expect(weight).toHaveValue(/^4\.5/);
+    await weight.fill('50');
+    await sheet(page)
+      .getByRole('button', { name: /^Guardar/ })
+      .click();
+    await expect(sheet(page).getByRole('alert')).toHaveText('¿Seguro? 50 kg = $24,000.00');
+    await expect(
+      sheet(page).getByRole('button', { name: 'Sí, guardar', exact: true }),
+    ).toBeVisible();
+    await sheet(page).getByRole('button', { name: 'Corregir', exact: true }).click();
+    await weight.fill('4');
+    await sheet(page)
+      .getByRole('button', { name: /^Guardar/ })
+      .click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(total(page)).toHaveText('$2,328.00');
+
     // The bill says the price per kilo under each weighed dish.
     await ticket(page).getByRole('button', { name: 'Cuenta', exact: true }).click();
     await page.getByRole('button', { name: 'Ver cuenta sin enviar' }).click();

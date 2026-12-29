@@ -65,7 +65,9 @@ function isKilos(
 /**
  * TM-2102 (proposed, recommended default, waiter loop r115): the price per kilo of a line whose
  * quantity is kilos ("$480.00"), so a guest and the kitchen can check the weight against the
- * menu; null for a count. The line's own `price`, as sold: digits moved, never computed with.
+ * menu; null for a count. The line's own `price` with its paid options (each `price_delta`
+ * times its `qty`), the unit price the line's gross multiplies by the kilos: whole centavos
+ * added, nothing divided or rounded.
  */
 export function kiloPriceText(
   line: {
@@ -73,10 +75,16 @@ export function kiloPriceText(
     menu_item_id: string;
     sold_by_weight?: boolean | null;
     price: Centavos;
+    modifiers?: readonly { price_delta?: number | null; qty?: number | null }[] | null;
   },
   weightItems?: ReadonlySet<string>,
 ): string | null {
-  return isKilos(line, weightItems) ? formatCentavos(line.price) : null;
+  if (!isKilos(line, weightItems)) return null;
+  const options = (line.modifiers ?? []).reduce(
+    (sum, m) => sum + (m.price_delta ?? 0) * (m.qty ?? 1),
+    0,
+  );
+  return formatCentavos((line.price + options) as Centavos);
 }
 
 /** Percent points: "10" is "10%", "12.50" is "12.5%". */
