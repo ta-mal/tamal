@@ -283,7 +283,7 @@ def test_pull_requests_run_chromium_only_and_main_and_nightly_add_firefox() -> N
         "${{ github.event_name == 'pull_request' && fromJSON('[\"chromium\"]')"
         ' || fromJSON(\'["chromium", "firefox"]\') }}'
     )
-    assert ci["jobs"]["app-e2e"]["name"] == "App (Playwright, Chromium and Firefox)"
+    assert "app-e2e" not in ci["jobs"], "the rollup waited in the queue (TM-2026)"
     # The nightly run never replaces a waiting push run, whose commit would then never deploy.
     assert (
         "github.event_name == 'schedule' && 'nightly' || github.ref" in ci["concurrency"]["group"]

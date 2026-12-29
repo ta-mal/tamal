@@ -352,6 +352,7 @@ def _clock(name: str) -> Callable[[Order | OrderLine], dt.datetime | None]:
 # Orders ---------------------------------------------------------------------------------------
 
 # The facts with a clock: its name in `changed_at`, and the fields it covers.
+# TODO: #1889 flag a change of note, guests or name by a person without `pos.sell`.
 _ORDER_FACTS: Mapping[str, tuple[str, ...]] = {
     "table": ("table_id", "table_label"),
     "guests": ("guests",),
