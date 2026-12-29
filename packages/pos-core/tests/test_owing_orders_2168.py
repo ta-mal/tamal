@@ -52,7 +52,9 @@ def test_the_list_keeps_the_biggest_dues_past_fifty() -> None:
     assert report.owing_orders_due == sum(100 * (n + 1) for n in range(52))
     assert len(report.owing_orders) == p.SHIFT_REPORT_LIST_MAX
     assert min(r.due for r in report.owing_orders) == 300
-    # by close then id: the last two closed at the same instant, the lower id first
-    last_two = report.owing_orders[-2:]
-    assert last_two[0].closed_at == last_two[1].closed_at
-    assert str(last_two[0].order_id) < str(last_two[1].order_id)
+    # the biggest dues are kept, not the latest closed: bills 0 and 45 ($1.00, $2.00) are out
+    assert {r.folio for r in report.owing_orders} & {"R-0100", "R-0145"} == set()
+    assert [r.folio for r in report.owing_orders][:2] == ["R-0101", "R-0102"]
+    # by close then id: the last two closed at the same instant, handed in higher id first
+    assert [r.folio for r in report.owing_orders][-2:] == ["R-0150", "R-0151"]
+    assert report.owing_orders[-1].closed_at == report.owing_orders[-2].closed_at

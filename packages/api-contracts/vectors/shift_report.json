@@ -175228,7 +175228,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 200,
+       "price": 3800,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -175254,10 +175254,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 200,
+        "gross": 3800,
         "discount": 0,
-        "net": 200,
-        "tax": 28
+        "net": 3800,
+        "tax": 524
        }
       }
      ],
@@ -175271,14 +175271,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 10200,
-        "subtotal": 8793,
+        "gross": 13800,
+        "subtotal": 11897,
         "discount": 0,
-        "tax": 1407,
-        "total": 10200,
+        "tax": 1903,
+        "total": 13800,
         "tip": 0,
         "paid": 10000,
-        "due": 200
+        "due": 3800
        }
       }
      ],
@@ -175319,14 +175319,14 @@
       }
      ],
      "totals": {
-      "gross": 10200,
-      "subtotal": 8793,
+      "gross": 13800,
+      "subtotal": 11897,
       "discount": 0,
-      "tax": 1407,
-      "total": 10200,
+      "tax": 1903,
+      "total": 13800,
       "tip": 0,
       "paid": 10000,
-      "due": 200
+      "due": 3800
      },
      "updated_at": "2026-12-01T14:00:32-06:00",
      "flags": []
@@ -175413,7 +175413,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 300,
+       "price": 2300,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -175439,10 +175439,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 300,
+        "gross": 2300,
         "discount": 0,
-        "net": 300,
-        "tax": 41
+        "net": 2300,
+        "tax": 317
        }
       }
      ],
@@ -175456,14 +175456,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 10300,
-        "subtotal": 8880,
+        "gross": 12300,
+        "subtotal": 10604,
         "discount": 0,
-        "tax": 1420,
-        "total": 10300,
+        "tax": 1696,
+        "total": 12300,
         "tip": 0,
         "paid": 10000,
-        "due": 300
+        "due": 2300
        }
       }
      ],
@@ -175504,14 +175504,14 @@
       }
      ],
      "totals": {
-      "gross": 10300,
-      "subtotal": 8880,
+      "gross": 12300,
+      "subtotal": 10604,
       "discount": 0,
-      "tax": 1420,
-      "total": 10300,
+      "tax": 1696,
+      "total": 12300,
       "tip": 0,
       "paid": 10000,
-      "due": 300
+      "due": 2300
      },
      "updated_at": "2026-12-01T14:00:33-06:00",
      "flags": []
@@ -175598,7 +175598,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 400,
+       "price": 800,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -175624,10 +175624,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 400,
+        "gross": 800,
         "discount": 0,
-        "net": 400,
-        "tax": 55
+        "net": 800,
+        "tax": 110
        }
       }
      ],
@@ -175641,14 +175641,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 10400,
-        "subtotal": 8966,
+        "gross": 10800,
+        "subtotal": 9311,
         "discount": 0,
-        "tax": 1434,
-        "total": 10400,
+        "tax": 1489,
+        "total": 10800,
         "tip": 0,
         "paid": 10000,
-        "due": 400
+        "due": 800
        }
       }
      ],
@@ -175689,14 +175689,14 @@
       }
      ],
      "totals": {
-      "gross": 10400,
-      "subtotal": 8966,
+      "gross": 10800,
+      "subtotal": 9311,
       "discount": 0,
-      "tax": 1434,
-      "total": 10400,
+      "tax": 1489,
+      "total": 10800,
       "tip": 0,
       "paid": 10000,
-      "due": 400
+      "due": 800
      },
      "updated_at": "2026-12-01T14:00:34-06:00",
      "flags": []
@@ -175783,7 +175783,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 500,
+       "price": 4500,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -175809,10 +175809,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 500,
+        "gross": 4500,
         "discount": 0,
-        "net": 500,
-        "tax": 69
+        "net": 4500,
+        "tax": 621
        }
       }
      ],
@@ -175826,14 +175826,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 10500,
-        "subtotal": 9052,
+        "gross": 14500,
+        "subtotal": 12500,
         "discount": 0,
-        "tax": 1448,
-        "total": 10500,
+        "tax": 2000,
+        "total": 14500,
         "tip": 0,
         "paid": 10000,
-        "due": 500
+        "due": 4500
        }
       }
      ],
@@ -175874,14 +175874,14 @@
       }
      ],
      "totals": {
-      "gross": 10500,
-      "subtotal": 9052,
+      "gross": 14500,
+      "subtotal": 12500,
       "discount": 0,
-      "tax": 1448,
-      "total": 10500,
+      "tax": 2000,
+      "total": 14500,
       "tip": 0,
       "paid": 10000,
-      "due": 500
+      "due": 4500
      },
      "updated_at": "2026-12-01T14:00:35-06:00",
      "flags": []
@@ -175968,7 +175968,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 600,
+       "price": 3000,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -175994,10 +175994,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 600,
+        "gross": 3000,
         "discount": 0,
-        "net": 600,
-        "tax": 83
+        "net": 3000,
+        "tax": 414
        }
       }
      ],
@@ -176011,14 +176011,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 10600,
-        "subtotal": 9138,
+        "gross": 13000,
+        "subtotal": 11207,
         "discount": 0,
-        "tax": 1462,
-        "total": 10600,
+        "tax": 1793,
+        "total": 13000,
         "tip": 0,
         "paid": 10000,
-        "due": 600
+        "due": 3000
        }
       }
      ],
@@ -176059,14 +176059,14 @@
       }
      ],
      "totals": {
-      "gross": 10600,
-      "subtotal": 9138,
+      "gross": 13000,
+      "subtotal": 11207,
       "discount": 0,
-      "tax": 1462,
-      "total": 10600,
+      "tax": 1793,
+      "total": 13000,
       "tip": 0,
       "paid": 10000,
-      "due": 600
+      "due": 3000
      },
      "updated_at": "2026-12-01T14:00:36-06:00",
      "flags": []
@@ -176153,7 +176153,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 700,
+       "price": 1500,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -176179,10 +176179,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 700,
+        "gross": 1500,
         "discount": 0,
-        "net": 700,
-        "tax": 97
+        "net": 1500,
+        "tax": 207
        }
       }
      ],
@@ -176196,14 +176196,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 10700,
-        "subtotal": 9224,
+        "gross": 11500,
+        "subtotal": 9914,
         "discount": 0,
-        "tax": 1476,
-        "total": 10700,
+        "tax": 1586,
+        "total": 11500,
         "tip": 0,
         "paid": 10000,
-        "due": 700
+        "due": 1500
        }
       }
      ],
@@ -176244,14 +176244,14 @@
       }
      ],
      "totals": {
-      "gross": 10700,
-      "subtotal": 9224,
+      "gross": 11500,
+      "subtotal": 9914,
       "discount": 0,
-      "tax": 1476,
-      "total": 10700,
+      "tax": 1586,
+      "total": 11500,
       "tip": 0,
       "paid": 10000,
-      "due": 700
+      "due": 1500
      },
      "updated_at": "2026-12-01T14:00:37-06:00",
      "flags": []
@@ -176338,7 +176338,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 800,
+       "price": 5200,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -176364,10 +176364,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 800,
+        "gross": 5200,
         "discount": 0,
-        "net": 800,
-        "tax": 110
+        "net": 5200,
+        "tax": 717
        }
       }
      ],
@@ -176381,14 +176381,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 10800,
-        "subtotal": 9311,
+        "gross": 15200,
+        "subtotal": 13104,
         "discount": 0,
-        "tax": 1489,
-        "total": 10800,
+        "tax": 2096,
+        "total": 15200,
         "tip": 0,
         "paid": 10000,
-        "due": 800
+        "due": 5200
        }
       }
      ],
@@ -176429,14 +176429,14 @@
       }
      ],
      "totals": {
-      "gross": 10800,
-      "subtotal": 9311,
+      "gross": 15200,
+      "subtotal": 13104,
       "discount": 0,
-      "tax": 1489,
-      "total": 10800,
+      "tax": 2096,
+      "total": 15200,
       "tip": 0,
       "paid": 10000,
-      "due": 800
+      "due": 5200
      },
      "updated_at": "2026-12-01T14:00:38-06:00",
      "flags": []
@@ -176523,7 +176523,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 900,
+       "price": 3700,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -176549,10 +176549,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 900,
+        "gross": 3700,
         "discount": 0,
-        "net": 900,
-        "tax": 124
+        "net": 3700,
+        "tax": 510
        }
       }
      ],
@@ -176566,14 +176566,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 10900,
-        "subtotal": 9397,
+        "gross": 13700,
+        "subtotal": 11811,
         "discount": 0,
-        "tax": 1503,
-        "total": 10900,
+        "tax": 1889,
+        "total": 13700,
         "tip": 0,
         "paid": 10000,
-        "due": 900
+        "due": 3700
        }
       }
      ],
@@ -176614,14 +176614,14 @@
       }
      ],
      "totals": {
-      "gross": 10900,
-      "subtotal": 9397,
+      "gross": 13700,
+      "subtotal": 11811,
       "discount": 0,
-      "tax": 1503,
-      "total": 10900,
+      "tax": 1889,
+      "total": 13700,
       "tip": 0,
       "paid": 10000,
-      "due": 900
+      "due": 3700
      },
      "updated_at": "2026-12-01T14:00:39-06:00",
      "flags": []
@@ -176708,7 +176708,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 1000,
+       "price": 2200,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -176734,10 +176734,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 1000,
+        "gross": 2200,
         "discount": 0,
-        "net": 1000,
-        "tax": 138
+        "net": 2200,
+        "tax": 303
        }
       }
      ],
@@ -176751,14 +176751,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 11000,
-        "subtotal": 9483,
+        "gross": 12200,
+        "subtotal": 10518,
         "discount": 0,
-        "tax": 1517,
-        "total": 11000,
+        "tax": 1682,
+        "total": 12200,
         "tip": 0,
         "paid": 10000,
-        "due": 1000
+        "due": 2200
        }
       }
      ],
@@ -176799,14 +176799,14 @@
       }
      ],
      "totals": {
-      "gross": 11000,
-      "subtotal": 9483,
+      "gross": 12200,
+      "subtotal": 10518,
       "discount": 0,
-      "tax": 1517,
-      "total": 11000,
+      "tax": 1682,
+      "total": 12200,
       "tip": 0,
       "paid": 10000,
-      "due": 1000
+      "due": 2200
      },
      "updated_at": "2026-12-01T14:00:40-06:00",
      "flags": []
@@ -176893,7 +176893,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 1100,
+       "price": 700,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -176919,10 +176919,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 1100,
+        "gross": 700,
         "discount": 0,
-        "net": 1100,
-        "tax": 152
+        "net": 700,
+        "tax": 97
        }
       }
      ],
@@ -176936,14 +176936,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 11100,
-        "subtotal": 9569,
+        "gross": 10700,
+        "subtotal": 9224,
         "discount": 0,
-        "tax": 1531,
-        "total": 11100,
+        "tax": 1476,
+        "total": 10700,
         "tip": 0,
         "paid": 10000,
-        "due": 1100
+        "due": 700
        }
       }
      ],
@@ -176984,14 +176984,14 @@
       }
      ],
      "totals": {
-      "gross": 11100,
-      "subtotal": 9569,
+      "gross": 10700,
+      "subtotal": 9224,
       "discount": 0,
-      "tax": 1531,
-      "total": 11100,
+      "tax": 1476,
+      "total": 10700,
       "tip": 0,
       "paid": 10000,
-      "due": 1100
+      "due": 700
      },
      "updated_at": "2026-12-01T14:00:41-06:00",
      "flags": []
@@ -177078,7 +177078,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 1200,
+       "price": 4400,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -177104,10 +177104,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 1200,
+        "gross": 4400,
         "discount": 0,
-        "net": 1200,
-        "tax": 166
+        "net": 4400,
+        "tax": 607
        }
       }
      ],
@@ -177121,14 +177121,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 11200,
-        "subtotal": 9655,
+        "gross": 14400,
+        "subtotal": 12414,
         "discount": 0,
-        "tax": 1545,
-        "total": 11200,
+        "tax": 1986,
+        "total": 14400,
         "tip": 0,
         "paid": 10000,
-        "due": 1200
+        "due": 4400
        }
       }
      ],
@@ -177169,14 +177169,14 @@
       }
      ],
      "totals": {
-      "gross": 11200,
-      "subtotal": 9655,
+      "gross": 14400,
+      "subtotal": 12414,
       "discount": 0,
-      "tax": 1545,
-      "total": 11200,
+      "tax": 1986,
+      "total": 14400,
       "tip": 0,
       "paid": 10000,
-      "due": 1200
+      "due": 4400
      },
      "updated_at": "2026-12-01T14:00:42-06:00",
      "flags": []
@@ -177263,7 +177263,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 1300,
+       "price": 2900,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -177289,10 +177289,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 1300,
+        "gross": 2900,
         "discount": 0,
-        "net": 1300,
-        "tax": 179
+        "net": 2900,
+        "tax": 400
        }
       }
      ],
@@ -177306,14 +177306,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 11300,
-        "subtotal": 9742,
+        "gross": 12900,
+        "subtotal": 11121,
         "discount": 0,
-        "tax": 1558,
-        "total": 11300,
+        "tax": 1779,
+        "total": 12900,
         "tip": 0,
         "paid": 10000,
-        "due": 1300
+        "due": 2900
        }
       }
      ],
@@ -177354,14 +177354,14 @@
       }
      ],
      "totals": {
-      "gross": 11300,
-      "subtotal": 9742,
+      "gross": 12900,
+      "subtotal": 11121,
       "discount": 0,
-      "tax": 1558,
-      "total": 11300,
+      "tax": 1779,
+      "total": 12900,
       "tip": 0,
       "paid": 10000,
-      "due": 1300
+      "due": 2900
      },
      "updated_at": "2026-12-01T14:00:43-06:00",
      "flags": []
@@ -177633,7 +177633,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 1500,
+       "price": 5100,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -177659,10 +177659,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 1500,
+        "gross": 5100,
         "discount": 0,
-        "net": 1500,
-        "tax": 207
+        "net": 5100,
+        "tax": 703
        }
       }
      ],
@@ -177676,14 +177676,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 11500,
-        "subtotal": 9914,
+        "gross": 15100,
+        "subtotal": 13018,
         "discount": 0,
-        "tax": 1586,
-        "total": 11500,
+        "tax": 2082,
+        "total": 15100,
         "tip": 0,
         "paid": 10000,
-        "due": 1500
+        "due": 5100
        }
       }
      ],
@@ -177724,14 +177724,14 @@
       }
      ],
      "totals": {
-      "gross": 11500,
-      "subtotal": 9914,
+      "gross": 15100,
+      "subtotal": 13018,
       "discount": 0,
-      "tax": 1586,
-      "total": 11500,
+      "tax": 2082,
+      "total": 15100,
       "tip": 0,
       "paid": 10000,
-      "due": 1500
+      "due": 5100
      },
      "updated_at": "2026-12-01T14:00:45-06:00",
      "flags": []
@@ -177818,7 +177818,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 1600,
+       "price": 3600,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -177844,10 +177844,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 1600,
+        "gross": 3600,
         "discount": 0,
-        "net": 1600,
-        "tax": 221
+        "net": 3600,
+        "tax": 497
        }
       }
      ],
@@ -177861,14 +177861,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 11600,
-        "subtotal": 10000,
+        "gross": 13600,
+        "subtotal": 11724,
         "discount": 0,
-        "tax": 1600,
-        "total": 11600,
+        "tax": 1876,
+        "total": 13600,
         "tip": 0,
         "paid": 10000,
-        "due": 1600
+        "due": 3600
        }
       }
      ],
@@ -177909,14 +177909,14 @@
       }
      ],
      "totals": {
-      "gross": 11600,
-      "subtotal": 10000,
+      "gross": 13600,
+      "subtotal": 11724,
       "discount": 0,
-      "tax": 1600,
-      "total": 11600,
+      "tax": 1876,
+      "total": 13600,
       "tip": 0,
       "paid": 10000,
-      "due": 1600
+      "due": 3600
      },
      "updated_at": "2026-12-01T14:00:46-06:00",
      "flags": []
@@ -178003,7 +178003,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 1700,
+       "price": 2100,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -178029,10 +178029,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 1700,
+        "gross": 2100,
         "discount": 0,
-        "net": 1700,
-        "tax": 234
+        "net": 2100,
+        "tax": 290
        }
       }
      ],
@@ -178046,14 +178046,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 11700,
-        "subtotal": 10087,
+        "gross": 12100,
+        "subtotal": 10431,
         "discount": 0,
-        "tax": 1613,
-        "total": 11700,
+        "tax": 1669,
+        "total": 12100,
         "tip": 0,
         "paid": 10000,
-        "due": 1700
+        "due": 2100
        }
       }
      ],
@@ -178094,14 +178094,14 @@
       }
      ],
      "totals": {
-      "gross": 11700,
-      "subtotal": 10087,
+      "gross": 12100,
+      "subtotal": 10431,
       "discount": 0,
-      "tax": 1613,
-      "total": 11700,
+      "tax": 1669,
+      "total": 12100,
       "tip": 0,
       "paid": 10000,
-      "due": 1700
+      "due": 2100
      },
      "updated_at": "2026-12-01T14:00:47-06:00",
      "flags": []
@@ -178188,7 +178188,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 1800,
+       "price": 600,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -178214,10 +178214,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 1800,
+        "gross": 600,
         "discount": 0,
-        "net": 1800,
-        "tax": 248
+        "net": 600,
+        "tax": 83
        }
       }
      ],
@@ -178231,14 +178231,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 11800,
-        "subtotal": 10173,
+        "gross": 10600,
+        "subtotal": 9138,
         "discount": 0,
-        "tax": 1627,
-        "total": 11800,
+        "tax": 1462,
+        "total": 10600,
         "tip": 0,
         "paid": 10000,
-        "due": 1800
+        "due": 600
        }
       }
      ],
@@ -178279,14 +178279,14 @@
       }
      ],
      "totals": {
-      "gross": 11800,
-      "subtotal": 10173,
+      "gross": 10600,
+      "subtotal": 9138,
       "discount": 0,
-      "tax": 1627,
-      "total": 11800,
+      "tax": 1462,
+      "total": 10600,
       "tip": 0,
       "paid": 10000,
-      "due": 1800
+      "due": 600
      },
      "updated_at": "2026-12-01T14:00:48-06:00",
      "flags": []
@@ -178373,7 +178373,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 1900,
+       "price": 4300,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -178399,10 +178399,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 1900,
+        "gross": 4300,
         "discount": 0,
-        "net": 1900,
-        "tax": 262
+        "net": 4300,
+        "tax": 593
        }
       }
      ],
@@ -178416,14 +178416,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 11900,
-        "subtotal": 10259,
+        "gross": 14300,
+        "subtotal": 12328,
         "discount": 0,
-        "tax": 1641,
-        "total": 11900,
+        "tax": 1972,
+        "total": 14300,
         "tip": 0,
         "paid": 10000,
-        "due": 1900
+        "due": 4300
        }
       }
      ],
@@ -178464,14 +178464,14 @@
       }
      ],
      "totals": {
-      "gross": 11900,
-      "subtotal": 10259,
+      "gross": 14300,
+      "subtotal": 12328,
       "discount": 0,
-      "tax": 1641,
-      "total": 11900,
+      "tax": 1972,
+      "total": 14300,
       "tip": 0,
       "paid": 10000,
-      "due": 1900
+      "due": 4300
      },
      "updated_at": "2026-12-01T14:00:49-06:00",
      "flags": []
@@ -178558,7 +178558,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 2000,
+       "price": 2800,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -178584,10 +178584,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 2000,
+        "gross": 2800,
         "discount": 0,
-        "net": 2000,
-        "tax": 276
+        "net": 2800,
+        "tax": 386
        }
       }
      ],
@@ -178601,14 +178601,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 12000,
-        "subtotal": 10345,
+        "gross": 12800,
+        "subtotal": 11035,
         "discount": 0,
-        "tax": 1655,
-        "total": 12000,
+        "tax": 1765,
+        "total": 12800,
         "tip": 0,
         "paid": 10000,
-        "due": 2000
+        "due": 2800
        }
       }
      ],
@@ -178649,14 +178649,14 @@
       }
      ],
      "totals": {
-      "gross": 12000,
-      "subtotal": 10345,
+      "gross": 12800,
+      "subtotal": 11035,
       "discount": 0,
-      "tax": 1655,
-      "total": 12000,
+      "tax": 1765,
+      "total": 12800,
       "tip": 0,
       "paid": 10000,
-      "due": 2000
+      "due": 2800
      },
      "updated_at": "2026-12-01T14:00:50-06:00",
      "flags": []
@@ -178743,7 +178743,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 2100,
+       "price": 1300,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -178769,10 +178769,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 2100,
+        "gross": 1300,
         "discount": 0,
-        "net": 2100,
-        "tax": 290
+        "net": 1300,
+        "tax": 179
        }
       }
      ],
@@ -178786,14 +178786,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 12100,
-        "subtotal": 10431,
+        "gross": 11300,
+        "subtotal": 9742,
         "discount": 0,
-        "tax": 1669,
-        "total": 12100,
+        "tax": 1558,
+        "total": 11300,
         "tip": 0,
         "paid": 10000,
-        "due": 2100
+        "due": 1300
        }
       }
      ],
@@ -178834,14 +178834,14 @@
       }
      ],
      "totals": {
-      "gross": 12100,
-      "subtotal": 10431,
+      "gross": 11300,
+      "subtotal": 9742,
       "discount": 0,
-      "tax": 1669,
-      "total": 12100,
+      "tax": 1558,
+      "total": 11300,
       "tip": 0,
       "paid": 10000,
-      "due": 2100
+      "due": 1300
      },
      "updated_at": "2026-12-01T14:00:51-06:00",
      "flags": []
@@ -178928,7 +178928,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 2200,
+       "price": 5000,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -178954,10 +178954,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 2200,
+        "gross": 5000,
         "discount": 0,
-        "net": 2200,
-        "tax": 303
+        "net": 5000,
+        "tax": 690
        }
       }
      ],
@@ -178971,14 +178971,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 12200,
-        "subtotal": 10518,
+        "gross": 15000,
+        "subtotal": 12931,
         "discount": 0,
-        "tax": 1682,
-        "total": 12200,
+        "tax": 2069,
+        "total": 15000,
         "tip": 0,
         "paid": 10000,
-        "due": 2200
+        "due": 5000
        }
       }
      ],
@@ -179019,14 +179019,14 @@
       }
      ],
      "totals": {
-      "gross": 12200,
-      "subtotal": 10518,
+      "gross": 15000,
+      "subtotal": 12931,
       "discount": 0,
-      "tax": 1682,
-      "total": 12200,
+      "tax": 2069,
+      "total": 15000,
       "tip": 0,
       "paid": 10000,
-      "due": 2200
+      "due": 5000
      },
      "updated_at": "2026-12-01T14:00:52-06:00",
      "flags": []
@@ -179113,7 +179113,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 2300,
+       "price": 3500,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -179139,10 +179139,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 2300,
+        "gross": 3500,
         "discount": 0,
-        "net": 2300,
-        "tax": 317
+        "net": 3500,
+        "tax": 483
        }
       }
      ],
@@ -179156,14 +179156,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 12300,
-        "subtotal": 10604,
+        "gross": 13500,
+        "subtotal": 11638,
         "discount": 0,
-        "tax": 1696,
-        "total": 12300,
+        "tax": 1862,
+        "total": 13500,
         "tip": 0,
         "paid": 10000,
-        "due": 2300
+        "due": 3500
        }
       }
      ],
@@ -179204,14 +179204,14 @@
       }
      ],
      "totals": {
-      "gross": 12300,
-      "subtotal": 10604,
+      "gross": 13500,
+      "subtotal": 11638,
       "discount": 0,
-      "tax": 1696,
-      "total": 12300,
+      "tax": 1862,
+      "total": 13500,
       "tip": 0,
       "paid": 10000,
-      "due": 2300
+      "due": 3500
      },
      "updated_at": "2026-12-01T14:00:53-06:00",
      "flags": []
@@ -179298,7 +179298,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 2400,
+       "price": 2000,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -179324,10 +179324,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 2400,
+        "gross": 2000,
         "discount": 0,
-        "net": 2400,
-        "tax": 331
+        "net": 2000,
+        "tax": 276
        }
       }
      ],
@@ -179341,14 +179341,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 12400,
-        "subtotal": 10690,
+        "gross": 12000,
+        "subtotal": 10345,
         "discount": 0,
-        "tax": 1710,
-        "total": 12400,
+        "tax": 1655,
+        "total": 12000,
         "tip": 0,
         "paid": 10000,
-        "due": 2400
+        "due": 2000
        }
       }
      ],
@@ -179389,14 +179389,14 @@
       }
      ],
      "totals": {
-      "gross": 12400,
-      "subtotal": 10690,
+      "gross": 12000,
+      "subtotal": 10345,
       "discount": 0,
-      "tax": 1710,
-      "total": 12400,
+      "tax": 1655,
+      "total": 12000,
       "tip": 0,
       "paid": 10000,
-      "due": 2400
+      "due": 2000
      },
      "updated_at": "2026-12-01T14:00:54-06:00",
      "flags": []
@@ -179483,7 +179483,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 2500,
+       "price": 500,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -179509,10 +179509,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 2500,
+        "gross": 500,
         "discount": 0,
-        "net": 2500,
-        "tax": 345
+        "net": 500,
+        "tax": 69
        }
       }
      ],
@@ -179526,14 +179526,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 12500,
-        "subtotal": 10776,
+        "gross": 10500,
+        "subtotal": 9052,
         "discount": 0,
-        "tax": 1724,
-        "total": 12500,
+        "tax": 1448,
+        "total": 10500,
         "tip": 0,
         "paid": 10000,
-        "due": 2500
+        "due": 500
        }
       }
      ],
@@ -179574,14 +179574,14 @@
       }
      ],
      "totals": {
-      "gross": 12500,
-      "subtotal": 10776,
+      "gross": 10500,
+      "subtotal": 9052,
       "discount": 0,
-      "tax": 1724,
-      "total": 12500,
+      "tax": 1448,
+      "total": 10500,
       "tip": 0,
       "paid": 10000,
-      "due": 2500
+      "due": 500
      },
      "updated_at": "2026-12-01T14:00:55-06:00",
      "flags": []
@@ -179668,7 +179668,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 2600,
+       "price": 4200,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -179694,10 +179694,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 2600,
+        "gross": 4200,
         "discount": 0,
-        "net": 2600,
-        "tax": 359
+        "net": 4200,
+        "tax": 579
        }
       }
      ],
@@ -179711,14 +179711,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 12600,
-        "subtotal": 10862,
+        "gross": 14200,
+        "subtotal": 12242,
         "discount": 0,
-        "tax": 1738,
-        "total": 12600,
+        "tax": 1958,
+        "total": 14200,
         "tip": 0,
         "paid": 10000,
-        "due": 2600
+        "due": 4200
        }
       }
      ],
@@ -179759,14 +179759,14 @@
       }
      ],
      "totals": {
-      "gross": 12600,
-      "subtotal": 10862,
+      "gross": 14200,
+      "subtotal": 12242,
       "discount": 0,
-      "tax": 1738,
-      "total": 12600,
+      "tax": 1958,
+      "total": 14200,
       "tip": 0,
       "paid": 10000,
-      "due": 2600
+      "due": 4200
      },
      "updated_at": "2026-12-01T14:00:56-06:00",
      "flags": []
@@ -180038,7 +180038,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 2800,
+       "price": 1200,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -180064,10 +180064,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 2800,
+        "gross": 1200,
         "discount": 0,
-        "net": 2800,
-        "tax": 386
+        "net": 1200,
+        "tax": 166
        }
       }
      ],
@@ -180081,14 +180081,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 12800,
-        "subtotal": 11035,
+        "gross": 11200,
+        "subtotal": 9655,
         "discount": 0,
-        "tax": 1765,
-        "total": 12800,
+        "tax": 1545,
+        "total": 11200,
         "tip": 0,
         "paid": 10000,
-        "due": 2800
+        "due": 1200
        }
       }
      ],
@@ -180129,14 +180129,14 @@
       }
      ],
      "totals": {
-      "gross": 12800,
-      "subtotal": 11035,
+      "gross": 11200,
+      "subtotal": 9655,
       "discount": 0,
-      "tax": 1765,
-      "total": 12800,
+      "tax": 1545,
+      "total": 11200,
       "tip": 0,
       "paid": 10000,
-      "due": 2800
+      "due": 1200
      },
      "updated_at": "2026-12-01T14:00:58-06:00",
      "flags": []
@@ -180223,7 +180223,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 2900,
+       "price": 4900,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -180249,10 +180249,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 2900,
+        "gross": 4900,
         "discount": 0,
-        "net": 2900,
-        "tax": 400
+        "net": 4900,
+        "tax": 676
        }
       }
      ],
@@ -180266,14 +180266,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 12900,
-        "subtotal": 11121,
+        "gross": 14900,
+        "subtotal": 12845,
         "discount": 0,
-        "tax": 1779,
-        "total": 12900,
+        "tax": 2055,
+        "total": 14900,
         "tip": 0,
         "paid": 10000,
-        "due": 2900
+        "due": 4900
        }
       }
      ],
@@ -180314,14 +180314,14 @@
       }
      ],
      "totals": {
-      "gross": 12900,
-      "subtotal": 11121,
+      "gross": 14900,
+      "subtotal": 12845,
       "discount": 0,
-      "tax": 1779,
-      "total": 12900,
+      "tax": 2055,
+      "total": 14900,
       "tip": 0,
       "paid": 10000,
-      "due": 2900
+      "due": 4900
      },
      "updated_at": "2026-12-01T14:00:59-06:00",
      "flags": []
@@ -180408,7 +180408,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 3000,
+       "price": 3400,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -180434,10 +180434,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 3000,
+        "gross": 3400,
         "discount": 0,
-        "net": 3000,
-        "tax": 414
+        "net": 3400,
+        "tax": 469
        }
       }
      ],
@@ -180451,14 +180451,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 13000,
-        "subtotal": 11207,
+        "gross": 13400,
+        "subtotal": 11552,
         "discount": 0,
-        "tax": 1793,
-        "total": 13000,
+        "tax": 1848,
+        "total": 13400,
         "tip": 0,
         "paid": 10000,
-        "due": 3000
+        "due": 3400
        }
       }
      ],
@@ -180499,14 +180499,14 @@
       }
      ],
      "totals": {
-      "gross": 13000,
-      "subtotal": 11207,
+      "gross": 13400,
+      "subtotal": 11552,
       "discount": 0,
-      "tax": 1793,
-      "total": 13000,
+      "tax": 1848,
+      "total": 13400,
       "tip": 0,
       "paid": 10000,
-      "due": 3000
+      "due": 3400
      },
      "updated_at": "2026-12-01T14:01:00-06:00",
      "flags": []
@@ -180593,7 +180593,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 3100,
+       "price": 1900,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -180619,10 +180619,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 3100,
+        "gross": 1900,
         "discount": 0,
-        "net": 3100,
-        "tax": 428
+        "net": 1900,
+        "tax": 262
        }
       }
      ],
@@ -180636,14 +180636,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 13100,
-        "subtotal": 11293,
+        "gross": 11900,
+        "subtotal": 10259,
         "discount": 0,
-        "tax": 1807,
-        "total": 13100,
+        "tax": 1641,
+        "total": 11900,
         "tip": 0,
         "paid": 10000,
-        "due": 3100
+        "due": 1900
        }
       }
      ],
@@ -180684,14 +180684,14 @@
       }
      ],
      "totals": {
-      "gross": 13100,
-      "subtotal": 11293,
+      "gross": 11900,
+      "subtotal": 10259,
       "discount": 0,
-      "tax": 1807,
-      "total": 13100,
+      "tax": 1641,
+      "total": 11900,
       "tip": 0,
       "paid": 10000,
-      "due": 3100
+      "due": 1900
      },
      "updated_at": "2026-12-01T14:01:01-06:00",
      "flags": []
@@ -180778,7 +180778,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 3200,
+       "price": 400,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -180804,10 +180804,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 3200,
+        "gross": 400,
         "discount": 0,
-        "net": 3200,
-        "tax": 441
+        "net": 400,
+        "tax": 55
        }
       }
      ],
@@ -180821,14 +180821,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 13200,
-        "subtotal": 11380,
+        "gross": 10400,
+        "subtotal": 8966,
         "discount": 0,
-        "tax": 1820,
-        "total": 13200,
+        "tax": 1434,
+        "total": 10400,
         "tip": 0,
         "paid": 10000,
-        "due": 3200
+        "due": 400
        }
       }
      ],
@@ -180869,14 +180869,14 @@
       }
      ],
      "totals": {
-      "gross": 13200,
-      "subtotal": 11380,
+      "gross": 10400,
+      "subtotal": 8966,
       "discount": 0,
-      "tax": 1820,
-      "total": 13200,
+      "tax": 1434,
+      "total": 10400,
       "tip": 0,
       "paid": 10000,
-      "due": 3200
+      "due": 400
      },
      "updated_at": "2026-12-01T14:01:02-06:00",
      "flags": []
@@ -180963,7 +180963,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 3300,
+       "price": 4100,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -180989,10 +180989,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 3300,
+        "gross": 4100,
         "discount": 0,
-        "net": 3300,
-        "tax": 455
+        "net": 4100,
+        "tax": 566
        }
       }
      ],
@@ -181006,14 +181006,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 13300,
-        "subtotal": 11466,
+        "gross": 14100,
+        "subtotal": 12155,
         "discount": 0,
-        "tax": 1834,
-        "total": 13300,
+        "tax": 1945,
+        "total": 14100,
         "tip": 0,
         "paid": 10000,
-        "due": 3300
+        "due": 4100
        }
       }
      ],
@@ -181054,14 +181054,14 @@
       }
      ],
      "totals": {
-      "gross": 13300,
-      "subtotal": 11466,
+      "gross": 14100,
+      "subtotal": 12155,
       "discount": 0,
-      "tax": 1834,
-      "total": 13300,
+      "tax": 1945,
+      "total": 14100,
       "tip": 0,
       "paid": 10000,
-      "due": 3300
+      "due": 4100
      },
      "updated_at": "2026-12-01T14:01:03-06:00",
      "flags": []
@@ -181148,7 +181148,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 3400,
+       "price": 2600,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -181174,10 +181174,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 3400,
+        "gross": 2600,
         "discount": 0,
-        "net": 3400,
-        "tax": 469
+        "net": 2600,
+        "tax": 359
        }
       }
      ],
@@ -181191,14 +181191,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 13400,
-        "subtotal": 11552,
+        "gross": 12600,
+        "subtotal": 10862,
         "discount": 0,
-        "tax": 1848,
-        "total": 13400,
+        "tax": 1738,
+        "total": 12600,
         "tip": 0,
         "paid": 10000,
-        "due": 3400
+        "due": 2600
        }
       }
      ],
@@ -181239,14 +181239,14 @@
       }
      ],
      "totals": {
-      "gross": 13400,
-      "subtotal": 11552,
+      "gross": 12600,
+      "subtotal": 10862,
       "discount": 0,
-      "tax": 1848,
-      "total": 13400,
+      "tax": 1738,
+      "total": 12600,
       "tip": 0,
       "paid": 10000,
-      "due": 3400
+      "due": 2600
      },
      "updated_at": "2026-12-01T14:01:04-06:00",
      "flags": []
@@ -181333,7 +181333,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 3500,
+       "price": 1100,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -181359,10 +181359,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 3500,
+        "gross": 1100,
         "discount": 0,
-        "net": 3500,
-        "tax": 483
+        "net": 1100,
+        "tax": 152
        }
       }
      ],
@@ -181376,14 +181376,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 13500,
-        "subtotal": 11638,
+        "gross": 11100,
+        "subtotal": 9569,
         "discount": 0,
-        "tax": 1862,
-        "total": 13500,
+        "tax": 1531,
+        "total": 11100,
         "tip": 0,
         "paid": 10000,
-        "due": 3500
+        "due": 1100
        }
       }
      ],
@@ -181424,14 +181424,14 @@
       }
      ],
      "totals": {
-      "gross": 13500,
-      "subtotal": 11638,
+      "gross": 11100,
+      "subtotal": 9569,
       "discount": 0,
-      "tax": 1862,
-      "total": 13500,
+      "tax": 1531,
+      "total": 11100,
       "tip": 0,
       "paid": 10000,
-      "due": 3500
+      "due": 1100
      },
      "updated_at": "2026-12-01T14:01:05-06:00",
      "flags": []
@@ -181518,7 +181518,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 3600,
+       "price": 4800,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -181544,10 +181544,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 3600,
+        "gross": 4800,
         "discount": 0,
-        "net": 3600,
-        "tax": 497
+        "net": 4800,
+        "tax": 662
        }
       }
      ],
@@ -181561,14 +181561,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 13600,
-        "subtotal": 11724,
+        "gross": 14800,
+        "subtotal": 12759,
         "discount": 0,
-        "tax": 1876,
-        "total": 13600,
+        "tax": 2041,
+        "total": 14800,
         "tip": 0,
         "paid": 10000,
-        "due": 3600
+        "due": 4800
        }
       }
      ],
@@ -181609,14 +181609,14 @@
       }
      ],
      "totals": {
-      "gross": 13600,
-      "subtotal": 11724,
+      "gross": 14800,
+      "subtotal": 12759,
       "discount": 0,
-      "tax": 1876,
-      "total": 13600,
+      "tax": 2041,
+      "total": 14800,
       "tip": 0,
       "paid": 10000,
-      "due": 3600
+      "due": 4800
      },
      "updated_at": "2026-12-01T14:01:06-06:00",
      "flags": []
@@ -181703,7 +181703,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 3700,
+       "price": 3300,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -181729,10 +181729,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 3700,
+        "gross": 3300,
         "discount": 0,
-        "net": 3700,
-        "tax": 510
+        "net": 3300,
+        "tax": 455
        }
       }
      ],
@@ -181746,14 +181746,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 13700,
-        "subtotal": 11811,
+        "gross": 13300,
+        "subtotal": 11466,
         "discount": 0,
-        "tax": 1889,
-        "total": 13700,
+        "tax": 1834,
+        "total": 13300,
         "tip": 0,
         "paid": 10000,
-        "due": 3700
+        "due": 3300
        }
       }
      ],
@@ -181794,14 +181794,14 @@
       }
      ],
      "totals": {
-      "gross": 13700,
-      "subtotal": 11811,
+      "gross": 13300,
+      "subtotal": 11466,
       "discount": 0,
-      "tax": 1889,
-      "total": 13700,
+      "tax": 1834,
+      "total": 13300,
       "tip": 0,
       "paid": 10000,
-      "due": 3700
+      "due": 3300
      },
      "updated_at": "2026-12-01T14:01:07-06:00",
      "flags": []
@@ -181888,7 +181888,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 3800,
+       "price": 1800,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -181914,10 +181914,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 3800,
+        "gross": 1800,
         "discount": 0,
-        "net": 3800,
-        "tax": 524
+        "net": 1800,
+        "tax": 248
        }
       }
      ],
@@ -181931,14 +181931,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 13800,
-        "subtotal": 11897,
+        "gross": 11800,
+        "subtotal": 10173,
         "discount": 0,
-        "tax": 1903,
-        "total": 13800,
+        "tax": 1627,
+        "total": 11800,
         "tip": 0,
         "paid": 10000,
-        "due": 3800
+        "due": 1800
        }
       }
      ],
@@ -181979,14 +181979,14 @@
       }
      ],
      "totals": {
-      "gross": 13800,
-      "subtotal": 11897,
+      "gross": 11800,
+      "subtotal": 10173,
       "discount": 0,
-      "tax": 1903,
-      "total": 13800,
+      "tax": 1627,
+      "total": 11800,
       "tip": 0,
       "paid": 10000,
-      "due": 3800
+      "due": 1800
      },
      "updated_at": "2026-12-01T14:01:08-06:00",
      "flags": []
@@ -182073,7 +182073,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 3900,
+       "price": 300,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -182099,10 +182099,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 3900,
+        "gross": 300,
         "discount": 0,
-        "net": 3900,
-        "tax": 538
+        "net": 300,
+        "tax": 41
        }
       }
      ],
@@ -182116,14 +182116,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 13900,
-        "subtotal": 11983,
+        "gross": 10300,
+        "subtotal": 8880,
         "discount": 0,
-        "tax": 1917,
-        "total": 13900,
+        "tax": 1420,
+        "total": 10300,
         "tip": 0,
         "paid": 10000,
-        "due": 3900
+        "due": 300
        }
       }
      ],
@@ -182164,14 +182164,14 @@
       }
      ],
      "totals": {
-      "gross": 13900,
-      "subtotal": 11983,
+      "gross": 10300,
+      "subtotal": 8880,
       "discount": 0,
-      "tax": 1917,
-      "total": 13900,
+      "tax": 1420,
+      "total": 10300,
       "tip": 0,
       "paid": 10000,
-      "due": 3900
+      "due": 300
      },
      "updated_at": "2026-12-01T14:01:09-06:00",
      "flags": []
@@ -182443,7 +182443,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 4100,
+       "price": 2500,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -182469,10 +182469,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 4100,
+        "gross": 2500,
         "discount": 0,
-        "net": 4100,
-        "tax": 566
+        "net": 2500,
+        "tax": 345
        }
       }
      ],
@@ -182486,14 +182486,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 14100,
-        "subtotal": 12155,
+        "gross": 12500,
+        "subtotal": 10776,
         "discount": 0,
-        "tax": 1945,
-        "total": 14100,
+        "tax": 1724,
+        "total": 12500,
         "tip": 0,
         "paid": 10000,
-        "due": 4100
+        "due": 2500
        }
       }
      ],
@@ -182534,14 +182534,14 @@
       }
      ],
      "totals": {
-      "gross": 14100,
-      "subtotal": 12155,
+      "gross": 12500,
+      "subtotal": 10776,
       "discount": 0,
-      "tax": 1945,
-      "total": 14100,
+      "tax": 1724,
+      "total": 12500,
       "tip": 0,
       "paid": 10000,
-      "due": 4100
+      "due": 2500
      },
      "updated_at": "2026-12-01T14:01:11-06:00",
      "flags": []
@@ -182628,7 +182628,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 4200,
+       "price": 1000,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -182654,10 +182654,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 4200,
+        "gross": 1000,
         "discount": 0,
-        "net": 4200,
-        "tax": 579
+        "net": 1000,
+        "tax": 138
        }
       }
      ],
@@ -182671,14 +182671,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 14200,
-        "subtotal": 12242,
+        "gross": 11000,
+        "subtotal": 9483,
         "discount": 0,
-        "tax": 1958,
-        "total": 14200,
+        "tax": 1517,
+        "total": 11000,
         "tip": 0,
         "paid": 10000,
-        "due": 4200
+        "due": 1000
        }
       }
      ],
@@ -182719,14 +182719,14 @@
       }
      ],
      "totals": {
-      "gross": 14200,
-      "subtotal": 12242,
+      "gross": 11000,
+      "subtotal": 9483,
       "discount": 0,
-      "tax": 1958,
-      "total": 14200,
+      "tax": 1517,
+      "total": 11000,
       "tip": 0,
       "paid": 10000,
-      "due": 4200
+      "due": 1000
      },
      "updated_at": "2026-12-01T14:01:12-06:00",
      "flags": []
@@ -182813,7 +182813,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 4300,
+       "price": 4700,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -182839,10 +182839,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 4300,
+        "gross": 4700,
         "discount": 0,
-        "net": 4300,
-        "tax": 593
+        "net": 4700,
+        "tax": 648
        }
       }
      ],
@@ -182856,14 +182856,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 14300,
-        "subtotal": 12328,
+        "gross": 14700,
+        "subtotal": 12673,
         "discount": 0,
-        "tax": 1972,
-        "total": 14300,
+        "tax": 2027,
+        "total": 14700,
         "tip": 0,
         "paid": 10000,
-        "due": 4300
+        "due": 4700
        }
       }
      ],
@@ -182904,14 +182904,14 @@
       }
      ],
      "totals": {
-      "gross": 14300,
-      "subtotal": 12328,
+      "gross": 14700,
+      "subtotal": 12673,
       "discount": 0,
-      "tax": 1972,
-      "total": 14300,
+      "tax": 2027,
+      "total": 14700,
       "tip": 0,
       "paid": 10000,
-      "due": 4300
+      "due": 4700
      },
      "updated_at": "2026-12-01T14:01:13-06:00",
      "flags": []
@@ -182998,7 +182998,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 4400,
+       "price": 3200,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -183024,10 +183024,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 4400,
+        "gross": 3200,
         "discount": 0,
-        "net": 4400,
-        "tax": 607
+        "net": 3200,
+        "tax": 441
        }
       }
      ],
@@ -183041,14 +183041,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 14400,
-        "subtotal": 12414,
+        "gross": 13200,
+        "subtotal": 11380,
         "discount": 0,
-        "tax": 1986,
-        "total": 14400,
+        "tax": 1820,
+        "total": 13200,
         "tip": 0,
         "paid": 10000,
-        "due": 4400
+        "due": 3200
        }
       }
      ],
@@ -183089,14 +183089,14 @@
       }
      ],
      "totals": {
-      "gross": 14400,
-      "subtotal": 12414,
+      "gross": 13200,
+      "subtotal": 11380,
       "discount": 0,
-      "tax": 1986,
-      "total": 14400,
+      "tax": 1820,
+      "total": 13200,
       "tip": 0,
       "paid": 10000,
-      "due": 4400
+      "due": 3200
      },
      "updated_at": "2026-12-01T14:01:14-06:00",
      "flags": []
@@ -183183,7 +183183,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 4500,
+       "price": 1700,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -183209,10 +183209,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 4500,
+        "gross": 1700,
         "discount": 0,
-        "net": 4500,
-        "tax": 621
+        "net": 1700,
+        "tax": 234
        }
       }
      ],
@@ -183226,14 +183226,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 14500,
-        "subtotal": 12500,
+        "gross": 11700,
+        "subtotal": 10087,
         "discount": 0,
-        "tax": 2000,
-        "total": 14500,
+        "tax": 1613,
+        "total": 11700,
         "tip": 0,
         "paid": 10000,
-        "due": 4500
+        "due": 1700
        }
       }
      ],
@@ -183274,14 +183274,14 @@
       }
      ],
      "totals": {
-      "gross": 14500,
-      "subtotal": 12500,
+      "gross": 11700,
+      "subtotal": 10087,
       "discount": 0,
-      "tax": 2000,
-      "total": 14500,
+      "tax": 1613,
+      "total": 11700,
       "tip": 0,
       "paid": 10000,
-      "due": 4500
+      "due": 1700
      },
      "updated_at": "2026-12-01T14:01:15-06:00",
      "flags": []
@@ -183368,7 +183368,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 4600,
+       "price": 200,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -183394,10 +183394,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 4600,
+        "gross": 200,
         "discount": 0,
-        "net": 4600,
-        "tax": 634
+        "net": 200,
+        "tax": 28
        }
       }
      ],
@@ -183411,14 +183411,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 14600,
-        "subtotal": 12587,
+        "gross": 10200,
+        "subtotal": 8793,
         "discount": 0,
-        "tax": 2013,
-        "total": 14600,
+        "tax": 1407,
+        "total": 10200,
         "tip": 0,
         "paid": 10000,
-        "due": 4600
+        "due": 200
        }
       }
      ],
@@ -183459,14 +183459,14 @@
       }
      ],
      "totals": {
-      "gross": 14600,
-      "subtotal": 12587,
+      "gross": 10200,
+      "subtotal": 8793,
       "discount": 0,
-      "tax": 2013,
-      "total": 14600,
+      "tax": 1407,
+      "total": 10200,
       "tip": 0,
       "paid": 10000,
-      "due": 4600
+      "due": 200
      },
      "updated_at": "2026-12-01T14:01:16-06:00",
      "flags": []
@@ -183553,7 +183553,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 4700,
+       "price": 3900,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -183579,10 +183579,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 4700,
+        "gross": 3900,
         "discount": 0,
-        "net": 4700,
-        "tax": 648
+        "net": 3900,
+        "tax": 538
        }
       }
      ],
@@ -183596,14 +183596,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 14700,
-        "subtotal": 12673,
+        "gross": 13900,
+        "subtotal": 11983,
         "discount": 0,
-        "tax": 2027,
-        "total": 14700,
+        "tax": 1917,
+        "total": 13900,
         "tip": 0,
         "paid": 10000,
-        "due": 4700
+        "due": 3900
        }
       }
      ],
@@ -183644,14 +183644,14 @@
       }
      ],
      "totals": {
-      "gross": 14700,
-      "subtotal": 12673,
+      "gross": 13900,
+      "subtotal": 11983,
       "discount": 0,
-      "tax": 2027,
-      "total": 14700,
+      "tax": 1917,
+      "total": 13900,
       "tip": 0,
       "paid": 10000,
-      "due": 4700
+      "due": 3900
      },
      "updated_at": "2026-12-01T14:01:17-06:00",
      "flags": []
@@ -183738,7 +183738,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 4800,
+       "price": 2400,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -183764,10 +183764,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 4800,
+        "gross": 2400,
         "discount": 0,
-        "net": 4800,
-        "tax": 662
+        "net": 2400,
+        "tax": 331
        }
       }
      ],
@@ -183781,14 +183781,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 14800,
-        "subtotal": 12759,
+        "gross": 12400,
+        "subtotal": 10690,
         "discount": 0,
-        "tax": 2041,
-        "total": 14800,
+        "tax": 1710,
+        "total": 12400,
         "tip": 0,
         "paid": 10000,
-        "due": 4800
+        "due": 2400
        }
       }
      ],
@@ -183829,14 +183829,14 @@
       }
      ],
      "totals": {
-      "gross": 14800,
-      "subtotal": 12759,
+      "gross": 12400,
+      "subtotal": 10690,
       "discount": 0,
-      "tax": 2041,
-      "total": 14800,
+      "tax": 1710,
+      "total": 12400,
       "tip": 0,
       "paid": 10000,
-      "due": 4800
+      "due": 2400
      },
      "updated_at": "2026-12-01T14:01:18-06:00",
      "flags": []
@@ -183923,7 +183923,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 4900,
+       "price": 900,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -183949,10 +183949,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 4900,
+        "gross": 900,
         "discount": 0,
-        "net": 4900,
-        "tax": 676
+        "net": 900,
+        "tax": 124
        }
       }
      ],
@@ -183966,14 +183966,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 14900,
-        "subtotal": 12845,
+        "gross": 10900,
+        "subtotal": 9397,
         "discount": 0,
-        "tax": 2055,
-        "total": 14900,
+        "tax": 1503,
+        "total": 10900,
         "tip": 0,
         "paid": 10000,
-        "due": 4900
+        "due": 900
        }
       }
      ],
@@ -184014,14 +184014,14 @@
       }
      ],
      "totals": {
-      "gross": 14900,
-      "subtotal": 12845,
+      "gross": 10900,
+      "subtotal": 9397,
       "discount": 0,
-      "tax": 2055,
-      "total": 14900,
+      "tax": 1503,
+      "total": 10900,
       "tip": 0,
       "paid": 10000,
-      "due": 4900
+      "due": 900
      },
      "updated_at": "2026-12-01T14:01:19-06:00",
      "flags": []
@@ -184108,7 +184108,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 5000,
+       "price": 4600,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -184134,10 +184134,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 5000,
+        "gross": 4600,
         "discount": 0,
-        "net": 5000,
-        "tax": 690
+        "net": 4600,
+        "tax": 634
        }
       }
      ],
@@ -184151,14 +184151,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 15000,
-        "subtotal": 12931,
+        "gross": 14600,
+        "subtotal": 12587,
         "discount": 0,
-        "tax": 2069,
-        "total": 15000,
+        "tax": 2013,
+        "total": 14600,
         "tip": 0,
         "paid": 10000,
-        "due": 5000
+        "due": 4600
        }
       }
      ],
@@ -184199,201 +184199,16 @@
       }
      ],
      "totals": {
-      "gross": 15000,
-      "subtotal": 12931,
+      "gross": 14600,
+      "subtotal": 12587,
       "discount": 0,
-      "tax": 2069,
-      "total": 15000,
+      "tax": 2013,
+      "total": 14600,
       "tip": 0,
       "paid": 10000,
-      "due": 5000
+      "due": 4600
      },
      "updated_at": "2026-12-01T14:01:20-06:00",
-     "flags": []
-    },
-    {
-     "id": "00000000-0000-0000-0000-0000008956ca",
-     "location_id": "00000000-0000-0000-0000-000000000001",
-     "business_date": "2026-12-01",
-     "folio": "R-0150",
-     "channel": "dine_in",
-     "table_id": null,
-     "table_label": "150",
-     "guests": null,
-     "status": "closed",
-     "split_mode": "none",
-     "reopen_count": 0,
-     "opened_at": "2026-12-01T14:00:00-06:00",
-     "opened_by": "00000000-0000-0000-0000-00000000000b",
-     "assigned_to": "00000000-0000-0000-0000-00000000000b",
-     "device_id": "00000000-0000-0000-0000-000000000014",
-     "closed_at": "2026-12-01T14:01:21-06:00",
-     "cancelled_at": null,
-     "merged_into_order_id": null,
-     "note": null,
-     "name": null,
-     "pickup_at": null,
-     "pickup_due_at": null,
-     "discount": null,
-     "changed_at": {
-      "table": null,
-      "guests": null,
-      "assigned_to": null,
-      "note": null,
-      "name": null,
-      "channel": null,
-      "discount": null,
-      "pickup": null,
-      "split": null
-     },
-     "lines": [
-      {
-       "id": "00000000-0000-0000-0000-0000001e9de4",
-       "menu_item_id": "00000000-0000-0000-0000-000000000064",
-       "name": "Item 0",
-       "short_name": null,
-       "qty": "1",
-       "sold_by_weight": null,
-       "price": 10000,
-       "price_approval": null,
-       "tax_rate": "0.16",
-       "modifiers": [],
-       "note": null,
-       "allergy": null,
-       "seat": null,
-       "check_id": "00000000-0000-0000-0000-0000000f4241",
-       "share_check_ids": [],
-       "station_id": null,
-       "created_at": "2026-12-01T14:00:00-06:00",
-       "created_by": "00000000-0000-0000-0000-00000000000b",
-       "device_id": "00000000-0000-0000-0000-000000000014",
-       "sent_at": null,
-       "held": false,
-       "round_id": null,
-       "void": null,
-       "replaces_line_id": null,
-       "superseded_by": null,
-       "discount": null,
-       "changed_at": {
-        "check": null,
-        "discount": null,
-        "hold": null
-       },
-       "amounts": {
-        "gross": 10000,
-        "discount": 0,
-        "net": 10000,
-        "tax": 1379
-       }
-      },
-      {
-       "id": "00000000-0000-0000-0000-0000001e9de5",
-       "menu_item_id": "00000000-0000-0000-0000-000000000065",
-       "name": "Item 1",
-       "short_name": null,
-       "qty": "1",
-       "sold_by_weight": null,
-       "price": 5100,
-       "price_approval": null,
-       "tax_rate": "0.16",
-       "modifiers": [],
-       "note": null,
-       "allergy": null,
-       "seat": null,
-       "check_id": "00000000-0000-0000-0000-0000000f4241",
-       "share_check_ids": [],
-       "station_id": null,
-       "created_at": "2026-12-01T14:00:00-06:00",
-       "created_by": "00000000-0000-0000-0000-00000000000b",
-       "device_id": "00000000-0000-0000-0000-000000000014",
-       "sent_at": null,
-       "held": false,
-       "round_id": null,
-       "void": null,
-       "replaces_line_id": null,
-       "superseded_by": null,
-       "discount": null,
-       "changed_at": {
-        "check": null,
-        "discount": null,
-        "hold": null
-       },
-       "amounts": {
-        "gross": 5100,
-        "discount": 0,
-        "net": 5100,
-        "tax": 703
-       }
-      }
-     ],
-     "checks": [
-      {
-       "id": "00000000-0000-0000-0000-0000000f4241",
-       "seq": 1,
-       "label": null,
-       "equal_part": null,
-       "in_split": true,
-       "status": "open",
-       "fiscal_status": "none",
-       "totals": {
-        "gross": 15100,
-        "subtotal": 13018,
-        "discount": 0,
-        "tax": 2082,
-        "total": 15100,
-        "tip": 0,
-        "paid": 10000,
-        "due": 5100
-       }
-      }
-     ],
-     "payments": [
-      {
-       "id": "00000000-0000-0000-0000-0000005b900a",
-       "check_id": "00000000-0000-0000-0000-0000000f4241",
-       "shift_id": "00000000-0000-0000-0000-0000007a1233",
-       "method": "card",
-       "amount": 10000,
-       "tip": 0,
-       "tip_approval": null,
-       "tendered": null,
-       "change": null,
-       "reference": null,
-       "terminal_id": null,
-       "at_table": false,
-       "created_at": "2026-12-01T14:00:30-06:00",
-       "created_by": "00000000-0000-0000-0000-00000000000c",
-       "device_id": "00000000-0000-0000-0000-000000000014",
-       "reversal": null
-      }
-     ],
-     "events": [
-      {
-       "id": "00000000-0000-0000-0000-0000006ad24a",
-       "kind": "closed",
-       "at": "2026-12-01T14:01:21-06:00",
-       "by": "00000000-0000-0000-0000-00000000000b",
-       "authorized_by": null,
-       "authorization_proof": null,
-       "device_id": "00000000-0000-0000-0000-000000000014",
-       "reason_code": null,
-       "note": null,
-       "data": {},
-       "unproven": false,
-       "waste_cost": null
-      }
-     ],
-     "totals": {
-      "gross": 15100,
-      "subtotal": 13018,
-      "discount": 0,
-      "tax": 2082,
-      "total": 15100,
-      "tip": 0,
-      "paid": 10000,
-      "due": 5100
-     },
-     "updated_at": "2026-12-01T14:01:21-06:00",
      "flags": []
     },
     {
@@ -184478,7 +184293,7 @@
        "short_name": null,
        "qty": "1",
        "sold_by_weight": null,
-       "price": 5200,
+       "price": 1600,
        "price_approval": null,
        "tax_rate": "0.16",
        "modifiers": [],
@@ -184504,10 +184319,10 @@
         "hold": null
        },
        "amounts": {
-        "gross": 5200,
+        "gross": 1600,
         "discount": 0,
-        "net": 5200,
-        "tax": 717
+        "net": 1600,
+        "tax": 221
        }
       }
      ],
@@ -184521,14 +184336,14 @@
        "status": "open",
        "fiscal_status": "none",
        "totals": {
-        "gross": 15200,
-        "subtotal": 13104,
+        "gross": 11600,
+        "subtotal": 10000,
         "discount": 0,
-        "tax": 2096,
-        "total": 15200,
+        "tax": 1600,
+        "total": 11600,
         "tip": 0,
         "paid": 10000,
-        "due": 5200
+        "due": 1600
        }
       }
      ],
@@ -184569,14 +184384,199 @@
       }
      ],
      "totals": {
-      "gross": 15200,
-      "subtotal": 13104,
+      "gross": 11600,
+      "subtotal": 10000,
       "discount": 0,
-      "tax": 2096,
-      "total": 15200,
+      "tax": 1600,
+      "total": 11600,
       "tip": 0,
       "paid": 10000,
-      "due": 5200
+      "due": 1600
+     },
+     "updated_at": "2026-12-01T14:01:21-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000008956ca",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "R-0150",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": "150",
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:01:21-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "pickup_at": null,
+     "pickup_due_at": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "pickup": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e9de4",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 10000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "held": false,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null,
+        "hold": null
+       },
+       "amounts": {
+        "gross": 10000,
+        "discount": 0,
+        "net": 10000,
+        "tax": 1379
+       }
+      },
+      {
+       "id": "00000000-0000-0000-0000-0000001e9de5",
+       "menu_item_id": "00000000-0000-0000-0000-000000000065",
+       "name": "Item 1",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 3100,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "held": false,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null,
+        "hold": null
+       },
+       "amounts": {
+        "gross": 3100,
+        "discount": 0,
+        "net": 3100,
+        "tax": 428
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "open",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 13100,
+        "subtotal": 11293,
+        "discount": 0,
+        "tax": 1807,
+        "total": 13100,
+        "tip": 0,
+        "paid": 10000,
+        "due": 3100
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b900a",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1233",
+       "method": "card",
+       "amount": 10000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": false,
+       "created_at": "2026-12-01T14:00:30-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000c",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006ad24a",
+       "kind": "closed",
+       "at": "2026-12-01T14:01:21-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 13100,
+      "subtotal": 11293,
+      "discount": 0,
+      "tax": 1807,
+      "total": 13100,
+      "tip": 0,
+      "paid": 10000,
+      "due": 3100
      },
      "updated_at": "2026-12-01T14:01:21-06:00",
      "flags": []
@@ -184718,15 +184718,27 @@
     "open_orders_due": 0,
     "owing_orders": [
      {
+      "order_id": "00000000-0000-0000-0000-000000895699",
+      "folio": "R-0101",
+      "channel": "dine_in",
+      "table_label": "101",
+      "name": null,
+      "closed_at": "2026-12-01T14:00:32-06:00",
+      "total": 13800,
+      "paid": 10000,
+      "due": 3800,
+      "handed_out": false
+     },
+     {
       "order_id": "00000000-0000-0000-0000-00000089569a",
       "folio": "R-0102",
       "channel": "dine_in",
       "table_label": "102",
       "name": null,
       "closed_at": "2026-12-01T14:00:33-06:00",
-      "total": 10300,
+      "total": 12300,
       "paid": 10000,
-      "due": 300,
+      "due": 2300,
       "handed_out": false
      },
      {
@@ -184736,9 +184748,9 @@
       "table_label": "103",
       "name": null,
       "closed_at": "2026-12-01T14:00:34-06:00",
-      "total": 10400,
+      "total": 10800,
       "paid": 10000,
-      "due": 400,
+      "due": 800,
       "handed_out": false
      },
      {
@@ -184748,9 +184760,9 @@
       "table_label": "104",
       "name": null,
       "closed_at": "2026-12-01T14:00:35-06:00",
-      "total": 10500,
+      "total": 14500,
       "paid": 10000,
-      "due": 500,
+      "due": 4500,
       "handed_out": false
      },
      {
@@ -184760,9 +184772,9 @@
       "table_label": "105",
       "name": null,
       "closed_at": "2026-12-01T14:00:36-06:00",
-      "total": 10600,
+      "total": 13000,
       "paid": 10000,
-      "due": 600,
+      "due": 3000,
       "handed_out": false
      },
      {
@@ -184772,9 +184784,9 @@
       "table_label": "106",
       "name": null,
       "closed_at": "2026-12-01T14:00:37-06:00",
-      "total": 10700,
+      "total": 11500,
       "paid": 10000,
-      "due": 700,
+      "due": 1500,
       "handed_out": false
      },
      {
@@ -184784,9 +184796,9 @@
       "table_label": "107",
       "name": null,
       "closed_at": "2026-12-01T14:00:38-06:00",
-      "total": 10800,
+      "total": 15200,
       "paid": 10000,
-      "due": 800,
+      "due": 5200,
       "handed_out": false
      },
      {
@@ -184796,9 +184808,9 @@
       "table_label": "108",
       "name": null,
       "closed_at": "2026-12-01T14:00:39-06:00",
-      "total": 10900,
+      "total": 13700,
       "paid": 10000,
-      "due": 900,
+      "due": 3700,
       "handed_out": false
      },
      {
@@ -184808,9 +184820,9 @@
       "table_label": "109",
       "name": null,
       "closed_at": "2026-12-01T14:00:40-06:00",
-      "total": 11000,
+      "total": 12200,
       "paid": 10000,
-      "due": 1000,
+      "due": 2200,
       "handed_out": false
      },
      {
@@ -184820,9 +184832,9 @@
       "table_label": "110",
       "name": null,
       "closed_at": "2026-12-01T14:00:41-06:00",
-      "total": 11100,
+      "total": 10700,
       "paid": 10000,
-      "due": 1100,
+      "due": 700,
       "handed_out": false
      },
      {
@@ -184832,9 +184844,9 @@
       "table_label": "111",
       "name": null,
       "closed_at": "2026-12-01T14:00:42-06:00",
-      "total": 11200,
+      "total": 14400,
       "paid": 10000,
-      "due": 1200,
+      "due": 4400,
       "handed_out": false
      },
      {
@@ -184844,9 +184856,9 @@
       "table_label": "112",
       "name": null,
       "closed_at": "2026-12-01T14:00:43-06:00",
-      "total": 11300,
+      "total": 12900,
       "paid": 10000,
-      "due": 1300,
+      "due": 2900,
       "handed_out": false
      },
      {
@@ -184868,9 +184880,9 @@
       "table_label": "114",
       "name": null,
       "closed_at": "2026-12-01T14:00:45-06:00",
-      "total": 11500,
+      "total": 15100,
       "paid": 10000,
-      "due": 1500,
+      "due": 5100,
       "handed_out": false
      },
      {
@@ -184880,9 +184892,9 @@
       "table_label": "115",
       "name": null,
       "closed_at": "2026-12-01T14:00:46-06:00",
-      "total": 11600,
+      "total": 13600,
       "paid": 10000,
-      "due": 1600,
+      "due": 3600,
       "handed_out": false
      },
      {
@@ -184892,9 +184904,9 @@
       "table_label": "116",
       "name": null,
       "closed_at": "2026-12-01T14:00:47-06:00",
-      "total": 11700,
+      "total": 12100,
       "paid": 10000,
-      "due": 1700,
+      "due": 2100,
       "handed_out": false
      },
      {
@@ -184904,9 +184916,9 @@
       "table_label": "117",
       "name": null,
       "closed_at": "2026-12-01T14:00:48-06:00",
-      "total": 11800,
+      "total": 10600,
       "paid": 10000,
-      "due": 1800,
+      "due": 600,
       "handed_out": false
      },
      {
@@ -184916,9 +184928,9 @@
       "table_label": "118",
       "name": null,
       "closed_at": "2026-12-01T14:00:49-06:00",
-      "total": 11900,
+      "total": 14300,
       "paid": 10000,
-      "due": 1900,
+      "due": 4300,
       "handed_out": false
      },
      {
@@ -184928,9 +184940,9 @@
       "table_label": "119",
       "name": null,
       "closed_at": "2026-12-01T14:00:50-06:00",
-      "total": 12000,
+      "total": 12800,
       "paid": 10000,
-      "due": 2000,
+      "due": 2800,
       "handed_out": false
      },
      {
@@ -184940,9 +184952,9 @@
       "table_label": "120",
       "name": null,
       "closed_at": "2026-12-01T14:00:51-06:00",
-      "total": 12100,
+      "total": 11300,
       "paid": 10000,
-      "due": 2100,
+      "due": 1300,
       "handed_out": false
      },
      {
@@ -184952,9 +184964,9 @@
       "table_label": "121",
       "name": null,
       "closed_at": "2026-12-01T14:00:52-06:00",
-      "total": 12200,
+      "total": 15000,
       "paid": 10000,
-      "due": 2200,
+      "due": 5000,
       "handed_out": false
      },
      {
@@ -184964,9 +184976,9 @@
       "table_label": "122",
       "name": null,
       "closed_at": "2026-12-01T14:00:53-06:00",
-      "total": 12300,
+      "total": 13500,
       "paid": 10000,
-      "due": 2300,
+      "due": 3500,
       "handed_out": false
      },
      {
@@ -184976,9 +184988,9 @@
       "table_label": "123",
       "name": null,
       "closed_at": "2026-12-01T14:00:54-06:00",
-      "total": 12400,
+      "total": 12000,
       "paid": 10000,
-      "due": 2400,
+      "due": 2000,
       "handed_out": false
      },
      {
@@ -184988,9 +185000,9 @@
       "table_label": "124",
       "name": null,
       "closed_at": "2026-12-01T14:00:55-06:00",
-      "total": 12500,
+      "total": 10500,
       "paid": 10000,
-      "due": 2500,
+      "due": 500,
       "handed_out": false
      },
      {
@@ -185000,9 +185012,9 @@
       "table_label": "125",
       "name": null,
       "closed_at": "2026-12-01T14:00:56-06:00",
-      "total": 12600,
+      "total": 14200,
       "paid": 10000,
-      "due": 2600,
+      "due": 4200,
       "handed_out": false
      },
      {
@@ -185024,9 +185036,9 @@
       "table_label": "127",
       "name": null,
       "closed_at": "2026-12-01T14:00:58-06:00",
-      "total": 12800,
+      "total": 11200,
       "paid": 10000,
-      "due": 2800,
+      "due": 1200,
       "handed_out": false
      },
      {
@@ -185036,9 +185048,9 @@
       "table_label": "128",
       "name": null,
       "closed_at": "2026-12-01T14:00:59-06:00",
-      "total": 12900,
+      "total": 14900,
       "paid": 10000,
-      "due": 2900,
+      "due": 4900,
       "handed_out": false
      },
      {
@@ -185048,9 +185060,9 @@
       "table_label": "129",
       "name": null,
       "closed_at": "2026-12-01T14:01:00-06:00",
-      "total": 13000,
+      "total": 13400,
       "paid": 10000,
-      "due": 3000,
+      "due": 3400,
       "handed_out": false
      },
      {
@@ -185060,9 +185072,9 @@
       "table_label": "130",
       "name": null,
       "closed_at": "2026-12-01T14:01:01-06:00",
-      "total": 13100,
+      "total": 11900,
       "paid": 10000,
-      "due": 3100,
+      "due": 1900,
       "handed_out": false
      },
      {
@@ -185072,9 +185084,9 @@
       "table_label": "131",
       "name": null,
       "closed_at": "2026-12-01T14:01:02-06:00",
-      "total": 13200,
+      "total": 10400,
       "paid": 10000,
-      "due": 3200,
+      "due": 400,
       "handed_out": false
      },
      {
@@ -185084,9 +185096,9 @@
       "table_label": "132",
       "name": null,
       "closed_at": "2026-12-01T14:01:03-06:00",
-      "total": 13300,
+      "total": 14100,
       "paid": 10000,
-      "due": 3300,
+      "due": 4100,
       "handed_out": false
      },
      {
@@ -185096,9 +185108,9 @@
       "table_label": "133",
       "name": null,
       "closed_at": "2026-12-01T14:01:04-06:00",
-      "total": 13400,
+      "total": 12600,
       "paid": 10000,
-      "due": 3400,
+      "due": 2600,
       "handed_out": false
      },
      {
@@ -185108,9 +185120,9 @@
       "table_label": "134",
       "name": null,
       "closed_at": "2026-12-01T14:01:05-06:00",
-      "total": 13500,
+      "total": 11100,
       "paid": 10000,
-      "due": 3500,
+      "due": 1100,
       "handed_out": false
      },
      {
@@ -185120,9 +185132,9 @@
       "table_label": "135",
       "name": null,
       "closed_at": "2026-12-01T14:01:06-06:00",
-      "total": 13600,
+      "total": 14800,
       "paid": 10000,
-      "due": 3600,
+      "due": 4800,
       "handed_out": false
      },
      {
@@ -185132,9 +185144,9 @@
       "table_label": "136",
       "name": null,
       "closed_at": "2026-12-01T14:01:07-06:00",
-      "total": 13700,
+      "total": 13300,
       "paid": 10000,
-      "due": 3700,
+      "due": 3300,
       "handed_out": false
      },
      {
@@ -185144,9 +185156,9 @@
       "table_label": "137",
       "name": null,
       "closed_at": "2026-12-01T14:01:08-06:00",
-      "total": 13800,
+      "total": 11800,
       "paid": 10000,
-      "due": 3800,
+      "due": 1800,
       "handed_out": false
      },
      {
@@ -185156,9 +185168,9 @@
       "table_label": "138",
       "name": null,
       "closed_at": "2026-12-01T14:01:09-06:00",
-      "total": 13900,
+      "total": 10300,
       "paid": 10000,
-      "due": 3900,
+      "due": 300,
       "handed_out": false
      },
      {
@@ -185180,9 +185192,9 @@
       "table_label": "140",
       "name": null,
       "closed_at": "2026-12-01T14:01:11-06:00",
-      "total": 14100,
+      "total": 12500,
       "paid": 10000,
-      "due": 4100,
+      "due": 2500,
       "handed_out": false
      },
      {
@@ -185192,9 +185204,9 @@
       "table_label": "141",
       "name": null,
       "closed_at": "2026-12-01T14:01:12-06:00",
-      "total": 14200,
+      "total": 11000,
       "paid": 10000,
-      "due": 4200,
+      "due": 1000,
       "handed_out": false
      },
      {
@@ -185204,9 +185216,9 @@
       "table_label": "142",
       "name": null,
       "closed_at": "2026-12-01T14:01:13-06:00",
-      "total": 14300,
+      "total": 14700,
       "paid": 10000,
-      "due": 4300,
+      "due": 4700,
       "handed_out": false
      },
      {
@@ -185216,9 +185228,9 @@
       "table_label": "143",
       "name": null,
       "closed_at": "2026-12-01T14:01:14-06:00",
-      "total": 14400,
+      "total": 13200,
       "paid": 10000,
-      "due": 4400,
+      "due": 3200,
       "handed_out": false
      },
      {
@@ -185228,21 +185240,9 @@
       "table_label": "144",
       "name": null,
       "closed_at": "2026-12-01T14:01:15-06:00",
-      "total": 14500,
+      "total": 11700,
       "paid": 10000,
-      "due": 4500,
-      "handed_out": false
-     },
-     {
-      "order_id": "00000000-0000-0000-0000-0000008956c5",
-      "folio": "R-0145",
-      "channel": "dine_in",
-      "table_label": "145",
-      "name": null,
-      "closed_at": "2026-12-01T14:01:16-06:00",
-      "total": 14600,
-      "paid": 10000,
-      "due": 4600,
+      "due": 1700,
       "handed_out": false
      },
      {
@@ -185252,9 +185252,9 @@
       "table_label": "146",
       "name": null,
       "closed_at": "2026-12-01T14:01:17-06:00",
-      "total": 14700,
+      "total": 13900,
       "paid": 10000,
-      "due": 4700,
+      "due": 3900,
       "handed_out": false
      },
      {
@@ -185264,9 +185264,9 @@
       "table_label": "147",
       "name": null,
       "closed_at": "2026-12-01T14:01:18-06:00",
-      "total": 14800,
+      "total": 12400,
       "paid": 10000,
-      "due": 4800,
+      "due": 2400,
       "handed_out": false
      },
      {
@@ -185276,9 +185276,9 @@
       "table_label": "148",
       "name": null,
       "closed_at": "2026-12-01T14:01:19-06:00",
-      "total": 14900,
+      "total": 10900,
       "paid": 10000,
-      "due": 4900,
+      "due": 900,
       "handed_out": false
      },
      {
@@ -185288,9 +185288,9 @@
       "table_label": "149",
       "name": null,
       "closed_at": "2026-12-01T14:01:20-06:00",
-      "total": 15000,
+      "total": 14600,
       "paid": 10000,
-      "due": 5000,
+      "due": 4600,
       "handed_out": false
      },
      {
@@ -185300,9 +185300,9 @@
       "table_label": "150",
       "name": null,
       "closed_at": "2026-12-01T14:01:21-06:00",
-      "total": 15100,
+      "total": 13100,
       "paid": 10000,
-      "due": 5100,
+      "due": 3100,
       "handed_out": false
      },
      {
@@ -185312,9 +185312,9 @@
       "table_label": "151",
       "name": null,
       "closed_at": "2026-12-01T14:01:21-06:00",
-      "total": 15200,
+      "total": 11600,
       "paid": 10000,
-      "due": 5200,
+      "due": 1600,
       "handed_out": false
      }
     ],

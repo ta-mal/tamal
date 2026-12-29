@@ -9,8 +9,8 @@ import { type KitchenWaitOptions, kitchenWaitOf } from './kitchenWait';
 import { Sheet } from './FloorSheet';
 import {
   groupTotal,
-  type HandOutAsk,
   handOutAsk,
+  liveAsk,
   owedLine,
   paidLine,
   type PickupGroup,
@@ -184,16 +184,6 @@ export function PickupRow({
       )}
     </section>
   );
-}
-
-/** #2168: the asked bag as it is now, with what it owes now; null once it no longer owes or waits. */
-function liveAsk(
-  groups: readonly PickupGroup[],
-  leadId: string | null,
-): { group: PickupGroup; ask: HandOutAsk } | null {
-  const group = leadId === null ? undefined : groups.find((each) => each.lead.id === leadId);
-  const ask = group === undefined ? null : handOutAsk(group.orders);
-  return group === undefined || ask === null ? null : { group, ask };
 }
 
 /** The bags the kitchen marked Listo first (the guest may be at the counter), then the newest. */

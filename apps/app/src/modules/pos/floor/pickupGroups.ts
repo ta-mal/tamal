@@ -86,6 +86,16 @@ export function handOutAsk(orders: readonly Order[]): HandOutAsk | null {
   return due > 0 && payOn !== undefined ? { due, payOn } : null;
 }
 
+/** #2168: the asked bag as it is now, with what it owes now; null once it no longer owes or waits. */
+export function liveAsk(
+  groups: readonly PickupGroup[],
+  leadId: string | null,
+): { group: PickupGroup; ask: HandOutAsk } | null {
+  const group = leadId === null ? undefined : groups.find((each) => each.lead.id === leadId);
+  const ask = group === undefined ? null : handOutAsk(group.orders);
+  return group === undefined || ask === null ? null : { group, ask };
+}
+
 /** What the card's bills add up to (centavos, each bill's own total). */
 export function groupTotal(orders: readonly Order[]): number {
   return orders.reduce((sum, order) => sum + order.totals.total, 0);

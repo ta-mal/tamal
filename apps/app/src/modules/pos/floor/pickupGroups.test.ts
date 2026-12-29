@@ -4,6 +4,7 @@ import { formatCentavos, S } from '../../../strings';
 import {
   groupTotal,
   handOutAsk,
+  liveAsk,
   owedLine,
   paidLine,
   paidMethods,
@@ -103,6 +104,20 @@ describe('what Entregar asks before handing a bag out (#2168)', () => {
     const ask = handOutAsk([paid, extra]);
     expect(ask?.due).toBe(4500);
     expect(ask?.payOn.id).toBe(extra.id);
+  });
+
+  it('the question reads the bag as it is now: another tablet may charge, reopen or hand it out', () => {
+    const owes = closed(bill(14, 28000, [{ method: 'cash' }]), 12000);
+    const lead = owes.id;
+    expect(liveAsk(pickupGroups([owes]), lead)?.ask.due).toBe(12000);
+    // a dish more was rung: the amount asked follows
+    const more = closed(bill(14, 32500, [{ method: 'cash' }]), 16500);
+    expect(liveAsk(pickupGroups([more]), lead)?.ask.due).toBe(16500);
+    // charged on another tablet: nothing to ask
+    expect(liveAsk(pickupGroups([closed(bill(14, 28000, [{ method: 'cash' }]))]), lead)).toBeNull();
+    // reopened or handed out elsewhere: the bag no longer waits
+    expect(liveAsk(pickupGroups([]), lead)).toBeNull();
+    expect(liveAsk(pickupGroups([owes]), null)).toBeNull();
   });
 
   it('a paid bag and one closed at $0.00 hand out with no question', () => {

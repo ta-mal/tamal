@@ -38,15 +38,22 @@ def owing_shift() -> p.Shift:
     return shift(51, close=shift_close(300, counted=66000), opening_float=50000)
 
 
+FLOOD_DUE_STEP = 37
+"""Bill n of the flood owes ((n * 37) mod 52 + 1) pesos: every amount from $1.00 to $52.00 once,
+in no order of closing (37 and 52 share no factor). The two smallest, $1.00 and $2.00, are bills
+0 and 45 (45 * 37 = 1665 = 32 * 52 + 1)."""
+
+
 def owing_flood() -> list[p.Order]:
-    """52 closed bills owing $1.00 ... $52.00, each closed a second after the one before, but
-    the last two closed at the same instant (the id decides their order): the list keeps 50,
-    the biggest dues, and never the count."""
+    """52 closed bills owing $1.00 ... $52.00 in no order of closing, each closed a second after
+    the one before but the last two at the same instant, handed in with the higher id first:
+    the list keeps 50, the biggest dues (bills 0 and 45 out), by close then id, and counts 52."""
     bags = []
     for n in range(52):
-        bag = _mesa(100 + n, [10000, 100 * (n + 1)], [_pay(100 + n, 10000, t=30)])
+        due = 100 * ((n * FLOOD_DUE_STEP) % 52 + 1)
+        bag = _mesa(100 + n, [10000, due], [_pay(100 + n, 10000, t=30)])
         bags.append(_closed(bag, 31 + min(n, 50), 100 + n))
-    return bags
+    return [*bags[:50], bags[51], bags[50]]
 
 
 def owing_cases() -> list[tuple[Any, ...]]:
