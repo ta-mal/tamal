@@ -18,6 +18,10 @@ export const TODAY_ES = {
   byWaiter: 'Por mesero',
   waiterLine: (bills: number, tips: string) =>
     `${bills === 1 ? '1 cuenta' : `${bills} cuentas`}, propinas ${tips}`,
+  // #1998 (proposed, "falta-motivo"): the drawers that closed short or over today
+  cashTitle: 'Diferencias de caja',
+  cashLine: (name: string, over: boolean, amount: string, note: string | null) =>
+    `Caja de ${name} · ${over ? 'Sobra' : 'Falta'} ${amount} · ${note ?? 'Sin motivo'}`,
   none: 'Todavía no hay ventas hoy.',
   noneByWaiter: 'Nadie ha cobrado una cuenta hoy.',
   updated: (time: string) => `Actualizado ${time}`,

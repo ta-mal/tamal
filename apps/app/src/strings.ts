@@ -2398,6 +2398,19 @@ export const S = {
       more: 'Más',
       countedTotal: 'Contado',
       closeConfirm: 'Cerrar y ver el corte',
+      // DECISION (proposed, recommended default "falta-motivo", 2026-12-28, #1998): when the count
+      // differs from what the drawer should hold, one step asks why before the turno closes; above
+      // $100.00 a reason is required, "Otro" always needs text. The manager reads it in Alertas.
+      reasonTitle: 'Diferencia en el cajón',
+      reasonAsk: '¿Por qué hay diferencia?',
+      reasonChipChange: 'Cambio mal dado',
+      reasonChipUnrecorded: 'Pago sin registrar',
+      reasonChipOther: 'Otro',
+      reasonNote: 'Nota',
+      reasonOptional: '(opcional)',
+      reasonNeedChip: 'Elige un motivo para cerrar.',
+      reasonNeedText: 'Escribe el motivo.',
+      reasonConfirm: 'Cerrar turno',
       closedTitle: 'Turno cerrado',
       expected: 'Debía haber',
       counted: 'Contaste',

@@ -48,6 +48,7 @@ import { correctionAsk, type CorrectionAsk } from './correctionAsk';
 import { recountAskOf, type RecountAsk } from './recountAsk';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { CorteCases } from './CorteCases';
+import { CloseStep } from './ReasonStep';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
 import { ShiftPrintStatus } from '../../../print/ShiftPrintStatus';
@@ -476,25 +477,34 @@ export function CashScreen() {
         />
       )}
       {panel?.kind === 'close' && (
-        <CloseSheet
-          tooBig={desk.expected === null}
-          waitingHandIns={desk.handIns.length > 0}
-          handIns={
-            <HandIns
-              handIns={desk.handIns}
-              tips={desk.tipsOwed}
-              onReceive={(staffId) => commands.receiveHandIn(staffId)}
-            />
-          }
-          handInsLeft={desk.handIns.reduce((sum, h) => sum + h.pending, 0)}
-          tipsLeft={desk.tipsOwedHere}
-          mayLeaveHandIns={pos?.permissions.includes('pos.reopen') === true}
-          onSave={async (counted) => {
-            const closed = await commands.close({ counted, note: null });
+        // #1998 (proposed, "falta-motivo"): a count that differs asks why before it closes
+        <CloseStep
+          shiftId={desk.shift.id}
+          expected={desk.expected}
+          onSave={async (counted, note) => {
+            const closed = await commands.close({ counted, note });
             close();
             setFinished(closed.id);
           }}
           onClose={close}
+          count={(done) => (
+            <CloseSheet
+              tooBig={desk.expected === null}
+              waitingHandIns={desk.handIns.length > 0}
+              handIns={
+                <HandIns
+                  handIns={desk.handIns}
+                  tips={desk.tipsOwed}
+                  onReceive={(staffId) => commands.receiveHandIn(staffId)}
+                />
+              }
+              handInsLeft={desk.handIns.reduce((sum, h) => sum + h.pending, 0)}
+              tipsLeft={desk.tipsOwedHere}
+              mayLeaveHandIns={pos?.permissions.includes('pos.reopen') === true}
+              onSave={(counted) => done(counted)}
+              onClose={close}
+            />
+          )}
         />
       )}
     </section>

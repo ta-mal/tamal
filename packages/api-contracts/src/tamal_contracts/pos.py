@@ -1201,7 +1201,14 @@ class ShiftClose(Model):
         "was open (`resolution.counted_cash` null) as already in `expected_cash`, and one "
         "cleared with a count as not.",
     )
-    note: Note | None = None
+    note: Note | None = Field(
+        default=None,
+        description='Since v0.266.0 (#1998, proposed, "falta-motivo"): why the count differs '
+        'from `expected_cash`, as the person who counted said it ("Cambio mal dado"). The app '
+        "asks it when `difference` is not 0 and requires it past $100.00 either way. A closed "
+        "shift whose standing close differs is a `cash_difference` alert (section 6) for who "
+        "holds `reports.read`. A recount by the app keeps the close's note.",
+    )
     hand_ins_left: list[HandInLeft] = Field(
         default=[],
         max_length=200,

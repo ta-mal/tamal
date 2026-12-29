@@ -1,6 +1,14 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.241.0** (`API_VERSION` 0.241.0; v0.241.0, 2026-12-28, #1854, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.266.0** (`API_VERSION` 0.266.0; v0.266.0, 2026-12-28, #1998, proposed, recommended
+default (waiter loop r100) "falta-motivo": additive, `AlertKind.cash_difference` and `AlertSubjectKind.shift`; a closed cash
+shift whose standing close counted other than it should hold (`counted_cash - expected_cash`, the closing device's figures)
+is one alert for 7 days after the close, named after who counted and carrying `ShiftClose.note`, which the app now asks
+before the close when the count differs (section 6); only `reports.read` reads it, as `pos_shift`; migration
+`20261230050000_alert_cash_difference.sql` (`alert.shift_id`); minimum app 0.58.0 (an older Alertas has no words or icon
+for the new kind and stops drawing the list; open PRs claim up to 0.57.0); 0.241.0 is on main and open PRs
+claim up to 0.265.0, so this takes 0.266.0;
+v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
@@ -4039,7 +4047,9 @@ ran out is changed in the menu), option allergens, and the menu editor's "Sale p
 proposed), a caller without `costing.read` (a PIN session) gets no `price_increase`,
 `inventory_variance` or `margin_breach` alert from `GET /v1/alerts`: their data and text are
 costing data. `low_stock` carries none. Since v0.33 (#659, proposed) the database holds the same:
-a row of any kind but `low_stock` asks for `costing.read` besides `alerts.read`.
+a row of any kind but `low_stock` asks for `costing.read` besides `alerts.read`. Since v0.266.0
+(#1998, proposed) a `cash_difference` asks for `reports.read` instead (a drawer's money, as
+`pos_shift`), never `costing.read`.
 
 Quantities, unit prices (pesos per base unit) and percentages are decimal strings; money is integer
 centavos. The app writes its text from these keys, never from `title_es` or `body_es`, which are for
@@ -4051,6 +4061,7 @@ whoever only shows text.
 | `price_increase` | The cost rose 20 % or more against the one before it. No location. It lasts until the cost is less than 20 % over `old_unit_price` | `name`, `base_unit`, `since` (the day the rise began), `old_unit_price`, `new_unit_price`, `change_pct`, `affected_menu_item_ids`, `dishes` (`menu_item_id`, `name`; the active dishes that use it, also through a preparation, by name) |
 | `inventory_variance` | A closed count has shortages over the tolerance worth money, of ingredients not counted again there since (counting the salt does not end the alert of the beef) | `count_id`, `closed_at`, `difference_value`, `over_tolerance_value` (as the variance route), `missing_value` (the "Faltó" of Conteos, less what was counted again or archived), `missing` (`ingredient_id`, `name`, `value`; the biggest first) |
 | `margin_breach` | A dish is over its effective food cost target at that location, as `GET /v1/costing/dishes` says it today | `name`, `food_cost_pct`, `target_food_cost_pct`, `suggested_price` (null when no price reaches it) |
+| `cash_difference` | Since v0.266.0 (#1998, proposed, "falta-motivo"): a cash shift closed in the last 7 days whose standing close counted other than it should hold, `counted_cash - expected_cash` as the closing device saw it (the corte worked out again with what arrived later may say another figure). Subject `shift`, at the shift's location; `level` is the difference either way, so a recount that widens it opens a seen alert again; 7 days after the close it is `resolved` | `shift_id`, `business_date`, `closed_at`, `staff_id` and `staff_name` (who counted; "alguien" if unknown), `counted_cash`, `expected_cash`, `difference` (negative = short), `note` (`ShiftClose.note`, the reason; null = none) |
 
 One alert per problem, not per day: while it lasts the same alert is updated, and `last_seen_at` is
 now. Its rows are made to match what is wrong when they are read, by one read at a time: another that

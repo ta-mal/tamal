@@ -3,9 +3,10 @@
 - The rules are SQL (`migrations/20261225110000_alerts.sql`): `app.refresh_alerts()` makes the rows
   match what is wrong now, in the transaction that reads them. One read at a time does it: another
   that arrives meanwhile shows the rows as they are.
-- Rows are read as the caller: row-level security keeps every kind but `low_stock` to
-  `costing.read`, and a branch's to who sees it. A row without `data` is the earlier plan's and is
-  never shown.
+- Rows are read as the caller: row-level security keeps `cash_difference` (#1998, a closed
+  shift's count against what its drawer should hold) to `reports.read` and every other kind but
+  `low_stock` to `costing.read`, and a branch's to who sees it. A row without `data` is the
+  earlier plan's and is never shown.
 - `POST` and `DELETE /v1/alerts/{id}/ack` need an account that is not `support`; an alert that ended
   is answered as it is.
 """
@@ -34,7 +35,7 @@ TAG = "Alerts"
 
 _ALERT = """
 select a.id, a.location_id, a.kind, a.severity, a.status,
-  coalesce(a.ingredient_id, a.menu_item_id, a.stock_count_id), a.data, a.created_at,
+  coalesce(a.ingredient_id, a.menu_item_id, a.stock_count_id, a.shift_id), a.data, a.created_at,
   case a.status when 'resolved' then a.updated_at else now() end,
   a.acknowledged_by, a.acknowledged_at, trim_scale(a.value)
 from public.alert a
@@ -46,6 +47,7 @@ _SUBJECT = {
     f.AlertKind.price_increase: f.AlertSubjectKind.ingredient,
     f.AlertKind.margin_breach: f.AlertSubjectKind.menu_item,
     f.AlertKind.inventory_variance: f.AlertSubjectKind.stock_count,
+    f.AlertKind.cash_difference: f.AlertSubjectKind.shift,
 }
 
 

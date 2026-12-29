@@ -19,6 +19,7 @@ const ICONS: Record<Alert['kind'], IconName> = {
   price_increase: 'rise',
   inventory_variance: 'count',
   margin_breach: 'percent',
+  cash_difference: 'cash',
 };
 
 /** The list on screen, if there is one: Deshacer may be pressed after leaving it, or after coming back. */
@@ -132,6 +133,7 @@ export function AlertsHome({
   };
   // the sections of Inventario as `registry.ts` opens them, and no ingredient to a PIN session
   const canGo = (alert: Alert) =>
+    alert.kind !== 'cash_difference' && // #1998: a drawer's difference has nothing to open
     onInventory !== undefined &&
     {
       stock: access.canWrite || access.canSeeCosts,
@@ -267,7 +269,8 @@ function Detail({
     <FormSheet
       title={title}
       onClose={onClose}
-      {...(onGo && { main: T.abrir[alert.kind], onSubmit: onGo })}
+      {...(onGo &&
+        alert.kind !== 'cash_difference' && { main: T.abrir[alert.kind], onSubmit: onGo })}
       {...(onSee && {
         second: (
           <button type="button" className="btn btn-outline" onClick={onSee}>

@@ -773,6 +773,19 @@ a row of another day than today names its date, small, above the time ("sáb 26 
 m."). No tap changes. Entry in `docs/decisions/pos-sync.md` ("Caja reads its times on the server's
 clock").
 
+Note, proposed (#1998 "falta-motivo", 2026-12-28, waiter loop r100, recommended default, design
+addition; ERMO did not answer): when the count differs from what the drawer should hold, **Cerrar y
+ver el corte** does not close yet: the sheet shows **Debía haber · Contaste · Falta $50.00** and
+"¿Por qué hay diferencia?" with the chips **Cambio mal dado · Pago sin registrar · Otro** and a
+note, then **Cerrar turno** (1 tap, 2 with a chip; a count that matches closes as before). Past
+$100.00 either way a chip is needed, and **Otro** always needs words. The count is locked once the
+figures show: leaving the sheet and coming back returns to the reason, never to the count, so the
+blind count stays blind (changing it afterwards keeps the manager's PIN above). The reason is
+`ShiftClose.note`; a recount keeps it. The owner and the managers (`reports.read`, never a cashier)
+read it in **Alertas** ("Caja de Mariana:
+falta $50.00 · Cambio mal dado", for 7 days) and in **Ventas de hoy** under **Diferencias de caja**
+(that business day's). Entry in `docs/decisions/pos-sync.md` ("A short drawer says why").
+
 ### 6.3 Refund a dish of a closed bill (addition)
 
 Addition, proposed (#1679 "devolver-platillo", 2026-12-26, waiter loop r23, design addition, ERMO

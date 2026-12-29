@@ -364,7 +364,8 @@
           "low_stock",
           "price_increase",
           "inventory_variance",
-          "margin_breach"
+          "margin_breach",
+          "cash_difference"
         ],
         "title": "AlertKind",
         "type": "string"
@@ -391,7 +392,8 @@
         "enum": [
           "ingredient",
           "menu_item",
-          "count"
+          "count",
+          "shift"
         ],
         "title": "AlertSubjectKind",
         "type": "string"
@@ -15046,6 +15048,7 @@
                 "type": "null"
               }
             ],
+            "description": "Since v0.266.0 (#1998, proposed, \"falta-motivo\"): why the count differs from `expected_cash`, as the person who counted said it (\"Cambio mal dado\"). The app asks it when `difference` is not 0 and requires it past $100.00 either way. A closed shift whose standing close differs is a `cash_difference` alert (section 6) for who holds `reports.read`. A recount by the app keeps the close's note.",
             "title": "Note"
           },
           "opening_float": {
@@ -18929,13 +18932,13 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.241.0"
+    "version": "0.266.0"
   },
   "openapi": "3.1.0",
   "paths": {
     "/v1/alerts": {
       "get": {
-        "description": "A caller without `costing.read` (a PIN session) gets no cost alert: `price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money or a dish's food cost. A seen alert is open again when its problem gets worse. Without `status`, the ones that ended (`resolved`) are left out.",
+        "description": "A caller without `costing.read` (a PIN session) gets no cost alert: `price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money or a dish's food cost. A caller without `reports.read` gets no `cash_difference`: a drawer's money. A seen alert is open again when its problem gets worse. Without `status`, the ones that ended (`resolved`) are left out.",
         "operationId": "list_alerts",
         "parameters": [
           {

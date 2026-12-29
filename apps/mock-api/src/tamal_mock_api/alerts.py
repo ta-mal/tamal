@@ -94,10 +94,15 @@ def problems(
     return found
 
 
-def refresh(state: InventoryState, dishes: list[f.DishCost]) -> list[f.Alert]:
-    """One row per problem: updated while it lasts, dropped when it ends, open again if it is worse."""
+def refresh(
+    state: InventoryState,
+    dishes: list[f.DishCost],
+    cash: dict[tuple[f.AlertKind, UUID], Problem] | None = None,
+) -> list[f.Alert]:
+    """One row per problem: updated while it lasts, dropped when it ends, open again if it is worse.
+    `cash`: the drawers' differences (`cash_alerts.scope_cash`, #1998)."""
     with _ONE_AT_A_TIME:
-        now, wrong = dt.datetime.now(dt.UTC), problems(state, dishes)
+        now, wrong = dt.datetime.now(dt.UTC), problems(state, dishes) | (cash or {})
         state.alerts = {key: a for key, a in state.alerts.items() if key in wrong}
         for key, (location, subject, value, data) in wrong.items():
             title, body = alert_text(key[0], data)

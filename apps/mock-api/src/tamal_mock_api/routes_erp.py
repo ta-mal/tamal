@@ -12,6 +12,7 @@ from tamal_contracts import purchasing as pu
 from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import alerts, costs, demo, ingredient_import, losses, purchasing
+from tamal_mock_api.cash_alerts import SeesShifts, scope_cash
 from tamal_mock_api.costs import SeesCosts, Spends
 from tamal_mock_api.inventory import in_scope
 from tamal_mock_api.kit import (
@@ -1034,7 +1035,7 @@ def replace_sales_goals(location_id: UUID, body: f.SalesGoalWeekPut) -> f.SalesG
     **perm(P.finance_read),
 )
 def get_dashboard(start: Start, end: End, location_id: OptionalLocation = None) -> f.Dashboard:
-    told = alerts.refresh(STATE.inventory, _dish_costs())
+    told = alerts.refresh(STATE.inventory, _dish_costs(), scope_cash())
     waiting = sum(a.status is f.AlertStatus.open for a in told)
     return demo.dashboard().model_copy(  # TM-1111: the asked range
         update={"start": start, "end": end, "open_alerts": waiting}
@@ -1127,22 +1128,25 @@ def get_sales_report(
     summary="List alerts",
     description="A caller without `costing.read` (a PIN session) gets no cost alert: "
     "`price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money "
-    "or a dish's food cost. A seen alert is open again when its problem gets worse. Without "
+    "or a dish's food cost. A caller without `reports.read` gets no `cash_difference`: a "
+    "drawer's money. A seen alert is open again when its problem gets worse. Without "
     "`status`, the ones that ended (`resolved`) are left out.",
     **perm(P.alerts_read),
 )
 def list_alerts(
     sees_costs: SeesCosts,
+    sees_shifts: SeesShifts,
     location_id: OptionalLocation = None,
     status: Annotated[f.AlertStatus | None, Query()] = None,
     kind: Annotated[f.AlertKind | None, Query()] = None,
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[f.Alert]:
-    rows = [
-        a for a in alerts.refresh(STATE.inventory, _dish_costs()) if kind is None or a.kind is kind
-    ]
+    told = alerts.refresh(STATE.inventory, _dish_costs(), scope_cash())
+    rows = [a for a in told if kind is None or a.kind is kind]
     rows = [a for a in rows if sees_costs or a.kind not in costs.COST_ALERTS]
+    # #1998: a drawer's difference is shift money, `reports.read`'s (as `pos_shift`)
+    rows = [a for a in rows if sees_shifts or a.kind is not f.AlertKind.cash_difference]
     return page([a for a in rows if status is None or a.status is status], limit, cursor)
 
 

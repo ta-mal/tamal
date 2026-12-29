@@ -4,6 +4,8 @@ import { useTabletErp } from '../../../shell/tabletErp';
 import { formatCentavos } from '../../../strings';
 import { time } from '../cash/Ledger';
 import { usePosContext } from '../PosContext';
+import { CashDifferencesList } from './CashDifferencesList';
+import { type CashDifferenceRow, cashDifferencesFor } from './cashDifferences';
 import { TODAY_ES as T } from './todayStrings';
 import { maySeeTodaySales, TODAY_EVERY_MS, type TodayView, todayView } from './todaySales';
 import './today.css';
@@ -38,6 +40,8 @@ export function TodayScreen() {
     refused: false,
   });
 
+  const [cash, setCash] = useState<CashDifferenceRow[]>([]);
+
   useEffect(() => {
     if (!allowed || api === null || locationId === null) return;
     let stopped = false;
@@ -51,11 +55,15 @@ export function TodayScreen() {
       ]).then(
         ([byHour, byStaff]) => {
           if (stopped) return;
-          setShown({
-            view: todayView(byHour, byStaff),
-            at: new Date().toISOString(),
-            failed: false,
-            refused: false,
+          const view = todayView(byHour, byStaff);
+          setShown({ view, at: new Date().toISOString(), failed: false, refused: false });
+          // #1998: the day's drawer differences, read apart: a failure only hides them
+          void cashDifferencesFor(
+            (query) => api.call('listAlerts', { query }),
+            locationId,
+            view.day,
+          ).then((found) => {
+            if (!stopped) setCash(found);
           });
         },
         (failure: unknown) => {
@@ -159,6 +167,7 @@ export function TodayScreen() {
               )}
             </section>
           </div>
+          <CashDifferencesList rows={cash} />
         </>
       )}
     </section>

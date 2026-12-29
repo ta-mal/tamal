@@ -231,6 +231,14 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.41.0')).toBe(true);
   });
 
+  // #1998 (proposed, recommended default "falta-motivo", waiter loop r100): an app from before
+  // 0.58.0 knows no `cash_difference` alert: its Alertas has no icon or words for one and stops
+  // drawing the list the moment a drawer closed short. 0.58.0 is the first that shows it (open
+  // PRs claim up to 0.57.0).
+  it('is 0.58.0 or newer, so Alertas reads a drawer counted short or over', () => {
+    expect(atLeast(least ?? '0', '0.58.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

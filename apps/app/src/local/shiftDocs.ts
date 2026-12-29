@@ -375,6 +375,7 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
     kept.push({ device_id: actor.deviceId, received_at: shift.close.at, close: shift.close });
   }
   if (shift.recount?.close != null && !had(shift.recount.close)) kept.push(shift.recount);
+  const note = cleanNote((shift.recount?.close ?? shift.close).note);
   return {
     ...shift,
     recount: null,
@@ -389,6 +390,8 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
       difference: cashDifference(counted, expected),
       opening_float: standingFloat(shift),
       recount_reason: reason,
+      // #1998: the reason the close gave for the difference goes on, or the recount would lose it
+      ...(note === null ? {} : { note }),
       // #1474: what the first close left with the waiters stays: a recount counts the drawer only
       ...((shift.close.hand_ins_left ?? []).length === 0
         ? {}

@@ -59,8 +59,21 @@ def _day(instant: str) -> str:
     return f"{day.day} {_MONTHS[day.month - 1]}"
 
 
+NO_REASON = "Sin motivo."
+
+
+def cash_difference_text(data: dict[str, Any]) -> tuple[str, str]:
+    """#1998 (proposed, "falta-motivo"): "Caja de Mariana: falta $50.00" and the reason."""
+    difference = int(data["difference"])
+    word = "falta" if difference < 0 else "sobra"
+    title = f"Caja de {data['staff_name']}: {word} {_money(abs(difference))}"
+    return title, str(data.get("note") or NO_REASON)
+
+
 def alert_text(kind: AlertKind, data: dict[str, Any]) -> tuple[str, str]:
     """(`title_es`, `body_es`)"""
+    if kind is AlertKind.cash_difference:
+        return cash_difference_text(data)
     if kind is AlertKind.inventory_variance:
         body = f"Faltaron {_money(data['missing_value'])}, sobre todo {data['missing'][0]['name']}."
         return f"{_TITLE[kind]} del {_day(data['closed_at'])}", body

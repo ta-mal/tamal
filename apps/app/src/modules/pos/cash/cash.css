@@ -292,6 +292,17 @@
   font-variant-numeric: tabular-nums;
   font-weight: 800;
 }
+/* #1998: the reason chips of the close; a chosen one is filled, as the other POS chips are. */
+.cash-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cash-reason-chips .pos-chip[aria-pressed='true'] {
+  border-color: var(--accent-foreground);
+  background: var(--accent-foreground);
+  color: #fff;
+}
 .cash-result .cash-diff-exact {
   background: var(--success-soft);
 }
