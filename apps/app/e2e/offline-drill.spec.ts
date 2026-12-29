@@ -8,6 +8,7 @@ import {
   type Dish,
   drained,
   dropDishes,
+  expectOrder,
   makeDish,
   newTable,
   offlineChip,
@@ -29,15 +30,16 @@ import { navigation } from './shell-helpers';
  * The offline drill, tablet half (#177, docs/tamal/offline-drill.md). Two registers (a and b,
  * Beto on both) and the kitchen screen (c, Chuy) sync once, lose the internet, and work a whole
  * service without it: open tables, rounds, Cocina's Listo, a split, cash and card, a void with
- * the manager's PIN, a moved table, two devices on one table, and b's shift closed. Then they come
- * back online one at a time in a random order (`TAMAL_DRILL_ORDER=BCA` replays one), each handing
- * over its outbox before the next. The server must end with every sale exactly once, every rule of
- * contract section 5.1 kept, no flag (none of these conflicts is one the rules flag), the money to
- * the centavo; and the devices must show what the server holds.
+ * the manager's PIN, a moved table, two devices adding to one table, both registers charging one
+ * table, and b's shift closed. Then they come back online one at a time in a random order
+ * (`TAMAL_DRILL_ORDER=BCA` replays one), each handing over its outbox before the next. The server
+ * must end with every sale exactly once, every rule of contract section 5.1 kept, the money to the
+ * centavo, and a flag only where the rules raise one: M6, charged twice, is `sync_conflict` (paid
+ * more than it owes, `needs_a_person`). The devices must show what the server holds.
  *
  * Prices include IVA. The registers' floats are chosen so each drawer ends on whole $500 bills:
- * a: 506.00 + 174.00 (M1) + 116.00 (M2, check 1) + 204.00 (S) = 1,000.00;
- * b: 384.00 + 116.00 (M5) = 500.00.
+ * a: 448.00 + 174.00 (M1) + 116.00 (M2, check 1) + 58.00 (M6) + 204.00 (S) = 1,000.00;
+ * b: 384.00 + 116.00 (M5) = 500.00 (b charged M6 by card).
  */
 
 const opened: BrowserContext[] = [];
@@ -83,6 +85,7 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
       m3: newTable(),
       m4: newTable(),
       m5: newTable(),
+      m6: newTable(),
     };
     const tables = Object.values(t);
     const a = await device(browser, baseURL, tables, { name: 'Beto', pin: '2222' }, opened);
@@ -92,9 +95,13 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
     const order = reconnectOrder(Object.keys(devices));
     test.info().annotations.push({ type: 'reconnect order', description: order.join('') });
 
-    // Online: S is opened on a with a taco sent; b and the kitchen get it. Caja is seen once.
+    // Online: S and M6 are opened on a with a taco sent; b and the kitchen get them. Caja is
+    // seen once.
     await sell(a.page, t.s, [taco]);
-    await expect(tile(b.page, t.s.label)).toContainText('$58.00', { timeout: 30_000 });
+    await sell(a.page, t.m6, [taco]);
+    for (const table of [t.s, t.m6]) {
+      await expect(tile(b.page, table.label)).toContainText('$58.00', { timeout: 30_000 });
+    }
     await expect(ticketOf(c.page, t.s)).toHaveCount(1, { timeout: 40_000 });
     for (const register of [a, b]) {
       await navigation(register.page).getByRole('button', { name: 'Caja' }).click();
@@ -113,8 +120,8 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
     // The kitchen marks S's taco ready.
     await ready(c.page, t.s);
 
-    // a: the drawer, M1 paid cash, M2 split by dish (plate in cash, taco by card).
-    await openShift(a.page, '506');
+    // a: the drawer, M1 paid cash, M2 split by dish (plate in cash, taco by card), M6 in cash.
+    await openShift(a.page, '448');
     await sell(a.page, t.m1, [plato, taco]);
     await openTable(a.page, t.m1);
     await payExact(a.page);
@@ -138,9 +145,12 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
       .click();
     await payCard(a.page, null, 'Cobrar $58.00');
     await expect(tile(a.page, t.m2.label)).toContainText('Libre');
+    await openTable(a.page, t.m6);
+    await payExact(a.page);
+    await expect(tile(a.page, t.m6.label)).toContainText('Libre');
 
     // b: the drawer, M3 with a wrong dish voided on Marisol's PIN and the rest by card with a
-    // tip, M4 moved to M5 and paid cash there.
+    // tip, M4 moved to M5 and paid cash there, and M6 (a charged it already) by card.
     await openShift(b.page, '384');
     await sell(b.page, t.m3, [taco, agua]);
     await openTable(b.page, t.m3);
@@ -161,8 +171,10 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
     await move.getByRole('button', { name: `Mover a Mesa ${t.m5.label}` }).click();
     await expect(b.page.getByRole('heading', { name: `Mesa ${t.m5.label}` })).toBeVisible();
     await payExact(b.page);
-    for (const label of [t.m3.label, t.m4.label, t.m5.label]) {
-      await expect(tile(b.page, label)).toContainText('Libre');
+    await openTable(b.page, t.m6);
+    await payCard(b.page, null, 'Cobrar $58.00');
+    for (const table of [t.m3, t.m4, t.m5, t.m6]) {
+      await expect(tile(b.page, table.label)).toContainText('Libre');
     }
 
     // Both registers add to S without seeing each other: b a drink, a a plate.
@@ -176,26 +188,41 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
     // b closes its shift, still offline: 384.00 + 116.00 in cash.
     await closeShift(b.page, 1, '$500.00');
     for (const register of [a, b]) await expect(offlineChip(register.page)).toBeVisible();
+    // Nothing went up meanwhile: the server still has only what a sent before the cut.
+    const before = await serverHolds(page, tables, [a.id, b.id]);
+    expect(before.shifts).toEqual([]);
+    const sentBefore = before.orders.map((o) => [o.table_id, o.lines.length, o.payments.length]);
+    expect(sentBefore.sort()).toEqual(
+      [
+        [t.s.id, 1, 0],
+        [t.m6.id, 1, 0],
+      ].sort(),
+    );
+    expect(before.orders.flatMap((o) => o.events.map((e) => e.kind))).not.toContain(
+      'kitchen_ready',
+    );
 
     // Back online, one device at a time, each handing over everything before the next.
-    for (const name of order) {
-      const each = devices[name];
-      if (each === undefined) throw new Error(`No device ${name}.`);
-      await each.page.context().setOffline(false);
-      if (each === c) {
-        await expect
-          .poll(
-            async () =>
-              (await serverHolds(page, [t.s], [])).orders.flatMap((o) =>
-                o.events.map((e) => e.kind),
-              ),
-            { timeout: 60_000 },
-          )
-          .toContain('kitchen_ready');
-      } else {
-        await drained(each.page);
+    await test.step(`back online in the order ${order.join('')}`, async () => {
+      for (const name of order) {
+        const each = devices[name];
+        if (each === undefined) throw new Error(`No device ${name}.`);
+        await each.page.context().setOffline(false);
+        if (each === c) {
+          await expect
+            .poll(
+              async () =>
+                (await serverHolds(page, [t.s], [])).orders.flatMap((o) =>
+                  o.events.map((e) => e.kind),
+                ),
+              { timeout: 60_000 },
+            )
+            .toContain('kitchen_ready');
+        } else {
+          await drained(each.page);
+        }
       }
-    }
+    });
 
     // Everyone sees S whole: the kitchen gets both offline rounds and marks them ready, and a
     // takes the payment in cash, then closes its shift.
@@ -221,57 +248,69 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
         },
         { timeout: 60_000 },
       )
-      .toBe(2 + 5);
+      .toBe(2 + 6);
     const held = await serverHolds(page, tables, devicesIds);
     const on = (table: Table) => held.orders.filter((o) => o.table_id === table.id);
     const shiftOf = (d: Device) => held.shifts.find((s) => s.device_id === d.id);
     const shiftA = shiftOf(a);
     const shiftB = shiftOf(b);
     if (shiftA === undefined || shiftB === undefined) throw new Error('A shift never arrived.');
+    expect(held.shifts).toHaveLength(2);
 
-    // Every sale exactly once: one order per table, none on the table b moved away from.
+    // Every sale exactly once: one order per table, none on the table b moved away from. M6,
+    // charged by both registers, keeps both payments and is flagged for a person.
     expect(on(t.m4)).toHaveLength(0);
-    const want: [Table, string[], number, [string, number, number, string][]][] = [
-      [t.s, [agua.name, plato.name, taco.name], 20400, [['cash', 20400, 0, shiftA.id]]],
-      [t.m1, [plato.name, taco.name], 17400, [['cash', 17400, 0, shiftA.id]]],
-      [
-        t.m2,
-        [plato.name, taco.name],
-        17400,
-        [
-          ['card', 5800, 0, shiftA.id],
-          ['cash', 11600, 0, shiftA.id],
-        ],
+    const [A, B] = [shiftA.id, shiftB.id];
+    const s = expectOrder(on(t.s), 'S', {
+      dishes: [agua, plato, taco],
+      total: 20400,
+      payments: [['cash', 20400, 0, A]],
+      flags: [],
+    });
+    expectOrder(on(t.m1), 'M1', {
+      dishes: [plato, taco],
+      total: 17400,
+      payments: [['cash', 17400, 0, A]],
+      flags: [],
+    });
+    expectOrder(on(t.m2), 'M2', {
+      dishes: [plato, taco],
+      total: 17400,
+      payments: [
+        ['card', 5800, 0, A],
+        ['cash', 11600, 0, A],
       ],
-      [t.m3, [taco.name], 5800, [['card', 5800, 1000, shiftB.id]]],
-      [t.m5, [plato.name], 11600, [['cash', 11600, 0, shiftB.id]]],
-    ];
-    for (const [table, dishes, total, payments] of want) {
-      const orders = on(table);
-      expect(orders, table.label).toHaveLength(1);
-      const [o] = orders;
-      if (o === undefined) continue;
-      expect(o.status).toBe('closed');
-      // The mock knows only its demo dishes as the catalog (`state.py` `_CONTEXT`), so a dish a
-      // test made is `unknown_menu_item` there; the real server reads its own catalog.
-      // TODO: #1975 drop this filter once the mock reads its live menu.
-      const flags = o.flags.filter((f) => f !== 'unknown_menu_item');
-      expect(flags, `${table.label} is not flagged`).toEqual([]);
-      const live = o.lines.filter((l) => l.void === null).map((l) => l.name);
-      expect(live.sort()).toEqual(dishes);
-      const sent = o.lines.every((l) => l.sent_at !== null);
-      expect(sent, 'every dish was sent').toBe(true);
-      expect(o.totals.total).toBe(total);
-      const paid = o.payments
-        .filter((p) => p.reversal === null)
-        .map((p) => [p.method, p.amount, p.tip, p.shift_id])
-        .sort();
-      expect(paid).toEqual(payments);
-    }
-    // The void stayed, and S kept the kitchen's ready and all three rounds.
-    const voided = on(t.m3)[0]?.lines.filter((l) => l.void !== null) ?? [];
+      flags: [],
+    });
+    const m3 = expectOrder(on(t.m3), 'M3', {
+      dishes: [taco],
+      total: 5800,
+      payments: [['card', 5800, 1000, B]],
+      flags: [],
+    });
+    expectOrder(on(t.m5), 'M5', {
+      dishes: [plato],
+      total: 11600,
+      payments: [['cash', 11600, 0, B]],
+      flags: [],
+    });
+    expectOrder(on(t.m6), 'M6', {
+      dishes: [taco],
+      total: 5800,
+      payments: [
+        ['card', 5800, 0, B],
+        ['cash', 5800, 0, A],
+      ],
+      flags: ['sync_conflict'],
+    });
+    // The void stayed, authorized by someone other than the cashier (Marisol's PIN).
+    const voided = m3.lines.filter((l) => l.void !== null);
     expect(voided.map((l) => l.name)).toEqual([agua.name]);
-    const sEvents = on(t.s)[0]?.events.map((e) => e.kind) ?? [];
+    const proof = voided[0]?.void;
+    expect(proof?.authorized_by, 'the void names who authorized it').toEqual(expect.any(String));
+    expect(proof?.authorized_by).not.toBe(proof?.by);
+    // S kept the kitchen's ready and all three rounds.
+    const sEvents = s.events.map((e) => e.kind);
     expect(sEvents).toContain('kitchen_ready');
     expect(sEvents.filter((k) => k === 'sent')).toHaveLength(3);
     // Nothing doubled: every line, payment and event id once.
@@ -293,17 +332,25 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
     const reportB = await shiftReport(page, shiftB.id);
     const methods = (r: typeof reportA) =>
       r.by_method.map((m) => [m.method, m.count, m.amount, m.tips]).sort();
-    expect([reportA.orders_closed, reportA.net_sales, reportA.tips]).toEqual([3, 55200, 0]);
+    // Each drawer's money is its own payments, whatever arrived first.
     expect(methods(reportA)).toEqual([
       ['card', 1, 5800, 0],
-      ['cash', 3, 49400, 0],
+      ['cash', 4, 55200, 0],
     ]);
-    expect([reportB.orders_closed, reportB.net_sales, reportB.tips]).toEqual([2, 17400, 1000]);
-    expect([reportB.voids_count, reportB.voids_amount]).toEqual([1, 3000]);
     expect(methods(reportB)).toEqual([
-      ['card', 1, 5800, 1000],
+      ['card', 2, 11600, 1000],
       ['cash', 1, 11600, 0],
     ]);
+    expect([reportA.tips, reportA.voids_count]).toEqual([0, 0]);
+    expect([reportB.tips, reportB.voids_count, reportB.voids_amount]).toEqual([1000, 1, 3000]);
+    // A sale counts in one shift only: M6's in the shift whose payment closed it first on the
+    // server (contract section 5.5), which depends on the order of arrival. Together: six
+    // tickets and 784.00 of sales, M6 counted once.
+    expect([reportA.orders_closed, reportB.orders_closed]).toEqual(
+      reportA.orders_closed === 4 ? [4, 2] : [3, 3],
+    );
+    expect(reportA.net_sales + reportB.net_sales).toBe(78400);
+    expect(reportB.net_sales).toBe(reportB.orders_closed === 3 ? 23200 : 17400);
 
     // The devices show what the server holds: every table free on both registers, no S ticket
     // left in the kitchen.

@@ -237,9 +237,10 @@ export async function drained(page: Page): Promise<void> {
 
 export interface Line {
   id: string;
+  menu_item_id: string;
   name: string;
   qty: string;
-  void: unknown;
+  void: { by: string; authorized_by: string | null } | null;
   sent_at: string | null;
 }
 
@@ -260,6 +261,40 @@ export interface ServerOrder {
   events: { id: string; kind: string }[];
   checks: { id: string }[];
   totals: { total: number };
+}
+
+/** What one table's order must be on the server, by the hand count. */
+export interface Want {
+  dishes: Dish[];
+  total: number;
+  /** [method, amount, tip, shift id], every payment, none reversed. */
+  payments: [string, number, number, string][];
+  flags: string[];
+}
+
+/** The table has exactly one order, closed, and it is what the hand count says. */
+export function expectOrder(orders: ServerOrder[], label: string, want: Want): ServerOrder {
+  expect(orders, `${label} has one order`).toHaveLength(1);
+  const [o] = orders;
+  if (o === undefined) throw new Error(`${label} has no order.`);
+  expect(o.status, label).toBe('closed');
+  // The mock knows only its demo dishes as the catalog (`state.py` `_CONTEXT`), so a dish a test
+  // made is `unknown_menu_item` there; the real server reads its own catalog.
+  // TODO: #1975 drop this filter once the mock reads its live menu.
+  const flags = o.flags.filter((f) => f !== 'unknown_menu_item');
+  expect(flags, `${label}'s flags`).toEqual(want.flags);
+  const live = o.lines.filter((l) => l.void === null);
+  expect(live.map((l) => [l.name, l.menu_item_id]).sort(), `${label}'s dishes`).toEqual(
+    want.dishes.map((d) => [d.name, d.id]).sort(),
+  );
+  expect(
+    o.lines.every((l) => l.sent_at !== null),
+    `${label}: every dish was sent`,
+  ).toBe(true);
+  expect(o.totals.total, `${label}'s total`).toBe(want.total);
+  const paid = o.payments.map((p) => [p.method, p.amount, p.tip, p.shift_id, p.reversal]).sort();
+  expect(paid, `${label}'s payments`).toEqual(want.payments.map((p) => [...p, null]).sort());
+  return o;
 }
 
 export interface ServerShift {
