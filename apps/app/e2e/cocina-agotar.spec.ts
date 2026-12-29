@@ -87,7 +87,11 @@ test.describe('the kitchen marks a dish agotado from Cocina (#1664)', () => {
     await shot(cook, '1664-agotar-sheet');
     await dish.click();
     taps += 1;
-    expect(taps).toBe(2);
+    // #1877: the sheet stays open to tick more dishes; one button marks what is ticked.
+    await expect(dish).toHaveAttribute('aria-pressed', 'true');
+    await cook.getByTestId('cocina-agotar-confirm').click();
+    taps += 1;
+    expect(taps).toBe(3);
     await expect(cook.getByRole('dialog')).toHaveCount(0);
     await expect(cook.getByTestId('cocina-sold-out-done')).toContainText(
       `${gringa} quedó agotado.`,

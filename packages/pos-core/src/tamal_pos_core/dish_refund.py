@@ -118,11 +118,13 @@ class Asked:
 
 @dataclass(frozen=True)
 class Worked:
-    """What the rule gives one refund: its amount by the rule, and whether it went over."""
+    """What the rule gives one refund: its amount by the rule, whether it went over, and each
+    dish's part of that amount (line id, how much of it, centavos), as the refund lists them."""
 
     id: str
     computed: int
     over: bool
+    shares: tuple[tuple[str, Decimal, int], ...] = ()
 
 
 def _whole(value: Decimal) -> bool:
@@ -213,6 +215,7 @@ def _work(
         free = False
         computed = 0
         took: dict[str, Decimal] = {}
+        shares: list[tuple[str, Decimal, int]] = []
         for line_id, qty in lead.items:
             line = lines.get(line_id)
             before = done.get(line_id, Decimal(0)) + took.get(line_id, Decimal(0))
@@ -221,6 +224,7 @@ def _work(
                 over = True
                 continue
             computed += share
+            shares.append((line_id, qty, share))
             # #1750: the rule gives only what the units paid for are worth
             free = free or takes_free(line, before, qty)
             took[line_id] = took.get(line_id, Decimal(0)) + _paid_part(line, before, qty)
@@ -241,7 +245,10 @@ def _work(
         if not over:
             for line_id, qty in took.items():
                 done[line_id] = done.get(line_id, Decimal(0)) + qty
-        worked.extend(Worked(id=r.id, computed=computed, over=over or free) for r in group)
+        worked.extend(
+            Worked(id=r.id, computed=computed, over=over or free, shares=tuple(shares))
+            for r in group
+        )
     return Ledger(worked=worked, done=done, left=left, tips_back=frozenset(tips_back))
 
 
@@ -281,6 +288,8 @@ class Refund:
     data: DishRefundData
     computed: int
     over: bool
+    shares: tuple[tuple[str, Decimal, int], ...]
+    """`Worked.shares`: they add up to `computed`."""
 
 
 # TODO: #1785 a courtesy on the whole order frees every line too: read it as `comped`.
@@ -330,10 +339,10 @@ def standing_refunds(order: Order) -> list[Refund]:
     parsed = [(e, d) for e in order.events if (d := refund_data(e)) is not None]
     lines, payments = _facts(order)
     worked = {w.id: w for w in work_out(lines, payments, (_asked(e, d) for e, d in parsed))}
-    out = [
-        Refund(event=e, data=d, computed=worked[str(e.id)].computed, over=worked[str(e.id)].over)
-        for e, d in parsed
-    ]
+    out = []
+    for e, d in parsed:
+        w = worked[str(e.id)]
+        out.append(Refund(event=e, data=d, computed=w.computed, over=w.over, shares=w.shares))
     return sorted(out, key=lambda r: (instant_ms(r.event.at), str(r.event.id)))
 
 
@@ -359,7 +368,6 @@ def refund_shift_ids(orders: Iterable[Order]) -> set[UUID]:
     }
 
 
-# TODO: #1687 the ERP's daily sales and product mix should subtract these refunds.
 # TODO: #1699 flag a recorder without `pos.pay` and a refund on an order that is not closed.
 def refunds_off(order: Order) -> bool:
     """A dish refund does not fit the bill: unreadable, or over (`standing_refunds`). The server

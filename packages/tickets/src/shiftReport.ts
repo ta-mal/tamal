@@ -526,6 +526,15 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
       ),
     );
 
+  // #1888 (proposed): what each delivery app pays, already in "Otro" above; never cash
+  if (context.deliveryApps !== undefined && context.deliveryApps.length > 0) {
+    blocks.push(text(paper.shift.deliveryApps));
+    for (const app of context.deliveryApps)
+      blocks.push(
+        row(`   ${paper.shift.methodCount(app.app, app.count)}`, formatCentavos(app.amount)),
+      );
+  }
+
   // What ties net sales to the money above (contract 03 section 5.5 rule 4), only when there is
   // something to tie; #1822: as rows that add up to what was charged
   blocks.push(...tieOutBlocks(report));
