@@ -906,6 +906,8 @@ export interface CourtesyItem {
    * @pattern ^[a-z0-9_]+$
    */
   reason_code: string;
+  /** Since TM-1800 (#1800, proposed): the order's `table_label` (Mesa 4), or none. */
+  table_label?: string | null;
 }
 
 /**
@@ -1062,6 +1064,44 @@ export interface Discount {
    * @pattern ^[a-z0-9_]+$
    */
   reason_code: string;
+}
+
+/**
+ * One discount of a shift's sales that is not a dish's courtesy (since TM-1800, #1800,
+ * proposed, recommended default "descuentos-en-corte"): a percent or amount off a live line of
+ * a closed ticket, or the discount of the whole bill ("Descuento a la cuenta"), with the bill,
+ * the reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its
+ * own part (money rule 4, `discount_amount` of its gross); the bill's, what it shared out over
+ * the live lines (their `amounts.discount` less their own). The rows plus the dishes'
+ * courtesies (`courtesy_items`) are what `ShiftReport.discounts` counts.
+ */
+export interface DiscountItem {
+  /** What it took off the bill. */
+  amount: Centavos;
+  at: string;
+  /** The manager whose PIN allowed it. Named in `ShiftReport.staff_names`. */
+  authorized_by?: string | null;
+  /** Who gave it. Named in `ShiftReport.staff_names`. */
+  by: string;
+  folio: string;
+  /** `percent` or `amount`; the whole bill's may be a `courtesy` too. */
+  kind: DiscountKind;
+  /** The dish's line; null: the discount of the whole bill. */
+  line_id?: string | null;
+  /** The dish's name when it was sold; null for the whole bill. */
+  name?: string | null;
+  note?: string | null;
+  order_id: string;
+  /** For kind = percent. */
+  percent?: DecimalString | null;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+  /** The order's, or none. */
+  table_label?: string | null;
 }
 
 /**
@@ -3877,6 +3917,26 @@ export interface QuickCountCreate {
 }
 
 /**
+ * Since TM-1800 (#1800, proposed): how many discounts (or courtesies) of one reason a
+ * shift's sales gave, and what they took off, every one counted, listed or not.
+ */
+export interface ReasonTotal {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  /**
+   * @minimum 1
+   * @maximum 9999
+   */
+  count: number;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+}
+
+/**
  * One ingredient arrived: what came and what was paid for all of it.
  */
 export interface ReceiptCreate {
@@ -4231,7 +4291,21 @@ export interface ShiftReport {
    * @minimum 0
    */
   courtesy_items_omitted?: number;
+  /** Since TM-1800 (#1800, proposed): every courtesy that `courtesies` counts, listed or not, summed by reason, the biggest first (then the code). They add up to `courtesies`. */
+  courtesy_reasons?: ReasonTotal[];
   difference?: Centavos | null;
+  /**
+   * Since TM-1800 (#1800, proposed): each discount of this shift's closed tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; the whole bill's first). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `discount_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  discount_items?: DiscountItem[];
+  /**
+   * Since TM-1800 (#1800): how many discounts beyond the 50 listed are left out of `discount_items`.
+   * @minimum 0
+   */
+  discount_items_omitted?: number;
+  /** Since TM-1800 (#1800, proposed): every row of `discount_items`, listed or not, summed by reason, the biggest first (then the code). With `courtesies` they add up to `discounts`. */
+  discount_reasons?: ReasonTotal[];
   /** Centavos, >= 0. */
   discounts: Centavos;
   /**
