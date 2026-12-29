@@ -1,5 +1,7 @@
 # 03 - Tamal API contract (v0.34)
 
+Change log: since TM-2039 this header no longer grows. Each contract PR's one-line note `packages/api-contracts/src/tamal_contracts/changes/contract/TM-<n>.md` is its change log (the lines below are the older ones, kept as written); the decision behind a change is a file in `docs/decisions/entries/`.
+
 Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, TM-1931; TM-1883, 2026-12-28, proposed, recommended
 default (waiter loop r62) "nota-de-mesa": version only, a new shared vector `vectors/order_note.json` (two tablets editing a
 table's note, `Order.note`, end alike in any order of arrival: its own clock `changed_at.note`, a clear is a change, a tablet
@@ -13,13 +15,6 @@ TM-1859, #1859, 2026-12-27, proposed,
 recommended default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
 `GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged;
 note `changes/contract/TM-1859.md`;
-TM-1817, #1817, 2026-12-27 (note `changes/contract/TM-1817.md`), approved by ERMO
-2026-12-27 (waiter loop r49) "para-llevar-en-mesas": additive, order event kind `picked_up` ("Entregar" on a take-out paid
-before pickup, `data` `{}`, `pos.sell`, no PIN, after #1775's `table_allergy`; set once, the earliest stands) and an
-optional `data.add_on_of` on the `opened` event of a "+ Agregar" take-out (the bill it goes out with; stored as sent),
-section 5.15; shared vectors `packages/pos-core/tests/vectors/handed_out.json`; migration
-`20261230010000_pos_order_picked_up.sql`; minimum app unchanged (no min_app note: an older tablet keeps a paid take-out in
-"Cuentas cerradas" and carries the new event as it carries any);
 TM-1800, 2026-12-28, #1800, proposed,
 recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
 `discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
@@ -72,7 +67,8 @@ default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
 its cut; shared vectors `shift_report.json`; no migration; minimum app not raised (0.32.0, #1814's: an older tablet prints its
 own corte as before); 0.203.0 (#1814) is on main and open PRs claim versions up to 0.204.0, so this takes 0.205.0 (it was
-0.191.0, then 0.192.0); v0.203.0, 2026-12-27, #1810, proposed,
+0.191.0, then 0.192.0);
+v0.203.0, 2026-12-27, #1810, proposed,
 recommended default "corregir-cambio" (waiter loop r46): additive, the order event kind `change_corrected` ("Corregir
 cambio" on a paid cash sale, `ChangeFixData`: the payment, its shift and the change the guest really got; the payment is
 never rewritten; per payment the latest counted one by (`at`, id) stands and moves the drawer that counts the payment by
@@ -84,7 +80,8 @@ skew tolerance, as a hand-over) or anything else is stored, marked `unproven`, i
 the order `permission_missing`, never refused; a correction naming another shift than its payment's counts in no drawer
 (#1772's rule); migration `20261228140000_pos_change_corrected.sql` (the enum value); minimum app 0.32.0 (0.199.0 is on
 main, #1776; open PRs claim up to 0.202.0 and apps 0.31.0 to 0.37.0, but not 0.32.0, so this takes 0.203.0; it was 0.189.0,
-then 0.197.0); v0.199.0, 2026-12-27, #1776, proposed, recommended
+then 0.197.0);
+v0.199.0, 2026-12-27, #1776, proposed, recommended
 default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
 instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
 millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
