@@ -100,13 +100,17 @@ def test_after_enviar_a_managers_pin_takes_it_off_and_the_kitchen_gets_a_correct
     assert table_allergy_corrections(cleared).allergens == ["tree_nuts"]
 
 
-def test_a_manager_who_holds_pos_void_herself_needs_no_second_pin() -> None:
+def test_after_enviar_a_manager_clearing_herself_still_names_her_pin() -> None:
+    # Every clear after a send carries the manager's PIN, so the kitchen is always told.
     stored, _ = _push(None, _with(SENT, NUTS))
-    cleared, flags = _push(
-        stored, _with(stored, _clear(3, [NUTS], ["tree_nuts"], t=30, by=MANAGER))
-    )
-    assert flags == []
+    bare = _clear(3, [NUTS], ["tree_nuts"], t=30, by=MANAGER)
+    marked, flags = _push(stored, _with(stored, bare))
+    assert SyncFlag.permission_missing in flags
+    assert _shown(marked) == ["tree_nuts"]
+    own = _clear(4, [NUTS], ["tree_nuts"], t=40, by=MANAGER, authorized_by=MANAGER)
+    cleared, _ = _push(marked, _with(marked, own))
     assert table_allergy(cleared) is None
+    assert table_allergy_corrections(cleared).allergens == ["tree_nuts"]
 
 
 @pytest.mark.parametrize("authorized_by", [None, WAITER], ids=["no PIN", "a waiter's PIN"])
@@ -129,11 +133,27 @@ def test_after_enviar_without_a_manager_it_is_stored_flagged_and_the_kitchen_kee
     assert table_allergy_corrections(approved).allergens == ["tree_nuts"]
 
 
-def test_a_clear_pushed_with_the_send_it_came_before_waits_for_a_manager() -> None:
-    # Offline: mark, take it off, Enviar, all in one push. The server cannot tell which came
-    # first, so it takes the safe side and the kitchen keeps the allergy until a manager vouches.
-    pushed = _with(SENT, NUTS, _clear(3, [NUTS], ["tree_nuts"], t=5))
-    cleared, flags = _push(None, pushed)
+def test_offline_take_off_then_enviar_in_one_push_needs_no_manager() -> None:
+    # Offline: mark, take it off, Enviar (the send at t=10), all in one push.
+    mark = _mark(2, t=2, allergens=["tree_nuts"])
+    cleared, flags = _push(None, _with(SENT, mark, _clear(3, [mark], ["tree_nuts"], t=5)))
+    assert flags == []
+    assert table_allergy(cleared) is None
+
+
+@pytest.mark.parametrize("t", [10, 15], ids=["same instant", "after"])
+def test_a_clear_pushed_with_a_send_before_it_waits_for_a_manager(t: float) -> None:
+    # The send went first (or at the same instant: the safe side): the kitchen saw the allergy.
+    mark = _mark(2, t=2, allergens=["tree_nuts"])
+    cleared, flags = _push(None, _with(SENT, mark, _clear(3, [mark], ["tree_nuts"], t=t)))
+    assert SyncFlag.permission_missing in flags
+    assert _shown(cleared) == ["tree_nuts"]
+
+
+def test_a_send_the_server_held_needs_a_manager_whatever_the_clear_says_its_clock() -> None:
+    stored, _ = _push(None, _with(SENT, NUTS))
+    early = _clear(3, [NUTS], ["tree_nuts"], t=1)  # dated before the send it never saw
+    cleared, flags = _push(stored, _with(stored, early))
     assert SyncFlag.permission_missing in flags
     assert _shown(cleared) == ["tree_nuts"]
 

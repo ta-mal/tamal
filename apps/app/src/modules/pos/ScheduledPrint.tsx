@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  dueClears,
+  readAllergyOwed,
+  removeAllergyOwed,
+  staleClears,
+} from '../../local/allergyClearOwed';
 import { useDeviceOrderCommands } from '../../local/orderStore';
 import { readOwed, removeOwed } from '../../local/pickupOwed';
 import { dueToPrint, staleOwed } from '../../local/pickupView';
@@ -76,6 +82,34 @@ export function ScheduledPrint({ deviceId }: { deviceId: string }) {
         });
     }
   }, [orders, commands, deviceId, hasSnapshot, now]);
+
+  // TM-2089: the correction slips of a table allergy this tablet took off after a send print once
+  // the server answered the clear (its order holds it counting); stale ones leave the list.
+  const clearsInFlight = useRef(new Set<string>());
+  const clearsStale = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (orders === null || commands === null) return;
+    const owed = readAllergyOwed();
+    if (owed.size === 0) return;
+    const stale = hasSnapshot === true ? staleClears(orders, owed) : [];
+    const seen = new Map<string, number>();
+    for (const eventId of stale) {
+      const first = clearsStale.current.get(eventId) ?? now;
+      if (now - first >= TICK_MS) removeAllergyOwed(eventId);
+      else seen.set(eventId, first);
+    }
+    clearsStale.current = seen;
+    for (const { orderId, eventId } of dueClears(orders, owed)) {
+      if (clearsInFlight.current.has(eventId)) continue;
+      clearsInFlight.current.add(eventId);
+      commands
+        .printAllergyClearForDevice(orderId, eventId)
+        .catch(() => undefined)
+        .finally(() => {
+          clearsInFlight.current.delete(eventId);
+        });
+    }
+  }, [orders, commands, hasSnapshot, now]);
 
   if (failed.length === 0) return null;
   return (

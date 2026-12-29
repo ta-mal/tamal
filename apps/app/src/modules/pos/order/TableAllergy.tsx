@@ -116,7 +116,8 @@ function TableAllergySheet({
 }) {
   const commands = useOrderCommands();
   const pos = usePosContext();
-  const marked = removablesOf(order);
+  const marked = removablesOf(order, pos?.deviceId ?? null);
+  const waiting = marked.filter((item) => item.pending === true);
   const sent = sentToKitchen(order);
   // After Enviar the "×" asks a manager's PIN, on the pad in this same sheet.
   const [target, setTarget] = useState<Removable | null>(null);
@@ -216,6 +217,11 @@ function TableAllergySheet({
                 disabled={saving}
                 onRemove={(item) => void remove(item)}
               />
+              {waiting.length > 0 && (
+                <p className="pos-table-allergy-pending" data-testid="table-allergy-pending">
+                  {T.pending(waiting.map((item) => item.name))}
+                </p>
+              )}
             </>
           )}
           <div className="pos-allergy" role="group" aria-label={T.title}>

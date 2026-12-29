@@ -1,5 +1,10 @@
 import type { Order, Station } from '@tamal/api-client';
-import { allergyClearTicket, allergyParts, type TicketContext } from '@tamal/tickets';
+import {
+  allergyClearTicket,
+  allergyParts,
+  tableAllergyCorrectionsOf,
+  type TicketContext,
+} from '@tamal/tickets';
 import type { PrintJob } from '../print/queue';
 import { stationOf } from './kitchenDocs';
 
@@ -32,9 +37,16 @@ export function allergyClearJob(
   );
   if (event === undefined) return null;
   const listed: unknown = event.data?.allergens;
-  const allergens = Array.isArray(listed)
+  const taken = Array.isArray(listed)
     ? (listed as unknown[]).filter((c): c is string => typeof c === 'string')
     : [];
+  // What the order says was taken off now, within what this clear takes off: an allergen another
+  // mark it did not name still shows is never "SIN ALERGIA". Nothing left: no slip.
+  const told = tableAllergyCorrectionsOf(order);
+  const allergens = taken.filter((code) => told.allergens.includes(code));
+  const toldWords = new Set(told.others.map((w) => w.toLowerCase()));
+  const others = allergyParts(event.note).filter((w) => toldWords.has(w.toLowerCase()));
+  if (allergens.length === 0 && others.length === 0) return null;
   return {
     id: `${order.id}:${station.id}:allergy-clear:${eventId}`,
     stationId: station.id,
@@ -42,7 +54,7 @@ export function allergyClearJob(
     ticket: allergyClearTicket({
       order,
       station,
-      clear: { allergens, others: allergyParts(event.note) },
+      clear: { allergens, others },
       authorizedBy: event.authorized_by ?? null,
       sentAt: event.at,
       context,

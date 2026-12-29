@@ -1,8 +1,8 @@
 """TM-2089 (proposed, recommended default, waiter loop r111): "Quitar" on the table's allergy on
 the server (migration 20261230090000). A `table_allergy_cleared` is stored with its order like any
-event. On an order already sent to the kitchen, one whose person holds no `pos.void` and that
-names no manager is stored, never refused, marked `unproven` in the database and flags the order
-`permission_missing`: the allergy still shows. A manager's own clear takes it off."""
+event. On an order already sent to the kitchen, one that names no manager's PIN
+(`authorized_by`), a manager's own included, is stored, never refused, marked `unproven` in the
+database and flags the order `permission_missing`: the allergy still shows."""
 
 import datetime as dt
 from uuid import UUID, uuid4
@@ -29,7 +29,7 @@ def _event(
 
 
 @pytest.mark.parametrize("who", ["cashier", "manager"])
-def test_a_clear_after_a_send_needs_a_manager(rig: Rig, who: str) -> None:
+def test_a_clear_after_a_send_needs_a_managers_pin(rig: Rig, who: str) -> None:
     tablet = rig.device()
     waiter = rig.person("cashier")
     clearer = waiter if who == "cashier" else rig.person("manager")
@@ -54,17 +54,13 @@ def test_a_clear_after_a_send_needs_a_manager(rig: Rig, who: str) -> None:
     finally:
         rig.sent_on_order_day = False
 
+    # Neither names a manager's PIN (`authorized_by`): a manager clearing herself must type it too.
     result = answer.results[0]
     assert result.outcome in {PushOutcome.applied, PushOutcome.merged}, result
+    assert p.SyncFlag.permission_missing in result.flags, result
     stored = rig.stored(base.id)
     assert stored is not None
     (held,) = [e for e in stored.events if e.id == clear.id]
-    if who == "cashier":
-        assert p.SyncFlag.permission_missing in result.flags, result
-        assert held.unproven is True
-        found = table_allergy(stored)
-        assert found is not None and found.allergens == ["tree_nuts"]
-    else:
-        assert p.SyncFlag.permission_missing not in result.flags, result
-        assert held.unproven is False
-        assert table_allergy(stored) is None
+    assert held.unproven is True
+    found = table_allergy(stored)
+    assert found is not None and found.allergens == ["tree_nuts"]

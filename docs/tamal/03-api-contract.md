@@ -3093,11 +3093,16 @@ the mark and it (case aside for words), so a mark it does not name (another tabl
 in any order of arrival) still shows, and a mark naming nothing goes only when a counted clear names it.
 A clear counts unless the server marked it `unproven`, or once a counted `event_vouched` names it. Before
 any dish of the order was sent (a line's `sent_at`, or a `sent` event) its `by` needs only `pos.sell`.
-After, its `by` or `authorized_by` (a manager's PIN, proven like any event's, section 5.7) needs
-`pos.void`: the server checks it as the clear first arrives, against the order with the push (a send in
-the same push counts as before the clear: the safe side). One without it is stored, never refused,
-marked `unproven`, and flags the order `permission_missing` while no counted vouch names it; it takes
-nothing off. The reading is `tamal_pos_core.table_allergy` and the tablets' `tableAllergyOf` (vectors
+After, its `authorized_by` (a manager's PIN, hers too when she clears it herself, proven like any
+event's, section 5.7) needs `pos.void`: the server checks it as the clear first arrives, against the
+order it held (any send) and the push (a send the tablet dated at or before the clear: an offline tablet
+that took a wrong chip off and then tapped Enviar pushes both at once; trusting its own clock for its own
+order grants nothing a waiter cannot do before a send; a tie keeps the allergy), and the mark is
+set once (a send another tablet pushes later does not change it). One without it is stored, never
+refused, marked `unproven`, and flags the order `permission_missing` while no counted vouch names it; it
+takes nothing off. A tablet writes `unproven: true` on its own clear after a send until the server
+answers (the server ignores what a push brings there), so its Cocina and paper keep the allergy until the
+server proved the manager; the correction slip prints once the clear counts. The reading is `tamal_pos_core.table_allergy` and the tablets' `tableAllergyOf` (vectors
 `table_allergy.json` "cleared"). What a counted clear with an `authorized_by` (or a vouched one) took off
 that no mark still shows is the kitchen's correction (`table_allergy_corrections`): Cocina shows and the
 stations that got a dish print "CORRECCIÓN: sin alergia a Nueces". A "Revisado" then needs only the marks

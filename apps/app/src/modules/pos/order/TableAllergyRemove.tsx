@@ -1,6 +1,7 @@
 import type { Order } from '@tamal/api-client';
-import { tableAllergyOf } from '@tamal/tickets';
+import { allergyParts, tableAllergyOf } from '@tamal/tickets';
 import { useCallback, useEffect, useState } from 'react';
+import { clearCounts } from '../../../local/allergyClearOwed';
 import type { TableAllergyClearInput } from '../../../local/tableAllergyDocs';
 import { type Authority, approverMode } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
@@ -14,20 +15,44 @@ const T = S.pos.tableAllergy;
 export interface Removable {
   name: string;
   input: TableAllergyClearInput;
+  /** A clear this tablet made after Enviar waits for the server: still shown, no "×". */
+  pending?: boolean;
+}
+
+/** The codes and lower-case words that a clear of this tablet, not yet answered, takes off. */
+function pendingOf(order: Pick<Order, 'events'>, deviceId: string | null) {
+  const codes = new Set<string>();
+  const words = new Set<string>();
+  for (const event of order.events ?? []) {
+    if (event.kind !== 'table_allergy_cleared' || event.unproven !== true) continue;
+    if (deviceId === null || event.device_id !== deviceId || clearCounts(order, event.id)) continue;
+    const listed: unknown = event.data?.allergens;
+    if (Array.isArray(listed)) {
+      for (const code of listed) if (typeof code === 'string') codes.add(code);
+    }
+    for (const word of allergyParts(event.note)) words.add(word.toLowerCase());
+  }
+  return { codes, words };
 }
 
 /** The marked allergens and typed words of the table, each as a chip that can come off (TM-2089). */
-export function removablesOf(order: Pick<Order, 'events'>): Removable[] {
+export function removablesOf(order: Pick<Order, 'events'>, deviceId: string | null): Removable[] {
   const table = tableAllergyOf(order);
   if (table === null) return [];
+  const waiting = pendingOf(order, deviceId);
   return [
     ...table.allergens.map((code) => ({
       name: Object.hasOwn(S.pos.dishInfo.allergen, code)
         ? ((S.pos.dishInfo.allergen as Record<string, string>)[code] ?? code)
         : code,
       input: { allergens: [code], others: [] },
+      pending: waiting.codes.has(code),
     })),
-    ...table.others.map((word) => ({ name: word, input: { allergens: [], others: [word] } })),
+    ...table.others.map((word) => ({
+      name: word,
+      input: { allergens: [], others: [word] },
+      pending: waiting.words.has(word.toLowerCase()),
+    })),
   ];
 }
 
@@ -46,18 +71,20 @@ export function MarkedChips({
       {items.map((item) => (
         <li key={item.name} className="pos-table-allergy-mark">
           <span>{item.name}</span>
-          <button
-            type="button"
-            className="pos-table-allergy-x"
-            aria-label={T.remove(item.name)}
-            data-testid="table-allergy-remove"
-            disabled={disabled}
-            onClick={() => {
-              onRemove(item);
-            }}
-          >
-            ×
-          </button>
+          {item.pending !== true && (
+            <button
+              type="button"
+              className="pos-table-allergy-x"
+              aria-label={T.remove(item.name)}
+              data-testid="table-allergy-remove"
+              disabled={disabled}
+              onClick={() => {
+                onRemove(item);
+              }}
+            >
+              ×
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -84,6 +111,11 @@ export function ClearPin({
   const { manager, ready, waitMs } = pin;
   return (
     <section className="pos-void-pad pos-table-allergy-pin" data-ready={ready}>
+      {authority.managers.length === 0 && (
+        <p className="pos-ticket-error" role="alert">
+          <span>{S.pos.voidSheet.noManagers}</span>
+        </p>
+      )}
       {mode === 'pick' && (
         <div className="pos-group" role="radiogroup" aria-label={S.pos.voidSheet.who}>
           <div className="pos-quick">

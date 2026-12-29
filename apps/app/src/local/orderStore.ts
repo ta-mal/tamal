@@ -123,6 +123,12 @@ import { joinTableBills } from './tableJoin';
 import { holdLines } from './lineHold';
 import { heldFromKitchen } from './pickup';
 import { recordKitchenFired, setPickup } from './pickupDocs';
+import {
+  addAllergyOwed,
+  clearCounts,
+  readAllergyOwed,
+  removeAllergyOwed,
+} from './allergyClearOwed';
 import { allergyClearJob, stationsToTell } from './allergyClearPrint';
 import {
   mayClearWithoutManager,
@@ -584,6 +590,13 @@ export interface OrderCommands {
    * print.
    */
   printHeldKitchenForDevice(orderId: string, eventId: string): Promise<PrintOutcome | null>;
+  /**
+   * TM-2089: prints the correction slips of a table allergy this tablet took off after a send, for
+   * the device's own timer: once the order holds the clear counting (the server answered it), to
+   * every station that got a dish, with what the order says was taken off. Leaves the clear off
+   * the owed list first; before the server answers it does nothing.
+   */
+  printAllergyClearForDevice(orderId: string, eventId: string): Promise<void>;
   /** #170: hands an open order to an active person who may sell. Writes `waiter_changed`. */
   changeWaiter(orderId: string, staffId: string): Promise<Order>;
   /**
@@ -2363,9 +2376,8 @@ export function createOrderCommands(
             return after;
           }),
         );
-        if (made.sent && made.eventId !== '') {
-          await printAllergyClearQuietly(orderId, made.eventId);
-        }
+        // Its slip is owed: it prints once the server answered the clear (`ScheduledPrint`).
+        if (made.sent && made.eventId !== '') addAllergyOwed([made.eventId]);
         return (await readOrder(await writable(database), orderId)) ?? done;
       } finally {
         approval?.keys.proofKey.fill(0);
@@ -2475,6 +2487,16 @@ export function createOrderCommands(
 
     // The device's own entry (a ticket for dishes already sent is no sale act): no person needed.
     printHeldKitchenForDevice: (orderId, eventId) => printHeld(orderId, eventId),
+
+    printAllergyClearForDevice: async (orderId, eventId) => {
+      if (!readAllergyOwed().has(eventId)) return;
+      const order = await readOrder(await writable(database), orderId);
+      // Not answered yet (or marked and not vouched): it stays owed.
+      if (order === null || !clearCounts(order, eventId)) return;
+      // Off the list first, so a reload or a second look never prints it twice.
+      removeAllergyOwed(eventId);
+      await printAllergyClearQuietly(orderId, eventId);
+    },
 
     changeWaiter: (orderId, staffId) =>
       selling(() =>
@@ -3536,7 +3558,10 @@ export function useOrderCommands(): OrderCommands | null {
  */
 export function useDeviceOrderCommands(
   deviceId: string | null,
-): Pick<OrderCommands, 'printHeldKitchenForDevice' | 'saveHeldServedForDevice'> | null {
+): Pick<
+  OrderCommands,
+  'printHeldKitchenForDevice' | 'saveHeldServedForDevice' | 'printAllergyClearForDevice'
+> | null {
   return useMemo(
     () =>
       deviceId === null

@@ -67,8 +67,17 @@ describe('recordTableAllergyClear (TM-2089)', () => {
       note: 'fresa',
       data: { allergens: ['tree_nuts'], cycle: 0 },
     });
-    expect(tableAllergyOf(after)).toBeNull();
-    expect(tableAllergyCorrectionsOf(after)).toEqual({
+    // Written `unproven`: it takes no effect here until the server answers (its pull replaces the
+    // event with `unproven: false` and it starts counting).
+    expect(clear?.unproven).toBe(true);
+    expect(tableAllergyOf(after)?.allergens).toEqual(['tree_nuts']);
+    expect(tableAllergyCorrectionsOf(after)).toEqual({ allergens: [], others: [] });
+    const answered: Order = {
+      ...after,
+      events: (after.events ?? []).map((e) => (e.id === id(990) ? { ...e, unproven: false } : e)),
+    };
+    expect(tableAllergyOf(answered)).toBeNull();
+    expect(tableAllergyCorrectionsOf(answered)).toEqual({
       allergens: ['tree_nuts'],
       others: ['fresa'],
     });

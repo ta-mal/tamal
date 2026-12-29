@@ -746,13 +746,16 @@ class OrderEventKind(StrEnum):
     # clear names both the mark and it (`tamal_pos_core.table_allergy`, vectors
     # `table_allergy.json` "cleared"), so a mark it does not name (added later, on any tablet, in
     # any order of arrival) still shows. Before any dish of the order was sent its `by` needs only
-    # `pos.sell`, no PIN. Once a dish was sent, its `by` or `authorized_by` (a manager's PIN,
-    # proven like any event's, section 5.7) needs `pos.void`: the server checks it as the clear
-    # first arrives, and one without it (or that arrives in the same push as a send: the safe side)
-    # is stored, marked `unproven`, flags the order `permission_missing` and takes nothing off
-    # until a counted `event_vouched` names it; never refused. One that counts with an
-    # `authorized_by` (or vouched) is a correction: Cocina and the kitchen paper say "CORRECCIÓN:
-    # sin alergia a Nueces" (`table_allergy_corrections`).
+    # `pos.sell`, no PIN. Once a dish was sent, its `authorized_by` (a manager's PIN, hers too when
+    # she clears it herself, proven like any event's, section 5.7) needs `pos.void`: the server
+    # checks it as the clear first arrives (set once: a send it learns of later changes nothing),
+    # and one without it on an order it held sent, or pushed with a send dated at or before it, is stored,
+    # marked `unproven`, flags the order `permission_missing` and takes nothing off until a counted
+    # `event_vouched` names it; never refused. The tablet writes `unproven: true` on its own clear
+    # after a send until the server answers (what a push brings is ignored), so its Cocina and
+    # paper keep the allergy meanwhile. One that counts with an `authorized_by` (or vouched) is a
+    # correction: Cocina and the kitchen paper say "CORRECCIÓN: sin alergia a Nueces"
+    # (`table_allergy_corrections`).
     table_allergy_cleared = "table_allergy_cleared"
 
 
@@ -871,7 +874,11 @@ class OrderEvent(Model):
         "`event_vouched` of the order that is not marked names it. Since v0.165.0 (#1689, "
         "proposed): so is a `dish_refunded` whose `authorized_by` is missing or lacked `pos.void` "
         "when it arrived; a marked refund still counts as given (the money went) and its corte "
-        "row says `unverified`.",
+        "row says `unverified`. Since TM-2089 (proposed): so is a `table_allergy_cleared` on an "
+        "order sent to the kitchen whose `authorized_by` is missing or lacked `pos.void` when it "
+        "arrived; it takes nothing off until vouched. The one place a device writes it: `true` on "
+        "its own such clear until the server answers (ignored by the server), so that tablet keeps "
+        "the allergy meanwhile.",
     )
     waste_cost: NonNegativeCents | None = Field(
         default=None,

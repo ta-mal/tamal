@@ -105,6 +105,11 @@ export function recordTableAllergyClear(
             id: approval.eventId,
             authorized_by: approval.id,
             authorization_proof: approval.proof,
+            // A clear after a send takes no effect on this tablet (its Cocina, header or paper)
+            // until the server answers: it ignores what a push brings for `unproven` and sets its
+            // own mark, and the pull then replaces this copy (a proven clear comes back
+            // `unproven: false` and counts). The safe side: the kitchen keeps the allergy meanwhile.
+            unproven: true,
           }),
       note: note === '' ? null : note,
     },

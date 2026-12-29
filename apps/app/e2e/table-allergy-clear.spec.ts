@@ -101,16 +101,36 @@ test.describe('taking a table’s allergy off (TM-2089)', () => {
     await header.click();
     const sheet = page.getByRole('dialog', { name: 'Alergia en la mesa' });
     await expect(sheet.getByText('Toca × para quitar una alergia mal marcada.')).toBeVisible();
+    // The server must hold this clear before the send arrives: a clear that comes in the same push
+    // as a send is marked unproven (the safe side) and the allergy stays.
+    const clearPushed = page.waitForResponse(
+      (r) =>
+        r.url().endsWith('/v1/pos/sync/push') &&
+        r.ok() &&
+        (r.request().postData() ?? '').includes('table_allergy_cleared'),
+      { timeout: 30_000 },
+    );
     await sheet.getByRole('button', { name: 'Quitar Nueces' }).click();
     await expect(sheet).toBeHidden();
     await expect(header).toHaveText('Alergia');
     await expect(page.getByTestId('table-allergy-undo')).toContainText(
       'Se quitó la alergia a Nueces',
     );
+    await clearPushed;
 
     // After Enviar: the same × asks a manager's PIN; the last digit applies it.
     await mark();
+    // The server must hold the send before the clear arrives: a clear that comes in the same push
+    // as the send is marked unproven (the safe side), and would never count.
+    const sendPushed = page.waitForResponse(
+      (r) =>
+        r.url().endsWith('/v1/pos/sync/push') &&
+        r.ok() &&
+        (r.request().postData() ?? '').includes('"sent"'),
+      { timeout: 30_000 },
+    );
     await page.getByRole('button', { name: /^Enviar \(/ }).click();
+    await sendPushed;
     await expect(page.getByText(/^Enviado \d/).last()).toBeVisible();
     await header.click();
     await expect(
@@ -124,6 +144,8 @@ test.describe('taking a table’s allergy off (TM-2089)', () => {
     ).toBeVisible();
     await typePin(page, '1111');
     await expect(sheet).toBeHidden();
-    await expect(header).toHaveText('Alergia');
+    // After Enviar the clear takes effect only once the mock answered it: the header changes then
+    // (until then it still says Nueces and the kitchen keeps seeing the allergy).
+    await expect(header).toHaveText('Alergia', { timeout: 15_000 });
   });
 });

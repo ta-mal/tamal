@@ -949,6 +949,10 @@ export const S = {
           ? 'Gerente: escribe tu PIN para quitar la alergia'
           : `Gerente: escribe tu PIN para quitar la alergia a ${name}`,
       back: 'Volver',
+      // DECISION (proposed, TM-2089): a clear after Enviar waits for the server; until then the
+      // kitchen still sees the allergy and the chip has no "×".
+      pending: (names: readonly string[]) =>
+        `Se quitó ${names.join(', ')}; cocina la sigue viendo hasta que se confirme.`,
       removeFailed: 'No se pudo quitar la alergia. Intenta otra vez.',
       save: 'Marcar alergia',
       pickOne: 'Elige o escribe la alergia',

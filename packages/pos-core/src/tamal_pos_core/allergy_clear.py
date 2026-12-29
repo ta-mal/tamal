@@ -3,15 +3,21 @@
 "Quitar" on a chip of the table's allergy adds a `table_allergy_cleared` event (the marks are
 never rewritten; `table_allergy` reads what still shows). Before any dish of the order went to the
 kitchen the waiter's own clear is enough: nobody cooked from it. Once a dish was sent, the kitchen
-may already be cooking around the allergy, so the clear needs a manager: its `by` or its
-`authorized_by` (a manager's PIN, proven like any event's) must hold `pos.void`.
+may already be cooking around the allergy, so the clear needs a manager's PIN: its
+`authorized_by` (proven like any event's) must hold `pos.void`, a manager clearing herself
+included, so every clear after a send is a correction the kitchen is told about (`is_correction`).
 
-The server checks it as the clear first arrives, against the order as it stands with the push
-(stored or pushed: a send in the same push counts, since the server cannot tell which came first,
-and the safe side is to keep the allergy). One that fails is stored like everything else, never
-refused, and marked `unproven` (the server's mark, set once, kept), so it takes nothing off on any
-screen until a manager's counted `event_vouched` names it; while it stands unvouched the order is
-`permission_missing`. Pure: no clock, no database.
+The server checks it as the clear first arrives: the order it already held was sent, or the push
+brings a send dated at or before the clear (an offline tablet that took a wrong chip off and then
+tapped Enviar pushes both at once; its own clock orders its own acts). Trusting that order grants
+nothing a waiter cannot do anyway, since before a send any waiter may take a mark off; a send the
+server already held is never the tablet's word. A tie keeps the allergy. One that fails is stored
+like everything else, never refused, and marked `unproven` (the server's mark, set once, kept), so
+it takes nothing off on any screen until a manager's counted `event_vouched` names it; while it
+stands unvouched the order is `permission_missing`. Pure: no clock, no database.
+
+Set once, like every server mark: a clear the server took before it learned of a send (another
+tablet's, pushed later) stays a clear before the send. The tablet that made it had sent nothing.
 """
 
 from collections.abc import Collection, Mapping
@@ -31,24 +37,31 @@ def sent_to_the_kitchen(order: Order) -> bool:
 def unbacked_allergy_clears(
     stored: Order | None, merged: Order, staff: Mapping[UUID, Collection[Permission]] | None
 ) -> frozenset[UUID]:
-    """The new `table_allergy_cleared` events that arrive on an order already sent to the kitchen
-    (`merged`, the push included) with neither their `by` nor their `authorized_by` holding
-    `pos.void` in `staff` (the server's list as they arrive). None when the staff is not known,
+    """The new `table_allergy_cleared` events without an `authorized_by` holding `pos.void` in
+    `staff` (the server's list as they arrive) that arrive on an order the server already held
+    sent, or with a send in the push dated at or before them. None when the staff is not known,
     as every permission check."""
     if staff is None or not sent_to_the_kitchen(merged):
         return frozenset()
     held = {event.id for event in stored.events} if stored is not None else set()
+    held_sent = stored is not None and sent_to_the_kitchen(stored)
+    was_sent = {line.id for line in stored.lines if line.sent_at} if stored is not None else set()
+    # When each send this push brings happened, by the tablet's word (see the module's note).
+    sends = [line.sent_at for line in merged.lines if line.sent_at and line.id not in was_sent]
+    sends += [e.at for e in merged.events if e.kind is OrderEventKind.sent and e.id not in held]
 
     def manager(who: UUID | None) -> bool:
         return who is not None and Permission.pos_void in staff.get(who, ())
 
+    # TODO: #2114 the manager's proof signs the clear's kind, order, id and cycle, not its
+    # `event_ids`, `allergens` or note; a modified tablet could widen what a PIN takes off.
     return frozenset(
         event.id
         for event in merged.events
         if event.kind is OrderEventKind.table_allergy_cleared
         and event.id not in held
-        and not manager(event.by)
         and not manager(event.authorized_by)
+        and (held_sent or any(at <= event.at for at in sends))
     )
 
 
