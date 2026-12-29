@@ -163,6 +163,9 @@ export function SplitSheet({
   // as it is, never as a split by dish that would put every shared dish on one check.
   const keepsSeats = useMemo(() => {
     if (order.split_mode !== 'by_seat' || mode !== 'by_item') return false;
+    // #2018: after a cobro a split by seat is fixed; the sheet only regroups it by dish (every
+    // dish there has a seat or a share, `regroupBlocked`), so it bills the same until one moves.
+    if (afterPay) return false;
     if (Object.keys(shareRows).length > 0) return false; // #1618: a shared dish is a split by dish
     const seats = seatSplit(order);
     if (seats?.count !== count) return false;
@@ -172,7 +175,7 @@ export function SplitSheet({
       Object.entries(placement).every(([line, seq]) => now[line] === seq) &&
       Object.entries(seats.placement).every(([line, seq]) => placement[line] === seq)
     );
-  }, [order, mode, count, placement, shareRows]);
+  }, [order, mode, count, placement, shareRows, afterPay]);
 
   // #1618: "Por asiento" is lit only while the sheet still shows that split; once the person
   // switches mode or moves a dish, the mode chip they chose is the lit one.

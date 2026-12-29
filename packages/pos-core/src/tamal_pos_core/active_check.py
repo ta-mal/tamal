@@ -158,6 +158,8 @@ def moved_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
     running behind, or one that lies) is not seen here (#1748)."""
     if order.split_mode is not SplitMode.by_item:
         return False
+    # TODO: #2021 also flag a dish whose check clock is later than a cobro on a check paid in
+    # full (an equal-value swap on a paid check leaves its total and is not seen here).
     owing = {c.id for c in order.checks if c.totals.due > 0}
     charged: dict[UUID, list[dt.datetime]] = {}
     for x in order.payments:

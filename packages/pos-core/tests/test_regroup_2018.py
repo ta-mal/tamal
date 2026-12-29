@@ -13,6 +13,7 @@ import pytest
 from pos_documents import CTX, edit, line, order, payment, priced, with_line
 
 from tamal_contracts import pos as p
+from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
 from tamal_pos_core.regroup import center_checks, regroup
@@ -173,7 +174,8 @@ def test_the_regroup_merges_with_no_flag_and_the_paid_check_stays_paid() -> None
     count, place, share = _choice(VECTORS["regroup"][0])
     found = regroup(base, count, place, share)
     assert found.refused is None
-    pushed = _saved(base, found.count, found.places, t=10)
+    # 20 minutes after the cobro: past the clock-skew tolerance, so a flag would show.
+    pushed = _saved(base, found.count, found.places, t=1200)
     merged = merge_order(base, pushed, CTX)
     assert merged.result.outcome is not PushOutcome.rejected
     result = merged.document
@@ -190,13 +192,38 @@ def test_the_regroup_merges_with_no_flag_and_the_paid_check_stays_paid() -> None
     assert result.flags == []
 
 
+@pytest.mark.parametrize(
+    ("moved", "to"),
+    [(2, 2), (3, 1)],
+    ids=["a paid dish moved off the paid check", "a dish moved onto the paid check"],
+)
+def test_a_pushed_regroup_that_changes_the_paid_check_is_flagged(moved: int, to: int) -> None:
+    """The tablet refuses these (`line_paid`, `check_paid`); a tablet that sends one anyway (an
+    older or tampered one) is stored and flagged, never refused: the paid check is then paid more
+    than it owes, or owes a dish after its cobro. The regroup comes 20 minutes after the cobro,
+    past the merge's clock-skew tolerance (#1748)."""
+    base = _r103()
+    count, place, share = _choice(VECTORS["regroup"][0])
+    found = regroup(base, count, place, share)
+    places = dict(found.places)
+    places[_vid(2, moved)] = (to, ())
+    pushed = _saved(base, found.count, places, t=1200)
+    merged = merge_order(base, pushed, CTX)
+    assert merged.result.outcome is not PushOutcome.rejected
+    result = merged.document
+    assert result is not None
+    first = next(c for c in result.checks if c.seq == 1)
+    assert first.totals.total != first.totals.paid
+    assert SyncFlag.sync_conflict in result.flags
+
+
 def test_each_family_pays_its_part_after_the_regroup() -> None:
     base = _r103()
     count, place, share = _choice(VECTORS["regroup"][0])
     found = regroup(base, count, place, share)
-    regrouped = _saved(base, found.count, found.places, t=10)
-    cash = payment(2, 18126, t=20, method="cash").model_copy(update={"check_id": _vid(1, 2)})
-    pays = edit(regrouped, 20, payments=[*regrouped.payments, cash])
+    regrouped = _saved(base, found.count, found.places, t=1200)
+    cash = payment(2, 18126, t=1260, method="cash").model_copy(update={"check_id": _vid(1, 2)})
+    pays = edit(regrouped, 1260, payments=[*regrouped.payments, cash])
     stored = merge_order(base, regrouped, CTX).document
     result = merge_order(stored, pays, CTX).document
     assert result is not None

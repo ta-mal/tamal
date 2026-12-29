@@ -18,6 +18,7 @@ import {
   wholeUnits,
 } from '../../../local/orderDocs';
 import { centerChecks } from '../../../local/regroup';
+import { splitLocked } from '../../../local/splitDocs';
 import { freeReason } from '../../../local/closeAtZero';
 import {
   useLocalCatalog,
@@ -506,11 +507,18 @@ export function OrderScreen({
   // every dish added goes there until another is tapped. Lit: that one, else the first open one.
   const [pickedChecks, setPickedChecks] = useState<Readonly<Record<string, string>>>({});
   // #2018 (proposed, recommended default, waiter loop r103): "Al centro" is a pick too: the next
-  // dishes with no seat are shared by the checks with no cobro. With seats on, the seat strip's
-  // "Mesa" chip ("Toda la mesa, sin asiento") is that pick until a check or a seat is tapped.
+  // dishes with no seat are shared by the checks with no cobro. With seats on, tapping the seat
+  // strip's "Mesa" chip ("Toda la mesa, sin asiento") picks it; after a cobro it is also where a
+  // dish with no seat goes until a check or a seat is tapped. Before any cobro the lit check stays
+  // the default (#1737).
   const rawPick = order === null ? undefined : pickedChecks[order.id];
   const wantsCenter =
-    rawPick === CENTER_PICK || (rawPick === undefined && seatStrip && seatNow === null);
+    rawPick === CENTER_PICK ||
+    (rawPick === undefined &&
+      seatStrip &&
+      seatNow === null &&
+      order !== null &&
+      splitLocked(order));
   const activeCheck =
     order !== null && checkPickable(order)
       ? wantsCenter && centerChecks(order).length >= 2

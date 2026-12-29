@@ -172,7 +172,8 @@ export function regroupPlan(
         sortedAsk.length > 0
           ? sortedAsk.length === now[1].length && sortedAsk.every((s, i) => s === now[1][i])
           : now[1].length === 0 && placement[line.id] === now[0];
-      if (!same) {
+      // A holder the split dropped (0) cannot be kept in a new split: the dish stays.
+      if (!same || now[0] === 0 || now[1].includes(0)) {
         const held = holders(line)
           .map((id) => position.get(id) ?? 0)
           .filter((n) => paid.has(n));

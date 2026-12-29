@@ -111,6 +111,23 @@ describe('the split sheet after a check was paid (#2018)', () => {
     expect(html(paidEqual)).toContain('Ya hay un cobro en esta mesa');
   });
 
+  it('after seat 1 of a split by seat is paid, the sheet opens ready to regroup, not locked', () => {
+    const split = splitBySeat(seated, actor(5));
+    const paid = addPayment(
+      split,
+      { checkId: bySeq(split)[0]?.id ?? '', method: 'cash', amount: 8500, tip: 0, tendered: 8500 },
+      actor(20),
+      id(700),
+    );
+    expect(splitWords(paid)).toBe('Cambiar división');
+    const markup = html(paid);
+    expect(markup).not.toContain('Ya hay un cobro en esta mesa');
+    expect(markup).toContain('Cuenta 1 · ya cobrada');
+    expect(markup).toContain('$85.00');
+    expect(markup).toContain('<span>Dividir</span>');
+    expect(markup).not.toMatch(/aria-disabled="true"><span>Dividir</);
+  });
+
   it('before any payment, a check left with no dish drops instead of blocking Dividir', () => {
     const split = splitBySeat(seated, actor(5));
     const second = split.lines?.find((l) => l.seat === 2);

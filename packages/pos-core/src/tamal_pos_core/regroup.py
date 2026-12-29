@@ -141,7 +141,8 @@ def regroup(
             now = (position.get(x.check_id, 0), now_shares if len(now_shares) > 1 else ())
             asked = tuple(sorted(shares.get(x.id, ())))
             same = asked == now[1] if asked else (not now[1] and placement.get(x.id) == now[0])
-            if not same:
+            # A holder the split dropped (0) cannot be kept in a new split: the dish stays.
+            if not same or 0 in (now[0], *now[1]):
                 return Regroup(
                     refused="line_paid",
                     seq=min({position[c] for c in _holders(x) if c in position} & paid_at),
