@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from './base';
 import {
   enter,
@@ -12,9 +13,9 @@ import {
 /**
  * TM-2148 (proposed, recommended default, waiter loop r129): a station chip on Cocina shows its
  * pending tickets ("Barra 2", nothing at 0), and an empty station says "Hay 1 comanda en Barra."
- * with one tap to that station. The test makes its own two stations, so what the other tests
- * leave on Cocina and Barra changes nothing; the sale is kept on the tablet. The rules are pinned
- * by `stationCounts.test.ts`.
+ * with one tap to that station. The test's tablet gets two stations of its own, so what the other
+ * tests leave on Cocina and Barra changes nothing; the sale is kept on the tablet. The rules are
+ * pinned by `stationCounts.test.ts`.
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
@@ -23,56 +24,73 @@ const SIZES = [
   { name: 'phone 390x844', viewport: { width: 390, height: 844 } },
   { name: 'portrait tablet 768x1024', viewport: { width: 768, height: 1024 } },
 ];
-const madeStations: string[] = [];
 
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
 const chip = (page: Page, name: string, count?: number) =>
-  page
-    .locator('.cocina-stations')
-    .getByRole('button', {
-      name: count === undefined ? name : `${name} ${String(count)}`,
-      exact: true,
-    });
+  page.locator('.cocina-stations').getByRole('button', {
+    name: count === undefined ? name : `${name} ${String(count)}`,
+    exact: true,
+  });
 
-/** Two stations of the test's own, and a dish sent to the second. */
-async function makeStationsAndDish(
-  page: Page,
-  quiet: string,
-  busy: string,
-  dish: string,
-): Promise<void> {
-  const listed = await page.request.get('/v1/stations', { headers: OWNER });
-  const [first] = ((await listed.json()) as { items: { location_id: string }[] }).items;
+/**
+ * The mock keeps no station a test creates, so this tablet's download (`/v1/pos/snapshot`) gets
+ * two more stations of its own, and the dish is made to go to the second: what other tests leave
+ * on Cocina and Barra changes nothing here. Call it before the page loads the app.
+ */
+async function giveOwnStations(page: Page, quiet: string, busy: string, dish: string) {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
-  if (first === undefined || category === undefined) throw new Error('The demo data is missing.');
-  const ids: string[] = [];
-  for (const name of [quiet, busy]) {
-    const made = await page.request.post('/v1/stations', {
-      headers: OWNER,
-      data: { location_id: first.location_id, name, kind: 'bar' },
-    });
-    expect(made.ok()).toBe(true);
-    const id = ((await made.json()) as { id: string }).id;
-    madeStations.push(id);
-    ids.push(id);
-  }
-  const item = await page.request.post('/v1/menu/items', {
+  if (category === undefined) throw new Error('The demo menu has no categories.');
+  const made = await page.request.post('/v1/menu/items', {
     headers: OWNER,
-    data: { name: dish, category_id: category.id, price: 3500, station_id: ids[1] },
+    data: { name: dish, category_id: category.id, price: 3500 },
   });
-  expect(item.ok()).toBe(true);
+  expect(made.ok()).toBe(true);
+  const ids = { quiet: randomUUID(), busy: randomUUID() };
+  await page.addInitScript(
+    (own) => {
+      const send = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const response = await send(input, init);
+        const url = input instanceof Request ? input.url : String(input);
+        if (!new URL(url, window.location.href).pathname.endsWith('/v1/pos/snapshot')) {
+          return response;
+        }
+        if (!response.ok) return response;
+        const body = (await response.clone().json()) as {
+          location: { id: string };
+          stations: Record<string, unknown>[];
+          menu_items: { name: string; station_id?: string | null }[];
+        };
+        for (const [id, name] of [
+          [own.quiet, own.quietName],
+          [own.busy, own.busyName],
+        ] as const) {
+          body.stations.push({
+            id,
+            location_id: body.location.id,
+            name,
+            kind: 'bar',
+            is_active: true,
+            sort_order: 1000,
+            version: 1,
+          });
+        }
+        for (const item of body.menu_items) {
+          if (item.name === own.dish) item.station_id = own.busy;
+        }
+        return new Response(JSON.stringify(body), {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        });
+      };
+    },
+    { ...ids, quietName: quiet, busyName: busy, dish },
+  );
 }
 
 test.describe('Cocina station chips carry their count (TM-2148)', () => {
-  test.afterEach(async ({ page }) => {
-    for (const id of madeStations.splice(0)) {
-      await page.request
-        .patch(`/v1/stations/${id}`, { headers: OWNER, data: { is_active: false }, timeout: 5_000 })
-        .catch(() => undefined);
-    }
-  });
-
   for (const size of SIZES) {
     test(`${size.name}: the count on the other chip, the line on the empty one, one tap there`, async ({
       page,
@@ -83,7 +101,7 @@ test.describe('Cocina station chips carry their count (TM-2148)', () => {
       const quiet = unique('Plancha');
       const busy = unique('Horno');
       const dish = unique('Pan');
-      await makeStationsAndDish(page, quiet, busy, dish);
+      await giveOwnStations(page, quiet, busy, dish);
       await keepSalesOnTablet(page);
       await pairByLink(page);
       await enter(page, 'Beto', '2222');
