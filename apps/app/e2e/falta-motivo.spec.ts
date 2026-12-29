@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, keepCloseReason, test } from './base';
-import { enter, lockTablet, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, lockTablet, pairByLink } from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -71,4 +71,37 @@ test('a $50.00 short corte asks why, and the manager reads the reason in Alertas
   await navigation(page).getByRole('button', { name: 'Ventas de hoy' }).click();
   const day = page.getByTestId('today-cash-row').filter({ hasText: tag });
   await expect(day).toHaveText(`Caja de Beto · Falta $50.00 · ${reason}`);
+});
+
+/**
+ * The blind count stays blind (security review): once "Debía haber" showed, leaving the step and
+ * reloading the app comes back to the same count and its reason, never to a fresh count he could
+ * make match. This tablet keeps what it writes (`keepSalesOnTablet`): nothing reaches the mock.
+ */
+test('after "Debía haber" showed, a reload comes back to the locked count, never to a new one', async ({
+  page,
+}) => {
+  await keepCloseReason(page);
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Beto', '2222');
+  await navigation(page).getByRole('button', { name: 'Caja' }).click();
+  await page.getByLabel('Fondo de caja').fill('1100');
+  await page.getByRole('button', { name: 'Abrir turno' }).click();
+  await page.getByRole('button', { name: 'Cerrar turno' }).click();
+  const counting = page.getByRole('dialog', { name: 'Contar el cajón' });
+  await counting.getByLabel('Cuántos $1,000.00').fill('1');
+  await counting.getByLabel('Cuántos $50.00').fill('1');
+  await expect(counting.getByTestId('counted-total')).toContainText('$1,050.00');
+  await counting.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+  const why = page.getByRole('dialog', { name: 'Diferencia en el cajón' });
+  await expect(why.getByTestId('reason-expected')).toHaveText('$1,100.00');
+
+  await page.reload();
+  await enter(page, 'Beto', '2222');
+  await navigation(page).getByRole('button', { name: 'Caja' }).click();
+  await page.getByRole('button', { name: 'Cerrar turno' }).click();
+  await expect(why.getByTestId('reason-counted')).toHaveText('$1,050.00');
+  await expect(why.getByTestId('reason-difference')).toHaveText('Falta $50.00');
+  await expect(counting).toHaveCount(0);
 });

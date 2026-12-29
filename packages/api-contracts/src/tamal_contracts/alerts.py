@@ -64,6 +64,7 @@ NO_REASON = "Sin motivo."
 
 def cash_difference_text(data: dict[str, Any]) -> tuple[str, str]:
     """#1998 (proposed, "falta-motivo"): "Caja de Mariana: falta $50.00" and the reason."""
+    # TODO: #2017 an agent tool that reads alerts leaves out `staff_name` and `note`
     difference = int(data["difference"])
     word = "falta" if difference < 0 else "sobra"
     title = f"Caja de {data['staff_name']}: {word} {_money(abs(difference))}"

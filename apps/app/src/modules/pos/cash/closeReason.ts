@@ -6,8 +6,8 @@ const T = S.pos.cash;
 
 /**
  * #1998 (proposed, recommended default "falta-motivo"): the rules of the reason step that comes
- * before a close whose count differs from what the drawer should hold. Pure: the sheet is
- * `CloseReason.tsx`.
+ * before a close whose count differs from what the drawer should hold. The sheet is
+ * `ReasonStep.tsx`; only the locked count below touches the tablet's storage.
  */
 
 /** A difference above this, short or over (centavos), cannot be closed without a reason. */
@@ -61,15 +61,39 @@ export function composeNote(choice: ReasonChoice): string | null {
 /**
  * The counts of the shifts whose reason step is open, by shift id. Once the figures were shown the
  * count is no longer blind, so it cannot be edited: closing the sheet and tapping "Cerrar turno"
- * again comes back to the same step with the same count. Cleared after a successful close.
+ * again comes back to the same step with the same count. Kept on the tablet (`localStorage`), so a
+ * reload of the app comes back to it too, and in memory when storage refuses. Cleared after a
+ * successful close.
  */
 const locked = new Map<string, readonly DenominationCount[]>();
+const keyOf = (shiftId: string) => `tamal.closeLock.${shiftId}`;
+
+function stored(shiftId: string): readonly DenominationCount[] | null {
+  try {
+    const raw = window.localStorage.getItem(keyOf(shiftId));
+    if (raw === null) return null;
+    const counted: unknown = JSON.parse(raw);
+    return Array.isArray(counted) && counted.length > 0 ? (counted as DenominationCount[]) : null;
+  } catch {
+    return null; // a broken or refused lock reads as none
+  }
+}
 
 export const lockCount = (shiftId: string, counted: readonly DenominationCount[]): void => {
   locked.set(shiftId, counted);
+  try {
+    window.localStorage.setItem(keyOf(shiftId), JSON.stringify(counted));
+  } catch {
+    // Storage refused: the lock lasts while the app stays open.
+  }
 };
 export const lockedCount = (shiftId: string): readonly DenominationCount[] | null =>
-  locked.get(shiftId) ?? null;
+  locked.get(shiftId) ?? stored(shiftId);
 export const clearLockedCount = (shiftId: string): void => {
   locked.delete(shiftId);
+  try {
+    window.localStorage.removeItem(keyOf(shiftId));
+  } catch {
+    // Storage refused: nothing was kept there.
+  }
 };

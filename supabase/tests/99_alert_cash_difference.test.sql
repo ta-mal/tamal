@@ -81,6 +81,16 @@ select throws_ok($$ select app.set_alert_seen(current_setting('t.id')::uuid, tru
 reset role;
 update public.membership set role = 'manager' where user_id = :UA;
 
+-- marking it seen: the member is no support, but the permissions of the session (alerts.read, costing.read, no reports.read) decide
+set local role authenticated;
+select pg_temp.act(:TA, 'support');
+select throws_ok($$ select app.set_alert_seen(current_setting('t.id')::uuid, true) $$, 'P0002', null,
+                 'who lacks reports.read finds no cash difference to mark, though alerts.read and costing.read');
+select pg_temp.act(:TA, 'manager');
+select lives_ok($$ select app.set_alert_seen(current_setting('t.id')::uuid, true) $$, 'who also holds reports.read marks it');
+select is((select status from public.alert where id = current_setting('t.id')::uuid), 'acknowledged', 'and it is seen');
+reset role;
+
 -- what a row may be
 select throws_ok($$ insert into public.alert (tenant_id, location_id, kind, shift_id, ingredient_id, value, data)
   values ('aaaaaaaa-0000-7000-8000-000000001998', 'a1a1a1a1-0000-7000-8000-000000001998', 'cash_difference', 'c2c2c2c2-0000-7000-8000-000000001998',
