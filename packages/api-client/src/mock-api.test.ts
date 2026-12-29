@@ -167,9 +167,8 @@ describe.skipIf(!canStart)('against the mock API', () => {
   });
 
   it('archives with no answer body', async () => {
-    const categories = await api.call('listMenuCategories');
-    const category = categories.items[0];
-    if (!category) throw new Error('The demo restaurant has no menu category.');
+    // An empty one: like the real API, the mock refuses to archive a category with dishes (TM-1934).
+    const category = await api.call('createMenuCategory', { body: { name: 'Para archivar' } });
     await expect(
       api.call('archiveMenuCategory', { path: { id: category.id } }),
     ).resolves.toBeUndefined();

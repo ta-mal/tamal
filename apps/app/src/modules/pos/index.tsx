@@ -69,6 +69,11 @@ export default function PosModule(props: ModuleScreenProps) {
             });
             setOrdering(null);
           }}
+          onClosedAtZero={({ orderId, text }) => {
+            // #1854: closed at $0.00 with one tap: back on Mesas, the toast says so and why.
+            setSentNotice({ target: { ...ordering, orderId, pay: false, split: false }, text });
+            setOrdering(null);
+          }}
         />
         <QrToast />
         <UndoChargeToast onOpen={setOrdering} />
