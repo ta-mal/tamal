@@ -1,9 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.259.0** (`API_VERSION` 0.259.0; v0.259.0, 2026-12-29, #1800, proposed,
+Date: 2026-12-02. Status: **proposed, v0.259.0** (`API_VERSION` 0.259.0; v0.259.0, 2026-12-28, #1800, proposed,
 recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
 `discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
-on the corte"); no migration; minimum app not raised by this PR; 0.223.0 (#1830) is on main and open PRs claim up to
+on the corte"); no migration; minimum app not raised by this PR; 0.241.0 (#1858) is on main and open PRs claim up to
 0.258.0, so this takes 0.259.0 (it was 0.231.0, then 0.242.0);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
