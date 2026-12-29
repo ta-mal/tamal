@@ -54,3 +54,30 @@ export function uncountedCorrections(
   for (const [id, why] of known) if (why !== null) out.set(id, why);
   return out;
 }
+
+/**
+ * #1824 (security review round 4): by movement id, the signed sum of the corrections among
+ * `movements` (one drawer's own) that count in that drawer (not `uncountedCorrections`) and
+ * `stands`, each put on the movement its chain of corrections ends at, as the drawer's expected
+ * cash counts them. The server's `correction_chain.chain_fixes`.
+ */
+export function chainFixes<
+  M extends Pick<CashMovement, 'id' | 'kind' | 'corrects_id' | 'flags' | 'amount'>,
+>(movements: readonly M[], stands: (m: M) => boolean = () => true): Map<string, number> {
+  const byId = new Map(movements.map((m) => [m.id, m]));
+  const skip = uncountedCorrections(movements);
+  const fixes = new Map<string, number>();
+  for (const m of movements) {
+    if (m.kind !== 'correction' || skip.has(m.id) || !stands(m)) continue;
+    let at: M = m;
+    const seen = new Set([m.id]);
+    while (at.kind === 'correction' && at.corrects_id != null) {
+      const next = byId.get(at.corrects_id);
+      if (next === undefined || seen.has(next.id)) break; // never: such a chain is uncounted
+      seen.add(next.id);
+      at = next;
+    }
+    if (at.kind !== 'correction') fixes.set(at.id, (fixes.get(at.id) ?? 0) + m.amount);
+  }
+  return fixes;
+}
