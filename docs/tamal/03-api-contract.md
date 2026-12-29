@@ -1,5 +1,7 @@
 # 03 - Tamal API contract (v0.34)
 
+Change log: since TM-2039 this header no longer grows. Each contract PR's one-line note `packages/api-contracts/src/tamal_contracts/changes/contract/TM-<n>.md` is its change log (the lines below are the older ones, kept as written); the decision behind a change is a file in `docs/decisions/entries/`.
+
 Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, TM-1931; TM-1883, 2026-12-28, proposed, recommended
 default (waiter loop r62) "nota-de-mesa": version only, a new shared vector `vectors/order_note.json` (two tablets editing a
 table's note, `Order.note`, end alike in any order of arrival: its own clock `changed_at.note`, a clear is a change, a tablet
@@ -17,6 +19,22 @@ TM-1800, 2026-12-28, #1800, proposed,
 recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
 `discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
 on the corte"); no migration; minimum app not raised by this PR (note `changes/contract/TM-1800.md`);
+TM-1824, #1824, 2026-12-27 (contract note `changes/contract/TM-1824.md`), proposed, recommended
+default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the table that was reversed is never cash she owes a drawer,
+whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
+`expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
+`HandIn.reverted` (additive, default 0); one another open shift received (`CashMovement.from_shift_id`, #1511) is given back by that
+receiving drawer and listed on its corte. A drawer gives back only what its receipts that name such a payment, made before its
+reversal, took in from her (their corrections applied; another shift's receipts only when they name her) after the live payments
+they name; the rest went back from her hand. A closed shift keeps what its close counted: a reversal after it, by its `at` or stored by the server after the close
+(`pos_payment.reversal_received_at`, #1560's clock), gives nothing back. Read from the documents alone (no new flag), so any order of
+arrival on any number of devices ends the same; shared vectors `packages/api-contracts/vectors/shift_report.json`
+(`hand_ins_cash_changed_to_card` and nineteen more). What a receipt took in follows its chain of corrections, as the drawer's
+expected cash counts them, and a receiving drawer never gives back more than its expected cash says it took in. It replaces #1485's rule for cash reversed on the drawer's register before a receipt
+(paid from the drawer, still hers), #1489's (paid from another register's open shift) and #1560's listing of such refunds after a close;
+`payment_shifts` no longer carries the reversal's register's shift; no migration. Caja says "Ana entregó
+$230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". It raises the minimum app
+(note `changes/min_app/TM-1824.md`: an older tablet keeps asking the waiter for that cash and counts the drawer short);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
@@ -2480,6 +2498,23 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    Once the check owes nothing (the dish charged, or the cobro reversed) it clears. Both clocks
    are the tablets' own: a move stamped before the cobro (a clock running behind) is not seen
    (#1748).
+   A third exception (#2018, waiter loop r103, proposed, recommended default) **"Cambiar
+   división" after a cobro**: a split by dish or by seat may be split again by dish when every
+   check any payment points at (a reversed one included) is in the split, every check a standing
+   payment points at is paid in full (none owes), and, in a
+   split by seat, every counting dish has a seat or a share. The checks a payment points at (a
+   reversed one included) keep their `id` and `seq`; a counting dish on a check paid in full
+   keeps its `check_id` and `share_check_ids`; no other dish goes on such a check. A check with
+   no dish and no payment that is not before one that is kept may be dropped (`in_split:
+   false`). It is written as any split (this rule's first paragraph, `split_mode: by_item`), so
+   the paid checks' totals do not change. Refused on the device otherwise
+   (`tamal_pos_core.regroup`, the tablet's `regroup.ts`, shared vectors
+   `packages/pos-core/tests/vectors/regroup.json`); the server merges it as any split. Equal
+   parts, by seat and back to one check stay fixed once a payment stands. In the same split, a
+   new counting dish with no seat (the waiter's "Mesa" or "Al centro") goes on the checks with no
+   payment standing, shared: `share_check_ids` = those checks in id order, `check_id` the first
+   of them by `seq`, `changed_at.check` its creation time, when there are two or more; with fewer
+   it goes on the picked check as before.
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the
@@ -2652,7 +2687,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3); since v0.97.0 (#1507, proposed), also every order no longer open whose `business_date` is the location's business today (`business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day, and a device keeps such an order until its business day is over. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; since v0.106.0 (#1489, proposed), also the closed shift of another register that paid back a waiter's cash at the table of such an order (section 5.5: open on the register the reversal was made on, at its `at`). |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) until #1824 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since #1824 (proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -2664,8 +2699,10 @@ order with no payment into a shift of the location (a courtesy, a cancelled orde
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
 is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
-One known gap (#1489, proposed): an open shift's register that paid back a waiter's cash at the table of an order of an earlier business day,
-whose shifts are all closed, does not get that order, so the device's expected cash leaves that refund out; the server's corte counts it.
+The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since
+#1824 (proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
+shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
+if that payment is reversed the device's expected cash leaves the give-back out; the server's corte counts it.
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own

@@ -12,10 +12,13 @@ import {
   closedOnDevice,
   failedVoidStations,
   cancelVoidedLineIds,
+  CENTER_PICK,
   PosError,
   voidWouldOverpay,
   wholeUnits,
 } from '../../../local/orderDocs';
+import { centerChecks } from '../../../local/regroup';
+import { splitLocked } from '../../../local/splitDocs';
 import { freeReason } from '../../../local/closeAtZero';
 import {
   useLocalCatalog,
@@ -33,7 +36,7 @@ import { owedPartsOf } from '../../../local/comboParts';
 import { lineOrigins } from '../../../local/lineOrigins';
 import { useJoinedBills } from '../../../local/useJoinedBills';
 import { lastTickets, lastVoidTickets } from './lastTickets';
-import { addedHereAfterClose, otherBillTarget } from './closedElsewhere';
+import { closedElsewhereText, otherBillTarget } from './closedElsewhere';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
 import { noteWhere } from '../../../pin/resume';
 import { S } from '../../../strings';
@@ -50,6 +53,8 @@ import { WholeRefundSheet } from './WholeRefundSheet';
 import { standingFixOf } from '../../../local/changeFix';
 import { FixChangeSheet } from './FixChangeSheet';
 import { useNow } from '../floor/FloorScreen';
+import { readyLineIdsOf } from '../floor/kitchenWait';
+import { useKitchenStaff } from '../../../local/useKitchen';
 import { QrNotes } from './QrNotes';
 import { RefundQrSheet } from './RefundQrSheet';
 import { useQrRefunds } from './useQrRefunds';
@@ -100,6 +105,7 @@ import { PickupBar } from './PickupBar';
 import { usePickup } from './usePickup';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
+import { sheetAddMerges } from './sheetMerge';
 import { droppableSoldOut } from './soldOutDrop';
 import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
@@ -300,6 +306,15 @@ export function OrderScreen({
     },
   );
   const stations = useStations();
+  // #1916: the sent dishes the kitchen marked done, read as the Mesas tile reads them.
+  const kitchenStaff = useKitchenStaff();
+  const readyLines = useMemo(
+    () =>
+      order === null
+        ? new Set<string>()
+        : readyLineIdsOf([order], now, { stations, kitchen: kitchenStaff }),
+    [order, now, stations, kitchenStaff],
+  );
   // #1854: "Cerrar cuenta · $0.00": one tap, no payment, back to Mesas with a toast naming why
   // the bill was free (the reason of its discount: "Comida de personal").
   const closeAtZeroNow = () => {
@@ -508,8 +523,25 @@ export function OrderScreen({
   // #1737 "cuenta-activa": after a split by dish, the check tapped on the Cuentas strip, per order;
   // every dish added goes there until another is tapped. Lit: that one, else the first open one.
   const [pickedChecks, setPickedChecks] = useState<Readonly<Record<string, string>>>({});
+  // #2018 (proposed, recommended default, waiter loop r103): "Al centro" is a pick too: the next
+  // dishes with no seat are shared by the checks with no cobro. With seats on, tapping the seat
+  // strip's "Mesa" chip ("Toda la mesa, sin asiento") picks it; after a cobro it is also where a
+  // dish with no seat goes until a check or a seat is tapped. Before any cobro the lit check stays
+  // the default (#1737).
+  const rawPick = order === null ? undefined : pickedChecks[order.id];
+  const wantsCenter =
+    rawPick === CENTER_PICK ||
+    (rawPick === undefined &&
+      seatStrip &&
+      seatNow === null &&
+      order !== null &&
+      splitLocked(order));
   const activeCheck =
-    order !== null && checkPickable(order) ? newDishCheck(order, pickedChecks[order.id]) : null;
+    order !== null && checkPickable(order)
+      ? wantsCenter && centerChecks(order).length >= 2
+        ? CENTER_PICK
+        : newDishCheck(order, rawPick)
+      : null;
   const orderKey = order?.id ?? null;
   const pickCheck = useCallback(
     (checkId: string) => {
@@ -523,8 +555,19 @@ export function OrderScreen({
       setPickedSeat(seat);
       const home = order === null ? null : seatHome(order, seat);
       if (home !== null) pickCheck(home);
+      // #2018: "Mesa" (no seat) is a dish for the whole table: al centro, once the bill is split
+      // by dish (before that there is no check to pick, and nothing is kept for later). A seat
+      // with no check of its own yet leaves "Al centro": its dish goes on the lit check.
+      if (order === null || orderKey === null) return;
+      if (seat === null && checkPickable(order)) pickCheck(CENTER_PICK);
+      if (seat !== null && home === null) {
+        setPickedChecks((was) => {
+          if (was[orderKey] !== CENTER_PICK) return was;
+          return Object.fromEntries(Object.entries(was).filter(([key]) => key !== orderKey));
+        });
+      }
     },
-    [order, pickCheck],
+    [order, orderKey, pickCheck],
   );
   /** The check a dish for `seat` goes on: a seat chosen in the dish's sheet picks its own. */
   const checkFor = useCallback(
@@ -1011,6 +1054,9 @@ export function OrderScreen({
   const closedElsewhere =
     !paying && !closedHere && sawOpen.current && order !== null && order.status === 'closed';
   const anotherBill = closedElsewhere ? otherBillTarget(order, floor, target) : null;
+  const elsewhereText = closedElsewhere
+    ? closedElsewhereText(order, pos?.deviceId, weightItems)
+    : null;
   const lostUnderSheet =
     paying && !paidHere.current && (order === null || order.status === 'cancelled');
   if (unavailable !== null) {
@@ -1054,11 +1100,13 @@ export function OrderScreen({
           // D32: another device closed the check this one had open.
           <div className="pos-empty" role="alert" data-testid="closed-elsewhere">
             <b>{S.pos.orderScreen.closedElsewhereTitle}</b>
-            <span>
-              {addedHereAfterClose(order, pos?.deviceId)
-                ? S.pos.orderScreen.closedElsewhereSaved
-                : S.pos.orderScreen.closedElsewhereNothing}
-            </span>
+            {/* #1988: what the closing tablet never saw is still owed: how much, and which */}
+            {elsewhereText?.due != null && (
+              <span className="pos-receipt-note is-bad" data-testid="closed-elsewhere-due">
+                {elsewhereText.due}
+              </span>
+            )}
+            <span>{elsewhereText?.note}</span>
             {anotherBill !== null && onOpenAnother !== undefined && (
               <button
                 type="button"
@@ -1341,6 +1389,7 @@ export function OrderScreen({
         />
         <Ticket
           order={order}
+          readyLines={readyLines}
           rows={rows}
           origins={origins}
           guestChips={
@@ -1714,7 +1763,7 @@ export function OrderScreen({
             actions.add(
               chosen.item,
               { ...choice, ...checkFor(choice.seat) },
-              false,
+              sheetAddMerges(chosen.item, chosen.mode),
               withExtra && text !== null
                 ? later((rowKey, saved) => {
                     const where = rowWhere(saved, rowKey, origins);
