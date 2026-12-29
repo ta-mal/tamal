@@ -41,6 +41,7 @@ def _canonical_ids(raw: object) -> list[UUID]:
     return found
 
 
+# TODO: #2136 key a send with no or an unknown station as the tablet does (first kitchen station).
 def _station(event: OrderEvent) -> str | None:
     named = event.data.get("station_id")
     return named if isinstance(named, str) else None

@@ -464,6 +464,7 @@ export function kitchenTickets(
     const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
     // TM-2126: a dish two tablets sent is drawn once, by its station's earliest send; a send
     // with nothing new is no ticket and makes no later one an "Adición".
+    // TODO: #2136 draw only among sends inside the window (a far-behind clock hides the dish).
     const drawn = ticketLines(order, (event) => stationOf(event, stations));
     const sentEvents = (order.events ?? [])
       .filter(

@@ -1275,6 +1275,7 @@ export function createOrderCommands(
         const target = station ?? fallback;
         if (target === undefined) return null;
         // TM-2126: only what this send drew: a dish another tablet sent earlier is its ticket.
+        // TODO: #2136 that tablet prints it; if it is off at the fire time, no slip prints.
         const ids = new Set(ticketLines(order, (e) => stationOf(e, stations)).get(event.id) ?? []);
         // #1673: a dish remade once the hold ended (another tablet's "Mandar ya", or the fire time
         // before this tablet woke) went out on its REHACER, which replaces this ticket's dish.

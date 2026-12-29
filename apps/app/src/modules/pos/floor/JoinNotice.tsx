@@ -76,6 +76,7 @@ export function useJoinNotice(floor: Floor | null) {
 }
 
 /** TM-2126: the sends already judged, for the whole session (a floor opened again says none twice). */
+// TODO: #2136 keep it across a reload (a reload within the window tells again).
 const TOLD_SENT_TWICE = new Set<string>();
 
 /**
