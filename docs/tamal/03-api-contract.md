@@ -1,10 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.259.0** (`API_VERSION` 0.259.0; v0.259.0, 2026-12-28, #1800, proposed,
+Date: 2026-12-02. Status: **proposed** (`API_VERSION` is counted from the notes in `changes/`, TM-1931; TM-1800, 2026-12-28, #1800, proposed,
 recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
 `discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
-on the corte"); no migration; minimum app not raised by this PR; 0.241.0 (#1858) is on main and open PRs claim up to
-0.258.0, so this takes 0.259.0 (it was 0.231.0, then 0.242.0);
+on the corte"); no migration; minimum app not raised by this PR (note `changes/contract/TM-1800.md`);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
@@ -2994,7 +2993,7 @@ an order discount), and `courtesies` sums those (case `courtesy_units`). A dish 
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
 back nothing (`vectors/dish_refund.json`).
 
-**Discounts on the corte** (since v0.259.0, #1800, proposed, "descuentos-en-corte"). `discounts` counts
+**Discounts on the corte** (since TM-1800, #1800, proposed, "descuentos-en-corte"). `discounts` counts
 every discount of the shift's closed tickets, the courtesies included. `ShiftReport.discount_items` lists
 each one that is not a dish's courtesy: a percent or amount off a live line (its own part, money rule 4)
 and the whole bill's discount (what it shared out over the live lines: their `amounts.discount` less their
