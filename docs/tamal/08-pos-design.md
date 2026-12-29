@@ -139,8 +139,11 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
 - **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
-  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per waiter with open
-  tables, the longest wait first: "Ana · 3 mesas · 18 min máx". A chip turns amber at the same
+  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per signed-in waiter
+  (proposed, recommended default "todos-en-tira", waiter loop r81, #1948; it was one chip per
+  waiter with open tables): those with open tables first, the longest wait first, "Ana · 3 mesas
+  · 18 min máx"; those signed in today with none read "Pepe · 0", faded, at the end (a tap says
+  "Pepe no tiene mesas abiertas"), first names only. A chip turns amber at the same
   mark as the tiles' "En cocina" (10 min). One tap on a chip shows only that waiter's tables,
   the longest wait first; the same chip again clears it. Only a person who holds `pos.void` (as
   the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
@@ -472,7 +475,8 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   left to cook, the ticket leaves the pending list and shows struck on "Listas" (5.10) for 15
   minutes, with no "Volver a cocina". The REHACER says "REEMPLAZA al anterior" under its header,
   on screen and on paper, then the change. A second Rehacer replaces the first REHACER while that
-  one is open. After the dish's Listo (or once served) it is a REHACER of its own, as above. The
+  one is open. A REHACER that replaces keeps the age and the place of the ticket it replaces
+  ("hace 7 min", oldest first; #1896, proposed). After the dish's Listo (or once served) it is a REHACER of its own, as above. The
   waiter's taps do not change; the corte counts every remake once either way. The order of the
   facts decides (a Listo the kitchen tapped before it saw the remake keeps the dish cooked), never
   a tablet's clock. The table's tile reads the replaced dish ready once its REHACER has its Listo.
