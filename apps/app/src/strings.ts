@@ -651,14 +651,22 @@ export const S = {
       // manager's strip of waiter chips ("Ana · 3 mesas · 18 min máx"); a tap shows only that
       // waiter's tables, a second tap clears.
       byWaiter: 'Esperas por mesero',
+      // DECISION (proposed, recommended default "todos-en-tira", waiter loop r81, TM-1948): a
+      // waiter who signed in today and holds no table is a faded chip "Pepe · 0" at the end;
+      // tapping it says "Pepe no tiene mesas abiertas".
       waiterChip: (name: string, tables: number, longest: number | null) =>
-        `${name} · ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
-          longest === null ? '' : ` · ${elapsedText(longest)} máx`
-        }`,
+        tables === 0
+          ? `${name} · 0`
+          : `${name} · ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+              longest === null ? '' : ` · ${elapsedText(longest)} máx`
+            }`,
       waiterChipSpoken: (name: string, tables: number, longest: number | null) =>
-        `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
-          longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
-        }`,
+        tables === 0
+          ? `${name}: sin mesas abiertas`
+          : `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+              longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
+            }`,
+      waiterNoTables: (name: string) => `${name} no tiene mesas abiertas`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,
@@ -2908,6 +2916,11 @@ export const S = {
     soldOutChanged: 'Este platillo cambió desde que lo viste. Ya está al día: intenta de nuevo.',
     soldOutDone: (name: string) => `“${name}” quedó agotado.`,
     backOnSaleDone: (name: string) => `“${name}” se vende otra vez.`,
+    // #1967 (proposed, recommended default "agotados", waiter loop r88)
+    soldOutChip: (n: number) => `Agotados (${String(n)})`,
+    soldOutNone: 'Nada está agotado.',
+    backAvailable: 'Volver a disponible',
+    backAvailableFor: (name: string) => `Volver a disponible: ${name}`,
   },
   modifiers: {
     newGroup: 'Nuevo grupo',
@@ -2968,6 +2981,10 @@ export const S = {
     close: 'Cerrar',
     building: 'En construcción',
     notYet: 'Esta pantalla todavía no existe. Aquí va a estar:',
+    // #1859 (proposed, "mas-vendido"; waiter loop r59): Reportes on a PIN tablet is no dead end
+    reportsOnTablet: 'Reportes completos: en Tamal web (próximamente).',
+    reportsToday: 'Lo vendido hoy, por hora, por mesero y por platillo, está en Ventas de hoy.',
+    reportsOpenToday: 'Ver Ventas de hoy',
     sectionsOf: (module: string) => `Secciones de ${module}`,
     loadFailedTitle: 'No se pudo cargar esta sección',
     loadFailedBody: 'Revisa tu conexión e intenta de nuevo.',
