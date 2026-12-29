@@ -268,7 +268,6 @@ function Hero({ day: { date, lines } }: { day: Told }) {
           {loss ? SUMMARY_ES.result.loss : SUMMARY_ES.result.profit}, {longDay(date)}
         </p>
         <p className="daily-won">
-          {T.won(loss)}{' '}
           <span className="finance-hero-value mono" data-testid="daily-profit">
             {pesos(Math.abs(profit))}
           </span>
@@ -353,7 +352,7 @@ function Places({ places }: { places: readonly Place[] }) {
               <small>{T.placeSold(pesos(p.sales))}</small>
             </span>
             <span className="daily-much">
-              <small>{T.placeWon(isLoss(p.profit))}</small>
+              <small>{T.placeResult(isLoss(p.profit))}</small>
               <strong className={isLoss(p.profit) ? 'mono is-lost' : 'mono'}>
                 {pesos(Math.abs(p.profit))}
               </strong>

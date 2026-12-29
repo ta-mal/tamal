@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-27): the back office's sales are net of dish refunds, on the day of the refund (TM-1687); card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-29: #2055 (in progress, branch `TM-2055`, no contract change, no migration): the app and the assistant say "utilidad", never "ganancia" (entry below, proposed).
 - 2026-12-27: #1687 (in progress, branch `TM-1687-refunds-in-sales`, no contract change, migration `20261229050100_sales_dish_refunds.sql`): daily sales, product mix, the income statement and the dashboard subtract dish refunds on the day they were refunded (entry below, proposed). Waits on the open question "A period that refunded more than it sold".
 - 2026-12-27: #1605: a remade dish's ingredients are in the statement's waste and in "Dinero perdido", once, and never in the sales cost (`data-model.md`, "A remake takes its ingredients from stock as waste", proposed).
 - 2026-12-24: #210 (in progress, branch `TM-210-money-lost`, contract v0.91.0, no migration): "Dinero perdido" in Finanzas, each peso once (entry below, proposed).
@@ -41,6 +42,16 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-29 · The owner's word is "utilidad": TM-2055
+
+- Status: proposed (Arturo decided it; ERMO has not confirmed)
+- Decided by: Arturo (ticket #2055, "Decisiones que aplican").
+- Why: the owner and their accountant say "utilidad"; two words for one figure confuse.
+- What it means:
+  - Visible text says "utilidad" where it said "ganancia" or "ganaste", and "pérdida" for a result below zero. Fields and permissions keep their names.
+  - The router still understands an owner who writes "ganancia"; the replies say "utilidad".
+- Links: #2055, `GLOSSARY.md` ("Utilidad").
 
 ### 2026-12-27 · A dish refund is subtracted from the sales on the day it was refunded: TM-1687
 

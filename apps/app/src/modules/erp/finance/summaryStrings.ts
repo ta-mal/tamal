@@ -153,8 +153,8 @@ export const SUMMARY_ES = {
 
 /** Texts of the best and worst dishes of Resumen (#1112). */
 export const DISHES_ES = {
-  star: 'Mayor ganancia',
-  little: 'Menor ganancia',
+  star: 'Mayor utilidad',
+  little: 'Menor utilidad',
   left: (pesos: string) => `dejó ${pesos}`,
   sold: (pesos: string) => `vendió ${pesos}`,
   noRecipe: 'Sin receta',
@@ -199,7 +199,6 @@ export const DAILY_ES = {
   sinVentasAyer: 'Ayer no hubo ventas',
   ultimo: (day: string) => `Tu último resumen es del ${day}.`,
   volver: 'Finanzas',
-  won: (loss: boolean) => (loss ? 'Perdiste' : 'Ganaste'),
   ofSales: (pct: string) => `${pct}% de tus ventas`,
   sold: 'Vendiste ',
   inTickets: (n: number, change: string) =>
@@ -223,9 +222,9 @@ export const DAILY_ES = {
   noSales: 'sin ventas',
   places: 'Por sucursal',
   placeSold: (pesos: string) => `Vendió ${pesos}`,
-  placeWon: (loss: boolean) => (loss ? 'Perdió' : 'Ganó'),
+  placeResult: (loss: boolean) => (loss ? 'Pérdida' : 'Utilidad'),
   placeLine: (name: string, sales: string, loss: boolean, profit: string) =>
-    `${name}: vendió ${sales} y ${loss ? 'perdió' : 'ganó'} ${profit}.`,
+    `${name}: vendió ${sales}, con ${loss ? 'pérdida' : 'utilidad'} de ${profit}.`,
   review: 'Para revisar',
   held: (n: number) =>
     n === 1
