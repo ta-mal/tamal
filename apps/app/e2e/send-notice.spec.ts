@@ -78,11 +78,19 @@ for (const size of SIZES) {
     await expect(alert).toBeVisible({ timeout: 30_000 });
     // One entry per station, each with its own copy button.
     const entries = alert.getByRole('listitem');
-    await expect(entries).toHaveCount(2);
-    for (const station of ['Cocina', 'Barra']) {
-      const entry = entries.filter({ hasText: `No se imprimió la comanda de ${station}` });
-      await expect(entry).toHaveCount(1);
-      await expect(entry.getByRole('button', { name: /^Reimprimir/ })).toHaveCount(1);
+    if (size.width > 720) {
+      // TM-1968: a tablet gives the stations one row, "No se imprimió: Cocina, Barra", with one
+      // copy button for all of them.
+      await expect(entries).toHaveCount(1);
+      await expect(entries.first()).toContainText(/No se imprimió: (Cocina, Barra|Barra, Cocina)/);
+      await expect(entries.first().getByRole('button', { name: /^Reimprimir/ })).toHaveCount(1);
+    } else {
+      await expect(entries).toHaveCount(2);
+      for (const station of ['Cocina', 'Barra']) {
+        const entry = entries.filter({ hasText: `No se imprimió la comanda de ${station}` });
+        await expect(entry).toHaveCount(1);
+        await expect(entry.getByRole('button', { name: /^Reimprimir/ })).toHaveCount(1);
+      }
     }
     await expect(alert).toContainText(/avísale a (barra y cocina|cocina y barra) a mano/);
 
@@ -134,7 +142,7 @@ for (const size of SIZES) {
   });
 }
 
-test('each station has its own copy button, and printing one leaves the other notice up', async ({
+test('a tablet has one copy button for the stations that did not print, and a failed copy leaves the notice up (TM-1968)', async ({
   page,
 }) => {
   const { names } = await setUp(page);
@@ -146,11 +154,18 @@ test('each station has its own copy button, and printing one leaves the other no
     .getByRole('button', { name: /^Enviar/ })
     .click();
   const alert = ticket(page).getByRole('alert');
-  await expect(alert.getByRole('listitem')).toHaveCount(2);
-  await alert.getByRole('button', { name: 'Reimprimir comanda · Cocina' }).click();
-  // No printer: the copy fails and says so; the Barra notice is still there.
+  await expect(alert.getByRole('listitem')).toHaveCount(1);
+  const again = alert.getByRole('button', { name: /^Reimprimir comanda · / });
+  await expect(again).toHaveCount(1);
+  await expect(again).toHaveAccessibleName(/Cocina/);
+  await expect(again).toHaveAccessibleName(/Barra/);
+  await again.click();
+  // No printer: the copies fail and say so; both stations are still named, with their button.
   await expect(ticket(page).getByRole('alert')).toContainText('No salió la copia de la comanda');
+  await expect(ticket(page).getByRole('alert')).toContainText(/No se imprimió: /);
   await expect(
-    ticket(page).getByRole('alert').getByRole('button', { name: 'Reimprimir comanda · Barra' }),
+    ticket(page)
+      .getByRole('alert')
+      .getByRole('button', { name: /^Reimprimir comanda · / }),
   ).toBeVisible();
 });
