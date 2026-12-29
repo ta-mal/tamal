@@ -111,7 +111,7 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - What it means:
   1. `ExpenseCategory.color` and `TenantSettings.chart_colors` are always answered; both are optional when writing. `chart_colors` is replaced whole, as the reason lists are.
   2. The database picks the color of a category made without one, so the API, the starter set and the drawer's "Sin categoría" follow one rule. Inactive categories count as using theirs.
-  3. "Sin categoría" cannot be renamed or deactivated (`409`), which was allowed before: the drawer's cash outs find it by name. Deleting it while unused stays allowed; the next cash out makes it again.
+  3. "Sin categoría" cannot be renamed or deactivated, and no inactive category takes its name (`409`), which was allowed before: the drawer's cash outs find it by name. Deleting it while unused stays allowed; the next cash out makes it again.
   4. The migration gives existing categories a color without raising their `version`, and writes no `tenant` row: a restaurant with no saved colors reads the starters.
   5. `app.settings_view` leaves `chart_colors` out, so the API from before the deploy, which refuses a settings key it does not know, keeps working on the new schema.
 - Links: #2056, `supabase/migrations/20261230102056_expense_category_colors.sql`, `docs/tamal/03-api-contract.md` section 3.

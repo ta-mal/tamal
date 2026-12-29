@@ -6,7 +6,8 @@
 --    color its restaurant uses least, the palette's order breaking ties: the first free one while there is one. Inactive
 --    categories count, as they still show in old periods.
 --    The categories there are get theirs the same way, active ones first; nothing else of theirs changes, `version` included.
--- 3. "Sin categoría" cannot be renamed or deactivated (23001 = 409): the drawer finds it by name. Its color can change.
+-- 3. "Sin categoría" cannot be renamed or deactivated, and no inactive category takes its name (23001 = 409): the drawer
+--    finds it by name. Its color can change.
 -- 4. `chart_colors` is a key of tenant.settings. A restaurant that never saved it reads the starter's; no tenant row is
 --    written here. app.settings_view still leaves it out: it is a column of its own in app.api_read_settings, and is in the values of
 --    app.api_update_settings only when it was sent: the API from before this migration refuses a settings key it does not
@@ -148,7 +149,8 @@ begin
     nw := nw || jsonb_build_object('color', p_changes -> 'color');
   end if;
   -- app.expense_fallback_category finds it by this name.
-  if c.name = 'Sin categoría' and (nw ->> 'name' <> c.name or (c.is_active and not (nw ->> 'is_active')::boolean)) then
+  if (c.name = 'Sin categoría' and nw ->> 'name' <> c.name)
+     or (nw ->> 'name' = 'Sin categoría' and not (nw ->> 'is_active')::boolean and (c.is_active or c.name <> 'Sin categoría')) then
     raise exception 'the fallback category keeps its name and stays active' using errcode = '23001',
       hint = '"Sin categoría" no se puede renombrar ni desactivar: ahí caen las salidas de caja sin categoría. Su color sí se puede cambiar.';
   end if;

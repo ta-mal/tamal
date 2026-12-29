@@ -97,3 +97,15 @@ def test_sin_categoria_keeps_its_name_and_stays_active_but_its_color_changes(w: 
     form = {"name": "Sin categoría", "kind": "variable", "is_active": True, "color": "gris"}
     ok = w.api.patch(url, json=form, headers=h)
     assert (ok.status_code, ok.json()["color"], ok.json()["version"]) == (200, "gris", 2)
+
+
+def test_no_inactive_category_takes_the_name_sin_categoria(w: World) -> None:
+    h = w.as_(w.mine)
+    w.admin.execute("delete from public.expense_category where id = %s", (w.cat("Sin categoría"),))
+    url = f"{CATS}/{w.cat('Renta')}"
+    taken = {"name": "Sin categoría"}
+    both = w.api.patch(url, json={**taken, "is_active": False}, headers=h)
+    assert (both.status_code, both.json()["error"]["code"]) == (409, "conflict")
+    assert w.api.patch(url, json={"is_active": False}, headers=h).status_code == 200
+    assert w.api.patch(url, json=taken, headers=h).status_code == 409, "it is inactive already"
+    assert w.api.patch(url, json={**taken, "is_active": True}, headers=h).status_code == 200
