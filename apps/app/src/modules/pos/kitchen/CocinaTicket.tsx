@@ -1,4 +1,5 @@
 import type { KitchenLineView, KitchenTicketView } from '../../../local/kitchenDocs';
+import { groupLines, isBigTicket } from './cocinaGroups';
 import { K } from './kitchenStrings';
 
 /** #1580: the doubtful kitchen event a manager is asked to confirm. */
@@ -24,7 +25,8 @@ interface CocinaTicketProps {
   /** #1580: a manager can confirm here (a PIN pad is reachable). */
   canVouch: boolean;
   checking: boolean;
-  onDish: (line: KitchenLineView) => void;
+  /** #1924: the lines of the row tapped (more than one when the same dish is grouped). */
+  onDish: (lines: KitchenLineView[]) => void;
   onReady: () => void;
   onCheck: () => void;
   onVouch: (ask: VouchAsk) => void;
@@ -60,12 +62,17 @@ export function CocinaTicket({
   const live = ticket.lines.filter(tappable);
   const anyDone = live.some(doneOf);
   const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
+  // #1924: the same dish is one row with its count; a ticket of many rows takes two columns.
+  // The rows follow what the list says (`line.done`), not this screen's taps still saving: a row
+  // keeps together, and busy, until its last plate is saved.
+  const rows = groupLines(ticket.lines, (line) => tappable(line) && line.done);
   return (
     <li
       className="cocina-ticket"
       data-testid="cocina-ticket"
       data-order={ticket.orderId}
       data-pace={pace}
+      data-big={isBigTicket(rows.length)}
     >
       <header className="cocina-head">
         <strong className="cocina-title">{title}</strong>
@@ -95,10 +102,11 @@ export function CocinaTicket({
         </p>
       )}
       <ul className="cocina-lines">
-        {ticket.lines.map((line) => {
-          const done = tappable(line) && doneOf(line);
-          const dish = `${line.qty} ${line.name}`;
-          const body = <LineBody line={line} done={done} />;
+        {rows.map((row) => {
+          const { line } = row;
+          const done = tappable(line) && row.lines.every(doneOf);
+          const dish = `${row.qty} ${line.name}`;
+          const body = <LineBody line={line} qty={row.qty} done={done} />;
           return (
             <li
               key={line.id}
@@ -113,11 +121,11 @@ export function CocinaTicket({
                   type="button"
                   className="cocina-line-tap"
                   aria-pressed={done}
-                  disabled={busyOf(line)}
-                  aria-busy={busyOf(line)}
+                  disabled={row.lines.some(busyOf)}
+                  aria-busy={row.lines.some(busyOf)}
                   aria-label={done ? K.dishUndoFor(dish, title) : K.dishDoneFor(dish, title)}
                   onClick={() => {
-                    onDish(line);
+                    onDish(row.lines);
                   }}
                 >
                   {body}
@@ -188,7 +196,7 @@ export function CocinaTicket({
 }
 
 /** What a dish line says: quantity, name, its marks, options, allergy, note and seat. */
-function LineBody({ line, done }: { line: KitchenLineView; done: boolean }) {
+function LineBody({ line, qty, done }: { line: KitchenLineView; qty: string; done: boolean }) {
   return (
     <>
       <span className="cocina-dish">
@@ -197,7 +205,7 @@ function LineBody({ line, done }: { line: KitchenLineView; done: boolean }) {
             ✓
           </span>
         )}
-        <b>{line.qty}</b> {line.voided || line.replaced || done ? <s>{line.name}</s> : line.name}
+        <b>{qty}</b> {line.voided || line.replaced || done ? <s>{line.name}</s> : line.name}
         {done && <span className="cocina-dish-undo">{K.undo}</span>}
       </span>
       {line.voided && <span className="cocina-void">{K.doNotMake}</span>}

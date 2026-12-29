@@ -18,6 +18,7 @@ import { localWrites } from '../../../local/writes';
 import { orderTitle } from '../orders';
 import { usePosContext } from '../PosContext';
 import { CocinaTicket, tappable } from './CocinaTicket';
+import { eachLine, rowAction } from './cocinaGroups';
 import {
   dishKey,
   type Held,
@@ -36,6 +37,7 @@ import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
 import { VouchSheet } from './VouchSheet';
 import './kitchen.css';
+import './kitchenBig.css';
 
 /** #1580: the kitchen event a manager is confirming with their PIN. */
 interface Vouching {
@@ -300,15 +302,30 @@ export function CocinaScreen() {
   // #1712: one tap on a dish saves at once: done (a "Listo" naming that dish) or, on a done dish,
   // taken back (a recall naming only it). It shows the new state while it saves. The last dish
   // still to make is the ticket's "Listo" (5 s "Deshacer", then Listas).
-  async function dish(ticket: KitchenTicketView, line: KitchenLineView) {
+  // #1924: a row of the same dish stands for several lines: one tap acts on each of them, and
+  // when they are all that is left to make, it is the ticket's "Listo".
+  async function dishRow(ticket: KitchenTicketView, lines: readonly KitchenLineView[]) {
+    if (commands === null || lines.some((l) => toggled.has(dishKey(ticket, l)))) return;
+    const doneNow = (l: KitchenLineView) => toggled.get(dishKey(ticket, l))?.done ?? l.done;
+    const left = ticket.lines.filter((l) => tappable(l) && !doneNow(l));
+    if (rowAction(lines, left) === 'ready') {
+      void ready(ticket);
+      return;
+    }
+    // A plate that fails stops the row, with its message left on screen: never cleared by the next.
+    await eachLine(lines, (line) => dish(ticket, line));
+  }
+
+  // Resolves true when the tap was saved (or needed no write), false when it failed (`error` says so).
+  async function dish(ticket: KitchenTicketView, line: KitchenLineView): Promise<boolean> {
     const key = dishKey(ticket, line);
     // One tap at a time per dish: the next waits until the list read the last (`readToggles`).
-    if (toggled.has(key) || commands === null) return;
+    if (toggled.has(key) || commands === null) return true;
     const doneOf = (l: KitchenLineView) => toggled.get(dishKey(ticket, l))?.done ?? l.done;
     const left = ticket.lines.filter((l) => tappable(l) && !doneOf(l));
     if (!line.done && left.length === 1 && left[0]?.id === line.id) {
       void ready(ticket);
-      return;
+      return true;
     }
     setError(null);
     tapCount.current += 1;
@@ -324,9 +341,11 @@ export function CocinaScreen() {
       // else (a read already under way when it saved shows the dish as it was) the next read does.
       const writes = localWrites.getCount();
       setToggled((all) => savedToggle(all, key, tap, writes, readAtRef.current));
+      return true;
     } catch {
       setError(line.done ? K.dishUndoFailed : K.dishFailed);
       setToggled((all) => failedToggle(all, key, tap));
+      return false;
     }
   }
 
@@ -527,8 +546,8 @@ export function CocinaScreen() {
                 nameOf={(staffId) => names.get(staffId) ?? K.someone}
                 canVouch={pos !== null}
                 checking={checking.has(checkKey(ticket))}
-                onDish={(line) => {
-                  void dish(ticket, line);
+                onDish={(lines) => {
+                  void dishRow(ticket, lines);
                 }}
                 onReady={() => {
                   void ready(ticket);

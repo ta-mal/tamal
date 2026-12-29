@@ -1455,6 +1455,8 @@ export const S = {
       reference: 'Últimos 4 dígitos o código de aprobación',
       change: 'Cambio',
       noChange: 'Sin cambio',
+      // #1924 (proposed, recommended default): why Cobrar is greyed while the cash typed is short.
+      short: (missing: string) => `Faltan ${missing}`,
       confirm: (amount: string) => `Cobrar ${amount}`,
       doneTitle: 'Cobrado',
       // DECISION (proposed, recommended default, 2026-12-21, #1287): after a whole cash payment

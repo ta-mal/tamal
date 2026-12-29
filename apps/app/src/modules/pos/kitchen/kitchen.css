@@ -96,8 +96,9 @@
   list-style: none;
 }
 .cocina-ticket {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
+  /* #1924: a column, not rows, so "Listo" can stick to the screen's bottom inside the ticket. */
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   padding: 14px;
   border: 1px solid var(--border);
@@ -152,9 +153,13 @@
   display: grid;
   gap: 2px;
 }
+/* #1924: the dish reads from 2 m: 26 px, its count bolder and larger. */
 .cocina-dish {
-  font-size: 20px;
+  font-size: 26px;
   line-height: 1.2;
+}
+.cocina-dish b {
+  font-size: 30px;
 }
 .cocina-dish b {
   font-variant-numeric: tabular-nums;
@@ -343,6 +348,11 @@
   text-align: center;
 }
 .cocina-ready {
+  /* #1924: bottom of the ticket, and stuck to the screen's bottom while a tall ticket scrolls. */
+  position: sticky;
+  inset-block-end: 8px;
+  margin-block-start: auto;
+  box-shadow: 0 0 0 6px var(--card);
   min-block-size: 64px;
   border: 0;
   border-radius: var(--radius-sm);

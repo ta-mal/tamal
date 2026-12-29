@@ -1,0 +1,17 @@
+/* #1924 (waiter loop r76, proposed, recommended default "comanda-grande"): a Cocina ticket of
+   more than 4 rows takes two columns of the wall and lists its dishes in two columns, so the whole
+   ticket and its "Listo" fit a 1024x768 tablet. Smaller tickets keep their one-column layout.
+   The wall measures its own width (not the screen's): two columns need room for three of 260 px. */
+.cocina-list {
+  container-type: inline-size;
+}
+@container (min-width: 560px) {
+  .cocina-ticket[data-big='true'] {
+    grid-column: span 2;
+  }
+  .cocina-ticket[data-big='true'] .cocina-lines {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 20px;
+    row-gap: 6px;
+  }
+}
