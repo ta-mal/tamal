@@ -78,6 +78,8 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed',
                               -- #1399: a card terminal's change reaches the devices as a settings change
                               'sync_card_terminal',
+                              -- TM-2105: a dollar rate set reaches the devices as a settings change
+                              'sync_dollar_rate',
                               -- TM-339: an order's ended_seq and merged_seq, from its change_seq
                               'touch_sync_steps',
                               -- TM-122: an alert's severity follows `urgent`; the ledger keeps stock on hand
@@ -144,6 +146,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_cash_movement:cash_movement_to_expense,no_row_mutation,no_truncate,touch_sync',
             'pos_check:guard_fixed_columns,touch_sync_order_del,touch_sync_order_ins,touch_sync_order_upd',
             'pos_device:guard_fixed_columns',
+            'pos_dollar_rate:no_row_mutation,no_truncate,sync_dollar_rate',
             'pos_order:guard_fixed_columns,stamp_end,touch_sync,touch_sync_steps',
             'pos_order_event:no_row_mutation,no_truncate,touch_sync_order_ins',
             'pos_order_line:guard_fact_update,no_row_delete,no_truncate,stamp_void_received,touch_sync_order_ins,touch_sync_order_upd',

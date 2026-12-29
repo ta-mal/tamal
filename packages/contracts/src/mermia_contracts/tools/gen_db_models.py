@@ -49,7 +49,7 @@ SIMPLE_TYPES = {
     "xid8": "int",  # a transaction id (sync_counter.xact_id, TM-535)
 }
 # (postgres type, type modifier text, unit tag) -> alias from db/types.py
-BIGINT_ALIASES = {"unit=centavos": "Cents", "unit=bytes": "Bytes"}
+BIGINT_ALIASES = {"unit=centavos": "Cents", "unit=bytes": "Bytes", "unit=us_cents": "UsCents"}
 NUMERIC_ALIASES = {
     ("numeric(18,6)", "unit=quantity"): "Quantity",
     ("numeric(20,10)", "unit=quantity"): "Factor",
@@ -58,6 +58,7 @@ NUMERIC_ALIASES = {
     ("numeric(7,4)", "unit=percent_points"): "PercentPoints",
     ("numeric(5,4)", "unit=fraction"): "Fraction",
     ("numeric(12,6)", "unit=usd"): "Usd",
+    ("numeric(8,4)", "unit=pesos_per_usd"): "PesosPerUsd",
 }
 
 
@@ -190,8 +191,8 @@ def element_type(pg_elem: str) -> str:
 
 
 ALIAS_NAMES = (
-    "Bytes", "Cents", "Factor", "Fraction", "PercentPoints", "Quantity", "Usd",
-    "UnitPricePesosPerBaseUnit", "UnitPricePesosPerPurchaseUnit",
+    "Bytes", "Cents", "Factor", "Fraction", "PercentPoints", "PesosPerUsd", "Quantity", "Usd",
+    "UsCents", "UnitPricePesosPerBaseUnit", "UnitPricePesosPerPurchaseUnit",
 )  # fmt: skip
 
 

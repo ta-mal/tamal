@@ -28,6 +28,11 @@ PercentPoints = Annotated[
 ]
 Fraction = Annotated[Decimal, Field(max_digits=5, decimal_places=4, description="unit=fraction")]
 Usd = Annotated[Decimal, Field(max_digits=12, decimal_places=6, description="unit=usd")]
+# TM-2105: a guest's US dollars (integer US cents, never centavos) and the rate they were taken at.
+UsCents = Annotated[int, Field(description="unit=us_cents")]
+PesosPerUsd = Annotated[
+    Decimal, Field(max_digits=8, decimal_places=4, description="unit=pesos_per_usd")
+]
 
 
 class RowModel(BaseModel):
