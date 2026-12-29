@@ -5,9 +5,9 @@ from pathlib import Path
 import check_branch_clash as cbc
 import pytest
 from clash_git import (
+    CONTRACT_NOTES,
     CONTRACT_SRC,
     MIGRATIONS,
-    VERSION_FILE,
     git,
     head,
     make_repo,
@@ -24,7 +24,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 # --- push to main: CI passes --base HEAD^1, the commit before the push (#445) ----------------
 
 
-def test_push_to_main_with_a_newer_migration_and_a_bump_passes(
+def test_push_to_main_with_a_newer_migration_and_a_note_passes(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     push_to_main(
@@ -32,12 +32,12 @@ def test_push_to_main_with_a_newer_migration_and_a_bump_passes(
         {
             f"{MIGRATIONS}/20261211000000_new.sql": "select 2;\n",
             CONTRACT_SRC: "x = 2\n",
-            VERSION_FILE: 'API_VERSION = "0.16.0"\n',
+            f"{CONTRACT_NOTES}/TM-1.md": "x is 2.\n",
         },
     )
     code, out = run_main(repo, capsys, base="HEAD^1")
     assert code == 0
-    assert "no migration or contract version clash" in out
+    assert "no migration or note clash" in out
 
 
 def test_push_to_main_with_an_older_migration_fails(
@@ -49,13 +49,28 @@ def test_push_to_main_with_an_older_migration_fails(
     assert "20261201000000_old.sql" in out and "20261210170000_base.sql" in out
 
 
-def test_push_to_main_with_a_contract_change_and_no_bump_fails(
+def test_push_to_main_with_a_contract_change_and_no_note_fails(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     push_to_main(repo, {CONTRACT_SRC: "x = 2\n"})
     code, out = run_main(repo, capsys, base="HEAD^1")
     assert code == 1
-    assert "0.15.0" in out
+    assert "changes/contract/TM-<n>.md" in out
+
+
+def test_push_to_main_that_deletes_a_note_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = head(repo)
+    push_to_main(repo, {f"{CONTRACT_NOTES}/TM-1.md": "x.\n"})
+    git(repo, "rm", "-q", f"{CONTRACT_NOTES}/TM-1.md")
+    git(repo, "commit", "-q", "-m", "revert that drops the note")
+    code, out = run_main(repo, capsys, before=before)
+    # The push as a whole adds and deletes TM-1.md: nothing is left, and no version went back.
+    assert code == 0, out
+    code, out = run_main(repo, capsys, base="HEAD^1")
+    assert code == 1  # the last commit alone deletes a note main had
+    assert "TM-1.md" in out
 
 
 def test_push_of_two_commits_checks_the_first_one_too(
