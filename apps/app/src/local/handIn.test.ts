@@ -128,11 +128,34 @@ describe('a waiter’s cash with a refund (#1475, #1485)', () => {
     expect(cash.takenBack).toBe(-10000); // +100.00 received, -100.00 refunded: the float
   });
 
-  it('a refund on the register before Recibir is the drawer’s; she still owes what she took', () => {
+  it('a reversal on the register before Recibir went back from her hand (#1824)', () => {
     const cash = tableCash(SHIFT, [], [paid(1, 10000, TABLET)], []);
-    expect(pending(cash)).toBe(10000);
+    expect(pending(cash)).toBe(0);
+    expect(cash.takenBack).toBe(0);
+    expect(cash.hands[0]?.uncovered).toEqual([]);
+    expect(cash.hands[0]?.reverted).toBe(0);
+  });
+
+  it('a reversal after Recibir is the drawer’s to give back, and says so (#1824)', () => {
+    const later = new Date(Date.parse(T0) + 60_000).toISOString();
+    const undo = {
+      at: later,
+      by: id(300),
+      reason_code: 'charged_wrong',
+      note: null,
+      device_id: PHONE,
+    };
+    const back: Payment = { ...paid(1, 10000), reversal: undo };
+    const cash = tableCash(SHIFT, [], [back], [receipt(1, 10000, [id(601)])]);
+    expect(pending(cash)).toBe(0);
     expect(cash.takenBack).toBe(-10000);
-    expect(cash.hands[0]?.uncovered).toEqual([{ id: id(601), amount: 10000 }]);
+    expect(cash.hands[0]?.reverted).toBe(10000);
+  });
+
+  it('a receipt made at or after the reversal gives nothing back (#1824, review round 3)', () => {
+    // it names the reversed payment, but the cash it took in was not that payment's
+    const cash = tableCash(SHIFT, [], [paid(1, 10000, PHONE)], [receipt(1, 10000, [id(601)])]);
+    expect(cash.hands[0]?.reverted).toBe(0);
   });
 
   it('her cash she undoes herself on the register never left her hand', () => {
@@ -143,11 +166,11 @@ describe('a waiter’s cash with a refund (#1475, #1485)', () => {
     expect(cash.takenBack).toBe(0);
   });
 
-  it('a payment that claims the register’s device still reads as hers', () => {
+  it('a payment that claims the register’s device moves nothing (#1824)', () => {
     const claims = { ...paid(1, 10000, TABLET), device_id: TABLET };
     const cash = tableCash(SHIFT, [], [claims], []);
-    expect(pending(cash)).toBe(10000);
-    expect(cash.takenBack).toBe(-10000);
+    expect(pending(cash)).toBe(0);
+    expect(cash.takenBack).toBe(0);
   });
 
   it('a receipt worth more than what it covers is taken back (#1449)', () => {
@@ -192,6 +215,7 @@ describe('the receipts of a Recibir (#1475)', () => {
     ],
     short: centavos(0),
     spare: centavos(0),
+    reverted: centavos(0),
   };
 
   it('one cash-in for all she owes, naming the payments it covers', () => {

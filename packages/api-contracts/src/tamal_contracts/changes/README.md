@@ -17,4 +17,8 @@ Never delete or rename a note, and never lower a base: a version would go back, 
 app would let old tablets sync. A revert keeps its note. The "Branch clash" CI job enforces all of
 this (`scripts/check_branch_clash.py`).
 
-<!-- TODO: #1944 move the change log at the top of docs/tamal/03-api-contract.md into these notes. -->
+The notes are also the contract's change log: nobody adds a line to the header of
+`docs/tamal/03-api-contract.md` any more (TM-2039; the "Branch clash" job fails a PR that does).
+So write the note for a reader: what changed, and the section of the contract it is in.
+
+<!-- TODO: #1944 move the older change log at the top of docs/tamal/03-api-contract.md into these notes. -->
