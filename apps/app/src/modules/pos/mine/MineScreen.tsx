@@ -5,6 +5,7 @@ import { useLocalFloor } from '../../../local/store';
 import { useMyShift } from '../../../local/useMyShift';
 import { formatCentavos, S } from '../../../strings';
 import { mineHandIn } from '../../../stringsDollars';
+import { useCajaStamps } from '../cash/ShiftHead';
 import { HandOverNames } from '../floor/HandOverNames';
 import { HandedAwayList } from './HandedAwayList';
 import { usePosContext } from '../PosContext';
@@ -33,6 +34,8 @@ export function MineScreen() {
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // TM-2100: the time of a receipt as Caja writes it (server clock, the location's time zone)
+  const stampOf = useCajaStamps(shift?.dayRule ?? null);
 
   if (pos === null) return null;
   if (shift === null) {
@@ -119,7 +122,7 @@ export function MineScreen() {
   // #1449, #1474: what she still holds, the open shift's and what a closed corte left with her
   const handInWords = mineHandIn(shift.toHandIn, shift.toHandInUsd);
   const handIn =
-    shift.toHandIn > 0 || tipLines.length > 0 ? (
+    shift.toHandIn > 0 || tipLines.length > 0 || shift.handedIn.length > 0 ? (
       <div
         className={`mine-card mine-hand-in${shift.toHandIn > 0 ? '' : ' is-settled'}`}
         data-testid="mine-hand-in"
@@ -140,6 +143,12 @@ export function MineScreen() {
             )}
           </h3>
         )}
+        {/* TM-2100: what she already handed in, one quiet line per receipt */}
+        {shift.handedIn.map((h) => (
+          <p key={h.id} className="mine-tip-line is-done" data-testid="mine-handed-in">
+            {T.handedIn(formatCentavos(h.amount), h.cashier, stampOf(h.at))}
+          </p>
+        ))}
         {tipLines}
         {/* #1511: the open shift her cash counts in, so the cashier knows where to look */}
         {shift.toHandInShifts.map((s) => (

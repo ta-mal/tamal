@@ -132,6 +132,7 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
                          ├─► Acciones de mesa (⋯ o mantener presionada): Imprimir cuenta ·
                          │       Dividir · Cambiar de mesa · Unir · Cambiar mesero
                          ├─► Para llevar · Venta rápida (sin mesa)
+                         ├─► Para llevar pagados (Entregar, + Agregar; #1817)
                          ├─► Cuentas cerradas (reimprimir, reabrir con PIN)
                          └─► Mi turno (mesero)            Caja (cajero): turno, movimientos, corte
 ```
@@ -154,6 +155,12 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   table whose dish nobody sent reads "sin enviar · 28 min" in the clock's place, amber at the
   same mark, so the quietest delay is not invisible. A dish held on purpose ("En espera") does
   not count.
+- **The kitchen's pace (manager only; proposed, recommended default, waiter loop r72, #1915).**
+  The first chip of that strip reads "Cocina: 3 atrasadas · prom. 14 min", red while any open
+  ticket of a kitchen station is "atrasada" (sent 10 minutes ago or more, the tiles' mark), "Cocina:
+  al día · prom. 7 min" otherwise; "prom." is the average from Enviar to Listo of the tickets marked
+  Listo in the last hour, left out when there are none. One tap opens Cocina showing only the late
+  tickets; Cocina's header says the same count ("3 atrasadas", a button that shows them or all).
 - **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
   bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
@@ -300,6 +307,19 @@ agent knows the contract part). "Today" names the file it changes.
   "RECOGE 13:40", the floor card says "Recoge 13:40" ("Programado" while held), and named or
   timed take-outs are never behind "Ver todos". Rules: `docs/decisions/pos-sync.md` entry "A
   take-out for later", contract section 5.12.
+- **Para llevar, paid before pickup (#1817, approved by ERMO 2026-12-27, waiter loop r49,
+  "para-llevar-en-mesas"):** a take-out paid before it is handed over stays in a **Para llevar**
+  row near the top of Mesas ("Pagados, por entregar"), not in Cuentas cerradas: one card per
+  guest with the name and folio, "Pagado · Transferencia", the kitchen's state (**En cocina N
+  min**, then **Listo**) and the amount, and two buttons. **Entregar** (1 tap, no PIN) hands it
+  over and moves it to Cuentas cerradas ("Entregada a las 13:52"). **+ Agregar** opens a new bill
+  under the same name, paid on its own with no PIN; the paid bill is never reopened, and the card
+  then shows both folios, both methods and their sum, and Entregar hands both over. One bag per
+  line: the first (Listo first, then the newest) and "Ver todos (N)" for the rest, as "Sin mesa"
+  (proposed, recommended default). Paid at the
+  counter with nothing left in the kitchen, it is handed over with the payment (proposed,
+  recommended default). An unpaid take-out stays in "Sin mesa" as before. Rules:
+  `docs/decisions/entries/pos-sync/TM-1817.md`, contract section 5.15.
 
 ### 5.2 Add dishes (rows 3 to 8)
 
@@ -607,6 +627,12 @@ tips by method, and a line saying what is still on this device only. Built from 
 the device; when online it adds what other devices did. A waiter with open tables who taps
 **Salir** is asked to hand them over first. (Open question 12.)
 
+Addition (TM-2100, waiter loop r114, proposed, recommended default "entregaste"). Where waiters
+collect cash, the yellow ENTREGA card goes once the cashier taps **Recibir**, but Mi turno keeps a
+quiet read-only line per receipt of today: "Entregaste $170.00 a Beto a las 12:00 p. m." (amount
+received, the cashier's first name, the time of the receipt). Several hand-ins are several lines.
+No new tap; a receipt the cashier corrects changes the line (a correction to nothing removes it).
+
 ### 5.10 Cocina: Listo, Deshacer and Listas
 
 Design addition (#1658, waiter loop r20, proposed, recommended default; not in the approved
@@ -633,6 +659,12 @@ dish back (2 taps). The table's tile says "2 de 3 listos" (plates) in the ready 
 not all, dishes are done; **Lista para servir** only once all are. A dish marked done counts as
 Listo for that dish in Rehacer's replace-or-separate rule (§5.6). Options, seat and the age read
 18 px in ink.
+
+Change (#1924, waiter loop r76, proposed, recommended default "comanda-grande"). A ticket with
+more than 4 dish rows takes two columns of the wall with its dishes in two columns, so the whole
+ticket and **Listo** fit a 1024x768 tablet; **Listo** sticks to the bottom of the screen. Dish
+names read 26 px (the count 30 px). The same dish is one row with its count ("2 Pastor"); one tap
+marks all its plates.
 
 Addition (#1883, proposed, recommended default "nota-de-mesa"): a ticket of a table with a note
 (§5.1 "Nota de mesa") shows "Nota de mesa: Silla para bebé" in bold on a quiet band under its
@@ -713,6 +745,15 @@ leaves out ("No incluye $30.00 de platillos devueltos.") and the full list ends 
 platillos: $X". Reportes on the tablet is no dead end: it says "Reportes completos: en Tamal web
 (próximamente)." and offers **Ver Ventas de hoy** (1 tap). Cobrar's chips of an equal split say
 "Parte 1 de 3", as the strip does (§5.5).
+
+Design addition (#1970, waiter loop r90, proposed, recommended default "anulaciones-del-dia"; it shows
+what the order already records). Under the total, one closed line **Cancelaciones N $X** opens with
+one tap to each void of the day, as the corte's "Cancelaciones" group lists them: "1 Corona · Mesa 2
+$45.00", "19:02 · Anuló Ana · Autorizó Marisol", "Se capturó mal · No se preparó". It reads `GET
+/v1/reports/voids` (the server's voids, `reports.read` only), so it works on a phone with no corte.
+A closed bill (Cuentas cerradas) keeps its voided dishes under "Anulados", struck through, with the
+same two lines, read-only. The corte's top card says "Cerró Marisol a las 19:06", and Caja's button
+to the last closed shift reads "Ver el corte del último turno".
 
 ## 6. Cashier flows
 

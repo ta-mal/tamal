@@ -20,6 +20,8 @@ import { qrInReviewIds } from './shiftReport';
 import { waiterAt, waiterTipsOf } from './tipPayout';
 import { handOverEnds, holderAtClose, salesByWaiter } from './waiterSales';
 import { type HandedAway, handedAway } from './handedAway';
+import { type HandedIn, handedInOf } from './handedIn';
+import type { DayRule } from './storedLocation';
 
 /**
  * "Mi turno" (#1245, design 08 section 5.9: "my sales today, my tips by method"): one waiter's
@@ -173,9 +175,15 @@ export interface MyShift {
   paidReversedTips: Centavos;
   /** #1592: the folios of those payments' orders, oldest refund first, each once. */
   paidReversedFolios: string[];
+  /** TM-2100: what she handed in today, a line per receipt (`handedIn.ts`), oldest first. */
+  handedIn: HandedIn[];
+  /** TM-2100: the location's day rule, to write the time of a receipt as Caja does. */
+  dayRule: DayRule | null;
 }
 
 export interface MyShiftInput {
+  /** TM-2100: the location's day rule (`MyShift.dayRule`). */
+  dayRule?: DayRule | null;
   orders: readonly Order[];
   /** The shifts the device holds (never a stale one). */
   shifts: readonly Shift[];
@@ -405,6 +413,14 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     otherTipsPaid: tips.otherPaid,
     paidReversedTips: tips.paidReversedTotal,
     paidReversedFolios: [...new Set(tips.paidReversed.map((r) => r.folio))],
+    handedIn: handedInOf({
+      movements: standing,
+      staffId,
+      staffNames: input.staffNames,
+      today,
+      dayOf: input.dayOf,
+    }),
+    dayRule: input.dayRule ?? null,
   };
 }
 
@@ -456,5 +472,6 @@ export async function readMyShift(
     ),
     staffNames: new Map(people.map((row) => [String(row.id), String(row.name)])),
     waitersCollect: location?.waiters_collect ?? false,
+    dayRule: location,
   });
 }

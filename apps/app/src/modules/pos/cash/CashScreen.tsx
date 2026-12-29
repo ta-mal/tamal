@@ -53,6 +53,7 @@ import { correctionAsk, type CorrectionAsk } from './correctionAsk';
 import { recountAskOf, type RecountAsk } from './recountAsk';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { CorteCases } from './CorteCases';
+import { closedByOf } from './closedBy';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
 import { ShiftPrintStatus } from '../../../print/ShiftPrintStatus';
@@ -1193,6 +1194,8 @@ function Closed({
   const [recounting, setRecounting] = useState(false);
   const [recounts, setRecounts] = useState(0);
   const [view, setView] = useState<{
+    /** #1970: "Cerró Marisol a las 19:06" on the top card; null when the shift has no close. */
+    closedBy: string | null;
     lines: string[];
     expected: number;
     counted: number;
@@ -1209,9 +1212,10 @@ function Closed({
       .then((db) => readShiftReport(db, shiftId))
       .then((found) => {
         if (found === null) return;
-        const { report, context } = found;
+        const { report, context, tables } = found;
         setSource({ shiftId, report, context, nowIso: new Date().toISOString() });
         setView({
+          closedBy: closedByOf(report, context),
           // #1686: the screen's copy keeps each case's total; the groups above list them
           lines: shiftReportLines(report, context, new Date().toISOString(), false),
           expected: report.expected_cash,
@@ -1226,7 +1230,7 @@ function Closed({
                 }
               : null,
           owed: owedOf(report),
-          cases: { report, context },
+          cases: { report, context, tables },
         });
       });
   }, [shiftId, recounts, version]);
@@ -1236,6 +1240,11 @@ function Closed({
   return (
     <section className="cash cash-closed" aria-labelledby="cash-title">
       <h2 id="cash-title">{T.closedTitle}</h2>
+      {view.closedBy !== null && (
+        <p className="cash-closed-by" data-testid="result-closed-by">
+          {view.closedBy}
+        </p>
+      )}
       <dl className="cash-result">
         <div>
           <dt>{T.expected}</dt>

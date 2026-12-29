@@ -994,6 +994,41 @@ export interface Dashboard {
   top_items: ItemPerformance[];
 }
 
+/**
+ * One void of a business day (since #1970, proposed, recommended default
+ * "anulaciones-del-dia"; waiter loop r90): the corte's row (`VoidItem`) plus where it was.
+ */
+export interface DayVoid {
+  /** What those units were worth (the gross). */
+  amount: Centavos;
+  at: string;
+  /** The manager whose PIN allowed it. Named in `ShiftReport.staff_names`. */
+  authorized_by?: string | null;
+  /** Who took it off. Named in `ShiftReport.staff_names`. */
+  by: string;
+  folio: string;
+  line_id: string;
+  /**
+   * The dish's name when it was sold.
+   * @pattern \S
+   */
+  name: string;
+  note?: string | null;
+  order_id: string;
+  /** The units the void took: the line's quantity, or what a partial void left out of it (#1309). */
+  qty: DecimalString;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+  /** The bill's table when it had one ('Mesa 2'), else null. */
+  table_label?: string | null;
+  /** The kitchen had already made it (waste). */
+  was_prepared: boolean;
+}
+
 export interface DenominationCount {
   /**
    * @minimum 0
@@ -2537,7 +2572,8 @@ export type OrderEventKind =
   | 'dish_refunded'
   | 'kitchen_fired'
   | 'change_corrected'
-  | 'table_allergy';
+  | 'table_allergy'
+  | 'picked_up';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -4804,6 +4840,41 @@ export interface Variance {
   over_tolerance_value: Centavos;
 }
 
+/**
+ * The name of each person `items` names (`by`, `authorized_by`).
+ */
+export type VoidsReportStaffNames = { [key: string]: string };
+
+/**
+ * `GET /v1/reports/voids` (since #1970, proposed): every dish taken off after a
+ * station got it on the bills of business days `start` to `end`, open bills too, with who took
+ * it off, who allowed it and why, so a manager answers "who voided what, who approved it" after
+ * the bill is paid. Worked out from the bills' set-once voids (`tamal_pos_core.day_voids`).
+ */
+export interface VoidsReport {
+  /** What they were worth (the gross), capped. */
+  amount: Centavos;
+  /**
+   * Every void of the days, listed or not.
+   * @minimum 0
+   * @maximum 9999
+   */
+  count: number;
+  end: string;
+  /** Oldest first, at most 200: the most recent are kept. */
+  items: DayVoid[];
+  /**
+   * The voids left out of `items`.
+   * @minimum 0
+   * @maximum 9999
+   */
+  items_omitted: number;
+  location_id: string;
+  /** The name of each person `items` names (`by`, `authorized_by`). */
+  staff_names: VoidsReportStaffNames;
+  start: string;
+}
+
 export interface WasteCreate {
   /** Client-generated, so a retry is not a duplicate. */
   id?: string | null;
@@ -5368,6 +5439,15 @@ export type GetLossesParams = {
 
 export type GetSalesReportParams = {
   group_by: SalesGroupBy;
+  /** First business date, inclusive. Left out with `end`: today. */
+  start?: string | null;
+  /** Last business date, inclusive. Left out with `start`: today. */
+  end?: string | null;
+  /** None = every location you can see. */
+  location_id?: string | null;
+};
+
+export type GetVoidsReportParams = {
   /** First business date, inclusive. Left out with `end`: today. */
   start?: string | null;
   /** Last business date, inclusive. Left out with `start`: today. */

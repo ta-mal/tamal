@@ -1,6 +1,15 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
-import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish, typePin } from './helpers';
+import {
+  enter,
+  floorDrawn,
+  handOutPaid,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+  typePin,
+} from './helpers';
 
 /**
  * #1787 (waiter loop r41, proposed "propina-en-cuenta-cerrada"): a closed account shows each
@@ -87,6 +96,9 @@ async function paidWithTips(page: Page): Promise<{ beer: string; folio: string }
   await expect(notice).toContainText('Cuenta cerrada');
   await expect(notice).not.toContainText('Imprimiendo el recibo');
   await page.getByRole('button', { name: 'Listo' }).click();
+  // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar.
+  await floorDrawn(page);
+  await handOutPaid(page, folio);
   return { beer, folio };
 }
 

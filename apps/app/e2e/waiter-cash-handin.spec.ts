@@ -148,6 +148,16 @@ for (const [name, viewport] of [
           await expect(
             page.getByTestId('cash-row').filter({ hasText: 'Entrega de mesero' }),
           ).toContainText('$137.00');
+          await lockTablet(page);
+
+          // TM-2100: Ana's Mi turno keeps a read-only line of what she handed in, and says no
+          // more that she holds it.
+          await enter(page, 'Ana', '3333');
+          await floorDrawn(page);
+          expect(await toHandIn(page)).toBe(before);
+          await expect(
+            page.getByTestId('mine-handed-in').filter({ hasText: 'Entregaste $137.00' }).last(),
+          ).toHaveText(/^Entregaste \$137\.00 a Beto a las \d{1,2}:\d{2}\s?[ap]\. ?m\.$/);
         } finally {
           await setCollect(page, url, false);
         }

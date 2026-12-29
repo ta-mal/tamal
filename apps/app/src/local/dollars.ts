@@ -14,7 +14,7 @@ import { chainFixes } from './uncountedCorrections';
 
 /**
  * TM-2105 (proposed, recommended default "dolares"): what the dollar payments do to a drawer,
- * as the server has it (`tamal_pos_core.dollars.usd_moves`, contract section 5.15): pure, proven
+ * as the server has it (`tamal_pos_core.dollars.usd_moves`, contract section 5.16): pure, proven
  * on the shared cases (`dollars.vectors.test.ts`).
  */
 
