@@ -77,6 +77,7 @@ from tamal_pos_core.change_fix import fix_shift_ids
 from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
 from tamal_pos_core.dish_refund import refund_shift_ids
 from tamal_pos_core.fold_receipts import receipts_needed
+from tamal_pos_core.held_takeout import hold_receipts_needed
 from tamal_pos_core.undo_charge import UNDO_CHARGE_REASON
 
 log = logging.getLogger(__name__)
@@ -362,6 +363,15 @@ def _merge_and_write(
     if wanted := receipts_needed(orders, [*stored.orders.values(), *fold_sources.values()]):
         voids_at, events_at = push_store.load_fold_receipts(conn, device.device_id, wanted)
         stored = replace(stored, voids_received=voids_at, events_received=events_at)
+    # TM-2138: a take-out for later needs the server's receipts of its voids and its "Mandar ya"
+    # events: a void stored while the order was still held from the kitchen needs no PIN.
+    if held := hold_receipts_needed(orders, stored.orders.values()):
+        voids_at, events_at = push_store.load_hold_receipts(conn, device.device_id, held)
+        stored = replace(
+            stored,
+            voids_received={**stored.voids_received, **voids_at},
+            events_received={**stored.events_received, **events_at},
+        )
     # #292: a payment into another location's shift is stored as sent: the contract rejects a
     # cash movement for it but never a sale (03 section 5.2). The shift report counts only the
     # payments of its own location, and since contract v0.9 the reports of the order's location
