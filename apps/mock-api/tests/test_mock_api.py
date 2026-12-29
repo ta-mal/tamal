@@ -122,6 +122,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     ("/v1/finance/card-terminals", {}),
     ("/v1/reports/dashboard", WEEK),
     ("/v1/reports/sales", {**WEEK, "group_by": "item"}),
+    ("/v1/reports/voids", {}),  # #1970
     ("/v1/reports/losses", WEEK),
     ("/v1/alerts", {}),
     (f"/v1/files/{uuid4()}", {}),
