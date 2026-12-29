@@ -282,6 +282,8 @@ def project(order: Order) -> TicketFacts | None:
     nothing counts twice with the order its lines went into; the database writes them only when
     the order was closed or cancelled before its merge, TM-333, by the order the server received
     the two in, TM-339)."""
+    # TODO: #1940 no facts for a table released with nothing on it (`release.released_to_nothing`,
+    # no ticket in the corte since #1922); needs `app.pos_sales_gaps` to skip it first (migration)
     if order.status is OrderStatus.open:
         return None
     computed = compute_order(order)  # the server's amounts, whatever the document carried

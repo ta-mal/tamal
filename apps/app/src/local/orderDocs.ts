@@ -1099,6 +1099,12 @@ export interface CancelInput {
   note?: string | null;
   authorizedBy: string;
   authorizationProof: string;
+  /**
+   * #1922 (proposed, "liberar-mesa"): the tablet frees the table of a bill nothing came of and no
+   * dish is left on (`release.ts`): the event says so in `data.released`, so the server can tell
+   * a dish another tablet added meanwhile from one a person's cancel left on the bill.
+   */
+  released?: true;
 }
 
 /**
@@ -1141,7 +1147,10 @@ export function cancelOrder(order: Order, input: CancelInput, actor: Actor): Ord
   const at = instantOf(actor.now);
   const event: OrderEvent = {
     // #1090: the cycle this cancel ends; a manager's proof signs it.
-    ...eventOf('cancelled', actor, at, { cycle: cancelCycle(order) }),
+    ...eventOf('cancelled', actor, at, {
+      cycle: cancelCycle(order),
+      ...(input.released === true ? { released: true } : {}),
+    }),
     id: input.eventId,
     ...(needsManager
       ? { authorized_by: input.authorizedBy, authorization_proof: input.authorizationProof }

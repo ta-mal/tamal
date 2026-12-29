@@ -253,6 +253,12 @@ agent knows the contract part). "Today" names the file it changes.
 
 - **Free table: one tap opens the order screen.** No sheet. The order document is created at
   the first dish, as today (an opened, untouched table stays free).
+- **A table opened by mistake goes back to free (#1922, proposed, recommended default (waiter
+  loop r74) "liberar-mesa"):** taking off its only unsent dish (nothing sent, nothing paid, no
+  guests, note or allergy set) frees it in the same tap, toast "Mesa 5 liberada" with
+  **Deshacer** for 5 s; the screen stays on the free table. The table's actions offer **Liberar
+  mesa** first for any open table with no dish left, nothing sent and no payment. Rules:
+  `docs/decisions/entries/pos-sync/TM-1922.md` ("liberar-mesa"), contract 5.1 rule 3 and client rule 18.
 - **Guests are asked inside the order, not before it**: a row of chips in the order column
   header, `¿Cuántas personas? 1 2 3 4 5 6 +`, visible until the first send, then folded into the
   title ("Mesa 7 · 4 pers."). Tapping a chip sets `guests` (and its `changed_at`); ignoring it is
@@ -565,6 +571,13 @@ From Mesas, long press (or **⋯**) on the table:
   discounted orders cannot be joined) show on each target tile in this mode ("Ya tiene un
   pago"), since they depend on the target. When the order itself cannot be joined, the menu
   line is greyed with the reason.
+  **A target with a percentage or a courtesy on the whole bill** (addition, #2001, proposed,
+  recommended default "unir-con-descuento"): the discount would also cover the dishes that come
+  in, so the join is a discount, as in 5.6 (an amount off the bill never grows: no PIN). A person who may discount joins with no extra tap; anyone else gets the PIN
+  pad in place of "Unir", saying "La cuenta que elegiste tiene un descuento sobre toda la cuenta y
+  también se aplicará a los platillos que pasan: un gerente debe autorizarlo con su PIN.", with
+  "Toda la cuenta: 10 %" in what the manager signs; the last digit joins. Entry in
+  `docs/decisions/pos-sync.md`.
 - **Cambiar mesero:** the list of people on shift as large name buttons; **tapping a name hands
   it over**, with Deshacer.
 - Undo is a new fact (another move or hand-over with its own `changed_at`), so it works offline
@@ -659,6 +672,12 @@ dish back (2 taps). The table's tile says "2 de 3 listos" (plates) in the ready 
 not all, dishes are done; **Lista para servir** only once all are. A dish marked done counts as
 Listo for that dish in Rehacer's replace-or-separate rule (§5.6). Options, seat and the age read
 18 px in ink.
+
+Change (#1924, waiter loop r76, proposed, recommended default "comanda-grande"). A ticket with
+more than 4 dish rows takes two columns of the wall with its dishes in two columns, so the whole
+ticket and **Listo** fit a 1024x768 tablet; **Listo** sticks to the bottom of the screen. Dish
+names read 26 px (the count 30 px). The same dish is one row with its count ("2 Pastor"); one tap
+marks all its plates.
 
 Addition (#1883, proposed, recommended default "nota-de-mesa"): a ticket of a table with a note
 (§5.1 "Nota de mesa") shows "Nota de mesa: Silla para bebé" in bold on a quiet band under its
