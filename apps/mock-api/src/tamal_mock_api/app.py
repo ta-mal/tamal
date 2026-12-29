@@ -29,6 +29,7 @@ from tamal_contracts.permissions import (
 )
 from tamal_mock_api import (
     routes_availability,
+    routes_closed_shifts,
     routes_core,
     routes_erp,
     routes_pos,
@@ -275,6 +276,7 @@ app.include_router(routes_core.router)
 app.include_router(routes_staff_today.router)  # #1736: a manager's "Hoy trabajan"
 app.include_router(routes_pos.device)
 app.include_router(routes_pos.office)
+app.include_router(routes_closed_shifts.router)  # #2000: "Cortes anteriores"
 app.include_router(routes_pos.mock)
 app.include_router(routes_availability.device)
 app.include_router(sales_review.router)

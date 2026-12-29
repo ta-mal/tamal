@@ -2421,7 +2421,9 @@ export const S = {
       recount: 'Volver a contar el cajón',
       // DECISION (proposed, 2026-12-16, #1019): shown while the close is still going to the server.
       recountSending: 'Enviando el cierre al servidor. En cuanto llegue podrás volver a contar.',
-      recountLast: 'Volver a contar el último turno cerrado',
+      // DECISION (proposed, #2000 "cortes-anteriores"): it reads as recounting; reading or
+      // reprinting a corte is "Ver cortes anteriores"
+      recountLast: 'Corregir conteo del último turno',
       // #1028 (proposed): why the button above is missing while the last shift is held
       lastHeld:
         'El último turno cerrado está detenido: un gerente debe revisarlo antes de poder contarlo otra vez.',

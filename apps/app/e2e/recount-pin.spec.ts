@@ -89,7 +89,7 @@ test.describe('a recount after the result needs a manager PIN (#175)', () => {
     await navigation(page).getByRole('button', { name: 'Caja' }).click();
     // the settled screen: the row above the button is drawn, so the button stops moving
     await expect(page.getByTestId('cash-staff-today')).toBeVisible();
-    await page.getByRole('button', { name: 'Volver a contar el último turno cerrado' }).click();
+    await page.getByRole('button', { name: 'Corregir conteo del último turno' }).click();
     await expect(page.getByTestId('result-counted')).toHaveText('$500.00');
     await page.getByRole('button', { name: 'Volver a contar el cajón' }).click();
     const again = page.getByRole('dialog', { name: 'Contar el cajón otra vez' });

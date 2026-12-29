@@ -126,7 +126,7 @@ test.describe('cash shifts (#175)', () => {
     // With no shift open, Caja offers the last closed shift again.
     await page.getByRole('button', { name: 'Listo' }).click();
     await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
-    await page.getByRole('button', { name: 'Volver a contar el último turno cerrado' }).click();
+    await page.getByRole('button', { name: 'Corregir conteo del último turno' }).click();
     await expect(page.getByTestId('result-counted')).toHaveText('$1,000.00');
   });
 

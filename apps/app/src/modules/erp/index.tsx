@@ -12,6 +12,8 @@ import { InventoryHome } from './inventory/InventoryHome';
 import type { InventoryAccess } from './inventory/kit';
 import { askNewExpense, canRecordExpense } from './finance/expenses/expenses';
 import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletErp';
+import { PastCortes } from '../pos/cash/PastCortes';
+import { mayOpenPastCortes as canReadPastCortes } from '../pos/cash/pastCorteRules';
 
 const noop = () => undefined;
 
@@ -92,6 +94,11 @@ export default function ErpModule(props: ModuleScreenProps) {
       <PurchasingHome access={stock} canSpend={roleHasPermission(admin.role, 'finance.write')} />
     );
   }
+  // #2000 (proposed, "cortes-anteriores"): on a PIN tablet, Turnos de caja is Caja's "Cortes
+  // anteriores" (the server decides whose: a manager's every closed shift of the location)
+  if (tablet !== null && props.moduleId === 'reports' && canReadPastCortes(tablet.permissions)) {
+    built.shifts = <PastCortes />;
+  }
   if (stock !== null && props.moduleId === 'alerts') {
     built.inbox = (
       <AlertsHome
@@ -106,7 +113,16 @@ export default function ErpModule(props: ModuleScreenProps) {
       {...props}
       glass
       built={built}
-      untitled={['summary', 'dishes', 'stock', 'recipes', 'counts', 'purchases', 'inbox']}
+      untitled={[
+        'summary',
+        'dishes',
+        'stock',
+        'recipes',
+        'counts',
+        'purchases',
+        'inbox',
+        ...(built.shifts !== undefined ? ['shifts'] : []),
+      ]}
       bare={['costing', 'inventory', 'purchasing', 'alerts']}
     />
   );

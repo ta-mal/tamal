@@ -778,6 +778,155 @@ export interface CheckPayLink {
   url: string;
 }
 
+export interface DenominationCount {
+  /**
+   * @minimum 0
+   * @maximum 9999
+   */
+  count: number;
+  /** 50000 = a $500 bill. */
+  denomination: Centavos;
+}
+
+/**
+ * Since v0.100.0 (#1521, proposed): one payment of a waiter's cash at the table a close
+ * lists (`HandInLeft.payments`), with what it is worth.
+ */
+export interface LeftPayment {
+  /** Cash and tip, as the closing device counted it. */
+  amount: Centavos;
+  payment_id: string;
+}
+
+/**
+ * Since v0.92.0 (#1474, proposed): cash one waiter still held at the table when a shift was
+ * closed: what its corte listed as "Por entregar" for her.
+ */
+export interface HandInLeft {
+  /** Cash and tips she took less what was received. */
+  amount: Centavos;
+  /** Since v0.100.0 (#1521, proposed): her cash at the table in the shift that the shift's own receipts did not cover, by payment, each with what it is worth: what she still held and what another open shift's drawer had received of it (`CashMovement.from_shift_id` with `covers_payment_ids`), as the closing device knew it. With `short` and `spare` it lets the server and every tablet work out what is left with her once such a receipt the closing device had not pulled arrives, or one is corrected (`tamal_pos_core.left_cash.left_pending`): the corte's `pending` again, from what the close recorded. Null: a close from before v0.100.0, or one that could not list them; `amount` is then what is left. */
+  payments?: LeftPayment[] | null;
+  /** Since v0.100.0 (#1521): what the shift's own receipts of her cash received below the payments they cover (still hers). Read only with `payments`. */
+  short?: Centavos;
+  /** Since v0.100.0 (#1521): what the shift's own receipts received above the payments they cover that may make up what another drawer's receipt fell short of. Read only with `payments`. */
+  spare?: Centavos;
+  staff_id: string;
+}
+
+export interface ShiftClose {
+  at: string;
+  /** Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, `counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One that does not check is stored, held and flagged `identity_unverified`. */
+  authorization_proof?: string | null;
+  /** Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by the closer or by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0. */
+  authorized_by?: string | null;
+  by: string;
+  counted?: DenominationCount[];
+  /** Centavos, >= 0. */
+  counted_cash: Centavos;
+  /** counted_cash - expected_cash. */
+  difference: Centavos;
+  /** As the device computed it; the server recomputes. */
+  expected_cash: Centavos;
+  /**
+   * Since v0.92.0 (#1474, proposed): the cash each waiter still held at the table (`Payment.at_table`) when the device closed, as its corte listed it, one entry per person. Set once with the close. A close that leaves any is a manager's: when `by` does not hold `pos.reopen`, the shift is stored and flagged `permission_missing`. A waiter's "Mi turno" keeps showing it after the close, until a later shift receives it (`CashMovement.from_shift_id`, since v0.94.0). Empty: nothing left, or a close from before v0.92.0.
+   * @maxItems 200
+   */
+  hand_ins_left?: HandInLeft[];
+  note?: string | null;
+  /** Since v0.43 (#718): the opening float `expected_cash` was summed from, the one that stood on the device when it closed (a clearance it had pulled, else the shift's). Part of the close, so set once with it. A float a person clears after it moves the cash the shift was counted against by the float that stands minus this one. Null: a close from before v0.43; a tablet then takes a float cleared while the shift was open (`resolution.counted_cash` null) as already in `expected_cash`, and one cleared with a count as not. */
+  opening_float?: Centavos | null;
+  /** Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8; since v0.8.1 a recount by another person than the one who made the standing recount holds the shift). */
+  recount_reason?: string | null;
+}
+
+/**
+ * What opened a shift: the fields of `Shift` that are fixed at creation.
+ */
+export interface ShiftOpening {
+  device_id: string;
+  opened_at: string;
+  opened_by: string;
+  /** Centavos, >= 0. */
+  opening_float: Centavos;
+}
+
+/**
+ * One opening or one close the server received for a shift (since v0.8, #293). Set by
+ * the server: who pushed it and when, so a person can see both values when two devices
+ * disagree. Exactly one of `opening` and `close`.
+ */
+export interface ShiftReceived {
+  close?: ShiftClose | null;
+  /** The device whose push brought it. Null: received before v0.8, when the server did not keep who pushed a close. */
+  device_id: string | null;
+  opening?: ShiftOpening | null;
+  /** The server's clock when it arrived. */
+  received_at: string;
+}
+
+/**
+ * How a person cleared a shift's `sync_conflict` (contract 03 section 5.9, since v0.8):
+ * the float and the count that stand. Set by the server.
+ */
+export interface ShiftResolution {
+  /** The server's clock. */
+  at: string;
+  /** The person's account (user id), not a staff id. */
+  by: string;
+  /** Null: the shift was still open when it was cleared. */
+  counted_cash: Centavos | null;
+  /** Centavos, >= 0. */
+  opening_float: Centavos;
+  /** Why, when the person entered an amount no device sent. Since v0.12 (#368) a later clearance that keeps a value this reason justified, with no new reason, keeps it. */
+  reason?: string | null;
+  /** Since v0.13 (#417): the person's account (user id) who wrote `reason`, kept with it when a later clearance keeps it; `by` is only the latest person. Null exactly when `reason` is null. */
+  reason_by?: string | null;
+}
+
+export type ShiftStatus = 'open' | 'closed';
+/**
+ * One cashier's drawer from opening to count ('corte de caja').
+ */
+export interface Shift {
+  business_date: string;
+  close?: ShiftClose | null;
+  device_id: string;
+  flags?: SyncFlag[];
+  id: string;
+  location_id: string;
+  opened_at: string;
+  opened_by: string;
+  /** Centavos, >= 0. */
+  opening_float: Centavos;
+  /** The openings and closes the server received for this shift: from each device its first and its latest of each (`SHIFT_RECEIVED_PER_DEVICE`), sorted openings first, then by instant. Set by the server; ignored on push. */
+  received?: ShiftReceived[];
+  /** The standing recount (since v0.8.1): the last recount that stood without a hold, in the order the server applied them, with the device that pushed it. It counts while the shift is neither held nor resolved with a count; while held, a person can pick it. Kept apart from `received`, so a later value from the same device never pushes it out. Set by the server; ignored on push. */
+  recount?: ShiftReceived | null;
+  /** How a person cleared its `sync_conflict`. Set by the server; ignored on push. */
+  resolution?: ShiftResolution | null;
+  status: ShiftStatus;
+  updated_at: string;
+}
+
+/**
+ * Since #2000 (proposed, recommended default (waiter loop r101) "cortes-anteriores"): one row
+ * of "Cortes anteriores" (`GET /v1/closed-shifts`): a closed shift and its corte's three figures,
+ * the server's own (`ShiftReport.expected_cash`, `counted_cash` and `difference`), so the row
+ * says what the corte it opens says.
+ */
+export interface ClosedShift {
+  /** `ShiftReport.cashier_name`: who opened the shift. */
+  cashier_name: string;
+  /** `ShiftReport.counted_cash`: the count that stands. */
+  counted_cash?: Centavos | null;
+  /** `ShiftReport.difference`: counted minus expected. */
+  difference?: Centavos | null;
+  /** `ShiftReport.expected_cash` of the shift. */
+  expected_cash: Centavos;
+  shift: Shift;
+}
+
 export type CogsBasis = 'theoretical' | 'actual';
 export interface CostComponent {
   base_unit: BaseUnit;
@@ -989,16 +1138,6 @@ export interface Dashboard {
   start: string;
   tickets: CountMetric;
   top_items: ItemPerformance[];
-}
-
-export interface DenominationCount {
-  /**
-   * @minimum 0
-   * @maximum 9999
-   */
-  count: number;
-  /** 50000 = a $500 bill. */
-  denomination: Centavos;
 }
 
 export type DevicePlatform = 'ios' | 'android' | 'macos' | 'windows' | 'web';
@@ -1502,32 +1641,6 @@ export interface HandIn {
   tips: Centavos;
   /** Since v0.96.0 (#1502, proposed): what a manager wrote off of what she still had to hand over here (`CashMovementKind.write_off` naming this shift), at most what `received_after_close` left of it; already out of `pending`. In no drawer. */
   written_off?: Centavos;
-}
-
-/**
- * Since v0.100.0 (#1521, proposed): one payment of a waiter's cash at the table a close
- * lists (`HandInLeft.payments`), with what it is worth.
- */
-export interface LeftPayment {
-  /** Cash and tip, as the closing device counted it. */
-  amount: Centavos;
-  payment_id: string;
-}
-
-/**
- * Since v0.92.0 (#1474, proposed): cash one waiter still held at the table when a shift was
- * closed: what its corte listed as "Por entregar" for her.
- */
-export interface HandInLeft {
-  /** Cash and tips she took less what was received. */
-  amount: Centavos;
-  /** Since v0.100.0 (#1521, proposed): her cash at the table in the shift that the shift's own receipts did not cover, by payment, each with what it is worth: what she still held and what another open shift's drawer had received of it (`CashMovement.from_shift_id` with `covers_payment_ids`), as the closing device knew it. With `short` and `spare` it lets the server and every tablet work out what is left with her once such a receipt the closing device had not pulled arrives, or one is corrected (`tamal_pos_core.left_cash.left_pending`): the corte's `pending` again, from what the close recorded. Null: a close from before v0.100.0, or one that could not list them; `amount` is then what is left. */
-  payments?: LeftPayment[] | null;
-  /** Since v0.100.0 (#1521): what the shift's own receipts of her cash received below the payments they cover (still hers). Read only with `payments`. */
-  short?: Centavos;
-  /** Since v0.100.0 (#1521): what the shift's own receipts received above the payments they cover that may make up what another drawer's receipt fell short of. Read only with `payments`. */
-  spare?: Centavos;
-  staff_id: string;
 }
 
 /**
@@ -2757,58 +2870,6 @@ export interface SalesReviewItem {
 }
 
 export type ShiftReviewItemHeldBecause = 'sync_conflict' | 'totals_mismatch';
-export interface ShiftClose {
-  at: string;
-  /** Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, `counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One that does not check is stored, held and flagged `identity_unverified`. */
-  authorization_proof?: string | null;
-  /** Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by the closer or by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0. */
-  authorized_by?: string | null;
-  by: string;
-  counted?: DenominationCount[];
-  /** Centavos, >= 0. */
-  counted_cash: Centavos;
-  /** counted_cash - expected_cash. */
-  difference: Centavos;
-  /** As the device computed it; the server recomputes. */
-  expected_cash: Centavos;
-  /**
-   * Since v0.92.0 (#1474, proposed): the cash each waiter still held at the table (`Payment.at_table`) when the device closed, as its corte listed it, one entry per person. Set once with the close. A close that leaves any is a manager's: when `by` does not hold `pos.reopen`, the shift is stored and flagged `permission_missing`. A waiter's "Mi turno" keeps showing it after the close, until a later shift receives it (`CashMovement.from_shift_id`, since v0.94.0). Empty: nothing left, or a close from before v0.92.0.
-   * @maxItems 200
-   */
-  hand_ins_left?: HandInLeft[];
-  note?: string | null;
-  /** Since v0.43 (#718): the opening float `expected_cash` was summed from, the one that stood on the device when it closed (a clearance it had pulled, else the shift's). Part of the close, so set once with it. A float a person clears after it moves the cash the shift was counted against by the float that stands minus this one. Null: a close from before v0.43; a tablet then takes a float cleared while the shift was open (`resolution.counted_cash` null) as already in `expected_cash`, and one cleared with a count as not. */
-  opening_float?: Centavos | null;
-  /** Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8; since v0.8.1 a recount by another person than the one who made the standing recount holds the shift). */
-  recount_reason?: string | null;
-}
-
-/**
- * What opened a shift: the fields of `Shift` that are fixed at creation.
- */
-export interface ShiftOpening {
-  device_id: string;
-  opened_at: string;
-  opened_by: string;
-  /** Centavos, >= 0. */
-  opening_float: Centavos;
-}
-
-/**
- * One opening or one close the server received for a shift (since v0.8, #293). Set by
- * the server: who pushed it and when, so a person can see both values when two devices
- * disagree. Exactly one of `opening` and `close`.
- */
-export interface ShiftReceived {
-  close?: ShiftClose | null;
-  /** The device whose push brought it. Null: received before v0.8, when the server did not keep who pushed a close. */
-  device_id: string | null;
-  opening?: ShiftOpening | null;
-  /** The server's clock when it arrived. */
-  received_at: string;
-}
-
-export type ShiftStatus = 'open' | 'closed';
 /**
  * A cash shift held because devices sent another opening or close (`sync_conflict`,
  * since v0.8, #293). Listed with the orders in `GET /v1/sales/review`, by business date;
@@ -2856,6 +2917,11 @@ export interface PageArea {
 
 export interface PageCardTerminal {
   items: CardTerminal[];
+  next_cursor?: string | null;
+}
+
+export interface PageClosedShift {
+  items: ClosedShift[];
   next_cursor?: string | null;
 }
 
@@ -3087,49 +3153,6 @@ export interface SalesGoalWeek {
 export interface PageSalesGoalWeek {
   items: SalesGoalWeek[];
   next_cursor?: string | null;
-}
-
-/**
- * How a person cleared a shift's `sync_conflict` (contract 03 section 5.9, since v0.8):
- * the float and the count that stand. Set by the server.
- */
-export interface ShiftResolution {
-  /** The server's clock. */
-  at: string;
-  /** The person's account (user id), not a staff id. */
-  by: string;
-  /** Null: the shift was still open when it was cleared. */
-  counted_cash: Centavos | null;
-  /** Centavos, >= 0. */
-  opening_float: Centavos;
-  /** Why, when the person entered an amount no device sent. Since v0.12 (#368) a later clearance that keeps a value this reason justified, with no new reason, keeps it. */
-  reason?: string | null;
-  /** Since v0.13 (#417): the person's account (user id) who wrote `reason`, kept with it when a later clearance keeps it; `by` is only the latest person. Null exactly when `reason` is null. */
-  reason_by?: string | null;
-}
-
-/**
- * One cashier's drawer from opening to count ('corte de caja').
- */
-export interface Shift {
-  business_date: string;
-  close?: ShiftClose | null;
-  device_id: string;
-  flags?: SyncFlag[];
-  id: string;
-  location_id: string;
-  opened_at: string;
-  opened_by: string;
-  /** Centavos, >= 0. */
-  opening_float: Centavos;
-  /** The openings and closes the server received for this shift: from each device its first and its latest of each (`SHIFT_RECEIVED_PER_DEVICE`), sorted openings first, then by instant. Set by the server; ignored on push. */
-  received?: ShiftReceived[];
-  /** The standing recount (since v0.8.1): the last recount that stood without a hold, in the order the server applied them, with the device that pushed it. It counts while the shift is neither held nor resolved with a count; while held, a person can pick it. Kept apart from `received`, so a later value from the same device never pushes it out. Set by the server; ignored on push. */
-  recount?: ShiftReceived | null;
-  /** How a person cleared its `sync_conflict`. Set by the server; ignored on push. */
-  resolution?: ShiftResolution | null;
-  status: ShiftStatus;
-  updated_at: string;
 }
 
 export interface PageShift {
@@ -4705,6 +4728,21 @@ export type ListAlertsParams = {
   /**
    * @minimum 1
    * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type ListClosedShiftsParams = {
+  location_id?: string | null;
+  /** First business date. */
+  start?: string | null;
+  /** Last business date. */
+  end?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 50
    */
   limit?: number;
   /** `next_cursor` of the previous page. */

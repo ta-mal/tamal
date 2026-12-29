@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from . import (
     alerts,
+    closed_shifts,
     core,
     costing,
     dashboard,
@@ -52,6 +53,7 @@ router.include_router(pos_availability.router)  # #1244: a manager's "agotado" f
 router.include_router(pos_report.router)  # TM-176: a tablet's shift report (no 426 either)
 router.include_router(pos_sessions.router)  # #590: a PIN session's back-office token (no 426)
 router.include_router(orders_shifts.router)  # TM-176: the back office reads orders and shifts
+router.include_router(closed_shifts.router)  # #2000: "Cortes anteriores", a corte read again
 router.include_router(sales_review.router)  # #312: held sales and the Tamal start date
 router.include_router(menu.router)  # #462 the marks, #463 the menu item writes
 router.include_router(menu_reads.router)  # #463: the back office reads menu items

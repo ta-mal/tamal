@@ -2272,3 +2272,31 @@ class ShiftReport(Model):
         description="Since v0.205.0 (#1822): the `due` of every such order, listed or not: "
         "what is still to charge. In no sum of the money.",
     )
+
+
+class ClosedShift(Model):
+    """Since #2000 (proposed, recommended default (waiter loop r101) "cortes-anteriores"): one row
+    of "Cortes anteriores" (`GET /v1/closed-shifts`): a closed shift and its corte's three figures,
+    the server's own (`ShiftReport.expected_cash`, `counted_cash` and `difference`), so the row
+    says what the corte it opens says."""
+
+    shift: Shift
+    cashier_name: str = Field(description="`ShiftReport.cashier_name`: who opened the shift.")
+    expected_cash: Cents = Field(description="`ShiftReport.expected_cash` of the shift.")
+    counted_cash: NonNegativeCents | None = Field(
+        default=None, description="`ShiftReport.counted_cash`: the count that stands."
+    )
+    difference: Cents | None = Field(
+        default=None, description="`ShiftReport.difference`: counted minus expected."
+    )
+
+    @classmethod
+    def of(cls, report: ShiftReport) -> Self:
+        """The row of a shift's report."""
+        return cls(
+            shift=report.shift,
+            cashier_name=report.cashier_name,
+            expected_cash=report.expected_cash,
+            counted_cash=report.counted_cash,
+            difference=report.difference,
+        )

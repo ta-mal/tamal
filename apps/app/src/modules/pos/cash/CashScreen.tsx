@@ -48,6 +48,9 @@ import { correctionAsk, type CorrectionAsk } from './correctionAsk';
 import { recountAskOf, type RecountAsk } from './recountAsk';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { CorteCases } from './CorteCases';
+import { PastCortes } from './PastCortes';
+import { mayOpenPastCortes } from './pastCorteRules';
+import { PAST_ES } from './pastCortesStrings';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
 import { ShiftPrintStatus } from '../../../print/ShiftPrintStatus';
@@ -111,6 +114,7 @@ export function CashScreen() {
   // the save (a later shift, on this tablet or after a close elsewhere, does not show it)
   const [dropOver, setDropOver] = useState<string | null>(null);
   const [finished, setFinished] = useState<string | null>(null);
+  const [past, setPast] = useState(false);
   const [reasons, setReasons] = useState<Reason[]>([]);
   const { changes, hasSnapshot } = useSyncState();
   const pos = usePosContext();
@@ -198,6 +202,20 @@ export function CashScreen() {
   // shift could not be opened ("No tienes permiso"): nothing is offered before that (#739).
   // TODO: offline or failing first download leaves Caja empty; show a Spanish status like FloorScreen.
   if (commands === null || !ready || hasSnapshot !== true) return null;
+  // #2000 (proposed, "cortes-anteriores"): read or reprint a past corte, open shift or not
+  const seesPast = pos !== null && mayOpenPastCortes(pos.permissions);
+  const openPast = () => {
+    setPast(true);
+  };
+  if (past) {
+    return (
+      <PastCortes
+        onBack={() => {
+          setPast(false);
+        }}
+      />
+    );
+  }
   if (finished !== null) {
     return (
       <Closed
@@ -226,6 +244,7 @@ export function CashScreen() {
     return (
       <OpenForm
         onOpen={(cents) => commands.open(cents)}
+        {...(seesPast ? { onPastCortes: openPast } : {})}
         lastHeld={
           last !== null &&
           pos !== null &&
@@ -356,6 +375,11 @@ export function CashScreen() {
         >
           {T.newOut}
         </button>
+        {seesPast && (
+          <button type="button" className="btn btn-outline btn-pos" onClick={openPast}>
+            {PAST_ES.open}
+          </button>
+        )}
       </div>
       <HandIns
         handIns={desk.handIns}
@@ -503,10 +527,13 @@ export function CashScreen() {
 
 function OpenForm({
   onOpen,
+  onPastCortes,
   onRecountLast,
   lastHeld,
 }: {
   onOpen: (cents: number) => Promise<unknown>;
+  /** #2000: present when this person may read past cortes ("Ver cortes anteriores"). */
+  onPastCortes?: () => void;
   /** Present when this tablet's last closed shift may be counted again by this person. */
   onRecountLast?: () => void;
   /** The last closed shift is held: this person would count it again, but a manager clears it first (#1028). */
@@ -568,6 +595,11 @@ function OpenForm({
         {T.open}
       </button>
       <p className="cash-note">{T.noNetwork}</p>
+      {onPastCortes !== undefined && (
+        <button type="button" className="btn btn-outline btn-pos" onClick={onPastCortes}>
+          {PAST_ES.open}
+        </button>
+      )}
       {onRecountLast !== undefined && (
         <button type="button" className="btn btn-outline btn-pos" onClick={onRecountLast}>
           {T.recountLast}

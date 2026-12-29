@@ -88,6 +88,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     ("/v1/shifts", {}),
     (f"/v1/shifts/{demo.SHIFT}", {}),
     (f"/v1/shifts/{demo.SHIFT}/stray-payments", {}),
+    ("/v1/closed-shifts", {}),
     ("/v1/storage-areas", {}),
     (f"/v1/storage-areas/{demo.AREA_BAR}", {}),
     ("/v1/ingredients", {}),
@@ -156,6 +157,8 @@ def test_a_dish_without_a_category_is_costed_and_the_category_filter_leaves_it_o
 SHEET_GETS = {"/v1/ingredients/import/template"}  # an .xlsx: test_ingredient_import.py
 # #1666: the demo shift is open, so a device gets 403; a counted one: test_mock_blind_count.py
 BLIND_GETS = {"/v1/pos/shifts/{}/report"}
+# #2000: the demo shift is open, so never read here; a closed one: test_mock_past_cortes_2000.py
+CLOSED_GETS = {"/v1/closed-shifts/{}"}
 
 
 def test_no_get_of_the_contract_is_left_untested() -> None:
@@ -164,7 +167,7 @@ def test_no_get_of_the_contract_is_left_untested() -> None:
             "{}" if len(part) == 36 and part.count("-") == 4 else part for part in path.split("/")
         )
 
-    tested = {shape(path) for path, _ in GETS} | QR_GETS | SHEET_GETS | BLIND_GETS
+    tested = {shape(path) for path, _ in GETS} | QR_GETS | SHEET_GETS | BLIND_GETS | CLOSED_GETS
     declared = {
         "/".join("{}" if part.startswith("{") else part for part in path.split("/"))
         for method, path, _ in OPERATIONS

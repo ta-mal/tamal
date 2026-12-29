@@ -603,6 +603,8 @@ class ShiftFilter:
     end: dt.date | None = None
     status: ShiftStatus | None = None
     counted_only: bool = False  # #1743: an open shift's float is only for `pos.reopen`
+    # #2000: only the shifts these staff rows opened (a cashier's own cortes); None: anyone's
+    opened_by: tuple[UUID, ...] | None = None
 
 
 _SHIFTS = """
@@ -613,6 +615,7 @@ where s.tenant_id = %(tenant)s and s.location_id = any(%(locations)s) and s.id >
   and (%(end)s::date is null or s.business_date <= %(end)s::date)
   and (%(status)s::text is null or s.status::text = %(status)s::text)
   and not (%(counted_only)s and s.status = 'open')
+  and (%(anyone)s or s.opened_by = any(%(opened_by)s::uuid[]))
 order by s.id
 limit %(limit)s"""
 
@@ -637,6 +640,8 @@ def shift_rows(
             "end": where.end,
             "status": None if where.status is None else where.status.value,
             "counted_only": where.counted_only,
+            "anyone": where.opened_by is None,
+            "opened_by": list(where.opened_by or ()),
             "limit": limit,
         },
     ).fetchall()

@@ -413,3 +413,76 @@
   font-size: 13px;
   line-height: 1.35;
 }
+
+/* #2000 "cortes-anteriores": one row per closed shift, the whole row a 64 px tap target: who and
+   when on the left, the corte's figures and its difference (a shortfall in Loss Red, D23). */
+.cash-past-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cash-past-list {
+  display: grid;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--foreground);
+}
+.cash-past-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cash-past-row:hover,
+.cash-past-row:focus-visible {
+  background: var(--muted);
+}
+.cash-past-who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cash-past-figures {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.cash-past-diff {
+  grid-column: 2;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  text-align: right;
+}
+.cash-past-diff-short {
+  color: var(--destructive);
+}
+.cash-past-diff-exact {
+  color: var(--success);
+}
+.cash-past-note {
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .cash-past-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cash-past-figures,
+  .cash-past-diff {
+    grid-column: 1;
+    text-align: left;
+  }
+}
