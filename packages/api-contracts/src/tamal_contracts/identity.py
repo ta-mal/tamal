@@ -107,7 +107,7 @@ class Location(Model):
     # TODO: #1937 store it per location and set it on the settings screen.
     off_menu_pin_above: PositiveCents = Field(
         default=OFF_MENU_PIN_ABOVE,
-        description='Since v0.248.0 (#1930, proposed, recommended default "platillo-libre"): '
+        description='Since #1930 (proposed, recommended default "platillo-libre"): '
         "the most a dish not on the menu (`MenuItem.off_menu`) may cost a unit, with IVA, "
         "without a manager's PIN. Up to it any waiter rings it; above it the tablet asks a "
         "manager's PIN (`OrderLine.price_approval`), and a line pushed above it without a proven "
