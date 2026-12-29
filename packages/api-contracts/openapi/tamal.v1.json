@@ -2418,7 +2418,7 @@
       },
       "DayVoid": {
         "additionalProperties": false,
-        "description": "One void of a business day (since v0.261.0, #1970, proposed, recommended default\n\"anulaciones-del-dia\"; waiter loop r90): the corte's row (`VoidItem`) plus where it was.",
+        "description": "One void of a business day (since #1970, proposed, recommended default\n\"anulaciones-del-dia\"; waiter loop r90): the corte's row (`VoidItem`) plus where it was.",
         "properties": {
           "amount": {
             "description": "What those units were worth (the gross).",
@@ -18778,7 +18778,7 @@
       },
       "VoidsReport": {
         "additionalProperties": false,
-        "description": "`GET /v1/reports/voids` (since v0.261.0, #1970, proposed): every dish taken off after a\nstation got it on the bills of business days `start` to `end`, open bills too, with who took\nit off, who allowed it and why, so a manager answers \"who voided what, who approved it\" after\nthe bill is paid. Worked out from the bills' set-once voids (`tamal_pos_core.day_voids`).",
+        "description": "`GET /v1/reports/voids` (since #1970, proposed): every dish taken off after a\nstation got it on the bills of business days `start` to `end`, open bills too, with who took\nit off, who allowed it and why, so a manager answers \"who voided what, who approved it\" after\nthe bill is paid. Worked out from the bills' set-once voids (`tamal_pos_core.day_voids`).",
         "properties": {
           "amount": {
             "description": "What they were worth (the gross), capped.",
@@ -19122,7 +19122,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.261.0"
+    "version": "see GET /v1/health"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -40993,7 +40993,7 @@
     },
     "/v1/reports/voids": {
       "get": {
-        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.261.0 (#1970, proposed, recommended default \"anulaciones-del-dia\"; waiter loop r90): every dish taken off after a station got it (the corte's voids, `tamal_pos_core.day_voids`) on the location's bills of those business days, open ones too, oldest first: the corte's row (`VoidItem`: dish, units, gross, reason, made or not, who took it off, who allowed it, when) and the bill's `table_label`. `count` and `amount` cover every one; `items` keeps the most recent 200 (`items_omitted` the rest); `staff_names` names each person a row names. `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, as `GET /v1/reports/sales`). A caller who can see more than one location names one.",
+        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since #1970 (proposed, recommended default \"anulaciones-del-dia\"; waiter loop r90): every dish taken off after a station got it (the corte's voids, `tamal_pos_core.day_voids`) on the location's bills of those business days, open ones too, oldest first: the corte's row (`VoidItem`: dish, units, gross, reason, made or not, who took it off, who allowed it, when) and the bill's `table_label`. `count` and `amount` cover every one; `items` keeps the most recent 200 (`items_omitted` the rest); `staff_names` names each person a row names. `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, as `GET /v1/reports/sales`). A caller who can see more than one location names one.",
         "operationId": "get_voids_report",
         "parameters": [
           {

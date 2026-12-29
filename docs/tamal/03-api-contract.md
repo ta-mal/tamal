@@ -1,11 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.261.0** (`API_VERSION` 0.261.0; v0.261.0, 2026-12-28, #1970, proposed, recommended
-default (waiter loop r90) "anulaciones-del-dia": additive, `GET /v1/reports/voids` (`reports.read`; `VoidsReport`, `DayVoid`):
-every dish taken off after a station got it on a business day's bills, open ones too, with who took it off, who allowed it,
-why and the bill's table ("Today's voids", section 3); no migration, minimum app unchanged (0.41.0 on main); main is 0.241.0
-and open PRs claim up to 0.260.0, so this takes 0.261.0;
-v0.241.0, 2026-12-28, #1854, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.241.0** (`API_VERSION` 0.241.0; v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
@@ -1283,7 +1278,7 @@ day, else the general `card_fee_pct`).
 |---|---|---|---|
 | GET | `/v1/reports/dashboard` | The owner's home screen in one call | `finance.read` |
 | GET | `/v1/reports/sales` | Sales grouped one way | `reports.read` |
-| GET | `/v1/reports/voids` | The voids of business days, one row each (v0.261.0) | `reports.read` |
+| GET | `/v1/reports/voids` | The voids of business days, one row each (#1970) | `reports.read` |
 | GET | `/v1/reports/losses` | Money lost: missing in counts, wasted, and paid over the cost before a rise | `finance.read` and `costing.read` |
 
 Today's sales (v0.182.0, #1757, proposed, recommended default "ventas-hoy", waiter loop r36): `GET /v1/reports/sales` takes
@@ -1301,7 +1296,7 @@ the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte
 reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers `hour` and `staff` for
 at most 7 days and refuses the other groupings with `422` until they are built.
 
-Today's voids (v0.261.0, #1970, proposed, recommended default "anulaciones-del-dia", waiter loop r90): `GET /v1/reports/voids`
+Today's voids (#1970, note `changes/contract/TM-1970.md`, proposed, recommended default "anulaciones-del-dia", waiter loop r90): `GET /v1/reports/voids`
 takes `start` and `end` as `GET /v1/reports/sales` does (together or neither; neither is the location's business day now, by
 the server's clock; at most 7 days), and `location_id` (a caller who sees more than one location names one, else `422`; one it
 does not see is `404`). It answers a `VoidsReport`: every dish taken off after a station got it (the corte's voids,

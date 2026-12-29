@@ -1,4 +1,4 @@
-"""#1970 (v0.261.0, proposed, recommended default "anulaciones-del-dia"; waiter loop r90): `GET
+"""#1970 (proposed, recommended default "anulaciones-del-dia"; waiter loop r90): `GET
 /v1/reports/voids`, every dish taken off after a station got it on a business day's bills, with
 who took it off, who allowed it and why, for "Cancelaciones" in a manager's "Ventas de hoy"
 (docs/tamal/03-api-contract.md, "Today's voids"). Signature copied from apps/mock-api

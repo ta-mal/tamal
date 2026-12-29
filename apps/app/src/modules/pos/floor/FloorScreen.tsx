@@ -20,6 +20,7 @@ import { heldBy, isFree, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
 import { useAutoJoin } from './useJoinBills';
 import { WaiterStrip } from './WaiterStrip';
+import { useWorkingWaiters } from './useWorkingWaiters';
 import { tablesOfWaiter, waiterChips } from './waiterWaits';
 import '../floor.css';
 import '../floorPhone.css';
@@ -135,9 +136,11 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     () => ({ stations: floor.stations, kitchen: floor.kitchen, served: actions.held }),
     [floor.stations, floor.kitchen, actions.held],
   );
+  // TM-1948: waiters who signed in today show too, "Pepe · 0", when they hold no table.
+  const working = useWorkingWaiters(mayWatch);
   const chips = useMemo(
-    () => (mayWatch ? waiterChips(floor, now, waitOptions) : []),
-    [mayWatch, floor, now, waitOptions],
+    () => (mayWatch ? waiterChips(floor, now, waitOptions, working) : []),
+    [mayWatch, floor, now, waitOptions, working],
   );
   const [waiterId, setWaiterId] = useState<string | null>(null);
   // A waiter whose last table closed while chosen: back to every table.
@@ -145,6 +148,9 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     !moving && waiterId !== null && chips.some((chip) => chip.staffId === waiterId)
       ? waiterId
       : null;
+  // TM-1948: a chosen waiter with no table says so, where the tables would be.
+  const watchedIdle =
+    watched === null ? undefined : chips.find((c) => c.staffId === watched && c.idle);
   const listAll = showAll || moving || watched !== null;
   const mine = useMemo(
     () =>
@@ -359,6 +365,11 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           </div>
           <ul className="pos-tables">{mine.map(renderTile)}</ul>
         </section>
+      )}
+      {watchedIdle !== undefined && (
+        <p className="pos-detail-empty" data-testid="waiter-no-tables">
+          {S.pos.floor.waiterNoTables(watchedIdle.name)}
+        </p>
       )}
       {areas.map(({ area, tables: inArea }) => {
         // #1813: one waiter chosen: only their tables, the longest wait first.

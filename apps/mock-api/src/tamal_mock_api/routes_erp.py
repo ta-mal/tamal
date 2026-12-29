@@ -1126,7 +1126,7 @@ def get_sales_report(
     tags=["Reports"],
     summary="The voids of business days, one row each",
     description="Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; "
-    "support): anyone else is `403`. Since v0.261.0 (#1970, proposed, recommended default "
+    "support): anyone else is `403`. Since #1970 (proposed, recommended default "
     '"anulaciones-del-dia"; waiter loop r90): every dish taken off after a station got it '
     "(the corte's voids, `tamal_pos_core.day_voids`) on the location's bills of those business "
     "days, open ones too, oldest first: the corte's row (`VoidItem`: dish, units, gross, reason, "

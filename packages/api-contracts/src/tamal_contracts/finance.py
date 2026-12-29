@@ -578,7 +578,7 @@ VOIDS_REPORT_LIST_MAX = 200
 
 
 class DayVoid(VoidItem):
-    """One void of a business day (since v0.261.0, #1970, proposed, recommended default
+    """One void of a business day (since #1970, proposed, recommended default
     "anulaciones-del-dia"; waiter loop r90): the corte's row (`VoidItem`) plus where it was."""
 
     table_label: Text | None = Field(
@@ -587,7 +587,7 @@ class DayVoid(VoidItem):
 
 
 class VoidsReport(Model):
-    """`GET /v1/reports/voids` (since v0.261.0, #1970, proposed): every dish taken off after a
+    """`GET /v1/reports/voids` (since #1970, proposed): every dish taken off after a
     station got it on the bills of business days `start` to `end`, open bills too, with who took
     it off, who allowed it and why, so a manager answers "who voided what, who approved it" after
     the bill is paid. Worked out from the bills' set-once voids (`tamal_pos_core.day_voids`)."""
