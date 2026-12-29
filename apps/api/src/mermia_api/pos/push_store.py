@@ -11,7 +11,7 @@ import json
 import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 
 import psycopg
@@ -88,7 +88,10 @@ class Stored:
     voids_received: dict[UUID, dt.datetime] = field(default_factory=dict)
     """#1539 items 4 and 7: when the server stored the void each held line holds, by line id."""
     events_received: dict[UUID, dt.datetime] = field(default_factory=dict)
-    """#1539 items 4 and 7: and each held `merged_in` event, by event id."""
+    """#1539 items 4 and 7: and each held `merged_in` event, by event id (#2049: and each held
+    event a quick void is weighed against, when the push may hold one)."""
+    sends_received: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """#2049: when the server first stored each held line as sent, by line id."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,6 +314,36 @@ def load_fold_receipts(
     voids = {line_id: at for kind, line_id, at in rows if kind == "void"}
     events = {event_id: at for kind, event_id, at in rows if kind == "event"}
     return voids, events
+
+
+class QuickVoidReceipts(NamedTuple):
+    """#2049: the server's receipts a quick void is judged by, by its own clock."""
+
+    sends: dict[UUID, dt.datetime]
+    """When it first stored each line as sent, by line id."""
+    voids: dict[UUID, dt.datetime]
+    """When it stored the void each line holds, by line id."""
+    events: dict[UUID, dt.datetime]
+    """When it first stored each `merged_in`, `kitchen_ready`, `served` and `line_remade` event,
+    by event id."""
+
+
+def load_quick_void_receipts(
+    conn: Conn, device_id: UUID, orders: Iterable[UUID]
+) -> QuickVoidReceipts:
+    """#2049: the receipts of these orders' lines and events for a push that holds a quick void
+    (`tamal_pos_core.quick_void`); also all that `load_fold_receipts` reads of them."""
+    wanted = sorted(set(orders), key=str)
+    if not wanted:
+        return QuickVoidReceipts({}, {}, {})
+    rows = conn.execute(
+        "select kind, id, received_at from app.pos_push_quick_void_receipts(%s, %s)",
+        (device_id, wanted),
+    ).fetchall()
+    found: dict[str, dict[UUID, dt.datetime]] = {"sent": {}, "void": {}, "event": {}}
+    for kind, row_id, at in rows:
+        found[kind][row_id] = at
+    return QuickVoidReceipts(found["sent"], found["void"], found["event"])
 
 
 def load_left_received(

@@ -73,6 +73,8 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               'stamp_reversal_received',
                               -- #1539 items 4 and 7: the server's receipt of a line's void
                               'stamp_void_received',
+                              -- #2049: the server's receipt of a line's send
+                              'stamp_sent_received',
                               -- TM-257: the database takes the sync numbers and records what devices copy
                               'touch_sync', 'touch_sync_order_ins', 'touch_sync_order_upd', 'touch_sync_order_del',
                               'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed',
@@ -146,7 +148,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_device:guard_fixed_columns',
             'pos_order:guard_fixed_columns,stamp_end,touch_sync,touch_sync_steps',
             'pos_order_event:no_row_mutation,no_truncate,touch_sync_order_ins',
-            'pos_order_line:guard_fact_update,no_row_delete,no_truncate,stamp_void_received,touch_sync_order_ins,touch_sync_order_upd',
+            'pos_order_line:guard_fact_update,no_row_delete,no_truncate,stamp_sent_received,stamp_void_received,touch_sync_order_ins,touch_sync_order_upd',
             'pos_payment:guard_fact_update,no_row_delete,no_truncate,stamp_reversal_received,touch_sync_order_ins,touch_sync_order_upd',
             'pos_pin_session:no_row_mutation,no_truncate',
             'pos_push_key:guard_fixed_columns',
