@@ -145,6 +145,7 @@ test.describe('"Por hoy" by default, who and when on Agotados (#1728)', () => {
     // tablet), so the mark and "today" fall on different days whatever the real time of day is,
     // and the mark has not ended.
     const shift = -24 * 3_600_000;
+    let shifted = 0;
     await page.route('**/v1/pos/sync/pull**', async (route) => {
       const response = await route.fetch();
       if (!response.ok()) {
@@ -153,8 +154,12 @@ test.describe('"Por hoy" by default, who and when on Agotados (#1728)', () => {
       }
       const body = (await response.json()) as { server_time: string };
       body.server_time = new Date(Date.parse(body.server_time) + shift).toISOString();
+      shifted += 1;
       await route.fulfill({ response, json: body });
     });
+    // The list reads the clock when it draws: let the tablet take the moved clock (three shifted
+    // answers: the first is doubted, the second agrees with it) before "Agotados" is opened.
+    await expect.poll(() => shifted, { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
     await page.getByTestId('cocina-agotados-chip').click();
     const row = page.getByTestId('cocina-agotados').locator('li', { hasText: sopa });
     await expect(row.getByTestId('cocina-agotados-meta')).toHaveText(
