@@ -4053,8 +4053,9 @@ The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` 
    database's `void_received_at`; a void in the push being merged: the instant the database
    stamps on it) strictly before `fire_at` and strictly before any `kitchen_fired` event, by when
    the server stored it (the event row's `created_at`; one in the same push counts as before) or
-   by the event's own `at`, whichever is earlier (the device that taps "Mandar ya" prints the
-   ticket at once, even offline; a device's stamp only ever moves the release earlier). A
+   by the event's own `at` when that `at` is also at or before the void's own `at` (the device
+   that taps "Mandar ya" prints the ticket at once, even offline; comparing two device stamps
+   keeps one slow device in order; a device's stamp only ever moves the release earlier). A
    `cancelled` event needs no `pos.void`
    when the order took no payment (a reversed one counts) and every sent line has such a void.
    Anything else keeps the rule of section 5.1: a void stored after the release, or with no

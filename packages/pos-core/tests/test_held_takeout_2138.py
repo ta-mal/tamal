@@ -252,6 +252,21 @@ def test_a_mandar_ya_tapped_offline_before_the_void_reaches_the_server_late_and_
     assert SyncFlag.permission_missing in _flags(after, after, later)
 
 
+def test_one_slow_tablet_that_voids_then_taps_mandar_ya_needs_no_pin() -> None:
+    """Review round 2: a tablet 2 minutes slow voids at 5:00 (its stamp 3:00), the server stores
+    it at 5:00, and a minute later the same tablet taps "Mandar ya" (its stamp 4:00, before the
+    void's receipt by the server's clock, but after the void by the tablet's own)."""
+    stored = _held()
+    voided = merge_order(stored, _voided(stored, 3 * MIN), _push(5 * MIN, ahead=-2 * MIN)).document
+    assert voided is not None and SyncFlag.permission_missing not in voided.flags
+    receipts = {BEER.id: at(5 * MIN)}
+    fired = _fired(voided, 4 * MIN)
+    after = merge_order(voided, fired, _push(6 * MIN, ahead=-2 * MIN, voids=receipts)).document
+    assert after is not None and SyncFlag.permission_missing not in after.flags
+    later = _push(30 * MIN, voids=receipts, events={event(5, "kitchen_fired").id: at(6 * MIN)})
+    assert SyncFlag.permission_missing not in _flags(after, after, later)
+
+
 def test_a_void_is_judged_on_the_database_clock_that_later_pushes_read() -> None:
     """Review round 1: the API's clock says 14:59.9, the database stamps the void at 15:00.1.
     The push judges it on the stamp later pushes read (`receipts_at`), so the verdict does not

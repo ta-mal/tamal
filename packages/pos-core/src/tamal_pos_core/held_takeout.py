@@ -12,10 +12,12 @@ of a sent line counts as held when the server stored it
 - strictly before the order's fire time (`pickup.fire_at`: `pickup_due_at`, already on the
   server's clock, less the lead), and
 - strictly before any "Mandar ya" (`kitchen_fired`), by when the server stored it
-  (`events_received`; one in the same push counts as before the void) or by its own stamp,
-  whichever is earlier: the tablet that taps it prints the kitchen's ticket at once, even
-  offline, so a "Mandar ya" that reaches the server after the void can still hold that void for a
-  manager. A tablet's stamp only ever makes the release earlier.
+  (`events_received`; one in the same push counts as before the void) or by its own stamp when
+  that stamp is at or before both the void's receipt and the void's own stamp: the tablet that
+  taps it prints the kitchen's ticket at once, even offline, so a "Mandar ya" that reaches the
+  server after the void can still hold that void for a manager, while one slow tablet that
+  voids and then taps "Mandar ya" stays in order. A tablet's stamp only ever makes the release
+  earlier.
 Only a take-out is ever held (`pickup.held_from_kitchen`). A stored void or "Mandar ya" with no
 receipt, or a void with no server clock to stamp it, is not held: the PIN rule stands. A void the
 server stored after the release is kept, never refused, and held `permission_missing` like any
@@ -81,7 +83,12 @@ def held_voids(stored: Order | None, merged: Order, ctx: PushContext) -> frozens
             stamped = now
         if stamped is None or stamped >= fire:
             continue
-        if any(got is None or got <= stamped or at <= stamped for got, at in fired):
+        # By its own stamp only when it is also at or before the void's own stamp: two tablets'
+        # clocks, so one slow tablet that voids then taps "Mandar ya" stays in order.
+        tapped = line.void.at
+        if any(
+            got is None or got <= stamped or (at <= stamped and at <= tapped) for got, at in fired
+        ):
             continue
         held.add(line.id)
     return frozenset(held)
