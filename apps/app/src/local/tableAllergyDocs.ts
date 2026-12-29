@@ -40,6 +40,77 @@ export function recordTableAllergy(order: Order, input: TableAllergyInput, actor
   ]);
 }
 
+/** TM-2089: some dish of the order reached a station (a line's `sent_at`, or a `sent` event). */
+export function sentToKitchen(order: Pick<Order, 'lines' | 'events'>): boolean {
+  return (
+    (order.lines ?? []).some((l) => l.sent_at != null) ||
+    (order.events ?? []).some((e) => e.kind === 'sent')
+  );
+}
+
+/** TM-2089: before any dish was sent a waiter takes a mark off alone; after, a manager must. */
+export function mayClearWithoutManager(order: Pick<Order, 'lines' | 'events'>): boolean {
+  return !sentToKitchen(order);
+}
+
+export interface TableAllergyClearInput {
+  /** Codes (or a newer device's code, as written) to take off. */
+  allergens: readonly string[];
+  /** Typed words to take off. */
+  others: readonly string[];
+}
+
+/** A manager's allowance of a clear: their id, the proof for `eventId` and the actor's instant. */
+export interface TableAllergyClearApproval {
+  id: string;
+  proof: string;
+  eventId: string;
+}
+
+/**
+ * TM-2089 (proposed, recommended default, waiter loop r111): "Quitar" on a chip of the table's
+ * allergy. Adds ONE `table_allergy_cleared` naming every mark that stands, what it takes off
+ * (only what the table shows now) and the order's cycle (a manager's proof signs it). After a
+ * send `approval` is the manager's `authorized_by` and proof. Nothing of it marked: the order
+ * comes back as it was.
+ */
+export function recordTableAllergyClear(
+  order: Order,
+  input: TableAllergyClearInput,
+  actor: Actor,
+  approval?: TableAllergyClearApproval,
+): Order {
+  const table = tableAllergyOf(order);
+  if (table === null) return order;
+  const allergens = table.allergens.filter((code) => input.allergens.includes(code));
+  const shown = new Map(table.others.map((w) => [w.toLowerCase(), w] as const));
+  const words: string[] = [];
+  for (const word of input.others.flatMap((w) => allergyParts(w))) {
+    if (shown.has(word.toLowerCase()) && !words.includes(word)) words.push(word);
+  }
+  if (allergens.length === 0 && words.length === 0) return order;
+  const at = instantOf(actor.now);
+  const base = eventOf('table_allergy_cleared', actor, at, {
+    event_ids: [...table.ids],
+    allergens,
+    cycle: order.reopen_count ?? 0,
+  });
+  const note = words.join(', ').slice(0, TABLE_ALLERGY_NOTE_MAX);
+  return saved(order, at, {}, [
+    {
+      ...base,
+      ...(approval === undefined
+        ? {}
+        : {
+            id: approval.eventId,
+            authorized_by: approval.id,
+            authorization_proof: approval.proof,
+          }),
+      note: note === '' ? null : note,
+    },
+  ]);
+}
+
 /**
  * #1775: joining a bill into another (a manual join or the tablet's own fold) carries the
  * table allergy of the bill that goes away onto the one that stays: what the one that stays does

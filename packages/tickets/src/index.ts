@@ -35,6 +35,11 @@ export {
   formatRate,
 } from './format';
 export { type KitchenTicketInput, kitchenTicket } from './kitchen';
+export {
+  type AllergyClearTicketInput,
+  allergyClearTicket,
+  correctionWords,
+} from './kitchenCorrection';
 export { firstCount, recountPeople, recountsOf } from './recounts';
 export { type ShiftReportInput, shiftReportTicket } from './shiftReport';
 export { oneLine, reversalReason } from './shiftReportCases';

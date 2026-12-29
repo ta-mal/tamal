@@ -738,9 +738,10 @@ class OrderEventKind(StrEnum):
     # Since TM-2089 a mark can be taken off, but only by a `table_allergy_cleared` that counts.
     table_allergy = "table_allergy"
     # TM-2089 (proposed, recommended default, waiter loop r111): "Quitar" on a chip of the table's
-    # allergy (a wrong tap: Nueces for Cacahuate). `data` is `{event_ids, allergens}`: the
+    # allergy (a wrong tap: Nueces for Cacahuate). `data` is `{event_ids, allergens, cycle}`: the
     # `table_allergy` marks the device saw carrying what it takes off (each id in its canonical
-    # form), and the codes it takes off; `note` is the "Otra" words it takes off, comma-separated.
+    # form), the codes it takes off, and the order's `reopen_count` (a manager's PIN proof signs it
+    # like a vouch's, section 5.7); `note` is the "Otra" words it takes off, comma-separated.
     # The marks are never rewritten: an allergen or word of a mark stops showing once a counted
     # clear names both the mark and it (`tamal_pos_core.table_allergy`, vectors
     # `table_allergy.json` "cleared"), so a mark it does not name (added later, on any tablet, in

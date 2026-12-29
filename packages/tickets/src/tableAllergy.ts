@@ -106,9 +106,7 @@ function countedClears(order: Pick<Order, 'events'>): Clear[] {
     if (typeof named === 'string') vouched.add(named);
   }
   return events
-    .filter(
-      (e) => e.kind === 'table_allergy_cleared' && (e.unproven !== true || vouched.has(e.id)),
-    )
+    .filter((e) => e.kind === 'table_allergy_cleared' && (e.unproven !== true || vouched.has(e.id)))
     .sort(byInstant)
     .map((event) => {
       const raw: unknown = event.data?.event_ids;

@@ -1,0 +1,171 @@
+import type { Order } from '@tamal/api-client';
+import { tableAllergyOf } from '@tamal/tickets';
+import { useCallback, useEffect, useState } from 'react';
+import type { TableAllergyClearInput } from '../../../local/tableAllergyDocs';
+import { type Authority, approverMode } from '../../../pin/authority';
+import { PinPad } from '../../../screens/PinPad';
+import { clock, S } from '../../../strings';
+import { messageOf } from '../useOrderActions';
+import { useManagerPin } from './useManagerPin';
+
+const T = S.pos.tableAllergy;
+
+/** What one "×" takes off: a code of the list or a typed word, and how it reads. */
+export interface Removable {
+  name: string;
+  input: TableAllergyClearInput;
+}
+
+/** The marked allergens and typed words of the table, each as a chip that can come off (TM-2089). */
+export function removablesOf(order: Pick<Order, 'events'>): Removable[] {
+  const table = tableAllergyOf(order);
+  if (table === null) return [];
+  return [
+    ...table.allergens.map((code) => ({
+      name: Object.hasOwn(S.pos.dishInfo.allergen, code)
+        ? ((S.pos.dishInfo.allergen as Record<string, string>)[code] ?? code)
+        : code,
+      input: { allergens: [code], others: [] },
+    })),
+    ...table.others.map((word) => ({ name: word, input: { allergens: [], others: [word] } })),
+  ];
+}
+
+/** "Ya marcada" with a chip and an "×" for each mark. */
+export function MarkedChips({
+  items,
+  disabled,
+  onRemove,
+}: {
+  items: readonly Removable[];
+  disabled: boolean;
+  onRemove: (item: Removable) => void;
+}) {
+  return (
+    <ul className="pos-table-allergy-marked" data-testid="table-allergy-marked">
+      {items.map((item) => (
+        <li key={item.name} className="pos-table-allergy-mark">
+          <span>{item.name}</span>
+          <button
+            type="button"
+            className="pos-table-allergy-x"
+            aria-label={T.remove(item.name)}
+            data-testid="table-allergy-remove"
+            disabled={disabled}
+            onClick={() => {
+              onRemove(item);
+            }}
+          >
+            ×
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * After Enviar: the manager's PIN pad for taking one allergy off. A right PIN calls `onKeys`
+ * (the sheet saves the clear with its proof) and the last digit applies it.
+ */
+export function ClearPin({
+  authority,
+  item,
+  onApprove,
+  onBack,
+}: {
+  authority: Authority;
+  item: Removable;
+  onApprove: Parameters<typeof useManagerPin>[3];
+  onBack: () => void;
+}) {
+  const mode = approverMode(authority.managers);
+  const pin = useManagerPin(authority, authority.managers, true, onApprove, mode === 'pin');
+  const { manager, ready, waitMs } = pin;
+  return (
+    <section className="pos-void-pad pos-table-allergy-pin" data-ready={ready}>
+      {mode === 'pick' && (
+        <div className="pos-group" role="radiogroup" aria-label={S.pos.voidSheet.who}>
+          <div className="pos-quick">
+            {authority.managers.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={manager?.id === p.id}
+                disabled={pin.busy}
+                className="pos-chip"
+                onClick={() => {
+                  pin.setManager(p);
+                }}
+              >
+                {p.display_name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <PinPad
+        length={pin.padSize}
+        typed={pin.typed}
+        disabled={!ready || pin.busy || waitMs > 0}
+        shake={pin.shake}
+        message={
+          pin.busy
+            ? S.lock.checking
+            : ready
+              ? (pin.message ?? T.managerPin(item.name))
+              : S.pos.voidSheet.who
+        }
+        wait={
+          waitMs > 0
+            ? {
+                caption:
+                  pin.pickedName === '' ? S.pos.voidSheet.waitAny : S.lock.wait(pin.pickedName),
+                time: clock(waitMs),
+              }
+            : null
+        }
+        onDigit={pin.onDigit}
+        onErase={pin.onErase}
+      />
+      <button type="button" className="btn btn-pos" onClick={onBack} disabled={pin.busy}>
+        {T.back}
+      </button>
+    </section>
+  );
+}
+
+/** How long "Deshacer" stays after a mark came off before Enviar. */
+export const UNDO_CLEAR_MS = 6_000;
+
+/**
+ * "Se quitó la alergia a Nueces · Deshacer": offered 6 s after a waiter took a mark off before
+ * Enviar; "Deshacer" marks it again (a new mark).
+ */
+export function useUndoClear(
+  mark: (input: { allergens: string[]; other: string | null }) => Promise<void>,
+) {
+  const [offer, setOffer] = useState<Removable | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (offer === null) return;
+    const timer = window.setTimeout(() => {
+      setOffer(null);
+    }, UNDO_CLEAR_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [offer]);
+  const undo = useCallback(async () => {
+    if (offer === null) return;
+    const [word] = offer.input.others;
+    try {
+      await mark({ allergens: [...offer.input.allergens], other: word ?? null });
+      setOffer(null);
+    } catch (failure) {
+      setError(messageOf(failure));
+    }
+  }, [offer, mark]);
+  return { offer, error, show: setOffer, undo };
+}

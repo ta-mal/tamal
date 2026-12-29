@@ -58,6 +58,14 @@ export const paper = {
     // note prints the note in the bar ("ALERGIA: FRESA"), and a table's allergy prints under
     // every dish of the table; a table mark that names nothing says to ask.
     allergyUnnamed: 'pregunta al mesero',
+    // DECISION (proposed, recommended default, waiter loop r111, 2026-12-29, TM-2089): a table's
+    // allergy a manager took off after Enviar prints a slip at each station that got a dish.
+    correction: 'CORRECCIÓN',
+    correctionTitle: (station: string, destination: string, folio: string) =>
+      `Corrección ${station} · ${destination} · ${folio}`,
+    correctionOf: (what: readonly string[]) => `CORRECCIÓN: sin alergia a ${what.join(', ')}`,
+    correctionNone: (what: string) => `SIN ALERGIA A ${what}`,
+    correctionBy: (name: string) => `Autorizó: ${name}`,
     // DECISION (proposed, recommended default "rehacer-libre", 2026-12-26, #1597): a dish sent
     // again with "Rehacer" opens with an inverted REHACER, says what changes and who asked.
     remake: 'REHACER',

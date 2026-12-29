@@ -936,8 +936,20 @@ export const S = {
       other: 'Otra',
       otherLabel: '¿A qué es alérgico?',
       otherPlaceholder: 'Ej. fresa',
-      already: (text: string) => `Ya marcada: ${text}. Puedes agregar otra.`,
-      keep: 'Una alergia marcada no se quita.',
+      already: 'Ya marcada. Puedes agregar otra.',
+      // DECISION (proposed, recommended default, waiter loop r111, TM-2089): a wrong chip comes off
+      // with "×" before Enviar (with "Deshacer" for 6 s); after Enviar only a manager's PIN does.
+      keepBefore: 'Toca × para quitar una alergia mal marcada.',
+      keepAfter: 'Una alergia enviada a cocina solo la quita un gerente.',
+      remove: (name: string) => `Quitar ${name}`,
+      removed: (name: string) => `Se quitó la alergia a ${name}`,
+      undo: 'Deshacer',
+      managerPin: (name: string) =>
+        name === ''
+          ? 'Gerente: escribe tu PIN para quitar la alergia'
+          : `Gerente: escribe tu PIN para quitar la alergia a ${name}`,
+      back: 'Volver',
+      removeFailed: 'No se pudo quitar la alergia. Intenta otra vez.',
       save: 'Marcar alergia',
       pickOne: 'Elige o escribe la alergia',
       banner: (text: string) => `Alergia en la mesa: ${text}`,

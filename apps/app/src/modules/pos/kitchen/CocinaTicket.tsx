@@ -95,6 +95,11 @@ export function CocinaTicket({
           </span>
         )}
       </header>
+      {ticket.allergyCorrection.length > 0 && (
+        <p className="cocina-correction" data-testid="cocina-correction">
+          {K.correction(ticket.allergyCorrection)}
+        </p>
+      )}
       {(ticket.order.note?.trim() ?? '') !== '' && (
         // #1883 "Nota de mesa": the table's note above the dishes, read before them.
         <p className="cocina-table-note" data-testid="cocina-table-note">
