@@ -73,6 +73,7 @@ describe('Cuentas cerradas pages through every bill (#1983)', () => {
       channel: 'takeout',
       assigned_to: id(300),
       opened_by: id(301),
+      totals: { total: 14550, due: 8500 },
       lines: [{ id: id(70), name: 'Pozole' }],
       payments: [{ id: id(71) }],
     } as unknown as Order;
@@ -88,7 +89,7 @@ describe('Cuentas cerradas pages through every bill (#1983)', () => {
       assigned_to: id(300),
       opened_by: id(301),
       closed_at: bill.closed_at,
-      totals: { total: 14550 },
+      totals: { total: 14550, due: 8500 },
     });
   });
 });
