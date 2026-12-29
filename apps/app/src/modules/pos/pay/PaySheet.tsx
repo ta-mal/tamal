@@ -617,7 +617,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
         )}
         {missing > 0 && (
           // TM-1963: the guest asked for the bill with a dish still in Cocina; nothing is blocked.
-          <p className="pos-receipt-note is-warn" role="status" data-testid="pay-kitchen-missing">
+          <p className="pos-kitchen-missing" role="status" data-testid="pay-kitchen-missing">
             {T.kitchenMissing(missing)}
           </p>
         )}
