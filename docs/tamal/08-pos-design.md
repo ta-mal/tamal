@@ -139,8 +139,11 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
 - **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
-  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per waiter with open
-  tables, the longest wait first: "Ana · 3 mesas · 18 min máx". A chip turns amber at the same
+  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per signed-in waiter
+  (proposed, recommended default "todos-en-tira", waiter loop r81, #1948; it was one chip per
+  waiter with open tables): those with open tables first, the longest wait first, "Ana · 3 mesas
+  · 18 min máx"; those signed in today with none read "Pepe · 0", faded, at the end (a tap says
+  "Pepe no tiene mesas abiertas"), first names only. A chip turns amber at the same
   mark as the tiles' "En cocina" (10 min). One tap on a chip shows only that waiter's tables,
   the longest wait first; the same chip again clears it. Only a person who holds `pos.void` (as
   the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
@@ -472,7 +475,8 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   left to cook, the ticket leaves the pending list and shows struck on "Listas" (5.10) for 15
   minutes, with no "Volver a cocina". The REHACER says "REEMPLAZA al anterior" under its header,
   on screen and on paper, then the change. A second Rehacer replaces the first REHACER while that
-  one is open. After the dish's Listo (or once served) it is a REHACER of its own, as above. The
+  one is open. A REHACER that replaces keeps the age and the place of the ticket it replaces
+  ("hace 7 min", oldest first; #1896, proposed). After the dish's Listo (or once served) it is a REHACER of its own, as above. The
   waiter's taps do not change; the corte counts every remake once either way. The order of the
   facts decides (a Listo the kitchen tapped before it saw the remake keeps the dish cooked), never
   a tablet's clock. The table's tile reads the replaced dish ready once its REHACER has its Listo.
@@ -601,6 +605,20 @@ demo), on every tablet, with no tap. Each **Agotados** row says under the dish w
 when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names it: "24 dic 21:04 ·
 hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
 card's mark (manager's PIN) is "Por hoy" with no extra question.
+
+**Agotar varios** (#1877, waiter loop r61, proposed, recommended default "agotar-varios"; design
+addition, changes the one-tap mark above). When an ingredient runs out, several dishes go with it
+(aguacate: guacamole, a tostada, a torta), and the sheet used to close after each. Now a tap on a
+dish **ticks** it (wine outline, tap again to untick) and the sheet stays open; ticks stay across
+searches and categories. One button at the foot, **Agotar 3 platillos** ("Agotar 1 platillo"; off
+and reading "Elegir los platillos que se acabaron" with none ticked), marks them all with the
+chosen "¿Hasta cuándo?"; the toast says "3 platillos quedaron agotados." with **Deshacer** for all.
+The search says **Buscar platillo o ingrediente**: it finds a dish by name, then any whose
+description names the word ("aguacate"), because no recipe reaches the POS; with 2 or more results
+a chip **Elegir los 3** ticks them all. Laura: Agotar, "aguacate", Elegir los 3, Agotar 3 platillos
+(4 taps, the search typed once). A single dish is now 3 taps (was 2): the price of the tick. Empty
+search: "Ningún platillo ni ingrediente se llama “x”.". Each dish is still its own sold-out fact, so
+nothing changes for the waiters' tablets.
 
 **The morning notice** (#1740, proposed, recommended default "agotados-de-ayer"; design
 addition). The first time a manager (whoever holds `pos.sold_out`) opens **Mesas** in a business
