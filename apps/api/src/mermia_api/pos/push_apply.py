@@ -365,8 +365,8 @@ def _merge_and_write(
         stored = replace(stored, voids_received=voids_at, events_received=events_at)
     # TM-2138: a take-out for later needs the server's receipts of its voids and its "Mandar ya"
     # events: a void stored while the order was still held from the kitchen needs no PIN.
-    if held := hold_receipts_needed(orders, stored.orders.values()):
-        voids_at, events_at = push_store.load_hold_receipts(conn, device.device_id, held)
+    if takeouts := hold_receipts_needed(orders, stored.orders.values()):
+        voids_at, events_at = push_store.load_hold_receipts(conn, device.device_id, takeouts)
         stored = replace(
             stored,
             voids_received={**stored.voids_received, **voids_at},

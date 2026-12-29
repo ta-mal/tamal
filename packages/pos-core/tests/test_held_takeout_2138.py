@@ -157,17 +157,22 @@ def test_void_and_mandar_ya_in_any_order_of_arrival() -> None:
     for first, second in itertools.permutations([voids, fires]):
         doc = merge_order(stored, first, _push(4 * MIN)).document
         assert doc is not None
-        receipts = {
-            "voids": {BEER.id: at(4 * MIN)} if first is voids else {},
-            "events": {fired_id: at(4 * MIN)} if first is fires else {},
-        }
-        doc = merge_order(doc, second, _push(5 * MIN, **receipts)).document
+        doc = merge_order(
+            doc,
+            second,
+            _push(
+                5 * MIN,
+                voids={BEER.id: at(4 * MIN)} if first is voids else {},
+                events={fired_id: at(4 * MIN)} if first is fires else {},
+            ),
+        ).document
         assert doc is not None
-        both = {
-            "voids": {BEER.id: at(4 * MIN if first is voids else 5 * MIN)},
-            "events": {fired_id: at(4 * MIN if first is fires else 5 * MIN)},
-        }
-        again = merge_order(doc, doc, _push(20 * MIN, **both)).document
+        later = _push(
+            20 * MIN,
+            voids={BEER.id: at(4 * MIN if first is voids else 5 * MIN)},
+            events={fired_id: at(4 * MIN if first is fires else 5 * MIN)},
+        )
+        again = merge_order(doc, doc, later).document
         assert again is not None
         outcomes.append((first is voids, SyncFlag.permission_missing in again.flags))
     assert sorted(outcomes) == [(False, True), (True, False)]
@@ -211,10 +216,10 @@ def test_cancelling_a_held_take_out_that_had_a_payment_needs_the_pin() -> None:
     paid = stored.model_copy(
         update={"payments": [payment(1, 100, t=60).model_copy(update={"reversal": reversal(70)})]}
     )
-    stored = merge_order(stored, paid, _push(70)).document
-    assert stored is not None
+    once_paid = merge_order(stored, paid, _push(70)).document
+    assert once_paid is not None
     assert SyncFlag.permission_missing in _flags(
-        stored, _cancelled(stored, 5 * MIN), _push(5 * MIN)
+        once_paid, _cancelled(once_paid, 5 * MIN), _push(5 * MIN)
     )
 
 
