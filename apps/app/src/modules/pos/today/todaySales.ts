@@ -46,6 +46,11 @@ export interface TodayView {
   total: number;
   bills: number;
   tips: number;
+  /**
+   * #1994 (proposed, "fuga-gerente"): the closed bills a guest left without paying, and what they
+   * still owe; the server's, already out of `total`. Zero from a server before it.
+   */
+  walkouts: { count: number; amount: number };
   hours: HourBar[];
   waiters: WaiterRow[];
 }
@@ -58,6 +63,10 @@ export function todayView(byHour: SalesReport, byStaff: SalesReport): TodayView 
     total: byHour.total.net_sales,
     bills: byHour.total.tickets ?? 0,
     tips: byHour.total.tips ?? 0,
+    walkouts: {
+      count: byHour.total.walkouts_count ?? 0,
+      amount: byHour.total.walkouts_amount ?? 0,
+    },
     hours: byHour.rows.map((r) => ({
       key: r.key,
       label: hourLabel(r.key),

@@ -135,8 +135,9 @@ export type AuthorizedThing =
  * The order events a manager's PIN can allow with the event message: a reopen, a cancel and
  * (#1580) a vouch for an event the server could not prove. A dish refunded on a closed check has
  * its own message, which signs its money (#1689, `dishRefundAuthorizationMessage`).
+ * #1994 (proposed): "Se fue sin pagar" (`walked_out`) signs its cycle like a cancel.
  */
-export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched';
+export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched' | 'walked_out';
 
 /** The highest cycle (`reopen_count`) the contract allows (`MAX_COUNT`). */
 const MAX_CYCLE = 9999;

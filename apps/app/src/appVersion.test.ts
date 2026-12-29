@@ -231,6 +231,14 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.41.0')).toBe(true);
   });
 
+  // #1994 (proposed, recommended default "fuga-gerente", waiter loop r98): an app from before
+  // 0.58.0 counts a walkout's unpaid rest ("Se fue sin pagar") as a sale in its own corte and in
+  // Mi turno, and cannot record one. 0.58.0 is the first that leaves it out (open PRs claim up to
+  // 0.57.0).
+  it('is 0.58.0 or newer, so a guest who left without paying is never a sale on the tablet', () => {
+    expect(atLeast(least ?? '0', '0.58.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

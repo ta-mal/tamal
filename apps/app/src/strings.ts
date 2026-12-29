@@ -1621,6 +1621,25 @@ export const S = {
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
     },
+    // DECISION (proposed, 2026-12-28, #1994): "Se fue sin pagar", in the order foot's menu with
+    // "Descuento a la cuenta": a manager's PIN every time closes the bill; what was paid stays a
+    // sale, the rest is listed on the corte, and nothing is charged to the waiter.
+    walkoutSheet: {
+      open: 'Se fue sin pagar',
+      title: (where: string) => `Se fue sin pagar · ${where}`,
+      due: (amount: string) => `Falta por cobrar ${amount}`,
+      paid: (amount: string) => `Ya se cobró ${amount}: se queda como venta.`,
+      body: 'La cuenta se cierra y queda en el corte como «se fue sin pagar». No se le cobra al mesero.',
+      note: 'Nota (opcional)',
+      notePlaceholder: 'Qué pasó',
+      who: 'Gerente que autoriza',
+      choose: 'Elige quién autoriza para escribir el PIN.',
+      typePin: (name: string) => pinAsk(name, 'para cerrar la cuenta'),
+      noManagers:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      toast: (where: string, amount: string) =>
+        `${where}: cuenta cerrada, el cliente se fue sin pagar. Quedó registrado: ${amount}.`,
+    },
     // DECISION (proposed, 2026-12-14, #170): moving an order to a free table, joining it into
     // another open order and handing it to another waiter. Anyone who may sell does the first
     // and the last; joining dishes the kitchen has needs `pos.void` or a manager's PIN.

@@ -11,7 +11,8 @@ no waste); nothing is charged to the waiter. New `ShiftReport.walkouts_count`, `
 `pos.void` is stored, marked `unproven` and counts for nothing (the bill reads closed with money due, `sync_conflict`); a bill whose
 `due` is not its walkout's `data.amount` is `sync_conflict`; sections 5.2, 5.5 and 5.7; migration
 `20261230050000_pos_walked_out.sql` (the enum value); the sales facts make a walkout's ticket worth what was paid (its IVA
-and each dish's net shared down in proportion, units and cost kept); HEADS-UP: main is 0.241.0 and open PRs claim up to
+and each dish's net shared down in proportion, units and cost kept); minimum app 0.58.0 (an older tablet's own corte and Mi turno count
+a walkout as a sale; open PRs claim up to 0.57.0); HEADS-UP: main is 0.241.0 and open PRs claim up to
 0.264.0, so this takes 0.265.0; v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`

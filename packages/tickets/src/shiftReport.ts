@@ -11,6 +11,7 @@ import { formatCentavos, formatClock, formatDate, formatDateTime } from './forma
 import { recountBlocks } from './recounts';
 import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
 import { netSalesBlocks, openOrdersBlocks, tieOutBlocks } from './shiftReportOpenOrders';
+import { walkoutBlocks } from './shiftReportWalkouts';
 import { paper } from './strings';
 import { uncountedCorrections } from './uncounted';
 
@@ -499,6 +500,8 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     row(paper.shift.ordersClosed, String(report.orders_closed)),
     row(paper.shift.ordersCancelled, String(report.orders_cancelled)),
     row(paper.shift.ordersReopened, String(report.orders_reopened)),
+    // #1994 (proposed, "fuga-gerente"): the bills a guest left without paying, out of the sales
+    ...walkoutBlocks(report),
     rule(),
     text(paper.shift.byMethod, { bold: true }),
   );

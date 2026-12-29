@@ -36,7 +36,9 @@ import { lastTickets, lastVoidTickets } from './lastTickets';
 import { addedHereAfterClose, otherBillTarget } from './closedElsewhere';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
 import { noteWhere } from '../../../pin/resume';
-import { S } from '../../../strings';
+import { formatCentavos, S } from '../../../strings';
+import { walkoutOffered } from '../../../local/walkout';
+import { WalkoutSheet } from './WalkoutSheet';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
@@ -138,6 +140,11 @@ interface OrderScreenProps {
    * why ("Quedó como Comida de personal."). Left out, the screen shows the closed bill.
    */
   onClosedAtZero?: (done: { orderId: string; text: string }) => void;
+  /**
+   * #1994: "Se fue sin pagar" closed the bill: back to Mesas with a toast that says so and what
+   * was recorded. Left out, the screen shows the closed bill.
+   */
+  onWalkedOut?: (done: { orderId: string; text: string }) => void;
 }
 
 /**
@@ -171,6 +178,7 @@ export function OrderScreen({
   onSent,
   onOpenAnother,
   onClosedAtZero,
+  onWalkedOut,
 }: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
   const { order, loaded } = useLocalOrder(orderId);
@@ -204,6 +212,8 @@ export function OrderScreen({
   // #1259: the join sheet was opened from the "Unir" band: it starts on "Unir cuentas".
   const [fromBand, setFromBand] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  // #1994: "Se fue sin pagar" open
+  const [walkingOut, setWalkingOut] = useState(false);
   const { floor, failed: floorFailed } = useLocalFloor();
   // #1348: "Mover o unir" tapped before this screen's floor read answered, and the read failed:
   // no sheet will ever open, so the tap is let go instead of leaving the screen "busy".
@@ -619,6 +629,7 @@ export function OrderScreen({
       transferring ||
       naming ||
       cancelling ||
+      walkingOut ||
       leaving ||
       billing !== null ||
       actions.sending ||
@@ -1370,6 +1381,13 @@ export function OrderScreen({
             setSplitting(true);
           }}
           {...(order === null ? {} : { splitWords: splitWords(order) })}
+          onWalkOut={
+            canSell && order !== null && walkoutOffered(order, now)
+              ? () => {
+                  setWalkingOut(true);
+                }
+              : undefined
+          }
           onVoid={setVoiding}
           {...(canRemake ? { onRemake: setRemaking } : {})}
           {...(canSell && order?.status === 'open' ? { onMove: actions.moveLine } : {})}
@@ -1565,6 +1583,31 @@ export function OrderScreen({
               ? actions.discountOrder(input)
               : actions.discountLine(discounting.line, input));
             setDiscounting(null);
+          }}
+        />
+      )}
+      {walkingOut && order !== null && pos !== null && commands !== null && (
+        <WalkoutSheet
+          where={
+            order.table_label != null ? S.pos.orderTitle.table(order.table_label) : order.folio
+          }
+          due={order.totals.due}
+          paid={order.totals.paid}
+          authority={pos.authority}
+          onClose={() => {
+            setWalkingOut(false);
+          }}
+          onConfirm={async (input) => {
+            const closed = await commands.walkOut(order.id, input);
+            setWalkingOut(false);
+            const where =
+              closed.table_label != null
+                ? S.pos.orderTitle.table(closed.table_label)
+                : closed.folio;
+            onWalkedOut?.({
+              orderId: closed.id,
+              text: S.pos.walkoutSheet.toast(where, formatCentavos(closed.totals.due)),
+            });
           }}
         />
       )}

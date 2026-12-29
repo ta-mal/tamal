@@ -1095,6 +1095,59 @@ export function cancelOrder(order: Order, input: CancelInput, actor: Actor): Ord
   return saved(order, at, { status: 'cancelled', cancelled_at: at }, [event]);
 }
 
+/** The longest note of a "Se fue sin pagar" (#1994). */
+export const WALKOUT_NOTE_MAX = 200;
+
+/** What "Se fue sin pagar" records (#1994): the manager who allowed it, the proof, a note. */
+export interface WalkoutInput {
+  /** The id of the `walked_out` event: the manager's proof is made for exactly this event. */
+  eventId: string;
+  authorizedBy: string;
+  authorizationProof: string;
+  note?: string | null;
+}
+
+/**
+ * #1994 (proposed, recommended default "fuga-gerente", waiter loop r98): "Se fue sin pagar". The
+ * guest left and the rest of an open bill will never be paid. With a manager's PIN, every time,
+ * the bill closes (a `closed` event, `closed_at`; the earliest close stands) and a `walked_out`
+ * event at the same instant names its cycle and what it still owed (`totals.due`). The payments
+ * taken stay as they were, and stay sales; the unpaid rest is no sale (`walkout.ts`) and is
+ * never charged to the waiter. Refused with nothing owed or while a guest pays by QR.
+ */
+export function walkOut(order: Order, input: WalkoutInput, actor: Actor): Order {
+  requireOpen(order);
+  if (activeQrCheckouts(order, actor.now).length > 0) {
+    throw new PosError('qr_in_progress', `order ${order.folio} has a guest paying by QR`);
+  }
+  if (order.totals.due <= 0) {
+    throw new PosError('nothing_due', `order ${order.folio} owes nothing`);
+  }
+  if (input.authorizedBy === '' || input.authorizationProof === '') {
+    throw new PosError(
+      'authorization_needed',
+      'authorization needed: a manager must allow this with their PIN',
+    );
+  }
+  const note = textOrNull(input.note);
+  if (note !== null && note.length > WALKOUT_NOTE_MAX) {
+    throw new PosError('invalid', `the note is longer than ${WALKOUT_NOTE_MAX} characters`);
+  }
+  const at = instantOf(actor.now);
+  const walked: OrderEvent = {
+    // the cycle the bill is in (a manager's proof signs it, like a cancel's) and what it owed
+    ...eventOf('walked_out', actor, at, { cycle: cancelCycle(order), amount: order.totals.due }),
+    id: input.eventId,
+    authorized_by: input.authorizedBy,
+    authorization_proof: input.authorizationProof,
+    note,
+  };
+  return saved(order, at, { status: 'closed', closed_at: order.closed_at ?? at }, [
+    eventOf('closed', actor, at),
+    walked,
+  ]);
+}
+
 /**
  * Records that a customer document came out: the bill of an open order (`precheck_printed`), the
  * receipt of a closed one (`receipt_printed` the first time, `reprinted` for each copy after).

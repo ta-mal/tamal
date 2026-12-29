@@ -499,6 +499,11 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
    */
   onSplit?: () => void;
   splitWords?: string;
+  /**
+   * #1994 "Se fue sin pagar": with the whole check's buttons (design 08 section 5.6, the foot's
+   * menu with "Descuento a la cuenta"). Left out: no button.
+   */
+  onWalkOut?: (() => void) | undefined;
   /** #166: the stations that got a ticket; each can print a copy of its last one. */
   reprints?: readonly { stationId: string; stationName: string }[];
   onReprint?: (stationId: string, stationName: string) => void;
@@ -556,6 +561,7 @@ export function Ticket({
   onBill,
   onSplit,
   splitWords,
+  onWalkOut,
   reprints = [],
   onReprint,
   voidReprints = [],
@@ -744,6 +750,19 @@ export function Ticket({
           }}
         >
           {splitWords}
+        </button>
+      )}
+      {onWalkOut !== undefined && (
+        <button
+          type="button"
+          className="pos-disc-btn"
+          data-testid="walkout-open"
+          onClick={() => {
+            setOpen(false);
+            onWalkOut();
+          }}
+        >
+          {S.pos.walkoutSheet.open}
         </button>
       )}
     </div>

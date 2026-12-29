@@ -14,6 +14,9 @@ export const TODAY_ES = {
   sold: 'Vendido',
   bills: (n: number) => (n === 1 ? '1 cuenta cobrada' : `${n} cuentas cobradas`),
   tips: (amount: string) => `Propinas ${amount}`,
+  // DECISION (proposed, 2026-12-28, #1994): under the total (which already leaves them out), the
+  // bills a guest left without paying and what they still owe.
+  walkouts: (count: number, amount: string) => `Se fueron sin pagar: ${count} · ${amount}`,
   byHour: 'Por hora',
   byWaiter: 'Por mesero',
   waiterLine: (bills: number, tips: string) =>

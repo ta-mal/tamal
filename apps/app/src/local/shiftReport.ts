@@ -22,6 +22,8 @@ import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetai
 import { withKeptOrders } from './corteKept';
 import { keptOpenOrders, openOrdersOf, paidOnOpenOrders } from './corteOpenOrders';
 import { remakeTotals } from './corteRemakes';
+import { keptWalkouts, walkoutItems } from './corteWalkouts';
+import { saleTax, saleTotal } from './walkout';
 import { kitchenVoids } from './corteVoids';
 import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
 import { readState } from './orderStore';
@@ -200,6 +202,13 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     people.add(f.by);
     if (f.authorized_by != null) people.add(f.authorized_by);
   }
+  // #1994 (proposed, "fuga-gerente"): the bills a guest left without paying: no sale
+  const walkouts = walkoutItems(closed);
+  const walkoutsKept = keptWalkouts(walkouts);
+  for (const w of walkoutsKept) {
+    people.add(w.waiter_id);
+    if (w.authorized_by != null) people.add(w.authorized_by);
+  }
   const courtesies = courtesyItems(closed);
   for (const r of inReviewKept) people.add(r.created_by);
   for (const c of courtesies.kept) {
@@ -241,8 +250,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     orders_closed: closed.length,
     orders_cancelled: tickets.filter((o) => o.status === 'cancelled').length,
     orders_reopened: tickets.filter((o) => (o.reopen_count ?? 0) > 0).length,
-    net_sales: cappedSum(closed.map((o) => o.totals.total)),
-    tax: cappedSum(closed.map((o) => o.totals.tax)),
+    // #1994: less what a walkout left unpaid, and its share of IVA
+    net_sales: cappedSum(closed.map(saleTotal)),
+    tax: cappedSum(closed.map(saleTax)),
     tips: cappedSum(payments.map((p) => p.tip ?? ZERO)),
     discounts: cappedSum(closed.map((o) => o.totals.discount)),
     courtesies: cappedSum(courtesies.all.map((c) => c.amount)),
@@ -276,6 +286,10 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     dish_refund_tips: cappedSum(refunds.map((r) => r.tip)),
     dish_refund_items: refundsKept,
     dish_refund_items_omitted: refunds.length - refundsKept.length,
+    walkouts_count: walkouts.length,
+    walkouts_amount: cappedSum(walkouts.map((w) => w.amount)),
+    walkout_items: walkoutsKept,
+    walkout_items_omitted: walkouts.length - walkoutsKept.length,
     change_fixed: cappedSum([changeFixedSum(fixes) as Centavos]),
     change_fix_items: fixesKept,
     change_fix_items_omitted: fixes.length - fixesKept.length,

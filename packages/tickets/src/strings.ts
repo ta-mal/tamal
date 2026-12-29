@@ -294,6 +294,14 @@ export const paper = {
     refunds: 'Devoluciones',
     refundTip: 'Propina devuelta',
     refundReview: 'revisar',
+    // DECISION (proposed, 2026-12-28, #1994): the bills a guest left without paying ("fuga-
+    // gerente"): the count and what they still owe (in no sale), then one line each with the
+    // table, folio, waiter (information only: nothing is charged to the waiter), the amount,
+    // what was paid and the manager who allowed it.
+    walkouts: (count: number, amount: string) => `SE FUERON SIN PAGAR: ${count} · ${amount}`,
+    walkoutPaid: (amount: string) => `(cobrado ${amount})`,
+    walkoutAuthorized: (name: string) => `autorizó ${name}`,
+    walkoutsMore: (count: number) => `+${count} más`,
     // DECISION (proposed, recommended default "corregir-cambio", 2026-12-27, #1810): the change a
     // cashier says she really gave on a cash sale, one line each, with what it moved in the drawer
     changeFixed: 'Cambio corregido',
