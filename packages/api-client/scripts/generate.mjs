@@ -42,11 +42,10 @@ function operationName(operationId) {
   return operationId.replace(/_+([a-z0-9])/g, (_, letter) => letter.toUpperCase());
 }
 
-function bannerLines(info) {
-  return [
-    `Generated from ${SPEC_LABEL} (contract ${info.version}).`,
-    'Do not edit: run `pnpm generate:api`.',
-  ];
+// No contract version in the banner (TM-1931): it is counted from the contract notes once a PR is
+// on main, so a number here would make every contract PR rewrite these lines and clash.
+function bannerLines() {
+  return [`Generated from ${SPEC_LABEL}.`, 'Do not edit: run `pnpm generate:api`.'];
 }
 
 /**
@@ -146,15 +145,12 @@ function renderContract(spec) {
   );
 
   return `/**
-${bannerLines(spec.info)
+${bannerLines()
   .map((line) => ` * ${line}`)
   .join('\n')}
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
-
-/** The version of the contract these files were generated from. */
-export const API_VERSION = ${literal(spec.info.version)};
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = ${AUTH_SCHEMES.map(literal).join(' | ')};
@@ -201,7 +197,7 @@ async function runOrval(spec) {
           mode: 'single',
           headers: true,
           override: {
-            header: () => bannerLines(spec.info),
+            header: () => bannerLines(),
             operationName: (operation) => operationName(operation.operationId),
             useBrandedTypes: true,
             enumGenerationType: 'union',
