@@ -1,6 +1,6 @@
 """#1757 (v0.182.0, proposed, recommended default "ventas-hoy"; waiter loop r36): `GET
 /v1/reports/sales` by hour and by waiter, for a manager's "Ventas de hoy" on the tablet
-(docs/tamal/03-api-contract.md, "Today's sales"), and since v0.249.0 by dish (#1859, proposed,
+(docs/tamal/03-api-contract.md, "Today's sales"), and since TM-1859 by dish (#1859, proposed,
 "mas-vendido": "Lo más vendido hoy"), under the same permission and day. Signature copied from
 apps/mock-api `routes_erp.py`.
 
