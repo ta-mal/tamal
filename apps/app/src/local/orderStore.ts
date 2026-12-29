@@ -1104,11 +1104,37 @@ async function repricedOnDevice(
       line.sent_at == null &&
       line.device_id === deviceId,
   );
-  if (order.status !== 'open' || mine.length === 0) {
-    return { order, changes: [], moved: new Map() };
-  }
+  const unchanged: Repriced = { order, changes: [], moved: new Map() };
+  if (order.status !== 'open' || mine.length === 0) return unchanged;
+  // One read for the lot (every Enviar runs this): only a dish whose price or name moved has its
+  // lines built again, with any line of it they may join.
+  const dishIds = [...new Set(mine.map((line) => line.menu_item_id))];
+  const rows = await db.query(
+    `SELECT id, json_extract(doc, '$.price') AS price, json_extract(doc, '$.name') AS name,
+       json_extract(doc, '$.short_name') AS short_name,
+       json_extract(doc, '$.open_price') AS open_price
+     FROM menu_item WHERE id IN (${dishIds.map(() => '?').join(', ')})`,
+    dishIds,
+  );
+  const moved = new Set(
+    rows
+      .filter((row) =>
+        mine.some(
+          (line) =>
+            line.menu_item_id === String(row.id) &&
+            line.discount == null &&
+            line.price_approval == null &&
+            (String(row.name) !== line.name ||
+              (row.short_name == null ? null : String(row.short_name)) !==
+                (line.short_name ?? null) ||
+              (Number(row.open_price ?? 0) !== 1 && Number(row.price) !== line.price)),
+        ),
+      )
+      .map((row) => String(row.id)),
+  );
+  if (moved.size === 0) return unchanged;
   const inputs = new Map<string, Omit<LineInput, 'merge'>>();
-  for (const line of mine) {
+  for (const line of mine.filter((each) => moved.has(each.menu_item_id))) {
     const counted = line.sold_by_weight !== true && /^\d+$/.test(String(line.qty));
     const dish: DishInput = {
       menuItemId: line.menu_item_id,

@@ -350,4 +350,24 @@ describe('Enviar sends unsent lines at the menu price (TM-2129)', () => {
     expect(saved?.totals.total).toBe(2 * price);
     expect(priceNotices.take(first.id)).toHaveLength(1);
   });
+
+  it('with the menu as it was, Enviar reads it once for the reprice, never dish by dish', async () => {
+    const { db, commands } = await tablet();
+    const first = await commands.addDish(...beer(null));
+    await commands.addDish(...beer(first.id, false));
+    await commands.addDish(...beer(first.id, false));
+    const asked: string[] = [];
+    const real = db.query.bind(db);
+    Object.defineProperty(db, 'query', {
+      value: (...args: Parameters<typeof real>) => {
+        asked.push(args[0]);
+        return real(...args);
+      },
+    });
+
+    await commands.sendOrder(first.id);
+
+    // A slow tablet pays for every read: three lines are one read, not one (or more) each.
+    expect(asked.filter((sql) => /FROM menu_item WHERE id\b/.test(sql))).toHaveLength(1);
+  });
 });
