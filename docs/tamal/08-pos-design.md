@@ -139,6 +139,8 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   mesas** first (their open tables, oldest first), then the area's map with only the free tables
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
+  **Abiertas** (TM-1890, proposed) lists only the open tables as rows, the one open the longest
+  first, each with the table, who has it, the time open and the total; one tap opens it.
 - **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
   loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per signed-in waiter
   (proposed, recommended default "todos-en-tira", waiter loop r81, #1948; it was one chip per
