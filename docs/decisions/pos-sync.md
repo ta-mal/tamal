@@ -4454,4 +4454,5 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: Mariana reads "Ana · 3 pers. · 1 sin enviar" on the tile from an arm's length. At 1024x768 with 21 tables, 16 tiles show in the first screen (18 before), and the demo's 12 tables all show; at 800x1280 all 21 show, as before.
 - New Spanish text: none.
 - HEADS-UP: no contract change, no migration, no sync change.
+- DECISION (#1968, proposed, recommended default (supervisor, 2026-12-28)): the taller banner left a tablet's order list a line short, so with two stations or more that did not print, a tablet shows one row, "No se imprimió: Cocina, Barra", with one "Reimprimir" that retries all of them; one station keeps its own row, "No se imprimió la comanda de Cocina" with its "Reimprimir". The button is drawn about 32 px tall and keeps a 44 px tap. A phone is unchanged. New Spanish text: "No se imprimió: <estaciones>".
 - Links: issue #1965; `apps/app/src/modules/pos/floorLetra.css`, `floor.css`; test `apps/app/e2e/mesas-letra.spec.ts`.

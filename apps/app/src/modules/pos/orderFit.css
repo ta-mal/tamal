@@ -270,6 +270,27 @@
     line-height: 1.2;
     overflow-wrap: anywhere;
   }
+  /* Two stations' rows cost the lines a whole row (TM-1968): the button is drawn 32 px tall and
+     keeps its 44 px tap with an invisible band over the air around it. */
+  .pos-send-reprint {
+    position: relative;
+    min-height: 32px;
+  }
+  /* The notice is as tall as its words and one row of 32 px: a split check's foot has little
+     to spare (r8-ticket keeps 4 whole lines over it). */
+  .pos-ticket-sums > .pos-send-note {
+    padding-block: 2px;
+  }
+  .pos-ticket-sums > .pos-send-note .pos-send-tail {
+    margin: 0;
+    line-height: 1.1;
+  }
+  .pos-send-reprint::after {
+    content: '';
+    position: absolute;
+    inset-block: -6px;
+    inset-inline: 0;
+  }
 }
 
 /* A 1024 px tablet's bar shares the row with its buttons as their icons only (above), and the

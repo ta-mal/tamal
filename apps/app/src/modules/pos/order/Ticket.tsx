@@ -1025,7 +1025,44 @@ export function Ticket({
             <div className={`pos-send-note is-${sendNote.tone}`} role="alert">
               {sendNote.lead !== undefined && <p className="pos-send-lead">{sendNote.lead}</p>}
               <ul className="pos-send-list">
-                {sendNote.items.map((item) => (
+                {tablet &&
+                  sendNote.items.length >= 2 &&
+                  sendNote.items.every((item) => item.why === undefined) && (
+                    <li className="pos-send-item is-all">
+                      <strong>
+                        {S.pos.ticket.unprintedAll(
+                          sendNote.items.map((item) => item.stationName).join(', '),
+                        )}
+                      </strong>
+                      {onReprint !== undefined && sendNote.items.some((item) => item.reprint) && (
+                        <button
+                          type="button"
+                          className="btn btn-outline pos-send-reprint"
+                          data-testid="reprint-kitchen"
+                          aria-label={S.pos.ticket.reprintStation(
+                            sendNote.items
+                              .filter((item) => item.reprint)
+                              .map((item) => item.stationName)
+                              .join(', '),
+                          )}
+                          disabled={sending}
+                          onClick={() => {
+                            for (const item of sendNote.items ?? []) {
+                              if (item.reprint) onReprint(item.stationId, item.stationName);
+                            }
+                          }}
+                        >
+                          {S.pos.ticket.reprintCopy}
+                        </button>
+                      )}
+                    </li>
+                  )}
+                {(!tablet ||
+                sendNote.items.length < 2 ||
+                sendNote.items.some((item) => item.why !== undefined)
+                  ? sendNote.items
+                  : []
+                ).map((item) => (
                   <li key={item.stationId} className="pos-send-item">
                     <strong data-station={item.stationName}>{item.title}</strong>
                     {item.why !== undefined && <span>{item.why}</span>}

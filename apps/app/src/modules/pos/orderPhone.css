@@ -494,8 +494,15 @@
     flex: 1 1 0;
     min-width: 0;
   }
+  /* The trail ("Reabierta por Beto a las 22:33 · Motivo: Cobro deshecho") is 13 px, the floor, and
+     is one line on a 390 px phone with a hair of tracking: a second line costs the menu its
+     second row of dishes (r8-phone). */
+  .pos-order-strips .pos-reopened.pos-reopen-band {
+    padding-inline: 8px;
+  }
   .pos-order-strips .pos-reopen-trail {
     font-size: 13px;
+    letter-spacing: -0.02em;
   }
   .pos-order-strips .pos-reopen-band > .btn-pos {
     flex: none;

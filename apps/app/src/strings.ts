@@ -1245,6 +1245,9 @@ export const S = {
       // #1129: with several stations the note is one short entry per station (title + its own
       // "Reimprimir"), and the shared tail once under them.
       unprintedTitle: (station: string) => `No se imprimió la comanda de ${station}`,
+      // DECISION (proposed, recommended default, supervisor, 2026-12-28, TM-1968): on a tablet,
+      // two stations or more that did not print are one row with one "Reimprimir" for all.
+      unprintedAll: (stations: string) => `No se imprimió: ${stations}`,
       unprintedTail: (stations: string) => `Quedó enviada; avísale a ${stations} a mano.`,
       // DECISION (proposed, recommended default, 2026-12-24, TM-1451): on a phone's collapsed bar
       // the entries are only station chips, so the bar's left label says what happened (the
