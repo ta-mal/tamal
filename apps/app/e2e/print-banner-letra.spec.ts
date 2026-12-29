@@ -88,6 +88,13 @@ for (const size of SIZES) {
     // The banner, with its Reimprimir, is whole inside the screen.
     const all = await banner.boundingBox();
     expect((all?.y ?? 0) + (all?.height ?? 0)).toBeLessThanOrEqual(size.height);
-    await expect(banner.getByRole('button', { name: /^Reimprimir/ })).toBeVisible();
+    const reprint = banner.getByRole('button', { name: /^Reimprimir/ });
+    await expect(reprint).toBeVisible();
+    // The title and Reimprimir share the row without touching.
+    const again = await reprint.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((again?.x ?? 0) + 1);
+    // The order's lines and Enviar's place are still on screen under the taller banner.
+    const lines = await order.locator('.pos-ticket-scroll').boundingBox();
+    expect(lines?.height ?? 0).toBeGreaterThan(40);
   });
 }

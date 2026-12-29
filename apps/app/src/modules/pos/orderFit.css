@@ -244,27 +244,24 @@
   }
 }
 
-/* Every tablet (#1303; a 1024 px one since #1191): the printer notice's stations are side by
-   side, "Cocina [Reimprimir]", the reason under them; the title's full words stay in the page for
-   a screen reader. Three stacked rows of it left the order four lines at 1280 px. */
+/* Every tablet (#1303, #1191; TM-1968): the printer notice has one row per station, the title
+   in sight ("No se imprimió la comanda de Cocina", it was the station's name alone, the full
+   words for a screen reader only) with its "Reimprimir" beside it, and a station's own reason
+   under them. */
 @media (min-width: 721px) {
   .pos-send-list {
     display: flex;
-    gap: 8px;
-  }
-  .pos-send-item {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  /* TM-1968: the title says what happened, "No se imprimió la comanda de Cocina", in words a
-     waiter sees; it was the station's name alone, the full title for a screen reader only. */
-  .pos-send-list {
     flex-direction: column;
     gap: 4px;
   }
   .pos-send-item {
     flex: none;
     flex-wrap: wrap;
+    min-width: 0;
+  }
+  .pos-send-item > span {
+    flex: 1 0 100%;
+    order: 3;
   }
   .pos-send-item > strong {
     flex: 1 1 0;
