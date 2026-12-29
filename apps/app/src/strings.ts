@@ -608,6 +608,16 @@ export const S = {
         `Otra tablet unió cuentas de Mesa ${label}: revisa la mesa.`,
       joinedOnFloorMany: 'Otra tablet unió cuentas de varias mesas: revisa las mesas.',
       joinedAwayNoTable: 'Otra tablet unió esta cuenta con otra: sigues en la que quedó.',
+      // DECISION (proposed, recommended default, waiter loop r122, 2026-12-29, TM-2126): this
+      // tablet's Enviar named dishes another tablet had sent first; Cocina got them once. New
+      // Spanish: "Mesa 6: Ana ya envió esto." (first name only), "Ana ya envió esto." with no
+      // table, "Mesa 6: otra tablet ya envió esto." when the name is not on this tablet.
+      sentTwice: (label: string | null, name: string | null) => {
+        const who = name ?? 'otra tablet';
+        const said = `${who} ya envió esto.`;
+        if (label === null) return said.charAt(0).toUpperCase() + said.slice(1);
+        return `Mesa ${label}: ${said}`;
+      },
       joinBills: 'Unir',
       otherJoins: 'La otra tablet las unirá.',
       joinBillsFor: (label: string) => `Unir las cuentas de Mesa ${label}`,

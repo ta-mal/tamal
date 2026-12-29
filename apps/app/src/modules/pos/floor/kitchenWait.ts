@@ -9,6 +9,7 @@ import {
 } from '../../../local/kitchenDocs';
 import { partKey, partOf } from '../../../local/comboParts';
 import { remadeLine } from '../../../local/corteRemakes';
+import { ticketLines } from '../../../local/firstSends';
 import { readyLineIds, readyPartKeys, readyRemakeIds } from '../../../local/kitchenRecall';
 import { liveLineIds } from '../../../local/orderDocs';
 import { type Replacements, servedRemakeIds } from '../../../local/remakeReplaces';
@@ -213,16 +214,15 @@ function waitingTickets(
     );
     const remadeKeys = new Set(remade.map(({ key }) => key));
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+    // TM-2126: a dish two tablets sent waits once, on its station's earliest send.
+    const drawn = ticketLines(order, (event) => stationOf(event, stations));
     for (const event of order.events ?? []) {
       if (event.kind !== 'sent' || Date.parse(event.at) < since) continue;
       // A bar (or any station not of kind kitchen) does not hold the tile up (#1543).
       // TODO: #1545 a station's own "uses its Cocina screen" setting, in place of its kind.
       const station = stationOf(event, stations);
       if (station !== null && stations.find((s) => s.id === station)?.kind !== 'kitchen') continue;
-      const listed = event.data?.line_ids;
-      const ids = Array.isArray(listed)
-        ? listed.filter((id): id is string => typeof id === 'string')
-        : [];
+      const ids = drawn.get(event.id) ?? [];
       if (ids.length === 0) continue;
       const keyOf = (id: string): string => {
         const line = byId.get(id);

@@ -11,6 +11,7 @@ import {
 } from '../modules/pos/order/allergy';
 import { partLine } from './comboParts';
 import { remadeLine } from './corteRemakes';
+import { bySend, ticketLines } from './firstSends';
 import { namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
 import { heldFromKitchen, pickupMs } from './pickup';
@@ -461,15 +462,20 @@ export function kitchenTickets(
     // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
     const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
+    // TM-2126: a dish two tablets sent is drawn once, by its station's earliest send; a send
+    // with nothing new is no ticket and makes no later one an "Adición".
+    const drawn = ticketLines(order, (event) => stationOf(event, stations));
     const sentEvents = (order.events ?? [])
-      .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
-      .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+      .filter(
+        (event) =>
+          event.kind === 'sent' &&
+          stationOf(event, stations) === stationId &&
+          (drawn.get(event.id)?.length ?? 0) > 0,
+      )
+      .sort(bySend);
     sentEvents.forEach((event, index) => {
       if (Date.parse(event.at) < since) return;
-      const listed = event.data?.line_ids;
-      const ids = Array.isArray(listed)
-        ? listed.filter((id): id is string => typeof id === 'string')
-        : [];
+      const ids = drawn.get(event.id) ?? [];
       // TM-1960: a voided dish is not waited for while another dish of the ticket is live.
       const named = new Set(readyIdsOf(order, ids));
       const open = ids.filter((id) => !replaced.firstTickets.has(id) && named.has(id));
