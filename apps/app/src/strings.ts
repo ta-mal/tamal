@@ -552,8 +552,6 @@ export const S = {
       many: (count: number) => `${String(count)} mesas listas`,
       seeTable: 'Ver mesa',
       seeTables: 'Ver mesas',
-      /** The dot on the Mesas button, read out. */
-      dot: 'Hay platillos listos para servir',
       /** The switch in Mi turno, saved on the tablet. */
       switchLabel: 'Avisar con sonido y vibración',
       switchHint: 'Suena y vibra cuando la cocina o la barra marca un platillo tuyo como listo.',

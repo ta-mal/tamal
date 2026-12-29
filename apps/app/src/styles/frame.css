@@ -155,13 +155,6 @@
   background: var(--warning);
   border: 2px solid var(--card);
 }
-.nav-dot .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 
 .tabbar {
   grid-area: tabbar;

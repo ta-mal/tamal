@@ -52,9 +52,8 @@ export function Navigation({
     );
   const dot = (d: Destination) =>
     dotted?.has(d.key) === true && (
-      <span className="nav-dot" data-testid="nav-ready-dot">
-        <span className="sr-only">{S.pos.readyNotice.dot}</span>
-      </span>
+      // Out of the button's name ("Mesas"): the ready line already says it, as a status.
+      <span className="nav-dot" data-testid="nav-ready-dot" aria-hidden="true" />
     );
 
   /** `parent`: its sections are listed under it, so only the section is the current page. */
