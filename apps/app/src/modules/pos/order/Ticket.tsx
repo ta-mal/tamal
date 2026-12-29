@@ -939,6 +939,7 @@ export function Ticket({
                         : S.pos.ticket.sentBy(clockOf(row.line.sent_at, timeZone), lineWho)}
                     </span>
                     <span className="pos-tline-actions is-sent-actions">
+                      {/* TODO: #2094 disable "Cambiar" while its void is being pushed. */}
                       {quickSwap?.can(row.line) === true && (
                         <button
                           type="button"

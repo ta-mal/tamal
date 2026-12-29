@@ -117,6 +117,8 @@ def quick_void_lines(stored: Order | None, merged: Order, ctx: PushContext) -> f
         sent_at = ctx.sends_received.get(line.id)
         known = held.get(line.id)
         stored_void = known is not None and known.void == void
+        # TODO: #2093 one clock for the void's receipt: the API's in its own push, the
+        # database's `void_received_at` later (a few seconds apart at the 120 s edge).
         voided_at = ctx.voids_received.get(line.id) if stored_void else ctx.received_at
         if sent_at is None or voided_at is None:
             continue  # the send came with the void, or no receipt: never exempt

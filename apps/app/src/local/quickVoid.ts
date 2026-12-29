@@ -5,7 +5,8 @@ import { remainderOf } from './orderDocs';
  * #2049 (proposed, recommended default "anulacion-rapida"): the waiter who sent a dish takes it
  * back with no manager's PIN for 90 seconds after Enviar, while nothing says the kitchen or bar
  * started it. The server has the last word (`tamal_pos_core.quick_void`, its windows in
- * `vectors/quick_void.json`); the tablet only offers the action, offline too.
+ * `vectors/quick_void.json`); the tablet offers the action, pushes the send first and falls
+ * back to the PIN flow when that push does not get through (offline).
  */
 
 /** How long the tablet offers it, from the line's `sent_at` (the vectors' `ui_ms`). */

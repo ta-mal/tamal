@@ -46,6 +46,7 @@ export function voidItems(orders: readonly Order[], known: readonly Order[] = []
       at: gone.at,
       // #2049: a quick void with no PIN, as the server lists it (`corte_detail.void_items`): not
       // on a bill the server holds for a missing permission (the device's mark alone says nothing).
+      // TODO: #2094 list the server's own verdict (a pos.void holder is never held).
       quick:
         gone.quick === true &&
         (gone.authorized_by ?? null) === null &&

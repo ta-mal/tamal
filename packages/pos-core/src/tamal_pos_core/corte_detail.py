@@ -49,6 +49,7 @@ def void_items(orders: Iterable[Order], known: Iterable[Order] = ()) -> list[Voi
                 authorized_by=gone.authorized_by, at=gone.at,
                 # #2049: a quick void with no PIN, shown as such by who took it off; never on a
                 # bill held for a missing permission (the device's mark alone says nothing)
+                # TODO: #2094 list the merge's own verdict (a pos.void holder is never held)
                 quick=gone.quick
                 and gone.authorized_by is None
                 and SyncFlag.permission_missing not in order.flags,

@@ -1440,6 +1440,7 @@ export function OrderScreen({
                         },
                         () => {
                           // The window closed on the way: the usual void sheet takes over.
+                          // TODO: #2094 say "Ya no se puede anular sin PIN..." here too.
                           setQuickClosed(line.id);
                           setVoiding(line);
                         },

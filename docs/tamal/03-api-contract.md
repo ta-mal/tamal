@@ -1949,8 +1949,8 @@ The details:
      (counted or not). A "Listo" received and dated after the void does not take it back.
    The verdict is worked out again on every push from the stored receipts, so arrival order and
    who pushes later do not change it; a missing receipt never exempts. A void a join carries to
-   a copy (rule 2f) is judged by that rule, not this one. The tablet offers it only once the
-   order has nothing waiting to go up (it pushes the send first). The corte lists it with
+   a copy (rule 2f) is judged by that rule, not this one. Before a quick void the tablet
+   pushes the send; if that push does not get through (offline), it falls back to the PIN flow. The corte lists it with
    `VoidItem.quick` ("sin PIN · anulación rápida", 5.5), never on a bill held
    `permission_missing`. "Cambiar por otro" on the line is this
    void plus a new unsent line of the replacement, two ordinary facts. Additive

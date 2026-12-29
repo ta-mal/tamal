@@ -324,8 +324,8 @@ class QuickVoidReceipts(NamedTuple):
     voids: dict[UUID, dt.datetime]
     """When it stored the void each line holds, by line id."""
     events: dict[UUID, dt.datetime]
-    """When it first stored each `merged_in`, `kitchen_ready`, `served` and `line_remade` event,
-    by event id."""
+    """When it first stored each `merged_in`, `kitchen_ready`, `served`, `line_remade` and
+    `allergy_checked` event, by event id."""
 
 
 def load_quick_void_receipts(
