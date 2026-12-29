@@ -13,13 +13,14 @@ import { listOrderIds } from './server-orders';
 import { navigation } from './shell-helpers';
 
 /**
- * TM-2151 (waiter loop r130): two tablets charge the same bill. Beto (cashier) charges it in cash;
- * Marisol (manager), whose sheet still read "Por cobrar" because her tablet had no network,
- * charges it too. Once her tablet syncs it says Beto already charged it and her payment is extra,
- * and "Deshacer mi cobro" takes her own payment back (by id, no PIN, within today's window) and
- * closes the bill again. The server keeps both payments, hers reversed, and her drawer's corte
- * expects only its float. The mock is shared: the two tablets share a table that exists only for
- * this test, and each opens and closes a drawer of its own (TM-2016).
+ * TM-2151 (waiter loop r130): two tablets charge the same bill. Marisol (manager) charges it in
+ * cash; Beto (cashier, no `pos.void` nor `pos.reopen`), whose sheet still read "Por cobrar" because
+ * his tablet had no network, charges it too. Once his tablet syncs it says Marisol already charged
+ * it and his payment is extra, over his Cobrado sheet, and "Deshacer mi cobro" takes his own
+ * payment back (by id, no PIN, within today's window) and closes the bill again. The server keeps
+ * both payments, his reversed, and his drawer's corte expects only its float. The mock is shared:
+ * the two tablets share a table that exists only for this test, and each opens and closes a drawer
+ * of its own (TM-2016).
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
@@ -162,30 +163,31 @@ test.describe('a bill charged on two tablets (TM-2151)', () => {
     await expect(beto.getByTestId('order-total')).toHaveText('$45.00');
     await expect(tile(marisol, own.label)).toContainText('$45.00', { timeout: 30_000 });
 
-    // Both open Cobrar on the same $45.00; Marisol's tablet then loses the network.
+    // Both open Cobrar on the same $45.00; Beto's tablet then loses the network.
+    await openPay(beto, beto.getByRole('button', { name: /^Cobrar/ }));
+    await expect(sheet(beto)).toContainText('Por cobrar $45.00');
     await tile(marisol, own.label).click();
     await openPay(marisol, marisol.getByRole('button', { name: /^Cobrar/ }));
-    await expect(sheet(marisol)).toContainText('Por cobrar $45.00');
-    await openPay(beto, beto.getByRole('button', { name: /^Cobrar/ }));
-    await marisol.context().setOffline(true);
-    await chargeExact(beto);
-    await leaveClosed(beto);
-    // Her sheet still says "Por cobrar": the sale completes offline, never blocked.
+    await beto.context().setOffline(true);
     await chargeExact(marisol);
-    await marisol.context().setOffline(false);
+    await leaveClosed(marisol);
+    // His sheet still says "Por cobrar": the sale completes offline, never blocked.
+    await chargeExact(beto);
+    await beto.context().setOffline(false);
 
-    const notice = marisol.getByTestId('double-charge');
+    // Over his Cobrado sheet: a cashier, with no pos.void nor pos.reopen, undoes with no PIN.
+    const notice = beto.getByTestId('double-charge');
     await expect(notice).toContainText(`Mesa ${own.label}: cobrada dos veces`, { timeout: 8_000 });
-    await expect(marisol.getByTestId('double-charge-body')).toHaveText(
-      /^Esta cuenta ya la cobró Beto a las \d{1,2}:\d{2}\. Tu cobro de \$45\.00 sobra\.$/,
+    await expect(beto.getByTestId('double-charge-body')).toHaveText(
+      /^Esta cuenta ya la cobró Marisol a las \d{1,2}:\d{2}\. Tu cobro de \$45\.00 sobra\.$/,
     );
     await expect(notice).toContainText('Si recibiste el efectivo, devuélveselo al cliente.');
-    await marisol.getByTestId('double-charge-undo').click();
-    await expect(marisol.getByTestId('double-charge-done')).toHaveText(
+    await beto.getByTestId('double-charge-undo').click();
+    await expect(beto.getByTestId('double-charge-done')).toHaveText(
       `Mesa ${own.label}: tu cobro de $45.00 se deshizo. Devuélvele el efectivo al cliente.`,
     );
 
-    // The server keeps both payments, hers reversed by her with no PIN, and the bill closed, paid once.
+    // The server keeps both payments, his reversed by him with no PIN, and the bill closed, paid once.
     await expect
       .poll(
         async () => {
@@ -221,17 +223,17 @@ test.describe('a bill charged on two tablets (TM-2151)', () => {
         reversals: expect.arrayContaining([null, 'undo_charge']) as unknown,
       });
 
-    // Nothing is left to resolve: no "Cobros dobles" in Alertas or Caja.
-    await leaveClosed(marisol);
+    // Nothing is left to resolve: no "Cobros dobles" in the manager's Alertas or in Caja.
+    await leaveClosed(beto);
     await navigation(marisol).getByRole('button', { name: 'Alertas' }).click();
     await expect(marisol.getByRole('heading', { name: 'Alertas', exact: true })).toBeVisible();
     // (the mock is shared: only this test's table is looked for)
     await expect(
       marisol.getByText(`Mesa ${own.label} cobrada dos veces`, { exact: false }),
     ).toHaveCount(0);
-    // Her drawer expects its float only; Beto's, his float and the one payment.
-    expect(await closeOwnShift(marisol)).toBe('$50.00');
-    await expect(marisol.getByTestId('double-corte')).toHaveCount(0);
-    expect(await closeOwnShift(beto)).toBe('$95.00');
+    // His drawer expects its float only; Marisol's, her float and the one payment.
+    expect(await closeOwnShift(beto)).toBe('$50.00');
+    await expect(beto.getByTestId('double-corte')).toHaveCount(0);
+    expect(await closeOwnShift(marisol)).toBe('$95.00');
   });
 });

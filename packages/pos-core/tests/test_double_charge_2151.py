@@ -34,6 +34,7 @@ from pos_documents import (
 )
 
 from tamal_contracts import pos as p
+from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
@@ -150,11 +151,20 @@ def test_two_tablets_charging_the_same_bill_mean_one_flagged_overpay_in_either_o
     assert double_charges(a) == double_charges(b)
 
 
-def test_the_extra_payment_taken_back_by_id_clears_the_flag_in_any_order() -> None:
+@pytest.mark.parametrize(
+    ("first_by", "second_by"),
+    # A cashier holds neither `pos.void` nor `pos.reopen`: only the no-PIN undo exempts her.
+    [(MANAGER, CASHIER), (CASHIER, MANAGER)],
+    ids=["a cashier undoes", "a manager undoes"],
+)
+def test_the_extra_payment_taken_back_by_id_clears_the_flag_in_any_order(
+    first_by: UUID, second_by: UUID
+) -> None:
+    assert {Permission.pos_void, Permission.pos_reopen}.isdisjoint(STAFF[CASHIER])
     base = _base()
-    first = _charged(base, 10, device=1, by=CASHIER)
-    second = _charged(base, 12, device=2, by=MANAGER)
-    undone = _undone(second, 15, device=2, by=MANAGER)
+    first = _charged(base, 10, device=1, by=first_by)
+    second = _charged(base, 12, device=2, by=second_by)
+    undone = _undone(second, 15, device=2, by=second_by)
     for arrival in permutations((first, second, undone)):
         stored, flags = _stored(base, *arrival)
         assert flags == [], arrival

@@ -340,6 +340,9 @@ export function PaySheet({
           });
         }
         setDone({ payment, order: next, quick });
+        // TM-2151: the payment goes up and the bill comes back at once, so a payment another
+        // tablet took first is told while this one's "Deshacer cobro" still stands. Never waited.
+        localSync.syncNow().catch(() => undefined);
       }}
     />
   );

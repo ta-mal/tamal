@@ -34,11 +34,11 @@ export function doubleChargeRows(orders: readonly Order[]): DoubleChargeRow[] {
 
 /** The extra payments this person took on this tablet: hers to take back. */
 export function myDoubleCharges(
-  orders: readonly Order[],
+  rows: readonly DoubleChargeRow[],
   staffId: string,
   deviceId: string,
 ): DoubleChargeRow[] {
-  return doubleChargeRows(orders).filter(
+  return rows.filter(
     ({ charge }) => charge.payment.created_by === staffId && charge.payment.device_id === deviceId,
   );
 }

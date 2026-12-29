@@ -52,6 +52,9 @@
   font-weight: 600;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
 }
+.pos-double-done.is-bad {
+  background: var(--destructive);
+}
 @media (max-width: 599px) {
   .pos-double {
     inset: 12px 12px auto 12px;

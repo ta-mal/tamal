@@ -153,9 +153,10 @@ def test_two_tablets_charging_one_bill_are_one_flagged_overpay_cleared_by_the_un
         base = _bill(now)
         assert _push(demo.DEVICE, base)[0].flags == []
         total = base.totals.total
+        # The manager charges first; the cashier, with no `pos.void` nor `pos.reopen`, second.
         charges = (
-            _charged(base, now - dt.timedelta(seconds=8), demo.BETO, demo.DEVICE),
-            _charged(base, now - dt.timedelta(seconds=6), demo.MARISOL, demo.DEVICE_2),
+            _charged(base, now - dt.timedelta(seconds=8), demo.MARISOL, demo.DEVICE),
+            _charged(base, now - dt.timedelta(seconds=6), demo.BETO, demo.DEVICE_2),
         )
         devices = (demo.DEVICE, demo.DEVICE_2)
         answers = [_push(devices[n], charges[n])[0] for n in order_of_arrival]
@@ -165,12 +166,15 @@ def test_two_tablets_charging_one_bill_are_one_flagged_overpay_cleared_by_the_un
         [extra] = double_charges(kept)
         assert (extra.payment_id, extra.by, extra.amount) == (
             charges[1].payments[0].id,
-            demo.MARISOL,
+            demo.BETO,
             total,
         )
-        assert (extra.first_payment_id, extra.first_by) == (charges[0].payments[0].id, demo.BETO)
+        assert (extra.first_payment_id, extra.first_by) == (
+            charges[0].payments[0].id,
+            demo.MARISOL,
+        )
 
-        undo = _undone(charges[1], now - dt.timedelta(seconds=3), demo.MARISOL, demo.DEVICE_2)
+        undo = _undone(charges[1], now - dt.timedelta(seconds=3), demo.BETO, demo.DEVICE_2)
         [answer] = _push(demo.DEVICE_2, undo)
         assert answer.flags == [], order_of_arrival
         kept = _pulled(base.id)

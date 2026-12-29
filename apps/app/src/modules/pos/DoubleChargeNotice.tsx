@@ -4,7 +4,7 @@ import { useOrderCommands } from '../../local/orderStore';
 import { chargedOf } from '../../local/doubleCharge';
 import { formatCentavos, S } from '../../strings';
 import { usePosContext } from './PosContext';
-import { noticeOf } from './doubleChargeView';
+import { myDoubleCharges, noticeOf } from './doubleChargeView';
 import { clearUndo } from './undoOffer';
 import { useDoubleCharges } from './useDoubleCharges';
 import { messageOf } from './useOrderActions';
@@ -45,16 +45,13 @@ export function DoubleChargeNotice() {
   const mine =
     pos === null
       ? []
-      : rows.filter(
-          ({ charge }) =>
-            charge.payment.created_by === pos.staffId &&
-            charge.payment.device_id === pos.deviceId &&
-            !dismissed.has(charge.payment.id),
+      : myDoubleCharges(rows, pos.staffId, pos.deviceId).filter(
+          ({ charge }) => !dismissed.has(charge.payment.id),
         );
   const row = mine[0] ?? null;
   const paymentId = row?.charge.payment.id ?? null;
   const [host, setHost] = useState<HTMLDialogElement | null>(null);
-  const showing = paymentId !== null || done !== null;
+  const showing = paymentId !== null || done !== null || error !== null;
   useEffect(() => {
     // The plain "Deshacer cobro" of the same payment would leave the bill open: this one closes it.
     if (paymentId !== null) clearUndo();
@@ -81,6 +78,17 @@ export function DoubleChargeNotice() {
       window.clearTimeout(timer);
     };
   }, [done]);
+  // An error after the notice went (the undo saved, the close again did not) is read on its own
+  // for a while, then it goes; one while the notice stands stays in it.
+  useEffect(() => {
+    if (error === null || paymentId !== null) return undefined;
+    const timer = window.setTimeout(() => {
+      setError(null);
+    }, DONE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [error, paymentId]);
 
   const notice = row === null ? null : noticeOf(row, names, Date.now());
   const undo = async () => {
@@ -147,6 +155,11 @@ export function DoubleChargeNotice() {
       {row === null && done !== null && (
         <p className="pos-double-done" data-testid="double-charge-done">
           {done}
+        </p>
+      )}
+      {row === null && error !== null && (
+        <p className="pos-double-done is-bad" role="alert">
+          {error}
         </p>
       )}
     </div>

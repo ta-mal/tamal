@@ -44,15 +44,18 @@ const twice = (reversed = false) =>
     { table_label: '4' },
   );
 
+const mine = (staffId: string, deviceId: string) =>
+  myDoubleCharges(doubleChargeRows([twice()]), staffId, deviceId);
+
 describe('a check charged twice, as the tablets say it (TM-2151)', () => {
   it('tells only the person who took the extra payment, on the tablet she took it on', () => {
-    expect(myDoubleCharges([twice()], MARISOL, TABLET_B)).toHaveLength(1);
-    expect(myDoubleCharges([twice()], MARISOL, TABLET_A)).toHaveLength(0);
-    expect(myDoubleCharges([twice()], BETO, TABLET_A)).toHaveLength(0);
+    expect(mine(MARISOL, TABLET_B)).toHaveLength(1);
+    expect(mine(MARISOL, TABLET_A)).toHaveLength(0);
+    expect(mine(BETO, TABLET_A)).toHaveLength(0);
   });
 
   it('names who charged first and when, first name only, and what her payment took', () => {
-    const [row] = myDoubleCharges([twice()], MARISOL, TABLET_B);
+    const [row] = mine(MARISOL, TABLET_B);
     if (row === undefined) throw new Error('no notice');
     const notice = noticeOf(row, NAMES, OPENED_MS + 14_000, ZONE);
     expect(notice.title).toBe('Mesa 4: cobrada dos veces');
@@ -64,14 +67,14 @@ describe('a check charged twice, as the tablets say it (TM-2151)', () => {
   });
 
   it('offers the one-tap undo only while her own "Deshacer cobro" could (10 s for cash)', () => {
-    const [row] = myDoubleCharges([twice()], MARISOL, TABLET_B);
+    const [row] = mine(MARISOL, TABLET_B);
     if (row === undefined) throw new Error('no notice');
     expect(noticeOf(row, NAMES, Date.parse(instant(22))).canUndo).toBe(true);
     expect(noticeOf(row, NAMES, Date.parse(instant(23))).canUndo).toBe(false);
   });
 
   it('says "otra persona" when the tablet does not know who charged first', () => {
-    const [row] = myDoubleCharges([twice()], MARISOL, TABLET_B);
+    const [row] = mine(MARISOL, TABLET_B);
     if (row === undefined) throw new Error('no notice');
     expect(noticeOf(row, new Map(), OPENED_MS, ZONE).body).toBe(
       'Esta cuenta ya la cobró otra persona a las 14:00. Tu cobro de $130.00 sobra.',
