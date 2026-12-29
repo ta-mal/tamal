@@ -19,6 +19,32 @@ permissions:
   contents: read
 
 jobs:
+  # TM-2026: decides whether the heavy jobs (the Playwright shards and the database job) run. A
+  # change that touches only docs/, handoffs/, root *.md or contract change notes skips them; they
+  # then show as skipped, not failed. Python, JS and Branch clash run on every change. Any doubt
+  # (no baseline, a git or API error) runs everything. The rules are in scripts/ci_changes.py.
+  changes:
+    name: Changes (do the heavy jobs run?)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      heavy: ${{ steps.decide.outputs.heavy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide from the changed files
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_changes.py
+
   python:
     name: Python (ruff, mypy, pytest)
     runs-on: ubuntu-latest
@@ -104,6 +130,8 @@ jobs:
   app-e2e-browser:
     name: App (Playwright, ${{ matrix.project }} ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     # #1481: the install step may take up to its own 14 minutes on a crawling apt mirror; this
     # limit leaves room for that, about 1 minute of setup and a shard's ~18 minutes of tests, so a
     # slow install the step allows never costs the shard. Raise it with the shard sizes.
@@ -185,22 +213,6 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
-  # Keeps the earlier check name, so anything that waits for it still works. Fails when either
-  # browser job failed, was cancelled or was skipped.
-  app-e2e:
-    name: App (Playwright, Chromium and Firefox)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    needs: app-e2e-browser
-    if: always()
-    steps:
-      - name: Both browser jobs passed
-        env:
-          RESULT: ${{ needs.app-e2e-browser.result }}
-        run: |
-          echo "Browser jobs: $RESULT"
-          test "$RESULT" = "success"
-
   # TM-agent-sync: a PR must not add a migration that sorts before main's newest. TM-1931: a
   # contract PR adds a note (changes/contract/TM-<n>.md), and no PR deletes or renames a note or
   # lowers changes/bases.json, so a counted version never goes back. Only reads git, no secrets.
@@ -231,6 +243,8 @@ jobs:
   db:
     name: Database (pgTAP, db and REST contract tests)
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     steps:
       - uses: actions/checkout@v4
 

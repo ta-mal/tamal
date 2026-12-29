@@ -229,3 +229,14 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
   - `render.yaml` is unchanged here. Switching the host to `TAMAL_DB_URL` and dropping the old name is S6, which needs ERMO's yes for the dashboard step.
   - Not in this entry: the contracts package name (S3b), the recipe template title (S4), the local stack name (S5), the `mermia_api` start command (S3c).
 - Links: #128, `docs/runbook.md`.
+
+### 2026-12-29 · CI skips the browser and database jobs for doc-only changes; the rollup job is gone (#2026, proposed, recommended default)
+
+- Status: proposed
+- Recorded by: ERMO's agent (supervisor, CI queue). Recommended default; neither founder has answered.
+- Why: about 47 CI runs were queued and finished PRs waited hours; every doc-only change ran all 13 jobs, and the rollup "App (Playwright, Chromium and Firefox)" waited at the back of the queue for its own runner after every shard had passed.
+- What it means:
+  - A `changes` job runs `scripts/ci_changes.py`. When a PR or push touches only `docs/**`, `handoffs/**`, root `*.md` or contract change notes (`packages/api-contracts/src/tamal_contracts/changes/` `.md` and `.gitkeep`), the Playwright shards and the database job show as skipped. Python, JS and Branch clash always run. Anything else, including workflow, config, lockfile and OpenAPI changes, or any doubt, runs everything.
+  - A push to main is compared with the newest main commit whose CI run succeeded, not only with the commit before it, so a docs-only push cannot hide a code push whose run it replaced.
+  - The rollup job is removed. Main has no branch protection and nothing in the repo named it. Whoever merges reads the shard and database results.
+- Links: #2026, `scripts/ci_changes.py`, `.github/workflows/ci.yml`, `handoffs/ci-queue-1229.md`.
