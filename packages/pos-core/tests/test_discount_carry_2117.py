@@ -191,6 +191,28 @@ def test_an_id_pushed_twice_is_read_as_the_copy_the_merge_keeps() -> None:
     assert SyncFlag.identity_unverified in merged.result.flags
 
 
+def test_a_discount_the_newer_version_dropped_does_not_come_back_from_the_old_one() -> None:
+    # The server holds the dish and a newer version of it with the discount taken off; a line
+    # that names the old version again, with its discount, is a new discount (contract 5.7).
+    dropped = line(2, PRICE, t=1).model_copy(update={"replaces_line_id": OLD.id, "note": "a"})
+    stored = merge_order(None, order([GIVEN, dropped]), CHECKED)
+    assert stored.document is not None
+    back = line(3, PRICE, t=2).model_copy(
+        update={"replaces_line_id": OLD.id, "note": "b", "discount": FIRST}
+    )
+    merged = merge_order(stored.document, order([GIVEN, dropped, back]), CHECKED)
+    assert merged.document is not None
+    assert SyncFlag.identity_unverified in merged.result.flags
+
+
+def test_a_discount_is_carried_only_from_a_dish_nobody_sent_or_voided() -> None:
+    sent = GIVEN.model_copy(update={"sent_at": GIVEN.created_at})
+    copy = changed().model_copy(update={"discount": FIRST})
+    merged = merge_order(None, order([sent, copy]), CHECKED)
+    assert merged.document is not None
+    assert SyncFlag.identity_unverified in merged.result.flags
+
+
 def test_the_same_charge_from_another_count_needs_its_own_proof() -> None:
     # One dish with a $65.00 extra charges what two plain ones do: a courtesy on some units, or
     # the count itself, is not the same thing, so the discount is not carried as it was.

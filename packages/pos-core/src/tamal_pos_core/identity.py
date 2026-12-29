@@ -162,11 +162,20 @@ def _carried_as_it_was(
         if named is not None and named in seen:
             return False  # a loop: nothing in it was proven
         before = None if named is None else had.get(named) or pushed.get(named)
-        if before is None or not _same_fact(before, current):
+        if (
+            before is None
+            or not _same_fact(before, current)
+            # Contract 5.3 rule 2: only a dish nobody sent or voided is changed this way.
+            or before.sent_at is not None
+            or before.void is not None
+        ):
             # `current` carries nothing, so its own discount is a new act, checked.
             return current is not line
         if before.id in had:
-            return True
+            # The held version must still be the one that counts (or be replaced by this very
+            # line): a newer version may have dropped the discount, and naming the old one
+            # again does not bring it back.
+            return before.superseded_by in (None, current.id)
         seen.add(before.id)
         current = before
 
