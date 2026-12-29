@@ -1,13 +1,22 @@
 import { type BrowserContext, expect, type Page, test } from './base';
-import { enter, floorDrawn, openPay, pairByLink, tapDish, tapInBag, unfold } from './helpers';
+import {
+  enter,
+  floorDrawn,
+  openPay,
+  pairByLink,
+  tapDish,
+  tapInBag,
+  typePin,
+  unfold,
+} from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
  * #2168 (proposed, recommended default): Beto charges a take-out's $160.00 tacos and closes it
  * while Ana's tablet, offline, adds an $85.00 gringa to the same bag. Its card in "Para llevar"
- * then says "Falta cobrar $85.00". Entregar asks once; "Entregar sin cobrar" hands it out and the
- * bill stays owing in "Cuentas cerradas" and on the corte for the manager. A paid bag is handed
- * out with no question.
+ * then says "Falta cobrar $85.00", and Entregar asks once. On one bag "Cobrar" reopens it (a
+ * manager's PIN) and charges the $85.00; once paid, Entregar asks nothing. On another, "Entregar
+ * sin cobrar" hands it out and the bill stays owing in "Cuentas cerradas" and on the corte.
  *
  * Its own tablets, shift, names and dishes; the dishes it adds to the shared menu are switched off
  * after.
@@ -15,9 +24,14 @@ import { navigation } from './shell-helpers';
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+const guestName = (base: string) => `${base}${Math.random().toString(36).slice(2, 6)}`;
 const made: string[] = [];
 const opened: BrowserContext[] = [];
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
+const pickup = (page: Page, guest: string) =>
+  page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: guest });
+const askOf = (page: Page) =>
+  page.getByRole('dialog', { name: 'Falta cobrar $85.00. ¿Cobrar ahora o entregar sin cobrar?' });
 
 async function makeKitchenDish(page: Page, name: string, price: number): Promise<void> {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
@@ -47,6 +61,11 @@ async function sendOrder(page: Page): Promise<void> {
     .click();
 }
 
+async function toMesas(page: Page): Promise<void> {
+  await navigation(page).getByRole('button', { name: 'Mesas', exact: true }).click();
+  await floorDrawn(page);
+}
+
 /** A named take-out with `dish`, sent to the kitchen; the tablet stays on it. */
 async function takeout(page: Page, guest: string, dish: string): Promise<void> {
   await page
@@ -62,7 +81,7 @@ async function takeout(page: Page, guest: string, dish: string): Promise<void> {
   await expect(page.getByRole('button', { name: 'Reimprimir comanda · Cocina' })).toBeVisible();
 }
 
-/** Cobrar, Exacto, and back on Mesas from the closed bill. */
+/** Cobrar `amount`, Exacto, and back on Mesas from the closed bill. */
 async function chargeExact(page: Page, amount: string): Promise<void> {
   await openPay(page, page.getByRole('button', { name: `Cobrar ${amount}` }));
   await page
@@ -72,6 +91,40 @@ async function chargeExact(page: Page, amount: string): Promise<void> {
   await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
   await page.getByRole('button', { name: 'Listo' }).click();
   await floorDrawn(page);
+}
+
+/**
+ * Beto sells `guest` the tacos; Ana's tablet opens the bag, goes offline and adds the gringa;
+ * Beto charges the $160.00 he sees; Ana is back online. Ends with the card saying it still owes.
+ */
+async function owingBag(
+  cashier: Page,
+  waiter: Page,
+  guest: string,
+  dishes: { tacos: string; gringa: string },
+): Promise<void> {
+  await takeout(cashier, guest, dishes.tacos);
+  await toMesas(waiter);
+  const onWaiter = waiter.locator('.pos-elsewhere .pos-card', { hasText: guest });
+  await expect(onWaiter.first()).toBeAttached({ timeout: 45_000 });
+  await unfold(waiter, onWaiter);
+  await onWaiter.first().click();
+  await waiter
+    .getByRole('dialog', { name: `${guest} · Para llevar` })
+    .getByRole('button', { name: 'Seguir pedido' })
+    .click();
+  await expect(waiter.getByTestId('order-total')).toHaveText('$160.00');
+  await waiter.context().setOffline(true);
+  await addDish(waiter, dishes.gringa);
+  await sendOrder(waiter);
+  await chargeExact(cashier, '$160.00');
+  const card = pickup(cashier, guest);
+  await unfold(cashier, card);
+  await expect(card).toContainText('Pagado · Efectivo');
+  await waiter.context().setOffline(false);
+  await expect(card.getByTestId('pickup-due')).toHaveText('Falta cobrar $85.00', {
+    timeout: 60_000,
+  });
 }
 
 test.describe('Entregar on a take-out that still owes asks once (#2168)', () => {
@@ -88,31 +141,26 @@ test.describe('Entregar on a take-out that still owes asks once (#2168)', () => 
     }
   });
 
-  test('an owing bag asks, Entregar sin cobrar leaves it owing for the manager; a paid bag does not ask', async ({
+  test('Cobrar charges what is owed, then Entregar asks nothing; Entregar sin cobrar leaves it owing for the manager', async ({
     page,
     browser,
     baseURL,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
     await page.setViewportSize({ width: 1024, height: 768 });
-    const [tacos, gringa] = [unique('Tacos Entrega'), unique('Gringa Entrega')];
-    const owes = `Debe${Math.random().toString(36).slice(2, 6)}`;
-    const paid = `Pago${Math.random().toString(36).slice(2, 6)}`;
-    await makeKitchenDish(page, tacos, 16000);
-    await makeKitchenDish(page, gringa, 8500);
+    const dishes = { tacos: unique('Tacos Entrega'), gringa: unique('Gringa Entrega') };
+    const [charged, leaves] = [guestName('Cobra'), guestName('Debe')];
+    await makeKitchenDish(page, dishes.tacos, 16000);
+    await makeKitchenDish(page, dishes.gringa, 8500);
 
-    // Beto, the cashier, with his own $100.00 drawer.
+    // Beto, the cashier, with his own $100.00 drawer; Ana, a waiter, on her own tablet.
     await pairByLink(page);
     await enter(page, 'Beto', '2222');
     await navigation(page).getByRole('button', { name: 'Caja' }).click();
     await page.getByLabel('Fondo de caja').fill('100');
     await page.getByRole('button', { name: 'Abrir turno' }).click();
     await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
-    await navigation(page).getByRole('button', { name: 'Mesas' }).click();
-    await floorDrawn(page);
-    await takeout(page, owes, tacos);
-
-    // Ana's tablet opens the same bag, loses the network and adds the gringa.
+    await toMesas(page);
     const context = await browser.newContext({
       ...(baseURL === undefined ? {} : { baseURL }),
       locale: 'es-MX',
@@ -123,58 +171,60 @@ test.describe('Entregar on a take-out that still owes asks once (#2168)', () => 
     await pairByLink(waiter);
     await enter(waiter, 'Ana', '3333');
     await floorDrawn(waiter);
-    const onWaiter = waiter.locator('.pos-elsewhere .pos-card', { hasText: owes });
-    await expect(onWaiter.first()).toBeAttached({ timeout: 45_000 });
-    await unfold(waiter, onWaiter);
-    await onWaiter.first().click();
-    await waiter
-      .getByRole('dialog', { name: `${owes} · Para llevar` })
-      .getByRole('button', { name: 'Seguir pedido' })
-      .click();
-    await expect(waiter.getByTestId('order-total')).toHaveText('$160.00');
-    await context.setOffline(true);
-    await addDish(waiter, gringa);
-    await sendOrder(waiter);
 
-    // Beto, who never saw it, charges $160.00: the bag waits in "Para llevar", paid.
-    await chargeExact(page, '$160.00');
-    const card = page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: owes });
-    await unfold(page, card);
-    await expect(card).toContainText('Pagado · Efectivo');
-    await context.setOffline(false);
-
-    // The gringa reaches the server and Beto's tablet: the card says what is still owed.
-    await expect(card.getByTestId('pickup-due')).toHaveText('Falta cobrar $85.00', {
-      timeout: 60_000,
-    });
-
-    // Entregar asks once; "Entregar sin cobrar" hands it out and leaves it owing.
-    await tapInBag(page, card, 'pickup-hand-out');
-    const ask = page.getByRole('dialog', {
-      name: 'Falta cobrar $85.00. ¿Cobrar ahora o entregar sin cobrar?',
-    });
-    await expect(ask).toBeVisible();
-    await expect(ask.getByRole('button', { name: 'Cobrar', exact: true })).toBeVisible();
-    await ask.getByRole('button', { name: 'Entregar sin cobrar' }).click();
-    await expect(page.getByTestId('pickup-note')).toHaveText(
-      `${owes} · Para llevar: entregado sin cobrar. Falta cobrar $85.00; queda en Cuentas cerradas y en el corte.`,
+    // 1. Cobrar: the closed bill is reopened first. Closing that sheet leaves it closed.
+    await owingBag(page, waiter, charged, dishes);
+    await tapInBag(page, pickup(page, charged), 'pickup-hand-out');
+    await expect(askOf(page).getByRole('button', { name: 'Entregar sin cobrar' })).toBeVisible();
+    await askOf(page).getByRole('button', { name: 'Cobrar', exact: true }).click();
+    const reopen = page.getByRole('dialog', { name: /^Reabrir la cuenta / });
+    await expect(reopen).toBeVisible();
+    await reopen.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(reopen).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Cobrar' })).toHaveCount(0);
+    await expect(page.getByTestId('closed-account').getByTestId('closed-due')).toContainText(
+      'Falta cobrar $85.00',
     );
-    await expect(
-      page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: owes }),
-    ).toHaveCount(0);
-    const closed = page.getByTestId('closed-checks').locator('li', { hasText: owes });
+    await toMesas(page);
+    await unfold(page, pickup(page, charged));
+    await expect(pickup(page, charged).getByTestId('pickup-due')).toHaveText('Falta cobrar $85.00');
+
+    // With a manager's PIN it reopens, and Cobrar opens by itself for the $85.00 still owed.
+    await tapInBag(page, pickup(page, charged), 'pickup-hand-out');
+    await askOf(page).getByRole('button', { name: 'Cobrar', exact: true }).click();
+    await reopen.getByRole('radio', { name: 'El cliente pidió algo más' }).click();
+    await reopen.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(reopen).toHaveCount(0);
+    const pay = page.getByRole('dialog', { name: 'Cobrar' });
+    await expect(pay.getByRole('button', { name: 'Cobrar $85.00' })).toBeVisible();
+    await pay.getByRole('button', { name: 'Exacto', exact: true }).click();
+    await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await floorDrawn(page);
+
+    // Paid now: Entregar goes with one tap, no question.
+    await unfold(page, pickup(page, charged));
+    await expect(pickup(page, charged).getByTestId('pickup-due')).toHaveCount(0);
+    await tapInBag(page, pickup(page, charged), 'pickup-hand-out');
+    await expect(page.getByTestId('pickup-note')).toHaveText(
+      `${charged} · Para llevar: entregado.`,
+    );
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // 2. Entregar sin cobrar: handed out, the bill stays owing for the manager.
+    await owingBag(page, waiter, leaves, dishes);
+    await tapInBag(page, pickup(page, leaves), 'pickup-hand-out');
+    await askOf(page).getByRole('button', { name: 'Entregar sin cobrar' }).click();
+    await expect(page.getByTestId('pickup-note')).toHaveText(
+      `${leaves} · Para llevar: entregado sin cobrar. Falta cobrar $85.00; queda en Cuentas cerradas y en el corte.`,
+    );
+    await expect(pickup(page, leaves)).toHaveCount(0);
+    const closed = page.getByTestId('closed-checks').locator('li', { hasText: leaves });
     await expect(closed.getByTestId('closed-check-due')).toHaveText('Falta cobrar $85.00');
     await expect(closed).toContainText('Entregada a las');
 
-    // A paid bag goes with one tap, no question.
-    await takeout(page, paid, tacos);
-    await chargeExact(page, '$160.00');
-    const paidCard = page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: paid });
-    await tapInBag(page, paidCard, 'pickup-hand-out');
-    await expect(page.getByTestId('pickup-note')).toHaveText(`${paid} · Para llevar: entregado.`);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-
-    // The corte lists the bag that went out owing, for the manager.
+    // The corte lists the bag that went out owing, and only that one.
     await navigation(page).getByRole('button', { name: 'Caja' }).click();
     await page.getByRole('button', { name: 'Cerrar turno' }).click();
     const count = page.getByRole('dialog', { name: 'Contar el cajón' });
@@ -183,11 +233,12 @@ test.describe('Entregar on a take-out that still owes asks once (#2168)', () => 
     if (await openAsk.isVisible()) {
       await openAsk.getByRole('button', { name: 'Cerrar de todos modos' }).click();
     }
-    await count.getByLabel('Cuántos $100.00').fill('4');
+    await count.getByLabel('Cuántos $100.00').fill('5');
     await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
     const paper = page.getByTestId('cash-ticket');
     await expect(paper).toContainText(/Cuentas cerradas con saldo: 1 ·\s+\$85\.00/);
-    await expect(paper).toContainText(new RegExp(`Para llevar · ${owes}\\s+\\$85\\.00`));
+    await expect(paper).toContainText(new RegExp(`Para llevar · ${leaves}\\s+\\$85\\.00`));
     await expect(paper).toContainText('Entregada sin cobrar');
+    await expect(paper).not.toContainText(charged);
   });
 });

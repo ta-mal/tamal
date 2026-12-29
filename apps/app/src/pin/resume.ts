@@ -20,9 +20,18 @@ interface Held extends Where {
 let where: Where = { destination: null, order: null };
 let held: Held | null = null;
 
-/** The screens tell where the person is now. */
+/**
+ * The screens tell where the person is now. The sheets a tap opened an order with (Cobrar,
+ * Dividir, #2168's reopen-to-charge) are not part of it: whoever notes it, they are dropped, so a
+ * PIN after an idle lock never opens them again on a bill already charged.
+ */
 export function noteWhere(patch: Partial<Where>): void {
-  where = { ...where, ...patch };
+  const order = patch.order;
+  const plain =
+    order == null
+      ? patch
+      : { ...patch, order: { ...order, pay: false, split: false, reopenToPay: false } };
+  where = { ...where, ...plain };
 }
 
 /** The kitchen screen's place (`Destination.key`): a wall display that never idle-locks (TM-1450). */

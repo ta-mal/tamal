@@ -1,5 +1,5 @@
 import type { Order } from '@tamal/api-client';
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useAwaitingPickup, useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -44,8 +44,14 @@ export function PickupRow({
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const [all, setAll] = useState(false);
-  // #2168: the bag whose Entregar is asking "¿Cobrar ahora o entregar sin cobrar?"
-  const [asking, setAsking] = useState<{ group: PickupGroup; ask: HandOutAsk } | null>(null);
+  // #2168: the bag (its lead's id) whose Entregar is asking "¿Cobrar ahora o entregar sin
+  // cobrar?". The bag and what it owes are read live: another tablet may charge, reopen or hand
+  // it out while the question is up, and then the question goes.
+  const [askingId, setAskingId] = useState<string | null>(null);
+  const asking = useMemo(() => liveAsk(groups, askingId), [groups, askingId]);
+  useEffect(() => {
+    if (askingId !== null && asking === null) setAskingId(null);
+  }, [askingId, asking]);
   if (groups.length === 0 && note === null && asking === null) return null;
 
   /** `owing`: what the bag still owed when "Entregar sin cobrar" was tapped (#2168). */
@@ -124,9 +130,8 @@ export function PickupRow({
               }}
               onHandOut={() => {
                 // #2168: a bag that still owes asks once; a paid one (or $0.00) goes at once
-                const ask = handOutAsk(group.orders);
-                if (ask === null) handOut(group);
-                else setAsking({ group, ask });
+                if (handOutAsk(group.orders) === null) handOut(group);
+                else setAskingId(group.lead.id);
               }}
             />
           ))}
@@ -136,7 +141,7 @@ export function PickupRow({
         <Sheet
           title={S.pos.floor.pickupOwesAsk(formatCentavos(asking.ask.due))}
           onClose={() => {
-            setAsking(null);
+            setAskingId(null);
           }}
           footer={
             <>
@@ -145,7 +150,7 @@ export function PickupRow({
                 className="btn btn-outline btn-pos"
                 data-testid="pickup-owes-hand-out"
                 onClick={() => {
-                  setAsking(null);
+                  setAskingId(null);
                   handOut(asking.group, asking.ask.due);
                 }}
               >
@@ -157,7 +162,7 @@ export function PickupRow({
                 data-testid="pickup-owes-pay"
                 onClick={() => {
                   const order = asking.ask.payOn;
-                  setAsking(null);
+                  setAskingId(null);
                   onOrder({
                     orderId: order.id,
                     tableId: null,
@@ -179,6 +184,16 @@ export function PickupRow({
       )}
     </section>
   );
+}
+
+/** #2168: the asked bag as it is now, with what it owes now; null once it no longer owes or waits. */
+function liveAsk(
+  groups: readonly PickupGroup[],
+  leadId: string | null,
+): { group: PickupGroup; ask: HandOutAsk } | null {
+  const group = leadId === null ? undefined : groups.find((each) => each.lead.id === leadId);
+  const ask = group === undefined ? null : handOutAsk(group.orders);
+  return group === undefined || ask === null ? null : { group, ask };
 }
 
 /** The bags the kitchen marked Listo first (the guest may be at the counter), then the newest. */

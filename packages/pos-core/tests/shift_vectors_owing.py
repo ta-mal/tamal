@@ -38,6 +38,17 @@ def owing_shift() -> p.Shift:
     return shift(51, close=shift_close(300, counted=66000), opening_float=50000)
 
 
+def owing_flood() -> list[p.Order]:
+    """52 closed bills owing $1.00 ... $52.00, each closed a second after the one before, but
+    the last two closed at the same instant (the id decides their order): the list keeps 50,
+    the biggest dues, and never the count."""
+    bags = []
+    for n in range(52):
+        bag = _mesa(100 + n, [10000, 100 * (n + 1)], [_pay(100 + n, 10000, t=30)])
+        bags.append(_closed(bag, 31 + min(n, 50), 100 + n))
+    return bags
+
+
 def owing_cases() -> list[tuple[Any, ...]]:
     return [
         (
@@ -46,5 +57,11 @@ def owing_cases() -> list[tuple[Any, ...]]:
             "handed out with Entregar sin cobrar, Mesa 1 paid in full and a bag closed at $0.00 "
             "(#2168): the corte lists the one closed bill with $120.00 still to charge.",
             R1, [owing_shift()], owing_orders(), [], [],
+        ),
+        (
+            "owing_bills_past_the_cap",
+            "52 closed bills that still owe $1.00 to $52.00, the last two closed at the same "
+            "instant (#2168): 50 listed, the biggest dues, by close then id; all 52 counted.",
+            R1, [owing_shift()], owing_flood(), [], [],
         ),
     ]  # fmt: skip

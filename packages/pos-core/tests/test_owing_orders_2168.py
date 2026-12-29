@@ -6,7 +6,7 @@ Every number is worked out by hand in the comments."""
 
 from pos_documents import shift, shift_close
 from shift_vectors_open_orders import _closed, _mesa, _pay
-from shift_vectors_owing import lucia_handed_out_owing, owing_orders, owing_shift
+from shift_vectors_owing import lucia_handed_out_owing, owing_flood, owing_orders, owing_shift
 
 from tamal_contracts import pos as p
 from tamal_pos_core.flags import needs_a_person
@@ -46,13 +46,13 @@ def test_a_bag_not_yet_handed_out_is_listed_too_and_says_so() -> None:
 
 
 def test_the_list_keeps_the_biggest_dues_past_fifty() -> None:
-    bags = []
-    for n in range(52):
-        bag = _mesa(100 + n, [10000, 100 * (n + 1)], [_pay(100 + n, 10000, t=30)])
-        bags.append(_closed(bag, 31 + n, 100 + n))
-    report = _report(shift(51, close=shift_close(300, counted=0)), bags)
+    report = _report(shift(51, close=shift_close(300, counted=0)), owing_flood())
     # 52 bills owe $1.00 ... $52.00; the two smallest are left out of the list, never the count
     assert report.owing_orders_count == 52
     assert report.owing_orders_due == sum(100 * (n + 1) for n in range(52))
     assert len(report.owing_orders) == p.SHIFT_REPORT_LIST_MAX
     assert min(r.due for r in report.owing_orders) == 300
+    # by close then id: the last two closed at the same instant, the lower id first
+    last_two = report.owing_orders[-2:]
+    assert last_two[0].closed_at == last_two[1].closed_at
+    assert str(last_two[0].order_id) < str(last_two[1].order_id)

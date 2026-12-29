@@ -209,7 +209,10 @@ export function OrderScreen({
   const loadedStatus = order?.status;
   useEffect(() => {
     if (!payAfterReopen.current || loadedStatus === undefined) return;
-    if (loadedStatus === 'cancelled') payAfterReopen.current = false;
+    if (loadedStatus === 'cancelled') {
+      payAfterReopen.current = false;
+      setReopening(false);
+    }
     if (loadedStatus !== 'open') return;
     payAfterReopen.current = false;
     setReopening(false);
