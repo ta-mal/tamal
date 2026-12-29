@@ -648,6 +648,31 @@ export const S = {
       closedChecksHint: 'Las últimas 12 horas',
       closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      // DECISION (approved by ERMO 2026-12-27, waiter loop r49, #1817 "para-llevar-en-mesas"): a
+      // take-out paid before pickup waits near the top of Mesas until "Entregar".
+      pickupRow: 'Para llevar',
+      pickupRowHint: 'Pagados, por entregar',
+      pickupPaid: (methods: string) => `Pagado · ${methods}`,
+      /** #1854: a take-out closed at $0.00 has no payment to name. */
+      pickupNoCharge: 'Cerrada sin cobro',
+      pickupMethods: {
+        cash: 'Efectivo',
+        card: 'Tarjeta',
+        transfer: 'Transferencia',
+        voucher: 'Vales',
+        other: 'Otro',
+        qr: 'QR',
+      } as Readonly<Record<'cash' | 'card' | 'transfer' | 'voucher' | 'other' | 'qr', string>>,
+      pickupReady: 'Listo',
+      pickupAdd: '+ Agregar',
+      pickupAddLabel: (name: string) => `Agregar a ${name}: una cuenta aparte`,
+      pickupHandOut: 'Entregar',
+      pickupHandOutLabel: (name: string) => `Entregar ${name}`,
+      pickupHandedOut: (name: string) => `${name}: entregado.`,
+      // A bill of the bag reopened on another tablet meanwhile is back in "Sin mesa".
+      pickupHandedOutPart: (name: string) =>
+        `${name}: entregado. Una de sus cuentas se reabrió y sigue en Sin mesa.`,
+      handedOutAt: (time: string) => `Entregada a las ${time}`,
       // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
       // owes is marked on its card, so a manager on Mesas sees it without opening it.
       closedDue: (amount: string) => `Falta cobrar ${amount}`,
@@ -2746,6 +2771,7 @@ export const S = {
       // DECISION (proposed, 2026-12-23, TM-1441): "Listo" without `pos.kitchen`.
       kitchen_permission_missing: 'Tu puesto no puede marcar platillos como listos en Cocina.',
       order_not_open: 'Este pedido ya no está abierto.',
+      not_awaiting_pickup: 'Este pedido ya se entregó o todavía no se cobra.',
       // DECISION (proposed, recommended default, waiter loop r26, #1695): "Juntar cuentas" refused.
       group_check_paid:
         'Esa cuenta ya tiene un cobro y se queda como está. Junta solo las que no han pagado.',
