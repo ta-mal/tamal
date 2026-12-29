@@ -749,13 +749,13 @@ class OrderEventKind(StrEnum):
     # `pos.sell`, no PIN. Once a dish was sent, its `authorized_by` (a manager's PIN, hers too when
     # she clears it herself, proven like any event's, section 5.7) needs `pos.void`: the server
     # checks it as the clear first arrives (set once: a send it learns of later changes nothing),
-    # and one without it on an order it held sent, or pushed with a send dated at or before it, is stored,
-    # marked `unproven`, flags the order `permission_missing` and takes nothing off until a counted
-    # `event_vouched` names it; never refused. The tablet writes `unproven: true` on its own clear
-    # after a send until the server answers (what a push brings is ignored), so its Cocina and
-    # paper keep the allergy meanwhile. One that counts with an `authorized_by` (or vouched) is a
-    # correction: Cocina and the kitchen paper say "CORRECCIÓN: sin alergia a Nueces"
-    # (`table_allergy_corrections`).
+    # and one without it on an order it held sent, or pushed with a send dated at or before it, is
+    # stored, marked `unproven`, flags the order `permission_missing` and takes nothing off until a
+    # counted `event_vouched` names it; never refused. The tablet writes `unproven: true` on its
+    # own clear after a send until the server answers (what a push brings is ignored), so its
+    # Cocina and paper keep the allergy meanwhile. One that counts with an `authorized_by` (or
+    # vouched) is a correction: Cocina and the kitchen paper say "CORRECCIÓN: sin alergia a
+    # Nueces" (`table_allergy_corrections`).
     table_allergy_cleared = "table_allergy_cleared"
 
 
