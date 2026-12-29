@@ -247,12 +247,56 @@ export async function enter(
  * (#1300), so a takeout other tests left on the shared mock can push this test's card out of
  * sight. Unfolds the strip if the card is not drawn, and leaves the card visible.
  */
-export async function unfold(page: Page, card: Locator): Promise<void> {
+export async function unfold(_page: Page, card: Locator): Promise<void> {
   await card.first().waitFor({ state: 'attached' });
   if (!(await card.first().isVisible())) {
-    await page.getByRole('button', { name: /^Ver todos/ }).click();
+    // The card's own strip's button: "Para llevar" (#1817) folds the same way.
+    await card
+      .first()
+      .locator('xpath=ancestor::section[1]')
+      .getByRole('button', { name: /^Ver todos/ })
+      .click();
   }
   await expect(card.first()).toBeVisible();
+}
+
+/**
+ * This test's own card in "Cuentas cerradas", by its folio: the shared mock brings other tests'
+ * closed checks to this floor too, and the list is by closing time.
+ */
+export function closedCheck(page: Page, folio: string): Locator {
+  return page.getByTestId('closed-checks').locator('.pos-card', {
+    has: page.locator('.pos-folio', { hasText: new RegExp(`^${folio}$`) }),
+  });
+}
+
+/**
+ * #1817 "para-llevar-en-mesas": a take-out paid before pickup waits on Mesas' "Para llevar" row
+ * until "Entregar"; only then is it in "Cuentas cerradas". From Mesas, taps Entregar on the bag
+ * that shows `text` (its name or folio), so the shared mock keeps no bag of this test waiting on
+ * other tests' floors, and waits for the bag to leave the row.
+ */
+export async function handOutPaid(page: Page, text: string | RegExp): Promise<void> {
+  const bag = page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: text });
+  await tapInBag(page, bag, 'pickup-hand-out');
+  await expect(bag).toHaveCount(0);
+}
+
+/**
+ * Taps a button of a bag on "Para llevar" (`pickup-card`, `pickup-add`, `pickup-hand-out`). The
+ * row shows one bag and re-sorts (Listo first, then the newest) as other tests' bags arrive, so a
+ * bag drawn now may be folded a moment later: "Ver todos" is opened whenever it is there, and the
+ * open and the tap are tried again until the tap lands.
+ */
+export async function tapInBag(page: Page, bag: Locator, button: string): Promise<void> {
+  await bag.first().waitFor({ state: 'attached' });
+  await expect(async () => {
+    const all = page.getByTestId('pickup-all');
+    if ((await all.count()) > 0 && (await all.getAttribute('aria-expanded')) !== 'true') {
+      await all.click({ timeout: 2_000 });
+    }
+    await bag.first().getByTestId(button).click({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 /**
