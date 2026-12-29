@@ -1,13 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.261.0** (`API_VERSION` 0.261.0; v0.261.0, 2026-12-28, #1838, proposed,
+Date: 2026-12-02. Status: **proposed** (`API_VERSION` is counted from the note files; TM-1838, 2026-12-28, proposed,
 recommended default (waiter loop r55) "nota-en-cortesia": additive `OrderLine.changed_at.note` and the server's
 `OrderLine.sent_words_at`, migration
 `20261230040000_pos_line_kitchen_words.sql`, minimum app unchanged (0.41.0 on main); the note, `allergy`, `seat` and the
 free options of an unsent line may change in place under that clock (section 5 merge table, client rule 2, section 5.7),
-which a device does for a line with a discount or courtesy, so the manager's proof stays on the line id it signs; 0.241.0
-(#1858) is on main and open PRs claim up to 0.260.0, so this takes 0.261.0 (it was 0.196.0, 0.198.0, 0.201.0, 0.206.0,
-0.209.0, then 0.228.0; the code comments and field descriptions that say "since v0.209.0" mean this change);
+which a device does for a line with a discount or courtesy, so the manager's proof stays on the line id it signs; note `changes/contract/TM-1838.md` (the code comments that say "v0.209.0" mean this change, from before the
+versions were counted);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`

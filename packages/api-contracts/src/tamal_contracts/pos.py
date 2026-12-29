@@ -198,7 +198,7 @@ class LineModifier(Model):
         "`kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is "
         "about that part only; one with any other station is about the line's own part. The "
         "line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what "
-        "the line is: fixed (since v0.209.0 a free option of an unsent line may change in place, "
+        "the line is: fixed (since TM-1838 a free option of an unsent line may change in place, "
         "`changed_at.note`, with its station). The price, IVA and money of the line do not "
         "change.",
     )
@@ -260,7 +260,7 @@ class LineChangedAt(Model):
     )
     note: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.209.0 (#1838, proposed): clock of what the kitchen reads of an "
+        description="Since TM-1838 (proposed): clock of what the kitchen reads of an "
         "unsent line, changed in place: `note`, `allergy`, `seat` and the options that cost "
         "nothing in `modifiers`. The later change wins, all four together. The options that cost "
         "something stay as the line was created (a change of them is not taken and raises "
@@ -302,7 +302,7 @@ class OrderLine(Model):
     """One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes
     after creation. To change a line nobody sent yet, add another that names it
     (`replaces_line_id`); to change one a station received, void it and add another. Since
-    v0.209.0 (#1838, proposed): the note, the allergy marks, the seat and the options that cost
+    TM-1838 (proposed): the note, the allergy marks, the seat and the options that cost
     nothing of an unsent line may also change in place, under the clock `changed_at.note` (what
     a device does for a line with a discount, whose proof is for this line's id)."""
 
@@ -339,7 +339,7 @@ class OrderLine(Model):
     allergy: LineAllergy | None = Field(
         default=None,
         description="Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. "
-        "Set with the line and fixed like the note (since v0.209.0 both may change in place "
+        "Set with the line and fixed like the note (since TM-1838 both may change in place "
         "under `changed_at.note`). Absent or null: none marked (an older device cannot mark one; "
         "its note may still say it).",
     )
@@ -368,7 +368,7 @@ class OrderLine(Model):
     )
     sent_words_at: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.209.0 (#1838, proposed): computed by the server, like the amounts. "
+        description="Since TM-1838 (proposed): computed by the server, like the amounts. "
         "The earliest clock of the words (`changed_at.note`, or `created_at` when never changed) "
         "that any version that sent the line had: words a station received. Kept only while "
         "the line has other words, which raises `sync_conflict` (a change in place crossed a "
