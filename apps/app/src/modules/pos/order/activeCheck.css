@@ -1,6 +1,10 @@
 /* #1737 "cuenta-activa": after a split by dish a check of the Cuentas strip is a button (name
    over amount, as before) and the current one is filled like a chosen chip; each line names its
    check, and the selected line offers "Pasar a Cuenta 2". */
+/* #2018: "Al centro" sits before the checks, never shrunk by a long row of them. */
+.pos-check-center {
+  flex: none;
+}
 .pos-check-pick {
   min-height: 44px;
   margin: 0;

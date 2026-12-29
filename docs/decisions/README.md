@@ -10,13 +10,14 @@ all their agents read it before starting and update it in the same PR as the cod
    - `## Now`: first line `Status (YYYY-MM-DD): <one line>`, then what is live on main (with PR numbers), what is in progress (PRs, branches, whose), what is next, what it waits on. Dated bullets.
    - `## Open questions`: each one is a `### YYYY-MM-DD · <short title>` heading with the question, the options, who decides, where it is discussed. Refer to a question by file and heading, never by number.
    - `## Decisions`: newest first. Heading `### YYYY-MM-DD · <short title>`.
+   - **Per-ticket entry files (TM-2039).** For `pos-sync` and `process`, a PR never edits the "Now" list or adds to the end of the topic file (every PR did, so they conflicted). It adds `docs/decisions/entries/<topic>/TM-<n>.md` (a second PR of one ticket: `TM-<n>-<slug>.md`): first line the entry heading, then the fields below, plus an optional `- Now: <dated text>` line that is what a "Now" bullet used to be. Older entries stay where they are. List them newest first: `python3 scripts/decision_entries.py index [<topic>] [--now]`. CI ("Branch clash") fails a PR that adds a "Now" bullet or a `###` entry to those two files, or a line to the header of `docs/tamal/03-api-contract.md` (a contract change is logged by its note in `changes/contract/`). Other topics keep the old way until they start to conflict.
 3. **A decision entry has these fields**: `Status`, `Decided by` or `Recorded by`, `Why`, `What it means`, `Links`.
    - `Status` is `active`, `proposed` (one founder's rule that the other has not confirmed), `superseded by <link to the entry>`, or `deprecated since YYYY-MM-DD (removal: <ticket or condition>)`.
    - Credit exactly what the evidence shows. Use `Decided by: <founder>` only where a doc, comment or PR body quotes that founder deciding (name the source), or for ERMO's own decision in chat ("ERMO (in chat, recorded by his agent)"). Otherwise write `Recorded by: PR #n, author <x>, merged by <y>; reviewed by <z> (approved / changes requested / no review)`, taken from `gh pr view <n> --json reviews,author,mergedBy`. Never write "approved by" for an author merging his own PR.
 4. **Entries are append-only, like migrations.** Never delete or rewrite one. Only its `Status` line changes when it is superseded or deprecated. The new entry links back to the old one.
 5. **Dated titles, not numbers.** The two founders' agents never collide on an id.
 6. **Every entry links to where it was decided or recorded** (a PR, an issue, a doc). No link, no entry. Never invent a decision.
-7. **Every PR that changes a topic updates that topic's `## Now`** as it will read once the PR is merged (for example "on main: #<this PR>"), and adds an entry for each decision it makes or changes. The PR body's `## Decisions` section lists the entries, or says `none`.
+7. **Every PR that changes a topic updates that topic's `## Now`** as it will read once the PR is merged (for example "on main: #<this PR>"), and adds an entry for each decision it makes or changes. For `pos-sync` and `process` both go in the PR's entry file (see item 2), never in the topic file. The PR body's `## Decisions` section lists the entries, or says `none`.
 8. **Where sources disagree**: `docs/tamal/` wins over older MermIA text. If the log and `CLAUDE.md` or another doc disagree, do not pick one: add a bullet to `## Open questions`, ask your founder, and follow the older written rule until both founders agree. One exception: a founder's own PRs may follow a proposed rule he decided himself, as long as the log records it (today: ERMO's own contract PRs, see `process.md`). Everything else follows the older written rule.
 9. **Use `/pr`** (`.claude/skills/pr/SKILL.md`) to catch up, open and merge PRs.
 
@@ -47,6 +48,7 @@ grep -rn "^- Status: deprecated" docs/decisions            # everything deprecat
 grep -rn "^- Status: proposed" docs/decisions              # rules waiting for the other founder
 grep -n "^- Status: active" docs/decisions/<topic>.md      # the rules in force for a topic
 grep -n "^### " docs/decisions/*.md                        # every entry and open question, by date
+python3 scripts/decision_entries.py index pos-sync --now   # the per-ticket entries of a topic, newest first
 grep -rln "#<pr number>" docs/decisions                    # which topics a PR touched
 ```
 

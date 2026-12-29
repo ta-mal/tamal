@@ -110,7 +110,9 @@ describe('Por mesa de origen shares what came after the join (#1625)', () => {
     expect(totalsOf(back)).toEqual([2500 + 3250, 13000 + 3250]);
   });
 
-  it('a payment taken fixes the split: no re-split, and the chip is not offered', async () => {
+  // #2018: after a cobro the dishes not paid may regroup, but a dish shared with the paid table
+  // never moves, and "Por mesa de origen" (it would split everything again) is not offered.
+  it('a payment taken fixes what it paid: the shared dish stays, and the chip is not offered', async () => {
     const { commands, add, read, originsOf, birthday } = await tablet();
     const joinedId = await birthday();
     await add(joinedId, id(401), GRINGA.id);
@@ -123,7 +125,7 @@ describe('Por mesa de origen shares what came after the join (#1625)', () => {
     const paid = await read(done.id);
     await expect(
       commands.splitByItem(paid.id, 2, { ...split.placement, [split.shared[0] ?? '']: 1 }, {}),
-    ).rejects.toMatchObject({ code: 'split_locked' });
+    ).rejects.toMatchObject({ code: 'regroup_line_paid' });
     const markup = sheet(paid, await originsOf(paid));
     expect(markup).not.toContain('Por mesa de origen');
     expect(totalsOf(await read(done.id))).toEqual([2500 + 3250, 13000 + 3250]);

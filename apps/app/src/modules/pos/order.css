@@ -94,19 +94,46 @@
   padding: 0 12px;
   font-size: 15px;
 }
-/* #1305: a 1024 px tablet's ticket is 340 px: with the word "Asiento" the last chip, "+", was cut at
-   the edge. The chips say "Mesa", "1", "2"; the group's name stays for a screen reader. */
+.pos-guest-ask-short {
+  display: none;
+}
+/* #1305, #1951: a 1024 px tablet's ticket is 340 px, too narrow for a label and a row of 44 px
+   chips on one line. Both rows of numbers start with a short label of one width ("Personas",
+   "Asiento"), so a waiter never takes the seats for the guests; the seats' chips wrap onto more
+   lines instead of running off the panel's edge. */
 @media (min-width: 721px) and (max-width: 1100px) {
-  .pos-seat-ask {
+  .pos-guest-ask {
     display: none;
   }
+  /* Both labels are 50 px wide: "Mesa", four seats and "+" (the strip with nobody counted) still
+     fit on one line of the 340 px ticket beside the seats' label, so the strip keeps its height. */
+  .pos-guest-ask-short,
+  .pos-seat-ask {
+    display: block;
+    flex: none;
+    width: 50px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.15;
+  }
   .pos-seat-strip {
+    align-items: flex-start;
+    gap: 2px;
     padding-inline: 0;
   }
+  .pos-seat-ask {
+    padding-top: 15px;
+  }
+  .pos-seat-row {
+    gap: 3px;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
   .pos-seat-row .pos-chip {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     min-width: 44px;
-    padding: 0 8px;
+    padding: 0 6px;
   }
 }
 @media (max-width: 720px) {
@@ -1059,6 +1086,16 @@
   color: var(--muted-foreground);
   font-size: 14px;
 }
+/* #2018: after a cobro, a dish that stays on the paid check, and the line that says so. */
+.pos-split-paid {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 600;
+}
+.pos-split-note {
+  margin: 0;
+  color: var(--muted-foreground);
+}
 .pos-split-preview {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1369,6 +1406,19 @@
   width: 16px;
   height: 16px;
   color: var(--success, var(--foreground));
+}
+.pos-sent-mark {
+  flex-wrap: wrap;
+}
+/* #1916: the green chip on a sent line the kitchen marked done. */
+.pos-line-ready {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--success);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 .pos-send-note {
   margin: 0 0 8px;

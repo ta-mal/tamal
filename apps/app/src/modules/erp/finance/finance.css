@@ -787,7 +787,7 @@
   color: var(--loss);
 }
 
-/* Mayor ganancia / Menor ganancia (#1112, B): two small cards side by side. */
+/* Mayor utilidad / Menor utilidad (#1112, B): two small cards side by side. */
 .finance-dishes {
   display: grid;
   gap: 12px;
@@ -1011,14 +1011,6 @@
 .finance-table .is-total td.tone-good {
   /* on the tinted bands a darker green keeps 4.5:1 */
   color: #126b33;
-}
-.finance .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 .finance-cards {
   display: grid;
@@ -1244,7 +1236,7 @@
     gap: 8px;
   }
   .finance-filter {
-    flex: 1 1 0;
+    flex: 1 1 auto; /* the longer words get the wider pill: "Periodo anterior" at 360 px */
     flex-direction: column;
     align-items: stretch;
     gap: 4px;

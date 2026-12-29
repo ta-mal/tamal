@@ -100,13 +100,6 @@
   line-height: 1.5;
   text-align: center;
 }
-.nav-count .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 .nav-item > .nav-count {
   position: absolute;
   top: 2px;
@@ -571,9 +564,9 @@
   background: var(--muted);
 }
 .section-item[aria-pressed='true'] {
-  border-color: var(--ring);
-  background: var(--accent);
-  color: var(--accent-foreground);
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
   font-weight: 600;
 }
 .pane-main {

@@ -56,6 +56,16 @@ p {
   margin: 0;
 }
 
+/* Words only a screen reader gets. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* ---- the shell: a dark green bar and rail, the pale panel flush beside them ------------- */
 
 .shell {
