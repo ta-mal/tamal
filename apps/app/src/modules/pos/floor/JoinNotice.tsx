@@ -83,13 +83,14 @@ const TOLD_SENT_TWICE = new Set<string>();
  * tablet's Enviar named; each send once.
  */
 export function useSentTwiceWatch(
-  floor: Floor,
+  floor: Floor | null,
   deviceId: string | null,
   onSentTwice: (tableId: string | null, name: string | null) => void,
 ): void {
   const said = useRef(onSentTwice);
   said.current = onSentTwice;
   useEffect(() => {
+    if (floor === null) return;
     const found = sentTwiceByOthers(
       floorOrders(floor),
       floor.stations ?? [],
