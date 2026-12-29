@@ -12,7 +12,6 @@
 export type * from './generated/schemas';
 export type { OperationName, OperationTypes } from './generated/operations';
 export {
-  API_VERSION,
   type AuthScheme,
   OPERATION_ACCESS,
   type OperationAccess,
