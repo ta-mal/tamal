@@ -156,3 +156,17 @@ describe('Juntar asientos in Cobrar (#1695)', () => {
     expect(chips(equal, null)).not.toContain('Juntar');
   });
 });
+
+describe('an equal split names its chips as the strip does (#1859, waiter loop r59)', () => {
+  it('says "Parte 1 de 3", never "Cuenta 1"', () => {
+    let equal = openOrder(
+      { location: LOCATION, folio: 'A-0003', table: { id: id(403), label: '4' } },
+      ana(),
+    );
+    equal = splitEqual(addLine(equal, { item: GRINGA }, ana(1)), 3, ana(2));
+    const markup = chips(equal, null);
+    expect(markup).toContain('Parte 1 de 3');
+    expect(markup).toContain('Parte 3 de 3');
+    expect(markup).not.toContain('Cuenta 1');
+  });
+});
