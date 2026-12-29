@@ -89,23 +89,30 @@ export function toTabletClock(serverMs: number): number {
  * Zero while no answer measured the gap.
  */
 let stampOffsetMs = 0;
+/** The session's PIN was typed before any answer measured the gap (just after a reload). */
+let stampedUnknown = false;
 
 /** A PIN was accepted: stamp with the server's clock as this tablet knows it now. */
 export function startStamping(): void {
   stampOffsetMs = known ? offsetMs : 0;
+  stampedUnknown = !known;
 }
 
 /**
- * The tablet's hour was put right in the middle of a session that was stamped with a gap (a
- * session stamped on a corrected clock would now stamp before its own `started_at`): the server's
- * clock as measured now is `limitMs` or more away from the one the session stamps with, and the
- * session did stamp with a gap. The person types the PIN again.
+ * Why this session must take the PIN again, or null. The server's clock as measured now is
+ * `limitMs` or more away from the one the session stamps with, and:
+ * - 'fixed': the session stamped with a gap and the tablet's hour was put right (what it stamps
+ *   would now fall before its own `started_at`);
+ * - 'learned': the PIN was typed before the gap was known (after a reload the gap of hours needs
+ *   two agreeing answers), so the session stamps on the tablet's wrong clock: the next PIN
+ *   stamps on the server's.
+ * A session stamped on a right, measured clock (a gap of a few milliseconds) whose tablet clock
+ * later jumps keeps going on its own clock, as before (#1776): the server files and flags it.
  */
-export function stampingBroken(limitMs: number): boolean {
-  // "Stamped with a gap": one over the limit. A session stamped on a right clock (a gap of a few
-  // milliseconds) whose tablet clock later jumps keeps going on its own clock, as before (#1776):
-  // the server files and flags what it stamps.
-  return known && Math.abs(stampOffsetMs) > limitMs && Math.abs(offsetMs - stampOffsetMs) > limitMs;
+export function stampingBroken(limitMs: number): 'fixed' | 'learned' | null {
+  if (!known || Math.abs(offsetMs - stampOffsetMs) <= limitMs) return null;
+  if (Math.abs(stampOffsetMs) > limitMs) return 'fixed';
+  return stampedUnknown ? 'learned' : null;
 }
 
 /** The instant to write on a fact saved now. */
@@ -125,6 +132,7 @@ export function stampedToServer(stampedMs: number): number {
 
 export function resetServerClock(): void {
   stampOffsetMs = 0;
+  stampedUnknown = false;
   offsetMs = 0;
   doubtful = null;
   known = false;

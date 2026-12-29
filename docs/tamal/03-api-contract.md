@@ -1619,15 +1619,16 @@ The details:
    both run it.
    Since TM-2153 (proposed, recommended default, waiter loop r131): a clock a push stamped in
    the future (past the server's clock when the push arrives by more than the clock skew
-   tolerance, 5 minutes) is never believed. When the server already holds a clock for that fact
-   (on the order, or on the same line), the pushed change does not stand and the fact keeps
-   the stored value and clock (for the split: the stored split stands whole); when it holds
-   none, the change stands with its clock held at the server's clock when the push arrived. So
-   the server never stores a clock past its own, and a tablet whose clock runs hours ahead
-   cannot beat a right tablet's later change, in any order of arrival
-   (`tamal_pos_core.future_clocks`). A fast tablet's change of a fact the server holds a clock
-   for, made before the tablet knew its gap, is lost; a tablet that knows its gap stamps on the
-   server's clock (see the flag `business_date_adjusted`).
+   tolerance, 5 minutes) is never stored as it came. When the push's own `sent_at` is off by
+   more than the tolerance too, the clock is moved back by that gap (the instant the fact
+   happened, on the server's clock); otherwise, or when the moved clock is still in the
+   future, it is held at the server's clock when the push arrived. A fact whose pushed value
+   equals the stored one keeps the stored clock, so a fast tablet pushing its order again
+   changes nothing. Then the usual later-clock rule runs: the server never stores a clock past
+   its own, a tablet whose clock runs hours ahead cannot beat a right tablet's later change in
+   any order of arrival, and its own changes keep their order (`tamal_pos_core.future_clocks`).
+   A clock behind is left as it came (it cannot be told from an old fact). A tablet that knows
+   its gap stamps on the server's clock (see the flag `business_date_adjusted`).
 2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
    wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
    its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two
@@ -2386,7 +2387,11 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   filed on the day it arrives (its clock cannot tell). A tablet that knows its gap from the
   server (`server_time` of its sync answers) stamps every new fact, its PIN session's
   `started_at` included, with its own clock plus that gap, frozen for the PIN session, so its
-  facts and its session stay on one clock and ordinary skew does not reach the server.
+  facts and its session stay on one clock and ordinary skew does not reach the server. Its
+  `sent_at` stays on its own clock (the managers' list of tablets with a wrong clock reads it),
+  so such a tablet's sales are still filed on the day they arrive: one made offline before the
+  cutoff and pushed after it lands on the next day (#2166 would need the stamping clock in the
+  push).
 - `shift_closed`: a payment or a cash movement the server did not have, for a shift that
   was closed before this push arrived, **and** that the cashier's count could not have
   included: it was created after the close (`created_at` later than `close.at`), or on

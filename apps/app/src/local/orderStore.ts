@@ -130,7 +130,7 @@ import { recordTableAllergy, type TableAllergyInput } from './tableAllergyDocs';
 import { setTableNote } from './tableNote';
 import { addOwed, readOwed, removeOwed } from './pickupOwed';
 import { pickupClock, scheduledText } from './pickupView';
-import { onServerClock, stampedToServer, stampNow } from './serverClock';
+import { stampedToServer, stampNow } from './serverClock';
 import { localDb, localSync, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -3590,7 +3590,7 @@ export function useAwaitingPickup(): Order[] {
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then((db) => readAwaitingPickup(db, onServerClock(Date.now())))
+      .then((db) => readAwaitingPickup(db, Date.now()))
       .then(
         (found) => {
           if (!stopped) setOrders(found);
@@ -3613,7 +3613,7 @@ export function useClosedChecks(): Order[] {
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then((db) => readClosedChecks(db, onServerClock(Date.now())))
+      .then((db) => readClosedChecks(db, Date.now()))
       .then(
         (found) => {
           if (!stopped) setChecks(found);

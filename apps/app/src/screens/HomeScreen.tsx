@@ -97,10 +97,11 @@ export function HomeScreen({
     serverClockMoves.getVersion,
   );
   const note = clockNoteOf(clockOff, measuredClockGap());
-  // The hour was fixed mid-session: what this PIN stamps would now fall before the PIN itself.
+  // The hour was fixed mid-session (what this PIN stamps would now fall before the PIN itself),
+  // or the PIN was typed before the gap was known: the next PIN stamps on the server's clock.
   const restamp = stampingBroken(CLOCK_RIGHT_MS);
   useEffect(() => {
-    if (restamp) onLock(CLOCK_ES.fixed, true);
+    if (restamp !== null) onLock(restamp === 'fixed' ? CLOCK_ES.fixed : CLOCK_ES.learned, true);
   }, [restamp, onLock]);
 
   useEffect(() => {

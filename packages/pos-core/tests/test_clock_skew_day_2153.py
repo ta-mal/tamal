@@ -97,9 +97,43 @@ def test_a_future_clock_does_not_beat_a_right_later_change() -> None:
         assert result is not None
         assert result.note == "Sin cebolla"
         assert result.changed_at.note == at(300)
-    # the fast tablet's change, alone, is kept, with its clock held at the server's
+    # the fast tablet's change, alone, is kept, its clock moved back by its push's gap
     assert first.note == "Sin cebolla (rápida)"
-    assert first.changed_at.note == at(110)
+    assert first.changed_at.note == at(100)
+
+
+def test_a_fast_tablets_change_that_arrives_late_still_loses_to_a_later_right_one() -> None:
+    base = order([line(1)])
+    stored = merge_order(None, base, arriving(0, 0)).document
+    assert stored is not None
+    fast = edit(base, 100 + AHEAD, note="Primero")  # made at 100, pushed at 1000
+    right = edit(base, 500, note="Después")
+    fast_ctx, right_ctx = arriving(1000, 1000 + AHEAD), arriving(510, 510)
+    a = merge_order(stored, fast, fast_ctx).document
+    assert a is not None
+    one = merge_order(a, right, replace(right_ctx, received_at=at(1010), sent_at=at(1010)))
+    b = merge_order(stored, right, right_ctx).document
+    assert b is not None
+    two = merge_order(b, fast, fast_ctx)
+    for result in (one.document, two.document):
+        assert result is not None and result.note == "Después"
+
+
+def test_a_fast_tablet_pushing_its_order_again_changes_nothing() -> None:
+    base = order([line(1)])
+    stored = merge_order(None, base, arriving(0, 0)).document
+    assert stored is not None
+    fast = edit(base, 100 + AHEAD, note="Sin cebolla")
+    first = merge_order(stored, fast, arriving(110, 110 + AHEAD)).document
+    assert first is not None
+    # the same order again, its push taking a little longer: no clock moves
+    again = merge_order(first, fast, arriving(400, 400 + AHEAD + 0.250))
+    assert again.result.outcome is PushOutcome.unchanged
+    # and its own next change, later on its clock, wins over its first
+    later = edit(fast, 300 + AHEAD, note="Sin cebolla ni chile")
+    after = merge_order(first, later, arriving(310, 310 + AHEAD)).document
+    assert after is not None and after.note == "Sin cebolla ni chile"
+    assert after.changed_at.note == at(300)
 
 
 def test_a_future_line_clock_is_held_at_the_servers_clock() -> None:
@@ -112,7 +146,7 @@ def test_a_future_line_clock_is_held_at_the_servers_clock() -> None:
     merged = merge_order(stored, held, arriving(110, 110 + AHEAD)).document
     assert merged is not None
     assert merged.lines[0].held is True
-    assert merged.lines[0].changed_at.hold == at(110)
+    assert merged.lines[0].changed_at.hold == at(100)
     # a right tablet's release a little later wins over it
     released = edit(base, 200)
     released = released.model_copy(
@@ -126,4 +160,7 @@ def test_a_new_order_keeps_no_clock_in_the_future() -> None:
     sale = edit(skewed_sale(AHEAD), AHEAD, note="Mesa junto a la ventana")
     merged = merge_order(None, sale, arriving(60, 60 + AHEAD)).document
     assert merged is not None and merged.note == "Mesa junto a la ventana"
-    assert merged.changed_at.note == at(60)
+    assert merged.changed_at.note == at(0)  # when it happened, on the server's clock
+    # a future clock on a push whose own clock is right is held at the server's clock
+    right_push = merge_order(None, sale, arriving(60, 60)).document
+    assert right_push is not None and right_push.changed_at.note == at(60)

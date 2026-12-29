@@ -15,6 +15,7 @@ import { ActionsSheet } from './ActionsSheet';
 import { handOverAll as handAll, STALE, undoFailure } from './handAll';
 import { servedTargets } from './kitchenWait';
 import { handedToast } from './tipRuleText';
+import { stampNow } from '../../../local/serverClock';
 import { createServeQueue, servedIds, untakenTargets } from './serveQueue';
 import { isFree, undoStillApplies } from './tableActions';
 import { useFloorBill } from './useFloorBill';
@@ -149,7 +150,8 @@ export function useFloorActions({
     async (each: FloorTable) => {
       if (commands === null || pos === null) return;
       const targets = untakenTargets(
-        servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen),
+        // TM-2153: the kitchen marks are stamped on the tablets' stamping clock
+        servedTargets(each.orders, stampNow(), floor.stations ?? [], floor.kitchen),
         taken.current,
       );
       if (targets.length === 0) return;

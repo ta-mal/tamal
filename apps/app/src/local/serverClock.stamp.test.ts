@@ -75,20 +75,33 @@ describe('stamping with the corrected clock, frozen per PIN session (TM-2153)', 
     noteServerTime(new Date(NOW).toISOString(), NOW + 27 * HOUR);
     noteServerTime(new Date(NOW).toISOString(), NOW + 27 * HOUR);
     startStamping();
-    expect(stampingBroken(270_000)).toBe(false);
+    expect(stampingBroken(270_000)).toBeNull();
     // the cashier sets the tablet's clock right: the next answer measures no gap
     noteServerTime(new Date(NOW).toISOString(), NOW);
-    expect(stampingBroken(270_000)).toBe(true);
+    expect(stampingBroken(270_000)).toBe('fixed');
     startStamping();
-    expect(stampingBroken(270_000)).toBe(false);
+    expect(stampingBroken(270_000)).toBeNull();
   });
 
-  it('a session stamped with no gap is never broken by a gap learned later', () => {
+  it('a PIN typed before the gap was known is asked again once the gap is learned', () => {
     vi.useFakeTimers({ now: NOW + 27 * HOUR });
+    startStamping(); // just after a reload: no answer yet
+    noteServerTime(new Date(NOW).toISOString(), NOW + 27 * HOUR);
+    noteServerTime(new Date(NOW).toISOString(), NOW + 27 * HOUR);
+    expect(stampingBroken(270_000)).toBe('learned');
     startStamping();
+    expect(stampingBroken(270_000)).toBeNull();
+    expect(stampNow()).toBe(NOW);
+  });
+
+  it('a session stamped on a measured right clock is not broken when the tablet clock jumps', () => {
+    vi.useFakeTimers({ now: NOW });
+    noteServerTime(new Date(NOW).toISOString(), NOW);
+    startStamping();
+    vi.setSystemTime(NOW + 27 * HOUR);
     noteServerTime(new Date(NOW).toISOString(), NOW + 27 * HOUR);
     noteServerTime(new Date(NOW).toISOString(), NOW + 27 * HOUR);
-    expect(stampingBroken(270_000)).toBe(false);
+    expect(stampingBroken(270_000)).toBeNull();
   });
 
   it('is the identity in tests that never measured a gap', () => {

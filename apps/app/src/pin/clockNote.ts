@@ -6,6 +6,9 @@
 export const CLOCK_ES = {
   /** On the lock screen, when the clock was put right: the session stamped on the wrong one is done. */
   fixed: 'La hora ya está bien. Escribe tu PIN de nuevo para abrir todas las pantallas.',
+  /** TM-2153: the PIN was typed before the tablet knew its hour was wrong. */
+  learned:
+    'La tablet tiene la hora mal. Escribe tu PIN de nuevo para guardar tus ventas con la hora correcta.',
   body: 'Corrígela en Ajustes > Fecha y hora. Mientras tanto puedes vender, pero algunas pantallas no abren.',
   /** TM-2153: the PIN was stamped on the server's clock, so every screen opens; only the hour is wrong. */
   bodyStamped: 'Corrígela en Ajustes > Fecha y hora. Tus ventas se guardan con la hora correcta.',
