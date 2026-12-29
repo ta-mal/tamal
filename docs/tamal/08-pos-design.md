@@ -458,6 +458,20 @@ moves ("Ese platillo está en una cuenta que ya tiene un cobro, así que se qued
 by seat or in equal parts has no current check. Nothing new is stored: the current check is the
 tablet's choice for the next dish, and a move is the dish's check fact (`activeCheck.ts`).
 
+Design addition (#2018, waiter loop r103, proposed, recommended default; it relaxes "once any
+payment exists the split is fixed" above): after a check is paid in full, **"Cambiar división"**
+still opens the sheet, on **Por platillo** only, with "Lo ya cobrado se queda como está: reparte
+lo que falta entre las cuentas sin cobro." The paid check keeps its number, dishes and total: its
+dishes read "Cuenta 1 · ya cobrada" with no chips, and its chip is disabled on every other dish.
+The rest regroup as before (a family of three onto one check, a dish shared with "Compartir");
+checks left empty after the last kept one drop by themselves. Equal parts, Por asiento and
+"Volver a una cuenta" stay fixed, and a check paid in part blocks it ("La Cuenta 2 tiene un cobro
+a medias: termina de cobrarla y luego cambia la división."). A dish added with no seat ("Mesa"
+on the seat strip, or **"Al centro"**, first on the Cuentas strip of a split by dish) is shared by
+every check with no cobro, never put whole on one; the notice reads "Entre 4 cuentas · 1 × Flan".
+Leftover centavos of a shared dish go to the first check (T8). Nothing new is stored
+(`regroup.ts`, contract 5.3.5).
+
 ### 5.6 Discount, courtesy, void (rows 14 to 16)
 
 Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), **Nota**,
@@ -748,6 +762,17 @@ and no change, and the corte lists it under "Apps de reparto (en Otro)", one row
 (`Rappi (1) $170.00`), below the methods. A guest who pays cash after all: one tap on Efectivo,
 counted as cash as always.
 
+Design addition (#1954 "caja-cerrada", waiter loop r83, proposed, recommended default; not in the
+approved design): with **Efectivo** chosen on a tablet whose own drawer is not open, who may open a
+shift reads it in the sheet. With another drawer of the location open, the amber chip "Caja
+cerrada · Abrir turno" sits beside the title "Cobrar" (no extra height, so the sheet still fits a
+phone, #1192); a tap shows above the cash "Caja cerrada. Si cobras así, el efectivo cuenta en la
+caja de Beto.", "Fondo de caja" and **Abrir turno**; untapped, the bills stay and work as before
+(the cash then counts in that drawer, #1250); card and the other methods never see it. With none open anywhere no method
+can be charged, so every method shows "Caja cerrada. Abre el turno para cobrar." with the float
+field at once, and the method's fields and **Cobrar** wait for the opening. Entry in
+`docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
+
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
 (method, amount, tip, tendered, reference); the change is the order and the quick bills.
@@ -864,6 +889,17 @@ a row of another day than today names its date, small, above the time ("sáb 26 
 m."). No tap changes. Entry in `docs/decisions/pos-sync.md` ("Caja reads its times on the server's
 clock").
 
+Note, proposed (#1954 "caja-cerrada", 2026-12-28, waiter loop r83, recommended default, design
+addition; ERMO did not answer): while this tablet has no open shift of its own, who may open one
+(`pos.shift`) sees an amber chip **Caja cerrada · Abrir turno** after "Con internet" and "Al día"
+on every screen but Caja; one tap opens Caja with **Fondo de caja** focused (0 taps to notice, 1
+to get there). Caja's opening text reads "Cuenta el efectivo que dejas en el cajón y ábrelo para
+llevar el corte de hoy." (it no longer says the shift is needed to charge, which was false with
+another drawer open), and Caja lists, before and after the opening, "Efectivo cobrado antes de
+abrir caja · $85.00" with "Lo cuenta el corte de Beto, no el de esta caja." for the cash this
+tablet charged into another register's drawer before its own opened. The pay sheet's inline
+opening is in 6.1. Entry in `docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
+
 ### 6.3 Refund a dish of a closed bill (addition)
 
 Addition, proposed (#1679 "devolver-platillo", 2026-12-26, waiter loop r23, design addition, ERMO
@@ -969,7 +1005,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 | **Kitchen ticket may have printed** | sheet on the order | "¿Salió la comanda de Cocina? No sabemos si se imprimió." **Sí, salió** / **Reimprimir** | look at the printer; a reprint is marked REIMPRESIÓN |
 | **Print job held** | Impresiones screen (queue) | `07-printing.md` states | Reintentar, Sí salió bien, Reimprimir como copia, Descartar |
 | **Held sale** (flagged by the server) | **never on the waiter's screen** (contract 5.3.13) | the manager sees it in Reportes, "Ventas por revisar" | the manager clears it |
-| **Another device closed the order** | full panel in place of the order | "Otro equipo cerró esta cuenta. Lo que agregaste aquí se guardó y el gerente lo revisa." **Abrir otra cuenta en Mesa 6** / **Volver a Mesas** | open a new, empty check for what is still to come, or go back. The lines this device added stay on the closed check, stored by the server, and the manager decides them (charge them in the new check or write them off), so nothing is charged twice; the waiter never decides a conflict |
+| **Another device closed the order** | full panel in place of the order | "Otro equipo cerró esta cuenta. Lo que agregaste aquí se guardó y el gerente lo revisa." **Abrir otra cuenta en Mesa 6** / **Volver a Mesas** | open a new, empty check for what is still to come, or go back. The lines this device added stay on the closed check, stored by the server, and the manager decides them (charge them in the new check or write them off), so nothing is charged twice; the waiter never decides a conflict. Design addition (waiter loop r96, #1988; proposed, recommended default): when the closed check still owes what the closing device never saw, the panel adds in red "Falta cobrar $85.00: 1 Gringa de pastor. No lo vuelvas a pedir ni a cobrar en otra cuenta.", and the closed check and its card in Cuentas cerradas say "Falta cobrar $85.00" for the manager, who charges it with Reabrir cuenta |
 | **Sold out** | tile | grey, "Agotado · se acabó el aguacate" | tap says why, nothing is added |
 | **Sold out, already on the order, not sent** (design addition, waiter loop r15, #1623; proposed, recommended default) | the unsent line | red chip "Agotado" and a "Cambiar" button on the line the moment the dish runs out; a line under the foot, "1 platillo agotado: quítalo o cámbialo" | "Enviar" leaves that line behind, sends the rest and says "1 platillo agotado no se envió"; "Cambiar" then one tap on the menu swaps the dish, keeping count, note, seat and the options the new dish also offers. Dishes already sent are the kitchen's |
 | **Sold out, not sent, at Cobrar** (#1626; proposed, recommended default) | Cobrar's and Cuenta's question; the leave question; the phone's bar | the question says "1 platillo agotado no se envió: se quita de la cuenta" ("Hay 1 platillo agotado sin enviar" when nothing else is unsent); "N platillos sin enviar" never counts it; the phone's bar says "1 agotado" | any answer takes it off the bill first; with nothing else unsent the one answer is "Quitar y cobrar" / "Quitar y ver cuenta". A dish sent after it ran out (a tablet that did not know) shows "AGOTADO: avisa al mesero" on the Cocina ticket |

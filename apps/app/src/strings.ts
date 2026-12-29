@@ -442,6 +442,10 @@ export const S = {
     online: 'Con internet',
     offline: 'Sin internet: la tablet sigue funcionando.',
     lock: 'Bloquear',
+    // DECISION (proposed, recommended default, 2026-12-28, #1954 "caja-cerrada", waiter loop
+    // r83): who may open a shift sees, beside the status chips, that this tablet's drawer is not
+    // open; one tap goes to Caja with "Fondo de caja" ready
+    drawerClosed: 'Caja cerrada · Abrir turno',
   },
   /** The data on the tablet compared with the server's (#142). */
   sync: {
@@ -644,6 +648,9 @@ export const S = {
       closedChecksHint: 'Las últimas 12 horas',
       closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
+      // owes is marked on its card, so a manager on Mesas sees it without opening it.
+      closedDue: (amount: string) => `Falta cobrar ${amount}`,
       // DECISION (proposed, 2026-12-14, #727): a copy of a closed check's receipt from that list,
       // for people who can take payments. It never opens the cash drawer.
       reprint: 'Reimprimir recibo',
@@ -1066,6 +1073,9 @@ export const S = {
       printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, recommended default, waiter loop r73, #1916): a sent line the
+      // kitchen marked done says so on the order, a green chip beside "Enviado".
+      lineReady: 'Listo para llevar',
       // DECISION (proposed, recommended default, waiter loop r80, #1935): a round says who rang it,
       // by first name ("Ronda de 14:51 · Ana · 2 artículos"); when one round holds the dishes of
       // two people, each dish says whose it is ("Enviado 14:51 · Beto").
@@ -1428,6 +1438,22 @@ export const S = {
       // payment, and the way on: the checks not paid yet split equally from Cobrar.
       locked:
         'Ya hay un cobro en esta mesa: lo cobrado se queda como está. Para repartir lo que falta en partes iguales, abre Cobrar y toca «Juntar cuentas».',
+      // DECISION (proposed, recommended default, waiter loop r103, #2018, design addition to 5.5):
+      // after a cobro "Dividir" still regroups what is not paid ("Por platillo" only); the paid
+      // check and its dishes stay. A dish with no seat ("Mesa", or "Al centro" on the strip) is
+      // shared by the checks with no cobro. Text: "Lo ya cobrado se queda como está: reparte lo
+      // que falta entre las cuentas sin cobro.", "Cuenta 1 · ya cobrada", "Al centro", "Entre 4
+      // cuentas".
+      afterPay:
+        'Lo ya cobrado se queda como está: reparte lo que falta entre las cuentas sin cobro.',
+      paidRow: (seq: number) => `Cuenta ${seq} · ya cobrada`,
+      owingCheck: (seq: number) =>
+        `La Cuenta ${seq} tiene un cobro a medias: termina de cobrarla y luego cambia la división.`,
+      seatShared:
+        'Hay platillos sin asiento repartidos también en la cuenta ya cobrada, así que la división se queda como está. Para repartir lo que falta en partes iguales, abre Cobrar y toca «Juntar cuentas».',
+      center: 'Al centro',
+      centerSpoken: 'Al centro: lo que agregues se reparte entre las cuentas sin cobro',
+      sharedAmong: (parts: number) => `Entre ${parts} cuentas`,
       emptyCheck: (seq: number) => `La cuenta ${seq} no tiene ningún platillo.`,
       paid: 'Pagada',
       open: 'Por cobrar',
@@ -1446,12 +1472,30 @@ export const S = {
         nothing_to_split: 'Agrega un platillo antes de dividir la cuenta.',
         empty_check: 'Cada cuenta necesita al menos un platillo.',
         line_without_check: 'Elige la cuenta de cada platillo.',
+        // #2018: after a cobro, what stays as it is.
+        regroup_line_paid: 'Ese platillo ya se cobró, así que se queda en su cuenta.',
+        regroup_check_paid: 'Esa cuenta ya se cobró: no se le pueden pasar platillos.',
+        regroup_drops_paid: 'Una cuenta que ya tiene un cobro no se puede quitar.',
+        regroup_paid_moved: 'Ese cambio movería lo que ya pagó una cuenta cobrada.',
+        regroup_not_split:
+          'Ya hay un cobro en esta mesa: lo cobrado se queda como está. Para repartir lo que falta en partes iguales, abre Cobrar y toca «Juntar cuentas».',
+        regroup_closed: 'Esta cuenta ya está cerrada.',
       } as Readonly<Record<string, string>>,
     },
     pay: {
       button: 'Cobrar',
       title: 'Cobrar',
       due: (amount: string) => `Por cobrar ${amount}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1954 "caja-cerrada", waiter loop
+      // r83): cash on a tablet whose own drawer is not open offers the shift right here; with
+      // another drawer of the location open the cash still goes through and counts there
+      drawerClosedElsewhere: (name: string | null) =>
+        name === null
+          ? 'Caja cerrada. Si cobras así, el efectivo cuenta en la otra caja abierta.'
+          : `Caja cerrada. Si cobras así, el efectivo cuenta en la caja de ${name}.`,
+      // with no drawer open anywhere no method can be charged (`no_open_shift`)
+      drawerClosedNone: 'Caja cerrada. Abre el turno para cobrar.',
+      drawerOpen: 'Abrir turno',
       paid: 'Pagado',
       dueLabel: 'Por cobrar',
       tipLabel: 'Propina',
@@ -2016,6 +2060,12 @@ export const S = {
       // closed at $0.00 with no payment says so on its closed account, with why it was free.
       closedFree: (reason: string | null) =>
         reason === null ? 'Cerrada sin cobro' : `Cerrada sin cobro · ${reason}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1988, waiter loop r96): a closed
+      // bill that still owes (a dish another tablet rang offline before the close) says so in
+      // red at its head and in its sums; "Reabrir cuenta" (a manager's PIN) is how it is charged.
+      closedDue: (amount: string) => `Falta cobrar ${amount}`,
+      closedDueHint: 'Se cerró sin cobrar todo. Reabre la cuenta para cobrarlo.',
+      closedDueRow: 'Falta cobrar',
       closedDishes: 'Platillos',
       closedPayments: 'Cobros',
       closedNoDishes: 'Esta cuenta no tiene platillos.',
@@ -2038,6 +2088,10 @@ export const S = {
       // one tap on a chip; opening a table goes straight to the menu. Text: "¿Cuántas
       // personas?", chips 1 to 6 and "+" (one more, from 7), "Más personas" read aloud.
       guestsAsk: '¿Cuántas personas?',
+      // DECISION (proposed, recommended default, waiter loop r82, #1951): on a tablet 721 to 1100 px
+      // wide the guests' row and the seats' row each start with a short label of one width, so the
+      // two rows of numbers are told apart: "Personas" and "Asiento".
+      guestsAskShort: 'Personas',
       guestsMore: 'Más personas',
       guestsChip: (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`,
       // DECISION (proposed, recommended default, #1246, D5): an order with no table takes an
@@ -2121,6 +2175,17 @@ export const S = {
       closedElsewhereTitle: 'Otro equipo cerró esta cuenta',
       closedElsewhereSaved: 'Lo que agregaste aquí se guardó y el gerente lo revisa.',
       closedElsewhereNothing: 'Ya no se puede agregar nada a esta cuenta.',
+      // DECISION (proposed, recommended default, 2026-12-28, #1988, waiter loop r96): the closed
+      // bill still owes what the closing tablet never saw (a dish rung offline): the panel says
+      // how much and, when the newest dishes add up to it, which. "Se guardó en la cuenta y el
+      // gerente lo revisa." when the dishes are not this tablet's.
+      closedElsewhereDue: (amount: string, items: string | null) =>
+        items === null
+          ? `Falta cobrar ${amount} en esta cuenta.`
+          : `Falta cobrar ${amount}: ${items}.`,
+      closedElsewhereKept: 'Se guardó en la cuenta y el gerente lo revisa.',
+      // #1988: a dish rung again on the new bill would be cooked and charged twice.
+      closedElsewhereNoAgain: 'No lo vuelvas a pedir ni a cobrar en otra cuenta.',
       openAnother: (table: string) => `Abrir otra cuenta en Mesa ${table}`,
       // DECISION (proposed, 2026-12-19, #1128): another tablet cancelled the order, or joined it
       // to another table, while the cashier had the pay sheet open; nothing was charged here.
@@ -2263,7 +2328,17 @@ export const S = {
     cash: {
       title: 'Caja',
       noShiftTitle: 'No hay un turno abierto',
-      noShiftBody: 'Cuenta el efectivo que dejas en el cajón y ábrelo para empezar a cobrar.',
+      // #1954 (waiter loop r83): true whether or not another drawer of the location is open
+      // (with one open, a tablet with none of its own charges into it)
+      noShiftBody: 'Cuenta el efectivo que dejas en el cajón y ábrelo para llevar el corte de hoy.',
+      // #1954 (proposed, "caja-cerrada"): cash this tablet charged into another register's open
+      // drawer before opening its own: that drawer's corte counts it (contract 5.5, #1250)
+      earlyCash: (amount: string) => `Efectivo cobrado antes de abrir caja · ${amount}`,
+      // a record, not a task: nothing on the tablet says it was handed over (skeptic review R1)
+      earlyCashWhere: (name: string | null) =>
+        name === null
+          ? 'Lo cuenta el corte de la otra caja abierta, no el de esta caja.'
+          : `Lo cuenta el corte de ${name}, no el de esta caja.`,
       floatLabel: 'Fondo de caja',
       open: 'Abrir turno',
       openedAt: (time: string) => `Turno abierto a las ${time}`,

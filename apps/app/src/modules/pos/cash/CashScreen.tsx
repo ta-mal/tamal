@@ -26,6 +26,8 @@ import { isHeld, mayRecount, standingFloat } from '../../../local/shiftRules';
 import { hiddenDropAmounts, maySeeDrawerCash } from '../../../local/blindCount';
 import { HAND_IN_REASON, SAFE_DROP_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
 import { HandIns } from './HandIns';
+import { EarlyCashRow } from './EarlyCash';
+import { takeFloatFocus } from '../../../local/drawerState';
 import { owedOf } from './owed';
 import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
@@ -247,6 +249,7 @@ export function CashScreen() {
   if (desk === null) {
     return (
       <OpenForm
+        deviceId={deviceId}
         onOpen={(cents) => commands.open(cents)}
         {...(seesPast ? { onPastCortes: openPast } : {})}
         lastHeld={
@@ -385,6 +388,8 @@ export function CashScreen() {
           </button>
         )}
       </div>
+      {/* #1954 (proposed, "caja-cerrada"): cash taken here before this drawer opened */}
+      <EarlyCashRow deviceId={deviceId} />
       <HandIns
         handIns={desk.handIns}
         others={desk.otherHandIns}
@@ -533,11 +538,13 @@ export function CashScreen() {
 }
 
 function OpenForm({
+  deviceId,
   onOpen,
   onPastCortes,
   onRecountLast,
   lastHeld,
 }: {
+  deviceId: string | null;
   onOpen: (cents: number) => Promise<unknown>;
   /** #2000: present when this person may read past cortes ("Ver cortes anteriores"). */
   onPastCortes?: () => void;
@@ -550,6 +557,8 @@ function OpenForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const id = useId();
+  // #1954: arrived by "Caja cerrada · Abrir turno": the float is the one thing to type
+  const [focus] = useState(() => takeFloatFocus());
   const submit = async () => {
     const cents = parsePesos(text);
     if (cents === null) {
@@ -568,6 +577,7 @@ function OpenForm({
     <section className="cash cash-open" aria-labelledby="cash-title">
       <h2 id="cash-title">{T.noShiftTitle}</h2>
       <p className="cash-sub">{T.noShiftBody}</p>
+      <EarlyCashRow deviceId={deviceId} />
       <StaffTodayRow />
       <NoPinRow />
       <label htmlFor={id} className="cash-label">
@@ -580,6 +590,7 @@ function OpenForm({
           className="pos-input"
           inputMode="decimal"
           autoComplete="off"
+          autoFocus={focus}
           placeholder="0.00"
           value={text}
           onChange={(event) => {

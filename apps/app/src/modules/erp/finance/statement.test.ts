@@ -113,6 +113,11 @@ describe('statementRows', () => {
   it('a loss reads as a loss, only on the profit line', () => {
     const lost = statementRows(lines({ net_profit: -1 }), before, kinds);
     expect(lost.filter((r) => r.loss).map((r) => r.key)).toEqual(['net_profit']);
+    expect(lost.at(-1)?.label).toBe('Pérdida de operación');
+    // the name is this period's: a loss before it does not rename a profit
+    expect(statementRows(lines(), lines({ net_profit: -1 }), kinds).at(-1)?.label).toBe(
+      'Utilidad de operación',
+    );
   });
 });
 
