@@ -25,10 +25,22 @@ import './kitchenSoldOut.css';
 const UNDO_MS = 5_000;
 
 interface Done {
-  item: MenuEntry;
+  /** #1877: one or several dishes marked in one go. */
+  items: MenuEntry[];
   available: boolean;
   /** #1728: how long the sold-out mark lasts (or lasted, for a dish put back), for "Deshacer". */
   until: SoldOutUntil;
+}
+
+/** The toast after a mark: the dish's name, or how many (#1877). */
+function doneText({ items, available }: Done): string {
+  const [first] = items;
+  if (items.length === 1 && first !== undefined) {
+    return available
+      ? S.pos.menu.mark.markedBack(first.name)
+      : S.pos.menu.mark.markedOut(first.name);
+  }
+  return available ? KS.markedBackMany(items.length) : KS.markedOutMany(items.length);
 }
 
 /** How long a dish's mark lasts, as the list shows it: no end is "Hasta que lo quite". */
@@ -76,29 +88,45 @@ export function KitchenSoldOut() {
 
   const cutoff = cutoffLabel(place?.cutoff ?? '05:00');
 
+  /**
+   * #1877: one sold-out fact per dish, each added by its own id (the same write as one mark), in
+   * the order given. Returns the dishes marked; the first that fails stops the rest.
+   */
+  async function markAll(
+    items: readonly MenuEntry[],
+    available: boolean,
+    until: SoldOutUntil = 'day_end',
+  ): Promise<MenuEntry[]> {
+    if (pos === null || session === undefined) return [];
+    setError(null);
+    const marked: MenuEntry[] = [];
+    try {
+      const db = await localDb();
+      for (const item of items) {
+        await markAvailability(db, {
+          itemId: item.id,
+          isAvailable: available,
+          deviceId: pos.deviceId,
+          session,
+          until,
+          // The server's clock, as the menu card's marks (never before the PIN: markAvailability).
+          nowMs: onServerClock(Date.now()),
+        });
+        marked.push(item);
+      }
+    } catch {
+      setError(S.pos.menu.mark.failed);
+    }
+    if (marked.length > 0) setDone({ items: marked, available, until });
+    return marked;
+  }
+
   async function mark(
     item: MenuEntry,
     available: boolean,
     until: SoldOutUntil = 'day_end',
   ): Promise<boolean> {
-    if (pos === null || session === undefined) return false;
-    setError(null);
-    try {
-      await markAvailability(await localDb(), {
-        itemId: item.id,
-        isAvailable: available,
-        deviceId: pos.deviceId,
-        session,
-        until,
-        // The server's clock, as the menu card's marks (never before the PIN: markAvailability).
-        nowMs: onServerClock(Date.now()),
-      });
-    } catch {
-      setError(S.pos.menu.mark.failed);
-      return false;
-    }
-    setDone({ item, available, until });
-    return true;
+    return (await markAll([item], available, until)).length === 1;
   }
 
   return (
@@ -132,19 +160,15 @@ export function KitchenSoldOut() {
       </div>
       {done !== null && (
         <p className="cocina-undo" role="status" data-testid="cocina-sold-out-done">
-          <span>
-            {done.available
-              ? S.pos.menu.mark.markedBack(done.item.name)
-              : S.pos.menu.mark.markedOut(done.item.name)}
-          </span>
+          <span>{doneText(done)}</span>
           <button
             type="button"
             className="cocina-undo-button"
             onClick={() => {
-              const { item, available } = done;
+              const { items, available } = done;
               setDone(null);
-              void mark(item, !available, done.until).then((ok) => {
-                if (ok) setDone(null);
+              void markAll(items, !available, done.until).then((marked) => {
+                if (marked.length > 0) setDone(null);
               });
             }}
           >
@@ -172,11 +196,12 @@ export function KitchenSoldOut() {
         <PickSheet
           menu={menu}
           cutoff={cutoff}
-          onPick={(item, until) => {
-            void mark(item, false, until).then((ok) => {
-              if (ok) setOpen(null);
-            });
+          onConfirm={async (items, until) => {
+            const marked = await markAll(items, false, until);
+            if (marked.length === items.length) setOpen(null);
+            return marked.map((item) => item.id);
           }}
+          problem={error ?? refusal}
           onClose={() => {
             setOpen(null);
           }}
@@ -230,8 +255,11 @@ interface PickProps {
   menu: ReturnType<typeof useMarkMenu>;
   /** When "Por hoy" ends, as people read it ("5:00"). */
   cutoff: string;
-  onPick: (item: MenuEntry, until: SoldOutUntil) => void;
+  /** Marks the dishes (one fact each); answers the ids that were marked. */
+  onConfirm: (items: readonly MenuEntry[], until: SoldOutUntil) => Promise<string[]>;
   onClose: () => void;
+  /** A failure to say inside the sheet: the page's own notice sits under the modal layer. */
+  problem: string | null;
 }
 
 const UNTIL: readonly { value: SoldOutUntil; label: string }[] = [
@@ -241,19 +269,62 @@ const UNTIL: readonly { value: SoldOutUntil; label: string }[] = [
 
 /**
  * Today's menu: "¿Hasta cuándo?" ("Por hoy" chosen), then a category's dishes as big buttons, or
- * what a search finds across them.
+ * what a search finds across them (a dish's name, or an ingredient its description names).
+ * #1877 (proposed, "agotar-varios"): a tap ticks a dish and the sheet stays open, so several can be
+ * ticked (across searches and categories); one button, "Agotar 3 platillos", marks them all.
  */
-function PickSheet({ menu, cutoff, onPick, onClose }: PickProps) {
+function PickSheet({ menu, cutoff, onConfirm, onClose, problem }: PickProps) {
   const [query, setQuery] = useState('');
   const [sectionId, setSectionId] = useState<string | null>(null);
   const [until, setUntil] = useState<SoldOutUntil>('day_end');
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
   const sections = menu ?? [];
   const searching = query.trim() !== '';
   const section = sections.find((s) => s.id === sectionId) ?? sections[0];
   const shown = searching ? dishesMatching(sections, query) : (section?.items ?? []);
+  // Ticked dishes still for sale, in the menu's order (one just marked drops out by itself).
+  const chosen = sections
+    .flatMap((s) => s.items)
+    .filter((item) => item.available && ticked.has(item.id));
+  const pickable = shown.filter((item) => item.available);
+  const allShownTicked = pickable.length > 0 && pickable.every((item) => ticked.has(item.id));
+  const toggle = (ids: readonly string[], on: boolean) => {
+    setTicked((before) => {
+      const next = new Set(before);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  };
 
   return (
-    <Sheet title={KS.pickTitle} subtitle={KS.pickSub(cutoff)} onClose={onClose}>
+    <Sheet
+      title={KS.pickTitle}
+      subtitle={KS.pickSub(cutoff)}
+      // Not while the marks are being written: the batch would then close a later sheet.
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      footer={
+        <button
+          type="button"
+          className="btn btn-primary btn-pos btn-block"
+          data-testid="cocina-agotar-confirm"
+          disabled={chosen.length === 0 || busy}
+          onClick={() => {
+            setBusy(true);
+            void onConfirm(chosen, until).finally(() => {
+              setBusy(false);
+            });
+          }}
+        >
+          {chosen.length === 0 ? KS.agotarNone : KS.agotarN(chosen.length)}
+        </button>
+      }
+    >
       <div className="cocina-pick" data-testid="cocina-agotar-sheet">
         {menu !== null && sections.length === 0 ? (
           <p className="hint">{KS.noMenu}</p>
@@ -325,6 +396,33 @@ function PickSheet({ menu, cutoff, onPick, onClose }: PickProps) {
                 ))}
               </div>
             )}
+            {problem !== null && (
+              <p className="notice notice-error" role="alert" data-testid="cocina-pick-problem">
+                {problem}
+              </p>
+            )}
+            {chosen.length > 0 && (
+              <p className="cocina-pick-chosen" data-testid="cocina-pick-chosen">
+                {KS.chosenNames(chosen.map((item) => item.name))}
+              </p>
+            )}
+            {pickable.length > 1 && (
+              <div className="cocina-pick-bar">
+                <button
+                  type="button"
+                  className="pos-chip"
+                  data-testid="cocina-pick-all"
+                  onClick={() => {
+                    toggle(
+                      pickable.map((item) => item.id),
+                      !allShownTicked,
+                    );
+                  }}
+                >
+                  {allShownTicked ? KS.pickNone(pickable.length) : KS.pickAll(pickable.length)}
+                </button>
+              </div>
+            )}
             {searching && shown.length === 0 ? (
               <p className="hint">{KS.noMatch(query.trim())}</p>
             ) : (
@@ -336,8 +434,9 @@ function PickSheet({ menu, cutoff, onPick, onClose }: PickProps) {
                       className="cocina-pick-dish"
                       disabled={!item.available}
                       aria-label={item.available ? KS.outFor(item.name) : undefined}
+                      aria-pressed={item.available ? ticked.has(item.id) : undefined}
                       onClick={() => {
-                        onPick(item, until);
+                        toggle([item.id], !ticked.has(item.id));
                       }}
                     >
                       <span>{item.name}</span>

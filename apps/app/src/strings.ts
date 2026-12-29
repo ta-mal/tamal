@@ -651,14 +651,22 @@ export const S = {
       // manager's strip of waiter chips ("Ana · 3 mesas · 18 min máx"); a tap shows only that
       // waiter's tables, a second tap clears.
       byWaiter: 'Esperas por mesero',
+      // DECISION (proposed, recommended default "todos-en-tira", waiter loop r81, TM-1948): a
+      // waiter who signed in today and holds no table is a faded chip "Pepe · 0" at the end;
+      // tapping it says "Pepe no tiene mesas abiertas".
       waiterChip: (name: string, tables: number, longest: number | null) =>
-        `${name} · ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
-          longest === null ? '' : ` · ${elapsedText(longest)} máx`
-        }`,
+        tables === 0
+          ? `${name} · 0`
+          : `${name} · ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+              longest === null ? '' : ` · ${elapsedText(longest)} máx`
+            }`,
       waiterChipSpoken: (name: string, tables: number, longest: number | null) =>
-        `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
-          longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
-        }`,
+        tables === 0
+          ? `${name}: sin mesas abiertas`
+          : `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+              longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
+            }`,
+      waiterNoTables: (name: string) => `${name} no tiene mesas abiertas`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,
@@ -1139,6 +1147,14 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): after "Enviar" the waiter is back on
       // Mesas, a toast says where it went for 5 s with a way back to the table.
       sentToast: (table: string, stations: string) => `${table}: enviado a ${stations}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1854 "cerrar-en-cero", waiter loop
+      // r58): a bill its discounts or courtesies leave at $0.00 (a staff meal) closes with one
+      // tap in Cobrar's place, no payment; back on Mesas a toast says it closed and why.
+      closeAtZero: (amount: string) => `Cerrar cuenta · ${amount}`,
+      closedAtZeroToast: (table: string, reason: string | null) =>
+        reason === null
+          ? `${table}: cuenta cerrada sin cobro.`
+          : `${table}: cuenta cerrada sin cobro. Quedó como ${reason}.`,
       // DECISION (proposed, 2026-12-18, #1070): when a ticket came out at another printer the toast
       // names it, so the waiter knows where to pick it up. Alone: "Mesa 7: la comanda de Cocina
       // salió en Impresora Barra"; after the usual "enviado a ..." it adds `rerouted` below.
@@ -1395,6 +1411,10 @@ export const S = {
         transfer: 'Transferencia',
         other: 'Otro',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
+      // DECISION (proposed, recommended default (waiter loop r64), 2026-12-28, #1888): an order
+      // named for a delivery app opens Cobrar on that app (an "Otro" payment that says the app),
+      // with this line in place of "Qué es".
+      appPays: 'Lo paga la app. No entra efectivo al cajón.',
       // DECISION (proposed, 2026-12-23, #1399): asked only when two or more terminals are in use.
       terminal: '¿En qué terminal cobraste?',
       referenceLabel: {
@@ -1924,6 +1944,10 @@ export const S = {
       // the total, the payments with who charged and the change, "Reimprimir recibo" and, for a
       // manager's PIN, "Reabrir cuenta". Text: "Cerrada a las 11:14", "Cobros", "Platillos".
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1854 "cerrar-en-cero"): a bill
+      // closed at $0.00 with no payment says so on its closed account, with why it was free.
+      closedFree: (reason: string | null) =>
+        reason === null ? 'Cerrada sin cobro' : `Cerrada sin cobro · ${reason}`,
       closedDishes: 'Platillos',
       closedPayments: 'Cobros',
       closedNoDishes: 'Esta cuenta no tiene platillos.',
@@ -1959,6 +1983,13 @@ export const S = {
         label: 'Nombre',
         placeholder: 'Ej. Ana o Barra 2',
         quick: ['Barra 1', 'Barra 2', 'Barra 3'] as readonly string[],
+        // DECISION (proposed, recommended default (waiter loop r64), 2026-12-28, #1888): on an
+        // order with no table one chip per delivery app ("Rappi", "Uber Eats", "DiDi Food") after the
+        // Barra ones; a tap picks the app and asks for its order number, optional. Text: "Apps
+        // de reparto", "Número del pedido en Rappi (opcional)", "Ej. 4821".
+        apps: 'Apps de reparto',
+        appNumber: (app: string) => `Número del pedido en ${app} (opcional)`,
+        appNumberPlaceholder: 'Ej. 4821',
         save: 'Guardar',
         clear: 'Quitar nombre',
         // DECISION (proposed, 2026-12-21, #1325): the limit of 40 stays; the bar and the floor
@@ -2539,6 +2570,11 @@ export const S = {
       // DECISION (proposed, 2026-12-18, #1036): a guest paying by QR is its own refusal.
       qr_in_progress:
         'Un invitado está pagando por QR. Espera a que termine y luego cancela la cuenta.',
+      // DECISION (proposed, recommended default (waiter loop r58), #1854): "Cerrar cuenta ·
+      // $0.00" refused, in its own words.
+      zero_close_qr:
+        'Un invitado está pagando por QR. Espera a que termine; si su pago no pasa, cierra la cuenta.',
+      not_free: 'Esta cuenta ya no está en $0.00. Revísala y cóbrala.',
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',
       already_reversed: 'Ese cobro ya se revirtió.',
@@ -2808,6 +2844,37 @@ export const S = {
     tabsLabel: 'Qué quieres editar',
     tabDishes: 'Platillos',
     tabGroups: 'Modificadores',
+    tabCategories: 'Categorías',
+    // DECISION (proposed, recommended default, TM-1934, waiter loop r79): the "Categorías" tab
+    // of Menú. Words as the issue proposed them; hiding a category the server refuses while it
+    // still has dishes on sale, so the button waits and says why.
+    categories: {
+      list: 'Categorías del menú',
+      hint: 'Así salen en la tablet, de izquierda a derecha.',
+      firstNote: '“Lo más pedido” siempre va primero.',
+      loading: 'Cargando las categorías…',
+      loadError: 'No se pudieron cargar las categorías.',
+      empty: 'Todavía no hay categorías. Se crean al agregar un platillo.',
+      dishes: (n: number) => (n === 1 ? '1 platillo' : `${String(n)} platillos`),
+      hiddenTag: 'Oculta: no sale en la tablet',
+      first: 'Poner primero',
+      firstWhat: (name: string) => `Poner ${name} primero`,
+      rename: 'Renombrar',
+      renameWhat: (name: string) => `Renombrar ${name}`,
+      renameLabel: 'Nombre de la categoría',
+      nameError: 'Escribe un nombre de hasta 120 caracteres.',
+      hide: 'Ocultar',
+      hideWhat: (name: string) => `Ocultar ${name}`,
+      show: 'Mostrar',
+      showWhat: (name: string) => `Mostrar ${name}`,
+      hideBlocked:
+        'Tiene platillos a la venta. Para ocultarla, archívalos o cámbialos de categoría.',
+      movedFirst: (name: string) => `“${name}” va primero.`,
+      moved: (name: string) => `“${name}” se movió.`,
+      renamed: (name: string) => `Categoría “${name}” guardada.`,
+      hidden: (name: string) => `“${name}” ya no sale en la tablet.`,
+      shown: (name: string) => `“${name}” vuelve a salir en la tablet.`,
+    },
     groupsLegend: 'Modificadores que se preguntan',
     groupsHint: 'Se preguntan en el orden en que los marques.',
     groupsNone: 'Todavía no hay grupos de modificadores. Créalos en la pestaña Modificadores.',
