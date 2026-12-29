@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { billOf, instant, OPENED_MS } from '../../local/doubleCharge.testing';
 import { id } from '../../local/fixtures.testing';
-import { alertOf, corteLines, doubleChargeRows, myDoubleCharges, noticeOf } from './doubleChargeView';
+import {
+  alertOf,
+  corteLines,
+  doubleChargeRows,
+  myDoubleCharges,
+  noticeOf,
+} from './doubleChargeView';
 
 /**
  * TM-2151 (waiter loop r130): Beto charges Mesa 4 ($130.00) at 14:00:10 and Marisol, on another
@@ -24,7 +30,15 @@ const twice = (reversed = false) =>
   billOf(
     13000,
     [
-      { amount: 13000, tip: 0, t: 10, by: BETO, reversed: false, device: TABLET_A, shift: DRAWER_A },
+      {
+        amount: 13000,
+        tip: 0,
+        t: 10,
+        by: BETO,
+        reversed: false,
+        device: TABLET_A,
+        shift: DRAWER_A,
+      },
       { amount: 13000, tip: 0, t: 12, by: MARISOL, reversed, device: TABLET_B, shift: DRAWER_B },
     ],
     { table_label: '4' },
@@ -42,7 +56,9 @@ describe('a check charged twice, as the tablets say it (TM-2151)', () => {
     if (row === undefined) throw new Error('no notice');
     const notice = noticeOf(row, NAMES, OPENED_MS + 14_000, ZONE);
     expect(notice.title).toBe('Mesa 4: cobrada dos veces');
-    expect(notice.body).toBe('Esta cuenta ya la cobró Beto a las 14:00. Tu cobro de $130.00 sobra.');
+    expect(notice.body).toBe(
+      'Esta cuenta ya la cobró Beto a las 14:00. Tu cobro de $130.00 sobra.',
+    );
     expect(notice.cash).toBe('Si recibiste el efectivo, devuélveselo al cliente.');
     expect(notice.canUndo).toBe(true);
   });

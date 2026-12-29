@@ -36,9 +36,9 @@ describe('double_charge.json: which payment of a check charged twice is extra (T
       expect(bill.checks[0]?.totals.total).toBe(c.total);
       const ids = (bill.payments ?? []).map((p) => p.id);
       const found = doubleCharges(bill);
-      expect(found.map((each) => [ids.indexOf(each.payment.id), ids.indexOf(each.first.id)])).toEqual(
-        c.expect,
-      );
+      expect(
+        found.map((each) => [ids.indexOf(each.payment.id), ids.indexOf(each.first.id)]),
+      ).toEqual(c.expect);
       for (const each of found) {
         expect(chargedOf(each)).toBe(each.payment.amount + (each.payment.tip ?? 0));
       }

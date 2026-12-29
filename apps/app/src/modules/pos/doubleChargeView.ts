@@ -24,7 +24,8 @@ export interface DoubleChargeRow {
 export function doubleChargeRows(orders: readonly Order[]): DoubleChargeRow[] {
   const rows: DoubleChargeRow[] = [];
   for (const order of orders) {
-    for (const charge of doubleCharges(order)) rows.push({ order, charge, label: orderTitle(order) });
+    for (const charge of doubleCharges(order))
+      rows.push({ order, charge, label: orderTitle(order) });
   }
   return rows.sort(
     (a, b) => Date.parse(a.charge.payment.created_at) - Date.parse(b.charge.payment.created_at),

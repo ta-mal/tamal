@@ -41,6 +41,7 @@ export function DoubleChargeAlerts() {
  * TM-2151: the corte of this drawer names, by the person who took each, the extra payments taken
  * into it, until each is taken back: the cash in the count may be off by that much.
  */
+// TODO: #2161 list double charges in the server's ShiftReport and the back office's corte too.
 export function DoubleChargeCorte({ shiftId }: { shiftId: string }) {
   const { rows, names } = useDoubleCharges();
   const lines = corteLines(

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useOrderCommands } from '../../local/orderStore';
 import { chargedOf } from '../../local/doubleCharge';
 import { formatCentavos, S } from '../../strings';
@@ -14,6 +15,15 @@ const DONE_MS = 8_000;
 
 /** The notices the person closed with "Entendido" on this tablet (the manager still sees them). */
 const dismissed = new Set<string>();
+
+/**
+ * The sheet open over the screen, if any: a modal `<dialog>` makes the rest of the page inert, so
+ * the notice goes inside the newest one (it stays fixed to the top of the screen all the same).
+ */
+function topSheet(): HTMLDialogElement | null {
+  const open = [...document.querySelectorAll('dialog')].filter((d) => d.matches(':modal'));
+  return open.at(-1) ?? null;
+}
 
 /**
  * TM-2151 (proposed, recommended default (waiter loop r130)): the person whose payment came after
@@ -43,18 +53,25 @@ export function DoubleChargeNotice() {
         );
   const row = mine[0] ?? null;
   const paymentId = row?.charge.payment.id ?? null;
-  // The one-tap undo ends with its window: read the clock again each second while it shows.
+  const [host, setHost] = useState<HTMLDialogElement | null>(null);
+  const showing = paymentId !== null || done !== null;
   useEffect(() => {
-    if (paymentId === null) return undefined;
     // The plain "Deshacer cobro" of the same payment would leave the bill open: this one closes it.
-    clearUndo();
+    if (paymentId !== null) clearUndo();
+  }, [paymentId]);
+  // The one-tap undo ends with its window, and a sheet may open or close: look again each second
+  // while something shows.
+  useEffect(() => {
+    if (!showing) return undefined;
+    setHost(topSheet());
     const timer = window.setInterval(() => {
+      setHost(topSheet());
       setTick((n) => n + 1);
     }, 1000);
     return () => {
       window.clearInterval(timer);
     };
-  }, [paymentId]);
+  }, [showing]);
   useEffect(() => {
     if (done === null) return undefined;
     const timer = window.setTimeout(() => {
@@ -84,7 +101,7 @@ export function DoubleChargeNotice() {
   };
 
   // The live region stays mounted and empty: a screen reader announces what is added to it.
-  return (
+  const shown = (
     <div className="pos-double" role="status" data-testid="double-charge">
       {row !== null && notice !== null && (
         <section className="pos-double-card" aria-label={notice.title}>
@@ -134,4 +151,5 @@ export function DoubleChargeNotice() {
       )}
     </div>
   );
+  return host?.isConnected === true ? createPortal(shown, host) : shown;
 }
