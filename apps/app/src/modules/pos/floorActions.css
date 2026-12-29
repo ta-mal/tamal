@@ -34,6 +34,10 @@
   background: var(--warning-soft);
   color: var(--warning-foreground);
 }
+/* TM-1948: signed in today, no table: faded, never amber (a chosen one stays readable). */
+.pos-waiter-chip.is-idle:not([aria-pressed='true']) {
+  opacity: 0.55;
+}
 @media (max-width: 720px) {
   .pos-floor-areas {
     flex: none;
