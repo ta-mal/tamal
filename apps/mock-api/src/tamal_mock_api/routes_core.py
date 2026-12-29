@@ -368,6 +368,8 @@ def _category_in_use(category: c.MenuCategory) -> ApiError:
 
 def _hidden_only_when_empty(old: c.MenuCategory, row: c.MenuCategory) -> c.MenuCategory:
     """As the real API: a category with active dishes is not archived (`is_active: false`)."""
+    # TODO: #1937 the hidden off-menu item counts here, so its category is never hidden though the
+    # back office shows no dish in it; give it its own category or leave it out of this check.
     if old.is_active and not row.is_active:
         held = any(m.is_active and m.category_id == old.id for m in STATE.full_menu())
         if held:
