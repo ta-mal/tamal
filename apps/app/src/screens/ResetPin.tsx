@@ -6,6 +6,7 @@ import { type Account, revokeSession } from '../manager/account';
 import { SignIn } from '../manager/SignIn';
 import { ROLE_ES, S } from '../strings';
 import { Spinner } from '../ui/Shell';
+import { IDLE_CHECK_MS, IdleWatch } from './resetIdle';
 import {
   ManagerHold,
   RESET_IDLE_MS,
@@ -69,22 +70,34 @@ export function ResetPin({ locationId, lockedId, tablet, onDone, onClose }: Prop
     };
   }, []);
 
-  // Two minutes with no touch: the session ends and the lock screen is back.
+  // Two minutes with no touch: the session ends and the lock screen is back. On the clock, checked
+  // often and when the tablet wakes (`IdleWatch`); a page put away (closed, back-forward) ends it.
   useEffect(() => {
-    const fire = () => {
+    const watch = new IdleWatch(RESET_IDLE_MS, Date.now, () => {
       void hold.current?.close();
       closeRef.current('idle');
-    };
-    let timer = window.setTimeout(fire, RESET_IDLE_MS);
+    });
+    const timer = window.setInterval(() => {
+      watch.check();
+    }, IDLE_CHECK_MS);
     const touch = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(fire, RESET_IDLE_MS);
+      watch.touch();
+    };
+    const shown = () => {
+      if (document.visibilityState === 'visible') watch.check();
+    };
+    const away = () => {
+      void hold.current?.close();
     };
     const events = ['pointerdown', 'keydown', 'input'] as const;
     for (const e of events) document.addEventListener(e, touch, true);
+    document.addEventListener('visibilitychange', shown);
+    window.addEventListener('pagehide', away);
     return () => {
-      window.clearTimeout(timer);
+      window.clearInterval(timer);
       for (const e of events) document.removeEventListener(e, touch, true);
+      document.removeEventListener('visibilitychange', shown);
+      window.removeEventListener('pagehide', away);
     };
   }, []);
 

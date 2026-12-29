@@ -402,6 +402,8 @@ export const S = {
     resetSignedOut: 'Tu sesión terminó. Entra de nuevo.',
     resetRetry: (wait: string) => `Demasiados intentos. Intenta de nuevo en ${wait}.`,
     resetDone: (name: string) => `Listo. ${name} ya puede entrar con su PIN nuevo.`,
+    resetDoneStale: (name: string) =>
+      `PIN nuevo de ${name} guardado, pero esta tablet no pudo actualizar la lista. Revisa el internet y toca «¿No apareces? Actualizar».`,
     resetIdle: 'Se cerró la sesión del gerente porque nadie usó la tablet.',
     // #1295: a PIN box that names no one (`pinAsk`) names no one in its countdown either.
     waitFor: (name: string) =>

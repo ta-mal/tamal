@@ -166,8 +166,11 @@ export function LockScreen({
     setAsking(null);
     setResetNote(S.lock.resetDone(name));
     setWho(null); // no pad with the old PIN while the list is asked for
-    if (onRefresh !== undefined) await onRefresh(true);
-    if (mounted.current) setPickAfterReset(personId);
+    const got = onRefresh === undefined ? 'failed' : await onRefresh(true);
+    if (!mounted.current) return;
+    // A list that did not arrive still holds the old PIN: no pad for it, and the screen says so.
+    if (got === 'ok') setPickAfterReset(personId);
+    else setResetNote(S.lock.resetDoneStale(name));
   }
   function resetClosed(why: ResetClosed) {
     setAsking(null);
