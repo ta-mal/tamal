@@ -51,7 +51,7 @@ export function LineBody({
           {K.replacedTag}
         </span>
       )}
-      {line.soldOut && (
+      {line.soldOut && !done && (
         <span className="cocina-void" data-testid="cocina-sold-out">
           {K.soldOut}
         </span>
