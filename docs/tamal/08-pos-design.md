@@ -542,8 +542,8 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   ("50 % = $150.00 sobre lo pedido ahora"). A dish taken off lowers the discount under the cap.
   A person who holds `pos.discount` gives a percent on their own name with no cap, and it grows
   with the bill, as before. An amount off the bill never grows. The manager's PIN that allows a
-  join into the bill (#2001) gives the percent again at what it is worth with the dishes that
-  came in, as the join sheet says. The server holds the cap too:
+  join into the bill (#2001) widens the cap by the percent of the dishes that come in, as the
+  join sheet says, never by dishes the cap held back. The server holds the cap too:
   a sale whose discount went past it is stored, never refused, and flagged for the manager.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet

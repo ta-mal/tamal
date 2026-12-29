@@ -167,6 +167,18 @@ describe('a whole-bill percent allowed by a PIN is capped at the pesos shown (TM
     expect(joined.discount?.authorization_proof).toBe(await hmac(secret, message));
   });
 
+  it('#2001: the join PIN widens the cap by the dishes that come in, not the ones held back', async () => {
+    const { commands, a, b } = await tablet(['pos.sell', 'pos.void']);
+    await commands.discountOrder(a.id, half());
+    // An Agua ($30.00) rung after the PIN stays held at the $32.50 cap.
+    await commands.addDish({ orderId: a.id, tableId: id(401) }, { menuItemId: AGUA.id });
+    const joined = await commands.mergeOrders(b.id, a.id, { staffId: MANAGER, keys: proofKey() });
+    expect(joined.totals.gross).toBe(12000);
+    // $32.50 + 50 % of the $25.00 taco: never the $60.00 of the whole bill nobody saw.
+    expect(joined.discount?.cap).toBe(4500);
+    expect(joined.totals.discount).toBe(4500);
+  });
+
   it('#2001: a join by a person who may discount gives the percent on their name', async () => {
     const { commands, a, b } = await tablet(['pos.sell', 'pos.discount']);
     await commands.discountOrder(a.id, half());

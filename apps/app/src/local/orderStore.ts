@@ -1,4 +1,5 @@
 import {
+  type Centavos,
   hasPermission,
   type LineAllergy,
   type Location,
@@ -10,6 +11,7 @@ import {
   type Station,
   type Table,
 } from '@tamal/api-client';
+import { discountAmount, orderDiscountBase } from '@tamal/money';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { lineStationsOf, partLine, partSent, partStationsOf, unsentStationsOf } from './comboParts'; // #1725
 import type { LocalDb, SqlStatement } from '../db/types';
@@ -2504,7 +2506,16 @@ export function createOrderCommands(
               note: held.note ?? null,
             };
             if (mayGive || authorizer === undefined) return discountOrder(kept, asked, actor);
-            const signing = { ...asked, authorizedBy: authorizer.staffId };
+            // The PIN allows the percent of the dishes that come in, never of dishes rung on the
+            // bill since the first PIN (the old cap held those back; "Pedir PIN para ampliar"
+            // gives them): the old cap plus the percent of what the join brought.
+            const brought = (orderDiscountBase(kept) - orderDiscountBase(target)) as Centavos;
+            const added = brought > 0 ? discountAmount(brought, { ...held, cap: null }) : 0;
+            const signing = {
+              ...asked,
+              authorizedBy: authorizer.staffId,
+              cap: (held.cap + added) as Centavos,
+            };
             const draft = discountOrder(
               kept,
               { ...signing, authorizationProof: 'checking' },
