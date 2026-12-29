@@ -792,6 +792,15 @@ usual 3 to close. The opening line names the date whenever it is not today ("abr
 dic, 11:21 a. m."). No amount for a cashier: the float rules above hold. Entry in
 `docs/decisions/pos-sync.md` ("Caja tells yesterday's drawer").
 
+Note, proposed (#1800 "descuentos-en-corte", 2026-12-27, waiter loop r44, recommended default,
+within the corte above): the corte's "Para revisar" lists the discounts and courtesies as two closed
+groups, **Descuentos** and **Cortesías**, each with its count and the total the corte prints (0 taps);
+one tap opens a group to each reason with its subtotal and, under it, each case with the bill and
+table, the value, who gave it and when, and who allowed it (the PIN holder). "Descuentos" counts the
+courtesies too and ends with them as one line, so the subtotals add up. The paper prints the same
+under each total. Who reads it is the report's rule (the blind count above). Entry in
+`docs/decisions/pos-sync.md` ("The corte lists each discount").
+
 Note, proposed (#1822 "mesas-abiertas", 2026-12-27, waiter loop r50, recommended default, a fix within
 this section): with tables still open, **Cerrar turno** asks once before the count "Hay 4 mesas
 abiertas. ¿Cerrar el turno de todos modos?" (the tables by name, no amount; **Volver** · **Cerrar de

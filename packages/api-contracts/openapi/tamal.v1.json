@@ -2271,6 +2271,20 @@
             "pattern": "^[a-z0-9_]+$",
             "title": "Reason Code",
             "type": "string"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-1800 (#1800, proposed): the order's `table_label` (Mesa 4), or none.",
+            "title": "Table Label"
           }
         },
         "required": [
@@ -2739,6 +2753,146 @@
           "by"
         ],
         "title": "Discount",
+        "type": "object"
+      },
+      "DiscountItem": {
+        "additionalProperties": false,
+        "description": "One discount of a shift's sales that is not a dish's courtesy (since TM-1800, #1800,\nproposed, recommended default \"descuentos-en-corte\"): a percent or amount off a live line of\na closed ticket, or the discount of the whole bill (\"Descuento a la cuenta\"), with the bill,\nthe reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its\nown part (money rule 4, `discount_amount` of its gross); the bill's, what it shared out over\nthe live lines (their `amounts.discount` less their own). The rows plus the dishes'\ncourtesies (`courtesy_items`) are what `ShiftReport.discounts` counts.",
+        "properties": {
+          "amount": {
+            "description": "What it took off the bill.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager whose PIN allowed it. Named in `ShiftReport.staff_names`.",
+            "title": "Authorized By"
+          },
+          "by": {
+            "description": "Who gave it. Named in `ShiftReport.staff_names`.",
+            "format": "uuid",
+            "title": "By",
+            "type": "string"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DiscountKind",
+            "description": "`percent` or `amount`; the whole bill's may be a `courtesy` too."
+          },
+          "line_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The dish's line; null: the discount of the whole bill.",
+            "title": "Line Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The dish's name when it was sold; null for the whole bill.",
+            "title": "Name"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "maxLength": 500,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
+                "examples": [
+                  "34.1"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For kind = percent.",
+            "title": "Percent"
+          },
+          "reason_code": {
+            "maxLength": 60,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_]+$",
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order's, or none.",
+            "title": "Table Label"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "kind",
+          "amount",
+          "reason_code",
+          "by",
+          "at"
+        ],
+        "title": "DiscountItem",
         "type": "object"
       },
       "DiscountKind": {
@@ -13156,6 +13310,39 @@
         "title": "ReasonOption",
         "type": "object"
       },
+      "ReasonTotal": {
+        "additionalProperties": false,
+        "description": "Since TM-1800 (#1800, proposed): how many discounts (or courtesies) of one reason a\nshift's sales gave, and what they took off, every one counted, listed or not.",
+        "properties": {
+          "amount": {
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 9999.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "reason_code": {
+            "maxLength": 60,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_]+$",
+            "title": "Reason Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason_code",
+          "count",
+          "amount"
+        ],
+        "title": "ReasonTotal",
+        "type": "object"
+      },
       "ReceiptCreate": {
         "additionalProperties": false,
         "description": "One ingredient arrived: what came and what was paid for all of it.",
@@ -15343,6 +15530,15 @@
             "title": "Courtesy Items Omitted",
             "type": "integer"
           },
+          "courtesy_reasons": {
+            "default": [],
+            "description": "Since TM-1800 (#1800, proposed): every courtesy that `courtesies` counts, listed or not, summed by reason, the biggest first (then the code). They add up to `courtesies`.",
+            "items": {
+              "$ref": "#/components/schemas/ReasonTotal"
+            },
+            "title": "Courtesy Reasons",
+            "type": "array"
+          },
           "difference": {
             "anyOf": [
               {
@@ -15356,6 +15552,32 @@
               }
             ],
             "title": "Difference"
+          },
+          "discount_items": {
+            "default": [],
+            "description": "Since TM-1800 (#1800, proposed): each discount of this shift's closed tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; the whole bill's first). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `discount_items_omitted` counts the rest.",
+            "items": {
+              "$ref": "#/components/schemas/DiscountItem"
+            },
+            "maxItems": 50,
+            "title": "Discount Items",
+            "type": "array"
+          },
+          "discount_items_omitted": {
+            "default": 0,
+            "description": "Since TM-1800 (#1800): how many discounts beyond the 50 listed are left out of `discount_items`.",
+            "minimum": 0.0,
+            "title": "Discount Items Omitted",
+            "type": "integer"
+          },
+          "discount_reasons": {
+            "default": [],
+            "description": "Since TM-1800 (#1800, proposed): every row of `discount_items`, listed or not, summed by reason, the biggest first (then the code). With `courtesies` they add up to `discounts`.",
+            "items": {
+              "$ref": "#/components/schemas/ReasonTotal"
+            },
+            "title": "Discount Reasons",
+            "type": "array"
           },
           "discounts": {
             "description": "Centavos, >= 0.",
