@@ -2,6 +2,7 @@ import { expect, type Page, test } from './base';
 import {
   enter,
   floorDrawn,
+  floorSettled,
   giveOwnTable,
   keepSalesOnTablet,
   leaveOrder,
@@ -82,6 +83,9 @@ for (const size of SIZES) {
     await expect(page.getByText('No se pudo sincronizar', { exact: true })).toBeVisible();
     await expect(page.getByTestId('outbox-count')).toHaveText('1 sin subir');
 
+    // TM-2025: the watch starts on a settled floor: a pull that is still bringing the first
+    // changes would move the tables once, and that is not what this test looks for.
+    await floorSettled(page);
     // The pulls really run during the watch (a stopped engine would pass the checks below).
     let pulls = 0;
     page.on('request', (request) => {
