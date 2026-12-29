@@ -623,7 +623,7 @@ export const S = {
       closedChecksSearch: 'Buscar por mesa, mesero o total',
       // DECISION (proposed, recommended default (waiter loop r93), #1983): the heading counts
       // every bill of the 7 days (never just the drawn page), 30 are drawn at a time and "Ver
-      // 30 más" draws the next 30; a list at the read cap says "Más de".
+      // 30 más" draws the next 30; a list past the read cap says "Más de".
       closedChecksCount: (count: number, capped: boolean) =>
         `${capped ? 'Más de ' : ''}${count.toLocaleString('en-US')} ${
           count === 1 ? 'cuenta' : 'cuentas'

@@ -64,6 +64,15 @@ function matchesToken(
  */
 export const CLOSED_SHOWN = 30;
 
+/**
+ * #1983: what the list holds out of what was read (`readClosedChecks` brings one bill past
+ * `cap` only to say so): at most `cap` bills, and whether there were more ("Más de 3,500").
+ */
+export function capClosed<T>(read: readonly T[], cap: number): { all: T[]; capped: boolean } {
+  const capped = read.length > cap;
+  return { all: capped ? read.slice(0, cap) : [...read], capped };
+}
+
 /** The first `pages` pages of what was found (at least one), and how many are left out. */
 export function shownClosed<T>(found: readonly T[], pages = 1): { shown: T[]; more: number } {
   const upTo = Math.max(1, Math.floor(pages)) * CLOSED_SHOWN;

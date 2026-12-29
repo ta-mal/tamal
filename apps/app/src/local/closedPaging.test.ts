@@ -4,9 +4,9 @@ import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { S } from '../strings';
 import { applySnapshot } from './apply';
-import { CLOSED_SHOWN, searchClosedChecks, shownClosed } from './closedSearch';
+import { capClosed, CLOSED_SHOWN, searchClosedChecks, shownClosed } from './closedSearch';
 import { id, LOCATION_ID, order, snapshotOf } from './fixtures.testing';
-import { readClosedChecks } from './queries';
+import { CLOSED_CHECKS_CAP, readClosedChecks } from './queries';
 
 // #1983 (waiter loop r93): "Cuentas cerradas" hid every bill past the newest 30 under a hint
 // that promised more. Every bill of the window is reachable now: the heading counts them all,
@@ -99,8 +99,16 @@ describe('Cuentas cerradas says how many bills it holds (#1983)', () => {
     expect(F.closedChecksCount(1, false)).toBe('1 cuenta · últimos 7 días');
     expect(F.closedChecksCount(1200, false)).toBe('1,200 cuentas · últimos 7 días');
   });
-  it('a list at the read cap says there are more', () => {
+  it('a list past the read cap says there are more', () => {
     expect(F.closedChecksCount(3500, true)).toBe('Más de 3,500 cuentas · últimos 7 días');
+  });
+  it('"Más de" only when the read brought a bill past the cap, never drawn', () => {
+    const at = Array.from({ length: CLOSED_CHECKS_CAP }, (_, i) => i);
+    expect(capClosed(at, CLOSED_CHECKS_CAP)).toEqual({ all: at, capped: false });
+    const past = capClosed([...at, CLOSED_CHECKS_CAP], CLOSED_CHECKS_CAP);
+    expect(past.capped).toBe(true);
+    expect(past.all).toHaveLength(CLOSED_CHECKS_CAP);
+    expect(past.all).not.toContain(CLOSED_CHECKS_CAP);
   });
   it('says how many are drawn and offers the next page', () => {
     expect(F.closedChecksMore(30, 150, false)).toBe('Se muestran 30 de 150.');

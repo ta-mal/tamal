@@ -1,6 +1,11 @@
 import { hasPermission } from '@tamal/api-client';
 import { useId, useMemo, useState } from 'react';
-import { CLOSED_SHOWN, searchClosedChecks, shownClosed } from '../../../local/closedSearch';
+import {
+  CLOSED_SHOWN,
+  capClosed,
+  searchClosedChecks,
+  shownClosed,
+} from '../../../local/closedSearch';
 import { useClosedChecks, useOrderCommands } from '../../../local/orderStore';
 import { CLOSED_CHECKS_CAP, type ClosedCheck } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
@@ -40,8 +45,7 @@ export function ClosedChecks({
 }) {
   const read: ClosedCheck[] = useClosedChecks();
   // #1983: the read brings one bill past the cap only to say "Más de 3,500"; it is never drawn.
-  const capped = read.length > CLOSED_CHECKS_CAP;
-  const all = useMemo(() => (capped ? read.slice(0, CLOSED_CHECKS_CAP) : read), [read, capped]);
+  const { all, capped } = useMemo(() => capClosed(read, CLOSED_CHECKS_CAP), [read]);
   // TM-1844: a week of bills, found by table, waiter or total.
   const [query, setQuery] = useState('');
   const found = useMemo(() => searchClosedChecks(all, query, names), [all, query, names]);
