@@ -385,6 +385,26 @@ export const S = {
         : `PIN incorrecto. Te quedan ${left} intentos.`,
     waitTitle: 'Demasiados intentos',
     wait: (name: string) => `${name} puede intentar de nuevo en`,
+    // DECISION (proposed, recommended default, 2026-12-28, #1990, waiter loop r97): from the
+    // second wrong PIN, and during the wait, the lock screen says to ask a manager for a new PIN.
+    forgot: '¿Olvidaste tu PIN? Pide a un gerente que te asigne uno nuevo.',
+    forgotWait: (minutes: number) => `Espera ${minutes} min o pide a un gerente un PIN nuevo.`,
+    // DECISION (proposed, recommended default, 2026-12-28, #1990 "pin-cuenta", waiter loop r97):
+    // with either line, "Pide a un gerente" opens the manager's own account sign-in on the tablet,
+    // then the people that account may change here, then the new PIN twice; the session ends.
+    askManager: 'Pide a un gerente',
+    resetLead:
+      'Gerente: entra con tu cuenta para poner un PIN nuevo. Tu sesión se cierra al terminar.',
+    resetWho: '¿A quién le pones un PIN nuevo?',
+    resetPick: 'Toca el nombre de la persona.',
+    resetNobody: 'No hay nadie en esta sucursal a quien puedas cambiarle el PIN.',
+    resetNotAllowed: 'Esta cuenta no puede cambiar PINs. Entra con la cuenta de un gerente.',
+    resetSignedOut: 'Tu sesión terminó. Entra de nuevo.',
+    resetRetry: (wait: string) => `Demasiados intentos. Intenta de nuevo en ${wait}.`,
+    resetDone: (name: string) => `Listo. ${name} ya puede entrar con su PIN nuevo.`,
+    resetDoneStale: (name: string) =>
+      `PIN nuevo de ${name} guardado, pero esta tablet no pudo actualizar la lista. Revisa el internet y toca «¿No apareces? Actualizar».`,
+    resetIdle: 'Se cerró la sesión del gerente porque nadie usó la tablet.',
     // #1295: a PIN box that names no one (`pinAsk`) names no one in its countdown either.
     waitFor: (name: string) =>
       name === '' ? 'Se puede intentar de nuevo en' : `${name} puede intentar de nuevo en`,
@@ -507,6 +527,11 @@ export const S = {
     },
     elapsed: elapsedText,
     elapsedSpoken: elapsedSpokenText,
+    // DECISION (proposed, recommended default "tiempo-abierta", waiter loop r87, TM-1974): a tile
+    // with no kitchen wait (only drinks sent, or the food served) says its minutes are the time the
+    // table has been open. Text: "Abierta 13 min", spoken "Abierta hace 13 minutos".
+    openFor: (minutes: number) => `Abierta ${elapsedText(minutes)}`,
+    openForSpoken: (minutes: number) => `Abierta hace ${elapsedSpokenText(minutes)}`,
     guests: (n: number) => `${n} pers.`,
     guestsSpoken: (n: number) => (n === 1 ? '1 persona' : `${n} personas`),
     unsent: (n: number) => (n === 1 ? '1 sin enviar' : `${n} sin enviar`),
@@ -957,6 +982,9 @@ export const S = {
       quantity: 'Cantidad',
       less: 'Menos',
       more: 'Más',
+      // DECISION (proposed, recommended default, waiter loop r70, #1905): the "−" beside an option
+      // taken in a group of several ("elige 2") takes one of it off.
+      oneLess: (name: string) => `Uno menos de ${name}`,
       add: 'Agregar',
       save: 'Guardar',
       estimate: (amount: string) => `Aprox. ${amount}`,
@@ -1334,9 +1362,13 @@ export const S = {
       byOriginShared: (names: string) => `${names} · lo compartido se divide entre las mesas`,
       originName: (table: string | null) => (table === null ? 'Otra mesa' : `Mesa ${table}`),
       mode: 'Cómo dividir',
-      parts: 'Partes',
+      // DECISION (proposed, recommended default "entre-mitad", waiter loop r91, TM-1974): the
+      // split sheet says "Entre 2" like the payment sheet, and the 2-part chip says "Entre 2
+      // (mitad)" so "mitad" is findable. Was "Partes" and "2 partes".
+      parts: 'Entre',
       // #1165 (proposed): tapping a number splits at once (design 5.5); "Otro" opens the stepper.
-      partsChip: (count: number) => `${count} partes`,
+      partsChip: (count: number) => (count === 2 ? 'Entre 2 (mitad)' : `Entre ${count}`),
+      partsChipText: (count: number) => (count === 2 ? '2 (mitad)' : String(count)),
       other: 'Otro',
       fewer: 'Una parte menos',
       more: 'Una parte más',
@@ -2410,10 +2442,22 @@ export const S = {
         'Tú no puedes registrar movimientos de caja y ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo registre.',
       close: 'Cerrar turno',
       // #1822 (proposed, "mesas-abiertas"): asked once before the count when tables are open
-      openTablesAsk: (count: number) =>
-        count === 1
-          ? 'Hay 1 mesa abierta. ¿Cerrar el turno de todos modos?'
-          : `Hay ${count} mesas abiertas. ¿Cerrar el turno de todos modos?`,
+      // DECISION (proposed, recommended default "cerrar-por-que", waiter loop r91, TM-1974): the
+      // same warning also counts the dishes nobody sent and the bills paid in part. Text: "Hay 1
+      // mesa abierta · 2 platillos sin enviar · 1 cuenta con pago parcial. ¿Cerrar el turno de
+      // todos modos?" (each extra only when above 0).
+      openTablesAsk: (count: number, unsent = 0, partial = 0) => {
+        const facts = [
+          count === 1 ? 'Hay 1 mesa abierta' : `Hay ${count} mesas abiertas`,
+          ...(unsent > 0
+            ? [unsent === 1 ? '1 platillo sin enviar' : `${unsent} platillos sin enviar`]
+            : []),
+          ...(partial > 0
+            ? [partial === 1 ? '1 cuenta con pago parcial' : `${partial} cuentas con pago parcial`]
+            : []),
+        ];
+        return `${facts.join(' · ')}. ¿Cerrar el turno de todos modos?`;
+      },
       openTablesHint: 'Su venta cuenta en el corte en que se cierren.',
       openTablesGo: 'Cerrar de todos modos',
       openTablesBack: 'Volver',

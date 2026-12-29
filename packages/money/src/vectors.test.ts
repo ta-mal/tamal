@@ -47,6 +47,8 @@ describe('the shared vectors (vectors/totals.json)', () => {
   it('has every case the contract names', () => {
     expect(cases.length).toBeGreaterThanOrEqual(18);
     expect(cases.map((each) => each.name)).toContain('superseded_line');
+    // #1905: an option taken twice charges its price twice, on the tablet as on the server.
+    expect(cases.map((each) => each.name)).toContain('modifiers_repeated');
     expect(new Set(cases.map((each) => each.name)).size).toBe(cases.length);
   });
 
