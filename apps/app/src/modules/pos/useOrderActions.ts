@@ -32,6 +32,8 @@ import { remakeToast } from './order/remakeStation';
 import { seatPrinted } from './order/seatChecks';
 import { joinNamesLower } from './stationNames';
 import { partialSend } from './sendPartial';
+import { reachedOnScreen } from './screenReach';
+import { screenReaches } from '../../local/stationScreens';
 
 /** #1241: taps on "Repetir" closer than this are one tap. */
 const REPEAT_DEBOUNCE_MS = 700;
@@ -755,7 +757,16 @@ export function useOrderActions(
             going.length === allUnsent.length
               ? undefined
               : [...going.map((row) => row.line.id), ...owed];
-          const result = await commands.sendOrder(orderId, only, setPrintingAt, pick);
+          // TM-2116: a station that reads on its Cocina screen, with a screen there, is reached.
+          const online = offlineNow() === null;
+          const result = reachedOnScreen(
+            await commands.sendOrder(orderId, only, setPrintingAt, pick),
+            (id) =>
+              screenReaches(
+                stationsRef.current.find((s) => s.id === id),
+                online,
+              ),
+          );
           sentRef.current = result.sent.map((s) => s.stationName);
           reroutedRef.current = [];
           const maybe = result.failed.filter((f) => f.reason === 'timeout');

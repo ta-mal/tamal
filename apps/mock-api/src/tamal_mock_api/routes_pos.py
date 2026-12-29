@@ -44,6 +44,7 @@ from tamal_mock_api.sales_review import Caller as ReviewCaller
 from tamal_mock_api.state import STATE
 from tamal_pos_core import UNCHECKED
 from tamal_pos_core.blind_count import may_see_drawer_cash
+from tamal_pos_core.station_screen import note_screen, station_screens
 from tamal_pos_core.strays import decode_stray_cursor, encode_stray_cursor, stray_payments_page
 
 device = APIRouter(prefix="/v1/pos", tags=["POS sync"], dependencies=[Depends(device_bearer)])
@@ -101,6 +102,15 @@ OutboxOldestAt = Annotated[
     AwareDatetime | None,
     Query(description="When the oldest of them was made; null or absent when none waits."),
 ]
+# TM-2116: the station whose Cocina screen this device shows now; the real API declares the same.
+ScreenStation = Annotated[
+    UUID | None,
+    Query(
+        description="TM-2116: the station whose Cocina screen this device shows now; absent "
+        "when it shows none. The server notes its own clock for that station "
+        "(`station_screens`)."
+    ),
+]
 CurrentApp = Depends(_current_app)
 
 # What the mock answered to a push, by device and key: a repeat gets the same answer.
@@ -152,6 +162,7 @@ def pull_pos_changes(
     ] = 200,
     outbox_count: OutboxCount = None,
     outbox_oldest_at: OutboxOldestAt = None,
+    screen_station_id: ScreenStation = None,
 ) -> PullResponse:
     """Menu, floor, staff, location and settings changes, plus every order, shift and cash
     movement that changed, as whole merged documents, oldest change first. Includes what this
@@ -162,12 +173,18 @@ def pull_pos_changes(
     note_outbox(caller.device.id, outbox_count)
     # #1764: with the team's changes, each person's verifier made for this device
     page = STATE.pull(cursor, limit, verifier_key=caller.verifier_key, scope=caller.scope)
+    now = _now()
+    # TM-2116: the real API keeps only its location's active stations; the mock, whose stations
+    # are fixed, keeps any a screen names, so a test's own station (added to its tablets'
+    # download) works too.
+    STATE.screens = note_screen(STATE.screens, screen_station_id, now)
     return PullResponse(
         cursor=page.cursor,
         has_more=page.has_more,
         reset_required=page.reset_required,
         changes=page.changes,
-        server_time=_now(),
+        server_time=now,
+        station_screens=station_screens(STATE.screens, None),
     )
 
 

@@ -3279,7 +3279,14 @@ export const operations = {
     tag: 'pos-sync',
     tags: ['POS sync'],
     pathParams: [],
-    queryParams: ['location_id', 'cursor', 'limit', 'outbox_count', 'outbox_oldest_at'],
+    queryParams: [
+      'location_id',
+      'cursor',
+      'limit',
+      'outbox_count',
+      'outbox_oldest_at',
+      'screen_station_id',
+    ],
     serialization: {
       explode: [],
       arrayFormat: [],

@@ -146,6 +146,9 @@ class PosState:
         # TM-1934: every category the menu editor made or changed, with the number of its last
         # change: the devices get it in their pull (the snapshot lists them all).
         self.category_marks: dict[UUID, tuple[int, MenuCategory]] = {}
+        # TM-2116: the mock's clock of the last pull of a Cocina screen showing each station
+        # (`tamal_pos_core.station_screen`). Not a change: it bumps no sequence number.
+        self.screens: dict[UUID, dt.datetime] = {}
         # #1244: the clock of the change that stands for each dish's `is_available` (a manager's
         # mark from a tablet, or the back office's PATCH at the mock's clock); none until set.
         self.availability_clock: dict[UUID, dt.datetime] = {}

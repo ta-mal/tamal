@@ -184,6 +184,20 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
     });
   };
 
+  // TM-2116: "Recibe en pantalla", one tap in the row; the server checks `catalog.write`.
+  const screen = async (station: Station, on: boolean) => {
+    setNote(null);
+    const problem = await run(async () => {
+      const saved = await api.call('updateStation', {
+        path: { id: station.id },
+        body: { receives_on_screen: on, version: station.version },
+      });
+      change((rows) => replaceRow(rows, saved));
+      say(saved.receives_on_screen ? T.onScreenOn(saved.name) : T.onScreenOff(saved.name));
+    });
+    if (problem !== null) setNote({ text: problem, tone: 'error' });
+  };
+
   const archive = async (station: Station) => {
     setNote(null);
     const problem = await run(async () => {
@@ -237,7 +251,24 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
                 <li key={s.id} className="tablet-row">
                   <div className="tablet-what">
                     <p className="tablet-name">{s.name}</p>
-                    <p className="tablet-meta">{T.kinds[s.kind]}</p>
+                    <p className="tablet-meta">
+                      {s.receives_on_screen === true
+                        ? `${T.kinds[s.kind]} · ${T.onScreen}`
+                        : T.kinds[s.kind]}
+                    </p>
+                    <label className="admin-check">
+                      <input
+                        type="checkbox"
+                        checked={s.receives_on_screen === true}
+                        disabled={busy}
+                        aria-describedby={`screen-help-${s.id}`}
+                        onChange={(e) => void screen(s, e.target.checked)}
+                      />
+                      {T.onScreen}
+                    </label>
+                    <p className="hint" id={`screen-help-${s.id}`}>
+                      {T.onScreenHelp}
+                    </p>
                   </div>
                   {editing !== s.id && asking !== s.id && (
                     <RowActions

@@ -2,6 +2,7 @@ import { hasPermission } from '@tamal/api-client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fireClock, heldOrders, pickupClock } from '../../../local/pickupView';
 import { onServerClock } from '../../../local/serverClock';
+import { showStation } from '../../../local/stationScreens';
 import { clockOf } from '../order/clock';
 import {
   allVoided,
@@ -132,6 +133,15 @@ export function CocinaScreen() {
     stations.find((s) => s.id === picked) ??
     stations.find((s) => s.kind === 'kitchen') ??
     stations[0];
+  // TM-2116: while this screen is up, every pull tells the server which station it shows, so a
+  // station that "Recibe en pantalla" counts a send as reached.
+  const shownId = station?.id ?? null;
+  useEffect(() => {
+    showStation(shownId);
+    return () => {
+      showStation(null);
+    };
+  }, [shownId]);
   const { timeZone } = useVoidInfo();
   // #1649: a hold on the kitchen is read on the server's clock.
   const serverNow = onServerClock(now);

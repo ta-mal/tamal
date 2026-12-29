@@ -401,6 +401,17 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   return to Mesas) and a banner says "No se imprimió la comanda de Cocina: <why> Quedó como
   enviada; avísale a cocina a mano." The retry is **Reimprimir comanda** (and the
   other-printer button when the tablet has one). Replaces "the lines stay unsent".
+- **Design addition, "Recibe en pantalla"** (TM-2116, 2026-12-29, proposed, recommended default
+  "recibe-en-pantalla", waiter loop r119; adds to the bullet above for stations that read on
+  screen): a manager turns on "Recibe en pantalla" for a station in Menú › Estaciones (off by
+  default; only `catalog.write`, the server checks it; Impresoras says it under that station). A
+  send to such a station with no printer on the tablet counts as reached when a Cocina screen
+  showing that station was seen by the server less than 2 minutes ago (server time) and the
+  tablet is online: no banner, the order returns to Mesas with "Mesa 1: enviado a Cocina" and
+  **Volver a la mesa**, as with a printer, and Enviar's second line says "a Cocina" instead of
+  "Sin impresora: Cocina". With no screen seen for 2 minutes, offline, or the setting off, the
+  bullet above holds unchanged ("avísale a cocina a mano"), so a ticket is never silently lost. A
+  printer that fails keeps its banner and Reimprimir whatever the setting. Contract section 5.15.
 - **Printer may have printed** (`timeout` after the bytes went out, or the app closed while
   printing; `07-printing.md` §4 `uncertain`): the lines are not marked sent, and a sheet asks
   "¿Salió la comanda de Cocina?" — **Sí, salió** (marks them sent) / **Reimprimir** (a copy
@@ -1021,6 +1032,9 @@ Mexican Spanish, tú, sentence case, verbs on buttons. New strings (the rest are
 | order.leaveSend / order.leaveKeep | Enviar / Dejar sin enviar |
 | order.repeat | Repetir |
 | order.reprintTicket | Reimprimir comanda |
+| admin.stations.onScreen (TM-2116, proposed) | Recibe en pantalla |
+| admin.stations.onScreenHelp (TM-2116, proposed) | Para una estación que lee sus comandas en la pantalla de Cocina, sin impresora. Si esa pantalla no se ha conectado en 2 minutos, el mesero sigue viendo el aviso de avisar a mano. |
+| printers.onScreen (TM-2116, proposed) | Recibe en pantalla: sin impresora, la comanda llega a la pantalla de Cocina. Se cambia en Menú, Estaciones. |
 | order.topSellers | Lo más pedido |
 | item.extras / item.note | + Extras / Nota |
 | item.anotherExtra | Otro extra |

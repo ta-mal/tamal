@@ -655,6 +655,8 @@ export interface Station {
    * @maxLength 120
    */
   name: string;
+  /** TM-2116 (proposed, recommended default "recibe-en-pantalla"): the station reads its tickets on a Cocina screen ("Recibe en pantalla"). A send to it with no printer on the tablet counts as reached while a Cocina screen showing this station was seen by the server less than 2 minutes ago (`PullResponse.station_screens`, server time) and the tablet is online; otherwise the waiter keeps #1130's warning. Off by default. Changed with `PATCH /v1/stations/{id}`, which needs `catalog.write`. */
+  receives_on_screen?: boolean;
   version: number;
 }
 
@@ -3627,6 +3629,15 @@ export interface PullChanges {
   tables?: ChangesTable;
 }
 
+/**
+ * TM-2116: a Cocina screen showing a station, as the server last saw it pull.
+ */
+export interface StationScreen {
+  /** The server's clock when it answered that pull. */
+  seen_at: string;
+  station_id: string;
+}
+
 export interface PullResponse {
   changes: PullChanges;
   /** Where this page ends: the next pull starts here. Keep it only together with the changes of the page. */
@@ -3636,6 +3647,8 @@ export interface PullResponse {
   /** True: the cursor is too old. Push your outbox, then take a snapshot. */
   reset_required?: boolean;
   server_time: string;
+  /** TM-2116 (proposed, recommended default "recibe-en-pantalla"): for each station of the location a Cocina screen has shown, when the server last answered a pull of that screen (`screen_station_id`), on the server's clock. A station with `receives_on_screen` counts a send with no printer as reached while that is less than 2 minutes before `server_time`. Empty when no screen was seen. */
+  station_screens?: StationScreen[];
 }
 
 export interface PurchaseLine {
@@ -4569,6 +4582,8 @@ export interface StationUpdate {
   is_active?: boolean | null;
   kind?: StationKind | null;
   name?: string | null;
+  /** TM-2116: "Recibe en pantalla" on or off. */
+  receives_on_screen?: boolean | null;
   version?: number | null;
 }
 
@@ -5246,6 +5261,8 @@ export type PullPosChangesParams = {
   outbox_count?: number | null;
   /** When the oldest of them was made; null or absent when none waits. */
   outbox_oldest_at?: string | null;
+  /** TM-2116: the station whose Cocina screen this device shows now; absent when it shows none. The server notes its own clock for that station (`station_screens`). */
+  screen_station_id?: string | null;
 };
 
 export type PushPosChangesHeaders = {

@@ -116,6 +116,12 @@ export const ADMIN_ES = {
     archiveTitle: (name: string) => `¿Archivar la estación “${name}”?`,
     archiveBody:
       'Deja de aparecer en las tablets. Si un platillo del menú se manda a esta estación, cámbialo primero.',
+    // TM-2116 (proposed, recommended default "recibe-en-pantalla", waiter loop r119).
+    onScreen: 'Recibe en pantalla',
+    onScreenHelp:
+      'Para una estación que lee sus comandas en la pantalla de Cocina, sin impresora. Si esa pantalla no se ha conectado en 2 minutos, el mesero sigue viendo el aviso de avisar a mano.',
+    onScreenOn: (name: string) => `“${name}” recibe sus comandas en pantalla.`,
+    onScreenOff: (name: string) => `“${name}” ya no recibe en pantalla.`,
   },
   staff: {
     intro:

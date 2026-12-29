@@ -226,6 +226,7 @@ export function PrintersScreen() {
               >
                 {options}
               </select>
+              {station.receives_on_screen === true && <span className="hint">{P.onScreen}</span>}
             </div>
           ))}
         </section>

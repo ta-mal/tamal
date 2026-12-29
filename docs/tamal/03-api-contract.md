@@ -4112,6 +4112,38 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
+### 5.15 A station that reads on the Cocina screen (TM-2116, proposed, recommended default "recibe-en-pantalla")
+
+A restaurant that reads its tickets on the Cocina screen and owns no printer heard #1130's "No se
+imprimió ... avísale a cocina a mano" at every send.
+
+1. **The setting.** `Station.receives_on_screen` ("Recibe en pantalla"), off by default. Only
+   `PATCH /v1/stations/{id}` changes it, and that needs `catalog.write` (owner, admin, manager on
+   their own account; never a PIN session). The server refuses anyone else (`403`). Not in
+   `StationCreate`: a station starts off.
+2. **The screen says so.** A device showing the Cocina screen sends the station it shows on every
+   pull: `GET /v1/pos/sync/pull?screen_station_id=`. The server notes its own clock for that
+   station (a clock that went back never moves it back). It is not a change: no cursor moves.
+3. **Every tablet hears it.** Every pull answers `station_screens`: for each station a screen has
+   shown, `seen_at`, the server's clock of the latest such pull. The real API keeps only the
+   device's location's active stations (#2124); the mock, whose stations are fixed, keeps any.
+4. **Reached.** `tamal_pos_core.station_screen.screen_reaches` and the tablet's
+   `apps/app/src/local/stationScreens.ts` (vectors `packages/pos-core/tests/vectors/station_screen.json`):
+   a send to a station with no printer on the tablet counts as reached when the setting is on,
+   the tablet is online (the send goes up, the screen gets it on its next pull) and `seen_at` is
+   less than 2 minutes before the server's clock (the tablet: its estimate of it, from
+   `server_time`). Then the order returns to Mesas with "enviado a Cocina" and no banner, and the
+   Enviar button's second line says where it goes instead of "Sin impresora".
+5. **Otherwise, #1130 as before.** No screen for 2 minutes, the setting off, the tablet offline,
+   or the server's clock not known yet since the app started: the lines are marked sent and the
+   waiter gets "avísale a cocina a mano". A printer that fails (`paper_out`, `offline`,
+   `cover_open`, `timeout`) keeps its banner and Reimprimir whatever the setting: it is something
+   to fix.
+
+Nothing is stored on the order: a send with no printer records no `print_failed` either way, so
+the order's documents are the same as before. An older app ignores both fields and keeps #1130's
+warning.
+
 ## 6. Alert data
 
 `Alert.data` carries the figures behind the Spanish text, by kind. Since v0.30 (#643,
