@@ -9,12 +9,30 @@ export interface StationRef {
   name: string;
 }
 
-/** The pending tickets of each station (`countOf` is the same list the open station draws). */
+/** The part of a ticket the count reads: a ticket is one order's send to one station. */
+export interface CountedTicket {
+  key: string;
+  stationId: string;
+}
+
+/**
+ * The pending tickets of each station: the list that station draws, less the tickets whose "Listo"
+ * is written and only waiting out its "Deshacer" time (`hidden`, the unread `Held` tickets): those
+ * are not pending on the open station and must not be on its chip either. A ticket is hidden only
+ * at its own station: one send to two stations makes two tickets with the same key.
+ */
 export function stationCounts(
   stations: readonly StationRef[],
-  countOf: (stationId: string) => number,
+  ticketsOf: (stationId: string) => readonly CountedTicket[],
+  hidden: readonly CountedTicket[] = [],
 ): ReadonlyMap<string, number> {
-  return new Map(stations.map((s) => [s.id, countOf(s.id)]));
+  return new Map(
+    stations.map((s) => [
+      s.id,
+      ticketsOf(s.id).filter((t) => !hidden.some((h) => h.key === t.key && h.stationId === s.id))
+        .length,
+    ]),
+  );
 }
 
 /** The station to point at from an empty one: the one with most tickets, the first on a tie. */

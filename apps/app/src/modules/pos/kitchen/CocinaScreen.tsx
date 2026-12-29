@@ -168,13 +168,24 @@ export function CocinaScreen() {
     }
   }
   // TM-2148: every station's pending tickets, from the same list each station draws.
-  const counts = useMemo(
+  const lists = useMemo(
     () =>
-      stationCounts(stations, (id) =>
-        orders === null
-          ? 0
-          : kitchenTickets(orders, stations, id, now, kitchen, weightItems, soldOutItems, serverNow)
-              .length,
+      new Map(
+        stations.map((s) => [
+          s.id,
+          orders === null
+            ? []
+            : kitchenTickets(
+                orders,
+                stations,
+                s.id,
+                now,
+                kitchen,
+                weightItems,
+                soldOutItems,
+                serverNow,
+              ),
+        ]),
       ),
     [orders, stations, now, kitchen, weightItems, soldOutItems, serverNow],
   );
@@ -397,9 +408,13 @@ export function CocinaScreen() {
 
   const heldKeys = hiddenKeys(held);
   const shown = tickets.filter((t) => !heldKeys.has(t.key));
-  const countOf = (id: string): number =>
-    id === station.id ? shown.length : (counts.get(id) ?? 0);
-  const elsewhere = otherStationWithTickets(stations, stationCounts(stations, countOf), station.id);
+  const counts = stationCounts(
+    stations,
+    (id) => lists.get(id) ?? [],
+    held.filter((h) => !h.read).map((h) => h.ticket),
+  );
+  const countOf = (id: string): number => counts.get(id) ?? 0;
+  const elsewhere = otherStationWithTickets(stations, counts, station.id);
   const pick = (id: string): void => {
     setPicked(id);
     try {
