@@ -4,6 +4,8 @@ import { S } from '../../../strings';
 import { counts } from '../order/lines';
 import { candidates } from '../order/mergeRules';
 
+// TODO: #2012: offer "Se fue sin pagar" on the table's tile menu too (#1994 has it on the bill).
+
 /**
  * #1242: what the floor works out for a table's actions (design 08 sections 3 and 5.7): whose
  * table it is, and which of the five actions a given order allows, with the reason for each one

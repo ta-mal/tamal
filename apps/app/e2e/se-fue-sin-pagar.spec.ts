@@ -134,6 +134,7 @@ test.describe('a guest left without paying (#1994)', () => {
 
       // Ventas de hoy, the server's: one more walkout of $80.00, never in the total
       let after = before;
+      // TODO: #2012: check Ventas de hoy exactly on a location of its own (other workers sell here).
       await expect
         .poll(
           async () => {

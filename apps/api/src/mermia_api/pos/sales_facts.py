@@ -219,6 +219,7 @@ def _line_fact(line: OrderLine, lines: Sequence[OrderLine]) -> LineFact:
     )
 
 
+# TODO: #2012: a dish refund on a walked-out bill comes off its paid part again; refuse or cap it.
 def _refund_facts(order: Order) -> tuple[RefundFact, ...]:
     """The dish refunds of a closed bill the corte counts (one of a payment the bill does not have
     is paid from no drawer, `dish_refund.drawer_refunds`). One over the rule names no dish
