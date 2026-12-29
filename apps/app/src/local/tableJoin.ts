@@ -193,6 +193,8 @@ export async function foldBill(
     eventIds,
     // A join of sent dishes with no PIN is the automatic rule's, even when a tap runs it:
     // the server accepts it only when it is marked so (#1271).
+    // TODO: #2033 a tap fold with nothing sent is not marked, so a whole-bill discount another
+    // tablet gave the survivor holds it `permission_missing` (`joined_discount`).
     automatic: how === 'auto' || mergeNeedsManager(source, false),
     sameParty: true,
   });
