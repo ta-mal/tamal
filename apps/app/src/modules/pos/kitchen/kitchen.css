@@ -47,6 +47,28 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* TM-2122: the "Listo" / "Deshacer" notice floats over the bottom of the screen, one at a time,
+   so the tickets never move under the cook's thumb. A phone's tab bar is at the bottom: the
+   pill sits over it (as the other POS notices, floor.css). */
+.cocina-toasts {
+  position: fixed;
+  inset: auto 16px 16px 16px;
+  z-index: 40;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.cocina-toasts .cocina-undo {
+  pointer-events: auto;
+  max-inline-size: 100%;
+  min-block-size: 56px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+@media (max-width: 599px) {
+  .cocina-toasts {
+    inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
+  }
+}
 .cocina-undo {
   display: flex;
   align-items: center;
@@ -92,7 +114,8 @@
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 12px;
   margin: 0;
-  padding: 0;
+  /* TM-2122: the bottom ticket's "Listo" can be scrolled above the floating pill. */
+  padding: 0 0 96px;
   list-style: none;
 }
 .cocina-ticket {
@@ -391,6 +414,9 @@
   background: var(--muted);
   color: var(--foreground);
   font-variant-numeric: tabular-nums;
+}
+.cocina-listas-count[data-empty='true'] {
+  visibility: hidden;
 }
 .cocina-listas-chip[aria-pressed='true'] .cocina-listas-count {
   background: var(--primary-foreground);
