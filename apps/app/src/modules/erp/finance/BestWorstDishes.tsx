@@ -6,7 +6,7 @@ import { DISHES_ES as T } from './summaryStrings';
 const signedPesos = (c: number) => (c < 0 ? `−${pesos(-c)}` : pesos(c));
 
 /**
- * "Mayor ganancia" and "Menor ganancia" (#1112, option B): two small cards, the dish that leaves the most
+ * "Mayor utilidad" and "Menor utilidad" (#1112, option B): two small cards, the dish that leaves the most
  * margin and the one that leaves the least, as the dashboard API ranks them. Either is hidden
  * when there is none. No loss red: these are not pesos lost.
  */
