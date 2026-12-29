@@ -247,6 +247,8 @@ export interface OpenOrder {
    * `opened` event (`data.add_on_of`). Only for a take-out with no table.
    */
   addOnOf?: string | null;
+  /** #1883: the table note said before the first dish (trimmed here; blank is none). */
+  note?: string | null;
 }
 
 /** The longest name of an order with no table (contract `OrderName`). */
@@ -288,7 +290,8 @@ export function openOrder(input: OpenOrder, actor: Actor): Order {
     closed_at: null,
     cancelled_at: null,
     merged_into_order_id: null,
-    note: null,
+    // #1883: a note at the opening has no clock yet: as created, older than any change (5.1).
+    note: input.table === null ? null : textOrNull(input.note),
     name: input.table === null ? cleanName(input.name) : null,
     discount: null,
     changed_at: {

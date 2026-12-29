@@ -127,6 +127,7 @@ import { holdLines } from './lineHold';
 import { heldFromKitchen } from './pickup';
 import { recordKitchenFired, setPickup } from './pickupDocs';
 import { recordTableAllergy, type TableAllergyInput } from './tableAllergyDocs';
+import { setTableNote } from './tableNote';
 import { addOwed, readOwed, removeOwed } from './pickupOwed';
 import { pickupClock, scheduledText } from './pickupView';
 import { onServerClock } from './serverClock';
@@ -195,6 +196,8 @@ export interface OrderCommands {
       name?: string | null;
       /** #1817 "+ Agregar": the paid take-out this new bill goes out with. */
       addOnOf?: string | null;
+      /** #1883: the table note a table's order opens with (said before the first dish). */
+      note?: string | null;
     },
     input: DishInput,
     options?: { merge?: boolean },
@@ -540,6 +543,11 @@ export interface OrderCommands {
   leaveTable(orderId: string, channel: Order['channel']): Promise<Order>;
   /** #1134: the guests of an open table order, one tap on a chip (1 to 99), or null to clear. */
   setGuests(orderId: string, guests: number | null): Promise<Order>;
+  /**
+   * #1883 "Nota de mesa": the note of an open table order ("Silla para bebé"); blank or null
+   * clears it. Its own clock (`changed_at.note`), no event, no PIN.
+   */
+  setTableNote(orderId: string, note: string | null): Promise<Order>;
   /**
    * #1246: the optional name of an open order with no table; blank or null clears it. It has
    * its own clock (`changed_at.name`) and never blocks sending or paying.
@@ -1797,8 +1805,13 @@ export function createOrderCommands(
                       },
                     })
                   : before;
+              // #1883: so is the table note, when the order has none.
+              const noted =
+                target.note != null && (joined.note?.trim() ?? '') === ''
+                  ? setTableNote(joined, target.note, actor)
+                  : joined;
               const after = addLine(
-                joined,
+                noted,
                 { ...(await lineInput(db, input, actor)), merge },
                 actor,
               );
@@ -1833,6 +1846,7 @@ export function createOrderCommands(
               guests: table === null ? null : (target.guests ?? null),
               name: table === null ? (target.name ?? null) : null,
               addOnOf: table === null ? (target.addOnOf ?? null) : null,
+              note: table === null ? null : (target.note ?? null),
             },
             actor,
           );
@@ -2213,6 +2227,9 @@ export function createOrderCommands(
 
     setGuests: (orderId, guests) =>
       selling(() => onOrder(orderId, (order, actor) => setGuests(order, guests, actor))),
+
+    setTableNote: (orderId, note) =>
+      selling(() => onOrder(orderId, (order, actor) => setTableNote(order, note, actor))),
 
     markKitchenReady: (orderId, stationId, lineIds, remakeIds = []) =>
       kitchening(() =>

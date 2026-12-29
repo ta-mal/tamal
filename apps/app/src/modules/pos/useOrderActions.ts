@@ -50,6 +50,8 @@ export interface OrderTarget {
   name?: string | null;
   /** #1817 "+ Agregar": the paid take-out the new bill goes out with (its own bill). */
   addOnOf?: string | null;
+  /** #1883: the table note a table's order opens with, when the waiter said it first (optional). */
+  note?: string | null;
   /** Open the order with the pay sheet already up: "Cobrar" from the table's sheet (#1136). */
   pay?: boolean;
   /** Open the order with the split sheet already up: "Dividir" from the table's actions (#1242). */
@@ -442,6 +444,7 @@ export function useOrderActions(
             ...(target.guests === undefined ? {} : { guests: target.guests }),
             ...(target.name === undefined ? {} : { name: target.name }),
             ...(target.addOnOf == null ? {} : { addOnOf: target.addOnOf }),
+            ...(target.note === undefined ? {} : { note: target.note }),
           },
           { ...input, menuItemId: item.id },
           { merge },
@@ -463,7 +466,15 @@ export function useOrderActions(
         return saved;
       }, input.priceApproval?.keys);
     },
-    [queue, target.tableId, target.channel, target.guests, target.name, target.addOnOf],
+    [
+      queue,
+      target.tableId,
+      target.channel,
+      target.guests,
+      target.name,
+      target.addOnOf,
+      target.note,
+    ],
   );
 
   const step = useCallback<OrderActions['step']>(
