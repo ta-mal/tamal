@@ -477,10 +477,12 @@ def cancel_order(held: InventoryState, id: UUID) -> pu.PurchaseOrder:
     return order_shown(held, id)
 
 
-def on_order(held: InventoryState) -> dict[UUID, Decimal]:
-    """Still to come of each ingredient."""
+def on_order(held: InventoryState, location_id: UUID) -> dict[UUID, Decimal]:
+    """Still to come of each ingredient at a location."""
     coming: dict[UUID, Decimal] = {}
-    for id in held.orders:
+    for id, saved in held.orders.items():
+        if saved.location_id != location_id:
+            continue
         for x in order_shown(held, id).lines:
             coming[x.ingredient_id] = coming.get(x.ingredient_id, D(0)) + x.pending_base
     return coming

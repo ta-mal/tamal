@@ -11,6 +11,7 @@ from functools import partial
 from typing import Any
 from uuid import UUID, uuid4
 
+import psycopg
 import pytest
 from _cfdi_builder import cfdi, concepto
 from expenses_rig import World, pins_fixture, world_fixture  # noqa: F401  (`w`, `pins`)
@@ -273,6 +274,15 @@ def test_c7_each_sees_and_receives_only_what_is_theirs(d: Desk) -> None:
         assert d.call("POST", f"{url}/cancel", who).status_code == 403, role
         assert d.call("POST", URL, who, json=d.body()).status_code == 403, role
     assert d.rows() == before and d.on_hand() == 0 and d.left(order)[0] == "pending"
+
+
+def test_c7_a_line_is_at_the_location_of_its_order(d: Desk) -> None:
+    order = d.order()
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        d.w.admin.execute(
+            "update public.purchase_order_line set location_id = %s where purchase_order_id = %s",
+            (d.w.loc2, UUID(order["id"])),
+        )
 
 
 def test_c7_a_pin_session_orders_nothing(pins: Pins) -> None:

@@ -712,7 +712,8 @@ def get_capture_usage() -> pu.CaptureUsage:
 )
 def get_reorder_suggestions(location_id: LocationId) -> pu.ReorderSuggestions:
     held = STATE.inventory
-    return demo.reorder({i.id: held.on_hand(i.id) for i in held.raw()}, purchasing.on_order(held))
+    have = {i.id: held.on_hand(i.id) for i in held.raw()}
+    return demo.reorder(have, purchasing.on_order(held, location_id))
 
 
 @router.get(

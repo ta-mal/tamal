@@ -24,11 +24,11 @@ create table public.purchase_order (
   updated_at timestamptz not null default now(),
   version int not null default 1,
   unique (tenant_id, id),
+  unique (tenant_id, location_id, id),
   constraint purchase_order_cancelled_by_someone check ((cancelled_at is null) = (cancelled_by is null)),
   foreign key (tenant_id, location_id) references public.location (tenant_id, id) on delete restrict,
   foreign key (tenant_id, supplier_id) references public.supplier (tenant_id, id) on delete restrict
 );
-create index purchase_order_location_idx on public.purchase_order (tenant_id, location_id);
 create index purchase_order_supplier_idx on public.purchase_order (tenant_id, supplier_id);
 select app.finish_table('public.purchase_order', 'location', 'location_id');
 select app.require_permission('public.purchase_order', 'purchasing.read');
@@ -48,10 +48,10 @@ create table public.purchase_order_line (
   unique (tenant_id, id),
   unique (tenant_id, purchase_order_id, ingredient_id),
   foreign key (tenant_id, location_id) references public.location (tenant_id, id) on delete restrict,
-  foreign key (tenant_id, purchase_order_id) references public.purchase_order (tenant_id, id) on delete restrict,
+  foreign key (tenant_id, location_id, purchase_order_id) references public.purchase_order (tenant_id, location_id, id) on delete restrict,
   foreign key (tenant_id, ingredient_id) references public.ingredient (tenant_id, id) on delete restrict
 );
-create index purchase_order_line_location_idx on public.purchase_order_line (tenant_id, location_id);
+create index purchase_order_line_order_idx on public.purchase_order_line (tenant_id, location_id, purchase_order_id);
 create index purchase_order_line_ingredient_idx on public.purchase_order_line (tenant_id, ingredient_id);
 select app.tag('public.purchase_order_line', 'unit=quantity', array['qty', 'qty_base']);
 select app.tag('public.purchase_order_line', 'values not yet specified', array['unit']);

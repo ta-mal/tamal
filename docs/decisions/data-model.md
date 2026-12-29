@@ -59,6 +59,8 @@ Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `2026
   - More than what was ordered can come and is said (`extra_base`). An order with nothing pending takes no more (`409`)*, so one delivery typed by two people enters once.
   - Cancelling is only for what is pending; an order that came whole answers `409`*.
   - An invoice saved over a delivery (`same_goods`) stands for it (`purchase_doc.replaced_by_purchase_id`)*: the order keeps the quantity of the delivery, not the invoice's.
+    Known limits: when the invoice brings more than what was typed, the difference stays pending (and off the reorder suggestion) until the order
+    is cancelled; and an invoice reversed and imported again is a new document, so the order stays pending though the goods are in.
   - The IVA box is per line (`purchase_line.includes_iva`)*, as one delivery can mix both.
 - Links: #2069, #2070, `supabase/migrations/20261230102059_purchase_orders.sql`, `apps/api/tests/pos/test_purchase_orders_route_db.py`.
 
