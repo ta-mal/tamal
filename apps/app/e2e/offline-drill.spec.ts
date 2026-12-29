@@ -189,7 +189,7 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
     await closeShift(b.page, 1, '$500.00');
     for (const register of [a, b]) await expect(offlineChip(register.page)).toBeVisible();
     // Nothing went up meanwhile: the server still has only what a sent before the cut.
-    const before = await serverHolds(page, tables, [a.id, b.id]);
+    const before = await serverHolds(page, tables, [a.id, b.id], made);
     expect(before.shifts).toEqual([]);
     const sentBefore = before.orders.map((o) => [o.table_id, o.lines.length, o.payments.length]);
     expect(sentBefore.sort()).toEqual(
@@ -240,7 +240,7 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
     await expect
       .poll(
         async () => {
-          const held = await serverHolds(page, tables, devicesIds);
+          const held = await serverHolds(page, tables, devicesIds, made);
           return (
             held.shifts.filter((s) => s.status === 'closed').length +
             held.orders.filter((o) => o.status === 'closed').length
@@ -249,7 +249,12 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
         { timeout: 60_000 },
       )
       .toBe(2 + 6);
-    const held = await serverHolds(page, tables, devicesIds);
+    const held = await serverHolds(page, tables, devicesIds, made);
+    // Every order the server holds with this test's dishes is on one of its tables: none
+    // doubled off a table (a moved order with no table, say).
+    expect(
+      held.orders.filter((o) => o.table_id === null || !tables.some((x) => x.id === o.table_id)),
+    ).toEqual([]);
     const on = (table: Table) => held.orders.filter((o) => o.table_id === table.id);
     const shiftOf = (d: Device) => held.shifts.find((s) => s.device_id === d.id);
     const shiftA = shiftOf(a);
@@ -343,14 +348,11 @@ test.describe('offline drill: a whole service in airplane mode (#177)', () => {
     ]);
     expect([reportA.tips, reportA.voids_count]).toEqual([0, 0]);
     expect([reportB.tips, reportB.voids_count, reportB.voids_amount]).toEqual([1000, 1, 3000]);
-    // A sale counts in one shift only: M6's in the shift whose payment closed it first on the
-    // server (contract section 5.5), which depends on the order of arrival. Together: six
-    // tickets and 784.00 of sales, M6 counted once.
-    expect([reportA.orders_closed, reportB.orders_closed]).toEqual(
-      reportA.orders_closed === 4 ? [4, 2] : [3, 3],
-    );
-    expect(reportA.net_sales + reportB.net_sales).toBe(78400);
-    expect(reportB.net_sales).toBe(reportB.orders_closed === 3 ? 23200 : 17400);
+    // A sale counts in one shift only, the one of the payment that closed it first by the
+    // close's own time, never by arrival (contract section 5.5): M6 closed on a, before b even
+    // opened its drawer, so it is a's sale whoever reconnects first. 610.00 + 174.00 = 784.00.
+    expect([reportA.orders_closed, reportA.net_sales]).toEqual([4, 61000]);
+    expect([reportB.orders_closed, reportB.net_sales]).toEqual([2, 17400]);
 
     // The devices show what the server holds: every table free on both registers, no S ticket
     // left in the kitchen.

@@ -305,13 +305,18 @@ export interface ServerShift {
   close: { counted_cash: number; expected_cash: number; difference: number } | null;
 }
 
-/** Everything the server holds on `tables` and the shifts of `devices`, read as a tablet pulls. */
+/**
+ * What the server holds, read as a tablet pulls: every order on `tables` or with a line of
+ * `dishes` (this test's own, so an order off its tables still shows), and the shifts of `devices`.
+ */
 export async function serverHolds(
   page: Page,
   tables: Table[],
   devices: string[],
+  dishes: Dish[] = [],
 ): Promise<{ orders: ServerOrder[]; shifts: ServerShift[] }> {
   const ids = new Set(tables.map((t) => t.id));
+  const ours = new Set(dishes.map((d) => d.id));
   const orders = new Map<string, ServerOrder>();
   const shifts = new Map<string, ServerShift>();
   let cursor = '0';
@@ -326,7 +331,8 @@ export async function serverHolds(
     };
     // A later page has the later copy of a document: keep the last one seen.
     for (const o of body.changes.orders) {
-      if (o.table_id !== null && ids.has(o.table_id)) orders.set(o.id, o);
+      const onOurs = o.table_id !== null && ids.has(o.table_id);
+      if (onOurs || o.lines.some((l) => ours.has(l.menu_item_id))) orders.set(o.id, o);
     }
     for (const s of body.changes.shifts ?? []) {
       if (devices.includes(s.device_id)) shifts.set(s.id, s);

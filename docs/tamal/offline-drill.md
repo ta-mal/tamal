@@ -161,7 +161,8 @@ The test then checks:
   dishes (name and menu item), the total and the payments of the hand count, to the centavo
   (method, amount, tip and the drawer that took each, none reversed). The void stays and names
   who authorized it. All three rounds of S stay, and so does the kitchen's Listo on S. Every
-  line, payment and event id appears once. Only M6 is flagged: `sync_conflict`, since it was
+  line, payment and event id appears once, and no order with the test's dishes is off its
+  tables. Only M6 is flagged: `sync_conflict`, since it was
   paid twice, which is more than it owes (section 5.1, `needs_a_person`). Both payments are
   kept for a person to sort out.
 - **The money:** both shifts are closed with the expected cash (1,000.00 and 500.00) and no
@@ -169,9 +170,9 @@ The test then checks:
   - a: cash 4 / 552.00 and card 1 / 58.00, no tips, no voids;
   - b: cash 1 / 116.00 and card 2 / 116.00 with a 10.00 tip, and one void of 30.00.
 
-  M6's sale counts in the shift of whichever payment reached the server first (section 5.5),
-  so a's report has 3 or 4 tickets and b's 3 or 2. Together they have 6 tickets and 784.00 of
-  sales.
+  A sale counts in the shift of the payment that closed it first by the close's own time, never
+  by arrival (section 5.5). M6 closed on a before b opened its drawer, so it is a's sale in
+  every order: a has 4 tickets and 610.00 of sales, b has 2 tickets and 174.00.
 - **The devices:** both registers show every table free, and the kitchen has no ticket of S
   left.
 
