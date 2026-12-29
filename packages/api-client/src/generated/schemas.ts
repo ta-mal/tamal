@@ -2512,7 +2512,8 @@ export type OrderEventKind =
   | 'dish_refunded'
   | 'kitchen_fired'
   | 'change_corrected'
-  | 'table_allergy';
+  | 'table_allergy'
+  | 'picked_up';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**

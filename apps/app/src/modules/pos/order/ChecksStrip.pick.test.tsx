@@ -57,7 +57,9 @@ describe('the Cuentas strip picks the current check after a split by dish (#1737
   it('makes each check a button and lights the current one', () => {
     const order = byDish();
     const markup = html(order, checkId(order, 2));
-    expect(markup.match(/class="pos-check-text pos-check-pick"/g)).toHaveLength(2);
+    // #2018: "Al centro" first, then each check.
+    expect(markup.match(/class="pos-check-text pos-check-pick"/g)).toHaveLength(3);
+    expect(markup).toMatch(/aria-pressed="false"[^>]*><span class="pos-check-name"[^>]*>Al centro/);
     expect(markup).toMatch(/aria-pressed="false"[^>]*>.*Cuenta 1/);
     expect(markup).toMatch(/aria-pressed="true"[^>]*>.*Cuenta 2/);
   });
