@@ -132,7 +132,7 @@ export function useFloorActions({
         release(targets.flatMap(servedIds));
       },
       UNDO_MS,
-      Date.now,
+      stampNow,
       {
         put: (mark) => putHeldServe(localDb, { ...mark, device: device.current }),
         drop: (id) => dropHeldServe(localDb, id),
