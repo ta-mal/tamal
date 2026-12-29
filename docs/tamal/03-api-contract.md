@@ -1327,8 +1327,8 @@ not), at its `amount` (never its tip), on the business date of its own `at` (the
 its bill's (#1687's rule), for a bill of a business date up to 7 days before it (`REFUND_REACH_DAYS`, as the corte reads them);
 the server reads those older bills only for their refunds. `hour`: the local hour of its `at` (a row may hold only a refund:
 `tickets` 0, `net_sales` 0). `staff`: who held the table when the payment it gives back was taken (whom that payment's sale is
-credited to), else who held the bill when it closed; rows sort by `net_sales - dish_refunds`. A payment whose whole tip a
-refund gave back carries no `tips` (as the waiters' payout counts it).
+credited to), else who held the bill when it closed; rows sort by `net_sales - dish_refunds`. The tip a refund gave back comes
+off the total's `tips` and that waiter's on the refund's day (the corte's `dish_refund_tips`), never below 0.
 
 **Alerts**
 

@@ -23,6 +23,7 @@ from tamal_contracts.finance import SalesGroupBy, SalesRow
 from tamal_pos_core.day_sales import day_sales
 from tamal_pos_core.dish_refund import refund_amount
 from tamal_pos_core.shift_report import shift_report
+from tamal_pos_core.whole_bill import whole_bill_plan
 
 ANA, BETO = UUID(int=15), UUID(int=16)
 NAMES = {ANA: "Ana", BETO: "Beto"}
@@ -131,6 +132,73 @@ def test_a_tip_given_back_is_no_sale_and_no_longer_a_tip() -> None:
     assert _sold(total) == report.net_sales - report.dish_refunds
     assert total.tips == report.tips - report.dish_refund_tips == 0
     assert [(r.label, _sold(r), r.tips) for r in rows] == [("Ana", GRINGA, 0)]  # Ana's table
+
+
+def test_a_tip_given_back_today_of_yesterday_s_bill_comes_off_today_s_tips() -> None:
+    lines = [line(1, GRINGA)]
+    yesterday = DAY - dt.timedelta(days=1)
+    old = _bill(1, lines, [(GRINGA, 1500, ANA)], day=yesterday, closed_t=-86400)
+    old = _refund(old, 1, [(lines[0].id, "1")], tip=True)  # today 14:01, its whole tip too
+    today = _bill(2, [line(2, CORONA)], [(CORONA, 2000, ANA)])
+    _, before = _sales([old, today], SalesGroupBy.hour, yesterday)
+    assert before.tips == 1500  # what was seen yesterday stays
+    rows, now = _sales([old, today], SalesGroupBy.staff)
+    assert (now.tips, now.dish_refunds) == (500, GRINGA)
+    assert [(r.label, r.tips) for r in rows] == [("Ana", 500)]
+
+
+def test_a_whole_bill_refund_on_two_payments_of_two_waiters_matches_the_corte() -> None:
+    """#1851: "Devolver toda la cuenta" of r105's split bill handed from Ana to Beto between the
+    two payments: one part per payment, each off the waiter of its payment, tip included."""
+    lines = [line(1, GRINGA, "2"), line(2, CORONA, "2", item=1)]
+    bill = _bill(1, lines, [(13000, 0, ANA), (13000, 1950, BETO)])
+    to_beto = p.OrderEvent(
+        id=uid(5, 91), kind=p.OrderEventKind.waiter_changed, at=at(20), by=ANA,
+        device_id=UUID(int=20), data={"from": str(ANA), "to": str(BETO)},
+    )  # fmt: skip
+    cash, card = bill.payments
+    card = card.model_copy(update={"created_at": at(30)})
+    bill = bill.model_copy(
+        update={"payments": [cash, card], "events": [*bill.events, to_beto], "closed_at": at(30)}
+    )
+    plan = whole_bill_plan(bill)
+    assert plan is not None and len(plan.parts) == 2
+    parts = []
+    for k, part in enumerate(plan.parts):
+        data = p.DishRefundData(
+            payment_id=UUID(part.payment_id), shift_id=SHIFT_ID,
+            items=[p.RefundItem(line_id=UUID(i), qty=q) for i, q in plan.items],
+            amount=part.amount, tip=part.tip, cycle=0, whole_bill_id=uid(8, 1),
+        ).model_dump(mode="json")  # fmt: skip
+        ev = event(150 + k, "dish_refunded", t=60, authorized_by=MANAGER)
+        parts.append(ev.model_copy(update={"data": data}))
+    refunded = bill.model_copy(update={"events": [*bill.events, *parts]})
+    report = shift_report(shift(), [refunded], [], location_name="C", names=NAMES, shifts=[])
+    rows, total = _sales([refunded], SalesGroupBy.staff)
+    assert total.dish_refunds == report.dish_refunds == 26000  # the bill once, not per part
+    assert _sold(total) == report.net_sales - report.dish_refunds == 0
+    assert total.tips == report.tips - report.dish_refund_tips
+    assert sorted((r.label, r.dish_refunds) for r in rows) == [("Ana", 13000), ("Beto", 13000)]
+    assert sum(_sold(r) for r in rows) == 0
+
+
+def test_a_refunded_bill_reopened_later_keeps_the_refund_off_as_the_corte_does() -> None:
+    """The corte counts a refund by its drawer, whatever its bill does next: reopened, the bill
+    is no sale until it closes again, and the money given back still went."""
+    bill = _r105()
+    reopened = bill.model_copy(
+        update={
+            "status": p.OrderStatus.open,
+            "closed_at": None,
+            "reopen_count": 1,
+            "events": [*bill.events, event(9, "reopened", t=120, cycle=1)],
+        }
+    )
+    report = shift_report(shift(), [reopened], [], location_name="C", names=NAMES, shifts=[])
+    rows, total = _sales([reopened], SalesGroupBy.hour)
+    assert (total.net_sales, total.dish_refunds) == (report.net_sales, report.dish_refunds)
+    assert _sold(total) == report.net_sales - report.dish_refunds == -GRINGA
+    assert sum(_sold(r) for r in rows) == _sold(total)
 
 
 def test_a_refund_an_hour_later_comes_off_the_hour_it_was_made() -> None:

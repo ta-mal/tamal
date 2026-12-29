@@ -34,9 +34,9 @@ days, by hour or by waiter, from the POS documents (`GET /v1/reports/sales` with
   yesterday's bill comes off today. By hour: the local hour of its `at` (a row with no bill may
   hold only a refund). By waiter: who held the table when the payment it gives back was taken
   (`waiter_at` its `created_at`, whom `sales_by_waiter` credits that payment's sale), else who
-  held the bill when it closed. A payment whose whole tip a refund gave back carries no tip
-  (`tip_refunded_at`, as the waiters' payout and "Mi turno" count it). `item` keeps its own
-  rule (#1859).
+  held the bill when it closed. The tip a refund gave back (its `tip`, the corte's
+  `dish_refund_tips`) comes off the day's `tips`, and the same waiter's, on the refund's day
+  (never below 0). `item` keeps its own rule for `dish_refunds` (#1859).
 
 - **By dish** (#1859, proposed, "mas-vendido"): each dish's units and money on the closed
   bills, voids, courtesies and refunded units out (`item_sales.by_item`); the total carries what
@@ -56,7 +56,7 @@ from tamal_contracts.finance import SalesGroupBy, SalesRow
 from tamal_contracts.pos import Order, OrderStatus, Payment
 from tamal_pos_core.context import business_date
 from tamal_pos_core.corte_voids import kitchen_voids
-from tamal_pos_core.dish_refund import REFUND_REACH_DAYS, standing_refunds, tip_refunded_at
+from tamal_pos_core.dish_refund import REFUND_REACH_DAYS, standing_refunds
 from tamal_pos_core.hand_overs import waiter_at
 from tamal_pos_core.item_sales import by_item
 from tamal_pos_core.money_cap import capped
@@ -109,9 +109,11 @@ def _standing(orders: Iterable[Order]) -> list[tuple[Order, Payment]]:
 @dataclass(frozen=True)
 class DayRefund:
     """A dish refund the corte counts, as the day's lists place it: its `amount` (centavos, no
-    tip), the local hour of its `at` and the waiter it comes off (None: nobody's)."""
+    tip), the tip it gave back, the local hour of its `at` and the waiter it comes off (None:
+    nobody's)."""
 
     amount: int
+    tip: int
     hour: str
     waiter: UUID | None
 
@@ -138,7 +140,7 @@ def day_refunds(
             if not start <= day <= end or (day - o.business_date).days > REFUND_REACH_DAYS:
                 continue
             who = waiter_at(o, pay.created_at) or holder_at_close(o)
-            out.append(DayRefund(r.data.amount, _local_hour(r.event.at, zone), who))
+            out.append(DayRefund(r.data.amount, r.data.tip, _local_hour(r.event.at, zone), who))
     return out
 
 
@@ -167,8 +169,8 @@ def day_sales(
         for o in ours
         if o.status is OrderStatus.closed and counts_as_ticket(o, voids_only=voids_only)
     ]
-    # TM-2030: a payment whose whole tip a dish refund gave back carries none
-    standing = [(o, pay) for o, pay in _standing(ours) if tip_refunded_at(o, pay.id) is None]
+    standing = _standing(ours)
+    refunds = day_refunds(listed, start=start, end=end, timezone=timezone, cutoff=cutoff)
     ended = [o for o in ours if o.status is not OrderStatus.open]
     voids_count, voids_amount = kitchen_voids(ended, ended)
     total = SalesRow(
@@ -179,12 +181,12 @@ def day_sales(
         discounts=capped(o.totals.discount for o in closed),
         voids_count=voids_count,
         voids_amount=capped([voids_amount]),
-        tips=capped(pay.tip for _, pay in standing),
+        # TM-2030: less the tips the days' refunds gave back (the corte's `dish_refund_tips`)
+        tips=max(0, capped(pay.tip for _, pay in standing) - capped(r.tip for r in refunds)),
     )
     if group_by is SalesGroupBy.item:
         rows, refunded = by_item(closed)
         return rows, total.model_copy(update={"dish_refunds": refunded})
-    refunds = day_refunds(listed, start=start, end=end, timezone=timezone, cutoff=cutoff)
     total = total.model_copy(update={"dish_refunds": capped(r.amount for r in refunds)})
     if group_by is SalesGroupBy.hour:
         return _by_hour(closed, refunds, ZoneInfo(timezone)), total
@@ -235,6 +237,7 @@ def _by_staff(
     for r in refunds:
         if r.waiter is not None:
             back[r.waiter] = back.get(r.waiter, 0) + r.amount
+            tips[r.waiter] = tips.get(r.waiter, 0) - r.tip
     people = set(sold) | set(bills) | set(tips) | set(back)
     rows = [
         _row(
@@ -242,7 +245,7 @@ def _by_staff(
             names.get(who, UNKNOWN_NAME),
             net=capped([sold.get(who, 0)]),
             tickets=bills.get(who, 0),
-            tips=capped([tips.get(who, 0)]),
+            tips=capped([max(0, tips.get(who, 0))]),
             refunds=capped([back.get(who, 0)]),
         )
         for who in people
