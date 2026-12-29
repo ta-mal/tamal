@@ -53,6 +53,8 @@ import type {
   Device,
   DeviceUpdate,
   DishCostDetail,
+  DollarRate,
+  DollarRateSet,
   ErrorResponse,
   Expense,
   ExpenseCategory,
@@ -3591,6 +3593,35 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  setDollarRate: {
+    operationId: 'set_dollar_rate',
+    operationName: 'setDollarRate',
+    method: 'PUT',
+    path: '/v1/locations/{id}/dollar-rate',
+    url: '/v1/locations/{id}/dollar-rate',
+    route: 'PUT /v1/locations/:id/dollar-rate',
+    tag: 'staff-and-devices',
+    tags: ['Staff and devices'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   setItemAvailability: {
     operationId: 'set_item_availability',
     operationName: 'setItemAvailability',
@@ -5469,6 +5500,14 @@ export type OperationTypes = {
     body: CutoverUpdate;
     headers: never;
     response: LocationCutover;
+    error: ErrorResponse;
+  };
+  setDollarRate: {
+    pathParams: { id: string };
+    query: never;
+    body: DollarRateSet;
+    headers: never;
+    response: DollarRate;
     error: ErrorResponse;
   };
   setItemAvailability: {

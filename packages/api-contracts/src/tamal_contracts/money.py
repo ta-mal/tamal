@@ -55,6 +55,14 @@ def round_half_up(value: Decimal) -> int:
     return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
+def usd_value(usd_cents: int, rate: Decimal) -> int:
+    """TM-2105 (proposed): what US dollars are worth in pesos, in centavos: the US cents times
+    the rate (pesos per dollar, `UsdRate`), rounded once to the whole centavo, half up (contract
+    section 5). US$20.00 at 17.25 is 2000 x 17.25 = 34500 centavos ($345.00); US$0.01 at 17.255
+    is 17.255, so 17 centavos; US$1.10 at 17.5 is 1925. A dollar payment's `tendered` is this."""
+    return round_half_up(Decimal(usd_cents) * rate)
+
+
 def split_evenly(total: int, parts: int) -> list[int]:
     """Divide centavos in equal parts; the first parts take the remainder. Always sums to total."""
     if parts < 1 or total < 0:

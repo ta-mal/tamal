@@ -8,6 +8,7 @@ The OpenAPI document this app produces is the contract of record
 
 import asyncio
 import os
+import re
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
@@ -24,12 +25,14 @@ from tamal_contracts.common import ErrorBody, ErrorCode, ErrorDetail, ErrorRespo
 from tamal_contracts.permissions import (
     PIN_SESSION_EXCLUDED_PERMISSIONS,
     PIN_SESSION_HELD_WRITES,
+    PIN_SESSION_WRITES,
     Role,
     permissions_of,
 )
 from tamal_mock_api import (
     routes_availability,
     routes_core,
+    routes_dollar_rate,
     routes_erp,
     routes_pos,
     routes_qr_office,
@@ -250,6 +253,17 @@ async def _one_request_at_a_time(request: Request, call_next: Any) -> Any:
         return await call_next(request)
 
 
+_PIN_SESSION_WRITE = re.compile(
+    "|".join(
+        f"{method} " + re.sub(r"\\\{\w+\\\}", "[^/]+", re.escape(path))
+        for method, path in sorted(PIN_SESSION_WRITES)
+    )
+)
+"""TM-2105 (proposed): the writes outside `/v1/pos/*` a PIN session token makes all the same
+(`PIN_SESSION_WRITES`): a manager sets today's dollar rate from Caja (`routes_dollar_rate`; its
+route checks `pos.reopen`)."""
+
+
 @app.middleware("http")
 async def _pin_sessions_read(request: Request, call_next: Any) -> Any:
     """#593, as the real API (contract 5.7): a PIN session token is taken on `GET` only outside
@@ -261,6 +275,7 @@ async def _pin_sessions_read(request: Request, call_next: Any) -> Any:
         and is_pin_token(token.strip())
         and request.method != "GET"
         and not request.url.path.startswith("/v1/pos/")
+        and not _PIN_SESSION_WRITE.fullmatch(f"{request.method} {request.url.path}")
     ):
         refused = forbidden()
         return JSONResponse(refused.body.model_dump(mode="json"), status_code=refused.status)
@@ -279,6 +294,7 @@ app.add_middleware(
 app.include_router(routes_core.public)
 app.include_router(routes_core.router)
 app.include_router(routes_staff_today.router)  # #1736: a manager's "Hoy trabajan"
+app.include_router(routes_dollar_rate.router)  # TM-2105: a manager sets today's dollar rate
 app.include_router(routes_pos.device)
 app.include_router(routes_pos.office)
 app.include_router(routes_pos.mock)

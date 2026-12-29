@@ -38,6 +38,7 @@ from tamal_contracts.common import (
     Qty,
     Rate,
     Text,
+    UsdRate,
 )
 from tamal_contracts.common import NoteText as Note
 
@@ -509,6 +510,13 @@ class TipApproval(Model):
     authorization_proof: Proof
 
 
+class UsdTender(Model):
+    """Since TM-2105 (proposed): the US dollars a guest paid with, and the rate the device used."""
+
+    amount: PositiveCents = Field(description="US cents received: 2000 is a US$20 bill.")
+    rate: UsdRate = Field(description="Pesos per US dollar the device used.")
+
+
 class Payment(Model):
     """Money received for one check. Never edited: a mistake is fixed with a reversal."""
 
@@ -547,6 +555,16 @@ class Payment(Model):
         "The server keeps it only on a payment of a waiter of a location whose waiters "
         "collect, else stores the payment as plain drawer cash.",
     )
+    usd: UsdTender | None = Field(
+        default=None,
+        description="Since TM-2105 (proposed): paid in US dollars. Only with `method` cash and a "
+        "`tendered`: `tendered` is the dollars' peso value (`money.usd_value` of `usd.amount` at "
+        "`usd.rate`: US cents times the rate, rounded once, half up), `change` is in pesos, so "
+        "`tendered = amount + tip + change` holds as for any cash. Set once with the payment. A "
+        "rate that is not the location's for the order's business day (none set, turned off, "
+        "an old one) or a `tendered` that is not the dollars' peso value is never refused: the "
+        "payment is stored and counted as it came, and the order flagged `dollar_rate_mismatch`.",
+    )
     created_at: AwareDatetime
     created_by: UUID
     device_id: UUID
@@ -558,6 +576,15 @@ class Payment(Model):
             change = self.change or 0
             if self.tendered != self.amount + self.tip + change:
                 raise ValueError("tendered must equal amount + tip + change")
+        return self
+
+    @model_validator(mode="after")
+    def _dollars_are_cash(self) -> Self:
+        if self.usd is not None:
+            if self.method is not PaymentMethod.cash:
+                raise ValueError("a payment in US dollars must be cash")
+            if self.tendered is None:
+                raise ValueError("a payment in US dollars needs its peso value in tendered")
         return self
 
 
@@ -944,6 +971,13 @@ class SyncFlag(StrEnum):
     # dish that comes back does not clear it) and holds nothing. Shown to the kitchen (Cocina)
     # and managers, never to the waiter.
     sold_out_sent = "sold_out_sent"
+    # Since TM-2105 (proposed): a new dollar payment (`Payment.usd`) whose `usd.rate` is not a
+    # rate the location's dollar rate for the order's `business_date` stood at within the clock
+    # skew tolerance of the payment's `created_at` (none set, turned off, or another such as an
+    # old one), or whose `tendered` is not `money.usd_value` of its dollars at its own rate.
+    # Stored and counted as it came (its rate, its peso value). Set when the payment first
+    # arrives, kept; holds nothing.
+    dollar_rate_mismatch = "dollar_rate_mismatch"
 
 
 class OrderChangedAt(Model):
@@ -1133,6 +1167,27 @@ class PinSession(Model):
     flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
 
 
+class DollarRate(Model):
+    """Since TM-2105 (proposed): one entry of a location's US dollar rate history, set by a
+    manager from Caja (`PUT /v1/locations/{id}/dollar-rate`). Never edited: each set is a new
+    entry, and the latest of a business day stands (`PosSettings.dollar_rate`)."""
+
+    location_id: UUID
+    business_date: dt.date = Field(description="The server's, by the location's zone and cutoff.")
+    rate: UsdRate | None = Field(
+        description="Pesos per US dollar. Null: turned off for the rest of that business day."
+    )
+    set_at: AwareDatetime = Field(description="The server's clock.")
+    set_by: UUID = Field(description="The manager who set it.")
+
+
+class DollarRateSet(Model):
+    """Since TM-2105 (proposed): today's US dollar rate of a location, or null to turn dollars
+    off for the rest of the business day."""
+
+    rate: UsdRate | None
+
+
 class DenominationCount(Model):
     denomination: PositiveCents = Field(description="50000 = a $500 bill.", examples=[50000])
     count: CountOrZero
@@ -1192,6 +1247,17 @@ class ShiftClose(Model):
     counted_cash: NonNegativeCents
     expected_cash: Cents = Field(description="As the device computed it; the server recomputes.")
     difference: Cents = Field(description="counted_cash - expected_cash.")
+    counted_usd: NonNegativeCents | None = Field(
+        default=None,
+        description="Since TM-2105 (proposed): the US cents the closer counted in the drawer. "
+        "Null: not counted, or a close from before TM-2105. Part of the close, so set once with "
+        "it (a recount carries its own).",
+    )
+    expected_usd: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2105 (proposed): the US cents that should be in the drawer, as the "
+        "device computed it; the server recomputes (`ShiftReport.expected_usd`).",
+    )
     opening_float: NonNegativeCents | None = Field(
         default=None,
         description="Since v0.43 (#718): the opening float `expected_cash` was summed from, the "
@@ -2218,6 +2284,28 @@ class ShiftReport(Model):
         "close's. Null: still open.",
     )
     difference: Cents | None = None
+    expected_usd: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2105 (proposed): the US cents that should be in the drawer: the "
+        "dollars of its counted cash payments in dollars (`Payment.usd`; one reversed after the "
+        "close stays in its money, one reversed before it was never taken), and those a waiter "
+        "took at the table once a receipt of this drawer covers them (unless reversed before "
+        "its close). `expected_cash` stays pesos only: a dollar "
+        "payment adds `amount + tip - tendered` to it (the change given in pesos), and one "
+        "received from a waiter takes `tendered` off what her receipt added (contract section "
+        "5).",
+    )
+    counted_usd: NonNegativeCents | None = Field(
+        default=None,
+        description="Since TM-2105 (proposed): the US cents counted, from the close that stands "
+        "(`counted_cash`'s, a resolution aside). Null: still open, or a close with no dollar "
+        "count.",
+    )
+    usd_difference: Cents | None = Field(
+        default=None,
+        description="Since TM-2105 (proposed): `counted_usd - expected_usd`. Null while open; a "
+        "close with no `counted_usd` counts 0 when `expected_usd` is above 0, else null.",
+    )
     paid_not_in_sales: NonNegativeCents = Field(
         default=0,
         description="Since v0.9: live payments of this shift (`amount`, without tips) for "

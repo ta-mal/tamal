@@ -159,6 +159,7 @@ export const OPERATION_ACCESS = {
   revokeTablePayToken: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
   saveCountLines: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: false },
   setCutover: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: false },
+  setDollarRate: { auth: 'userAuth', permission: 'pos.reopen', idempotencyKey: false },
   setItemAvailability: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   setStaffPin: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
   startCount: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: true },

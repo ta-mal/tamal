@@ -60,10 +60,11 @@ def _decimal(
     example: str,
     *,
     least: int | None = None,
+    above: int | None = None,
 ) -> Any:
     return (
         BeforeValidator(_to_decimal),
-        Field(max_digits=max_digits, decimal_places=decimal_places, ge=least),
+        Field(max_digits=max_digits, decimal_places=decimal_places, ge=least, gt=above),
         PlainSerializer(_to_wire, return_type=str),
         WithJsonSchema(
             {
@@ -115,6 +116,19 @@ Rate = Annotated[
         "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
         "0.16",
         least=0,
+    ),
+]
+# TM-2105 (proposed): today's US dollar rate of a location, pesos per dollar. Above 0 (a dollar
+# is worth something), below 10000 (8 digits, 4 of them decimals): `numeric(8,4)` in the
+# database. The peso value of dollars at it is `money.usd_value`.
+UsdRate = Annotated[
+    Decimal,
+    *_decimal(
+        8,
+        4,
+        "Pesos per US dollar as a decimal string: '17.25'. Above 0, below 10000, up to 4 decimals.",
+        "17.25",
+        above=0,
     ),
 ]
 
