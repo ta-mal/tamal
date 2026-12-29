@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { type BrowserContext, expect, type Page, test } from './base';
 import { enter, pairByLink } from './helpers';
 import { makeDishes, OWNER, unique } from './r6-helpers';
@@ -26,10 +27,10 @@ async function openSection(page: Page, name: RegExp): Promise<void> {
   await page.getByRole('dialog', { name: 'Más secciones' }).getByRole('button', { name }).click();
 }
 
-async function outCount(page: Page): Promise<number> {
-  const answer = await page.request.get('/v1/menu/items?limit=200', { headers: OWNER });
-  const items = ((await answer.json()) as { items: { is_available: boolean }[] }).items;
-  return items.filter((i) => !i.is_available).length;
+/** The number in the chip, "Agotados (3)": the test reads it, never assumes the shared mock's. */
+async function chipCount(chip: Locator): Promise<number> {
+  const text = (await chip.textContent()) ?? '';
+  return Number(/\((\d+)\)/.exec(text)?.[1] ?? Number.NaN);
 }
 
 async function isAvailable(page: Page, id: string): Promise<boolean> {
@@ -57,7 +58,6 @@ test.describe('the owner finds what is agotado (#1967)', () => {
     const names = [unique('Cerveza'), unique('Flan')];
     const ids = await makeDishes(page, names);
     made.push(...ids);
-    const before = await outCount(page);
 
     // The cook's tablet marks both dishes in one go.
     const context = await browser.newContext({
@@ -87,12 +87,14 @@ test.describe('the owner finds what is agotado (#1967)', () => {
     const list = page.getByRole('list', { name: 'Platillos del menú' });
     await expect(list).toBeVisible();
     const chip = page.getByRole('button', { name: /^Agotados \(\d+\)$/ });
-    await expect(chip).toHaveText(`Agotados (${String(before + 2)})`);
+    // Other specs of the run may mark dishes on the shared mock: the count is read, not assumed.
+    await expect.poll(() => chipCount(chip)).toBeGreaterThanOrEqual(2);
     await chip.click();
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
 
-    // Only dishes that are out, each saying who and when.
-    await expect(list.getByRole('listitem')).toHaveCount(before + 2);
+    // Only dishes that are out, as many rows as the chip counts, each saying who and when.
+    const shown = await chipCount(chip);
+    await expect(list.getByRole('listitem')).toHaveCount(shown);
     for (const name of names) {
       const row = list.getByRole('listitem').filter({ hasText: name });
       await expect(row.getByTestId('menu-out-who')).toHaveText(
@@ -102,8 +104,9 @@ test.describe('the owner finds what is agotado (#1967)', () => {
 
     // One tap puts one back: it leaves the list and the count goes down.
     await page.getByRole('button', { name: `Volver a disponible: ${names[0] ?? ''}` }).click();
-    await expect(chip).toHaveText(`Agotados (${String(before + 1)})`);
     await expect(list.getByRole('listitem').filter({ hasText: names[0] ?? '' })).toHaveCount(0);
+    await expect.poll(() => chipCount(chip)).toBeLessThan(shown);
+    await expect(list.getByRole('listitem').filter({ hasText: names[1] ?? '' })).toHaveCount(1);
     expect(await isAvailable(page, ids[0] ?? '')).toBe(true);
     expect(await isAvailable(page, ids[1] ?? '')).toBe(false);
 

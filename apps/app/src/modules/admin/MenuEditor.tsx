@@ -50,6 +50,7 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   const [wholeMenu, setWholeMenu] = useState<MenuItem[] | null>(null);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [backing, setBacking] = useState<string | null>(null);
+  const chipRef = useRef<HTMLButtonElement>(null);
   // An account limited to some locations may be refused a dish for every location (403): the
   // form then makes the dish for its one location, or asks which of several (TM-743, TM-765).
   const admin = useAdmin();
@@ -112,10 +113,15 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   }, []);
   const categoryNames = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
-  // "Volver a disponible": one tap, no form. The dish is read as the first location sees it,
-  // as the list does.
+  // "Volver a disponible": one tap, no form, with one location. With several, a dish is out per
+  // location and this list does not say which: the dish's form opens, where "Agotado" asks
+  // which location (#1967; the per-location list is a follow-up).
   async function backOnSale(item: MenuItem) {
     if (backing !== null) return;
+    if (locations.length > 1) {
+      openForm({ k: 'edit', item });
+      return;
+    }
     setBacking(item.id);
     setNotice(null);
     try {
@@ -130,6 +136,8 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
     } finally {
       setBacking(null);
       reload();
+      // The row is gone: the keyboard goes to the chip, not to the page's start.
+      chipRef.current?.focus();
     }
   }
 
@@ -241,16 +249,19 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
                 ))}
             </select>
           </div>
-          <button
-            type="button"
-            className="menu-out-chip"
-            aria-pressed={onlyOut}
-            onClick={() => {
-              setOnlyOut((on) => !on);
-            }}
-          >
-            {S.menu.soldOutChip(soldOutCount(wholeMenu ?? items))}
-          </button>
+          {load.k === 'ready' && (
+            <button
+              type="button"
+              ref={chipRef}
+              className="menu-out-chip"
+              aria-pressed={onlyOut}
+              onClick={() => {
+                setOnlyOut((on) => !on);
+              }}
+            >
+              {S.menu.soldOutChip(soldOutCount(wholeMenu ?? everyItem))}
+            </button>
+          )}
           <button
             type="button"
             ref={newButton}
@@ -284,11 +295,11 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
         )}
         {load.k === 'ready' && items.length === 0 && (
           <p className="hint">
-            {onlyOut
-              ? S.menu.soldOutNone
-              : q === '' && categoryId === ''
-                ? S.menu.empty
-                : S.menu.emptySearch}
+            {q === '' && categoryId === ''
+              ? onlyOut
+                ? S.menu.soldOutNone
+                : S.menu.empty
+              : S.menu.emptySearch}
           </p>
         )}
         {items.length > 0 && (
