@@ -73,7 +73,7 @@ def _listed(headers: dict[str, str], **params: str) -> set[UUID]:
         cursor = page.next_cursor
         if cursor is None:
             return seen
-    raise AssertionError("more than 20 pages")
+    raise AssertionError("more than 200 pages")
 
 
 def test_a_cashier_lists_only_the_shifts_she_opened(shifts: dict[str, p.Shift]) -> None:

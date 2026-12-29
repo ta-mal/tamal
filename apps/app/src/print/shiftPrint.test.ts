@@ -62,6 +62,8 @@ describe('printing the corte', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(seen[0]?.ticket.copy).toBe(true);
     expect(seen[0]?.ticket.openDrawer).toBeFalsy();
+    // held as a copy, so the job list marks it and Caja's own corte never takes it for the original
+    expect(queue.jobs()[0]?.copy).toBe(true);
     expect(again()).toBe('copy');
     await vi.advanceTimersByTimeAsync(0);
     expect(seen).toHaveLength(2);

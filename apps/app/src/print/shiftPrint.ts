@@ -27,13 +27,16 @@ export function printShiftReport(
       context: input.context,
     });
     const id = `${prefix}copy:${newIdempotencyKey().slice(0, 8)}`;
-    queue.submit({
-      id,
-      stationId: 'cashier',
-      stationName: input.context.location.name,
-      document: 'report',
-      ticket: { ...ticket, openDrawer: false, copy: true },
-    });
+    queue.submit(
+      {
+        id,
+        stationId: 'cashier',
+        stationName: input.context.location.name,
+        document: 'report',
+        ticket: { ...ticket, openDrawer: false, copy: true },
+      },
+      { copy: true },
+    );
     return 'copy';
   }
   // The latest corte of this shift in the queue that is not itself a copy.

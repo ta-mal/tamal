@@ -96,6 +96,7 @@ export default function ErpModule(props: ModuleScreenProps) {
   }
   // #2000 (proposed, "cortes-anteriores"): on a PIN tablet, Turnos de caja is Caja's "Cortes
   // anteriores" (the server decides whose: a manager's every closed shift of the location)
+  // TODO: #2022 the back office (an account session) lists them too, not the placeholder
   if (tablet !== null && props.moduleId === 'reports' && canReadPastCortes(tablet.permissions)) {
     built.shifts = <PastCortes />;
   }
