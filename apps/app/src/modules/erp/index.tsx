@@ -137,7 +137,9 @@ export default function ErpModule(props: ModuleScreenProps) {
         'inventory',
         'purchasing',
         'alerts',
-        ...(reportsNote ? ['reports' as const] : []),
+        // TODO: #2022 a click-through test of Reportes > Turnos de caja on a PIN tablet
+        // the section list stays when Turnos de caja holds the cortes (#2000)
+        ...(reportsNote && built.shifts === undefined ? ['reports' as const] : []),
       ]}
     />
   );
