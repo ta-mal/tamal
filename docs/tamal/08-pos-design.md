@@ -325,6 +325,10 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   price does not change; a location's own list still wins), then a text field. **Tapping a chip adds the dish
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
+  **A dish of more than one unit** (a quantity above 1, or "(orden de N)" in its name): the chip
+  first shows a row "¿A cuántos? 1 · 2 · 3 (todos)" with all preselected, and the number tapped
+  adds the dish with the note "2 sin cebolla"; "todos" keeps the plain chip text (#1865, proposed,
+  recommended default). A dish of one unit adds at the chip, as before.
 - **Alergia** (#1547, #1775, proposed, recommended default, waiter loop r39): the Nota sheet's red
   "Alergia" row offers the dish's own allergens, then Cacahuate, Nueces, Mariscos, Trigo/gluten,
   Leche, Huevo, Soya, then what was typed as "Otra" on the table, then "Otra". The kitchen bar
