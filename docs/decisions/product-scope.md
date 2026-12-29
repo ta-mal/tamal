@@ -59,7 +59,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 ### 2026-12-29 · The POS takes the redesign too (#2052, proposed)
 
 - Status: proposed
-- Decided by: Arturo (#2052, which asks for the new look on Mesas); ERMO has not confirmed it
+- Decided by: Arturo (#2052, which asks for the new look on Mesas; on 2026-12-29 he decided to merge it without waiting for ERMO); ERMO has not confirmed it
 - Why: the POS and the ERP share one set of tokens, so a different look on the POS would need its own values.
 - What it means: the POS changes colours, buttons and fields with the rest of the app; the layout and tap rules of `docs/tamal/08-pos-design.md` stay. If confirmed, it supersedes "The POS uses the same Forest Glaze look as the rest of the app" (2026-12-19).
 - Links: #2052, the open question of the same date above, `docs/tamal/08-pos-design.md`.
