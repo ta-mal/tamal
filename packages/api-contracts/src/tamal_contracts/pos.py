@@ -581,6 +581,16 @@ class OrderEventKind(StrEnum):
     merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
+    # Since v0.241.0 (#1854, proposed, recommended default "cerrar-en-cero"): "Cerrar cuenta ·
+    # $0.00" closes a bill its discounts or courtesies leave at $0.00 with no payment (open, a
+    # line that counts, total 0, nothing due, no payment standing: `tamal_pos_core.zero_close`,
+    # vectors `close_at_zero.json`). Its `closed` event's `data` is `{line_ids}`: the canonical
+    # ids of the lines that counted when it closed. Its `by` needs `pos.pay` (stored and flagged
+    # `permission_missing` without it). A bill stored closed with no payment standing that holds
+    # a line that counts named by no such event (a dish another tablet added meanwhile), or whose
+    # such events name more different lists than its reopenings plus one (once per cycle, never
+    # a "Deshacer cobro"), is
+    # `sync_conflict`.
     closed = "closed"
     receipt_printed = "receipt_printed"
     # What happened to a ticket on its way to paper. `data` says which one (section 5.6).
@@ -725,7 +735,7 @@ class OrderEventKind(StrEnum):
     # only adds caution), and nothing takes one off. Joining a bill into another carries its marks
     # onto the one that stays (a new event naming the same allergens and words).
     table_allergy = "table_allergy"
-    # Since v0.230.0 (#1811, approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47):
+    # Since v0.250.0 (#1811, approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47):
     # "Pasar a…" on a dish of a Cocina ticket: the dish goes to another station's screen and
     # printer (a drink whose menu slip said Cocina goes to Barra). `data` is
     # `{line_id, from_station_id, to_station_id}`, each id in its canonical form. Added like any
