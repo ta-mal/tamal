@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { canCloseAtZero } from '../../../local/closeAtZero';
 import { useKitchenStaff } from '../../../local/useKitchen';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -455,6 +456,11 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   onDismissError: () => void;
   /** Opens the payment sheet; left out for a person without `pos.pay`, so there is no button. */
   onPay?: (() => void) | undefined;
+  /**
+   * #1854: "Cerrar cuenta · $0.00" in Cobrar's place on a bill its discounts or courtesies leave
+   * at $0.00 (`canCloseAtZero`), once nothing waits to be sent. Left out like `onPay`.
+   */
+  onCloseAtZero?: (() => void) | undefined;
   sending: boolean;
   /** D11: the station whose ticket is at the printer; the Enviar button names it. */
   printingAt?: string | null | undefined;
@@ -528,6 +534,7 @@ export function Ticket({
   error,
   onDismissError,
   onPay,
+  onCloseAtZero,
   sending,
   printingAt,
   sendTo,
@@ -1218,6 +1225,22 @@ export function Ticket({
               <PayAmount order={order} origins={origins} />
             </button>
           )}
+          {onCloseAtZero !== undefined &&
+            order !== null &&
+            rows.length > 0 &&
+            unsent === 0 &&
+            canCloseAtZero(order) && (
+              <button
+                type="button"
+                className="btn btn-primary btn-pos pos-pay-button"
+                data-testid="close-at-zero"
+                disabled={sending}
+                onClick={onCloseAtZero}
+              >
+                <Icon name="cash" />
+                {S.pos.ticket.closeAtZero(formatCentavos(order.totals.total))}
+              </button>
+            )}
         </div>
       </footer>
     </section>
