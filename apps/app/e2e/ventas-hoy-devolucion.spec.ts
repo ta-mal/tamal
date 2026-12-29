@@ -1,5 +1,5 @@
 import { expect, type Page, test } from './base';
-import { enter, openPay, pairByLink, tapDish, typePin } from './helpers';
+import { enter, floorDrawn, handOutPaid, openPay, pairByLink, tapDish, typePin } from './helpers';
 import { listOrderIds } from './server-orders';
 import { navigation } from './shell-helpers';
 import { giveUp, OWNER, ownTeam } from './team';
@@ -108,6 +108,9 @@ test.describe('Ventas de hoy takes a refunded dish off, as the corte does (TM-20
         await tapDish(menu.getByRole('button', { name: new RegExp(gringa) }));
       }
       await expect(page.getByTestId('order-total')).toHaveText('$170.00');
+      const head = page.locator('.pos-order-head .pos-folio');
+      await expect(head).toHaveText(/\S/);
+      const folio = ((await head.textContent()) ?? '').trim();
       await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
       const pay = page.getByRole('dialog', { name: 'Cobrar' });
       await pay.getByRole('radio', { name: 'Efectivo' }).check();
@@ -115,6 +118,9 @@ test.describe('Ventas de hoy takes a refunded dish off, as the corte does (TM-20
       await pay.getByRole('button', { name: 'Cobrar $170.00' }).click();
       await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
       await page.getByRole('button', { name: 'Listo' }).click();
+      // #1817: a take-out paid before the kitchen is done waits on "Para llevar" until Entregar
+      await floorDrawn(page);
+      await handOutPaid(page, folio);
 
       // the guest was charged one too many: Devolver un platillo, one Gringa, her own PIN. Her
       // bill by its id (other workers' closed bills share the list), once the server has it.

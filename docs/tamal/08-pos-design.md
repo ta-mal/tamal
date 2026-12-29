@@ -132,6 +132,7 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
                          ├─► Acciones de mesa (⋯ o mantener presionada): Imprimir cuenta ·
                          │       Dividir · Cambiar de mesa · Unir · Cambiar mesero
                          ├─► Para llevar · Venta rápida (sin mesa)
+                         ├─► Para llevar pagados (Entregar, + Agregar; #1817)
                          ├─► Cuentas cerradas (reimprimir, reabrir con PIN)
                          └─► Mi turno (mesero)            Caja (cajero): turno, movimientos, corte
 ```
@@ -154,6 +155,12 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   table whose dish nobody sent reads "sin enviar · 28 min" in the clock's place, amber at the
   same mark, so the quietest delay is not invisible. A dish held on purpose ("En espera") does
   not count.
+- **The kitchen's pace (manager only; proposed, recommended default, waiter loop r72, #1915).**
+  The first chip of that strip reads "Cocina: 3 atrasadas · prom. 14 min", red while any open
+  ticket of a kitchen station is "atrasada" (sent 10 minutes ago or more, the tiles' mark), "Cocina:
+  al día · prom. 7 min" otherwise; "prom." is the average from Enviar to Listo of the tickets marked
+  Listo in the last hour, left out when there are none. One tap opens Cocina showing only the late
+  tickets; Cocina's header says the same count ("3 atrasadas", a button that shows them or all).
 - **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
   bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
@@ -300,6 +307,19 @@ agent knows the contract part). "Today" names the file it changes.
   "RECOGE 13:40", the floor card says "Recoge 13:40" ("Programado" while held), and named or
   timed take-outs are never behind "Ver todos". Rules: `docs/decisions/pos-sync.md` entry "A
   take-out for later", contract section 5.12.
+- **Para llevar, paid before pickup (#1817, approved by ERMO 2026-12-27, waiter loop r49,
+  "para-llevar-en-mesas"):** a take-out paid before it is handed over stays in a **Para llevar**
+  row near the top of Mesas ("Pagados, por entregar"), not in Cuentas cerradas: one card per
+  guest with the name and folio, "Pagado · Transferencia", the kitchen's state (**En cocina N
+  min**, then **Listo**) and the amount, and two buttons. **Entregar** (1 tap, no PIN) hands it
+  over and moves it to Cuentas cerradas ("Entregada a las 13:52"). **+ Agregar** opens a new bill
+  under the same name, paid on its own with no PIN; the paid bill is never reopened, and the card
+  then shows both folios, both methods and their sum, and Entregar hands both over. One bag per
+  line: the first (Listo first, then the newest) and "Ver todos (N)" for the rest, as "Sin mesa"
+  (proposed, recommended default). Paid at the
+  counter with nothing left in the kitchen, it is handed over with the payment (proposed,
+  recommended default). An unpaid take-out stays in "Sin mesa" as before. Rules:
+  `docs/decisions/entries/pos-sync/TM-1817.md`, contract section 5.15.
 
 ### 5.2 Add dishes (rows 3 to 8)
 
@@ -607,6 +627,12 @@ tips by method, and a line saying what is still on this device only. Built from 
 the device; when online it adds what other devices did. A waiter with open tables who taps
 **Salir** is asked to hand them over first. (Open question 12.)
 
+Addition (TM-2100, waiter loop r114, proposed, recommended default "entregaste"). Where waiters
+collect cash, the yellow ENTREGA card goes once the cashier taps **Recibir**, but Mi turno keeps a
+quiet read-only line per receipt of today: "Entregaste $170.00 a Beto a las 12:00 p. m." (amount
+received, the cashier's first name, the time of the receipt). Several hand-ins are several lines.
+No new tap; a receipt the cashier corrects changes the line (a correction to nothing removes it).
+
 ### 5.10 Cocina: Listo, Deshacer and Listas
 
 Design addition (#1658, waiter loop r20, proposed, recommended default; not in the approved
@@ -723,6 +749,15 @@ a refund shows its amount below zero and no bar), and each waiter's row takes it
 whose payment it gave back, so the hours and the waiters still add up to "Vendido". "Lo más vendido
 hoy" keeps its own note ("No incluye $85.00 de platillos devueltos.").
 
+Design addition (#1970, waiter loop r90, proposed, recommended default "anulaciones-del-dia"; it shows
+what the order already records). Under the total, one closed line **Cancelaciones N $X** opens with
+one tap to each void of the day, as the corte's "Cancelaciones" group lists them: "1 Corona · Mesa 2
+$45.00", "19:02 · Anuló Ana · Autorizó Marisol", "Se capturó mal · No se preparó". It reads `GET
+/v1/reports/voids` (the server's voids, `reports.read` only), so it works on a phone with no corte.
+A closed bill (Cuentas cerradas) keeps its voided dishes under "Anulados", struck through, with the
+same two lines, read-only. The corte's top card says "Cerró Marisol a las 19:06", and Caja's button
+to the last closed shift reads "Ver el corte del último turno".
+
 ## 6. Cashier flows
 
 A waiter has no **Cobrar** today (#727: only `pos.pay`). These flows are the cashier's and a
@@ -770,6 +805,17 @@ order's name (or the app alone), so it is never cash: it is in no expected cash,
 and no change, and the corte lists it under "Apps de reparto (en Otro)", one row per app
 (`Rappi (1) $170.00`), below the methods. A guest who pays cash after all: one tap on Efectivo,
 counted as cash as always.
+
+Design addition (#1954 "caja-cerrada", waiter loop r83, proposed, recommended default; not in the
+approved design): with **Efectivo** chosen on a tablet whose own drawer is not open, who may open a
+shift reads it in the sheet. With another drawer of the location open, the amber chip "Caja
+cerrada · Abrir turno" sits beside the title "Cobrar" (no extra height, so the sheet still fits a
+phone, #1192); a tap shows above the cash "Caja cerrada. Si cobras así, el efectivo cuenta en la
+caja de Beto.", "Fondo de caja" and **Abrir turno**; untapped, the bills stay and work as before
+(the cash then counts in that drawer, #1250); card and the other methods never see it. With none open anywhere no method
+can be charged, so every method shows "Caja cerrada. Abre el turno para cobrar." with the float
+field at once, and the method's fields and **Cobrar** wait for the opening. Entry in
+`docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
@@ -876,6 +922,17 @@ read their time on the same clock and zone as the opening line (the server's, th
 a row of another day than today names its date, small, above the time ("sáb 26 dic" / "11:21 a.
 m."). No tap changes. Entry in `docs/decisions/pos-sync.md` ("Caja reads its times on the server's
 clock").
+
+Note, proposed (#1954 "caja-cerrada", 2026-12-28, waiter loop r83, recommended default, design
+addition; ERMO did not answer): while this tablet has no open shift of its own, who may open one
+(`pos.shift`) sees an amber chip **Caja cerrada · Abrir turno** after "Con internet" and "Al día"
+on every screen but Caja; one tap opens Caja with **Fondo de caja** focused (0 taps to notice, 1
+to get there). Caja's opening text reads "Cuenta el efectivo que dejas en el cajón y ábrelo para
+llevar el corte de hoy." (it no longer says the shift is needed to charge, which was false with
+another drawer open), and Caja lists, before and after the opening, "Efectivo cobrado antes de
+abrir caja · $85.00" with "Lo cuenta el corte de Beto, no el de esta caja." for the cash this
+tablet charged into another register's drawer before its own opened. The pay sheet's inline
+opening is in 6.1. Entry in `docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
 
 ### 6.3 Refund a dish of a closed bill (addition)
 
