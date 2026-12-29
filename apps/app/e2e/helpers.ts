@@ -385,7 +385,8 @@ export async function floorDrawn(page: Page): Promise<void> {
 
 /**
  * TM-2025: waits until the floor is settled, by the app's own word: `data-settled="true"` on
- * `.pos-floor` means no sync cycle is running and the floor is a read of the data as it is now.
+ * `.pos-floor` means no sync cycle is running and the floor is a read of the data as it is now
+ * (the next cycle can still start a moment later: `tapTable` covers that).
  * The chip is no signal for this: it shows "Al día" before the first pull has run and says
  * "Sincronizando…" only after a second, so a pull that brings another device's table (and moves
  * every tile) shows nothing. A tap on a tile in that moment presses one tile and releases on the
@@ -405,6 +406,8 @@ export async function floorSettled(page: Page): Promise<void> {
  */
 export async function tapTable(page: Page, tile: Locator, opened: Locator): Promise<void> {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
+    // A slow screen may have opened after the last wait gave up: the floor is gone, so done.
+    if (await opened.isVisible()) return;
     await floorSettled(page);
     await tile.click();
     const done = await opened.waitFor({ timeout: attempt < 3 ? 4_000 : 30_000 }).then(
