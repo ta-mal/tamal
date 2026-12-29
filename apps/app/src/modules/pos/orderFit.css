@@ -20,6 +20,11 @@
     gap: 0;
     font-size: 0;
   }
+  /* #1935: except in a round of two people, where each dish says whose it is: "Enviado 14:51 · Beto". */
+  .pos-tline.is-sent > .pos-sent-mark.has-who {
+    gap: 4px;
+    font-size: 13px;
+  }
   .pos-tline.is-sent > .pos-sent-mark .icon {
     flex: none;
   }
