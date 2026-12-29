@@ -43,7 +43,6 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.cancel_cycle import event_cycle
-from tamal_pos_core.carry_follow import charges_the_same, discount_clock
 from tamal_pos_core.change_fix import fix_data
 from tamal_pos_core.dish_refund import refund_data
 from tamal_pos_core.qr import QR_REFUND_REASON
@@ -144,26 +143,6 @@ def _same_fact(before: OrderLine, after: OrderLine) -> bool:
     )
 
 
-def _follows_its_source(
-    line: OrderLine, had: Mapping[UUID, OrderLine], pushed: Mapping[UUID, OrderLine]
-) -> bool:
-    """TM-2184: the line charges the same as the line it names, whose discount (as the server
-    holds it or as this push brings it, the later clock) changed after the line's own: the merge
-    gives the line that later discount (`carry_follow`), so the line's own never lands and is no
-    act. A later discount brought to the source by this push is that source's act, checked."""
-    named = line.replaces_line_id
-    copies = [c for c in (had.get(named), pushed.get(named)) if c is not None] if named else []
-    if not copies:
-        return False
-    fixed = copies[0]  # what the line is: the server's copy wins over a pushed one
-    latest = max(discount_clock(c) for c in copies)
-    return (
-        line.discount is not None
-        and charges_the_same(fixed, line)
-        and latest > discount_clock(line)
-    )
-
-
 def _carried_as_it_was(
     line: OrderLine, had: Mapping[UUID, OrderLine], pushed: Mapping[UUID, OrderLine]
 ) -> bool:
@@ -173,11 +152,11 @@ def _carried_as_it_was(
     checked when it arrived; what the server holds wins over a pushed copy of it), or a new line
     of this push whose own discount is a new act, checked here. A line that names itself, a loop
     or a chain that ends nowhere is no carry. Another dish, count or price is a new discount on a
-    new line, and needs a proof for that line (contract 5.7)."""
+    new line, and needs a proof for that line (contract 5.7). TM-2184: `pushed` holds the lines
+    as merged when the merge is known, so a version whose own discount lost to its source's
+    later one (`carry_follow`) is read with the discount it ends with, never the one it brought."""
     if line.id in had:
         return False
-    if _follows_its_source(line, had, pushed):
-        return True  # TM-2184: the merge gives it the source's later discount, not this one
     seen = {line.id}
     current = line
     while True:
@@ -209,12 +188,17 @@ def void_act(line_id: UUID, void: LineVoid) -> Act:
 
 
 def new_acts_of_order(
-    stored: Order | None, pushed: Order, *, typed: Order | None = None
+    stored: Order | None,
+    pushed: Order,
+    *,
+    typed: Order | None = None,
+    merged: Order | None = None,
 ) -> list[Act]:
     """What the pushed order says people did that the server did not have. `typed` (#931):
     `pushed` before its free texts were masked (#862). What is new is chosen on the masked
     `pushed`, against the masked `stored`; a discount's proof is checked against the words as
-    sent, so a discount with a masked note is no new act on every push."""
+    sent, so a discount with a masked note is no new act on every push. `merged` (TM-2184): the
+    order the merge made of them, so a line discount the merge did not keep is no act."""
     sent = typed or pushed
     # Masking keeps the lines in order and count; paired by place, not id, since a modified
     # device may repeat an id and the merge keeps the first.
@@ -230,6 +214,9 @@ def new_acts_of_order(
     pushed_lines: dict[UUID, OrderLine] = {}
     for line in pushed.lines:
         pushed_lines.setdefault(line.id, line)
+    # TM-2184: the lines as the merge left them, when it is known.
+    kept = {line.id: line for line in merged.lines} if merged is not None else {}
+    read_as = kept or pushed_lines
     for line, written in zip(pushed.lines, sent_lines, strict=True):
         had = had_lines.get(line.id)
         if had is None:
@@ -254,9 +241,10 @@ def new_acts_of_order(
         if (
             line.discount is not None
             and (had is None or had.discount != line.discount)
-            # TM-2184: a stale copy whose clock is older than the server's loses the merge
-            and (had is None or discount_clock(line) >= discount_clock(had))
-            and not _carried_as_it_was(line, had_lines, pushed_lines)  # TM-2117
+            # TM-2184: a discount the merge did not keep (a stale copy that lost to a later clock,
+            # a carried one that lost to its source's later change) is no act.
+            and (line.id not in kept or kept[line.id].discount == line.discount)
+            and not _carried_as_it_was(line, had_lines, read_as)  # TM-2117
         ):
             acts += _discount(line.discount, "line_discount", line.id, written.discount)
 

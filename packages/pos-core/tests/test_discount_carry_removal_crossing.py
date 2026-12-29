@@ -81,6 +81,45 @@ def test_a_new_percent_with_the_managers_pin_on_the_old_version_reaches_the_new_
         assert _standing(document) == [(str(CARRIED.id), thirty, 1950)]
 
 
+def test_a_removal_then_a_new_percent_end_the_same_in_every_order_of_pushes() -> None:
+    # Review round 1: once the new version followed the removal, it still follows the later 30 %.
+    thirty = proven(discount("30", t=7, by=WAITER, authorized_by=MANAGER), OLD.id, 7)
+    raised = REMOVED.model_copy(
+        update={
+            "discount": thirty,
+            "changed_at": REMOVED.changed_at.model_copy(update={"discount": at(7)}),
+        }
+    )
+    a1, a2 = A, order([raised], events=[TRAIL])
+    for pushes in ((a1, a2, B), (a1, B, a2), (B, a1, a2), (B, a2, a1), (a2, B, a1)):
+        flags, document = _after(*pushes)
+        assert flags == [], pushes
+        assert _standing(document) == [(str(CARRIED.id), thirty, 1950)], pushes
+
+
+def test_a_crafted_chain_cannot_ride_on_a_version_whose_discount_lost() -> None:
+    # Review round 1: the server holds the dish with its discount taken off at second 5. A
+    # modified tablet pushes a version with an unproven courtesy and no clock (it follows the
+    # removal and ends with none) and another on top of it with the same courtesy, clocked later.
+    stored = merge_order(held_first(), A, CHECKED).document
+    assert stored is not None
+    free = discount("100", t=6, by=WAITER, authorized_by=MANAGER).model_copy(
+        update={"authorization_proof": "A" * 43 + "="}
+    )
+    first = changed().model_copy(update={"discount": free})
+    second = line(3, 6500, t=6).model_copy(
+        update={
+            "replaces_line_id": first.id,
+            "note": "sin cebolla",
+            "discount": free,
+            "changed_at": first.changed_at.model_copy(update={"discount": at(6)}),
+        }
+    )
+    merged = merge_order(stored, order([REMOVED, first, second], events=[TRAIL]), CHECKED)
+    assert merged.document is not None
+    assert p.SyncFlag.identity_unverified in merged.result.flags
+
+
 def test_a_removal_reaches_the_end_of_a_chain_of_changes() -> None:
     seat = line(3, 6500, t=2).model_copy(
         update={"replaces_line_id": CARRIED.id, "note": "sin cebolla", "seat": 2, "discount": FIRST}

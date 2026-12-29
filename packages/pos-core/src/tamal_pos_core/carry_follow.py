@@ -4,10 +4,10 @@ TM-2117 lets Cambiar carry a dish's discount onto the new version (`replaces_lin
 charges the same: the same dish, count and gross. The carried discount keeps the clock it had
 (`changed_at.discount`). Meanwhile another tablet that had not heard of the change may take the
 discount off the old version, or give another one there with the manager's PIN, with a later
-clock. That later change reaches the version that counts: a line with a discount that charges the
-same as the line it replaces takes that line's discount, with its clock, when the source's clock
-is later.
-So for a dish the later clock wins whichever tablet arrives first, as for any fact of one line.
+clock. That later change reaches the version that counts: a line whose discount was ever written
+that charges the same as the line it replaces takes that line's discount, with its clock, when the
+source's clock is later. So for a dish the later clock wins whichever tablet arrives first, as for
+any fact of one line.
 
 Worked out on every merge from what the lines are, like `superseded_by`: it only copies a value
 with a later clock, so joining a document with itself changes nothing.
@@ -38,12 +38,13 @@ def charges_the_same(source: OrderLine, line: OrderLine) -> bool:
 
 
 def follows(source: OrderLine, line: OrderLine) -> bool:
-    """`line`, which names `source`, takes the source's discount: it has a discount (carried or
-    given), charges the same, and the source's discount changed later than the line's own. A
-    version with no discount gets none this way: a later discount of a line nobody shows is not
-    spread to another dish's version."""
+    """`line`, which names `source`, takes the source's discount: its own discount fact was ever
+    written (it has a discount, or a clock: one taken off, or one that followed before, so a
+    removal followed once still follows a later discount, in any order of pushes), it charges
+    the same, and the source's discount changed later than the line's own. A version made with
+    no discount and never given one stays so."""
     return (
-        line.discount is not None
+        (line.discount is not None or line.changed_at.discount is not None)
         and charges_the_same(source, line)
         and discount_clock(source) > discount_clock(line)
     )

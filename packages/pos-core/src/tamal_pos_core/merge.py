@@ -717,7 +717,9 @@ def merge_order(
     signed_at: dict[tuple[str, UUID], dt.datetime] = {}
     if signed is not None:
         sent_masked, _ = redact_order_texts(signed)
-        signed_at = signed_times(new_acts_of_order(stored, sent_masked, typed=signed))
+        signed_at = signed_times(
+            new_acts_of_order(stored, sent_masked, typed=signed, merged=merged)
+        )
         # #1026: a void that replaces one the server holds is no new act, but its manager's
         # proof signs the instant the device wrote too. A line named twice has no entry.
         held_void = {x.id for x in stored.lines if x.void is not None} if stored else set()
@@ -735,7 +737,7 @@ def merge_order(
     # #1098 (proposed): an act stamped inside the order's life, and a new order's own `opened_at`,
     # still need the server's clock (`ctx.received_at`) to be inside the covering session's
     # window (`all_proven`), which no tablet can move.
-    new_acts = new_acts_of_order(stored, as_sent, typed=typed)
+    new_acts = new_acts_of_order(stored, as_sent, typed=typed, merged=merged)  # TM-2184
     floor = None
     if stored is not None and not at_an_edge(stored.opened_at):
         floor = stored.opened_at - 2 * ctx.clock_skew_tolerance
