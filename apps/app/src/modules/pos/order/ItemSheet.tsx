@@ -54,6 +54,11 @@ export interface ItemSheetTarget {
    * it; the button sends the change once one is made and says what the bill does.
    */
   sentChange?: boolean;
+  /**
+   * #1903: the sent dish that ran out this new dish replaces ("Cambiar" on a sent line): the old
+   * one's void sheet opens, and the new dish is added once that void stands.
+   */
+  replacesSent?: OrderLine;
   /** The order's guests and the seats its lines already use, for the seat chooser. */
   seats?: { guests: number | null; used: readonly number[]; current?: number | null };
   /** #1775: what was typed as "Otra" on this table, and the table's allergy, for the note sheet. */

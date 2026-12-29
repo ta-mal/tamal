@@ -1963,7 +1963,15 @@ The details:
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
    brings its own `closed_at` and `cancelled_at`. At the same step, the earliest `closed_at`
    (or `cancelled_at`) stands. A check's `fiscal_status` moves forward the same way: none,
-   requested, in_global, stamped.
+   requested, in_global, stamped. **A table released** (#1922, proposed, recommended
+   default (waiter loop r74) "liberar-mesa"): when the last unsent dish of a table's bill
+   nothing came of is taken off (no line ever sent, no `sent` event, no payment at all), the
+   tablet frees the table with the bill's ordinary `cancelled` event (no permission, 5.2),
+   marked `data.released: true` (with `data.cycle`, no `authorized_by`, `reason_code`
+   `opened_by_mistake`). Nothing changes in this rule: the release stands. A line another
+   device added or sent meanwhile is kept by id like any line, and the order is stored and
+   flagged `sync_conflict` (5.2), never refused, whichever arrives first (shared vectors
+   `packages/api-contracts/vectors/table_release.json`, `tamal_pos_core.release`).
 4. **The split and the checks.** The checks of an order are one fact, the split. The split
    that was written last gives `split_mode`, the checks that are `in_split` and their `seq`.
    Nothing is ever moved to make a split fit: a line keeps the check its own clock says, and
@@ -2224,7 +2232,13 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   than its latest `reopened` event by more than the clock-skew tolerance (5 minutes), which
   nobody reopened (a `reopen_count` above the
   `reopened` events is `permission_missing`'s case instead). It is worked out again on every
-  push, so a `reopened` event that arrives later, from any device, ends it.
+  push, so a `reopened` event that arrives later, from any device, ends it. Since #1922
+  (proposed) also an order that stands cancelled by releases only (every `cancelled`
+  event of its current cycle, or with no cycle, is marked `data.released: true` with no
+  `authorized_by`; 5.1 rule 3) and holds a line not voided and not replaced: another device
+  added or sent it where the releasing tablet saw no dish. A person's own cancel of the cycle
+  leaves its unsent dishes on purpose and raises nothing. A sent line also needs `pos.void` for
+  the cancel, as before (`permission_missing`).
   Since v0.241.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
   an order stored `closed` with no payment standing that holds a line that counts named by no
   `closed` event's `data.line_ids`: "Cerrar cuenta · $0.00" closes a bill its discounts or
@@ -2642,6 +2656,16 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     its table's check (the bill's own table first, then by join), the shared ones on every check
     in equal parts (#1625: `share_check_ids` naming all of them, the dish on check 1; money rule
     9), and saves it as an ordinary `by_item` split (rule 5).
+18. **Free a table opened by mistake** (#1922, proposed, recommended default (waiter
+    loop r74) "liberar-mesa"). When the waiter takes off the last unsent dish of a table's bill
+    nothing came of (rule 5.1.3) and set nothing else on it (no guests, no note, no table
+    allergy, no discount), cancel the bill as a release in the same save: the `cancelled`
+    event with `data: {cycle, released: true}`. The table's actions also offer "Liberar mesa"
+    for an open table's bill with no dish left, nothing sent and no payment, guests or note
+    set or not. Make a release only then: a release never takes a dish off. "Deshacer" never
+    reopens it: it adds the dishes again as the waiter would, on a new bill of the table (or
+    the one opened there meanwhile). A bill the server holds `sync_conflict` for a release
+    over another device's dish (5.2) stays cancelled; that device tells its waiter.
 
 ### 5.4 After a push
 
@@ -2772,7 +2796,15 @@ that took it:
    ticket (#337); since v0.21.1 (#472) the server's report also counts as no ticket and no sale
    a merged-away order a manager cleared with no line of its own left (they count in the other
    order, section 5.9), as the day's sales do: its payments stay in the money (rule 3) and in
-   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it.
+   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it. Since #1922
+   (proposed, recommended default (waiter loop r74)) a table released with nothing on it
+   is no ticket either, on the server and the tablet alike: an order cancelled by releases only
+   (section 5.1 rule 3), with no line not voided and not replaced, no line ever sent, no `sent`
+   event and no payment at all (`tamal_pos_core.release.released_to_nothing`; vectors
+   `table_release.json` `expect.ticket`). A dish put on the wrong table and taken back is no
+   cancel for "Cuentas canceladas"; anything another device added, sent or charged makes it a
+   ticket again. The server's sales facts still write it as a cancelled ticket (the back
+   office's daily cancellations count it) until #1940 lets the sales gaps skip it.
 2. **An order with no payment into a shift of its location** (a whole courtesy; a cancelled
    order, with or without voids; an order paid only into another location's shift or an
    unknown one, #379) counts in the shift of its location that was open at its first end: the
