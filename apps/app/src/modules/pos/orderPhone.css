@@ -280,6 +280,11 @@
   .pos-tline.is-sent > .pos-tline-main {
     grid-column: 1 / -1;
   }
+  /* #1811: "Enviado 14:51 · En Barra" takes its own row, so the buttons never cover where the
+     dish is now. */
+  .pos-tline.is-sent > .pos-sent-mark.has-moved {
+    grid-column: 1 / -1;
+  }
 
   /* The foot as a bar: Enviar (wide) and Cuenta side by side, Cobrar under them. */
   .pos-ticket-foot {

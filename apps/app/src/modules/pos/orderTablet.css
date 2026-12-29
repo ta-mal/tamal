@@ -184,6 +184,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* #1811: a name and a move together ("Enviado 14:51 · Beto · En Barra") get room for both. */
+  .pos-tline .pos-sent-mark.has-who.has-moved {
+    max-width: 34ch;
+  }
   .pos-tline.is-sent > .pos-tline-main {
     grid-column: 1;
   }

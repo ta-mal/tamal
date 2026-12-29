@@ -935,7 +935,9 @@ export function Ticket({
                       }}
                     />
                     <span
-                      className={`pos-sent-mark${lineWho === undefined ? '' : ' has-who'}`}
+                      className={`pos-sent-mark${lineWho === undefined ? '' : ' has-who'}${
+                        movedTo.has(row.line.id) ? ' has-moved' : ''
+                      }`}
                       data-testid={lineWho === undefined ? undefined : 'line-who'}
                     >
                       <Icon name="check" />

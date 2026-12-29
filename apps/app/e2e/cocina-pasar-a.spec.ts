@@ -6,6 +6,7 @@ import {
   giveOwnTable,
   keepSalesOnTablet,
   leaveOrder,
+  openOrder,
   pairByLink,
   tapDish,
 } from './helpers';
@@ -50,6 +51,15 @@ const ticketOf = (page: Page, dish: string) =>
   page.getByTestId('cocina-ticket').filter({ hasText: dish });
 const dishButton = (ticket: Locator, dish: string) =>
   ticket.getByRole('button', { name: new RegExp(`^Hecho: 1 ${dish}, Mesa`) });
+
+/** The waiter's " · En Barra" takes room on screen (on a phone, in the order's sheet). */
+async function expectReadable(page: Page): Promise<void> {
+  const tag = page.getByTestId('moved-to');
+  if (!(await tag.isVisible())) await openOrder(page);
+  await expect.poll(async () => (await tag.boundingBox())?.width ?? 0).toBeGreaterThan(40);
+  const mark = page.locator('.pos-sent-mark', { has: tag });
+  await expect.poll(async () => (await mark.boundingBox())?.width ?? 0).toBeGreaterThan(40);
+}
 
 async function station(page: Page, name: 'Cocina' | 'Barra'): Promise<void> {
   const chip = page.locator('.cocina-stations').getByRole('button', { name, exact: true });
@@ -146,5 +156,10 @@ test.describe('Cocina: "Pasar a…" another station (#1811)', () => {
     await floorDrawn(page);
     await tile(page, label).click();
     await expect(page.getByTestId('moved-to')).toHaveText(' · En Barra');
+    // Shown, not only in the page: a tablet shrinks a plain "Enviado" mark to its check
+    // (font-size 0) and a phone keeps it for a screen reader only (a 1 px box).
+    await expectReadable(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectReadable(page);
   });
 });

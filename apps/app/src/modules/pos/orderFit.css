@@ -20,8 +20,10 @@
     gap: 0;
     font-size: 0;
   }
-  /* #1935: except in a round of two people, where each dish says whose it is: "Enviado 14:51 · Beto". */
-  .pos-tline.is-sent > .pos-sent-mark.has-who {
+  /* #1935: except in a round of two people, where each dish says whose it is: "Enviado 14:51 · Beto".
+     #1811: and a dish the kitchen moved, which says where it is now: "Enviado 14:51 · En Barra". */
+  .pos-tline.is-sent > .pos-sent-mark.has-who,
+  .pos-tline.is-sent > .pos-sent-mark.has-moved {
     gap: 4px;
     font-size: 13px;
   }

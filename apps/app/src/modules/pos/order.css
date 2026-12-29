@@ -1367,6 +1367,11 @@
   height: 16px;
   color: var(--success, var(--foreground));
 }
+/* #1811: where a moved dish is now (" · En Barra") reads whole, never broken across two rows. */
+.pos-moved-to {
+  flex: none;
+  white-space: pre;
+}
 .pos-send-note {
   margin: 0 0 8px;
   padding: 10px 12px;
