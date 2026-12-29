@@ -111,13 +111,15 @@ for (const size of SIZES) {
     const cats = menu(page).getByRole('group', { name: 'Categorías' });
     const row = await cats.boundingBox();
     expect(row?.height ?? 0).toBeGreaterThanOrEqual(48);
-    const chips = await cats.getByRole('button').all();
-    expect(chips.length).toBeGreaterThan(1);
     await expectInside(cats.getByRole('button').first(), cats, 'the first category tab');
-    for (const chip of chips) {
-      const box = await chip.boundingBox();
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-    }
+    // #1928: every chip's height in one read of the page. Other tests' categories come and go on
+    // the shared menu: a list taken first and measured chip by chip could name a chip that had
+    // just left (Firefox then waited 83 s for it, Chromium read no box).
+    const heights = await cats.evaluate((el) =>
+      Array.from(el.querySelectorAll('button'), (chip) => chip.getBoundingClientRect().height),
+    );
+    expect(heights.length).toBeGreaterThan(1);
+    for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
     // The row does not scroll up or down inside itself.
     expect(await cats.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
 

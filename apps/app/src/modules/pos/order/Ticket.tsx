@@ -19,6 +19,7 @@ import { sendToLine } from '../stationNames';
 import type { SendNote } from '../useOrderActions';
 import { checkedAllergies, dishAllergy } from './allergy';
 import { lineCheckTag, moveTargets } from './checkNames';
+import { modifierText } from './modifierText';
 import './activeCheck.css';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
@@ -138,14 +139,7 @@ function LineBody({
   pick?: { selected: boolean; onPick: () => void };
 }) {
   const modifiers = line.modifiers ?? [];
-  const subs = modifiers.map((modifier) => {
-    const delta = modifier.price_delta ?? 0;
-    const times = modifier.qty ?? 1;
-    const name = times > 1 ? `${times} × ${modifier.name}` : modifier.name;
-    if (delta === 0) return name;
-    const amount = formatCentavos(delta);
-    return `${name} ${delta > 0 ? S.pos.item.extra(amount) : amount}`;
-  });
+  const subs = modifiers.map(modifierText);
   if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
   // #1306: a phone's open sheet also shows only the selected line's buttons, so four lines fit.
   const pick = pickOnTablet;

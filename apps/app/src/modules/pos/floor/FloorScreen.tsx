@@ -60,7 +60,7 @@ export function useNow(stepMs = 30_000): number {
  * device opened appears when the next pull saves it.
  */
 export function FloorScreen({ onOrder }: { onOrder: (target: OrderTarget) => void }) {
-  const { floor, failed } = useLocalFloor();
+  const { floor, failed, current } = useLocalFloor();
   const { hasSnapshot, phase } = useSyncState();
   if (floor === null && !failed) {
     return (
@@ -91,10 +91,19 @@ export function FloorScreen({ onOrder }: { onOrder: (target: OrderTarget) => voi
       </div>
     );
   }
-  return <FloorBody floor={floor} onOrder={onOrder} />;
+  // TM-2025: no sync cycle is running and the floor is a read of the data as it is now.
+  return <FloorBody floor={floor} settled={current && phase === 'idle'} onOrder={onOrder} />;
 }
 
-function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTarget) => void }) {
+function FloorBody({
+  floor,
+  settled,
+  onOrder,
+}: {
+  floor: Floor;
+  settled: boolean;
+  onOrder: (target: OrderTarget) => void;
+}) {
   const now = useNow();
   const { catalog } = useLocalCatalog();
   const [areaId, setAreaId] = useState<string | null>(null);
@@ -274,7 +283,10 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   };
 
   return (
-    <div className={`pos-floor${moving ? ' is-picking' : ''}`}>
+    <div
+      className={`pos-floor${moving ? ' is-picking' : ''}`}
+      data-settled={settled ? 'true' : 'false'}
+    >
       {actions.node}
       {marks.node}
       <JoinNotice text={joinNotice.text} />

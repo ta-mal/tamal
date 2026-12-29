@@ -6,7 +6,11 @@ default (waiter loop r75) "apartar-mesa": additive, `Table.hold` (`TableHold`) a
 fact with its own clock, and `PUT /v1/pos/tables/{table_id}/marks` (`TableMarkRequest`, answer `TableMarks`; the hold needs
 `pos.sell`, the service `pos.void`, proven by the person's PIN session); see section 5.15; shared vectors
 `table_marks.json`; migration `20261230030000_pos_table_marks.sql`; minimum app unchanged (0.41.0: an older tablet keeps the
-table document whole and ignores the new fields); TM-1859, #1859, 2026-12-27, proposed,
+table document whole and ignores the new fields); TM-1905, #1905, 2026-12-28, proposed,
+recommended default (waiter loop r70): version only, a new shared vector `modifiers_repeated` in `vectors/totals.json` (an option
+taken twice, `LineModifier.qty` 2, charges its `price_delta` twice inside the unit price, rounded once); no field, route or rule
+change; no migration; minimum app unchanged; note `changes/contract/TM-1905.md`;
+TM-1859, #1859, 2026-12-27, proposed,
 recommended default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
 `GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged;
 note `changes/contract/TM-1859.md`;
