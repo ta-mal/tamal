@@ -6,6 +6,11 @@ module `tamal_contracts.tablets`), how every paired device of the location is (n
 `last_seen_at`, `unsent` from its latest pull's `outbox_count`), answered only to who may reopen (`pos.reopen`), see "How the
 location's tablets are"; the app now sends `outbox_count` and `outbox_oldest_at` on every pull, as section 9 asks; no
 migration; minimum app unchanged; note `changes/contract/TM-1927.md`;
+TM-1883, 2026-12-28, proposed, recommended
+default (waiter loop r62) "nota-de-mesa": version only, a new shared vector `vectors/order_note.json` (two tablets editing a
+table's note, `Order.note`, end alike in any order of arrival: its own clock `changed_at.note`, a clear is a change, a tablet
+whose clock is behind writes 1 ms after the clock it replaces, the same note again changes nothing; section 5.1); no model or
+route change, no migration, minimum app not raised; note `changes/contract/TM-1883.md`;
 TM-1905, #1905, 2026-12-28, proposed,
 recommended default (waiter loop r70): version only, a new shared vector `modifiers_repeated` in `vectors/totals.json` (an option
 taken twice, `LineModifier.qty` 2, charges its `price_delta` twice inside the unit price, rounded once); no field, route or rule
@@ -1590,6 +1595,10 @@ The details:
    carry the instant of their own last change, and so do the check and the discount of every
    line. A device that changes the note cannot undo a change of table it never saw. Removing a
    discount is a change: it moves the clock. `updated_at` decides nothing in a merge.
+   Since TM-1883 ("Nota de mesa"): the shared vector `vectors/order_note.json` holds
+   what a tablet writes when it edits a table's note (`note` and `changed_at.note`) and what the
+   server stores after two tablets' edits arrive in either order; the tablet and `merge_order`
+   both run it.
 2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
    wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
    its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two

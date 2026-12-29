@@ -952,7 +952,16 @@ export const S = {
       note: 'Nota para cocina',
       optional: 'Opcional',
       notePlaceholder: 'Otra indicación',
-      quickNotes: ['Sin cebolla', 'Sin cilantro', 'Sin salsa', 'Bien dorado', 'Empacar'],
+      // #1883 (proposed, recommended default, waiter loop r62): "Porción de niño" is a note only;
+      // the price does not change.
+      quickNotes: [
+        'Sin cebolla',
+        'Sin cilantro',
+        'Sin salsa',
+        'Bien dorado',
+        'Empacar',
+        'Porción de niño',
+      ],
       // DECISION (proposed, 2026-12-19, #1173; design 08 section 5.2): the two buttons under a
       // dish's face, the sheets they open, and the notice after an extra.
       extrasButton: '+ Extras',
@@ -1292,6 +1301,9 @@ export const S = {
       // #1129: with several stations the note is one short entry per station (title + its own
       // "Reimprimir"), and the shared tail once under them.
       unprintedTitle: (station: string) => `No se imprimió la comanda de ${station}`,
+      // DECISION (proposed, recommended default, supervisor, 2026-12-28, TM-1968): on a tablet,
+      // two stations or more that did not print are one row with one "Reimprimir" for all.
+      unprintedAll: (stations: string) => `No se imprimió: ${stations}`,
       unprintedTail: (stations: string) => `Quedó enviada; avísale a ${stations} a mano.`,
       // DECISION (proposed, recommended default, 2026-12-24, TM-1451): on a phone's collapsed bar
       // the entries are only station chips, so the bar's left label says what happened (the
@@ -2041,6 +2053,21 @@ export const S = {
         // "1 letra más" / "Ya no caben más letras".
         left: (n: number) =>
           n === 0 ? 'Ya no caben más letras' : n === 1 ? '1 letra más' : `${n} letras más`,
+      },
+      // DECISION (proposed, recommended default "nota-de-mesa", 2026-12-28, #1883, waiter loop
+      // r62): a note for the whole table, in the bar of a table's order. Text: "Nota de mesa",
+      // "Nota de la mesa", "La ven los meseros en Mesas y la cocina en la comanda.", chips
+      // "Silla para bebé" "Cumpleaños" "Prisa", "Otra indicación", "Guardar", "Quitar nota".
+      tableNote: {
+        chip: 'Nota de mesa',
+        title: 'Nota de la mesa',
+        subtitle: 'La ven los meseros en Mesas y la cocina en la comanda.',
+        label: 'Nota',
+        placeholder: 'Otra indicación',
+        quick: ['Silla para bebé', 'Cumpleaños', 'Prisa'] as readonly string[],
+        save: 'Guardar',
+        clear: 'Quitar nota',
+        tip: (note: string) => `Nota de mesa: ${note}`,
       },
       // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out can
       // be for later. One chip in the order's bar, "Ahora" (default) or "Recoge 13:40", opens
