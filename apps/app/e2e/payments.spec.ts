@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
 import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 import { listOrderIds } from './server-orders';
-import { navigation } from './shell-helpers';
+import { closeOwnShift, openOwnShift } from './own-shift';
 
 /**
  * Paying an order (#173), against the mock API: cash with its change, a bill paid in parts and
@@ -24,31 +24,6 @@ async function makeDish(page: Page, name: string, price: number): Promise<void> 
     data: { name, category_id: first.id, price },
   });
   expect(made.ok()).toBe(true);
-}
-
-/** Opens a drawer of this tablet's own (float $50.00) and goes back to the tables. */
-async function openOwnShift(page: Page): Promise<void> {
-  await navigation(page).getByRole('button', { name: 'Caja' }).click();
-  await page.getByLabel('Fondo de caja').fill('50');
-  await page.getByRole('button', { name: 'Abrir turno' }).click();
-  await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
-  await navigation(page).getByRole('button', { name: 'Mesas' }).click();
-}
-
-/** Closes the drawer `openOwnShift` opened, so no open drawer is left on the shared mock. */
-async function closeOwnShift(page: Page): Promise<void> {
-  await navigation(page).getByRole('button', { name: 'Caja' }).click();
-  await page.getByRole('button', { name: 'Cerrar turno' }).click();
-  const count = page.getByRole('dialog', { name: 'Contar el cajón' });
-  // $50.00 float + the $430.00 sale, less the $70.00 of change
-  await count.getByLabel('Cuántos $500.00').fill('1');
-  await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
-  await expect(page.getByTestId('result-expected')).toHaveText('$480.00');
-  // The close is on the server only when the recount button comes on (#1019): a page that ends
-  // before that leaves the drawer open on the shared mock.
-  await expect(page.getByRole('button', { name: 'Volver a contar el cajón' })).toBeEnabled({
-    timeout: 40_000,
-  });
 }
 
 const table = (page: Page, label: string) =>
@@ -304,6 +279,7 @@ test.describe('payments (#173)', () => {
       ]);
     // Its own drawer expects its float and the sale, and is closed so it counts for no one else.
     await leaveClosed(page);
-    await closeOwnShift(page);
+    // $50.00 float + the $430.00 sale, less the $70.00 of change
+    await closeOwnShift(page, { '$500.00': '1' }, '$480.00');
   });
 });
