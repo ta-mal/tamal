@@ -621,6 +621,12 @@ tips by method, and a line saying what is still on this device only. Built from 
 the device; when online it adds what other devices did. A waiter with open tables who taps
 **Salir** is asked to hand them over first. (Open question 12.)
 
+Addition (TM-2100, waiter loop r114, proposed, recommended default "entregaste"). Where waiters
+collect cash, the yellow ENTREGA card goes once the cashier taps **Recibir**, but Mi turno keeps a
+quiet read-only line per receipt of today: "Entregaste $170.00 a Beto a las 12:00 p. m." (amount
+received, the cashier's first name, the time of the receipt). Several hand-ins are several lines.
+No new tap; a receipt the cashier corrects changes the line (a correction to nothing removes it).
+
 ### 5.10 Cocina: Listo, Deshacer and Listas
 
 Design addition (#1658, waiter loop r20, proposed, recommended default; not in the approved
