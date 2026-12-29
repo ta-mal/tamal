@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { versionFromNotes } from './hosted/app-version';
 import { hostedAuthUrl, publicKey } from './hosted/hosted-auth';
 
 /**
@@ -40,6 +41,9 @@ export default defineConfig(({ command }) => ({
         : '',
     ),
     __TAMAL_AUTH_KEY__: JSON.stringify(command === 'build' ? publicKey(authKey) : ''),
+    // TM-1931: the app's version (sent as `X-Tamal-App-Version`) is counted from the min_app notes
+    // of this commit, as the server counts its least app; package.json's version is not read.
+    __TAMAL_APP_VERSION__: JSON.stringify(versionFromNotes('min_app')),
   },
   server: {
     strictPort: true,

@@ -1,13 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.259.0** (`API_VERSION` 0.259.0; v0.259.0, 2026-12-28, #1831, proposed, recommended
+Date: 2026-12-02. Status: **proposed** (`API_VERSION` counted from the notes in `tamal_contracts/changes/`, TM-1931, shown by
+`GET /v1/health`; 2026-12-28, #1831, contract note `changes/contract/TM-1831.md`, proposed, recommended
 default (waiter loop r53) "cambiar-extras": no field change, no migration; "Cambiar extras" on a sent dish is the void and new
 line of client rule 2 (section 5.15): the void (`reason_code` `cambio_extras`) needs `pos.void` only when the price goes down,
 the corte counts a change only for what the price went down by, and the new line keeps the first `sent_at` so Cocina shows
-"CAMBIO: sin aguacate" on the same ticket; vectors `packages/api-contracts/vectors/change_extras.json`; minimum app 0.57.0
-(an older tablet counts a $0 void and misses the drop); HEADS-UP: main is 0.241.0 (#1858); open PRs claim versions up to
-0.258.0, so this takes 0.259.0 (it was 0.195.0, then 0.204.0, 0.213.0, 0.216.0, 0.238.0 and 0.247.0); open PRs claim apps up to
-0.56.0, and main is 0.41.0, so this takes 0.57.0; v0.241.0, 2026-12-28, #1854, proposed, recommended
+"CAMBIO: sin aguacate" on the same ticket; vectors `packages/api-contracts/vectors/change_extras.json`; a newer minimum app,
+note `changes/min_app/TM-1831.md` (an older tablet counts a $0 void and misses the drop); v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
@@ -2402,7 +2401,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      looking at, which is the one of its family that counts. A superseded line is shown as
      gone, is never sent to a station and is never printed on a bill.
    - **of a line a station received**: void it, which needs the permission, and add another
-     without `replaces_line_id`. Since v0.259.0 (#1831, proposed) a change of only the options
+     without `replaces_line_id`. Since #1831 (proposed) a change of only the options
      of such a line ("Cambiar extras") is the void and the new line of section 5.15: it needs
      the permission only when the price goes down.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
@@ -4042,7 +4041,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 Cambiar extras on a sent dish (v0.259.0, #1831, proposed, recommended default "cambiar-extras")
+### 5.15 Cambiar extras on a sent dish (#1831, proposed, recommended default "cambiar-extras")
 
 A guest drops the avocado (+$20) from a dish the kitchen already has. "Rehacer" never changes the
 price, so the change of extras is its own action, made only of facts rule 2 of section 5.3 already
@@ -4057,7 +4056,7 @@ has. No field is new and nothing needs a migration.
    same person made at the void's instant) and keeps every unit of it (the same whole quantity):
    `tamal_pos_core.voided_qty.change_of`, the tablet's `changeOf`. A line sold by weight, with a
    discount or a price approval, is never changed this way. A remainder is one to one and never
-   back (since v0.259.0, for partial voids too): the only line so shaped, made after the voided
+   back (since #1831, for partial voids too): the only line so shaped, made after the voided
    line, and claimed by no other voided line; otherwise the void took its whole line (an
    ordinary void, with `pos.void` and the corte's whole amount). The server checks only what
    moves money; the check, seat and note are the device's to copy.
@@ -4086,7 +4085,7 @@ Vectors: `packages/api-contracts/vectors/change_extras.json` (totals before and 
 allow it, the corte's amount and the kitchen's words), read by `packages/pos-core/tests/
 test_change_extras_1831.py` and the tablet's `changeExtras.vectors.test.ts`.
 
-Minimum app 0.57.0: an older tablet reads a change as a void of nothing ($0 in its corte, the
+A newer minimum app (note `changes/min_app/TM-1831.md`): an older tablet reads a change as a void of nothing ($0 in its corte, the
 price drop missing) and shows no "CAMBIO" in Cocina.
 
 ## 6. Alert data
