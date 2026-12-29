@@ -347,6 +347,14 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   what to add back to work out a cost (the food was used). It is held, removed and re-projected
   with its bill, and one dated past tomorrow holds the bill as `out_of_window`. The money is
   `tamal_pos_core.dish_refund`'s, never worked out in SQL.
+- A bill a guest left without paying (`walked_out`, "Se fue sin pagar"; #1994) is a `paid` ticket
+  worth only what its payments took (`tamal_pos_core.walkout.sale_total` and `sale_tax`), so the
+  payments add up to it and it is never `payments_differ`. Its lines keep every dish with its
+  units (cooked: the cost counts them; never a void or waste) and share what was not paid out of
+  their `net` and `tax`, so every sum of tickets or lines leaves the walkout amount out. Nothing
+  is charged to the waiter. One the server marked `unproven` counts for nothing until vouched:
+  the bill is held with money due. The money is `sales_facts.project`'s; the database adds only
+  the enum value (20261230050000).
 - The discount is on the lines (their own plus their share of the order's), and the ticket's
   `discount` is 0: the readers add the two, so a ticket day's line nets add up to its sales.
 - A superseded line is no fact. A voided line is `is_void`, worth its gross less its own

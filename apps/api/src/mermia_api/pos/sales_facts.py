@@ -23,11 +23,16 @@ which devices pushed it, the same merged order gives the same facts.
   business date it was refunded (the database works it out from `at`), tied to the bill's
   (`sale_ticket.refund_of`), so the readers' sums are net of it and the bill's day never changes.
   Its money is what the corte counts (`standing_refunds`). A tip given back is no sale.
+- A bill a guest left without paying (#1994, "Se fue sin pagar"; `tamal_pos_core.walkout`) is a
+  `paid` ticket worth what its payments took (`sale_total`, `sale_tax`), so they add up to it.
+  Its lines keep every dish (cooked: units unchanged, never a void) and share the walkout amount
+  out of their money and IVA, in id order, so the dishes' sales add up to the ticket's too. The
+  database needs nothing of its own for it.
 """
 
 import datetime as dt
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
@@ -44,6 +49,7 @@ from tamal_contracts.pos import FiscalStatus, Order, OrderLine, OrderStatus
 from tamal_pos_core.dish_refund import Refund, standing_refunds
 from tamal_pos_core.references import redact_note, redact_reference
 from tamal_pos_core.voided_qty import voided_qty
+from tamal_pos_core.walkout import sale_tax, sale_total, walkout_amount
 
 _FISCAL_RANK = {  # it only moves forward, in this order (as tamal_pos_core.merge ranks it)
     FiscalStatus.none: 0,
@@ -274,6 +280,29 @@ def _part(tax: int, amount: int, whole: int) -> int:
     return round_half_up(Decimal(tax * amount) / whole) if whole else 0
 
 
+def _walked_out_lines(lines: tuple[LineFact, ...], net: int, tax: int) -> tuple[LineFact, ...]:
+    """#1994: the lines of a bill a guest left, holding `net` and `tax` of their money (what was
+    paid): the rest is taken off the live lines in proportion, each line's share the difference
+    of two running shares (as `_part`), so the shares add up to the rest exactly. Units, unit
+    price and discount stay: the dishes were cooked."""
+    live = [x for x in lines if not x.is_void]
+    whole_net, whole_tax = sum(x.net for x in live), sum(x.tax for x in live)
+    off_net, off_tax = whole_net - net, whole_tax - tax
+    out: dict[UUID, LineFact] = {}
+    seen_net, seen_tax = 0, 0
+    for x in live:
+        before_net, before_tax = seen_net, seen_tax
+        seen_net, seen_tax = seen_net + x.net, seen_tax + x.tax
+        out[x.id] = replace(
+            x,
+            net=x.net
+            - (_part(off_net, seen_net, whole_net) - _part(off_net, before_net, whole_net)),
+            tax=x.tax
+            - (_part(off_tax, seen_tax, whole_tax) - _part(off_tax, before_tax, whole_tax)),
+        )
+    return tuple(out.get(x.id, x) for x in lines)
+
+
 def project(order: Order) -> TicketFacts | None:
     """The facts of an order, or None when it is open. A merged-away order is projected by its
     status like any other: one that still has a live line or payment, so a payment taken on it
@@ -306,6 +335,9 @@ def project(order: Order) -> TicketFacts | None:
     if order.status is OrderStatus.closed:
         status: Literal["paid", "cancelled"] = "paid"
         closed_at, total, tax = order.closed_at, totals.total, totals.tax
+        if walkout_amount(computed) > 0:  # #1994: only what was paid is a sale
+            total, tax = sale_total(computed), sale_tax(computed)
+            lines = _walked_out_lines(lines, total, tax)
     else:
         status = "cancelled"
         closed_at = order.cancelled_at

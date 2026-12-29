@@ -22,8 +22,8 @@ select is(
      join pg_namespace n on n.oid = t.typnamespace
     where n.nspname = 'app' and t.typname = 'order_event_kind'
       and e.enumsortorder >= (select e2.enumsortorder from pg_enum e2 where e2.enumtypid = t.oid and e2.enumlabel = 'kitchen_recalled')),
-  array['kitchen_recalled', 'dish_refunded', 'kitchen_fired', 'change_corrected', 'table_allergy'],
-  'dish_refunded sits right after kitchen_recalled (then #1649''s kitchen_fired, #1810''s change_corrected and #1775''s table_allergy)'
+  array['kitchen_recalled', 'dish_refunded', 'kitchen_fired', 'change_corrected', 'table_allergy', 'walked_out'],
+  'dish_refunded sits right after kitchen_recalled (then #1649''s kitchen_fired, #1810''s change_corrected, #1775''s table_allergy and #1994''s walked_out)'
 );
 
 select * from finish();

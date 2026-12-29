@@ -23,7 +23,7 @@ select is(
   array[
     'cancelled', 'discount_removed', 'kitchen_ready', 'served', 'allergy_checked', 'event_vouched',
     'line_remade', 'kitchen_recalled', 'dish_refunded', 'kitchen_fired', 'change_corrected',
-    'table_allergy'
+    'table_allergy', 'walked_out'
   ],
   'it sits right after cancelled, where tamal_contracts.pos.OrderEventKind has it'
 );

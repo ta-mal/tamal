@@ -9,8 +9,9 @@ walkout amount, which is no sale: the corte's `net_sales` and `tax` (its share o
 no waste); nothing is charged to the waiter. New `ShiftReport.walkouts_count`, `walkouts_amount`, `walkout_items` (`Walkout`) and
 `walkout_items_omitted`, and `SalesRow.walkouts_count`, `walkouts_amount` (the total only); a walkout with no `authorized_by` holding
 `pos.void` is stored, marked `unproven` and counts for nothing (the bill reads closed with money due, `sync_conflict`); a bill whose
-`due` is not its walkout's `data.amount` is `sync_conflict`; sections 5.1, 5.2, 5.5 and 5.7; migrations
-`20261230050000_pos_walked_out.sql` (the enum value) and the sales facts' paid share; HEADS-UP: main is 0.241.0 and open PRs claim up to
+`due` is not its walkout's `data.amount` is `sync_conflict`; sections 5.2, 5.5 and 5.7; migration
+`20261230050000_pos_walked_out.sql` (the enum value); the sales facts make a walkout's ticket worth what was paid (its IVA
+and each dish's net shared down in proportion, units and cost kept); HEADS-UP: main is 0.241.0 and open PRs claim up to
 0.264.0, so this takes 0.265.0; v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`

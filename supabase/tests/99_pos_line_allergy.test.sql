@@ -27,7 +27,7 @@ select is(
     where n.nspname = 'app' and t.typname = 'order_event_kind'
       and e.enumsortorder >= (select e2.enumsortorder from pg_enum e2 where e2.enumtypid = t.oid and e2.enumlabel = 'served')),
   array['served', 'allergy_checked', 'event_vouched', 'line_remade', 'kitchen_recalled',
-        'dish_refunded', 'kitchen_fired', 'change_corrected', 'table_allergy'],
+        'dish_refunded', 'kitchen_fired', 'change_corrected', 'table_allergy', 'walked_out'],
   'it sits right after served'
 );
 
