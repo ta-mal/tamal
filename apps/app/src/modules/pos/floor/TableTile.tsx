@@ -12,6 +12,7 @@ import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor'
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
 import { initialsOf } from './tableActions';
 import { holdParts, tableMark } from './tableMarkView';
+import { TileNote } from './TileNote';
 import { useLongPress } from './useLongPress';
 import { unsentWaitOf } from './waiterWaits';
 import '../floor.css';
@@ -313,6 +314,7 @@ function TileBody({
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
           </span>
+          <TileNote orders={orders} />
           {joinedInto !== undefined && orders.some((o) => openedAfterJoin(o, joinedInto.since)) && (
             <b className="pos-unsent" data-testid="tile-joined-review">
               {S.pos.floor.joinedReview(joinedInto.table.label)}
