@@ -424,7 +424,14 @@ def shift_report(
     # TM-2105 (proposed): the US cents that should be in the drawer, and the ones counted
     expected_usd = min(
         MAX_CENTS,
-        expected_usd_of(shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week),
+        expected_usd_of(
+            shift,
+            ours,
+            listed_movements,
+            shifts=known.values(),
+            closed_weekdays=week,
+            late_reversals=late,
+        ),
     )
     counted_usd = standing_usd_count(shift)
     in_money = {pay.id for pay in payments}

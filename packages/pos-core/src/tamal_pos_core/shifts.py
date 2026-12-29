@@ -446,7 +446,7 @@ def expected_cash_of(
     # #1679 (proposed): a dish refunded in cash from this drawer, with any tip given back
     back += dish_refund_cash(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
     # TM-2105 (proposed): the guest's dollars are no pesos (`dollars.usd_moves`)
-    cash += _usd_moves(shift, listed, counted, every)[0]
+    cash += _usd_moves(shift, listed, counted, every, held, late_reversals)[0]
     return expected_cash(
         standing_float(shift),
         cash,
@@ -463,10 +463,16 @@ def _usd_moves(
     orders: list[Order],
     counted: list[Payment],
     cash_movements: list[CashMovement],
+    shifts: list[Shift],
+    late: Collection[UUID],
 ) -> tuple[int, int]:
-    """`dollars.usd_moves` of the shift."""
+    """`dollars.usd_moves` of the shift (with the location's shifts: a closed one may have left
+    a waiter's dollars)."""
     close_at = shift.close.at if shift.close is not None else None
-    return usd_moves(shift.id, close_at, counted, orders, cash_movements)
+    known = {s.id: s for s in shifts} | {shift.id: shift}
+    return usd_moves(
+        shift.id, close_at, counted, orders, cash_movements, shifts=known.values(), late=late
+    )
 
 
 def expected_usd_of(
@@ -481,25 +487,27 @@ def expected_usd_of(
     """TM-2105 (proposed): the US cents that should be in the drawer (contract section 5): the
     dollars of its counted dollar payments taken at the drawer (live, or reversed after its close:
     they stay in that close's money; one reversed before it was never taken), and of those a
-    waiter took at the table once a standing receipt of this drawer from her names them, unless
-    reversed before its close (`dollars.usd_moves`). The arguments are `expected_cash_of`'s
-    (`late_reversals` moves no dollars: the drawer that reverses gives back pesos)."""
-    del late_reversals  # same arguments as `expected_cash_of`; no dollars move on a reversal
+    waiter took at the table that a standing receipt of this drawer from her receives whole, or
+    whose receipt completes what a closed shift left with her, unless reversed before its close
+    (`dollars.usd_moves`; a reversal in `late_reversals`, stored after the close, never counts as
+    before it). The arguments are `expected_cash_of`'s."""
     listed = list(orders)
     held = list(shifts)
     counted = counted_payments_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
-    return _usd_moves(shift, listed, counted, list(cash_movements))[1]
+    return _usd_moves(shift, listed, counted, list(cash_movements), held, late_reversals)[1]
 
 
 def standing_usd_count(shift: Shift) -> int | None:
     """TM-2105 (proposed): the US cents counted by the close that stands (`standing_count`'s
-    close: while held the kept one, else the standing recount's or the close's). Null: open, or
-    a close with no dollar count."""
+    close: while held the kept one, else the standing recount's or the close's). A recount with
+    no dollar count keeps the close's. Null: open, or no dollar count."""
     if shift.close is None:
         return None
     held = SyncFlag.sync_conflict in shift.flags
     recount = None if held or shift.recount is None else shift.recount.close
-    return (recount or shift.close).counted_usd
+    if recount is not None and recount.counted_usd is not None:
+        return recount.counted_usd
+    return shift.close.counted_usd
 
 
 def orders_of_open_shifts(

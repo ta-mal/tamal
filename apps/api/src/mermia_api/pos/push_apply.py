@@ -394,6 +394,7 @@ def _merge_and_write(
     if not early.still_good(device, known.sealed_pin_keys):  # a PIN changed while it waited
         keys = _derive(proof_keys, device, known.sealed_pin_keys)
     day_of = partial(business_date, timezone=device.timezone, cutoff=device.business_day_cutoff)
+    # TODO: #2121 pass `dollar_rates` (from `pos_dollar_rate`) so `dollar_rate_mismatch` is raised here
     ctx = PushContext(
         location_id=device.location_id,
         device_id=device.device_id,

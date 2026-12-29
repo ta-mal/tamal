@@ -4134,8 +4134,16 @@ ran out is changed in the menu), option allergens, and the menu editor's "Sale p
    counted dollar payment taken at the drawer adds `amount + tip - tendered` to the pesos (minus
    the change given) and `usd.amount` to the dollars. One a waiter took at the table is in the
    drawer whose standing receipt from her (`cash_in` with `from_staff_id`) lists it in
-   `covers_payment_ids` (once per drawer): that drawer's pesos lose `tendered` (the receipt added
-   its peso worth) and its dollars gain `usd.amount`; not received yet, it is in no drawer. A
+   `covers_payment_ids` and, with the corrections of its chain, still receives the worth of every
+   payment of hers it lists (else none of its dollars count), once per drawer: that drawer's
+   pesos lose `tendered` (the receipt added its peso worth) and its dollars gain `usd.amount`;
+   not received yet, it is in no drawer. Dollars a closed shift left with her (her listed
+   `HandInLeft.payments`, less those another open shift's standing receipt covers) go to the
+   drawer whose receipt of that left cash completes it: her standing left receipts (with their
+   corrections) and write-offs, by `created_at` then id, first reach what the close left
+   (`left_pending`) at that receipt; a partial receipt brings none, one completed by a
+   write-off brings them to no drawer. A reversal the server stored after it stored the close
+   never counts as before it (`late_reversals`). A
    dollar payment reversed before its drawer's close is as if it was never taken, like any cash
    (the bill and the change go back): no peso and no dollar effect. One reversed after the close
    stays in that close's money, its dollars included; the drawer that reverses it gives back
@@ -4143,7 +4151,7 @@ ran out is changed in the menu), option allergens, and the menu editor's "Sale p
    unchanged: a dollar payment is cash at its peso value.
 6. **The count.** `ShiftClose.counted_usd` (null: not counted, a close from before TM-2105) and
    `expected_usd` (the device's; the server recomputes). `ShiftReport.counted_usd` comes from the
-   close that stands; `usd_difference` is `counted_usd - expected_usd`, null while open; a close
+   close that stands (a recount with no `counted_usd` keeps the close's); `usd_difference` is `counted_usd - expected_usd`, null while open; a close
    with no `counted_usd` counts 0 when `expected_usd` is above 0, else null. Cuadra/Falta/Sobra
    covers the dollars too.
 

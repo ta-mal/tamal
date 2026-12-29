@@ -39,7 +39,7 @@ from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import expected_cash_of, merge_order
 from tamal_pos_core.shift_report import shift_report
-from tamal_pos_core.shifts import expected_usd_of
+from tamal_pos_core.shifts import expected_usd_of, standing_usd_count
 
 VECTORS = json.loads((Path(__file__).parent / "vectors/dollars.json").read_text())
 DAY = T0.date()
@@ -232,7 +232,20 @@ def _world(case: dict[str, Any]) -> tuple[p.Shift, list[p.Order], list[p.CashMov
         )
         for n, r in enumerate(case["receipts"], 1)
     ]
-    return drawer, [document], receipts
+    corrections = [
+        cash(
+            50 + n,
+            r["correction"],
+            shift_id=drawer.id,
+            t=160 + n,
+            kind=p.CashMovementKind.correction,
+            reason_code="typo",
+            corrects_id=uid(5, n),
+        )
+        for n, r in enumerate(case["receipts"], 1)
+        if r.get("correction") is not None
+    ]
+    return drawer, [document], receipts + corrections
 
 
 @pytest.mark.parametrize("case", VECTORS["corte"], ids=lambda c: c["name"])
@@ -258,6 +271,117 @@ def test_the_shared_corte_cases(case: dict[str, Any]) -> None:
     if counted_cash:
         assert cash_row is not None
         assert cash_row.amount == sum(x.amount for x in counted_cash)
+
+
+def _left_world(
+    case: dict[str, Any],
+) -> tuple[p.Shift, p.Shift, list[p.Order], list[p.CashMovement]]:
+    """Shift 1 closes leaving the waiter's at-table payment with her; shift 2, opened after on
+    another register, receives what shift 1 left with her (`from_shift_id`)."""
+    pay = _case_payment(case["payment"])
+    document = order([line(1, pay.amount)], payments=[pay], t=200)
+    left = case["left"]
+    close = p.ShiftClose(
+        at=at(300),
+        by=CASHIER,
+        counted_cash=case["opening_float"],
+        expected_cash=case["opening_float"],
+        difference=0,
+        hand_ins_left=[
+            p.HandInLeft(
+                staff_id=WAITER,
+                amount=left["amount"],
+                payments=[
+                    p.LeftPayment(payment_id=uid(6, x["id"]), amount=x["amount"])
+                    for x in left["payments"]
+                ],
+            )
+        ],
+    )
+    first = shift(1, close=close, opening_float=case["opening_float"])
+    second = shift(
+        2, opened_at=at(350), device_id=UUID(int=21), opening_float=case["opening_float"]
+    )
+    receipts = [
+        cash(
+            n,
+            r["amount"],
+            shift_id=second.id,
+            t=400 + n,
+            kind=p.CashMovementKind.cash_in,
+            reason_code="waiter_hand_in",
+            from_staff_id=WAITER,
+            from_shift_id=first.id,
+        )
+        for n, r in enumerate(case["receipts"], 1)
+    ]
+    return first, second, [document], receipts
+
+
+@pytest.mark.parametrize("case", VECTORS["left_cash"], ids=lambda c: c["name"])
+def test_the_shared_left_cash_cases(case: dict[str, Any]) -> None:
+    first, second, orders, movements = _left_world(case)
+    both = [first, second]
+    expect = case["expect"]
+    assert expected_cash_of(second, orders, movements, shifts=both) == expect["expected_cash"]
+    assert expected_usd_of(second, orders, movements, shifts=both) == expect["expected_usd"]
+    assert expected_usd_of(first, orders, movements, shifts=both) == 0
+    report = shift_report(second, orders, movements, location_name="Centro", names={}, shifts=both)
+    assert (report.expected_cash, report.expected_usd) == (
+        expect["expected_cash"],
+        expect["expected_usd"],
+    )
+
+
+def test_a_left_receipt_corrected_below_what_she_left_brings_no_dollars() -> None:
+    case = VECTORS["left_cash"][0]
+    first, second, orders, movements = _left_world(case)
+    fix = cash(
+        60, -1000, shift_id=second.id, t=500, kind=p.CashMovementKind.correction,
+        reason_code="typo", corrects_id=movements[0].id,
+    )  # fmt: skip
+    both = [first, second]
+    assert expected_usd_of(second, orders, [*movements, fix], shifts=both) == 0
+
+
+def test_a_reversal_stored_after_the_close_never_takes_dollars_out_of_it() -> None:
+    """A backdated reversal (its `at` inside the closed shift) that the server stored after the
+    close (`late_reversals`) leaves the closed corte's dollars as they were."""
+    case = next(
+        c for c in VECTORS["corte"] if c["name"] == "at-table dollar payment received by a receipt"
+    )
+    drawer, orders, movements = _world(case)
+    pay = orders[0].payments[0]
+    backdated = orders[0].model_copy(
+        update={"payments": [pay.model_copy(update={"reversal": reversal(200)})]}
+    )
+    late = frozenset({pay.id})
+    assert expected_usd_of(drawer, [backdated], movements, shifts=[drawer]) == 0
+    got = expected_usd_of(drawer, [backdated], movements, shifts=[drawer], late_reversals=late)
+    assert got == 2000
+
+
+def test_a_recount_with_no_dollar_count_keeps_the_closes() -> None:
+    case = VECTORS["corte"][0]
+    drawer, _, _ = _world(case)
+    assert drawer.close is not None and drawer.close.counted_usd == 2000
+    recount = drawer.close.model_copy(
+        update={"at": at(320), "counted_usd": None, "recount_reason": "otra vez"}
+    )
+    again = drawer.model_copy(
+        update={"recount": p.ShiftReceived(device_id=None, received_at=at(321), close=recount)}
+    )
+    assert standing_usd_count(again) == 2000
+    counted = again.model_copy(
+        update={
+            "recount": p.ShiftReceived(
+                device_id=None,
+                received_at=at(321),
+                close=recount.model_copy(update={"counted_usd": 1500}),
+            )
+        }
+    )
+    assert standing_usd_count(counted) == 1500
 
 
 def test_a_dollar_payment_of_another_shift_is_not_in_this_drawer() -> None:
