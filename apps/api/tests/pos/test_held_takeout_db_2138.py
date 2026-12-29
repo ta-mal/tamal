@@ -3,7 +3,8 @@ the kitchen is taken back with no manager's PIN, judged by the server's own rece
 (`app.pos_push_hold_receipts`, migration 20261230120000), never the tablet's clock.
 
 The tablets' stamps are the rig's fixed ones (`at(minutes)`); the server's clock is the database's
-own now, as in production, so the stored receipts and the push's `received_at` agree."""
+own now, as in production. A void is judged on the stamp the database puts on it (the
+transaction's `now()`, `PushContext.receipts_at`), not on the push's `received_at`."""
 
 import datetime as dt
 from uuid import UUID, uuid4
@@ -93,11 +94,12 @@ def test_a_held_void_with_no_pin_stays_clean_after_the_fire_time(rig: Rig) -> No
 def test_a_void_the_server_receives_after_the_fire_time_is_held_for_a_manager(rig: Rig) -> None:
     tablet, waiter = rig.device(), rig.person("waiter")
     now = _db_now(rig)
-    stored = _held_takeout(rig, tablet, waiter, now)
-    # The tablet's stamp says minute 4 (it thought the order was still held): the server got it
-    # 20 minutes after the push that set the time.
+    # The time was set by a push received 20 minutes ago: it fired 5 minutes ago. The database
+    # stamps the void with its own now (`receipts_at`), whatever the push's `received_at` says.
+    stored = _held_takeout(rig, tablet, waiter, now - 20 * MIN)
+    # The tablet's stamp says minute 4 (it thought the order was still held).
     taken = _void(stored, waiter, 4)
-    answer = _push(rig, tablet, [taken], at(4), now + 20 * MIN)
+    answer = _push(rig, tablet, [taken], at(4), now - 10 * MIN)
     assert answer.results[0].outcome is not PushOutcome.rejected  # stored, never refused
     late = rig.stored(stored.id)
     assert late is not None and late.lines[0].void is not None

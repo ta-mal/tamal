@@ -746,12 +746,13 @@ function requireSell(who: Who): void {
 
 /**
  * TM-2138 (proposed): the no-PIN take-back of a take-out still "Programado" is checked again when
- * it is saved, on the server's clock as this tablet reads it, with nobody ever paid: an order
- * that fired meanwhile (its time, or a "Mandar ya" synced in) goes back to the PIN flow. The
- * server judges the same by its own receipts and holds a late one for a manager.
+ * it is saved, on the server's clock as this tablet reads it: an order that fired meanwhile (its
+ * time, or a "Mandar ya" synced in) goes back to the PIN flow. The server judges the same by its
+ * own receipts and holds a late one for a manager. A payment does not matter for a dish's void
+ * (as on the server); the cancel checks it on its own.
  */
 function requireStillHeld(order: Order, tabletNowMs: number): void {
-  if (!heldFromKitchen(order, onServerClock(tabletNowMs)) || (order.payments ?? []).length > 0) {
+  if (!heldFromKitchen(order, onServerClock(tabletNowMs))) {
     throw new PosError('kitchen_released', 'the order already went to the kitchen');
   }
 }
@@ -2050,6 +2051,10 @@ export function createOrderCommands(
           orderId,
           (order, actor) => {
             requireStillHeld(order, actor.now);
+            // Somebody paid meanwhile (even if it was given back): a manager's PIN, as before.
+            if ((order.payments ?? []).length > 0) {
+              throw new PosError('authorization_needed', 'a paid order is cancelled with a PIN');
+            }
             let current = order;
             for (const line of order.lines ?? []) {
               if (line.sent_at == null || line.void != null || line.superseded_by != null) continue;

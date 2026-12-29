@@ -4216,7 +4216,7 @@ export interface VoidItem {
   /** Who took it off. Named in `ShiftReport.staff_names`. */
   by: string;
   folio: string;
-  /** TM-2138 (proposed): the dish was taken off while its take-out for later was still held from the kitchen ("Programado"), so no station ever had it. Read from the documents' stamps (the void's `at` before the order's fire time and before any `kitchen_fired`): a label for the corte. Whether the void needed a manager's PIN is the server's, by its own receipts (contract section 5.12). */
+  /** TM-2138 (proposed): the dish was taken off while its take-out for later was still held from the kitchen ("Programado"), so no station ever had it. Read from the documents' stamps (the void's `at` before the order's fire time and before any `kitchen_fired`; never with an `authorized_by` or `was_prepared`): a label for the corte. Whether the void needed a manager's PIN is the server's, by its own receipts (contract section 5.12). */
   kitchen_held?: boolean;
   line_id: string;
   /**

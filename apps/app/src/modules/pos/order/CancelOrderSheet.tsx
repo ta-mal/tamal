@@ -91,8 +91,13 @@ export function CancelOrderSheet({
       setFailure(null);
       onConfirm({ reasonCode: code, note: null, held: true }).catch((error: unknown) => {
         setFailure(messageOf(error));
-        // Fired meanwhile: the manager's PIN takes over, the reason stays chosen.
-        if (error instanceof PosError && error.code === 'kitchen_released') setHeldFailed(true);
+        // Fired (or paid) meanwhile: the manager's PIN takes over, the reason stays chosen.
+        if (
+          error instanceof PosError &&
+          (error.code === 'kitchen_released' || error.code === 'authorization_needed')
+        ) {
+          setHeldFailed(true);
+        }
         setSaving(false);
       });
     };

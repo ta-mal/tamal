@@ -7,11 +7,15 @@ The tablet asks no PIN and no "¿Ya se preparó?" while it reads the order as he
 
 The server decides by its own receipts, never a tablet's clock (project rule, 2026-12-21). A void
 of a sent line counts as held when the server stored it
-- (`PushContext.voids_received`, the database's clock; a void this push brings: `received_at`)
+- (`PushContext.voids_received`, the database's clock; a void this push brings: `receipts_at`,
+  the stamp the database puts on it, else `received_at`)
 - strictly before the order's fire time (`pickup.fire_at`: `pickup_due_at`, already on the
   server's clock, less the lead), and
-- strictly before it stored any "Mandar ya" (`kitchen_fired`, by `events_received`; one in the
-  same push counts as before the void).
+- strictly before any "Mandar ya" (`kitchen_fired`), by when the server stored it
+  (`events_received`; one in the same push counts as before the void) or by its own stamp,
+  whichever is earlier: the tablet that taps it prints the kitchen's ticket at once, even
+  offline, so a "Mandar ya" that reaches the server after the void can still hold that void for a
+  manager. A tablet's stamp only ever makes the release earlier.
 Only a take-out is ever held (`pickup.held_from_kitchen`). A stored void or "Mandar ya" with no
 receipt, or a void with no server clock to stamp it, is not held: the PIN rule stands. A void the
 server stored after the release is kept, never refused, and held `permission_missing` like any
@@ -19,13 +23,17 @@ act without its permission; a manager's PIN (an `authorized_by` with `pos.void`)
 
 Worked out again from the stored receipts on every push, so the verdict does not depend on who
 pushes next, nor on the clock of that push: a void stored while held stays clean after the fire
-time, and a "Mandar ya" stored after it does not undo it.
+time, and a "Mandar ya" stored after it, and tapped after it, does not undo it.
 
-What is left (follow-up issue): the fire time read is today's. A pickup time moved later after the
-release re-holds the order (for Cocina too) unless the tablet also writes `kitchen_fired`, as
-every tablet does when it re-times an order already in the kitchen; a modified tablet that does
-not could make a later re-time cover a void stored after the first release. A pickup time moved
-earlier after a held void can hold that void for a manager (never the other way).
+What is left: the fire time read is today's, and the server keeps no record that the order was
+ever released.
+TODO: #2162 keep the earliest release on the server and judge voids against it.
+A pickup time set or moved later after the dishes reached the kitchen re-holds the order (for
+Cocina too) unless the tablet also writes `kitchen_fired`. A tablet does when its own copy shows
+the order in the kitchen, but one whose copy is stale (it has not pulled the send yet, or it
+changes the channel to take-out), or a modified one, does not, and later voids then skip the
+PIN. A pickup time moved earlier after a held void can hold that void for a manager (never the
+other way).
 
 `taken_back_while_held` is the corte's label for such a void (`VoidItem.kitchen_held`), read from
 the documents' stamps alone: the corte reads no receipts.
@@ -47,13 +55,18 @@ def _holds(order: Order) -> dt.datetime | None:
 
 def held_voids(stored: Order | None, merged: Order, ctx: PushContext) -> frozenset[UUID]:
     """The sent lines of `merged` whose void the server stored while the take-out was held."""
+    # TODO: #2162 judge against the earliest release the server kept, not today's fire time.
     fire = _holds(merged)
     if fire is None:
         return frozenset()
     stored_lines = {x.id: x for x in stored.lines} if stored is not None else {}
     stored_events = {e.id for e in stored.events} if stored is not None else set()
+    now = ctx.receipts_at or ctx.received_at
+    # Each "Mandar ya": when the server stored it, and the tablet's own stamp. The tablet that
+    # taps it prints the kitchen's ticket at once, even offline, so its stamp may only make the
+    # release earlier, never later (a clock set back is `clock_skew`'s to flag).
     fired = [
-        ctx.events_received.get(e.id) if e.id in stored_events else ctx.received_at
+        (ctx.events_received.get(e.id) if e.id in stored_events else now, e.at)
         for e in merged.events
         if e.kind is OrderEventKind.kitchen_fired
     ]
@@ -65,10 +78,10 @@ def held_voids(stored: Order | None, merged: Order, ctx: PushContext) -> frozens
         if before is not None and before.void == line.void:
             stamped = ctx.voids_received.get(line.id)
         else:
-            stamped = ctx.received_at
+            stamped = now
         if stamped is None or stamped >= fire:
             continue
-        if any(at is None or at <= stamped for at in fired):
+        if any(got is None or got <= stamped or at <= stamped for got, at in fired):
             continue
         held.add(line.id)
     return frozenset(held)
@@ -99,10 +112,14 @@ def held_cancels(order: Order, held: frozenset[UUID]) -> frozenset[UUID]:
 
 
 def taken_back_while_held(order: Order, line: OrderLine) -> bool:
-    """The corte's label: a sent line voided, by its stamp, before the order's fire time and
-    before any "Mandar ya" stamp. The documents' word only, never a permission."""
+    """The corte's label: a sent line voided with no manager and not prepared, by its stamp
+    before the order's fire time and before any "Mandar ya" stamp. The documents' word only,
+    never a permission: a manager's void, or a prepared dish, is never labelled, whatever a slow
+    tablet's clock says."""
     fire = _holds(order)
     if fire is None or line.void is None or line.sent_at is None:
+        return False
+    if line.void.authorized_by is not None or line.void.was_prepared:
         return False
     at = line.void.at
     if at >= fire:

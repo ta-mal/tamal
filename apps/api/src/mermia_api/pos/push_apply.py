@@ -365,7 +365,11 @@ def _merge_and_write(
         stored = replace(stored, voids_received=voids_at, events_received=events_at)
     # TM-2138: a take-out for later needs the server's receipts of its voids and its "Mandar ya"
     # events: a void stored while the order was still held from the kitchen needs no PIN.
+    receipts_at: dt.datetime | None = None
     if takeouts := hold_receipts_needed(orders, stored.orders.values()):
+        # The clock that stamps this push's own receipts (`void_received_at`, an event's
+        # `created_at`: both the transaction's `now()`), so its verdict matches later pushes'.
+        receipts_at = push_store.transaction_now(conn)
         voids_at, events_at = push_store.load_hold_receipts(conn, device.device_id, takeouts)
         stored = replace(
             stored,
@@ -408,6 +412,7 @@ def _merge_and_write(
         location_id=device.location_id,
         device_id=device.device_id,
         received_at=received_at,
+        receipts_at=receipts_at,
         menu_item_ids=known.menu_item_ids,
         menu_prices=menu_prices.load(
             conn, device.device_id, orders, stored.orders, day_of, today=day_of(received_at)

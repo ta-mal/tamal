@@ -114,6 +114,11 @@ class PushContext:
     """#1539 items 4 and 7: the same for each held order event, by event id (the row's
     `created_at`). `fold_receipts.received_first` orders a take-off against a fold by them."""
 
+    receipts_at: dt.datetime | None = None
+    """TM-2138: the instant the database stamps on the receipts this push stores (its
+    transaction's `now()`, the clock of `voids_received` and `events_received`), so a void judged
+    in its own push compares on the clock later pushes read. None: `received_at`."""
+
     sent_at: dt.datetime | None = None
     """`PushRequest.sent_at`, the device's clock. `merge_push` fills it in."""
 

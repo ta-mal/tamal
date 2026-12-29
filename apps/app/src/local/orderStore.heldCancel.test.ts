@@ -1,4 +1,4 @@
-import type { Station } from '@tamal/api-client';
+import { centavos, type Shift, type Station } from '@tamal/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -21,6 +21,20 @@ const COCINA: Station = {
   version: 1,
 };
 const TACO = { ...PASTOR, station_id: COCINA.id };
+const DEVICE = id(900);
+const SHIFT: Shift = {
+  id: id(702),
+  location_id: LOCATION_ID,
+  device_id: DEVICE,
+  business_date: '2026-12-16',
+  opened_at: '2026-12-16T17:00:00Z',
+  opened_by: id(300),
+  opening_float: centavos(100000),
+  status: 'open',
+  close: null,
+  updated_at: '2026-12-16T17:00:00Z',
+  flags: [],
+};
 const START = Date.parse('2026-12-16T18:00:00Z');
 const PICKUP = '2026-12-16T19:40:00.000Z';
 const FIRED = Date.parse('2026-12-16T19:25:00Z');
@@ -40,14 +54,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A waiter with `pos.sell` only (no `pos.void`) and a held take-out of two dishes. */
+/** A waiter with `pos.sell` and `pos.pay` (no `pos.void`) and a held take-out of two dishes. */
 async function heldTakeout() {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
   await applySnapshot(
     db,
-    snapshotOf({ stations: [COCINA], menu_items: [TACO, AGUA], staff: [ANA] }),
+    snapshotOf({
+      stations: [COCINA],
+      menu_items: [TACO, AGUA],
+      staff: [ANA],
+      open_shifts: [SHIFT],
+    }),
   );
   let clock = START;
   const jobs: PrintJob[] = [];
@@ -59,7 +78,7 @@ async function heldTakeout() {
   };
   const commands = createOrderCommands(
     () => Promise.resolve(db),
-    { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A', permissions: ['pos.sell'] },
+    { staffId: ANA.id, deviceId: DEVICE, folioPrefix: 'A', permissions: ['pos.sell', 'pos.pay'] },
     () => (clock += 1000),
     () => driver,
   );
@@ -98,6 +117,47 @@ async function heldTakeout() {
 }
 
 const refusal = (error: unknown) => (error instanceof PosError ? error.code : String(error));
+
+/** Somebody paid $1.00 of it in cash. */
+async function paid({ db, commands, orderId }: Awaited<ReturnType<typeof heldTakeout>>) {
+  const order = await readOrder(db, orderId);
+  await commands.pay(orderId, {
+    checkId: order?.checks[0]?.id ?? '',
+    method: 'cash',
+    amount: 100,
+    tip: 0,
+    tendered: 100,
+  });
+}
+
+describe('a held take-out somebody paid (TM-2138 review round 1)', () => {
+  it('its cancel goes back to the PIN: the order stays open', async () => {
+    const held = await heldTakeout();
+    const { db, commands, orderId } = held;
+    await paid(held);
+    const error: unknown = await commands
+      .cancelOrder(orderId, { reasonCode: 'customer_changed', note: null, held: true })
+      .catch((e: unknown) => e);
+    expect(refusal(error)).toBe('authorization_needed');
+    expect((await readOrder(db, orderId))?.status).toBe('open');
+  });
+
+  it('a dish of it is still taken off with no PIN, as the server allows', async () => {
+    const held = await heldTakeout();
+    const { db, commands, orderId, lineIds } = held;
+    await paid(held);
+    const [first = ''] = lineIds;
+    await commands.voidDish(orderId, first, {
+      reasonCode: 'customer_changed',
+      note: null,
+      wasPrepared: false,
+      authorizer: null,
+      held: true,
+    });
+    const line = (await readOrder(db, orderId))?.lines?.find((l) => l.id === first);
+    expect(line?.void?.authorized_by ?? null).toBeNull();
+  });
+});
 
 describe('cancelling a held take-out (TM-2138)', () => {
   it('needs no PIN: every dish is taken off as not made, and nothing prints', async () => {

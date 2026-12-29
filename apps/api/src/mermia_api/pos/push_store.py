@@ -331,6 +331,15 @@ def load_hold_receipts(
     return voids, events
 
 
+def transaction_now(conn: Conn) -> dt.datetime:
+    """TM-2138: the open transaction's `now()`, the instant the database stamps on every receipt
+    this push stores (`void_received_at`, an event's `created_at`)."""
+    row = conn.execute("select now()").fetchone()
+    if row is None or not isinstance(row[0], dt.datetime):
+        raise RuntimeError("select now() returned no instant")
+    return row[0]
+
+
 def load_left_received(
     conn: Conn, device_id: UUID, closed_shifts: Iterable[UUID]
 ) -> dict[tuple[UUID, UUID], int]:

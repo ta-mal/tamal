@@ -149,9 +149,10 @@ def test_a_stored_void_with_no_receipt_needs_the_pin() -> None:
 def test_void_and_mandar_ya_in_any_order_of_arrival() -> None:
     """The void arrives first: it was held, and a later "Mandar ya" does not undo that. "Mandar
     ya" arrives first: the void came after the release and needs the PIN. Whichever device
-    pushes again later, each verdict stands."""
+    pushes again later, each verdict stands. ("Mandar ya" is tapped at 4:30, after the void's
+    receipt, so its own stamp does not move the release before the void.)"""
     stored = _held()
-    voids, fires = _voided(stored, 4 * MIN), _fired(stored, 4 * MIN)
+    voids, fires = _voided(stored, 4 * MIN), _fired(stored, 4.5 * MIN)
     fired_id = event(5, "kitchen_fired").id
     outcomes = []
     for first, second in itertools.permutations([voids, fires]):
@@ -232,3 +233,43 @@ def test_the_corte_lists_a_held_void_marked_as_never_in_the_kitchen() -> None:
     [cooked] = void_items([late])
     assert kept.kitchen_held is True and not kept.was_prepared
     assert cooked.kitchen_held is False
+
+
+def test_a_mandar_ya_tapped_offline_before_the_void_reaches_the_server_late_and_flags_it() -> None:
+    """Review round 1: the tablet with the printer taps "Mandar ya" at 3:00 while offline and
+    prints the kitchen's ticket; another tablet voids the dish at 5:00 with no PIN. The void
+    reached the server first, but once the "Mandar ya" arrives (at 8:00) the void is held for a
+    manager, on that push and every later one."""
+    stored = _held()
+    voided = merge_order(stored, _voided(stored, 5 * MIN), _push(5 * MIN)).document
+    assert voided is not None and SyncFlag.permission_missing not in voided.flags
+    receipts = {BEER.id: at(5 * MIN)}
+    fired = _fired(voided, 3 * MIN)
+    assert SyncFlag.permission_missing in _flags(voided, fired, _push(8 * MIN, voids=receipts))
+    after = merge_order(voided, fired, _push(8 * MIN, voids=receipts)).document
+    assert after is not None
+    later = _push(30 * MIN, voids=receipts, events={event(5, "kitchen_fired").id: at(8 * MIN)})
+    assert SyncFlag.permission_missing in _flags(after, after, later)
+
+
+def test_a_void_is_judged_on_the_database_clock_that_later_pushes_read() -> None:
+    """Review round 1: the API's clock says 14:59.9, the database stamps the void at 15:00.1.
+    The push judges it on the stamp later pushes read (`receipts_at`), so the verdict does not
+    change from one push to the next."""
+    stored = _held()
+    own = replace(_push(FIRE - 0.1), receipts_at=at(FIRE + 0.1))
+    first = merge_order(stored, _voided(stored, FIRE - 1), own).document
+    assert first is not None and SyncFlag.permission_missing in first.flags
+    later = _push(FIRE + 60, voids={BEER.id: at(FIRE + 0.1)})
+    assert SyncFlag.permission_missing in _flags(first, first, later)
+
+
+def test_the_corte_never_labels_a_managers_void_held_whatever_the_tablet_clock() -> None:
+    """Review round 1: a tablet 10 minutes slow stamps a void made after the release before the
+    fire time; a manager's PIN allowed it, so the corte does not call it "never in the kitchen"."""
+    stored = _held()
+    slow = _voided(stored, FIRE + 60 - 10 * MIN, authorized_by=MANAGER)
+    doc = merge_order(stored, slow, _push(FIRE + 60, ahead=-10 * MIN)).document
+    assert doc is not None
+    [item] = void_items([doc])
+    assert item.kitchen_held is False
