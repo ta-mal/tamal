@@ -86,6 +86,7 @@ def test_a_refused_pin_is_not_in_the_422_nor_in_the_logs(caplog: pytest.LogCaptu
     def post_staff(body: i.StaffCreate) -> None: ...
 
     caplog.set_level(logging.DEBUG)
+    # TODO: #1945 the random request_id in the body can hold "9877" and fail this check.
     typed = ("98x7", "9877", "98765432")
     with TestClient(small) as c:
         for method, url, body in (
