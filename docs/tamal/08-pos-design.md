@@ -455,6 +455,14 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   approvers whose PINs share a length (the PIN says who); a person who holds `pos.void` asks for
   no PIN, the second answer voids and the trail names only them.
 - **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
+- **Se fue sin pagar** (design addition, proposed, recommended default "fuga-gerente", waiter
+  loop r98, #1994): in the same **⋯** menu while the bill owes money and something was sent or
+  paid. The sheet shows "Falta por cobrar" and what was already paid ("se queda como venta"), an
+  optional note and the manager's PIN, asked every time: ⋯, Se fue sin pagar, PIN = 2 + PIN
+  (+1 with the picker). The bill closes; what was paid stays a sale, the rest is listed apart on
+  the corte ("Se fueron sin pagar: N · $X", with table, waiter and who allowed it) and Ventas de
+  hoy, the dishes count as cooked, and nothing is ever charged to the waiter. Entry in
+  `docs/decisions/pos-sync.md`.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet
   "Rehacer Gringa" says "Se manda otra vez a cocina. El precio no cambia.", offers the dish's
