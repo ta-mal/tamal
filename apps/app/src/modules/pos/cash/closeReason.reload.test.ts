@@ -41,6 +41,15 @@ test('a locked count comes back after the app reloads, and is gone once the shif
   expect((await reloaded()).lockedCount('shift-9')).toBeNull();
 });
 
+test('a stored lock that is not a count reads as none and is dropped, so the shift still closes', async () => {
+  const bad = ['[1]', '[{"denomination":5000,"count":-1}]', '[{"denomination":"x","count":1}]'];
+  for (const [i, value] of bad.entries()) {
+    kept.set(`tamal.closeLock.bad-${String(i)}`, value);
+    expect((await reloaded()).lockedCount(`bad-${String(i)}`), value).toBeNull();
+    expect(kept.has(`tamal.closeLock.bad-${String(i)}`), value).toBe(false);
+  }
+});
+
 test('a broken stored lock reads as none, and storage that refuses keeps it in memory', async () => {
   kept.set('tamal.closeLock.shift-7', '{not json');
   expect((await reloaded()).lockedCount('shift-7')).toBeNull();

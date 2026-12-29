@@ -150,6 +150,7 @@ export function CloseStep(props: {
   onSave: (counted: readonly DenominationCount[], note: string | null) => Promise<unknown>;
   onClose: () => void;
 }) {
+  // TODO: #2017 a lock left waiting while the drawer takes cash closes against the newer sum
   const [locked, setLocked] = useState(() => lockedCount(props.shiftId));
   const { expected } = props;
   if (locked !== null && expected !== null) {

@@ -68,14 +68,34 @@ export function composeNote(choice: ReasonChoice): string | null {
 const locked = new Map<string, readonly DenominationCount[]>();
 const keyOf = (shiftId: string) => `tamal.closeLock.${shiftId}`;
 
+/** A count as the close takes it: rows of whole numbers in range (`countedCash` throws if not). */
+function asCount(value: unknown): DenominationCount[] {
+  if (!Array.isArray(value) || value.length === 0) throw new Error('not a count');
+  const rows = value.map((row: unknown) => {
+    const { denomination, count } = (row ?? {}) as Record<string, unknown>;
+    if (typeof denomination !== 'number' || typeof count !== 'number') {
+      throw new Error('not a count');
+    }
+    return { denomination, count } as DenominationCount;
+  });
+  countedCash(rows);
+  return rows;
+}
+
 function stored(shiftId: string): readonly DenominationCount[] | null {
+  let raw: string | null;
   try {
-    const raw = window.localStorage.getItem(keyOf(shiftId));
-    if (raw === null) return null;
-    const counted: unknown = JSON.parse(raw);
-    return Array.isArray(counted) && counted.length > 0 ? (counted as DenominationCount[]) : null;
+    raw = window.localStorage.getItem(keyOf(shiftId));
   } catch {
-    return null; // a broken or refused lock reads as none
+    return null; // storage refused: nothing was kept there
+  }
+  if (raw === null) return null;
+  try {
+    return asCount(JSON.parse(raw));
+  } catch {
+    // Not a count (edited, or an older shape): dropped, or the shift could never close here.
+    clearLockedCount(shiftId);
+    return null;
   }
 }
 
