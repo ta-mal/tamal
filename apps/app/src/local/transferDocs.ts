@@ -244,11 +244,40 @@ export interface MergeInput {
   discountsBy?: string | null;
   /** That manager's proof for each copy (the copy's id and the instant of the merge). */
   discountProofs?: Readonly<Record<string, string>>;
+  /**
+   * #2001: who allows the target's discount on the whole bill to cover the dishes that come in,
+   * when the actor may not discount (a manager's PIN): the `merged_in` event's id and that
+   * manager's proof for it (`proveEventAuthorization`: its kind, the target, its cycle and the
+   * instant of the merge). Needed whenever `discountsBy` is named and the target has one.
+   */
+  billDiscount?: { by: string; eventId: string; proof: string };
 }
 
 /** The dishes of `source` that go over with a discount or courtesy (#850). */
 export function discountedToCopy(source: Order): OrderLine[] {
   return standing(source).filter((line) => line.discount != null);
+}
+
+/**
+ * #2001 (proposed, "unir-con-descuento"): a percentage or a courtesy on the whole of `target`
+ * would cover the dishes `source` brings, which it was not given for. An amount off the bill is
+ * never more than what was given, and a bill with no dish standing brings nothing. The server
+ * asks the same (`tamal_pos_core.joined_discount`).
+ */
+export function spreadsBillDiscount(source: Order, target: Order): boolean {
+  const kind = target.discount?.kind;
+  return (kind === 'percent' || kind === 'courtesy') && standing(source).length > 0;
+}
+
+/**
+ * #2001: whether joining `source` into `target` gives a discount, so a person who may not discount
+ * needs a manager's PIN: a dish discount goes with its copy (#850), and a discount on the whole of
+ * `target` may cover the dishes that come in (`spreadsBillDiscount`).
+ */
+export function joinNeedsDiscount(source: Order, target: Order, canDiscount: boolean): boolean {
+  return (
+    !canDiscount && (discountedToCopy(source).length > 0 || spreadsBillDiscount(source, target))
+  );
 }
 
 /** The ids the copies will have, by source line id, so a proof can be made for each (#850). */
@@ -280,8 +309,9 @@ export function mergeBlock(source: Order, target: Order): PosError | null {
   }
   // A discount on the whole order would spread to the dishes of the other order, which it was
   // never given for: taking it off first (it leaves a `discount_removed` trail) needs no PIN.
-  // The discounts of single dishes go with their copies (`discountedToCopy`).
-  // TODO: #2001 a whole-bill discount on the target spreads to the dishes that come in, unasked.
+  // The discounts of single dishes go with their copies (`discountedToCopy`). A discount on the
+  // whole of the target is not refused: it covers the dishes that come in, which is a discount
+  // given at the join (`joinNeedsDiscount`, #2001).
   if (source.discount != null) {
     return new PosError(
       'merge_discounted',
@@ -342,6 +372,20 @@ export function mergeOrders(
   ) {
     throw new PosError('authorization_needed', 'a manager must allow the discounts of the dishes');
   }
+  // #2001: a manager who allows the join's discounts allows the bill's discount on the dishes
+  // that come in too, with a proof bound to the `merged_in` event.
+  const spreads = spreadsBillDiscount(source, target);
+  const billDiscount = spreads ? (input.billDiscount ?? null) : null;
+  if (
+    spreads &&
+    (discountsBy !== null || input.billDiscount !== undefined) &&
+    (billDiscount === null || billDiscount.eventId === '' || billDiscount.proof === '')
+  ) {
+    throw new PosError(
+      'authorization_needed',
+      'a manager must allow the discount of the whole bill on the dishes that join it',
+    );
+  }
   // A copy's id is the key of its discount proof and of its place in the order: two copies with
   // one id, or a copy with the id of a line already there, would overwrite a fact (#929).
   const taken = new Set([...(source.lines ?? []), ...(target.lines ?? [])].map((line) => line.id));
@@ -377,6 +421,8 @@ export function mergeOrders(
   if (home === undefined) throw new PosError('not_found', 'the order has no check to join into');
 
   // #1440: the planned copies (each dish with its earlier versions, oldest first), then the old way.
+  // TODO: #1819 a copy gets a new id, so a "Pasar a…" move (and kitchen marks) on the source dish
+  // stays on the closed bill: the joined dish shows at its first station again.
   const copied = [...planned, ...standing(source).filter((line) => plan[line.id] === undefined)];
   const copies: OrderLine[] = copied.map((line) => {
     const id = copyIds[line.id] ?? uuidv7(actor.now);
@@ -517,8 +563,19 @@ export function mergeOrders(
           from_table_ids: tablesOf(source),
           from_table_at_us: tableInstants(source, instantUs(at)),
           ...copyOfData(copied.flatMap((line) => plan[line.id] ?? [])),
+          // #2001: the manager's proof signs the cycle of the bill that stays.
+          ...(billDiscount === null ? {} : { cycle: cancelCycle(target) }),
         }),
         ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_in }),
+        // #2001: the discount on the whole bill now covers the dishes that came in: the manager
+        // whose PIN allowed it signs this event (the server holds the join otherwise).
+        ...(billDiscount === null
+          ? {}
+          : {
+              id: billDiscount.eventId,
+              authorized_by: billDiscount.by,
+              authorization_proof: billDiscount.proof,
+            }),
       },
       // #1775: the bill that goes away had a table allergy: the one that stays says it too, so
       // its dishes keep it in the kitchen. Always new ids: an id anyone could work out ahead could be taken first by a forged event
