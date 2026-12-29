@@ -1093,6 +1093,18 @@ export const S = {
       approvalWho: 'Gerente que autoriza',
       approvalChoose: 'Elige quién autoriza para escribir el PIN.',
       approvalTypePin: (name: string) => pinAsk(name, 'para autorizar este precio'),
+      // DECISION (proposed, recommended default, TM-2117, waiter loop r120): Cambiar on a dish
+      // with a discount says so at the top; a new price asks a manager's PIN in the same sheet.
+      discountKept: (what: string, reason: string) => `Tiene ${what} de descuento (${reason})`,
+      courtesyKept: (reason: string) => `Es cortesía (${reason})`,
+      courtesyUnitsKept: (count: number, reason: string) =>
+        `Tiene ${count === 1 ? '1 cortesía' : `${String(count)} cortesías`} (${reason})`,
+      discountTypePin: (name: string) =>
+        pinAsk(name, 'para mantener el descuento con el nuevo precio'),
+      discountNoApprover:
+        'Con el nuevo precio, un gerente debe autorizar otra vez el descuento y en esta tablet no hay un gerente con PIN. Quita el descuento o deja el artículo como estaba.',
+      discountOverPrice: (amount: string) =>
+        `El descuento de ${amount} es mayor que el nuevo precio. Quita el descuento antes de cambiar el artículo.`,
       price: 'Precio',
       priceKilo: 'Precio por kilo',
       pricePlaceholder: 'Ej. 125.50',
@@ -1555,6 +1567,12 @@ export const S = {
       button: 'Cobrar',
       title: 'Cobrar',
       due: (amount: string) => `Por cobrar ${amount}`,
+      // TM-1963 (proposed, recommended default, waiter loop r85): sent dishes the kitchen has not
+      // marked done; one line on Cobrar, no question.
+      kitchenMissing: (n: number) =>
+        n === 1
+          ? 'Falta 1 platillo por salir de cocina'
+          : `Faltan ${String(n)} platillos por salir de cocina`,
       // DECISION (proposed, recommended default, 2026-12-28, #1954 "caja-cerrada", waiter loop
       // r83): cash on a tablet whose own drawer is not open offers the shift right here; with
       // another drawer of the location open the cash still goes through and counts there
@@ -2846,7 +2864,12 @@ export const S = {
       reason_needed: 'Elige el motivo.',
       // DECISION (proposed, 2026-12-14, #169): refusals of a discount.
       discount_invalid: 'Revisa el descuento: un porcentaje de 0 a 100 o un monto en pesos.',
-      line_discounted: 'Ese artículo tiene un descuento. Quítalo antes de cambiar el platillo.',
+      // DECISION (proposed, recommended default, TM-2117, waiter loop r120): a new price on a dish
+      // with a discount is changed with the pencil, where a manager allows the discount again.
+      line_discounted:
+        'Ese artículo tiene un descuento y cambia de precio. Cámbialo con el lápiz para que un gerente vuelva a autorizar el descuento.',
+      discount_over_price:
+        'El descuento es mayor que el nuevo precio. Quita el descuento antes de cambiar el artículo.',
       // DECISION (proposed, recommended default "cortesia-por-plato", #1744)
       courtesy_qty_invalid: 'Elige cuántos son de cortesía: desde 1 y menos que los del platillo.',
       // A unit already paid (or given back) cannot be made free: the existing guards, in words.
@@ -3164,7 +3187,13 @@ export const S = {
       firstNote: '“Lo más pedido” siempre va primero.',
       loading: 'Cargando las categorías…',
       loadError: 'No se pudieron cargar las categorías.',
-      empty: 'Todavía no hay categorías. Se crean al agregar un platillo.',
+      empty: 'Todavía no hay categorías. Crea la primera con “Nueva categoría”.',
+      newCategory: 'Nueva categoría',
+      newLabel: 'Nombre de la nueva categoría',
+      create: 'Crear',
+      created: (name: string) => `Categoría “${name}” creada. Sale al final de la lista.`,
+      undo: 'Deshacer',
+      undone: 'Listo, quedó como estaba.',
       dishes: (n: number) => (n === 1 ? '1 platillo' : `${String(n)} platillos`),
       hiddenTag: 'Oculta: no sale en la tablet',
       first: 'Poner primero',
@@ -3262,6 +3291,8 @@ export const S = {
     moreTitle: 'Más secciones',
     pending: 'pendientes',
     close: 'Cerrar',
+    // TM-2140 (proposed, recommended default; waiter loop r127): the first system Back on a place
+    exitHint: 'Toca Atrás otra vez para salir',
     building: 'En construcción',
     notYet: 'Esta pantalla todavía no existe. Aquí va a estar:',
     // #1859 (proposed, "mas-vendido"; waiter loop r59): Reportes on a PIN tablet is no dead end

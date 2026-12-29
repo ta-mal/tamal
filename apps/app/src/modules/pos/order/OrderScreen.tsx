@@ -106,6 +106,7 @@ import { OrderHeader } from './OrderHeader';
 import { typedAllergies } from './allergy';
 import { TableAllergyButton, tableAllergyText } from './TableAllergy';
 import { useOnReselect } from '../../../shell/reselect';
+import { SCREEN, useBackAnswer } from '../../../shell/backGesture';
 import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
@@ -1081,6 +1082,8 @@ export function OrderScreen({
   // Waiter loop r45 nit (#1806): the rail's "Mesas" (the place already on screen) goes back as
   // "Volver a las mesas" does; the dishes stay on the order either way.
   useOnReselect(goBack);
+  // TM-2140: the system Back goes back as "Volver a las mesas" does.
+  useBackAnswer(goBack, SCREEN);
   const header = (
     <OrderHeader
       order={shown}
@@ -1975,6 +1978,8 @@ export function OrderScreen({
         }
         quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
         authority={pos?.authority ?? null}
+        canDiscount={pos !== null && hasPermission(pos.permissions, 'pos.discount')}
+        discountReasons={discountLabels}
         onClose={() => {
           setSheet(null);
         }}
