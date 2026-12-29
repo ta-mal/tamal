@@ -127,6 +127,18 @@ def test_the_invoice_counts_what_nobody_typed(shop: Shop) -> None:
     assert [x["pending_base"] for x in now["lines"]] == ["20000", "9000"]
 
 
+def test_what_nobody_typed_does_not_go_to_a_cancelled_order(shop: Shop) -> None:
+    read = shop.upload("1042")["purchase"]
+    lines = [{"ingredient_id": ID[x], "qty": "9", "unit": "kg"} for x in (NAME, "Aguacate Hass")]
+    body = {"location_id": LOC, "lines": lines}
+    gone, live = (shop.call("POST", URL, 201, json=body) for _ in "12")
+    came = tuple(send(shop, x, "9")["id"] for x in (gone, live))
+    shop.call("POST", f"{URL}/{gone['id']}/cancel")
+    shop.confirm(read, SAYS, same=came)
+    now = [shop.call("GET", f"{URL}/{x['id']}")["lines"][1]["received_base"] for x in (gone, live)]
+    assert now == ["0", "9000"]
+
+
 def test_a_trace_of_rounding_is_not_pending(shop: Shop) -> None:
     order = ask(shop, qty="1")
     for _ in "123":

@@ -508,6 +508,22 @@ def test_the_invoice_counts_what_nobody_typed(d: Desk) -> None:
     assert [x["pending_base"] for x in now["lines"]] == ["10000", "5000"]
 
 
+def test_what_nobody_typed_does_not_go_to_a_cancelled_order(d: Desk) -> None:
+    salt = d.ingredient("Sal")
+    gone, live = (d.order((d.tomato, "5", "kg"), (salt, "9", "kg")) for _ in "12")
+    came = [d.came(x, (0, "5", "kg", 1)) for x in (gone, live)]
+    d.ok("POST", f"{URL}/{gone['id']}/cancel")
+    draft = upload(d, "10", "9")
+    says = [
+        {"line_id": x["id"], "ingredient_id": i, "qty_per_unit": "1000"}
+        for x, i in zip(draft["lines"], (d.tomato, salt), strict=True)
+    ]
+    body = {"lines": says, "same_goods": [x["id"] for x in came]}
+    d.ok("POST", f"/v1/purchases/{draft['id']}/confirm", json=body)
+    assert [d.read(x)["lines"][1]["received_base"] for x in (gone, live)] == ["0", "9000"]
+    assert [d.read(x)["status"] for x in (gone, live)] == ["cancelled", "received"]
+
+
 def test_a_delivery_stays_with_the_invoice_that_stands_for_it(d: Desk) -> None:
     order = d.order()
     came = d.came(order, (0, "10", "kg", 20000))

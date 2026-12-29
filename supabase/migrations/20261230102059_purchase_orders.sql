@@ -351,7 +351,7 @@ $$;
 
 -- The invoice saved in this transaction stands for what had been typed by hand (`same_goods`), reversed now or before. What it says came is
 -- what came: its quantity of each ingredient is shared among those deliveries in the proportion they had. What nobody typed counts for the
--- line that ordered it, the first one still pending. A delivery that another standing invoice already took stays with it.
+-- line that ordered it, the first one still pending (of a cancelled order nothing is). A delivery that another standing invoice already took stays with it.
 create function app.replace_deliveries(p_deliveries uuid[], p_invoice uuid, p_request_id text default null) returns void
 language plpgsql security definer set search_path = ''
 as $$
@@ -382,11 +382,12 @@ begin
   where x.tenant_id = w.tenant_id and x.id = share.id;
   update public.purchase_line x set purchase_order_line_id = (
     select o.id from app.v_order_line o
+    join public.purchase_order p on p.tenant_id = o.tenant_id and p.id = o.purchase_order_id
     where o.tenant_id = w.tenant_id and o.ingredient_id = x.ingredient_id and o.purchase_order_id in (
       select y.purchase_order_id from public.purchase_line l
       join public.purchase_order_line y on y.tenant_id = l.tenant_id and y.id = l.purchase_order_line_id
       where l.tenant_id = w.tenant_id and l.purchase_doc_id = any (taken))
-    order by o.gap > 0 desc, o.purchase_order_id limit 1)
+    order by (o.gap > 0 and p.cancelled_at is null) desc, o.purchase_order_id limit 1)
   where x.tenant_id = w.tenant_id and x.purchase_doc_id = p_invoice and x.ingredient_id is not null
     and not exists (select 1 from public.purchase_line l
                     where l.tenant_id = w.tenant_id and l.purchase_doc_id = any (taken) and l.ingredient_id = x.ingredient_id);

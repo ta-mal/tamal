@@ -339,7 +339,7 @@ def _count_what_nobody_typed(held: InventoryState, made: pu.Purchase, typed: lis
         if x.ingredient_id is None or x.ingredient_id in said:
             continue
         lines = [y for o in shown for y in o.lines if y.ingredient_id == x.ingredient_id]
-        lines.sort(key=lambda y: _gap(y.qty_base, y.received_base) <= 0)
+        lines.sort(key=lambda y: y.pending_base <= 0)
         if lines:
             held.deliveries.setdefault(lines[0].id, []).append((made.id, x.qty_base or D(0)))
 
