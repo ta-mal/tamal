@@ -4045,6 +4045,20 @@ The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` 
    flagged `permission_missing` without it, never refused).
 4. **Paper**: the tablet that sent the dishes prints their kitchen ticket when the hold ends, once,
    with "RECOGE 13:40" (the time from `pickup_due_at`, else `pickup_at`).
+5. **Taken back while held** (TM-2138, proposed, recommended default): a void of a sent line of a
+   take-out still held from the kitchen is a take-back of a dish no station has, like a void of an
+   unsent line: it needs no `pos.void`, and a device asks no PIN and no "was it made"
+   (`was_prepared: false`). The server decides with its own receipts, never a device's clock
+   (`tamal_pos_core.held_takeout`): the void counts as held when the server stored it (the
+   database's `void_received_at`; a void in the push being merged: its receive time) strictly
+   before `fire_at` and strictly before it stored any `kitchen_fired` event (the event row's
+   `created_at`; one in the same push counts as before). A `cancelled` event needs no `pos.void`
+   when the order took no payment (a reversed one counts) and every sent line has such a void.
+   Anything else keeps the rule of section 5.1: a void stored after the release, or with no
+   receipt, is stored, never refused, and flagged `permission_missing` (an `authorized_by` holding
+   `pos.void` clears it). The verdict is worked out again on every push from the stored receipts,
+   so a later push, or a later "Mandar ya", does not change it. The corte lists such a void with
+   `VoidItem.kitchen_held: true`, read from the documents' stamps (a label only).
 
 ### 5.13 A dish kept back from Enviar, "En espera" (v0.166.0, #1714, proposed, recommended default "en-espera")
 
