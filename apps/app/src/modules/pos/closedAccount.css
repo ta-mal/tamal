@@ -62,3 +62,14 @@
 .pos-closed-voids li.is-voided s {
   text-decoration-thickness: 2px;
 }
+/* #1988: a closed bill that still owes says so in red, in words too ("Falta cobrar"). */
+.pos-closed-head .pos-receipt-note {
+  margin-top: 6px;
+}
+.pos-closed-head .pos-receipt-note b {
+  color: inherit;
+  font-size: inherit;
+}
+.pos-bill-sums > .pos-bill-due.is-owed {
+  color: var(--destructive);
+}
