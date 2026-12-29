@@ -280,17 +280,19 @@ export function RefundSheet({ order, authority, onConfirm, onClose }: Props) {
                   >
                     {T.otherCheckYes}
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-pos"
-                    disabled={pin.busy}
-                    onClick={() => {
-                      setPaymentId(null);
-                      setAgreed(null);
-                    }}
-                  >
-                    {T.otherCheckChange}
-                  </button>
+                  {payments.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-pos"
+                      disabled={pin.busy}
+                      onClick={() => {
+                        setPaymentId(null);
+                        setAgreed(null);
+                      }}
+                    >
+                      {T.otherCheckChange}
+                    </button>
+                  )}
                 </div>
               </div>
             )}

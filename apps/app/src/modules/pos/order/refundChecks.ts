@@ -31,8 +31,9 @@ function checkById(order: Order, id: string): Check | undefined {
  * every dish of an equal split.
  */
 export function lineCheckIds(order: Order, line: OrderLine): string[] {
+  // an equal split divides the bill over every check, as the money rules do
+  if (order.split_mode === 'equal') return order.checks.map((c) => key(c.id));
   const inSplit = order.checks.filter((c) => c.in_split !== false).map((c) => key(c.id));
-  if (order.split_mode === 'equal') return inSplit;
   const shares = line.share_check_ids ?? [];
   if (shares.length > 1) return shares.map(key);
   if (order.split_mode === 'by_seat' && line.seat == null) return inSplit;
@@ -100,10 +101,11 @@ export function preselectedPayment(
 }
 
 /**
- * The question asked before giving money back on a payment of a check none of the chosen dishes
- * was charged on, or null when there is nothing to ask (one payment, a bill of one check, no dish
- * chosen, or the payment is on a dish's check). `key` names what was asked, so an answer holds
- * only for this payment and these checks.
+ * The question asked before giving money back on a payment of another check than one of the
+ * chosen dishes was charged on (the only payment left included: it may be another family's), or
+ * null when there is nothing to ask (a bill of one check, no dish chosen, or every chosen dish was
+ * charged on the payment's check). `key` names what was asked, so an answer holds only for this
+ * payment and these checks.
  */
 export function otherCheckQuestion(
   order: Order,
@@ -112,9 +114,15 @@ export function otherCheckQuestion(
   lineIds: readonly string[],
   chipText: (payment: Payment) => string,
 ): { text: string; key: string } | null {
-  if (payment === null || payments.length <= 1 || !billSplit(order)) return null;
+  if (payment === null || !billSplit(order)) return null;
+  const paidOn = key(payment.check_id);
+  const lines = new Map((order.lines ?? []).map((l) => [l.id, l]));
+  const strays = lineIds.filter((id) => {
+    const line = lines.get(id);
+    return line !== undefined && !lineCheckIds(order, line).includes(paidOn);
+  });
+  if (strays.length === 0) return null;
   const checks = chosenChecks(order, lineIds);
-  if (checks.size === 0 || checks.has(key(payment.check_id))) return null;
   const names = order.checks
     .filter((c) => checks.has(key(c.id)))
     .sort((a, b) => a.seq - b.seq)

@@ -214,6 +214,32 @@ test("a refund on a family check names seat and check and goes back on that chec
       await expect(
         payments.filter({ hasText: '$60.00' }).getByTestId('payment-refund'),
       ).toHaveCount(0);
+
+      // Seat 4's water back on Cuenta 1's card: "Sí, devolver ahí" lets it, and it lands there.
+      await page.getByRole('button', { name: 'Devolver un platillo' }).click();
+      await expect(sheet).toBeVisible();
+      await sheet.getByTestId('refund-dish').filter({ hasText: 'Asiento 4 · Cuenta 2' }).click();
+      await expect(cardTwo).toBeChecked();
+      await sheet.getByRole('radio', { name: 'Otro motivo' }).click();
+      await cardOne.click();
+      await expect(ask).toContainText(
+        'Este platillo se cobró en la Cuenta 2 (Tarjeta $70.00). ¿Devolver en Tarjeta $60.00 de la Cuenta 1?',
+      );
+      await ask.getByRole('button', { name: 'Sí, devolver ahí' }).click();
+      await expect(ask).toHaveCount(0);
+      await expect(cardOne).toBeChecked();
+      await expect(sheet.getByTestId('refund-amount')).toHaveText(
+        'Se devuelven $40.00 a la tarjeta',
+      );
+      if ((await marisol.count()) > 0) await marisol.click();
+      await expect(sheet.locator('.pos-void-pad')).toHaveAttribute('data-ready', 'true');
+      await typePin(page, '1111');
+      await expect(page.getByTestId('refund-done')).toContainText('Devuelve $40.00');
+      await page.getByTestId('refund-listo').click();
+      await expect(sheet).toHaveCount(0);
+      await expect(payments.filter({ hasText: '$60.00' }).getByTestId('payment-refund')).toHaveText(
+        new RegExp(`^Devuelto \\$40\\.00 de Tarjeta · 1 ${agua}$`),
+      );
     } finally {
       await setSeats(page, url, false);
     }

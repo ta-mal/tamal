@@ -123,6 +123,36 @@ describe('which check a refunded dish and payment are on (#2019)', () => {
       'Este platillo se cobró en la Cuenta 2 (Tarjeta $70.00). ¿Devolver en Tarjeta $60.00 de la Cuenta 1?',
     );
   });
+
+  it('asks when any chosen dish is on another check, and an answer holds only for what it saw', () => {
+    const order = family();
+    const payments = order.payments ?? [];
+    const one = paymentOf(order, 1);
+    const seat3 = otherCheckQuestion(order, payments, one, [lineOfSeat(order, 3).id], chip);
+    const both = otherCheckQuestion(
+      order,
+      payments,
+      one,
+      [lineOfSeat(order, 1).id, lineOfSeat(order, 3).id],
+      chip,
+    );
+    expect(both?.text).toBe(
+      'Estos platillos se cobraron en la Cuenta 1 y en la Cuenta 2. ¿Devolver en Tarjeta $60.00 de la Cuenta 1?',
+    );
+    expect(both?.key).not.toBe(seat3?.key);
+    const seat4 = otherCheckQuestion(order, payments, one, [lineOfSeat(order, 4).id], chip);
+    expect(seat4?.key).toBe(seat3?.key);
+  });
+
+  it("asks even when the only payment left is another check's", () => {
+    const order = family();
+    const left = [paymentOf(order, 1)];
+    const dish = [lineOfSeat(order, 3).id];
+    expect(preselectedPayment(order, left, dish)?.id).toBe(paymentOf(order, 1).id);
+    expect(otherCheckQuestion(order, left, paymentOf(order, 1), dish, chip)?.text).toBe(
+      'Este platillo se cobró en la Cuenta 2. ¿Devolver en Tarjeta $60.00 de la Cuenta 1?',
+    );
+  });
 });
 
 const authority = {
