@@ -108,11 +108,17 @@ never throws for a printer that does not answer. The shell also decides which ad
 shell provides one, the printers screen saves printers and assignments and says tests need the
 tablet's app.
 
-## 6. Reading what the paper says (not built)
+## 6. Reading what the paper says (before a job built, end of job not)
 
-The old design asked the printer how it was before and after each job (`DLE EOT`, a completion
-mark). `@tamal/escpos` has the pieces (`status.ts`); nothing calls them yet. Until it does, `ok`
-means the transport handed the printer the whole job.
+The transport may have `readStatus({ host, port })`, answering the printer's status
+(`PrinterStatus` of `@tamal/escpos`, or null when it stays silent). The routing driver asks it
+before every job and for `ready()`: paper out, cover open, or offline (a fault counts as offline)
+sends nothing and answers that reason, so the red note names it. A shell that cannot read it
+leaves it out, and a silent printer or a failed read never blocks a job. The native shell
+(H2) builds the bytes and the read; the fake transport has a `status` to set in tests.
+
+Not built: asking after the job and the completion mark. Until then `ok` means the transport
+handed the printer the whole job.
 
 ## 7. Words people read
 
@@ -125,7 +131,7 @@ Spanish (Mexico), in `apps/app/src/print/printStrings.ts`, each set marked as a 
 - Real-printer checks H4 to H12 (Star and Epson, accents, drawer).
 - Opening the cash drawer on a cash payment is in the receipt ticket (`openDrawer`) and the routing
   driver sends it; it has not been tried on a drawer.
-- Asking the printer for its status and the end of a job (section 6).
+- Asking the printer for the end of a job (section 6; its state before a job is built).
 - Sending a held job to another printer; printing by itself when a printer comes back after the retries ended (about a minute and a half).
 - Finding printers on the network by themselves: an address is typed.
 - A printer permission in the contract, and printers shared between tablets.

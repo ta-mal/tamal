@@ -43,5 +43,7 @@ export const ALERTS_ES = {
   vistas: (n: number) => `Ya vistas (${n})`,
   vistasAyuda: 'Solo vuelven a avisarte si el problema empeora.',
   pendientes: (n: number) => (n === 1 ? '1 pendiente' : `${n} pendientes`),
+  agotadosAhora: 'Agotados ahora',
+  agotadosNinguno: 'Nada está agotado.',
   noCargo: 'No pudimos cargar las alertas. Revisa tu conexión.',
 };

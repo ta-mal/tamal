@@ -4,14 +4,21 @@ on:
   pull_request:
   push:
     branches: [main]
+  # TM-1981: the Firefox shards run only on main (each push, and here once a night on main's newest
+  # commit), not on PRs. GitHub runs a schedule on the default branch only. 09:17 UTC is off-peak.
+  schedule:
+    - cron: "17 9 * * *"
 
 concurrency:
-  # One group per ref. A new push to a PR cancels that PR's older run. On main nothing running is
+  # TM-1981: the nightly run has its own group. Its ref is main too, and in main's group it could
+  # replace a waiting push run, whose commit would then never deploy (deploy.yml deploys only push
+  # runs). A nightly run never cancels or replaces anything else.
+  # Otherwise one group per ref. A new push to a PR cancels that PR's older run. On main nothing running is
   # cancelled, but only one run waits: a newer push replaces the waiting one (GitHub's documented
   # behaviour), so main's latest commit is always tested and runs cannot pile up on the free
   # plan's 20 concurrent jobs (TM-1917). The Branch clash check of every push to main lives in
   # branch-clash-main.yml, with a group per sha, because it needs each push's own `before` tip (#484).
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # No job here writes to the repo or to GitHub: the token is read-only unless a job says more.
@@ -94,6 +101,9 @@ jobs:
 
   # TM-141: the tablet app in a browser against the mock API (pairing, PIN, un-pairing).
   # Chromium and Firefox only; the config starts the mock and the app's dev server.
+  # TM-1981: a PR runs the Chromium shards only (the free plan runs about 20 jobs at once and the
+  # Firefox shards were 4 of a PR's 13); a push to main and the nightly run add the Firefox shards,
+  # and a red Firefox shard there opens or updates one `ci-firefox` issue (ci-firefox-alert.yml).
   # TM-824: one job per browser, in parallel, each with its own limit (the single job brushed 20 min).
   # TM-1254: one job ran the whole suite and took 15 to 23 min in Firefox (12 to 20 in Chromium),
   # so the 25-minute limit cancelled runs as the suite grew. Each browser became 3 shards, each
@@ -111,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [chromium, firefox]
+        project: ${{ github.event_name == 'pull_request' && fromJSON('["chromium"]') || fromJSON('["chromium", "firefox"]') }}
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
@@ -185,8 +195,9 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
-  # Keeps the earlier check name, so anything that waits for it still works. Fails when either
-  # browser job failed, was cancelled or was skipped.
+  # Keeps the earlier check name, so anything that waits for it still works. Fails when any
+  # browser job of this run failed, was cancelled or was skipped: on a PR those are the Chromium
+  # shards only (TM-1981), on main and nightly the Chromium and Firefox shards.
   app-e2e:
     name: App (Playwright, Chromium and Firefox)
     runs-on: ubuntu-latest
@@ -194,11 +205,16 @@ jobs:
     needs: app-e2e-browser
     if: always()
     steps:
-      - name: Both browser jobs passed
+      - name: Every browser job of this run passed
         env:
           RESULT: ${{ needs.app-e2e-browser.result }}
+          EVENT: ${{ github.event_name }}
         run: |
-          echo "Browser jobs: $RESULT"
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "Browser jobs (Chromium only on a PR; Firefox runs on main and nightly): $RESULT"
+          else
+            echo "Browser jobs (Chromium and Firefox): $RESULT"
+          fi
           test "$RESULT" = "success"
 
   # TM-agent-sync: a PR must not add a migration that sorts before main's newest. TM-1931: a
