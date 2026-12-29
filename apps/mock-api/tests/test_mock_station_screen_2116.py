@@ -37,6 +37,13 @@ def _own_clock(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[dt.datetime]]:
     STATE.screens.clear()
     yield clock
     STATE.screens.clear()
+    # The setting goes back to off for the tests after these (the mock never resets).
+    for station in (COCINA, BARRA):
+        client.patch(
+            f"/v1/stations/{station}",
+            json={"receives_on_screen": False},
+            headers={"Authorization": "Bearer mock-owner"},
+        )
 
 
 def _pull(tablet: Tablet, screen: object = None) -> PullResponse:
@@ -75,6 +82,36 @@ def test_setting_on_with_no_screen_for_two_minutes_means_the_warning(
     # The screen pulls again: reached again, on the server's clock of that pull.
     _pull(cocina, COCINA)
     assert _reached(_pull(mesas), COCINA, on=True)
+
+
+def test_a_screen_that_closes_or_moves_ends_its_sighting_at_once(
+    _own_clock: list[dt.datetime],
+) -> None:
+    cocina, mesas = Tablet("tm2116-f"), Tablet("tm2116-f")
+    _pull(cocina, COCINA)
+    _own_clock[0] = T0 + dt.timedelta(seconds=5)
+    # The cook picked Barra: Cocina has no screen any more, well before 2 minutes.
+    _pull(cocina, BARRA)
+    page = _pull(mesas)
+    assert not _reached(page, COCINA, on=True)
+    assert _reached(page, BARRA, on=True)
+    # The screen closed: no station of that tablet counts.
+    _pull(cocina)
+    assert _pull(mesas).station_screens == []
+
+
+def test_the_setting_a_manager_sets_reaches_every_tablet() -> None:
+    mesas = Tablet("tm2116-g")
+    cursor = mesas.snapshot().cursor
+    done = client.patch(
+        f"/v1/stations/{COCINA}",
+        json={"receives_on_screen": True, "name": "Cocina renombrada"},
+        headers={"Authorization": "Bearer mock-manager"},
+    )
+    assert done.status_code == 200, done.text
+    pulled = mesas.pull(cursor).changes.stations.upserts
+    assert [(s.id, s.receives_on_screen, s.name) for s in pulled] == [(COCINA, True, "Cocina")]
+    assert {s.id: s.receives_on_screen for s in mesas.snapshot().stations}[COCINA] is True
 
 
 def test_setting_off_keeps_todays_flow() -> None:

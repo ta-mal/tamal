@@ -44,36 +44,50 @@ def test_the_window_is_two_minutes() -> None:
     assert dt.timedelta(minutes=2) == SCREEN_FRESH
 
 
+WALL = UUID(int=100)  # the kitchen's wall tablet
+BAR_TABLET = UUID(int=101)
+
+
 def test_a_screen_pull_notes_its_station_at_the_servers_time() -> None:
-    seen = note_screen({}, COCINA, NOW)
-    assert seen == {COCINA: NOW}
+    seen = note_screen({}, WALL, COCINA, NOW)
+    assert seen == {WALL: (COCINA, NOW)}
     later = NOW + dt.timedelta(seconds=5)
-    assert note_screen(seen, COCINA, later) == {COCINA: later}
+    assert note_screen(seen, WALL, COCINA, later) == {WALL: (COCINA, later)}
 
 
-def test_a_pull_that_shows_no_screen_notes_nothing() -> None:
-    seen = {COCINA: NOW}
-    assert note_screen(seen, None, NOW + dt.timedelta(minutes=5)) == seen
+def test_a_pull_that_shows_no_screen_ends_that_devices_sighting_at_once() -> None:
+    seen = {WALL: (COCINA, NOW), BAR_TABLET: (BARRA, NOW)}
+    after = note_screen(seen, WALL, None, NOW + dt.timedelta(seconds=5))
+    assert after == {BAR_TABLET: (BARRA, NOW)}
+    assert station_screens(after, None) == [StationScreen(station_id=BARRA, seen_at=NOW)]
+
+
+def test_a_cook_who_picks_another_station_leaves_the_old_one_at_once() -> None:
+    seen = note_screen({}, WALL, COCINA, NOW)
+    later = NOW + dt.timedelta(seconds=5)
+    seen = note_screen(seen, WALL, BARRA, later)
+    assert station_screens(seen, None) == [StationScreen(station_id=BARRA, seen_at=later)]
 
 
 def test_a_station_the_server_does_not_know_is_not_noted() -> None:
-    assert note_screen({}, BARRA, NOW, known={COCINA}) == {}
-    assert note_screen({}, COCINA, NOW, known={COCINA}) == {COCINA: NOW}
+    assert note_screen({}, WALL, BARRA, NOW, known={COCINA}) == {}
+    assert note_screen({}, WALL, COCINA, NOW, known={COCINA}) == {WALL: (COCINA, NOW)}
 
 
 def test_a_clock_going_back_never_moves_a_screen_back() -> None:
-    seen = {COCINA: NOW}
-    assert note_screen(seen, COCINA, NOW - dt.timedelta(seconds=30)) == seen
+    seen = {WALL: (COCINA, NOW)}
+    assert note_screen(seen, WALL, COCINA, NOW - dt.timedelta(seconds=30)) == seen
 
 
-def test_the_list_names_only_the_stations_asked_for_in_a_stable_order() -> None:
-    seen = {BARRA: NOW, COCINA: NOW - dt.timedelta(seconds=40), UUID(int=9): NOW}
-    assert station_screens(seen, [BARRA, COCINA]) == [
-        StationScreen(station_id=COCINA, seen_at=NOW - dt.timedelta(seconds=40)),
+def test_two_screens_of_one_station_count_the_latest_and_the_list_is_stable() -> None:
+    seen = {
+        WALL: (COCINA, NOW - dt.timedelta(seconds=40)),
+        BAR_TABLET: (BARRA, NOW),
+        UUID(int=102): (COCINA, NOW - dt.timedelta(seconds=10)),
+        UUID(int=103): (UUID(int=9), NOW),
+    }
+    assert station_screens(seen, {BARRA, COCINA}) == [
+        StationScreen(station_id=COCINA, seen_at=NOW - dt.timedelta(seconds=10)),
         StationScreen(station_id=BARRA, seen_at=NOW),
     ]
-    assert station_screens(seen, None) == [
-        StationScreen(station_id=COCINA, seen_at=NOW - dt.timedelta(seconds=40)),
-        StationScreen(station_id=BARRA, seen_at=NOW),
-        StationScreen(station_id=UUID(int=9), seen_at=NOW),
-    ]
+    assert [s.station_id for s in station_screens(seen, None)] == [COCINA, BARRA, UUID(int=9)]

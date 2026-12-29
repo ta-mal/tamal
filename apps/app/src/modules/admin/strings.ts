@@ -119,7 +119,7 @@ export const ADMIN_ES = {
     // TM-2116 (proposed, recommended default "recibe-en-pantalla", waiter loop r119).
     onScreen: 'Recibe en pantalla',
     onScreenHelp:
-      'Para una estación que lee sus comandas en la pantalla de Cocina, sin impresora. Si esa pantalla no se ha conectado en 2 minutos, el mesero sigue viendo el aviso de avisar a mano.',
+      'Para una estación que lee sus comandas en la pantalla de Cocina, sin impresora. Si esa pantalla no se ha conectado en 2 minutos, el mesero sigue viendo el aviso para avisarle a cocina a mano.',
     onScreenOn: (name: string) => `“${name}” recibe sus comandas en pantalla.`,
     onScreenOff: (name: string) => `“${name}” ya no recibe en pantalla.`,
   },

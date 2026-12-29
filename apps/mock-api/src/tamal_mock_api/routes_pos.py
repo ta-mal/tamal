@@ -140,6 +140,7 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) 
             "menu_categories": demo.for_device(STATE.categories()),
             "menu_items": STATE.menu_items(),
             "modifier_groups": STATE.modifier_groups(),
+            "stations": STATE.stations(),  # TM-2116: with "Recibe en pantalla" as set
             "staff": pos_staff(caller.verifier_key, caller.scope),
             "open_orders": open_orders,
             "open_shifts": STATE.open_shifts(),
@@ -174,10 +175,11 @@ def pull_pos_changes(
     # #1764: with the team's changes, each person's verifier made for this device
     page = STATE.pull(cursor, limit, verifier_key=caller.verifier_key, scope=caller.scope)
     now = _now()
-    # TM-2116: the real API keeps only its location's active stations; the mock, whose stations
-    # are fixed, keeps any a screen names, so a test's own station (added to its tablets'
-    # download) works too.
-    STATE.screens = note_screen(STATE.screens, screen_station_id, now)
+    # TM-2116: per device, so a screen that closed or moved to another station ends its sighting
+    # at its next pull. The real API keeps only its location's active stations (#2124); the mock,
+    # whose stations are fixed, keeps any a screen names, so a test's own station (added to its
+    # tablets' download) works too.
+    STATE.screens = note_screen(STATE.screens, caller.device.id, screen_station_id, now)
     return PullResponse(
         cursor=page.cursor,
         has_more=page.has_more,

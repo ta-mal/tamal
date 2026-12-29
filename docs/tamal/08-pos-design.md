@@ -1033,7 +1033,7 @@ Mexican Spanish, tú, sentence case, verbs on buttons. New strings (the rest are
 | order.repeat | Repetir |
 | order.reprintTicket | Reimprimir comanda |
 | admin.stations.onScreen (TM-2116, proposed) | Recibe en pantalla |
-| admin.stations.onScreenHelp (TM-2116, proposed) | Para una estación que lee sus comandas en la pantalla de Cocina, sin impresora. Si esa pantalla no se ha conectado en 2 minutos, el mesero sigue viendo el aviso de avisar a mano. |
+| admin.stations.onScreenHelp (TM-2116, proposed) | Para una estación que lee sus comandas en la pantalla de Cocina, sin impresora. Si esa pantalla no se ha conectado en 2 minutos, el mesero sigue viendo el aviso para avisarle a cocina a mano. |
 | printers.onScreen (TM-2116, proposed) | Recibe en pantalla: sin impresora, la comanda llega a la pantalla de Cocina. Se cambia en Menú, Estaciones. |
 | order.topSellers | Lo más pedido |
 | item.extras / item.note | + Extras / Nota |

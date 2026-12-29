@@ -4120,12 +4120,15 @@ imprimió ... avísale a cocina a mano" at every send.
 1. **The setting.** `Station.receives_on_screen` ("Recibe en pantalla"), off by default. Only
    `PATCH /v1/stations/{id}` changes it, and that needs `catalog.write` (owner, admin, manager on
    their own account; never a PIN session). The server refuses anyone else (`403`). Not in
-   `StationCreate`: a station starts off.
+   `StationCreate`: a station starts off. The real API refuses the field (`422`) until #2124
+   adds its column; nothing is silently dropped.
 2. **The screen says so.** A device showing the Cocina screen sends the station it shows on every
-   pull: `GET /v1/pos/sync/pull?screen_station_id=`. The server notes its own clock for that
-   station (a clock that went back never moves it back). It is not a change: no cursor moves.
-3. **Every tablet hears it.** Every pull answers `station_screens`: for each station a screen has
-   shown, `seen_at`, the server's clock of the latest such pull. The real API keeps only the
+   pull: `GET /v1/pos/sync/pull?screen_station_id=`. The server notes, per device, that station
+   and its own clock (a clock that went back never moves it back); a pull of that device with
+   another station or none ends its sighting of the old one at once. It is not a change: no
+   cursor moves.
+3. **Every tablet hears it.** Every pull answers `station_screens`: for each station a device
+   still shows, `seen_at`, the server's clock of the latest such pull. The real API keeps only the
    device's location's active stations (#2124); the mock, whose stations are fixed, keeps any.
 4. **Reached.** `tamal_pos_core.station_screen.screen_reaches` and the tablet's
    `apps/app/src/local/stationScreens.ts` (vectors `packages/pos-core/tests/vectors/station_screen.json`):
