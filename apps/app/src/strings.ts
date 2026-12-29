@@ -879,8 +879,10 @@ export const S = {
       moreCategories: 'Ver más categorías',
       topSellers: 'Lo más pedido',
       results: (n: number) => (n === 1 ? '1 resultado' : `${n} resultados`),
-      noResultsTitle: (query: string) => `Sin resultados para “${query}”`,
-      noResultsBody: 'Revisa cómo está escrito o busca por categoría.',
+      // DECISION (proposed, recommended default (waiter loop r112), 2026-12-29, TM-2090): the
+      // search now forgives a slip, so the empty state says plainly that nothing matched.
+      noResultsTitle: (query: string) => `No encontré “${query}”`,
+      noResultsBody: 'Prueba con menos letras o busca por categoría.',
       emptyTitle: 'El menú está vacío',
       emptyBody: 'Los platillos aparecen aquí en cuanto la tablet los descargue.',
       // DECISION (proposed, 2026-12-25, #1544): the "i" on a dish's card, read "Qué lleva".
