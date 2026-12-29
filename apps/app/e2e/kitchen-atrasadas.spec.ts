@@ -1,5 +1,5 @@
 import { expect, type Page, test } from './base';
-import { serverClockFollows } from './server-clock-follows';
+import { serverClockHeard } from './server-clock-follows';
 import {
   enter,
   floorDrawn,
@@ -14,13 +14,20 @@ import {
 /**
  * #1915 (proposed, recommended default, waiter loop r72): a manager sees the kitchen's pace on
  * Mesas, "Cocina: N atrasadas · prom. M min", red while a ticket is late, and one tap opens Cocina
- * on the late tickets, whose header says the same count. A waiter has no such chip. The tablet's
- * clock is faked (`page.clock`) so two tickets are past the 10-minute mark. The mock is shared
- * with other tests whose own tickets may also read late on a clock moved 11 minutes, so the
- * count is read as "at least 2" and the two dishes made here are looked for by name.
+ * on the late tickets, whose header says the same count. A waiter has no such chip.
+ *
+ * TM-2153: the tablet stamps what it saves on the server's clock as it hears it, and reads the
+ * time passed on that clock, so no clock is faked. While Beto sends the two dishes the server's
+ * answers say it is 11 minutes earlier: the tablet takes its own clock for 11 minutes ahead and
+ * stamps the dishes 11 minutes in the past (his PIN session too, so the mock refuses its first
+ * token, #1798: a waiter sells all the same). Before Marisol's PIN the answers say the real time
+ * again: her session is stamped on the mock's clock, and the dishes read 11 minutes old. The
+ * mock is shared with other tests whose own tickets may also read late, so the count is read as
+ * "at least 2" and the two dishes made here are looked for by name.
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
+const MINUTE = 60_000;
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 const made: string[] = [];
 
@@ -71,13 +78,15 @@ test.describe('the kitchen is behind: a manager sees it on Mesas (#1915)', () =>
   test('two tickets past the mark read "atrasadas" and one tap opens them', async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 1024, height: 768 });
-    await page.clock.install();
-    const fastForward = await serverClockFollows(page);
+    const server = await serverClockHeard(page);
+    server.move(-11 * MINUTE);
     const label = await giveOwnTable(page);
     const [first, second] = [unique('Gringa'), unique('Taco')];
     for (const dish of [first, second]) await makeDish(page, dish);
     await keepSalesOnTablet(page);
     await pairByLink(page);
+    // the gap is measured before the PIN, so his session stamps 11 minutes early
+    await expect.poll(() => server.answered(), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
     await enter(page, 'Beto', '2222');
     await floorDrawn(page);
     await tile(page, label).click();
@@ -91,11 +100,13 @@ test.describe('the kitchen is behind: a manager sees it on Mesas (#1915)', () =>
     // A waiter has no chip, only the manager does.
     await expect(page.getByTestId('kitchen-pace-chip')).toHaveCount(0);
     await lockTablet(page);
-    // TODO: TM-2153 follow-up: the faked minutes move the server's answers but not the mock's own
-    // clock, so Marisol's PIN session is stamped 11 minutes ahead of it and asked again.
-    await fastForward(11 * 60_000);
+    // the server's answers tell the real time again before her PIN
+    server.move(0);
+    await expect.poll(() => server.answered(), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
 
     await enter(page, 'Marisol', '1111');
+    // her session is on the mock's clock: no note, its first token is given
+    await expect(page.getByTestId('clock-note')).toHaveCount(0);
     await floorDrawn(page);
     const chip = page.getByTestId('kitchen-pace-chip');
     await expect(chip).toHaveText(/^Cocina: \d+ atrasadas/);
