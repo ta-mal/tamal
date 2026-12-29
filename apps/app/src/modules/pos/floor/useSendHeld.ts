@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import type { OrderCommands } from '../../../local/orderStore';
 import { S } from '../../../strings';
+import { joinNames } from '../stationNames';
 import { messageOf } from '../useOrderActions';
 import type { HeldSend } from './heldAge';
 import type { FloorTable } from '../../../local/queries';
@@ -41,7 +42,12 @@ export function useSendHeld({
         }
         if (unsure) fail(S.pos.floor.sendHeldCheck(each.table.label));
         else if (stations.size > 0) {
-          say({ text: S.pos.ticket.sentToast(each.table.label, [...stations].join(', ')) });
+          say({
+            text: S.pos.ticket.sentToast(
+              S.pos.orderTitle.table(each.table.label),
+              joinNames([...stations]),
+            ),
+          });
         }
       } catch (error) {
         fail(messageOf(error));

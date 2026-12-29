@@ -129,7 +129,7 @@ test('a held main shows its age, turns amber after the starter is Listo, and one
 
   // One tap sends it to Cocina; the hold and the chip are gone.
   await chip.click();
-  await expect(page.getByText(/enviado a/)).toBeVisible();
+  await expect(page.getByText(`Mesa ${label}: enviado a Cocina`)).toBeVisible();
   await expect(tile(page, label).getByTestId('tile-waiting')).toHaveCount(0);
   await expect(wrap(page, label).getByTestId('tile-send-held')).toHaveCount(0);
   // The main is in the kitchen now: the starter is done, the main is not ("1 de 2 listos").
