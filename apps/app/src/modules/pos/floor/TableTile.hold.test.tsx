@@ -33,6 +33,20 @@ describe('the floor tile reads dishes "En espera" (#1714)', () => {
     expect(markup).not.toContain('sin enviar');
   });
 
+  it('adds the age of the hold, amber once the sent dishes are done (TM-2169)', () => {
+    const order = { lines: [line('b', true, null)], table_id: 't1' } as unknown as Order;
+    const calm = renderToStaticMarkup(
+      <>{OrderFacts({ order, who: 'Ana', heldAge: { minutes: 12, late: false } })}</>,
+    );
+    expect(calm).toContain('1 en espera · 12 min');
+    expect(calm).not.toContain('is-late');
+    const late = renderToStaticMarkup(
+      <>{OrderFacts({ order, who: 'Ana', heldAge: { minutes: 75, late: true } })}</>,
+    );
+    expect(late).toContain('1 en espera · 1 h 15');
+    expect(late).toContain('is-late');
+  });
+
   it('says both when a dish nobody held is also unsent', () => {
     const markup = facts([line('a', false, null), line('b', true, null), line('c', true, null)]);
     expect(markup).toContain('1 sin enviar');

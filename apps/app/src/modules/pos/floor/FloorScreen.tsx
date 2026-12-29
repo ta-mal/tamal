@@ -5,6 +5,7 @@ import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import type { OrderTarget } from '../useOrderActions';
 import { usePosContext } from '../PosContext';
+import { isAvailable } from '../order/menu';
 import { filterAreas, openOrdersOf, openTablesOldestFirst, summarize } from './floor';
 import { ClosedChecks } from './ClosedChecks';
 import { ElsewhereSection } from './ElsewhereSection';
@@ -135,6 +136,16 @@ function FloorBody({
     weightItems: catalog?.weightItems,
     onOrder,
   });
+  // TM-2169: a held dish that ran out never goes with "Mandar N en espera" (#1623).
+  const soldOut = useMemo(
+    () =>
+      new Set(
+        (catalog?.sections ?? []).flatMap((s) =>
+          s.items.filter((item) => !isAvailable(item)).map((item) => item.id),
+        ),
+      ),
+    [catalog],
+  );
   const joinNotice = useJoinNotice(floor);
   useAutoJoin(floor, { onNotice: joinNotice.joined });
   useFloorJoinWatch(floor, pos?.deviceId ?? null, joinNotice.joinedOnFloor);
@@ -260,6 +271,8 @@ function FloorBody({
           kitchen={floor.kitchen}
           held={actions.held}
           onServed={actions.serve}
+          onSendHeld={actions.sendHeld}
+          soldOut={soldOut}
         />
         {floorTable.orders.length > 1 && !moving && (
           <TwoBillsBand

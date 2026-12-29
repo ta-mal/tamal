@@ -398,6 +398,13 @@
 .pos-waiting {
   color: var(--warning-foreground);
 }
+/* TM-2169: every sent dish is done, so the held ones are what the guests wait for: the warning wash. */
+.pos-waiting.is-late {
+  padding: 0 8px;
+  border: 1px solid var(--warning-line);
+  border-radius: 999px;
+  background: var(--warning-soft);
+}
 
 .pos-pill {
   display: inline-block;
