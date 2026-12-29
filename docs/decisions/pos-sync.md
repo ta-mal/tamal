@@ -4531,3 +4531,13 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: Pepe types his PIN at 5 p.m.; Laura opens Mesas and, after "Ana · 1 mesa · 1 h 13 máx" and "Beto · 2 mesas · 30 min máx", sees a faded "Pepe · 0"; she taps it, reads "Pepe no tiene mesas abiertas", and moves a table to him.
 - New Spanish text: "Pepe · 0" (the chip, with the person's first name), "Pepe: sin mesas abiertas" (spoken), "Pepe no tiene mesas abiertas".
 - Links: issue #1948; #1813 (the strip), #1736 (Hoy trabajan); `apps/app/src/modules/pos/floor/waiterWaits.ts`, `useWorkingWaiters.ts`, `WaiterStrip.tsx`, `FloorScreen.tsx`; tests `waiterWaits.test.ts`, `apps/app/e2e/todos-en-tira.spec.ts`.
+
+### 2026-12-28 · Three wording nits: the tile's open time, the close warning's reasons, "Entre 2 (mitad)" (#1974, proposed, recommended default (waiter loop r87/r91))
+
+- Status: proposed, recommended default (waiter loop r87/r91). Wording only; no contract, sync, migration or minimum-app change.
+- Recorded by: the TM-1974 PR, author Guillermo's build lane.
+- DECISION (proposed, recommended default "tiempo-abierta", r87): a Mesas tile with no kitchen wait (a table with only a drink sent, or whose food was served) says what its minutes count: "Abierta 13 min" (spoken "Abierta hace 13 minutos"), where a food table says "En cocina 13 min". It was a bare "13 min". The same words on a take-out card's facts.
+- DECISION (proposed, recommended default "cerrar-por-que", r91): the Cerrar turno warning counts, in the same sentence, the dishes nobody sent (held ones left out, as on the tile) and the bills paid in part, each only when above 0: "Hay 1 mesa abierta · 2 platillos sin enviar · 1 cuenta con pago parcial. ¿Cerrar el turno de todos modos?". With neither it is unchanged.
+- DECISION (proposed, recommended default "entre-mitad", r91): the split sheet says "Entre" with the numbers, like the payment sheet's "Entre 2" (it said "Partes" and "2 partes"); the 2-part chip reads "2 (mitad)", named "Entre 2 (mitad)", so "mitad" is findable.
+- New Spanish text: "Abierta 13 min", "Abierta hace 13 minutos", "2 platillos sin enviar", "1 cuenta con pago parcial", "Entre", "Entre 2 (mitad)", "2 (mitad)", "Entre 3".
+- Links: issue #1974; `apps/app/src/strings.ts`, `apps/app/src/modules/pos/floor/TableTile.tsx`, `apps/app/src/modules/pos/cash/OpenTablesAsk.tsx`, `apps/app/src/modules/pos/order/SplitSheet.tsx`; tests `TableTile.open.test.tsx`, `OpenTablesAsk.test.tsx`, `SplitSheet.test.tsx`, `apps/app/e2e/corte-mesas-abiertas.spec.ts`.
