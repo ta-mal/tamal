@@ -76,6 +76,22 @@ function problems(sheet: Locator): Promise<string[]> {
   });
 }
 
+/**
+ * Scrolls down over the rows until `target` shows, as a finger does: `scrollIntoViewIfNeeded` also
+ * moves a box that hides its overflow, which no one can scroll.
+ */
+async function scrollTo(page: Page, sheet: Locator, target: Locator): Promise<void> {
+  await expect(async () => {
+    const rows = await sheet.locator('.pos-sheet-body').boundingBox();
+    const height = page.viewportSize()?.height;
+    if (rows === null || height === undefined) throw new Error('The sheet has no rows.');
+    const bottom = Math.min(rows.y + rows.height, height);
+    await page.mouse.move(rows.x + rows.width / 2, (Math.max(rows.y, 0) + bottom) / 2);
+    await page.mouse.wheel(0, 150);
+    await expect(target).toBeInViewport({ ratio: 0.9, timeout: 300 });
+  }).toPass({ timeout: 15_000 });
+}
+
 for (const size of SIZES) {
   for (const text of [100, 200] as const) {
     test(`${size.name}, text at ${String(text)} %: every denomination reads and is reached`, async ({
@@ -93,15 +109,14 @@ for (const size of SIZES) {
         width: size.width,
         height: Math.round(size.height * OVER_KEYBOARD),
       });
-      await last.scrollIntoViewIfNeeded();
+      await scrollTo(page, sheet, last);
       await last.click();
       await page.keyboard.type('3');
       await expect(last).toHaveValue('3');
       await expect(last).toBeInViewport({ ratio: 0.9 });
       await shot(page, `drawer-count-keyboard-${String(text)}`);
       expect(await problems(sheet)).toEqual([]);
-      await save.scrollIntoViewIfNeeded();
-      await expect(save).toBeInViewport({ ratio: 0.9 });
+      await scrollTo(page, sheet, save);
       await save.click();
       await expect(page.getByTestId('result-counted')).toHaveText('$1.50');
     });
