@@ -12,6 +12,7 @@ import {
   type KitchenTicketView,
 } from '../../../local/kitchenDocs';
 import { readyTickets, type ReadyTicketView } from '../../../local/kitchenListas';
+import { isLate, lateAsk } from '../../../local/kitchenPace';
 import { useOrderCommands, useVoidInfo } from '../../../local/orderStore';
 import { useStations } from '../../../local/useStations';
 import { useKitchenOrders } from '../../../local/useKitchen';
@@ -103,6 +104,8 @@ export function CocinaScreen() {
   const [checking, setChecking] = useState<ReadonlySet<string>>(() => new Set());
   // #1658: "Listas" open in place of the pending tickets, what is being sent back, and the toast.
   const [listasOpen, setListasOpen] = useState(false);
+  // #1915: only the late tickets; Mesas' "Cocina: N atrasadas" chip opens Cocina with it on.
+  const [lateOnly, setLateOnly] = useState<boolean>(() => lateAsk.take());
   const [recalling, setRecalling] = useState<ReadonlySet<string>>(() => new Set());
   const [recalled, setRecalled] = useState<string | null>(null);
   // #1712: dishes tapped, by `dishKey`, with the state they were tapped to; `saved` once the save
@@ -203,6 +206,16 @@ export function CocinaScreen() {
     });
     setHeld(readHeld);
   }, [orders, readAt]);
+
+  // #1915: opened from Mesas' chip while a bar was the last station chosen, Cocina moves to the
+  // kitchen once; after that the person's own station choice stands.
+  const kitchenId = stations.find((s) => s.kind === 'kitchen')?.id;
+  const moved = useRef(false);
+  useEffect(() => {
+    if (moved.current || station === undefined) return;
+    moved.current = true;
+    if (lateOnly && station.kind !== 'kitchen' && kitchenId !== undefined) setPicked(kitchenId);
+  }, [lateOnly, station, kitchenId]);
 
   if (failed && orders === null) return <p role="alert">{K.readFailed}</p>;
   if (stations.length === 0) return <p className="hint">{K.noStations}</p>;
@@ -385,7 +398,11 @@ export function CocinaScreen() {
   }
 
   const heldKeys = hiddenKeys(held);
-  const shown = tickets.filter((t) => !heldKeys.has(t.key));
+  const waiting = tickets.filter((t) => !heldKeys.has(t.key));
+  // #1915: "atrasadas" are this station's tickets sent 10 minutes ago or more (a cancelled
+  // order's ticket stays until Listo, so it counts, as its red age says).
+  const lateCount = waiting.filter((t) => isLate(t.sentAt, now)).length;
+  const shown = lateOnly ? waiting.filter((t) => isLate(t.sentAt, now)) : waiting;
 
   return (
     <section className="cocina" data-testid="cocina" aria-label={K.title}>
@@ -430,6 +447,19 @@ export function CocinaScreen() {
         <span className="cocina-count" role="status">
           {K.count(shown.length)}
         </span>
+        {(lateCount > 0 || lateOnly) && (
+          <button
+            type="button"
+            className="cocina-station cocina-late-chip"
+            aria-pressed={lateOnly}
+            data-testid="cocina-late-chip"
+            onClick={() => {
+              setLateOnly((on) => !on);
+            }}
+          >
+            {K.late(lateCount)}
+          </button>
+        )}
         {recalled !== null && (
           <p className="cocina-undo" role="status" data-testid="cocina-recalled">
             <span>{recalled}</span>
@@ -508,8 +538,8 @@ export function CocinaScreen() {
         />
       ) : shown.length === 0 ? (
         <div className="cocina-empty" data-testid="cocina-empty">
-          <strong>{K.empty}</strong>
-          <span>{K.emptyHint}</span>
+          <strong>{lateOnly ? K.lateNone : K.empty}</strong>
+          <span>{lateOnly ? K.lateOnlyHint : K.emptyHint}</span>
         </div>
       ) : (
         <ol className="cocina-list">
