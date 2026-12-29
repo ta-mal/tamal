@@ -1056,6 +1056,16 @@
   color: var(--muted-foreground);
   font-size: 14px;
 }
+/* #2018: after a cobro, a dish that stays on the paid check, and the line that says so. */
+.pos-split-paid {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 600;
+}
+.pos-split-note {
+  margin: 0;
+  color: var(--muted-foreground);
+}
 .pos-split-preview {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
