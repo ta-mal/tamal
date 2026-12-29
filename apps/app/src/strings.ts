@@ -747,6 +747,13 @@ export const S = {
               : `${String(late)} comandas atrasadas`
         }${averageMin === null ? '' : `, promedio ${String(averageMin)} minutos`}. Abrir Cocina.`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
+      // DECISION (proposed, recommended default "avisar-meseros", waiter loop r68, #1903): a
+      // table with a sent dish that ran out before the kitchen finished it says so on its tile,
+      // in red, with no tap: "Agotado: Pozole" ("Agotado: Pozole y 1 más" for more dishes).
+      soldOut: (names: readonly string[]) =>
+        names.length > 1
+          ? `Agotado: ${names[0] ?? ''} y ${String(names.length - 1)} más`
+          : `Agotado: ${names[0] ?? ''}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,
         subtitle: 'Qué quieres hacer con esta mesa.',
@@ -1306,6 +1313,14 @@ export const S = {
       swapSpoken: (name: string) => `Cambiar ${name} por otro platillo`,
       swapPick: (name: string) => `Toca el platillo que sustituye a ${name}`,
       swapCancel: 'Cancelar',
+      // DECISION (proposed, recommended default "avisar-meseros", waiter loop r68, #1903): a dish
+      // already sent that ran out before the kitchen finished it reads this on its line, with
+      // "Cambiar" (the menu opens; the dish tapped is added and the old one asks to be voided)
+      // and "Quitar" (the void sheet with "Se acabó" and "No, no se preparó" already chosen; a
+      // manager's PIN unless the person may void).
+      soldOutSent: 'Agotado: ofrece otra cosa',
+      dropSent: 'Quitar',
+      dropSentSpoken: (name: string) => `Quitar ${name} de la cuenta`,
       // DECISION (proposed, recommended default, #1626): a dish nobody sent that ran out is never
       // charged. Cobrar and Cuenta ask (a counter order too) and say it comes off the bill;
       // whichever answer is tapped takes it off first. With nothing else unsent the one answer is
@@ -1756,10 +1771,26 @@ export const S = {
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',
       voidedToast: (name: string) => `${name} anulado.`,
+      // DECISION (proposed, recommended default "avisar-meseros", #1903): a sold-out dish's void
+      // opens with "Se acabó" and "No, no se preparó" chosen; who may void confirms with this.
+      confirmOut: 'Quitar de la cuenta',
       // DECISION (proposed, 2026-12-21, #1280): said before any question or PIN when the dish's
       // check already holds a payment that this void would leave overpaid.
       paidFirst:
         'Esta cuenta ya tiene un cobro y el platillo ya está pagado. Para anularlo, un gerente debe revertir el cobro primero.',
+    },
+    // DECISION (proposed, recommended default (waiter loop r74), 2026-12-28, #1922 "liberar-mesa"):
+    // the last unsent dish taken off a table nothing came of frees it at once, with Deshacer for
+    // 5 s ("Mesa 5 liberada · Deshacer"); the table's "..." menu frees an empty one ("Liberar
+    // mesa"). Another tablet's dish the release did not see stays on the freed bill.
+    release: {
+      toast: (title: string) => `${title} liberada`,
+      undo: 'Deshacer',
+      action: 'Liberar mesa',
+      done: (title: string) => `${title} liberada.`,
+      overTitle: 'Otra tablet liberó esta mesa',
+      overBody:
+        'Tu platillo quedó en una cuenta ya liberada y un gerente lo revisará. Si los clientes siguen en la mesa, avisa al gerente antes de volver a pedirlo.',
     },
     // DECISION (proposed, 2026-12-16, #168): cancelling a whole check. One tap when nothing was
     // sent or paid; otherwise a reason, an optional note and a manager's PIN. It stays on the trail.
@@ -1843,6 +1874,12 @@ export const S = {
         'Nadie con permiso para dar descuentos tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       mergeSigns: 'Descuentos que autorizas al unir',
       mergeSignsLine: (name: string, tag: string) => `${name}: ${tag}`,
+      // DECISION (proposed, 2026-12-29, #2001, "unir-con-descuento"): the bill picked has a
+      // discount on all of it, which would cover the dishes that come in: a person who may not
+      // discount needs a manager's PIN, as for a dish discount that goes with its copy.
+      mergeManagerBill:
+        'La cuenta que elegiste tiene un descuento sobre toda la cuenta y también se aplicará a los platillos que pasan: un gerente debe autorizarlo con su PIN.',
+      mergeSignsBill: (tag: string) => `Toda la cuenta: ${tag}`,
       who: 'Gerente que autoriza',
       choose: 'Elige la cuenta y quién autoriza para escribir el PIN.',
       typePin: (name: string) => pinAsk(name, 'para unir'),
@@ -2837,6 +2874,9 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #168): a check with a payment that stands is not cancelled.
       order_has_payments:
         'Esta cuenta tiene un cobro. Revierte el cobro primero y luego cancela la cuenta.',
+      // DECISION (proposed, recommended default (waiter loop r74), 2026-12-28, #1922): "Liberar
+      // mesa" refused because another tablet added, sent or charged something meanwhile.
+      table_not_empty: 'Esta mesa ya tiene algo en la cuenta y no se puede liberar.',
       // DECISION (proposed, 2026-12-18, #1036): a guest paying by QR is its own refusal.
       qr_in_progress:
         'Un invitado está pagando por QR. Espera a que termine y luego cancela la cuenta.',

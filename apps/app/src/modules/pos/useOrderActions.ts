@@ -13,6 +13,7 @@ import {
 import { owedPartsOf } from '../../local/comboParts';
 import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
 import { offlineNow } from '../../local/offlineNow';
+import { standsReleased } from '../../local/release';
 import { printerCutOff } from './printCutOff';
 import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
@@ -440,10 +441,12 @@ export function useOrderActions(
 
   const add = useCallback<OrderActions['add']>(
     (item, input = {}, merge = false, onAdded) => {
-      queue(async (cmd) => {
+      queue(async (cmd, now) => {
         const saved = await cmd.addDish(
           {
-            orderId: known.current.id,
+            // #1922: a dish tapped right after the trash freed the table (before the screen shows
+            // it free) opens a new bill on the table, as a tap on the free table would.
+            orderId: now !== null && standsReleased(now) ? null : known.current.id,
             tableId: target.tableId,
             ...(target.channel === undefined ? {} : { channel: target.channel }),
             ...(target.guests === undefined ? {} : { guests: target.guests }),
@@ -541,7 +544,8 @@ export function useOrderActions(
         if (count !== null && count > 1) {
           return cmd.replaceDish(now.id, row.line.id, inputOf(row.line, count - 1));
         }
-        return cmd.removeDish(now.id, row.line.id);
+        // #1922: taking back the table's only dish leaves it free, as it was before the tap.
+        return cmd.removeDish(now.id, row.line.id, { free: true });
       });
     },
     [queue],
@@ -619,8 +623,9 @@ export function useOrderActions(
         if (now === null) return Promise.reject(new Error('no order'));
         // A second tap on the same trash button: it is already off.
         if (row === undefined) return now;
-        // One step: every version of a changed dish goes off the order together.
-        return cmd.removeDish(now.id, row.line.id);
+        // One step: every version of a changed dish goes off the order together. #1922: the
+        // last dish of a bill nothing came of frees the table in the same save.
+        return cmd.removeDish(now.id, row.line.id, { free: true });
       });
     },
     [queue],
