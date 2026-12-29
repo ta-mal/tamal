@@ -1,5 +1,13 @@
 import { expect, type Page } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openOrder, pairByLink, tapDish } from './helpers';
+import {
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  openOrder,
+  pairByLink,
+  tapDish,
+  tapTable,
+} from './helpers';
 
 /**
  * Shared by the round-6 specs (#1278 to #1286, #1260): a tablet of its own with a table of its
@@ -61,10 +69,12 @@ export async function floorAsAna(page: Page): Promise<string> {
 }
 
 export async function openOwnTable(page: Page, label: string): Promise<void> {
-  await page
-    .locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) })
-    .click();
-  await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
+  // TM-2025: tapped once the floor is settled, and again if the tile moved under the pointer.
+  await tapTable(
+    page,
+    page.locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) }),
+    page.getByRole('heading', { name: `Mesa ${label}` }),
+  );
 }
 
 export async function tapFace(page: Page, name: string): Promise<void> {

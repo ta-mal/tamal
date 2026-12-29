@@ -2,20 +2,25 @@ import { type SyntheticEvent, useState } from 'react';
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
 import { type Account, demoAccount, signInErrorText, signInWithPassword } from './account';
+import { signInFields } from './signInFields';
 
 /** The manager's sign-in: a real account, or the mock's demo accounts. */
 export function SignIn({
   onSignedIn,
   notice = null,
+  shared = false,
 }: {
   onSignedIn: (a: Account) => void;
   /** Why the manager is back here (a session that ended). */
   notice?: string | null;
+  /** #1990: on a shared tablet the browser is asked not to fill or offer to keep the account. */
+  shared?: boolean;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fields = signInFields(shared);
 
   async function submit(e: SyntheticEvent) {
     e.preventDefault();
@@ -26,6 +31,7 @@ export function SignIn({
     } catch (err) {
       setError(signInErrorText(err));
     } finally {
+      if (shared) setPassword(''); // #1990: the password is not kept on a shared tablet's screen
       setBusy(false);
     }
   }
@@ -64,6 +70,7 @@ export function SignIn({
     <form
       className="card card-glass stack narrow"
       aria-labelledby="signin-title"
+      {...fields.form}
       onSubmit={(e) => void submit(e)}
     >
       <h1 id="signin-title" className="title">
@@ -79,7 +86,7 @@ export function SignIn({
         <input
           id="email"
           type="email"
-          autoComplete="username"
+          {...fields.email}
           required
           value={email}
           onChange={(e) => {
@@ -92,7 +99,7 @@ export function SignIn({
         <input
           id="password"
           type="password"
-          autoComplete="current-password"
+          {...fields.password}
           required
           value={password}
           aria-invalid={error === S.manager.badLogin}
