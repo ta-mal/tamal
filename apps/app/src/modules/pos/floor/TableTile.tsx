@@ -3,6 +3,7 @@ import { Fragment, memo, type ReactNode } from 'react';
 import { openedAfterJoin } from '../../../local/joinedTables';
 import { waitingLines } from '../../../local/lineHold';
 import type { FloorTable } from '../../../local/queries';
+import { soldOutSentDishes } from '../../../local/soldOutSent';
 import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import type { KitchenStaff } from '../order/allergy';
@@ -147,7 +148,10 @@ interface TableTileProps {
   onServed?: ((floorTable: FloorTable) => void) | undefined;
   /** TM-2169: "Mandar N en espera" sends the held dishes (the targets it was offered). */
   onSendHeld?: ((floorTable: FloorTable, targets: HeldSend[]) => void) | undefined;
-  /** TM-2169: menu items that ran out: a held dish of one never goes with the chip. */
+  /**
+   * #1903: the dishes agotado on this tablet's menu now; left out: no sold-out mark. TM-2169: a
+   * held dish of one never goes with "Mandar N en espera" (#1623).
+   */
   soldOut?: ReadonlySet<string> | undefined;
 }
 
@@ -172,6 +176,8 @@ export const TableTile = memo(function TableTile({
   soldOut,
 }: TableTileProps) {
   const { table, orders } = floorTable;
+  // #1903: the sent dishes that ran out before the kitchen finished them, by name.
+  const outDishes = soldOut === undefined ? [] : soldOutSentDishes(orders, soldOut, kitchen);
   // TM-1830: a table another table's bill took in is occupied, in the style of an open one.
   const joined = floorTable.joinedInto !== undefined && orders.length === 0;
   const stage = joined ? 'open' : tableStage(orders, now);
@@ -236,6 +242,7 @@ export const TableTile = memo(function TableTile({
           who={who}
           dimmedFor={dimmedFor}
           pick={pick}
+          outDishes={outDishes}
         />
       </button>
       {serve && (
@@ -298,8 +305,11 @@ function TileBody({
   who,
   dimmedFor,
   pick,
+  outDishes,
 }: {
   floorTable: FloorTable;
+  /** #1903: the sent dishes that ran out before the kitchen finished them (none: empty). */
+  outDishes: readonly string[];
   stage: TableStage;
   minutes: number;
   /** TM-2169: how long the held dishes have waited, or null. */
@@ -408,6 +418,12 @@ function TileBody({
               </span>
             )}
           </span>
+          {outDishes.length > 0 && (
+            // #1903: in red, under the foot: which table has a dish that will not come.
+            <span className="pos-table-out" data-testid="tile-sold-out">
+              {S.pos.floor.soldOut(outDishes)}
+            </span>
+          )}
         </>
       )}
       {dimmedFor != null && (

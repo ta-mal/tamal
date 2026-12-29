@@ -1,11 +1,11 @@
 import { useCallback, useId, useMemo, useState } from 'react';
 import { useLocalCatalog, useVoidInfo } from '../../../local/orderStore';
+import { soldOutSentDishes } from '../../../local/soldOutSent';
 import { useLocalFloor, useSyncState } from '../../../local/store';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import type { OrderTarget } from '../useOrderActions';
 import { usePosContext } from '../PosContext';
-import { isAvailable } from '../order/menu';
 import { filterAreas, openOrdersOf, openTablesOldestFirst, summarize } from './floor';
 import { ClosedChecks } from './ClosedChecks';
 import { ElsewhereSection } from './ElsewhereSection';
@@ -136,16 +136,6 @@ function FloorBody({
     weightItems: catalog?.weightItems,
     onOrder,
   });
-  // TM-2169: a held dish that ran out never goes with "Mandar N en espera" (#1623).
-  const soldOut = useMemo(
-    () =>
-      new Set(
-        (catalog?.sections ?? []).flatMap((s) =>
-          s.items.filter((item) => !isAvailable(item)).map((item) => item.id),
-        ),
-      ),
-    [catalog],
-  );
   const joinNotice = useJoinNotice(floor);
   useAutoJoin(floor, { onNotice: joinNotice.joined });
   useFloorJoinWatch(floor, pos?.deviceId ?? null, joinNotice.joinedOnFloor);
@@ -272,7 +262,7 @@ function FloorBody({
           held={actions.held}
           onServed={actions.serve}
           onSendHeld={actions.sendHeld}
-          soldOut={soldOut}
+          soldOut={floor.soldOut}
         />
         {floorTable.orders.length > 1 && !moving && (
           <TwoBillsBand
@@ -408,6 +398,11 @@ function FloorBody({
           weightItems={catalog?.weightItems}
           timeZone={timeZone}
           labelId={`${idBase}-elsewhere`}
+          outDishes={
+            floor.soldOut === undefined
+              ? undefined
+              : (order) => soldOutSentDishes([order], floor.soldOut ?? new Set(), floor.kitchen)
+          }
           onPick={(chosen) => {
             setPicked({ kind: 'order', orderId: chosen.id });
           }}
