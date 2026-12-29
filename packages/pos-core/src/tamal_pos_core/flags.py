@@ -38,8 +38,10 @@ from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
+from tamal_pos_core.joined_discount import joins_under_discount
 from tamal_pos_core.joined_table import on_joined_table
 from tamal_pos_core.left_cash import left_by_close
+from tamal_pos_core.release import released_over_a_line
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
 from tamal_pos_core.tip_payout import paid_twice, payout_flags
@@ -248,6 +250,9 @@ def _order_has_permissions(
     ]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
+    # #2001 (proposed): a join into a bill with a discount on all of it gives that discount to the
+    # dishes that come in: its person, or the manager whose PIN signs its `merged_in`, may discount.
+    needs += [(Permission.pos_discount, by, auth) for by, auth in joins_under_discount(order)]
     for line in order.lines:
         if line.discount is not None:
             needs.append((Permission.pos_discount, line.discount.by, line.discount.authorized_by))
@@ -371,6 +376,9 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
         # crossed), so the check owes a dish its guests may never pay
         # TODO: #1748 a dish added offline onto a check another tablet charged meanwhile
         or moved_onto_paid(order, tolerance)
+        # #1922 (proposed): a tablet freed the table ("liberar-mesa") while another one added or
+        # sent a dish it never saw: the release stands and the dish is kept, for a person
+        or released_over_a_line(order)
         # #1854 (proposed): closed at $0.00 with no payment, and a dish no such close saw (one
         # another tablet added meanwhile, free too under a 100 % bill discount)
         or missed_by_zero_close(order)

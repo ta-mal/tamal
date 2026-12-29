@@ -281,10 +281,22 @@ export function useFloorActions({
   );
 
   const act = useCallback(
-    (action: 'bill' | 'split' | 'move' | 'merge', order: Order) => {
+    (action: 'free' | 'bill' | 'split' | 'move' | 'merge', order: Order) => {
       if (floorTable === null) return;
       setTableId(null);
-      if (action === 'bill') bill.show(order);
+      if (action === 'free') {
+        // #1922 (proposed, "liberar-mesa"): the empty bill is cancelled as a release. Nothing is
+        // lost, so there is no Deshacer: a tap on the free table opens it again.
+        const label = S.pos.release.done(S.pos.orderTitle.table(floorTable.table.label));
+        commands?.releaseTable(order.id).then(
+          () => {
+            say({ text: label });
+          },
+          (error: unknown) => {
+            setFailure(messageOf(error));
+          },
+        );
+      } else if (action === 'bill') bill.show(order);
       else if (action === 'split') {
         onOrder({
           orderId: order.id,
@@ -296,7 +308,7 @@ export function useFloorActions({
         setMoving({ order, label: floorTable.table.label });
       } else setJoining(order.id);
     },
-    [floorTable, bill, onOrder],
+    [floorTable, bill, onOrder, commands, say],
   );
 
   const billOrder = allOrders.find((each) => each.id === bill.shown) ?? null;

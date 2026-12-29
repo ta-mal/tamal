@@ -85,6 +85,26 @@
   color: var(--warning-foreground);
 }
 
+/* TM-1963: a sent dish still in Cocina: one amber line, no box, so a 360 x 640 sheet still fits. */
+.pos-kitchen-missing {
+  margin: 0;
+  color: var(--warning-foreground);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+@media (max-height: 680px) {
+  .pos-kitchen-missing {
+    font-size: 14px;
+    line-height: 14px;
+  }
+  /* The line costs one row: the gaps between rows give it back, the touch targets stay 48 px. */
+  .pos-item-form.pos-pay:has(.pos-kitchen-missing) {
+    gap: 2px;
+  }
+}
+
 .pos-paid-lines {
   display: grid;
   gap: 2px;
