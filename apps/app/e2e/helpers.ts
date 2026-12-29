@@ -84,9 +84,11 @@ export async function keepSalesOnTablet(page: Page): Promise<void> {
  * can occupy no one else's. The page's own `fetch` adds it, like `keepSalesOnTablet`, so a
  * closing context cannot skip it (#759). Call it before the page loads the app, once per test.
  * A fresh tablet is already its own: pairing with the demo code makes a new device each time.
+ * A layout check may pass its own `label` so the name it measures is the same width every run
+ * (the table's id is new either way, so it is still this test's alone).
  */
-export async function giveOwnTable(page: Page): Promise<string> {
-  const label = `M${Math.random().toString(36).slice(2, 7)}`;
+export async function giveOwnTable(page: Page, label?: string): Promise<string> {
+  label ??= `M${Math.random().toString(36).slice(2, 7)}`;
   // The id is made here, once: a second snapshot (after a `reset_required` or a `snapshot_due`)
   // must give the same table, or the test's open order would end up on a table the tablet lost.
   const id = randomUUID();

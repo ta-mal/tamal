@@ -188,10 +188,16 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   ) {
     blocks.push(center(paper.kitchen.allergyBanner, { bold: true, size: 'tall', invert: true }));
   }
-  blocks.push(
-    center(destination, { bold: true, size: 'big' }),
-    row(paper.folio(order.folio), formatClock(input.sentAt, context.location.timezone)),
-  );
+  blocks.push(center(destination, { bold: true, size: 'big' }));
+  // #1883 "Nota de mesa": the table's note right under the table, before anything else is read.
+  // One run of text: a line break pushed by another client never prints a line of its own.
+  const orderNote = order.note?.replace(/\s+/gu, ' ').trim();
+  if (orderNote !== undefined && orderNote !== '') {
+    blocks.push(
+      text(paper.kitchen.tableNote(orderNote, order.channel === 'dine_in'), { bold: true }),
+    );
+  }
+  blocks.push(row(paper.folio(order.folio), formatClock(input.sentAt, context.location.timezone)));
   if (input.pickupClock != null && input.pickupClock !== '') {
     blocks.push(center(paper.kitchen.pickup(input.pickupClock), { bold: true, size: 'tall' }));
   }
@@ -199,10 +205,6 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
     order.guests !== undefined && order.guests !== null ? paper.guests(order.guests) : '';
   if (waiter !== null) blocks.push(row(paper.kitchen.waiter(waiter), guests));
   else if (guests !== '') blocks.push(row('', guests));
-  const orderNote = order.note?.trim();
-  if (orderNote !== undefined && orderNote !== '') {
-    blocks.push(text(paper.kitchen.orderNote(orderNote), { bold: true }));
-  }
   blocks.push(rule());
 
   for (const line of input.lines) blocks.push(...lineBlocks(input, line, false, table));
