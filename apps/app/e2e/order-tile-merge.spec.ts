@@ -78,6 +78,20 @@ test('the same tile choice twice is one line of 2; another choice is its own lin
   await expect(unsent(page).nth(1)).toContainText('Harina');
 });
 
+test('Maíz, Harina, Maíz: the notice and Deshacer belong to the Maíz line', async ({ page }) => {
+  const dish = await start(page);
+  await ring(page, dish, 'Maíz');
+  await ring(page, dish, 'Harina');
+  await ring(page, dish, 'Maíz');
+  await expect(unsent(page)).toHaveCount(2);
+  await expect(unsent(page).nth(0)).toContainText('2 ×');
+  await page.getByTestId('added-toast').getByRole('button', { name: 'Deshacer' }).click();
+  await expect(unsent(page)).toHaveCount(2);
+  await expect(unsent(page).nth(0)).toContainText('Maíz');
+  await expect(unsent(page).nth(0)).not.toContainText('2 ×');
+  await expect(unsent(page).nth(1)).toContainText('Harina');
+});
+
 test('a sent line is never joined: the next tap is a new line', async ({ page }) => {
   const dish = await start(page);
   await ring(page, dish, 'Maíz');
