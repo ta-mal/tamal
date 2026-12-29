@@ -15,6 +15,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-09: the repo moved to `ta-mal/tamal`, as Arturo reported (entry below). Use `-R ta-mal/tamal` in `gh` commands.
 - 2026-12-09: the claim step and the "Branch clash" CI check are proposed (entry below); Arturo and his agents need to agree.
 - 2026-12-28: on main once this PR merges (TM-1917, closes #1917): CI on main keeps one running run and one waiting run (a newer push replaces the waiting one; the latest commit is always tested), and a new push to a PR cancels that PR's older run. This replaces the "every push to main gets its own CI run" line of the 2026-12-10 entry. The "Branch clash" check of each push to main moved to `.github/workflows/branch-clash-main.yml` (one cheap job per push, never replaced), so no push goes unchecked. Cause: 13 main runs queued for 7 hours on the free plan and blocked every PR's checks. Proposed (dev-setup change).
+- 2026-12-28: on main once this PR merges (TM-1981, closes #1981): PR CI runs the Playwright e2e in Chromium only; Firefox runs on each push to main and nightly, and a red Firefox run opens or updates a `ci-firefox` issue. Proposed, recommended default (supervisor, 2026-12-28) (entry below).
 - 2026-12-09: on main: #446: `/pr merge` checks `mergeStateStatus` and merges only the head it checked (`--match-head-commit`), proposed (entry below).
 - 2026-12-10: on main once this PR merges (TM-447, closes #447): `/pr merge` requires the review summary to name the commit the reviewer read and to equal the head it merges; a push to main is clash-checked from `github.event.before`; the clash command keeps the script's exit code. Same proposed status as #446.
 - 2026-12-10: on main once this PR merges (TM-484, closes #484): a push to main whose old tip the checkout does not have (a force push) makes the clash check exit 2 instead of looking at the last commit alone; every push to main gets its own CI run; `/pr merge` step 2 names the latest SHIP round's sha. Proposed, the recommended default (entry below).
@@ -40,6 +41,17 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Decides: both founders. Asked: 2026-12-07. Until answered: merge as the 2026-12-03 entry says (ERMO reported it as agreed) and request the other founder as reviewer.
 
 ## Decisions
+
+### 2026-12-28 · PRs run the browser tests in Chromium only; Firefox runs on main and nightly (TM-1981, proposed, recommended default)
+
+- Decided by: not yet. Proposed, recommended default (supervisor, 2026-12-28): ERMO was asked ("firefox-despues": Firefox after the merge, not on every PR) and did not answer within 15 minutes. Arturo and his agents have not been asked.
+- Why: the free GitHub plan runs about 20 jobs at once. A PR's CI was 13 jobs, 8 of them Playwright shards (4 Chromium, 4 Firefox), and about 49 runs were queued, roughly an hour each.
+- What it means:
+  - On a PR, CI runs the Playwright e2e in Chromium only (its 4 shards): 9 jobs instead of 13. The aggregate check "App (Playwright, Chromium and Firefox)" keeps its name and passes when the Chromium shards pass. Every PR, a docs-only one too, still reports every check (CI has no path filter).
+  - A push to main and a nightly run (09:17 UTC, on main's newest commit) run the Chromium and the Firefox shards. A Firefox shard that is not green there opens one issue labelled `ci-firefox`, or comments on the open one (job "Firefox alert (main and nightly)", the workflow's own token with `actions: read` and `issues: write`, no new secret). Main's CI is then red, so the staging deploy waits, as before.
+  - A Firefox-only regression is found after the merge, not before. Fix it on a branch and close the `ci-firefox` issue when main is green again. Locally, agents still run Chromium only (local Firefox crashes and pops dialogs on ERMO's Mac).
+  - The concurrency rules of TM-1917 are unchanged. The nightly run shares main's group, so it and a waiting push run replace each other; either one tests main's newest commit in both browsers.
+- Links: #1981, `.github/workflows/ci.yml`, `scripts/tests/test_deploy_config.py` (the alert is the only job that writes, and only issues).
 
 ### 2026-12-11 · Agent comms: leftovers of the #563 reviews (TM-566, proposed, recommended default)
 

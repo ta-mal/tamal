@@ -242,5 +242,30 @@ def test_ci_gives_its_jobs_a_read_only_token_unless_a_job_asks_for_more() -> Non
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
     assert ci["permissions"] == {"contents": "read"}
     for name, job in ci["jobs"].items():
+        if name == "firefox-alert":
+            continue  # the one writer, held to its exact scopes below
         for scope, level in job.get("permissions", {}).items():
             assert level == "read", f"{name} asks for write on {scope}"
+
+
+def test_only_the_firefox_alert_writes_and_only_issues_off_pull_requests() -> None:
+    """TM-1981: a red Firefox shard on main or nightly files a `ci-firefox` issue; a PR never."""
+    alert = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["firefox-alert"]
+    assert alert["permissions"] == {"actions": "read", "issues": "write"}
+    assert "github.event_name != 'pull_request'" in alert["if"]
+    assert all("uses" not in step for step in alert["steps"]), (
+        "no third-party code next to a write token"
+    )
+
+
+def test_pull_requests_run_chromium_only_and_main_and_nightly_add_firefox() -> None:
+    """TM-1981: Firefox left PR CI to cut the runner queue; main and a nightly run keep it."""
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    triggers = ci[True]  # YAML 1.1 reads the `on:` key as True
+    assert triggers["schedule"] and set(triggers) == {"pull_request", "push", "schedule"}
+    project = ci["jobs"]["app-e2e-browser"]["strategy"]["matrix"]["project"]
+    assert project == (
+        "${{ github.event_name == 'pull_request' && fromJSON('[\"chromium\"]')"
+        ' || fromJSON(\'["chromium", "firefox"]\') }}'
+    )
+    assert ci["jobs"]["app-e2e"]["name"] == "App (Playwright, Chromium and Firefox)"

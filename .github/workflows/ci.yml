@@ -4,8 +4,15 @@ on:
   pull_request:
   push:
     branches: [main]
+  # TM-1981: the Firefox shards run only on main (each push, and here once a night on main's newest
+  # commit), not on PRs. GitHub runs a schedule on the default branch only. 09:17 UTC is off-peak.
+  schedule:
+    - cron: "17 9 * * *"
 
 concurrency:
+  # The nightly run's ref is main too, so it shares main's group: it waits behind a running main
+  # run, and a waiting push run and the nightly replace each other. Either one tests main's newest
+  # commit with both browsers, so nothing goes untested.
   # One group per ref. A new push to a PR cancels that PR's older run. On main nothing running is
   # cancelled, but only one run waits: a newer push replaces the waiting one (GitHub's documented
   # behaviour), so main's latest commit is always tested and runs cannot pile up on the free
@@ -94,6 +101,9 @@ jobs:
 
   # TM-141: the tablet app in a browser against the mock API (pairing, PIN, un-pairing).
   # Chromium and Firefox only; the config starts the mock and the app's dev server.
+  # TM-1981: a PR runs the Chromium shards only (the free plan runs about 20 jobs at once and the
+  # Firefox shards were 4 of a PR's 13); a push to main and the nightly run add the Firefox shards,
+  # and a red Firefox shard there opens or updates one `ci-firefox` issue (job firefox-alert).
   # TM-824: one job per browser, in parallel, each with its own limit (the single job brushed 20 min).
   # TM-1254: one job ran the whole suite and took 15 to 23 min in Firefox (12 to 20 in Chromium),
   # so the 25-minute limit cancelled runs as the suite grew. Each browser became 3 shards, each
@@ -111,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [chromium, firefox]
+        project: ${{ github.event_name == 'pull_request' && fromJSON('["chromium"]') || fromJSON('["chromium", "firefox"]') }}
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
@@ -185,8 +195,9 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
-  # Keeps the earlier check name, so anything that waits for it still works. Fails when either
-  # browser job failed, was cancelled or was skipped.
+  # Keeps the earlier check name, so anything that waits for it still works. Fails when any
+  # browser job of this run failed, was cancelled or was skipped: on a PR those are the Chromium
+  # shards only (TM-1981), on main and nightly the Chromium and Firefox shards.
   app-e2e:
     name: App (Playwright, Chromium and Firefox)
     runs-on: ubuntu-latest
@@ -194,12 +205,69 @@ jobs:
     needs: app-e2e-browser
     if: always()
     steps:
-      - name: Both browser jobs passed
+      - name: Every browser job of this run passed
         env:
           RESULT: ${{ needs.app-e2e-browser.result }}
+          EVENT: ${{ github.event_name }}
         run: |
-          echo "Browser jobs: $RESULT"
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "Browser jobs (Chromium only on a PR; Firefox runs on main and nightly): $RESULT"
+          else
+            echo "Browser jobs (Chromium and Firefox): $RESULT"
+          fi
           test "$RESULT" = "success"
+
+  # TM-1981: a Firefox shard that is not green on main or in the nightly run opens one issue
+  # labelled `ci-firefox`, or comments on the open one, so a Firefox-only regression is seen
+  # although PRs no longer run Firefox. Skipped when the run was cancelled. It reads the run's
+  # jobs (actions: read) and writes issues (issues: write) with the workflow's own token.
+  firefox-alert:
+    name: Firefox alert (main and nightly)
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    needs: app-e2e-browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Open or update the ci-firefox issue when a Firefox shard is not green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # filter=latest: each job's newest attempt, so a re-run of failed jobs still sees every shard.
+          jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("App (Playwright, firefox ")) | "\(.conclusion) \(.name)"')
+          if [ -z "$jobs" ]; then
+            echo "No Firefox shard found in this run: the job names changed? Fix this step's filter."
+            exit 1
+          fi
+          echo "$jobs"
+          red=$(printf '%s\n' "$jobs" | grep -v '^success ' || true)
+          if [ -z "$red" ]; then
+            echo "Every Firefox shard passed."
+            exit 0
+          fi
+          # The backticks are Markdown for the issue, not shell.
+          # shellcheck disable=SC2016
+          body=$(printf 'Firefox e2e not green on `%s` (%s run).\n\nRun: %s\n\n```\n%s\n```\n\nPRs run Chromium only (TM-1981); fix the Firefox failure on a branch and close this issue when main is green again.' \
+            "$SHA" "$EVENT" "$RUN_URL" "$red")
+          # The label exists after the first time; creating it again only fails, which is fine.
+          gh label create ci-firefox -R "$REPO" --color d73a4a \
+            --description "Firefox e2e failed on main or in the nightly run" 2>/dev/null || true
+          open=$(gh issue list -R "$REPO" --label ci-firefox --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" -R "$REPO" --body "$body"
+            echo "Commented on #$open"
+          else
+            gh issue create -R "$REPO" --title "Firefox e2e failed on main" --label ci-firefox --body "$body"
+          fi
 
   # TM-agent-sync: a PR must not add a migration that sorts before main's newest, nor change the
   # contract without raising API_VERSION above main's. Only reads git, no secrets. The script is
