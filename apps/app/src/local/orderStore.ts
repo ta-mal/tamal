@@ -73,6 +73,8 @@ import {
   proveTipAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
+import { type InputFor, type Repriced, repriceUnsent } from './repriceUnsent'; // TM-2129
+import { priceNotices } from './priceNotices'; // TM-2129
 import { closeAtZero } from './closeAtZero'; // #1854
 import { changeFixSigned, recordChangeFix } from './changeFixDocs';
 import { atTable } from './handIn';
@@ -312,6 +314,13 @@ export interface OrderCommands {
      */
     which?: SendWhich,
   ): Promise<SendResult>;
+  /**
+   * TM-2129: after a pull brought a new menu, this tablet's unsent lines of every open order take
+   * the menu's price now (`repriceUnsent`), each under the name of the person who rang it, and
+   * the screen is told (`priceNotices`). Needs no permission: it is the tablet keeping its own
+   * lines at the menu's price. Resolves with how many orders changed.
+   */
+  repriceUnsent(): Promise<number>;
   /**
    * #1714 "En espera": holds the unsent dishes named (`held` true) to send later, or lets them
    * go. A fact of each line with its own clock (`changed_at.hold`); needs `pos.sell`.
@@ -1054,6 +1063,52 @@ async function lineInput(
     seat: input.seat ?? null,
     ...(input.checkId == null ? {} : { checkId: input.checkId }),
   };
+}
+
+/**
+ * TM-2129: the order with this tablet's unsent lines at the menu's price now (`repriceUnsent`),
+ * each new version made from the line's own options, note, allergy, seat and quantity.
+ */
+async function repricedOnDevice(
+  db: LocalDb,
+  order: Order,
+  deviceId: string,
+  now: number,
+): Promise<Repriced> {
+  const mine = (order.lines ?? []).filter(
+    (line) =>
+      line.void == null &&
+      line.superseded_by == null &&
+      line.sent_at == null &&
+      line.device_id === deviceId,
+  );
+  if (order.status !== 'open' || mine.length === 0) {
+    return { order, changes: [], moved: new Map() };
+  }
+  const inputs = new Map<string, Omit<LineInput, 'merge'>>();
+  for (const line of mine) {
+    const counted = line.sold_by_weight !== true && /^\d+$/.test(String(line.qty));
+    const dish: DishInput = {
+      menuItemId: line.menu_item_id,
+      ...(counted ? { qty: Number(line.qty) } : { weightKg: String(line.qty) }),
+      unitPrice: line.price, // an open price keeps what was typed; any other takes the menu's
+      options: (line.modifiers ?? []).map((m) => ({ optionId: m.option_id, qty: m.qty ?? 1 })),
+      note: line.note ?? null,
+      allergy: line.allergy ?? null,
+      seat: line.seat ?? null,
+    };
+    try {
+      inputs.set(line.id, await lineInput(db, dish, { by: line.created_by, deviceId, now }));
+    } catch (error) {
+      if (!(error instanceof PosError)) throw error; // a dish this tablet no longer has
+    }
+  }
+  const inputFor: InputFor = (line, qty) => {
+    const base = inputs.get(line.id);
+    if (base === undefined) return null;
+    return qty === undefined ? base : { ...base, qty };
+  };
+  return repriceUnsent(order, inputFor, deviceId, now);
 }
 
 function saveOrder(order: Order, nowMs: number): SqlStatement[] {
@@ -1865,6 +1920,33 @@ export function createOrderCommands(
         });
         return { added: [], pieces: 0, skipped: [], ...held.result, order };
       }),
+
+    repriceUnsent: async () => {
+      const ids = await serially(async () => {
+        const db = await writable(database);
+        const rows = await db.query(`SELECT id FROM pos_order WHERE status = 'open'`);
+        return rows.map((row) => String(row.id));
+      });
+      let changed = 0;
+      for (const orderId of ids) {
+        // One order at a time, after any ticket of it at the printer: a line on paper is sent.
+        const done = await serially(async () => {
+          const db = await writable(database);
+          await settlePrinted(db, orderId);
+          const before = await readOrder(db, orderId);
+          if (before === null) return false;
+          const now = clock();
+          const { order, changes } = await repricedOnDevice(db, before, who.deviceId, now);
+          if (order === before) return false;
+          await db.batch(saveOrder(order, now));
+          notifyWrite();
+          priceNotices.say(orderId, changes);
+          return true;
+        }, [orderId]);
+        if (done) changed += 1;
+      }
+      return changed;
+    },
 
     removeDish: (orderId, lineId) =>
       selling(() => onOrder(orderId, (order, actor) => removeLine(order, lineId, actor))),
@@ -3066,6 +3148,8 @@ export function createOrderCommands(
       // A combo part still owed (its line was sent: the hold is spent) goes with any Enviar.
       const picked = (line: OrderLine) =>
         line.sent_at != null || which === 'all' || (which === 'waiting') === (line.held === true);
+      // TM-2129: the lines picked, by the ids they have after the reprice below.
+      let onlyIds = only;
       const unsentOf = (order: Order, stations: readonly Station[]) =>
         ticketRows(order)
           .map((row) => row.line)
@@ -3073,13 +3157,29 @@ export function createOrderCommands(
             (line) =>
               (line.sent_at == null || unsentAt(order, line, stations).length > 0) &&
               picked(line) &&
-              (only === undefined || only.includes(line.id)),
+              (onlyIds === undefined || onlyIds.includes(line.id)),
           );
       const setup = await serially(async () => {
         const db = await writable(database);
-        const first = await readOrder(db, orderId);
+        let first = await readOrder(db, orderId);
         if (first === null) {
           throw new PosError('not_found', `order ${orderId} is not on this device`);
+        }
+        // TM-2129: what goes to the kitchen goes at the menu's price now (this tablet's lines).
+        // Never while a ticket of this order is at the printer, or one on paper waits to be
+        // saved as sent (#1038, saved below): those lines keep their ids.
+        const onPaper = [...printedNotSaved.keys()].some((key) => key.startsWith(`${orderId}:`));
+        if (first.status === 'open' && (printing.get(orderId)?.size ?? 0) === 0 && !onPaper) {
+          const before = first;
+          const now = clock();
+          const fresh = await repricedOnDevice(db, before, who.deviceId, now);
+          first = fresh.order;
+          if (fresh.order !== before) {
+            await db.batch(saveOrder(fresh.order, now));
+            notifyWrite();
+            priceNotices.say(orderId, fresh.changes);
+            if (only !== undefined) onlyIds = only.map((id) => fresh.moved.get(id) ?? id);
+          }
         }
         if (first.status !== 'open' && first.status !== 'closed') {
           throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
@@ -3438,6 +3538,15 @@ export function useDeviceOrderCommands(
           ),
     [deviceId],
   );
+}
+
+/**
+ * TM-2129: what the tablet does by itself after a pull brought a new menu: its unsent lines take
+ * the menu's price (`repriceUnsent`). No person needs to be at the screen.
+ */
+export function repriceOnDevice(deviceId: string): Promise<number> {
+  const device = { staffId: 'device', deviceId, folioPrefix: '', permissions: [] };
+  return createOrderCommands(localDb, device, Date.now, currentPrintDriver).repriceUnsent();
 }
 
 /** Re-reads whenever a sync changed the local data or this device wrote an order. */

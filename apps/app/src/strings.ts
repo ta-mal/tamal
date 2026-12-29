@@ -1050,6 +1050,14 @@ export const S = {
       emptyBody: 'Toca un platillo del menú para agregarlo.',
       pieces: (n: number) => (n === 1 ? '1 artículo' : `${n} artículos`),
       added: (qty: number, name: string) => `${qty} × ${name} en el pedido`,
+      // DECISION (proposed, recommended default, waiter loop r123, 2026-12-29, TM-2129): a dish
+      // whose price changed while lines of it were unsent; one sentence per dish.
+      priceUpdated: (name: string, price: number, lines: number) =>
+        `${name} ahora cuesta ${formatCentavos(price)}. ${
+          lines === 1
+            ? 'Se actualizó 1 línea sin enviar.'
+            : `Se actualizaron ${String(lines)} líneas sin enviar.`
+        }`,
       // #1737: after a split by dish, the check the dish went on ("en la Cuenta 2").
       addedIn: (qty: number, name: string, where: string) => `${qty} × ${name} ${where}`,
       // DECISION (proposed, 2026-12-14, #720): what a screen reader hears after a weighed dish.

@@ -1,0 +1,207 @@
+import type { Centavos, MenuItem, Order, OrderLine, Permission, Station } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { PrintDriver } from '../print/queue';
+import { applyPull, applySnapshot } from './apply';
+import { ANA, BEBIDAS, id, item, LOCATION_ID, pullOf, snapshotOf } from './fixtures.testing';
+import { createOrderCommands } from './orderStore';
+import { priceNotices } from './priceNotices';
+import { readOrder } from './queries';
+
+/**
+ * TM-2129 (waiter loop r123): the owner changes a dish's price while a waiter's line of it is
+ * unsent. The line takes the menu's price when the tablet pulls the new menu and again at
+ * Enviar; a sent line never changes; two unsent lines that become the same dish are one; the
+ * screen is told once per dish.
+ */
+const WHO = {
+  staffId: ANA.id,
+  deviceId: id(900),
+  folioPrefix: 'A',
+  permissions: ['pos.sell', 'pos.pay'] as Permission[],
+};
+const TABLE = id(401);
+const BARRA: Station = {
+  id: id(701),
+  name: 'Barra',
+  kind: 'bar',
+  location_id: LOCATION_ID,
+  version: 1,
+};
+const BEER = item(220, 'Cerveza Corona', 4500, {
+  category_id: BEBIDAS.id,
+  kind: 'drink',
+  station_id: BARRA.id,
+});
+const driver: PrintDriver = { print: () => Promise.resolve({ ok: true }) };
+
+async function tablet() {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(db, snapshotOf({ stations: [BARRA], menu_items: [BEER], staff: [ANA] }));
+  let clock = Date.parse('2026-12-13T18:00:00Z');
+  const tick = () => (clock += 1000);
+  const commands = createOrderCommands(
+    () => Promise.resolve(db),
+    WHO,
+    tick,
+    () => driver,
+  );
+  const other = createOrderCommands(
+    () => Promise.resolve(db),
+    { ...WHO, deviceId: id(901) },
+    tick,
+    () => driver,
+  );
+  /** The owner's new price reaches this tablet's menu (a pull page). */
+  const owner = (price: number, rename: Partial<MenuItem> = {}) =>
+    applyPull(
+      db,
+      pullOf('11', {
+        menu_items: { upserts: [{ ...BEER, price: price as Centavos, ...rename }] },
+      }),
+    );
+  return { db, commands, other, owner };
+}
+
+const live = (order: Order | null): OrderLine[] =>
+  (order?.lines ?? []).filter((l) => l.void == null && l.superseded_by == null);
+const beer = (orderId: string | null, merge = true) =>
+  [
+    { orderId, tableId: orderId === null ? TABLE : null },
+    { menuItemId: BEER.id },
+    { merge },
+  ] as const;
+
+describe('an unsent line takes the menu price a pull brings (TM-2129)', () => {
+  it.each([
+    ['rise', 5500],
+    ['drop', 3500],
+  ])('a %s reprices the unsent line, keeps its count and is told once', async (_, price) => {
+    const { db, commands, owner } = await tablet();
+    const first = await commands.addDish(...beer(null));
+    await commands.addDish(...beer(first.id));
+    await owner(price);
+
+    expect(await commands.repriceUnsent()).toBe(1);
+
+    const saved = await readOrder(db, first.id);
+    const [line] = live(saved);
+    expect(live(saved)).toHaveLength(1);
+    expect(line).toMatchObject({ price, qty: '2', sent_at: null, created_by: ANA.id });
+    expect(line?.replaces_line_id).not.toBeNull();
+    expect(saved?.totals.total).toBe(2 * price);
+    expect(priceNotices.take(first.id)).toEqual([
+      { menuItemId: BEER.id, name: 'Cerveza Corona', price, lines: 1 },
+    ]);
+    expect(priceNotices.take(first.id)).toEqual([]);
+    // Nothing left to change: a second run writes nothing.
+    expect(await commands.repriceUnsent()).toBe(0);
+  });
+
+  it('a sent line keeps its price and id; only the unsent one moves', async () => {
+    const { db, commands, owner } = await tablet();
+    const first = await commands.addDish(...beer(null));
+    await commands.sendOrder(first.id);
+    const sent = live(await readOrder(db, first.id))[0];
+    await commands.addDish(...beer(first.id));
+    await owner(5500);
+
+    await commands.repriceUnsent();
+
+    const lines = live(await readOrder(db, first.id));
+    expect(lines.find((l) => l.sent_at != null)).toEqual(sent);
+    expect(lines.find((l) => l.sent_at == null)?.price).toBe(5500);
+    expect((await readOrder(db, first.id))?.totals.total).toBe(4500 + 5500);
+    priceNotices.take(first.id);
+  });
+
+  it('an unsent line at the old price joins the same dish at the new price', async () => {
+    const { db, commands, owner } = await tablet();
+    const first = await commands.addDish(...beer(null));
+    await commands.addDish(...beer(first.id));
+    await owner(5500);
+    // A tap before the reprice ran: a line of its own at $55.00 beside "2 × $45.00".
+    await commands.addDish(...beer(first.id));
+    expect(live(await readOrder(db, first.id))).toHaveLength(2);
+
+    await commands.repriceUnsent();
+
+    const saved = await readOrder(db, first.id);
+    expect(live(saved)).toHaveLength(1);
+    expect(live(saved)[0]).toMatchObject({ price: 5500, qty: '3' });
+    expect(saved?.totals.total).toBe(3 * 5500);
+    // The old line went as a line nobody sent, never as a void a manager reads.
+    const gone = saved?.lines?.filter((l) => l.void != null) ?? [];
+    expect(gone.every((l) => l.void?.reason_code === 'not_sent' && l.sent_at == null)).toBe(true);
+    expect(priceNotices.take(first.id)).toEqual([
+      { menuItemId: BEER.id, name: 'Cerveza Corona', price: 5500, lines: 1 },
+    ]);
+  });
+
+  it("another tablet's unsent line is left to that tablet", async () => {
+    const { db, commands, other, owner } = await tablet();
+    const theirs = await other.addDish(...beer(null));
+    await owner(5500);
+
+    expect(await commands.repriceUnsent()).toBe(0);
+    expect(live(await readOrder(db, theirs.id))[0]?.price).toBe(4500);
+  });
+});
+
+describe('an unsent line takes the menu name a pull brings (#2135)', () => {
+  const NEW_NAME = { name: 'Cerveza Corona Extra', short_name: 'CORONA EXTRA' };
+
+  it('the unsent line follows the rename; the sent one keeps its name; nothing to tell', async () => {
+    const { db, commands, owner } = await tablet();
+    const first = await commands.addDish(...beer(null));
+    await commands.sendOrder(first.id);
+    const sent = live(await readOrder(db, first.id))[0];
+    await commands.addDish(...beer(first.id));
+    await owner(4500, NEW_NAME);
+
+    expect(await commands.repriceUnsent()).toBe(1);
+
+    const lines = live(await readOrder(db, first.id));
+    expect(lines.find((l) => l.sent_at != null)).toEqual(sent);
+    expect(lines.find((l) => l.sent_at == null)).toMatchObject({ ...NEW_NAME, price: 4500 });
+    expect(priceNotices.take(first.id)).toEqual([]);
+  });
+
+  it('Enviar sends the unsent line under the new name', async () => {
+    const { db, commands, owner } = await tablet();
+    const first = await commands.addDish(...beer(null));
+    await owner(4500, NEW_NAME); // the pull's reprice has not run
+
+    await commands.sendOrder(first.id);
+
+    expect(live(await readOrder(db, first.id))[0]).toMatchObject({
+      ...NEW_NAME,
+      sent_at: expect.any(String) as unknown,
+    });
+  });
+});
+
+describe('Enviar sends unsent lines at the menu price (TM-2129)', () => {
+  it.each([
+    ['rise', 5500],
+    ['drop', 3500],
+  ])('a %s since the line was rung goes out at the new price', async (_, price) => {
+    const { db, commands, owner } = await tablet();
+    const first = await commands.addDish(...beer(null));
+    await commands.addDish(...beer(first.id));
+    await owner(price); // the pull's reprice has not run
+
+    const result = await commands.sendOrder(first.id);
+
+    expect(result.sent.map((s) => s.stationName)).toEqual(['Barra']);
+    const saved = await readOrder(db, first.id);
+    expect(live(saved)).toHaveLength(1);
+    expect(live(saved)[0]).toMatchObject({ price, qty: '2' });
+    expect(live(saved)[0]?.sent_at).not.toBeNull();
+    expect(saved?.totals.total).toBe(2 * price);
+    expect(priceNotices.take(first.id)).toHaveLength(1);
+  });
+});
