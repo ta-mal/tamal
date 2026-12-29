@@ -13,6 +13,7 @@ import {
 } from '@tamal/api-client';
 import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
+import { type JoinedInto, joinedTablesOf } from './joinedTables';
 import { readTopSellersOfDay } from './topSellers';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
@@ -26,6 +27,8 @@ export interface MenuEntry {
   available: boolean;
   /** #1728: the mark that keeps it sold out (who, since, until when); absent when for sale. */
   soldOut?: SoldOut;
+  /** #1877: what the menu says about the dish; Cocina's search finds an ingredient in it. */
+  description?: string;
 }
 
 export interface MenuSection {
@@ -56,6 +59,7 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
       name: m.name,
       price: m.price,
       available,
+      ...(m.description != null && m.description !== '' ? { description: m.description } : {}),
       // #1728: who marked it, since when, and when "Por hoy" ends (the "Agotados" list)
       ...(!available && m.sold_out != null ? { soldOut: m.sold_out } : {}),
     });
@@ -303,6 +307,10 @@ export interface FloorTable {
   table: Table;
   /** Its open orders: none when the table is free, more than one when two were opened. */
   orders: Order[];
+  /** TM-1830: an open bill on another table took this table in ("Unida a Mesa 5"). */
+  joinedInto?: JoinedInto | undefined;
+  /** TM-1830: the tables bills of this one took in ("Mesa 5 + 6"). */
+  holds?: readonly Table[] | undefined;
 }
 
 export interface FloorArea {
@@ -371,13 +379,25 @@ export async function readFloor(db: LocalDb): Promise<Floor> {
     }
   }
   waiters.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const joins = await joinedTablesOf([...byTable.values()].flat(), tables, (orderId) =>
+    readOrder(db, orderId),
+  );
   return {
     waiters,
     areas: areas.map((area) => ({
       area,
       tables: tables
         .filter((table) => table.area_id === area.id)
-        .map((table) => ({ table, orders: byTable.get(table.id) ?? [] })),
+        .map((table) => {
+          const joinedInto = joins.into.get(table.id);
+          const holds = joins.holds.get(table.id);
+          return {
+            table,
+            orders: byTable.get(table.id) ?? [],
+            ...(joinedInto === undefined ? {} : { joinedInto }),
+            ...(holds === undefined ? {} : { holds }),
+          };
+        }),
     })),
     elsewhere: loose,
     names,

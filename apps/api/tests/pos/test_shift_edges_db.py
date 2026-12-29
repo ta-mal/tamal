@@ -36,6 +36,7 @@ from uuid import UUID, uuid4
 import pytest
 from pairing_rig import Pairing
 from push_rig import T0, Rig, at
+from pydantic import JsonValue
 from route_rig import auth, give_token
 from sales_rig import day_sales, edited, gap, ticket
 from shift_rig import FLOAT, SENT, Day, push_day, restaurant
@@ -80,9 +81,15 @@ def _pay(shift: UUID, check: UUID, amount: int, t: float, device: UUID, by: UUID
     )  # fmt: skip
 
 
-def _end(order: p.Order, t: float, device: UUID, by: UUID, **changes: Any) -> p.Order:
+def _end(
+    order: p.Order, t: float, device: UUID, by: UUID, *, free: bool = False, **changes: Any
+) -> p.Order:
+    """Closed at `t`. `free`: "Cerrar cuenta · $0.00" (#1854, contract 0.241.0), whose `closed`
+    event names the dishes it saw; a bill closed with no payment that names none is held."""
+    named: list[JsonValue] = [str(x.id) for x in changes.get("lines", order.lines)]
     closing = p.OrderEvent(id=uuid4(), kind=p.OrderEventKind.closed, at=at(t), by=by,
-                           device_id=device)  # fmt: skip
+                           device_id=device,
+                           data={"line_ids": named} if free else {})  # fmt: skip
     return edited(
         order, events=[*order.events, closing], status=p.OrderStatus.closed, closed_at=at(t),
         updated_at=at(t), **changes,
@@ -136,7 +143,9 @@ def edges(world: tuple[Rig, Pairing]) -> Edges:
     boss = rig.person("manager")  # a courtesy needs `pos.discount`
     gift = p.Discount(kind=p.DiscountKind.courtesy, reason_code="cortesia", at=at(215), by=boss)
     y, _ = one(centro, 5000, 215)
-    y = _end(y, 220, centro, who, lines=[y.lines[0].model_copy(update={"discount": gift})])
+    y = _end(
+        y, 220, centro, who, free=True, lines=[y.lines[0].model_copy(update={"discount": gift})]
+    )
     z, zc = one(second, 20000, 125)
     z = _end(z, 213, second, who, payments=[
         _pay(s1, zc, 8000, 130, centro, who, cash=True), _pay(uuid4(), zc, 12000, 212, second, who),
@@ -291,7 +300,7 @@ def test_a_tablet_that_starts_mid_shift_lists_no_false_stray(edges: Edges) -> No
     # the gap of contract section 8, now only for orders older than 7 business days: orders with
     # no payment into a shift of Centro that other tablets ended before the snapshot are not in
     # it; since v0.97.0 (#1507) those of the business today (W) are (`shift_orders`), and since
-    # v0.237.0 (TM-1844) those of the 6 days before too, so V, yesterday's sale, is in it as well
+    # v0.264.0 (TM-1844) those of the 6 days before too, so V, yesterday's sale, is in it as well
     assert edges.orders["W"].id in {o.id for o in held}
     assert edges.orders["V"].id in {o.id for o in held}
     assert tablet.net_sales == served.net_sales

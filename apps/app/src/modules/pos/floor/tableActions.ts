@@ -37,14 +37,25 @@ export function initialsOf(name: string | null): string | null {
 
 /** Whether somebody holds the table: one of its open orders is assigned to them. */
 export function heldBy(floorTable: FloorTable, staffId: string): boolean {
-  return floorTable.orders.some((order) => order.assigned_to === staffId);
+  // TM-1830: a table another table's bill took in is held by whoever holds that bill.
+  return [
+    ...floorTable.orders,
+    ...(floorTable.joinedInto ? [floorTable.joinedInto.order] : []),
+  ].some((order) => order.assigned_to === staffId);
+}
+
+/** TM-1830: nobody sits there: no open order of its own and no bill that took it in. */
+export function isFree(floorTable: FloorTable): boolean {
+  return floorTable.orders.length === 0 && floorTable.joinedInto === undefined;
 }
 
 /** The person's own tables, the one open the longest first (design 3: "Mis mesas"). */
 export function mineFirst(tables: readonly FloorTable[], staffId: string): FloorTable[] {
   const since = (each: FloorTable): number =>
     Math.min(
-      ...each.orders.filter((o) => o.assigned_to === staffId).map((o) => Date.parse(o.opened_at)),
+      ...[...each.orders, ...(each.joinedInto ? [each.joinedInto.order] : [])]
+        .filter((o) => o.assigned_to === staffId)
+        .map((o) => Date.parse(o.opened_at)),
     );
   return tables
     .filter((each) => heldBy(each, staffId))
@@ -67,7 +78,7 @@ export function undoStillApplies(
 export function freeTables(floor: Floor, order: Order): FloorTable[] {
   return floor.areas
     .flatMap((area) => area.tables)
-    .filter((each) => each.orders.length === 0 && each.table.id !== order.table_id);
+    .filter((each) => isFree(each) && each.table.id !== order.table_id);
 }
 
 /** The five actions of an order, each with the reason it is greyed (paid, split by dish...). */

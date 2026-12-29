@@ -16,6 +16,7 @@ import {
   voidWouldOverpay,
   wholeUnits,
 } from '../../../local/orderDocs';
+import { freeReason } from '../../../local/closeAtZero';
 import {
   useLocalCatalog,
   useLocalOrder,
@@ -91,6 +92,7 @@ import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
 import { useAutoJoin } from '../floor/useJoinBills';
 import { joinMarksOf } from '../floor/otherJoins';
+import { appsFor } from '../../../local/deliveryApps';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
@@ -133,6 +135,11 @@ interface OrderScreenProps {
   }) => void;
   /** D32: "Abrir otra cuenta en Mesa N" after another device closed this check. */
   onOpenAnother?: (target: OrderTarget) => void;
+  /**
+   * #1854: "Cerrar cuenta · $0.00" closed the bill: back to Mesas with a toast that says so and
+   * why ("Quedó como Comida de personal."). Left out, the screen shows the closed bill.
+   */
+  onClosedAtZero?: (done: { orderId: string; text: string }) => void;
 }
 
 /**
@@ -165,6 +172,7 @@ export function OrderScreen({
   onLeave,
   onSent,
   onOpenAnother,
+  onClosedAtZero,
 }: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
   const { order, loaded } = useLocalOrder(orderId);
@@ -218,6 +226,8 @@ export function OrderScreen({
   const tipPaidOut = useTipPaidOut(order, reversing?.id ?? null);
   const now = useNow();
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
+  // #1854: why "Cerrar cuenta · $0.00" did not close, on the ticket.
+  const [zeroFailed, setZeroFailed] = useState<string | null>(null);
   const commands = useOrderCommands();
   // An order that closed while this screen was on it (a payment, or the last dish taken off
   // after a part payment) gets its kitchen ticket and receipt here; one opened closed does not.
@@ -289,6 +299,27 @@ export function OrderScreen({
     },
   );
   const stations = useStations();
+  // #1854: "Cerrar cuenta · $0.00": one tap, no payment, back to Mesas with a toast naming why
+  // the bill was free (the reason of its discount: "Comida de personal").
+  const closeAtZeroNow = () => {
+    if (commands === null || order === null) return;
+    setZeroFailed(null);
+    const code = freeReason(order);
+    const reason = code === null ? null : (discountLabels[code] ?? null);
+    const title = titleRef.current;
+    commands
+      .closeAtZero(order.id)
+      .then((closed) => {
+        if (onClosedAtZero === undefined) return;
+        onClosedAtZero({
+          orderId: closed.id,
+          text: S.pos.ticket.closedAtZeroToast(title, reason),
+        });
+      })
+      .catch((failure: unknown) => {
+        setZeroFailed(messageOf(failure));
+      });
+  };
   // Send only some (design 5.3): the dishes the waiter holds back stay unsent. #1714: the hold is
   // the line's own (`held`), saved with the order, so it is there when the table is opened again.
   const { hold } = actions;
@@ -1055,6 +1086,7 @@ export function OrderScreen({
               <ClosedAccount
                 order={order}
                 names={voidInfo.names}
+                discountReasons={discountLabels}
                 weightItems={weightItems}
                 {...(canRemake ? { onRemake: setRemaking } : {})}
                 {...(heldNow
@@ -1226,6 +1258,10 @@ export function OrderScreen({
       {naming && (
         <NameSheet
           name={nameState.name}
+          // #1888: the delivery apps' chips, on an order with no table
+          apps={appsFor(
+            order?.channel ?? (target.tableId !== null ? 'dine_in' : (target.channel ?? 'takeout')),
+          )}
           onSave={nameState.choose}
           onClose={() => {
             setNaming(false);
@@ -1315,15 +1351,24 @@ export function OrderScreen({
             ) : undefined
           }
           paymentsInSheet={paymentsInSheet && paymentsStrip !== false ? paymentsStrip : undefined}
-          error={actions.error ?? soldOut}
+          error={actions.error ?? soldOut ?? zeroFailed}
           onDismissError={() => {
             actions.clearError();
             setSoldOut(null);
+            setZeroFailed(null);
           }}
           onStep={actions.step}
           onEdit={edit}
           onRemove={actions.remove}
           onPay={pos !== null && hasPermission(pos.permissions, 'pos.pay') ? payAsk.ask : undefined}
+          onCloseAtZero={
+            // #1854: never while a guest pays by QR (their hold could still capture)
+            pos !== null &&
+            hasPermission(pos.permissions, 'pos.pay') &&
+            (order === null || activeQrCheckouts(order, now).length === 0)
+              ? closeAtZeroNow
+              : undefined
+          }
           sending={actions.sending}
           printingAt={actions.printingAt}
           sendTo={sendTo}
