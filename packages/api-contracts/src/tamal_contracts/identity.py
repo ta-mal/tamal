@@ -397,7 +397,9 @@ class Device(Model):
     )
 
 
-MAX_CLOCK_AHEAD_MS = 2**53 - 1  # JSON numbers are doubles in every JavaScript client
+MAX_CLOCK_AHEAD_MS = 10**13
+"""About 317 years: wider than the calendar a stored instant is held to (1970 to 2199), and
+exact in every JavaScript client. Not 2^53 - 1, which the TS client reads as money."""
 
 
 class DeviceClock(Model):
@@ -409,6 +411,10 @@ class DeviceClock(Model):
     staff_id: UUID | None = Field(
         description="The person of the device's latest PIN session the server holds (the "
         "latest by when the server received it); null: it holds none."
+    )
+    staff_name: Name | None = Field(
+        description="That person's display name, so a manager on a PIN session (who may not "
+        'list the staff) reads "La tablet de Ana"; null with `staff_id`.'
     )
     ahead_ms: int = Field(
         strict=True,

@@ -8,6 +8,7 @@ import {
   readStaffNames,
   readWeightItems,
 } from './queries';
+import { onServerClock } from './serverClock';
 import { localDb, useSyncState } from './store';
 import { localWrites } from './writes';
 
@@ -53,7 +54,7 @@ export function useKitchenOrders(): LocalKitchen {
               names: new Map<string, string>(),
             }
           : {
-              orders: await readKitchenOrders(db, Date.now()),
+              orders: await readKitchenOrders(db, onServerClock(Date.now())),
               weightItems: await readWeightItems(db),
               soldOutItems: await readSoldOutItems(db),
               kitchen: await readKitchenStaff(db),

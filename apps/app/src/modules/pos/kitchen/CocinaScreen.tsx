@@ -70,10 +70,10 @@ function remembered(): string | null {
 
 /** The clock the "hace 6 min" reads, moved on every 20 s. */
 function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => onServerClock(Date.now()));
   useEffect(() => {
     const timer = setInterval(() => {
-      setNow(Date.now());
+      setNow(onServerClock(Date.now()));
     }, 20_000);
     return () => {
       clearInterval(timer);

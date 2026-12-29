@@ -58,6 +58,7 @@ def test_a_tablet_27_hours_ahead_is_listed_until_it_pushes_with_a_right_clock() 
     assert len(rows) == 1
     clock = i.DeviceClock.model_validate(rows[0])
     assert clock.staff_id == demo.ANA
+    assert clock.staff_name == "Ana"
     assert abs(clock.ahead_ms - 27 * 3_600_000) < 60_000
     assert clock.seen_at >= now
     name = next(

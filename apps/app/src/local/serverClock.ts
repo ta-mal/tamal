@@ -81,7 +81,50 @@ export function toTabletClock(serverMs: number): number {
   return serverMs - (onServerClock(0) - 0);
 }
 
+/**
+ * TM-2153: what the tablet stamps on the facts it saves (orders, payments, shifts, the PIN
+ * session itself). The offset is copied when a PIN session starts and kept until the next one:
+ * the server checks `session.started_at <= act.at`, so every fact of a session must be on the
+ * same clock as its `started_at`. A gap that becomes known mid-session applies from the next PIN.
+ * Zero while no answer measured the gap.
+ */
+let stampOffsetMs = 0;
+
+/** A PIN was accepted: stamp with the server's clock as this tablet knows it now. */
+export function startStamping(): void {
+  stampOffsetMs = known ? offsetMs : 0;
+}
+
+/**
+ * The tablet's hour was put right in the middle of a session that was stamped with a gap (a
+ * session stamped on a corrected clock would now stamp before its own `started_at`): the server's
+ * clock as measured now is `limitMs` or more away from the one the session stamps with, and the
+ * session did stamp with a gap. The person types the PIN again.
+ */
+export function stampingBroken(limitMs: number): boolean {
+  // "Stamped with a gap": one over the limit. A session stamped on a right clock (a gap of a few
+  // milliseconds) whose tablet clock later jumps keeps going on its own clock, as before (#1776):
+  // the server files and flags what it stamps.
+  return known && Math.abs(stampOffsetMs) > limitMs && Math.abs(offsetMs - stampOffsetMs) > limitMs;
+}
+
+/** The instant to write on a fact saved now. */
+export function stampNow(): number {
+  return Date.now() + stampOffsetMs;
+}
+
+/** A tablet reading put on the stamping clock. */
+export function stampOf(tabletMs: number): number {
+  return tabletMs + stampOffsetMs;
+}
+
+/** A stamped instant, put on the server's clock as it reads now (for holds the server wrote). */
+export function stampedToServer(stampedMs: number): number {
+  return stampedMs + (offsetMs - stampOffsetMs);
+}
+
 export function resetServerClock(): void {
+  stampOffsetMs = 0;
   offsetMs = 0;
   doubtful = null;
   known = false;

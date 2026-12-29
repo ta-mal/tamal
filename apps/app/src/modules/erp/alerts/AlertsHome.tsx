@@ -13,6 +13,7 @@ import { FormSheet, type InventoryAccess, Loading, sayWithUndo } from '../invent
 import { alertsAt, opens, pendingIn, tell } from './alerts';
 import './alerts.css';
 import { ALERTS_ES as T } from './alertsStrings';
+import { DeviceClockAlerts } from './DeviceClockAlerts';
 import { SoldOutAlerts } from './SoldOutAlerts';
 
 const ICONS: Record<Alert['kind'], IconName> = {
@@ -230,6 +231,7 @@ export function AlertsHome({
               </ul>
             </details>
           )}
+          <DeviceClockAlerts api={api} place={place} />
           <SoldOutAlerts api={api} place={place} />
         </div>
       )}

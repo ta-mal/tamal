@@ -2610,8 +2610,8 @@
             "examples": [
               97200000
             ],
-            "maximum": 9007199254740991.0,
-            "minimum": -9007199254740991.0,
+            "maximum": 10000000000000.0,
+            "minimum": -10000000000000.0,
             "title": "Ahead Ms",
             "type": "integer"
           },
@@ -2644,12 +2644,27 @@
             ],
             "description": "The person of the device's latest PIN session the server holds (the latest by when the server received it); null: it holds none.",
             "title": "Staff Id"
+          },
+          "staff_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That person's display name, so a manager on a PIN session (who may not list the staff) reads \"La tablet de Ana\"; null with `staff_id`.",
+            "title": "Staff Name"
           }
         },
         "required": [
           "device_id",
           "device_name",
           "staff_id",
+          "staff_name",
           "ahead_ms",
           "seen_at"
         ],

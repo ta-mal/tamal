@@ -15,6 +15,7 @@ import {
 import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { type JoinedInto, joinedTablesOf } from './joinedTables';
+import { onServerClock } from './serverClock';
 import { readTopSellersOfDay } from './topSellers';
 import { awaitingPickup } from './handedOut';
 
@@ -148,7 +149,7 @@ export async function readCatalog(db: LocalDb): Promise<Catalog> {
     groups,
     weightItems: await readWeightItems(db),
     // #1770: one order for the whole business day
-    topSellers: await readTopSellersOfDay(db, Date.now()),
+    topSellers: await readTopSellersOfDay(db, onServerClock(Date.now())),
   };
 }
 

@@ -82,6 +82,7 @@ def list_device_clocks(id: UUID, auth: UserAuth) -> list[i.DeviceClock]:
     if id != demo.LOC or not (me.all_locations or id in {loc.id for loc in me.locations}):
         raise not_found("location")
     rows: list[i.DeviceClock] = []
+    names = STATE.roster.names()  # a person given up keeps their name
     for device in DEVICES.devices():
         held = STATE.clocks.get(device.id)
         if device.location_id != id or device.revoked_at is not None or held is None:
@@ -93,8 +94,13 @@ def list_device_clocks(id: UUID, auth: UserAuth) -> list[i.DeviceClock]:
             i.DeviceClock(
                 device_id=device.id,
                 device_name=device.name,
-                staff_id=STATE.latest_pin_staff.get(device.id),
-                ahead_ms=ahead // dt.timedelta(milliseconds=1),
+                staff_id=(who := STATE.latest_pin_staff.get(device.id)),
+                staff_name=None if who is None else names.get(who),
+                # a hostile `sent_at` (year 9999) is held at the edge, never a 500
+                ahead_ms=max(
+                    -i.MAX_CLOCK_AHEAD_MS,
+                    min(i.MAX_CLOCK_AHEAD_MS, ahead // dt.timedelta(milliseconds=1)),
+                ),
                 seen_at=seen_at,
             )
         )

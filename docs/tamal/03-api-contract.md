@@ -1119,7 +1119,9 @@ is `404`. It names people, never money: an open shift's figures stay `pos.reopen
 answers `list[DeviceClock]`: each paired (not un-paired) tablet of the location whose latest push
 was sent more than the clock skew tolerance (5 minutes, `DEFAULT_CLOCK_SKEW_TOLERANCE`) from the
 server's clock, by name, then id. A row has the tablet (`device_id`, `device_name`), the person of
-its latest PIN session the server holds (`staff_id`, null: none), `ahead_ms` (the tablet's clock
+its latest PIN session the server holds (`staff_id` and its display name `staff_name`, so a
+manager on a PIN session, who may not list the staff, reads the name; null: none), `ahead_ms`
+(within ±10^13 ms, held at that edge; the tablet's clock
 less the server's at that push; positive = ahead, negative = behind) and `seen_at` (the server's
 clock then). A tablet leaves the list once it pushes again with a right clock. The POS's Alertas
 shows one line per tablet, "La tablet de Ana tiene la hora mal (27 h adelantada)" (proposed). A
