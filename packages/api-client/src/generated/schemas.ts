@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.266.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json.
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2777,7 +2777,7 @@ export interface ShiftClose {
    * @maxItems 200
    */
   hand_ins_left?: HandInLeft[];
-  /** Since v0.266.0 (#1998, proposed, "falta-motivo"): why the count differs from `expected_cash`, as the person who counted said it ("Cambio mal dado"). The app asks it when `difference` is not 0 and requires it past $100.00 either way. A closed shift whose standing close differs is a `cash_difference` alert (section 6) for who holds `reports.read`. A recount by the app keeps the close's note. */
+  /** Since #1998 (proposed, "falta-motivo"): why the count differs from `expected_cash`, as the person who counted said it ("Cambio mal dado"). The app asks it when `difference` is not 0 and requires it past $100.00 either way. A closed shift whose standing close differs is a `cash_difference` alert (section 6) for who holds `reports.read`. A recount by the app keeps the close's note. */
   note?: string | null;
   /** Since v0.43 (#718): the opening float `expected_cash` was summed from, the one that stood on the device when it closed (a clearance it had pulled, else the shift's). Part of the close, so set once with it. A float a person clears after it moves the cash the shift was counted against by the float that stands minus this one. Null: a close from before v0.43; a tablet then takes a float cleared while the shift was open (`resolution.counted_cash` null) as already in `expected_cash`, and one cleared with a count as not. */
   opening_float?: Centavos | null;
