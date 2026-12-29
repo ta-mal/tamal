@@ -115,6 +115,7 @@ from tamal_pos_core.shift_values import (
     with_received,
 )
 from tamal_pos_core.sold_out import sold_out_sent
+from tamal_pos_core.quick_void import quick_void_lines
 from tamal_pos_core.undo_charge import unvouched_undos
 
 
@@ -813,7 +814,8 @@ def merge_order(
         device=ctx.device_id,
         receipts=FoldReceipts(ctx.voids_received, ctx.events_received),  # #1539 items 4 and 7
     )
-    auto = replace(auto, lines=auto.lines | carried)
+    # #2049: a waiter's quick void of her own dish, seconds after Enviar, needs no `pos.void`.
+    auto = replace(auto, lines=auto.lines | carried | quick_void_lines(stored, merged, ctx))
     # #1334: a no-PIN undo the server received too long after the payment is stored, never
     # refused, and held `permission_missing` like any act without its permission.
     flags |= state_flags_of_order(merged, ctx, auto, unvouched_undos(stored, merged, ctx))

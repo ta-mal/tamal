@@ -61,6 +61,9 @@ class StoredDocuments:
     `orders` and `fold_sources` (`PushContext.voids_received`)."""
     events_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
     """#1539 items 4 and 7: the same for each held order event, by event id."""
+    sends_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#2049: when the server first stored each held line of `orders` as sent, by line id
+    (`PushContext.sends_received`)."""
     pin_sessions: Mapping[UUID, PinSession] = field(default_factory=dict)
     """The PIN sessions of the pushing device: the ones the push names, and the ones that can
     stand behind what it brings (those that started within `pin_session_max` before the
@@ -232,6 +235,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         # #1539 items 4 and 7: the server's receipts of held voids and events, for the carries
         voids_received={**ctx.voids_received, **stored.voids_received},
         events_received={**ctx.events_received, **stored.events_received},
+        sends_received={**ctx.sends_received, **stored.sends_received},  # #2049
         closed_shifts={**ctx.closed_shifts, **closed_before},
         # #1521: the stored receipts of another shift's cash and corrections it is given too
         cross_receipts={

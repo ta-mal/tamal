@@ -114,6 +114,13 @@ class PushContext:
     """#1539 items 4 and 7: the same for each held order event, by event id (the row's
     `created_at`). `fold_receipts.received_first` orders a take-off against a fold by them."""
 
+    sends_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#2049: when the server first stored each held line as sent, by line id
+    (`pos_order_line.sent_received_at`, the database's clock, never a device's). Used only to
+    bound a quick void (`quick_void.quick_void_lines`), with `voids_received` and
+    `events_received` of the same lines and events. A line with no entry was not stored sent
+    before this push: no quick void of it is exempt."""
+
     sent_at: dt.datetime | None = None
     """`PushRequest.sent_at`, the device's clock. `merge_push` fills it in."""
 

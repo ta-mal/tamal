@@ -46,6 +46,8 @@ def void_items(orders: Iterable[Order], known: Iterable[Order] = ()) -> list[Voi
                 amount=voided_gross(order.lines, line), reason_code=gone.reason_code,
                 note=gone.note, was_prepared=gone.was_prepared, by=gone.by,
                 authorized_by=gone.authorized_by, at=gone.at,
+                # #2049: a quick void with no PIN, shown as such by who took it off
+                quick=gone.quick and gone.authorized_by is None,
             )
         )  # fmt: skip
     return sorted(rows, key=lambda r: (instant_ms(r.at), str(r.line_id)))
