@@ -23,15 +23,18 @@ from .stock import LocationId, _needs, _see_location
 
 router = APIRouter()
 
-# The price is what one base unit costs today, without IVA, as Insumos shows it.
+# The price is what one base unit costs today, without IVA, as Insumos shows it. What is on order is
+# added up once (`materialized`), not for each ingredient.
 _LOW = """
+with coming as materialized (
+  select ol.ingredient_id, sum(greatest(ol.gap, 0)) as qty from app.v_order_line ol
+  where ol.tenant_id = %(tenant)s and ol.location_id = %(loc)s and ol.purchase_order_id not in (
+    select o.id from public.purchase_order o
+    where o.tenant_id = %(tenant)s and o.cancelled_at is not null)
+  group by 1)
 select i.id, i.name, i.base_unit::text, coalesce(s.on_hand, 0), l.min_qty, l.max_qty,
   u.from_unit, u.factor, p.unit_price_net, last.supplier_id, last.name, t.name,
-  (select coalesce(sum(greatest(ol.qty_base - app.order_line_received(ol.id), 0)), 0)
-   from public.purchase_order_line ol
-   join public.purchase_order o on o.tenant_id = ol.tenant_id and o.id = ol.purchase_order_id
-   where ol.tenant_id = i.tenant_id and ol.ingredient_id = i.id and ol.location_id = l.location_id
-     and o.cancelled_at is null)
+  coalesce(coming.qty, 0)
 from public.ingredient i
 join public.tenant t on t.id = i.tenant_id
 join public.ingredient_location l on l.tenant_id = i.tenant_id and l.ingredient_id = i.id
@@ -51,6 +54,7 @@ left join lateral (
   order by (d.location_id = l.location_id) desc nulls last, d.document_date desc,
     d.created_at desc, d.id desc
   limit 1) last on true
+left join coming on coming.ingredient_id = i.id
 where i.tenant_id = %(tenant)s and i.is_active and not i.is_prepared
   and coalesce(s.on_hand, 0) < l.min_qty
 order by lower(i.name), i.id

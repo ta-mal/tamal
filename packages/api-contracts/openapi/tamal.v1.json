@@ -12158,7 +12158,7 @@
           },
           "same_goods": {
             "default": [],
-            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands.",
+            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands. What this invoice brings counts for the orders they were deliveries of.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -12848,7 +12848,7 @@
             "type": "string"
           },
           "received_base": {
-            "description": "Of the deliveries that stand, in the base unit.",
+            "description": "Of the deliveries that stand, in the base unit. Once an invoice was saved over one (`same_goods`), what that invoice brought.",
             "examples": [
               "1.5"
             ],

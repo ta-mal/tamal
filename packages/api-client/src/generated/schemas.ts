@@ -3034,7 +3034,7 @@ export interface PurchaseOrderLine {
   qty: DecimalString;
   /** What was ordered, in the ingredient's base unit. */
   qty_base: DecimalString;
-  /** Of the deliveries that stand, in the base unit. */
+  /** Of the deliveries that stand, in the base unit. Once an invoice was saved over one (`same_goods`), what that invoice brought. */
   received_base: DecimalString;
   unit: string;
 }
@@ -3779,7 +3779,7 @@ export interface PurchaseConfirm {
   /** How it was paid. Needed when a line is an expense. */
   payment_method?: PaymentMethod | null;
   /**
-   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands.
+   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands. What this invoice brings counts for the orders they were deliveries of.
    * @maxItems 100
    */
   same_goods?: string[];

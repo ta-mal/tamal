@@ -4,7 +4,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from test_mock_purchasing import ID, LOC, Shop
+from test_mock_purchasing import ID, LOC, SAYS, Shop
 
 from tamal_mock_api import demo
 
@@ -86,3 +86,41 @@ def test_the_list_filters_and_what_is_refused(shop: Shop) -> None:
     assert [x["id"] for x in shop.call("GET", f"{URL}?status=pending")["items"]] == [b["id"]]
     shop.call("GET", f"{URL}/{uuid4()}", 404)
     ask(shop, qty="0", status=422)
+
+
+@pytest.mark.parametrize("undone", [False, True])
+@pytest.mark.parametrize(
+    ("asked", "typed", "says"),
+    [
+        ("20", "20", ("received", "20000", "0")),
+        ("25", "25", ("pending", "20000", "5000")),  # the invoice brings less than what was typed
+        ("20", "15", ("received", "20000", "0")),  # and more
+    ],
+)
+def test_what_the_invoice_says_came_is_what_came(
+    shop: Shop, asked: str, typed: str, says: tuple[str, str, str], undone: bool
+) -> None:
+    read, order = shop.upload("1042")["purchase"], ask(shop, qty=asked)
+    came = send(shop, order, typed)
+    if undone:
+        shop.call("POST", f"/purchases/{came['id']}/reverse")
+    shop.confirm(read, SAYS, same=(came["id"],))
+    assert left(shop, order) == says
+    shop.call("POST", f"/purchases/{read['id']}/reverse")
+    assert left(shop, order) == ("pending", "0", f"{asked}000")
+
+
+def test_a_trace_of_rounding_is_not_pending(shop: Shop) -> None:
+    order = ask(shop, qty="1")
+    for _ in "123":
+        send(shop, order, "0.333333")
+    assert left(shop, order) == ("received", "999.999", "0")
+
+
+def test_two_amounts_that_do_not_fit_in_one_total_are_refused(shop: Shop) -> None:
+    lines = [{"ingredient_id": ID[x], "qty": "1", "unit": "kg"} for x in (NAME, "Cebolla blanca")]
+    order = shop.call("POST", URL, 201, json={"location_id": LOC, "lines": lines})
+    came = [
+        {"line_id": x["id"], "qty": "1", "unit": "kg", "paid": 2**53 - 1} for x in order["lines"]
+    ]
+    shop.call("POST", f"{URL}/{order['id']}/receipts", 422, json={"lines": came})

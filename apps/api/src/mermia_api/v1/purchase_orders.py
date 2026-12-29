@@ -32,7 +32,8 @@ from .writes import IdempotencyKey, idempotent
 TAG = "Purchasing"
 NOUN = "purchase order"
 
-# Newest first (the id is a UUIDv7, in creation order). A replaced delivery is its invoice.
+# Newest first (the id is a UUIDv7, in creation order). First which orders, then the lines of those
+# only: with a year of orders behind, a page reads its own.
 _ORDERS = """
 select jsonb_build_object('id', o.id, 'location_id', o.location_id, 'supplier_id', o.supplier_id,
   'supplier_name', sp.name, 'status', o.status, 'created_by', o.created_by,
@@ -41,35 +42,35 @@ select jsonb_build_object('id', o.id, 'location_id', o.location_id, 'supplier_id
     select jsonb_agg(jsonb_build_object('id', l.id, 'ingredient_id', l.ingredient_id,
       'ingredient_name', i.name, 'base_unit', i.base_unit, 'qty', trim_scale(l.qty)::text,
       'unit', l.unit, 'qty_base', trim_scale(l.qty_base)::text,
-      'received_base', trim_scale(r.qty)::text,
+      'received_base', trim_scale(l.received)::text,
       'pending_base', case when o.cancelled_at is null
-        then trim_scale(greatest(l.qty_base - r.qty, 0))::text else '0' end,
-      'extra_base', trim_scale(greatest(r.qty - l.qty_base, 0))::text) order by l.id)
-    from public.purchase_order_line l
+        then trim_scale(greatest(l.gap, 0))::text else '0' end,
+      'extra_base', trim_scale(greatest(- l.gap, 0))::text) order by l.id)
+    from app.v_order_line l
     join public.ingredient i on i.tenant_id = l.tenant_id and i.id = l.ingredient_id
-    cross join lateral (select app.order_line_received(l.id) as qty) r
     where l.tenant_id = o.tenant_id and l.purchase_order_id = o.id),
   'deliveries', coalesce((
     select jsonb_agg(jsonb_build_object('purchase_id', d.id, 'status', d.status,
       'received_at', d.received_at, 'total', coalesce(d.total, 0)) order by d.received_at, d.id)
     from public.purchase_doc d
     where d.tenant_id = o.tenant_id and d.id in (
-      select case when n.status = 'confirmed' then n.id else x.id end
-      from public.purchase_order_line l
-      join public.purchase_line pl on pl.tenant_id = l.tenant_id
-        and pl.purchase_order_line_id = l.id
-      join public.purchase_doc x on x.tenant_id = pl.tenant_id and x.id = pl.purchase_doc_id
-      left join public.purchase_doc n on n.tenant_id = x.tenant_id
-        and n.id = x.replaced_by_purchase_id
+      select unnest(l.documents) from app.v_order_line l
       where l.tenant_id = o.tenant_id and l.purchase_order_id = o.id)), '[]'))
-from (select p.*, app.purchase_order_status(p.id) as status from public.purchase_order p
-  where p.tenant_id = %(tenant)s and (%(id)s::uuid is null or p.id = %(id)s)
-    and (%(loc)s::uuid is null or p.location_id = %(loc)s)
-    and (%(supplier)s::uuid is null or p.supplier_id = %(supplier)s)
-    and (%(cursor)s::uuid is null or p.id < %(cursor)s)) o
+from (
+  select x.* from (
+    select p.*, case when p.cancelled_at is not null then 'cancelled'
+      when exists (select 1 from app.v_order_line l where l.tenant_id = p.tenant_id
+        and l.purchase_order_id = p.id and l.gap > 0) then 'pending'
+      else 'received' end as status
+    from public.purchase_order p
+    where p.tenant_id = %(tenant)s and (%(id)s::uuid is null or p.id = %(id)s)
+      and (%(loc)s::uuid is null or p.location_id = %(loc)s)
+      and (%(supplier)s::uuid is null or p.supplier_id = %(supplier)s)
+      and (%(cursor)s::uuid is null or p.id < %(cursor)s)) x
+  where %(status)s::text is null or x.status = %(status)s
+  order by x.id desc limit %(limit)s) o
 left join public.supplier sp on sp.tenant_id = o.tenant_id and sp.id = o.supplier_id
-where %(status)s::text is null or o.status = %(status)s
-order by o.id desc limit %(limit)s
+order by o.id desc
 """
 
 router = APIRouter()

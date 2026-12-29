@@ -225,6 +225,14 @@ def _decided(
     return blank.model_copy(update={"match": pu.LineMatch.unmatched})
 
 
+def _can_be_replaced(held: InventoryState, x: pu.Purchase, invoice: pu.Purchase) -> bool:
+    """Typed by hand at the same location, undone or not, and no other standing invoice took it."""
+    by = held.purchases.get(held.replaced.get(x.id, x.id))
+    return (x.capture, x.location_id) == (pu.CaptureMethod.manual, invoice.location_id) and (
+        by is None or by.id == x.id or by.status is not pu.PurchaseStatus.confirmed
+    )
+
+
 def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> pu.Purchase:
     draft = find(list(held.purchases.values()), id, "purchase")
     if body is not None and body.location_id not in (None, draft.location_id):
@@ -235,6 +243,7 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
     said = set(body.same_goods if body else [])
     hand = [x for x in held.purchases.values() if x.id in said]
     known = len(hand) == len(said)
+    typed = [x.id for x in hand if _can_be_replaced(held, x, draft)]
     hand = [x for x in hand if x.status is not pu.PurchaseStatus.reversed]
     if draft.status is pu.PurchaseStatus.confirmed:
         if not known:
@@ -314,9 +323,9 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             held.learned.setdefault((held.issuers[id], words), []).append(
                 (id, first if clear else None)
             )
-    for typed in hand:
-        held.reverse(typed.id)
-        held.replaced[typed.id] = id
+    for one in hand:
+        held.reverse(one.id)
+    held.replaced |= dict.fromkeys(typed, id)
     return made
 
 
@@ -377,6 +386,29 @@ def _stands(held: InventoryState, id: UUID) -> pu.Purchase:
     return held.purchases[id]
 
 
+def _brings(purchases: list[pu.Purchase], ingredient_id: UUID) -> Decimal:
+    lines = [x for p in purchases for x in p.lines if x.ingredient_id == ingredient_id]
+    return sum((x.qty_base or D(0) for x in lines), D(0))
+
+
+def _came(held: InventoryState, delivery: UUID, ingredient_id: UUID, typed: Decimal) -> Decimal:
+    """What a delivery brought: as typed, or its share of what the invoice in its place says."""
+    made = _stands(held, delivery)
+    if made.status is not pu.PurchaseStatus.confirmed:
+        return D(0)
+    if made.id == delivery:
+        return typed
+    replaced = [held.purchases[x] for x, by in held.replaced.items() if by == made.id]
+    share = typed / _brings(replaced, ingredient_id)
+    return (share * _brings([made], ingredient_id)).quantize(D("0.000001"), ROUND_HALF_UP)
+
+
+def _gap(ordered: Decimal, received: Decimal) -> Decimal:
+    """What is missing (below 0 = it came over); a trace of rounding is not goods."""
+    left = ordered - received
+    return D(0) if abs(left) <= min(ordered * D("0.00001"), D("0.01")) else left
+
+
 def order_shown(held: InventoryState, id: UUID) -> pu.PurchaseOrder:
     """With what came of it and what is pending now."""
     saved = find(list(held.orders.values()), id, "purchase order")
@@ -386,10 +418,11 @@ def order_shown(held: InventoryState, id: UUID) -> pu.PurchaseOrder:
         for purchase_id, qty in held.deliveries.get(x.id, []):
             made = _stands(held, purchase_id)
             came[made.id] = made
-            got += qty if made.status is pu.PurchaseStatus.confirmed else 0
-        left = D(0) if saved.cancelled_at else max(x.qty_base - got, D(0))
-        now = {"received_base": got, "pending_base": left}
-        lines.append(x.model_copy(update={**now, "extra_base": max(got - x.qty_base, D(0))}))
+            got += _came(held, purchase_id, x.ingredient_id, qty)
+        gap = _gap(x.qty_base, got)
+        left = D(0) if saved.cancelled_at else max(gap, D(0))
+        now = {"received_base": got, "pending_base": left, "extra_base": max(-gap, D(0))}
+        lines.append(x.model_copy(update=now))
     status = pu.PurchaseOrderStatus.received
     if saved.cancelled_at:
         status = pu.PurchaseOrderStatus.cancelled

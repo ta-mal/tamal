@@ -6,6 +6,7 @@ in a tenant of the tests' own.
 """
 
 import threading
+import time
 from collections.abc import Callable
 from functools import partial
 from typing import Any
@@ -326,8 +327,8 @@ def test_packs_and_base_units_add_up_exactly(d: Desk) -> None:
     order = d.order((chile, "3", "caja"))
     assert d.left(order) == ("pending", "0", "999.999999", "0")
     d.came(order, (0, "1", "caja", 1000))
-    d.came(order, (0, "0.666666", "kg", 1000))
-    assert d.left(order) == ("pending", "999.999333", "0.000666", "0")
+    d.came(order, (0, "0.6666", "kg", 1000))
+    assert d.left(order) == ("pending", "999.933333", "0.066666", "0")
     # the pack changes after the order: what was asked for stays as it was
     boxes = d.order((chile, "2", "caja"))
     d.w.admin.execute(
@@ -401,25 +402,153 @@ def test_what_is_refused_saves_nothing(d: Desk) -> None:
     assert d.rows() == before
 
 
-def test_the_invoice_that_comes_later_stands_for_the_delivery(d: Desk) -> None:
-    order = d.order()
-    came = d.came(order, (0, "10", "kg", 20000))
+def upload(d: Desk, *kilos: str) -> Any:
+    """The draft of an invoice with one line of tomato for each quantity, at $20 a kilo."""
     day = d.w.one("select app.price_today(%s)", d.w.mine.tenant)
-    line = concepto("JITOMATE", "10", "21.00", "210.00")
-    xml = cfdi(line, uuid=str(uuid4()), subtotal="210.00", total="210.00", fecha=f"{day}T09:15:00")
+    lines = "".join(
+        concepto(f"JITOMATE {n}", kg, "20.00", f"{int(kg) * 20}.00") for n, kg in enumerate(kilos)
+    )
+    total = f"{sum(map(int, kilos)) * 20}.00"
+    xml = cfdi(lines, uuid=str(uuid4()), subtotal=total, total=total, fecha=f"{day}T09:15:00")
     answer = d.call(
         "POST", "/v1/purchases/import/cfdi", data={"location_id": str(d.w.loc)},
         files={"file": ("factura.xml", xml, "text/xml")},
     )  # fmt: skip
     assert answer.status_code == 201, answer.text
-    draft = answer.json()["purchase"]
-    says = {"line_id": draft["lines"][0]["id"], "ingredient_id": d.tomato, "qty_per_unit": "1000"}
-    body = {"lines": [says], "same_goods": [came["id"]]}
-    d.ok("POST", f"/v1/purchases/{draft['id']}/confirm", json=body)
-    assert d.on_hand() == 10000 and d.left(order) == ("received", "10000", "0", "0")
+    return answer.json()["purchase"]
+
+
+def confirm(d: Desk, draft: Any, *same: Any) -> Any:
+    says = [
+        {"line_id": x["id"], "ingredient_id": d.tomato, "qty_per_unit": "1000"}
+        for x in draft["lines"]
+    ]
+    body = {"lines": says, "same_goods": [x["id"] for x in same]}
+    return d.call("POST", f"/v1/purchases/{draft['id']}/confirm", json=body)
+
+
+def undo(d: Desk, purchase: Any) -> Any:
+    return d.call("POST", f"/v1/purchases/{purchase['id']}/reverse")
+
+
+@pytest.mark.parametrize("undone", [False, True])
+@pytest.mark.parametrize(
+    ("kilos", "says"),
+    [
+        (("10",), ("received", "10000", "0", "0")),
+        (("6",), ("pending", "6000", "4000", "0")),
+        (("7", "5"), ("received", "12000", "0", "2000")),
+    ],
+)
+def test_the_invoice_that_comes_later_says_what_came(
+    d: Desk, kilos: tuple[str, ...], says: tuple[str, str, str, str], undone: bool
+) -> None:
+    order = d.order()
+    came = d.came(order, (0, "10", "kg", 20000))
+    draft = upload(d, *kilos)
+    if undone:  # before the invoice was saved
+        assert undo(d, came).status_code == 200
+    for _ in "12":  # and saved again it is the same
+        assert confirm(d, draft, came).status_code == 200
+        assert (d.left(order), d.on_hand()) == (says, int(says[1]))
     assert [x["purchase_id"] for x in d.read(order)["deliveries"]] == [draft["id"]]
-    d.ok("POST", f"/v1/purchases/{draft['id']}/reverse")  # and without the invoice nothing came
+    assert undo(d, draft).status_code == 200  # and without the invoice nothing came
     assert d.on_hand() == 0 and d.left(order) == ("pending", "0", "10000", "0")
+
+
+def test_what_the_invoice_did_not_bring_can_still_come(d: Desk) -> None:
+    order = d.order()
+    assert confirm(d, upload(d, "6"), d.came(order, (0, "10", "kg", 20000))).status_code == 200
+    d.came(order, (0, "4", "kg", 8000))
+    assert d.on_hand() == 10000 and d.left(order) == ("received", "10000", "0", "0")
+
+
+def test_one_invoice_is_shared_among_what_it_replaces(d: Desk) -> None:
+    """6 kg of one order, 3 kg of another and 1 kg with no order; the invoice says 20, twice it."""
+    a, b = d.order(), d.order()
+    first, second = d.came(a, (0, "6", "kg", 1)), d.came(b, (0, "3", "kg", 1))
+    body = {"location_id": str(d.w.loc), "ingredient_id": d.tomato, "qty": "1", "unit": "kg"}
+    loose = d.ok("POST", "/v1/inventory/receipts", 201, json=body | {"paid": 1})
+    assert confirm(d, upload(d, "20"), first, second, loose).status_code == 200
+    assert d.on_hand() == 20000
+    assert d.left(a) == ("received", "12000", "0", "2000")
+    assert d.left(b) == ("pending", "6000", "4000", "0")
+
+
+def test_a_delivery_stays_with_the_invoice_that_stands_for_it(d: Desk) -> None:
+    order = d.order()
+    came = d.came(order, (0, "10", "kg", 20000))
+    first, second = upload(d, "10"), upload(d, "3")
+    assert confirm(d, first, came).status_code == 200
+    assert confirm(d, second, came).status_code == 200
+    assert d.left(order) == ("received", "10000", "0", "0")
+    assert undo(d, first).status_code == 200
+    assert d.left(order) == ("pending", "0", "10000", "0")
+    third = upload(d, "10")  # the first one again, after it was undone
+    assert confirm(d, third, came).status_code == 200
+    assert d.left(order) == ("received", "10000", "0", "0")
+
+
+def test_an_invoice_and_an_undo_at_once_agree_with_the_stock(d: Desk) -> None:
+    order = d.order()
+    came = d.came(order, (0, "10", "kg", 20000))
+    draft = upload(d, "10")
+    d.at_once(partial(confirm, d, draft, came), partial(undo, d, came))
+    assert d.on_hand() == 10000 and d.left(order) == ("received", "10000", "0", "0")
+
+
+def test_a_trace_of_rounding_is_not_pending(d: Desk) -> None:
+    pack = [{"name": "caja", "qty_base": "333.333333", "is_default": True}]
+    order = d.order((d.ingredient("Chile", purchase_units=pack), "1", "caja"))
+    for _ in "123":
+        d.came(order, (0, "0.25", "caja", 1000))
+    assert d.left(order)[0] == "pending"
+    d.came(order, (0, "0.25", "caja", 1000))
+    assert d.left(order) == ("received", "333.333332", "0", "0")
+    one = d.order((d.tomato, "1000", "kg"))
+    d.came(one, (0, "999.999", "kg", 1000))  # 1 g of a ton is still goods
+    assert d.left(one) == ("pending", "999999", "1", "0")
+
+
+def test_two_amounts_that_do_not_fit_in_one_total_are_refused(d: Desk) -> None:
+    order = d.order((d.tomato, "10", "kg"), (d.ingredient("Sal"), "10", "kg"))
+    before = d.rows()
+    most = 2**53 - 1
+    assert d.send(order, (0, "1", "kg", most), (1, "1", "kg", most)).status_code == 422
+    assert d.rows() == before
+
+
+def test_what_came_is_added_up_once_for_all_the_orders(d: Desk) -> None:
+    """200 orders of 30 lines, all received: line by line, each of these took seconds."""
+    level = {"location_id": str(d.w.loc), "min_qty": "8000", "max_qty": "12000"}
+    goods = [UUID(d.ingredient(f"I{n}", levels=[level])) for n in range(30)]
+    ids = {"t": d.w.mine.tenant, "l": d.w.loc, "u": d.w.mine.user, "i": goods}
+    d.w.admin.execute(
+        """
+        with o as (insert into public.purchase_order (tenant_id, location_id, created_by)
+          select %(t)s, %(l)s, %(u)s from generate_series(1, 200) returning id),
+        ol as (insert into public.purchase_order_line
+            (tenant_id, location_id, purchase_order_id, ingredient_id, qty, unit, qty_base)
+          select %(t)s, %(l)s, o.id, i, 1, 'g', 1 from o, unnest(%(i)s::uuid[]) i
+          returning id, ingredient_id),
+        doc as (insert into public.purchase_doc (tenant_id, location_id, kind, status,
+            document_date, received_at, subtotal, tax, total)
+          values (%(t)s, %(l)s, 'manual', 'confirmed', current_date, now(), 1, 0, 1) returning id)
+        insert into public.purchase_line (tenant_id, purchase_doc_id, description, qty, unit,
+          unit_price_net, ingredient_id, qty_base, line_total, match, purchase_order_line_id)
+        select %(t)s, doc.id, 'x', 1, 'g', 1, ol.ingredient_id, 1, 1, 'matched', ol.id from doc, ol
+        """,
+        ids,
+    )
+    for table in ("purchase_order", "purchase_order_line", "purchase_doc", "purchase_line"):
+        d.w.admin.execute(f"analyze public.{table}")  # as autovacuum does after so many rows
+    low = "/v1/purchasing/reorder-suggestions"
+    start = time.monotonic()
+    assert d.ok("GET", URL, params={"status": "pending"})["items"] == []
+    assert len(d.ok("GET", URL)["items"]) == 50
+    got = d.ok("GET", low, params={"location_id": str(d.w.loc)})["groups"]
+    assert {x["on_order"] for g in got for x in g["lines"]} == {"0"}
+    assert time.monotonic() - start < 2
 
 
 def test_the_list_is_newest_first_in_pages_and_filters(d: Desk) -> None:

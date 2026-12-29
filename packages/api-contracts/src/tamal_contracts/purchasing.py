@@ -18,6 +18,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field, model_validator
 
 from tamal_contracts.common import (
+    MAX_CENTS,
     BaseUnit,
     Cents,
     Model,
@@ -284,7 +285,8 @@ class PurchaseConfirm(Model):
         default=[],
         max_length=100,
         description="Purchases typed by hand that brought these same goods: cancelled in the same "
-        "step, or nothing is saved. 409 when the invoice was already saved and one still stands.",
+        "step, or nothing is saved. 409 when the invoice was already saved and one still stands. "
+        "What this invoice brings counts for the orders they were deliveries of.",
     )
 
 
@@ -328,7 +330,10 @@ class PurchaseOrderLine(Model):
     qty: Qty = Field(description="As it was ordered, in `unit`.")
     unit: UnitName
     qty_base: Qty = Field(description="What was ordered, in the ingredient's base unit.")
-    received_base: Qty = Field(description="Of the deliveries that stand, in the base unit.")
+    received_base: Qty = Field(
+        description="Of the deliveries that stand, in the base unit. Once an invoice was saved "
+        "over one (`same_goods`), what that invoice brought."
+    )
     pending_base: Qty = Field(description="Still to come, in the base unit. 0 once cancelled.")
     extra_base: Qty = Field(description="What came over what was ordered, in the base unit.")
 
@@ -405,6 +410,12 @@ class PurchaseOrderReceipt(Model):
     def _each_once(self) -> Self:
         if len({x.line_id for x in self.lines}) != len(self.lines):
             raise ValueError("a line of the order goes once")
+        return self
+
+    @model_validator(mode="after")
+    def _a_total_that_fits(self) -> Self:
+        if sum(x.paid for x in self.lines) > MAX_CENTS:
+            raise ValueError("what was paid adds up to more than an amount can hold")
         return self
 
 

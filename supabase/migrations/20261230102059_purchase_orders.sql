@@ -6,7 +6,7 @@
 -- 3. What came in, what is pending and the order's status are never stored: they are read from the deliveries that stand, so reversing
 --    one (app.reverse_purchase) puts its quantity back to pending with nothing else to write.
 -- 4. A delivery whose invoice arrives later is reversed by it (`same_goods`). purchase_doc.replaced_by_purchase_id names that invoice, and
---    the delivery still counts for its order while the invoice stands.
+--    while it stands the order counts what the invoice brought (purchase_line.invoiced_qty_base), not what was typed.
 -- 5. IVA is per line (purchase_line.includes_iva): one delivery can bring goods with and without it.
 --
 -- Every write: an account session with purchasing.write, the location in the member's scope (P0002 = 404), app.inventory_lock (so two
@@ -63,35 +63,50 @@ alter table public.purchase_doc
   add foreign key (tenant_id, replaced_by_purchase_id) references public.purchase_doc (tenant_id, id) on delete restrict;
 create index purchase_doc_replaced_by_idx on public.purchase_doc (tenant_id, replaced_by_purchase_id);
 comment on column public.purchase_doc.replaced_by_purchase_id is
-  'A reversed delivery of an order: the invoice of the same goods. The delivery counts for the order while that invoice stands';
+  'A reversed purchase typed by hand: the invoice of the same goods, which counts for the order while it stands';
 
 alter table public.purchase_line
   add column purchase_order_line_id uuid,
   add column includes_iva boolean,
+  add column invoiced_qty_base numeric(18, 6) check (invoiced_qty_base >= 0),
   add foreign key (tenant_id, purchase_order_line_id) references public.purchase_order_line (tenant_id, id) on delete restrict;
 create index purchase_line_order_line_idx on public.purchase_line (tenant_id, purchase_order_line_id);
+select app.tag('public.purchase_line', 'unit=quantity', array['invoiced_qty_base']);
 comment on column public.purchase_line.purchase_order_line_id is 'The line of the order it delivers';
 comment on column public.purchase_line.includes_iva is 'Typed by hand: what was paid included 16 % IVA; null = an invoice, or from before TM-2069';
 
--- What came in of an order's line, in the base unit: its deliveries that stand, or that their invoice replaced.
-create function app.order_line_received(p_line uuid) returns numeric
-language sql stable set search_path = ''
+-- What is missing of what was ordered (negative = it came over). A pack received in parts leaves a trace of rounding, which is not goods:
+-- up to a hundred-thousandth of the order, and never more than 0.01 of the base unit. No search_path, so that it is inlined.
+create function app.order_gap(p_ordered numeric, p_received numeric) returns numeric
+language sql immutable
 as $$
-  select coalesce(sum(l.qty_base), 0)
-  from public.purchase_line l
-  join public.purchase_doc d on d.tenant_id = l.tenant_id and d.id = l.purchase_doc_id
-  left join public.purchase_doc n on n.tenant_id = d.tenant_id and n.id = d.replaced_by_purchase_id
-  where l.tenant_id = (select o.tenant_id from public.purchase_order_line o where o.id = p_line)
-    and l.purchase_order_line_id = p_line and (d.status = 'confirmed' or n.status = 'confirmed')
+  select case when abs(p_ordered - p_received) <= least(p_ordered * 0.00001, 0.01) then 0 else p_ordered - p_received end
 $$;
+
+-- The lines of the orders with what came of each, in the base unit: its deliveries that stand, or what the invoice saved over one says.
+-- `documents`: those purchases, the reversed ones too, each with its invoice in its place while that one stands.
+-- Each line looks its deliveries up by index. A join of the two whole sets is faster while the planner's statistics are right, but took
+-- minutes for a restaurant they had not seen yet.
+create view app.v_order_line with (security_invoker = true) as
+  select o.id, o.tenant_id, o.location_id, o.purchase_order_id, o.ingredient_id, o.qty, o.unit, o.qty_base, x.received,
+         app.order_gap(o.qty_base, x.received) as gap, x.documents
+  from public.purchase_order_line o
+  cross join lateral (
+    select coalesce(sum(case when d.status = 'confirmed' then l.qty_base when n.status = 'confirmed' then l.invoiced_qty_base end), 0) as received,
+           array_agg(case when n.status = 'confirmed' then n.id else d.id end) as documents
+    from public.purchase_line l
+    join public.purchase_doc d on d.tenant_id = l.tenant_id and d.id = l.purchase_doc_id
+    left join public.purchase_doc n on n.tenant_id = d.tenant_id and n.id = d.replaced_by_purchase_id
+    where l.tenant_id = o.tenant_id and l.purchase_order_line_id = o.id) x;
+revoke all on app.v_order_line from public, anon, authenticated, service_role;
+grant select on app.v_order_line to authenticated;
 
 -- The contract's PurchaseOrderStatus.
 create function app.purchase_order_status(p_order uuid) returns text
 language sql stable set search_path = ''
 as $$
   select case when o.cancelled_at is not null then 'cancelled'
-              when exists (select 1 from public.purchase_order_line l
-                           where l.tenant_id = o.tenant_id and l.purchase_order_id = o.id and l.qty_base > app.order_line_received(l.id)) then 'pending'
+              when exists (select 1 from app.v_order_line l where l.tenant_id = o.tenant_id and l.purchase_order_id = o.id and l.gap > 0) then 'pending'
               else 'received' end
   from public.purchase_order o where o.id = p_order
 $$;
@@ -333,8 +348,10 @@ begin
 end
 $$;
 
--- After an invoice cancelled a delivery typed by hand (`same_goods`): the goods did come, so the order keeps them as received.
-create function app.replace_delivery(p_delivery uuid, p_invoice uuid) returns void
+-- The invoice saved in this transaction stands for what had been typed by hand (`same_goods`), reversed now or before. What it says came is
+-- what came: its quantity of each ingredient is shared among those deliveries in the proportion they had. One that another standing
+-- invoice already took stays with it.
+create function app.replace_deliveries(p_deliveries uuid[], p_invoice uuid) returns void
 language plpgsql security definer set search_path = ''
 as $$
 declare
@@ -344,11 +361,20 @@ begin
   perform app.inventory_lock(w.tenant_id);
   update public.purchase_doc d set replaced_by_purchase_id = n.id
   from public.purchase_doc n
-  where d.tenant_id = w.tenant_id and d.id = p_delivery and d.kind = 'manual' and d.status = 'reversed'
-    and n.tenant_id = d.tenant_id and n.id = p_invoice and n.status = 'confirmed' and n.location_id = d.location_id
+  where d.tenant_id = w.tenant_id and d.id = any (p_deliveries) and d.kind = 'manual' and d.status = 'reversed' and d.reverses_purchase_id is null
+    and n.tenant_id = d.tenant_id and n.id = p_invoice and n.status = 'confirmed' and n.confirmed_at = now() and n.location_id = d.location_id
     and app.menu_in_scope(w.tenant_id, w.all_locations, w.location_ids, d.location_id)
-    and exists (select 1 from public.purchase_line l
-                where l.tenant_id = d.tenant_id and l.purchase_doc_id = d.id and l.purchase_order_line_id is not null);
+    and not exists (select 1 from public.purchase_doc x
+                    where x.tenant_id = d.tenant_id and x.id = d.replaced_by_purchase_id and x.status = 'confirmed');
+  update public.purchase_line x set invoiced_qty_base = share.qty
+  from (
+    select l.id, round(l.qty_base / sum(l.qty_base) over (partition by l.ingredient_id)
+                       * coalesce((select sum(i.qty_base) from public.purchase_line i
+                                   where i.tenant_id = w.tenant_id and i.purchase_doc_id = p_invoice and i.ingredient_id = l.ingredient_id), 0), 6) as qty
+    from public.purchase_line l
+    join public.purchase_doc d on d.tenant_id = l.tenant_id and d.id = l.purchase_doc_id
+    where d.tenant_id = w.tenant_id and d.replaced_by_purchase_id = p_invoice) share
+  where x.tenant_id = w.tenant_id and x.id = share.id;
 end
 $$;
 
@@ -433,9 +459,9 @@ $$;
 
 revoke all on function app.purchase_order_of(uuid, boolean, uuid[], uuid), app.bought_ingredient(uuid, uuid), app.enter_goods(uuid, jsonb)
   from public, anon, authenticated, service_role;
-revoke all on function app.order_line_received(uuid), app.purchase_order_status(uuid), app.create_purchase_order(jsonb, text),
-  app.cancel_purchase_order(uuid, text), app.receive_purchase_order(uuid, jsonb, text), app.replace_delivery(uuid, uuid)
+revoke all on function app.order_gap(numeric, numeric), app.purchase_order_status(uuid), app.create_purchase_order(jsonb, text),
+  app.cancel_purchase_order(uuid, text), app.receive_purchase_order(uuid, jsonb, text), app.replace_deliveries(uuid[], uuid)
   from public, anon, service_role;
-grant execute on function app.order_line_received(uuid), app.purchase_order_status(uuid), app.create_purchase_order(jsonb, text),
-  app.cancel_purchase_order(uuid, text), app.receive_purchase_order(uuid, jsonb, text), app.replace_delivery(uuid, uuid)
+grant execute on function app.order_gap(numeric, numeric), app.purchase_order_status(uuid), app.create_purchase_order(jsonb, text),
+  app.cancel_purchase_order(uuid, text), app.receive_purchase_order(uuid, jsonb, text), app.replace_deliveries(uuid[], uuid)
   to authenticated;

@@ -58,9 +58,12 @@ Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `2026
   - What came, what is pending and the status are never stored*: they are read from the deliveries that stand, so reversing one needs no second write.
   - More than what was ordered can come and is said (`extra_base`). An order with nothing pending takes no more (`409`)*, so one delivery typed by two people enters once.
   - Cancelling is only for what is pending; an order that came whole answers `409`*.
-  - An invoice saved over a delivery (`same_goods`) stands for it (`purchase_doc.replaced_by_purchase_id`)*: the order keeps the quantity of the delivery, not the invoice's.
-    Known limits: when the invoice brings more than what was typed, the difference stays pending (and off the reorder suggestion) until the order
-    is cancelled; and an invoice reversed and imported again is a new document, so the order stays pending though the goods are in.
+  - An invoice saved over a delivery (`same_goods`) stands for it (`purchase_doc.replaced_by_purchase_id`), and its quantity wins over the one typed by hand, both ways: when it
+    brings less, the rest is pending again; when it brings more, that counts. Decided by Arturo (in chat, 2026-12-29). It holds too for a delivery that was
+    reversed before the invoice was saved*. When one invoice replaces several deliveries, its quantity of each ingredient is shared among them in the
+    proportion they were typed (`purchase_line.invoiced_qty_base`)*.
+    Known limit: an invoice reversed and imported again is a new document, so the order stays pending unless `same_goods` names the delivery again.
+  - A difference of up to a hundred-thousandth of what was ordered, and never more than 0.01 of the base unit, is rounding and not something pending or extra*.
   - The IVA box is per line (`purchase_line.includes_iva`)*, as one delivery can mix both.
 - Links: #2069, #2070, `supabase/migrations/20261230102059_purchase_orders.sql`, `apps/api/tests/pos/test_purchase_orders_route_db.py`.
 
