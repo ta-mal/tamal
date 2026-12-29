@@ -1,5 +1,6 @@
 import { expect, type Page, test } from './base';
 import { enter, openPay, pairByLink, tapDish } from './helpers';
+import { closeOwnShift, openOwnShift } from './own-shift';
 import { navigation } from './shell-helpers';
 
 /**
@@ -55,6 +56,8 @@ test.describe('A manager sees today’s best-selling dishes on the tablet (#1859
     await makeDish(page, pozole, 4500);
     await pairByLink(page);
     await enter(page, 'Marisol', '1111');
+    // TM-2050: its cash goes into a drawer of its own, not another test's
+    await openOwnShift(page);
 
     // one Pozole on a takeout, paid in cash, so the day has a dish of this test's own
     await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
@@ -122,6 +125,8 @@ test.describe('A manager sees today’s best-selling dishes on the tablet (#1859
     );
     await page.getByRole('button', { name: 'Ver Ventas de hoy' }).click();
     await expect(page.getByRole('heading', { name: 'Lo más vendido hoy' })).toBeVisible();
+    // $50.00 float + the $45.00 sale (the change is given back)
+    await closeOwnShift(page, { '$50.00': '1', '$20.00': '2', '$5.00': '1' }, '$95.00');
   });
 
   test('a refresh whose dishes fail shows no older list and closes "Ver todos" for good', async ({

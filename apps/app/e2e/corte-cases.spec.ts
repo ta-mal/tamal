@@ -192,8 +192,9 @@ test.describe('the corte lists who did what (#1686)', () => {
       await open(voids);
       const gone = voids.getByTestId('corte-case');
       await expect(gone).toContainText(`1 ${drink}`);
-      await expect(gone).toContainText('Motivo: Se acabó');
-      await expect(gone).toContainText(/Canceló Ana \d{2}:\d{2} · Autorizó Marisol/);
+      // #1970: in the open order's words
+      await expect(gone).toContainText('Se acabó · No se preparó');
+      await expect(gone).toContainText(/\d{2}:\d{2} · Anuló Ana · Autorizó Marisol/);
 
       await open(remakes);
       const again = remakes.getByTestId('corte-case');
