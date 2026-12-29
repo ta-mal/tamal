@@ -642,4 +642,67 @@ describe('myShiftOf, dollars at the table (TM-2105)', () => {
       tendered: 0,
     });
   });
+
+  // "Entregaste" (TM-2100) reads the receipt's dollars from the payments the device holds
+  const receivedOf = (amount: number, covers: string[], n = 9701) =>
+    ({
+      id: id(n),
+      shift_id: SHIFT.id,
+      kind: 'cash_in',
+      amount,
+      reason_code: 'waiter_hand_in',
+      from_staff_id: TAKER,
+      covers_payment_ids: covers,
+      created_at: T1,
+      created_by: BETO,
+      device_id: SHIFT.device_id,
+    }) as unknown as CashMovement;
+  const handed = (list: Order[], movements: CashMovement[]) =>
+    base(list, { staffId: TAKER, movements, dayOf: () => '2026-12-13' }).handedIn;
+  // a second bill: US$10.00 at 17.25 ($172.50) for $100.00, $72.50 change
+  const second = {
+    ...orderOf({ n: 2, total: 10000, payments: [{ n: 2, amount: 10000, table: true }] }),
+  };
+  const both = [
+    ...orders,
+    {
+      ...second,
+      payments: (second.payments ?? []).map((p) => ({
+        ...p,
+        usd: { amount: centavos(1000), rate: '17.25' as DecimalString },
+        tendered: centavos(17250),
+        change: centavos(7250),
+      })),
+    },
+  ];
+
+  it('her "Entregaste" line names the dollars one receipt took', () => {
+    expect(handed(orders, [receivedOf(26000, [id(8001)])])).toMatchObject([
+      { amount: 26000, usd: { amount: 2000, tendered: 34500 } },
+    ]);
+  });
+
+  it('and the dollars of several payments it took together', () => {
+    expect(handed(both, [receivedOf(36000, [id(8001), id(8002)])])).toMatchObject([
+      { amount: 36000, usd: { amount: 3000, tendered: 51750 } },
+    ]);
+  });
+
+  it('a receipt corrected below what it names took no dollars', () => {
+    const got = receivedOf(26000, [id(8001)]);
+    const fix = {
+      id: id(9702),
+      shift_id: SHIFT.id,
+      kind: 'correction',
+      amount: -1000,
+      reason_code: 'counted_wrong',
+      corrects_id: got.id,
+      created_at: T1,
+      created_by: BETO,
+      device_id: SHIFT.device_id,
+    } as unknown as CashMovement;
+    const [line] = handed(orders, [got, fix]);
+    expect(line?.amount).toBe(25000);
+    expect(line?.usd).toBeUndefined();
+  });
 });

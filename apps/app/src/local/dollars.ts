@@ -75,13 +75,29 @@ function leftHere(
   shifts: readonly Shift[],
   byId: ReadonlyMap<string, Payment>,
 ): Payment[] {
+  return [...leftCompleted(movements, shifts, byId).values()]
+    .filter((c) => c.shiftId === shiftId)
+    .flatMap((c) => c.payments);
+}
+
+/**
+ * Each left receipt (by id) that first completes what a closed shift left with a waiter
+ * (`leftHere`'s rule), with its drawer and the dollar payments of that close it brings: those
+ * listed (`hand_ins_left[].payments`) that are hers, this device holds, and no other open
+ * shift's drawer received. Mi turno's "Entregaste" line reads its dollars from here too.
+ */
+export function leftCompleted(
+  movements: readonly CashMovement[],
+  shifts: readonly Shift[],
+  byId: ReadonlyMap<string, Payment>,
+): Map<string, { shiftId: string; payments: Payment[] }> {
   const fixes = fixesOf(movements.filter((m) => leftStands(m)));
   const away = new Set(
     movements
       .filter((m) => isCrossReceipt(m) && crossStands(m))
       .flatMap((m) => m.covers_payment_ids ?? []),
   );
-  const got: Payment[] = [];
+  const got = new Map<string, { shiftId: string; payments: Payment[] }>();
   for (const closed of shifts) {
     for (const left of closed.close?.hand_ins_left ?? []) {
       if (left.payments == null || left.payments.length === 0) continue;
@@ -102,11 +118,13 @@ function leftHere(
       for (const m of taking) {
         running += m.amount + (isLeftReceipt(m) ? (fixes.get(m.id) ?? 0) : 0);
         if (owed > 0 && running >= owed) {
-          if (isLeftReceipt(m) && m.shift_id === shiftId) {
+          if (isLeftReceipt(m)) {
+            const brought = got.get(m.id) ?? { shiftId: m.shift_id, payments: [] };
             for (const x of left.payments) {
               const pay = byId.get(x.payment_id);
-              if (!away.has(x.payment_id) && hers(pay, left.staff_id)) got.push(pay);
+              if (!away.has(x.payment_id) && hers(pay, left.staff_id)) brought.payments.push(pay);
             }
+            got.set(m.id, brought);
           }
           break;
         }

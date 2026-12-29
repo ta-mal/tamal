@@ -1,4 +1,6 @@
-import type { CashMovement, Centavos, Payment } from '@tamal/api-client';
+import type { CashMovement, Centavos, Payment, Shift } from '@tamal/api-client';
+import { isLeftReceipt } from './correctionNeeds';
+import { leftCompleted } from './dollars';
 import { atTable, crossStands, handInWorth } from './handIn';
 import { type HandInUsd, NO_USD, usdOfPayments } from './handInDollars';
 import { chainFixes } from './uncountedCorrections';
@@ -34,15 +36,22 @@ export interface HandedInInput {
   dayOf?: ((instant: string) => string | null) | undefined;
   /** TM-2105: the payments the device holds, by id, to find a receipt's dollars. */
   payments?: ReadonlyMap<string, Payment>;
+  /** TM-2105: the shifts the device holds: a closed one may have left her dollars. */
+  shifts?: readonly Shift[];
 }
 
-/** The dollars `receipt` took of `staffId`'s payments: all it names, once it reached their worth. */
+/**
+ * The dollars a receipt naming payments took of `staffId`'s: all it names, once its amount with
+ * every correction of its chain (`amount`, held ones too) reached their worth (`_covered_here`).
+ */
 function usdTaken(
   receipt: CashMovement,
   amount: number,
   staffId: string,
   payments: ReadonlyMap<string, Payment>,
 ): HandInUsd {
+  // TODO: #2130 a named payment this tablet no longer holds (its order pruned) says no dollars:
+  // the receipt names it by id only
   const named = (receipt.covers_payment_ids ?? [])
     .map((one) => payments.get(one))
     .filter((p): p is Payment => p !== undefined && atTable(p) && p.created_by === staffId);
@@ -70,6 +79,15 @@ export function handedInOf(input: HandedInInput): HandedIn[] {
     for (const [movement, sum] of chainFixes(own, crossStands)) heldFixes.set(movement, sum);
   }
   const fixOf = (m: CashMovement) => (m.from_shift_id == null ? fixes : heldFixes).get(m.id) ?? 0;
+  // TM-2105: a left receipt (it names no payments) brings the dollars a close left with her when
+  // it completes what that close left (`leftCompleted`, the corte's rule)
+  const payments = input.payments ?? new Map<string, Payment>();
+  const lefts = leftCompleted(input.movements, input.shifts ?? [], payments);
+  const usdOf = (m: CashMovement): HandInUsd => {
+    if (input.payments === undefined) return NO_USD;
+    if (isLeftReceipt(m)) return usdOfPayments(lefts.get(m.id)?.payments ?? []);
+    return usdTaken(m, Math.max(0, m.amount + (fixes.get(m.id) ?? 0)), staffId, payments);
+  };
   return input.movements
     .filter(
       (m) =>
@@ -81,8 +99,7 @@ export function handedInOf(input: HandedInInput): HandedIn[] {
     )
     .map((m): HandedIn => {
       const amount = Math.max(0, m.amount + fixOf(m));
-      const usd =
-        input.payments === undefined ? NO_USD : usdTaken(m, amount, staffId, input.payments);
+      const usd = usdOf(m);
       return {
         id: m.id,
         amount: amount as Centavos,

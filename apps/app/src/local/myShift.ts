@@ -420,6 +420,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
       today,
       dayOf: input.dayOf,
       payments: heldPayments,
+      shifts,
     }),
     dayRule: input.dayRule ?? null,
   };

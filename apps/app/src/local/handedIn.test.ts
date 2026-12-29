@@ -1,4 +1,4 @@
-import type { CashMovement, Payment } from '@tamal/api-client';
+import type { CashMovement, Payment, Shift } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, shiftOf } from './fixtures.testing';
 import { handedInOf } from './handedIn';
@@ -165,6 +165,59 @@ describe('a hand-in with dollars (TM-2105, merge review)', () => {
   it('a receipt below what it names took no dollars (as the server’s `_covered_here`)', () => {
     const r = receipt(20000, { covers_payment_ids: [DOLLARS.id] });
     expect(run([r], { payments })[0]?.usd).toBeUndefined();
+  });
+
+  // a closed shift left Ana the US$20.00; the next shift's left receipt names no payments
+  const CLOSED = {
+    ...shiftOf(701),
+    status: 'closed',
+    close: {
+      hand_ins_left: [
+        {
+          staff_id: ANA,
+          amount: 26000,
+          payments: [{ payment_id: DOLLARS.id, amount: 26000 }],
+        },
+      ],
+    },
+  } as unknown as Shift;
+  const leftReceipt = (amount: number, more: Partial<CashMovement> = {}) =>
+    receipt(amount, { from_shift_id: CLOSED.id, covers_payment_ids: null, ...more });
+
+  it('a left receipt that completes what the close left brings its dollars (`leftHere`)', () => {
+    const r = leftReceipt(26000);
+    expect(run([r], { payments, shifts: [CLOSED] })).toMatchObject([
+      { amount: 26000, usd: { amount: 2000, tendered: 34500 } },
+    ]);
+  });
+
+  it('a partial left receipt brings none; the one that completes it does', () => {
+    const first = leftReceipt(20000);
+    const rest = leftReceipt(6000, { created_at: '2026-12-13T19:00:00Z' });
+    const lines = run([first, rest], { payments, shifts: [CLOSED] });
+    expect(lines.map((h) => h.usd?.amount ?? 0)).toEqual([0, 2000]);
+  });
+
+  it('a held correction counts against the dollars, as the server’s `_covered_here`', () => {
+    const OTHER = shiftOf(702);
+    const r = receipt(26000, {
+      shift_id: OTHER.id,
+      from_shift_id: SHIFT.id,
+      covers_payment_ids: [DOLLARS.id],
+    });
+    const fix = {
+      id: id(9990),
+      shift_id: OTHER.id,
+      kind: 'correction',
+      amount: -1000,
+      reason_code: 'counted_wrong',
+      corrects_id: r.id,
+      flags: ['permission_missing'],
+      created_at: '2026-12-13T18:30:00Z',
+      created_by: BETO,
+      device_id: OTHER.device_id,
+    } as unknown as CashMovement;
+    expect(run([r, fix], { payments })[0]?.usd).toBeUndefined();
   });
 
   it('says "Entregaste US$20.00 a Beto y recibiste $85.00", and the mixed case', () => {
