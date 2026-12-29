@@ -412,7 +412,7 @@ HOLD_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
 
 
 class TableHold(Model):
-    """#1923 (proposed, v0.246.0, recommended default "apartar-mesa"): a free table kept for a
+    """#1923 (proposed, v0.258.0, recommended default "apartar-mesa"): a free table kept for a
     reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.15)."""
 
     held: bool = Field(description="True: Apartada. False: the hold was taken off (or seated).")
@@ -433,7 +433,7 @@ class TableHold(Model):
 
 
 class TableService(Model):
-    """#1923 (proposed, v0.246.0): a table out of use ("Fuera de servicio": a broken chair). Its own
+    """#1923 (proposed, v0.258.0): a table out of use ("Fuera de servicio": a broken chair). Its own
     fact with its own clock, apart from the hold, so who may change it never depends on the hold."""
 
     out_of_service: bool = Field(description="True: Fuera de servicio. False: back in service.")
@@ -451,13 +451,13 @@ class Table(Model):
     version: int
     hold: TableHold | None = Field(
         default=None,
-        description="Since v0.246.0 (#1923, proposed): the table's hold, kept with its clock also "
+        description="Since v0.258.0 (#1923, proposed): the table's hold, kept with its clock also "
         "once taken off; null: never held. Only a POS device sets it (`PUT "
         "/v1/pos/tables/{table_id}/marks`).",
     )
     service: TableService | None = Field(
         default=None,
-        description="Since v0.246.0 (#1923, proposed): whether the table is out of service, with "
+        description="Since v0.258.0 (#1923, proposed): whether the table is out of service, with "
         "its clock; null: never marked (in service).",
     )
 

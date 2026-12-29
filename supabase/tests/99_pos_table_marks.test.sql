@@ -1,4 +1,4 @@
--- #1923 (migration 20261229210000, proposed, "apartar-mesa"): a free table held for a reservation,
+-- #1923 (migration 20261230030000, proposed, "apartar-mesa"): a free table held for a reservation,
 -- or out of service, from a POS device. app.pos_set_table_mark: the clock decides each fact apart
 -- (latest wins, ties by the shared rule), a hold needs pos.sell and the service pos.void at the
 -- device's location, the table must be an active one there, a clock ahead is refused, every applied

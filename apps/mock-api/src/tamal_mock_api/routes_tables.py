@@ -1,4 +1,4 @@
-"""#1923 (contract v0.246.0, proposed, recommended default "apartar-mesa"): a free table held for
+"""#1923 (contract v0.258.0, proposed, recommended default "apartar-mesa"): a free table held for
 a reservation, or out of service, from a POS device (contract section 5.15).
 
 Two facts of the table, each with its own clock: the change with the latest `changed_at` wins, in

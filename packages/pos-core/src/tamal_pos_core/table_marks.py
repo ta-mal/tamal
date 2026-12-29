@@ -1,4 +1,4 @@
-"""#1923 (proposed, v0.246.0, recommended default "apartar-mesa"): which hold and which service
+"""#1923 (proposed, v0.258.0, recommended default "apartar-mesa"): which hold and which service
 mark of a table stand, in any order of arrival (contract section 5.15).
 
 Each is a fact with its own clock: the later `changed_at` wins. At an equal clock the one that

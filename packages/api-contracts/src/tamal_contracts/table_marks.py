@@ -1,4 +1,4 @@
-"""#1923 (proposed, v0.246.0, recommended default "apartar-mesa", waiter loop r75): a free table
+"""#1923 (proposed, v0.258.0, recommended default "apartar-mesa", waiter loop r75): a free table
 held for a reservation ("Apartada 21:00 · García") or kept out of use ("Fuera de servicio"),
 from a POS device: `PUT /v1/pos/tables/{table_id}/marks` (contract section 5.15).
 

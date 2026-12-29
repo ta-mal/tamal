@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.246.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.258.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -664,7 +664,7 @@ export interface ChangesStation {
 }
 
 /**
- * #1923 (proposed, v0.246.0, recommended default "apartar-mesa"): a free table kept for a
+ * #1923 (proposed, v0.258.0, recommended default "apartar-mesa"): a free table kept for a
  * reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.15).
  */
 export interface TableHold {
@@ -681,7 +681,7 @@ export interface TableHold {
 }
 
 /**
- * #1923 (proposed, v0.246.0): a table out of use ("Fuera de servicio": a broken chair). Its own
+ * #1923 (proposed, v0.258.0): a table out of use ("Fuera de servicio": a broken chair). Its own
  * fact with its own clock, apart from the hold, so who may change it never depends on the hold.
  */
 export interface TableService {
@@ -695,7 +695,7 @@ export interface TableService {
 
 export interface Table {
   area_id: string;
-  /** Since v0.246.0 (#1923, proposed): the table's hold, kept with its clock also once taken off; null: never held. Only a POS device sets it (`PUT /v1/pos/tables/{table_id}/marks`). */
+  /** Since v0.258.0 (#1923, proposed): the table's hold, kept with its clock also once taken off; null: never held. Only a POS device sets it (`PUT /v1/pos/tables/{table_id}/marks`). */
   hold?: TableHold | null;
   id: string;
   is_active?: boolean;
@@ -705,7 +705,7 @@ export interface Table {
    */
   label: string;
   seats?: number | null;
-  /** Since v0.246.0 (#1923, proposed): whether the table is out of service, with its clock; null: never marked (in service). */
+  /** Since v0.258.0 (#1923, proposed): whether the table is out of service, with its clock; null: never marked (in service). */
   service?: TableService | null;
   sort_order?: number;
   version: number;
