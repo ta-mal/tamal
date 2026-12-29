@@ -71,6 +71,7 @@ export function staleLines(order: Order, inputFor: InputFor, deviceId: string): 
     }
     const item = inputFor(line)?.item;
     if (item === undefined) return false;
+    // TODO: #2142 compare the options' price deltas and the tax rate with the menu's too.
     // #2135: a renamed dish too (its name and short name): the kitchen and the guest read the
     // menu's name now. An open price keeps the price the waiter typed and only takes the name.
     const renamed =
@@ -139,6 +140,7 @@ export function repriceUnsent(
     const line = (current.lines ?? []).find((each) => each.id === old.id);
     const input = line === undefined ? null : inputFor(line);
     if (line === undefined || input === null || !counts(line)) continue;
+    // TODO: #2143 decide whether a draft whose creator's PIN session here expired is skipped.
     const actor: Actor = { by: line.created_by, deviceId, now };
     const had = new Set((current.lines ?? []).map((each) => each.id));
     let next: Order;
