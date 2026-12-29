@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from mermia_api.main import app
 from mermia_api.server_secret import ServerSecrets
 from mermia_api.v1.pos_device import pos_connection, pos_secrets
+from tamal_contracts import MIN_APP_VERSION
 
 LOCATION = str(uuid4())
 SNAPSHOT = f"/v1/pos/snapshot?location_id={LOCATION}"
@@ -53,7 +54,7 @@ def test_an_app_below_the_minimum_version_is_426(client: TestClient, path: str) 
 
 @pytest.mark.parametrize("path", [SNAPSHOT, PULL])
 def test_a_current_app_passes_the_version_check(client: TestClient, path: str) -> None:
-    assert code(client.get(path, headers={"X-Tamal-App-Version": "0.1.0"}), 401)
+    assert code(client.get(path, headers={"X-Tamal-App-Version": MIN_APP_VERSION}), 401)
 
 
 def test_the_openapi_names_the_device_scheme(client: TestClient) -> None:
