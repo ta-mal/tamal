@@ -515,7 +515,16 @@ class Payment(Model):
     check_id: UUID
     shift_id: UUID
     method: PaymentMethod
-    amount: PositiveCents = Field(description="Applied to the check. Does not include the tip.")
+    amount: NonNegativeCents = Field(
+        description="Applied to the check. Does not include the tip. Since TM-2043 (proposed, "
+        'recommended default "propina-despues"): 0 only for a tip-only payment (`tip` above 0), '
+        "a tip the guest adds after the bill was charged: charged as its own payment, linked to "
+        "the check, it adds nothing to the sale (`Totals.paid`, `due`, the bill stays closed) "
+        "and its tip counts like any payment's (the corte's `tips`, the waiter's tips). Its "
+        "`shift_id` is the shift open on the device when it was taken; the server flags "
+        "`shift_closed` when it names a shift the server already holds closed, whatever its "
+        "`created_at` says."
+    )
     tip: NonNegativeCents = 0
     tip_approval: TipApproval | None = Field(
         default=None, description="Since v0.46.0 (#858): a manager's PIN for a big tip."
@@ -551,8 +560,15 @@ class Payment(Model):
     device_id: UUID
     reversal: PaymentReversal | None = Field(default=None, description="The earliest one stands.")
 
+    @property
+    def tip_only(self) -> bool:
+        """TM-2043: a tip added after the charge, its own payment with no amount."""
+        return self.amount == 0
+
     @model_validator(mode="after")
     def _cash_adds_up(self) -> Self:
+        if self.amount == 0 and self.tip == 0:
+            raise ValueError("a payment with no amount is a tip-only payment: its tip is above 0")
         if self.tendered is not None:
             change = self.change or 0
             if self.tendered != self.amount + self.tip + change:

@@ -2629,7 +2629,7 @@ export interface TipApproval {
  * Money received for one check. Never edited: a mistake is fixed with a reversal.
  */
 export interface Payment {
-  /** Applied to the check. Does not include the tip. */
+  /** Applied to the check. Does not include the tip. Since TM-2043 (proposed, recommended default "propina-despues"): 0 only for a tip-only payment (`tip` above 0), a tip the guest adds after the bill was charged: charged as its own payment, linked to the check, it adds nothing to the sale (`Totals.paid`, `due`, the bill stays closed) and its tip counts like any payment's (the corte's `tips`, the waiter's tips). Its `shift_id` is the shift open on the device when it was taken; the server flags `shift_closed` when it names a shift the server already holds closed, whatever its `created_at` says. */
   amount: Centavos;
   /** Since v0.89.0 (#1449, proposed): a waiter took this cash at the table (`Location.waiters_collect`). It belongs to the shift's cashier only once the waiter hands it over: until a `cash_in` with `from_staff_id` receives it, it is in no `expected_cash` and no shortage (section 5.5). Set once, by the device; only for cash. The server keeps it only on a payment of a waiter of a location whose waiters collect, else stores the payment as plain drawer cash. */
   at_table?: boolean;
