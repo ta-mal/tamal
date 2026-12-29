@@ -259,13 +259,25 @@ export function discountedToCopy(source: Order): OrderLine[] {
 }
 
 /**
- * #2001 (proposed, "unir-con-descuento"): whether joining `source` into `target` gives a discount,
- * so a person who may not discount needs a manager's PIN: a dish discount goes with its copy, and
- * a discount on the whole of `target` covers the dishes that come in, which it was not given for.
- * The server asks the same (`tamal_pos_core.joined_discount`).
+ * #2001 (proposed, "unir-con-descuento"): a percentage or a courtesy on the whole of `target`
+ * would cover the dishes `source` brings, which it was not given for. An amount off the bill is
+ * never more than what was given, and a bill with no dish standing brings nothing. The server
+ * asks the same (`tamal_pos_core.joined_discount`).
+ */
+export function spreadsBillDiscount(source: Order, target: Order): boolean {
+  const kind = target.discount?.kind;
+  return (kind === 'percent' || kind === 'courtesy') && standing(source).length > 0;
+}
+
+/**
+ * #2001: whether joining `source` into `target` gives a discount, so a person who may not discount
+ * needs a manager's PIN: a dish discount goes with its copy (#850), and a discount on the whole of
+ * `target` may cover the dishes that come in (`spreadsBillDiscount`).
  */
 export function joinNeedsDiscount(source: Order, target: Order, canDiscount: boolean): boolean {
-  return !canDiscount && (discountedToCopy(source).length > 0 || target.discount != null);
+  return (
+    !canDiscount && (discountedToCopy(source).length > 0 || spreadsBillDiscount(source, target))
+  );
 }
 
 /** The ids the copies will have, by source line id, so a proof can be made for each (#850). */
@@ -362,9 +374,10 @@ export function mergeOrders(
   }
   // #2001: a manager who allows the join's discounts allows the bill's discount on the dishes
   // that come in too, with a proof bound to the `merged_in` event.
-  const billDiscount = target.discount == null ? null : (input.billDiscount ?? null);
+  const spreads = spreadsBillDiscount(source, target);
+  const billDiscount = spreads ? (input.billDiscount ?? null) : null;
   if (
-    target.discount != null &&
+    spreads &&
     (discountsBy !== null || input.billDiscount !== undefined) &&
     (billDiscount === null || billDiscount.eventId === '' || billDiscount.proof === '')
   ) {

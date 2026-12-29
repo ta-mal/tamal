@@ -2,7 +2,11 @@ import type { Order } from '@tamal/api-client';
 import { courtesyUnitsOf } from '@tamal/money';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Floor } from '../../../local/queries';
-import { discountedToCopy, mergeNeedsManager } from '../../../local/transferDocs';
+import {
+  discountedToCopy,
+  mergeNeedsManager,
+  spreadsBillDiscount,
+} from '../../../local/transferDocs';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import type { Authority } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
@@ -218,7 +222,8 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   const ownDiscounts = !canDiscount && discountedToCopy(order).length > 0;
   // #2001: a discount on the whole of the bill picked would cover the dishes that come in.
   const billDiscount = picked?.discount ?? null;
-  const asksBill = !canDiscount && billDiscount !== null;
+  const asksBill =
+    !canDiscount && billDiscount !== null && picked !== null && spreadsBillDiscount(order, picked);
   const needsDiscount = ownDiscounts || asksBill;
   const needsManager = needsVoid || needsDiscount;
   // Who may allow it: whoever holds each permission the join needs (both: both).

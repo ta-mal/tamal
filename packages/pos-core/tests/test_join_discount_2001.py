@@ -29,6 +29,7 @@ from pos_documents import (
     order,
     pin_session,
     uid,
+    void,
 )
 
 from tamal_contracts import pos as p
@@ -47,18 +48,26 @@ def _joined(
     by: UUID = WAITER,
     authorized_by: UUID | None = None,
     proof: str | None = None,
-    line_count: Any = 1,
+    copy: str = "live",
+    automatic: bool = False,
+    given: p.Discount | None = None,
 ) -> p.Order:
-    """Mesa 5's bill after the join: its own taco, the copy of Mesa 4's taco, its `merged_in`."""
+    """Mesa 5's bill after the join: its own taco, the copy of Mesa 4's taco (`copy`: "live",
+    "voided" since, or "none": a take-off carried onto the bill, #1447), its `merged_in`."""
     joined = event(2, "merged_in", t=JOIN_T, by=by, authorized_by=authorized_by)
-    data: dict[str, Any] = {"from_order_id": str(uid(9, 2)), "cycle": 0}
-    if line_count is not None:
-        data["line_count"] = line_count
+    data: dict[str, Any] = {"from_order_id": str(uid(9, 2)), "line_count": 1, "cycle": 0}
+    if automatic:
+        data["automatic"] = True
     joined = joined.model_copy(update={"data": data, "authorization_proof": proof})
+    copies = {
+        "live": [line(2, t=JOIN_T)],
+        "voided": [line(2, t=JOIN_T).model_copy(update={"void": void(JOIN_T + 1)})],
+        "none": [],
+    }[copy]
     return order(
-        [line(1, t=1), line(2, t=JOIN_T)],
+        [line(1, t=1), *copies],
         events=[event(1, "opened"), joined],
-        discount=None if discount_t is None else discount(t=discount_t),
+        discount=given or (None if discount_t is None else discount(t=discount_t)),
         t=JOIN_T,
     )
 
@@ -88,12 +97,28 @@ def test_a_discount_given_after_the_join_or_none_at_all_holds_nothing() -> None:
     assert _flags(_joined(discount_t=JOIN_T)) == [SyncFlag.permission_missing]
 
 
-def test_a_carry_that_brings_no_dish_is_no_join_under_the_discount() -> None:
-    """A take-off carried onto the bill (#1447) writes a `merged_in` with `line_count` 0."""
-    assert _flags(_joined(line_count=0)) == []
-    # An old tablet's join with no count, or a count that is not a number, still counts.
-    assert _flags(_joined(line_count=None)) == [SyncFlag.permission_missing]
-    assert _flags(_joined(line_count="0")) == [SyncFlag.permission_missing]
+def test_a_join_that_brought_no_live_dish_is_no_join_under_the_discount() -> None:
+    """A take-off carried onto the bill (#1447) adds no line; a copy taken off since costs
+    nothing under the discount (a void of an unsent line needs nobody)."""
+    assert _flags(_joined(copy="none")) == []
+    assert _flags(_joined(copy="voided")) == []
+
+
+def test_an_amount_off_the_bill_is_not_widened_by_a_join() -> None:
+    """An amount is at most what was given, whatever the bill holds: only a percentage or a
+    courtesy covers the dishes that come in."""
+    amount = p.Discount(
+        kind=p.DiscountKind.amount, amount=500, reason_code="promo", at=at(10), by=MANAGER
+    )
+    assert _flags(_joined(given=amount)) == []
+    courtesy = p.Discount(kind=p.DiscountKind.courtesy, reason_code="promo", at=at(10), by=MANAGER)
+    assert _flags(_joined(given=courtesy)) == [SyncFlag.permission_missing]
+
+
+def test_the_rescue_of_stranded_dishes_is_not_held() -> None:
+    """#1268: a tablet moves its own dishes left on a bill folded away to the bill it went into,
+    by itself (`automatic`): those dishes were of the bill that join allowed."""
+    assert _flags(_joined(automatic=True)) == []
 
 
 def test_taking_the_discount_off_after_the_join_ends_the_hold() -> None:

@@ -340,6 +340,14 @@ describe('merging two orders (#170)', () => {
     expect(joinNeedsDiscount(plain, b, false)).toBe(false);
     expect(joinNeedsDiscount(plain, { ...b, discount: promo }, false)).toBe(true);
     expect(joinNeedsDiscount(plain, { ...b, discount: promo }, true)).toBe(false);
+    // An amount off the bill never grows; a bill with no dish standing brings nothing.
+    const amount = { ...(promo as object), kind: 'amount', percent: null, amount: 500 } as never;
+    expect(joinNeedsDiscount(plain, { ...b, discount: amount }, false)).toBe(false);
+    const empty = { ...plain, lines: [] };
+    expect(joinNeedsDiscount(empty, { ...b, discount: promo }, false)).toBe(false);
+    expect(mergeOrders(plain, { ...b, discount: amount }, by(300, 60_000)).target.events).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: 'merged_in', authorized_by: null })]),
+    );
     const joined = mergeOrders(plain, { ...b, discount: promo }, by(300, 60_000), {
       billDiscount: { by: id(311), eventId: id(777), proof: 'join-proof' },
     });

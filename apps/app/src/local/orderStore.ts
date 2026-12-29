@@ -91,6 +91,7 @@ import {
   sentToMove,
   setGuests,
   setName,
+  spreadsBillDiscount,
 } from './transferDocs';
 import {
   recordAllergyChecked,
@@ -2469,7 +2470,7 @@ export function createOrderCommands(
                 );
               }
               input = { ...input, copyIds, discountsBy: authorizer.staffId, discountProofs };
-              if (target.discount != null) {
+              if (spreadsBillDiscount(source, target)) {
                 // #2001: the join's own `merged_in` event, signed: its kind, the bill that
                 // stays, that bill's cycle and the instant of the merge.
                 const eventId = uuidv7(actor.now);

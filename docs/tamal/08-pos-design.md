@@ -498,9 +498,9 @@ From Mesas, long press (or **⋯**) on the table:
   discounted orders cannot be joined) show on each target tile in this mode ("Ya tiene un
   pago"), since they depend on the target. When the order itself cannot be joined, the menu
   line is greyed with the reason.
-  **A target with a discount on the whole bill** (addition, #2001, proposed, recommended default
-  "unir-con-descuento"): the discount would also cover the dishes that come in, so the join is a
-  discount, as in 5.6. A person who may discount joins with no extra tap; anyone else gets the PIN
+  **A target with a percentage or a courtesy on the whole bill** (addition, #2001, proposed,
+  recommended default "unir-con-descuento"): the discount would also cover the dishes that come
+  in, so the join is a discount, as in 5.6 (an amount off the bill never grows: no PIN). A person who may discount joins with no extra tap; anyone else gets the PIN
   pad in place of "Unir", saying "La cuenta que elegiste tiene un descuento sobre toda la cuenta y
   también se aplicará a los platillos que pasan: un gerente debe autorizarlo con su PIN.", with
   "Toda la cuenta: 10 %" in what the manager signs; the last digit joins. Entry in
