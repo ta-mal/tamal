@@ -9,9 +9,11 @@ import { isLive } from './orders';
  * The closed bill, Cuentas cerradas and the waiter's panel say "Falta cobrar" from this.
  *
  * `due` is the order's own `totals.due`; nothing is worked out here. `lines` names the dishes
- * that make it up when that can be told for sure: the newest live dishes (by `created_at`: the
- * ones the closing tablet had not seen) whose own `amounts.net` add up to the due exactly.
- * Otherwise null, and the screens say the amount alone. Null when nothing is due.
+ * that make it up when that can be told for sure: the newest live dishes (by `created_at`) of
+ * other devices than the one that closed the bill (it charged what it had), whose own
+ * `amounts.net` add up to the due exactly. Otherwise null, and the screens say the amount alone:
+ * so too when a payment was reversed (the due is then a paid dish's) or no close names a device.
+ * Null when nothing is due.
  */
 export interface ClosedDue {
   due: Centavos;
@@ -27,10 +29,25 @@ export function closedDue(order: Order): ClosedDue | null {
 const newerFirst = (a: OrderLine, b: OrderLine): number =>
   Date.parse(b.created_at) - Date.parse(a.created_at) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
+/** The device of the latest `closed` event (by its instant), or null when there is none. */
+function closingDevice(order: Order): string | null {
+  let latest: { at: number; device: string } | null = null;
+  for (const e of order.events ?? []) {
+    if (e.kind !== 'closed') continue;
+    const at = Date.parse(e.at);
+    if (latest === null || at > latest.at) latest = { at, device: e.device_id };
+  }
+  return latest?.device ?? null;
+}
+
 function newestMakingUp(order: Order, due: number): OrderLine[] | null {
+  if ((order.payments ?? []).some((p) => p.reversal != null)) return null;
+  const closer = closingDevice(order);
+  if (closer === null) return null;
   const taken: OrderLine[] = [];
   let sum = 0;
-  for (const line of (order.lines ?? []).filter(isLive).sort(newerFirst)) {
+  const unseen = (order.lines ?? []).filter((l) => isLive(l) && l.device_id !== closer);
+  for (const line of unseen.sort(newerFirst)) {
     if (sum === due) break;
     const net = line.amounts.net;
     if (net === 0) continue;

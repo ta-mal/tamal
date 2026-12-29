@@ -1,6 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { computeOrder } from '@tamal/money';
-import { GRINGA, id, LOCATION_ID, PASTOR } from '../../local/fixtures.testing';
+import { GRINGA, id, item, LOCATION_ID, PASTOR } from '../../local/fixtures.testing';
 import { type Actor, addLine, closeIfPaid, openOrder } from '../../local/orderDocs';
 import { addPayment } from '../../local/paymentDocs';
 
@@ -39,4 +39,31 @@ export function r96(paid = 2500): { closedByB: Order; merged: Order } {
     lines: [...(closedByB.lines ?? []), ...(gringa === undefined ? [] : [gringa])],
   });
   return { closedByB, merged };
+}
+
+/**
+ * The same, but B also rang a Cerveza at the Gringa's price after A went offline, and charged
+ * the taco and the Cerveza: the newest dish is B's paid Cerveza, the one owed is A's Gringa.
+ */
+export function r96BRangMore(): Order {
+  const open = openOrder(
+    { location: LOCATION, folio: 'A-0007', table: { id: id(407), label: '7' } },
+    ana(0),
+  );
+  const sent = addLine(open, { item: PASTOR }, ana(1_000));
+  const offlineOnA = addLine(sent, { item: GRINGA }, ana(3_000));
+  const onB = addLine(sent, { item: item(203, 'Cerveza', 6500) }, beto(4_000));
+  const check = sent.checks[0]?.id ?? '';
+  const charged = addPayment(
+    onB,
+    { checkId: check, method: 'cash', amount: 9000, tip: 0, tendered: 9000 },
+    beto(5_000),
+    id(700),
+  );
+  const closedByB = closeIfPaid(charged, beto(5_000));
+  const gringa = (offlineOnA.lines ?? []).at(-1);
+  return computeOrder({
+    ...closedByB,
+    lines: [...(closedByB.lines ?? []), ...(gringa === undefined ? [] : [gringa])],
+  });
 }

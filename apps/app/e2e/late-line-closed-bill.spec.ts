@@ -58,7 +58,8 @@ test.describe('a dish rung offline after another tablet closed the bill (#1988)'
   }) => {
     const own = { id: randomUUID(), label: `M${Math.random().toString(36).slice(2, 7)}` };
     const [cerveza, gringa] = [unique('Cerveza'), unique('Gringa de pastor')];
-    dishIds.push(await makeDish(page, cerveza, 4500), await makeDish(page, gringa, 8500));
+    dishIds.push(await makeDish(page, cerveza, 4500));
+    dishIds.push(await makeDish(page, gringa, 8500));
     const cashier = await tabletOf(browser, baseURL, own, { name: 'Beto', pin: '2222' });
     const waiter = await tabletOf(browser, baseURL, own, { name: 'Ana', pin: '3333' });
 
@@ -85,7 +86,9 @@ test.describe('a dish rung offline after another tablet closed the bill (#1988)'
     // A: the panel says what was never charged, and that it was saved for the manager.
     const panel = waiter.getByTestId('closed-elsewhere');
     await expect(panel).toBeVisible({ timeout: 45_000 });
-    await expect(panel).toContainText(`Falta cobrar $85.00: 1 ${gringa}.`);
+    await expect(panel.getByTestId('closed-elsewhere-due')).toHaveText(
+      `Falta cobrar $85.00: 1 ${gringa}. No lo vuelvas a pedir ni a cobrar en otra cuenta.`,
+    );
     await expect(panel).toContainText('Lo que agregaste aquí se guardó y el gerente lo revisa.');
 
     // The server kept the dish on the closed bill and flagged it: $85.00 still due.

@@ -2048,6 +2048,8 @@ export const S = {
           ? `Falta cobrar ${amount} en esta cuenta.`
           : `Falta cobrar ${amount}: ${items}.`,
       closedElsewhereKept: 'Se guardó en la cuenta y el gerente lo revisa.',
+      // #1988: a dish rung again on the new bill would be cooked and charged twice.
+      closedElsewhereNoAgain: 'No lo vuelvas a pedir ni a cobrar en otra cuenta.',
       openAnother: (table: string) => `Abrir otra cuenta en Mesa ${table}`,
       // DECISION (proposed, 2026-12-19, #1128): another tablet cancelled the order, or joined it
       // to another table, while the cashier had the pay sheet open; nothing was charged here.

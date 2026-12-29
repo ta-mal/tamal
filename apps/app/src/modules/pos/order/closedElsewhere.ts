@@ -35,8 +35,8 @@ export function otherBillTarget(
  */
 /**
  * #1988 (waiter loop r96): the words of the D32 panel. `due`: "Falta cobrar $85.00: 1 Gringa de
- * pastor." when the closed bill still owes (a dish this or another tablet rang that the closing
- * tablet never saw), else null. `note`: the design's "Lo que agregaste aquí se guardó y el
+ * pastor. No lo vuelvas a pedir ni a cobrar en otra cuenta." when the closed bill still owes (a
+ * dish this or another tablet rang that the closing tablet never saw), else null. `note`: the design's "Lo que agregaste aquí se guardó y el
  * gerente lo revisa." when this tablet's dishes are among what is owed or came after the close;
  * "Se guardó en la cuenta y el gerente lo revisa." when what is owed is not this tablet's;
  * otherwise "Ya no se puede agregar nada a esta cuenta.".
@@ -59,7 +59,10 @@ export function closedElsewhereText(
     addedHereAfterClose(order, deviceId) ||
     (deviceId !== undefined && (owed?.lines ?? []).some((l) => l.device_id === deviceId));
   return {
-    due: owed === null ? null : T.closedElsewhereDue(formatCentavos(owed.due), items),
+    due:
+      owed === null
+        ? null
+        : `${T.closedElsewhereDue(formatCentavos(owed.due), items)} ${T.closedElsewhereNoAgain}`,
     note: mine
       ? T.closedElsewhereSaved
       : owed !== null

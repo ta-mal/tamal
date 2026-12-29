@@ -130,7 +130,10 @@ export function ClosedAccount({
     <section className="pos-closed-account" aria-label={T.closedTitle} data-testid="closed-account">
       <div className="pos-closed-head">
         <b>{T.closedTitle}</b>
-        <span>{time === null ? T.closedBody : T.closedAt(time)}</span>
+        {/* #1988: "Ya está pagada" never sits above "Falta cobrar" */}
+        {(time !== null || owed === null) && (
+          <span>{time === null ? T.closedBody : T.closedAt(time)}</span>
+        )}
         {free && (
           <span data-testid="closed-free">
             {T.closedFree(freeCode === null ? null : (discountReasons[freeCode] ?? null))}
