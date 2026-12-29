@@ -1,6 +1,7 @@
 import type { OrderLine, Station } from '@tamal/api-client';
 import { type ComponentProps, useState } from 'react';
 import type { RemakeDishInput } from '../../../local/orderStore';
+import { closedDue } from '../closedDue';
 import { ClosedAccount } from './ClosedAccount';
 import { RemakeSheet } from './RemakeSheet';
 import { closedRemakeNote } from './remakeStation';
@@ -57,7 +58,15 @@ export function ClosedBill({
             setRemaking(null);
             setNote(
               failed === null
-                ? { bad: false, text: closedRemakeNote(remaking, input, stations) }
+                ? {
+                    bad: false,
+                    text: closedRemakeNote(
+                      remaking,
+                      input,
+                      stations,
+                      closedDue(account.order) !== null,
+                    ),
+                  }
                 : { bad: true, text: failed },
             );
           }}

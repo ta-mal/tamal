@@ -27,8 +27,20 @@ const STATIONS = [
 const sent: [OrderLine, RemakeDishInput][] = [];
 let answer: Promise<string | null> = Promise.resolve(null);
 
+/** A closed bill that still owes `due` centavos (0: paid in full). */
+const closedOwing = (due: number) =>
+  ({
+    id: 'o1',
+    status: 'closed',
+    totals: { due },
+    lines: [],
+    payments: [],
+    events: [],
+  }) as unknown as Order;
+let order = closedOwing(0);
+
 const props = (remake: boolean) => ({
-  order: { id: 'o1', status: 'closed' } as Order,
+  order,
   names: {},
   onReopen: () => undefined,
   quickNotes: ['Bien caliente'],
@@ -67,6 +79,7 @@ beforeEach(() => {
   mount();
   sent.length = 0;
   answer = Promise.resolve(null);
+  order = closedOwing(0);
 });
 
 describe('"Rehacer" on a closed bill (#2095)', () => {
@@ -103,6 +116,20 @@ describe('"Rehacer" on a closed bill (#2095)', () => {
     expect(account(screen()).props.remakeNote).toEqual({
       bad: false,
       text: 'Se mandó a Barra otra vez. La cuenta sigue pagada.',
+    });
+  });
+
+  it('a closed bill that still owes (#1988, "Falta cobrar") is not called paid', async () => {
+    order = closedOwing(8500);
+    tapRehacer(QUESADILLA);
+    const [sheet] = all(screen(), RemakeSheet);
+    await (sheet?.props.onConfirm as (input: RemakeDishInput) => Promise<void>)({
+      note: null,
+      reasonCode: null,
+    });
+    expect(account(screen()).props.remakeNote).toEqual({
+      bad: false,
+      text: 'Se mandó a cocina otra vez.',
     });
   });
 
