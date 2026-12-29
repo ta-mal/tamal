@@ -268,6 +268,9 @@ def test_the_firefox_alert_writes_only_issues_and_only_after_main_or_nightly_run
     # It counts a cancelled shard as timed out one minute under the shards' limit.
     limit_s = int(alert["steps"][0]["env"]["TIMED_OUT_AFTER_S"])
     assert limit_s == ci_jobs["app-e2e-browser"]["timeout-minutes"] * 60 - 60
+    # ...timed from a step that ran: a queued job's started_at includes its hours in the queue.
+    assert '(.runner_name // "") != ""' in alert["steps"][0]["run"]
+    assert "[.steps[]? | select(.started_at != null)] | first" in alert["steps"][0]["run"]
 
 
 def test_pull_requests_run_chromium_only_and_main_and_nightly_add_firefox() -> None:

@@ -47,9 +47,14 @@ jobs:
           set -euo pipefail
           # filter=latest: each job's newest attempt, so a re-run of failed jobs still sees every shard.
           # The prefix is CI's matrix job name "App (Playwright, <project> <shard>/4)".
+          # Run time counts from the first step that started on a runner: a job's own started_at is
+          # set when it is queued, so a shard that waited hours and never ran would look timed out.
+          # `$ran` is a jq variable, not shell.
+          # shellcheck disable=SC2016
           jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
             --jq '.jobs[] | select(.name | startswith("App (Playwright, firefox "))
-              | "\(.conclusion) \(if .started_at and .completed_at then (.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601) else 0 end)s \(.name)"')
+              | ([.steps[]? | select(.started_at != null)] | first | .started_at // null) as $ran
+              | "\(.conclusion) \(if (.runner_name // "") != "" and $ran != null and .completed_at != null then (.completed_at | fromdateiso8601) - ($ran | fromdateiso8601) else 0 end)s \(.name)"')
           if [ -z "$jobs" ]; then
             if [ "$CONCLUSION" = "cancelled" ]; then
               echo "CI run $RUN_ID was cancelled before any Firefox shard started."
