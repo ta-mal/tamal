@@ -336,6 +336,11 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
   then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its
   required options.
+- **The same option twice** (design addition, waiter loop r70, #1905; proposed, recommended
+  default): in a required group that takes more than one ("elige 2"), a second tap on a chosen
+  option takes it again, up to the group's max; its mark reads "2" and a "−" beside it takes one
+  off. "Dos de pastor y una horchata": the dish, Pastor, Pastor, Horchata = 4 taps. Optional
+  groups (the extras) keep a tap on a chosen option taking it off.
 - **Weight and open price** still open the full sheet (they must be typed), as today.
 - **One more / one less** of an unsent line: the `−` and `+` on the line (1 tap), as today.
 - **Repeat a round:** each sent group in the order column has a header "Enviado 14:32" with a
