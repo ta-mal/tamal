@@ -19,6 +19,8 @@ stands unvouched the order is `permission_missing`. Pure: no clock, no database.
 Set once, like every server mark: a clear the server took before it learned of a send (another
 tablet's, pushed later) stays a clear before the send. The tablet that made it had sent nothing.
 """
+# TODO: #2118 when a send arrives after a counted no-PIN clear, tell the kitchen a correction too
+# (the sending tablet's paper printed the allergy; Cocina's screen drops it silently).
 
 from collections.abc import Collection, Mapping
 from uuid import UUID

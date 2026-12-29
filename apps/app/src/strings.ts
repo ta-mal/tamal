@@ -953,6 +953,8 @@ export const S = {
       // kitchen still sees the allergy and the chip has no "×".
       pending: (names: readonly string[]) =>
         `Se quitó ${names.join(', ')}; cocina la sigue viendo hasta que se confirme.`,
+      // DECISION (proposed, TM-2089): the server answered a clear and it does not count.
+      unconfirmed: 'No se confirmó; un gerente debe quitarla otra vez.',
       removeFailed: 'No se pudo quitar la alergia. Intenta otra vez.',
       save: 'Marcar alergia',
       pickOne: 'Elige o escribe la alergia',

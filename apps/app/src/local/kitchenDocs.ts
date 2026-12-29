@@ -134,6 +134,7 @@ export interface DoubtfulEvent {
  */
 // TODO: #1580 a floor path to vouch for a marked "served" (the waiter taps "Lista para servir" again).
 // TODO: #1663 "Confirmar" for a marked "Volver a cocina" (`kitchen_recalled`) on its Listas row.
+// TODO: #2118 a manager's vouch for a marked `table_allergy_cleared` (today only a new PIN clear).
 export function doubtfulOf(
   order: Pick<Order, 'events'>,
   lineIds: readonly string[],

@@ -2493,7 +2493,8 @@ export function createOrderCommands(
       const order = await readOrder(await writable(database), orderId);
       // Not answered yet (or marked and not vouched): it stays owed.
       if (order === null || !clearCounts(order, eventId)) return;
-      // Off the list first, so a reload or a second look never prints it twice.
+      // Off the list first, so a reload or a second look never prints it twice. A kill between this
+      // and the print loses the slip, which is accepted: the paper keeps the allergy (safe side).
       removeAllergyOwed(eventId);
       await printAllergyClearQuietly(orderId, eventId);
     },

@@ -101,36 +101,18 @@ test.describe('taking a table’s allergy off (TM-2089)', () => {
     await header.click();
     const sheet = page.getByRole('dialog', { name: 'Alergia en la mesa' });
     await expect(sheet.getByText('Toca × para quitar una alergia mal marcada.')).toBeVisible();
-    // The server must hold this clear before the send arrives: a clear that comes in the same push
-    // as a send is marked unproven (the safe side) and the allergy stays.
-    const clearPushed = page.waitForResponse(
-      (r) =>
-        r.url().endsWith('/v1/pos/sync/push') &&
-        r.ok() &&
-        (r.request().postData() ?? '').includes('table_allergy_cleared'),
-      { timeout: 30_000 },
-    );
     await sheet.getByRole('button', { name: 'Quitar Nueces' }).click();
     await expect(sheet).toBeHidden();
     await expect(header).toHaveText('Alergia');
     await expect(page.getByTestId('table-allergy-undo')).toContainText(
       'Se quitó la alergia a Nueces',
     );
-    await clearPushed;
 
-    // After Enviar: the same × asks a manager's PIN; the last digit applies it.
+    // After Enviar: the same × asks a manager's PIN; the last digit applies it. The clear before
+    // Enviar counts even if it travels in the same push as the send (the send is dated after it),
+    // and a clear with a manager's PIN always counts, so no wait for a push is needed.
     await mark();
-    // The server must hold the send before the clear arrives: a clear that comes in the same push
-    // as the send is marked unproven (the safe side), and would never count.
-    const sendPushed = page.waitForResponse(
-      (r) =>
-        r.url().endsWith('/v1/pos/sync/push') &&
-        r.ok() &&
-        (r.request().postData() ?? '').includes('"sent"'),
-      { timeout: 30_000 },
-    );
     await page.getByRole('button', { name: /^Enviar \(/ }).click();
-    await sendPushed;
     await expect(page.getByText(/^Enviado \d/).last()).toBeVisible();
     await header.click();
     await expect(

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ALLERGENS } from '../../../local/allergyDocs';
 import { useOrderCommands } from '../../../local/orderStore';
 import { sentToKitchen } from '../../../local/tableAllergyDocs';
+import { useOrderWaiting } from '../../../local/useOrderWaiting';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -116,8 +117,10 @@ function TableAllergySheet({
 }) {
   const commands = useOrderCommands();
   const pos = usePosContext();
-  const marked = removablesOf(order, pos?.deviceId ?? null);
+  const outboxed = useOrderWaiting(order.id);
+  const marked = removablesOf(order, pos?.deviceId ?? null, outboxed);
   const waiting = marked.filter((item) => item.pending === true);
+  const unconfirmed = marked.filter((item) => item.unconfirmed === true);
   const sent = sentToKitchen(order);
   // After Enviar the "×" asks a manager's PIN, on the pad in this same sheet.
   const [target, setTarget] = useState<Removable | null>(null);
@@ -220,6 +223,11 @@ function TableAllergySheet({
               {waiting.length > 0 && (
                 <p className="pos-table-allergy-pending" data-testid="table-allergy-pending">
                   {T.pending(waiting.map((item) => item.name))}
+                </p>
+              )}
+              {unconfirmed.length > 0 && (
+                <p className="pos-table-allergy-pending" data-testid="table-allergy-unconfirmed">
+                  {T.unconfirmed}
                 </p>
               )}
             </>

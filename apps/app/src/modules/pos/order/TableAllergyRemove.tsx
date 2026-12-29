@@ -17,41 +17,69 @@ export interface Removable {
   input: TableAllergyClearInput;
   /** A clear this tablet made after Enviar waits for the server: still shown, no "×". */
   pending?: boolean;
+  /** The server answered the clear and it still does not count: a manager must clear it again. */
+  unconfirmed?: boolean;
 }
 
-/** The codes and lower-case words that a clear of this tablet, not yet answered, takes off. */
-function pendingOf(order: Pick<Order, 'events'>, deviceId: string | null) {
-  const codes = new Set<string>();
-  const words = new Set<string>();
+/** What the clears that do not count (yet) take off: its codes and lower-case words. */
+interface Taken {
+  codes: Set<string>;
+  words: Set<string>;
+}
+
+/**
+ * The clears that do not count: pending (this tablet's, while the server has not answered the
+ * order: `waiting`) or unconfirmed (the server answered and marked it, or another tablet's, and no
+ * manager vouched). Each says what it takes off.
+ */
+function notCountingOf(
+  order: Pick<Order, 'events'>,
+  deviceId: string | null,
+  waiting: boolean,
+): { pending: Taken; unconfirmed: Taken } {
+  const pending: Taken = { codes: new Set(), words: new Set() };
+  const unconfirmed: Taken = { codes: new Set(), words: new Set() };
   for (const event of order.events ?? []) {
     if (event.kind !== 'table_allergy_cleared' || event.unproven !== true) continue;
-    if (deviceId === null || event.device_id !== deviceId || clearCounts(order, event.id)) continue;
+    if (clearCounts(order, event.id)) continue;
+    const own = waiting && deviceId !== null && event.device_id === deviceId;
+    const into = own ? pending : unconfirmed;
     const listed: unknown = event.data?.allergens;
     if (Array.isArray(listed)) {
-      for (const code of listed) if (typeof code === 'string') codes.add(code);
+      for (const code of listed) if (typeof code === 'string') into.codes.add(code);
     }
-    for (const word of allergyParts(event.note)) words.add(word.toLowerCase());
+    for (const word of allergyParts(event.note)) into.words.add(word.toLowerCase());
   }
-  return { codes, words };
+  return { pending, unconfirmed };
 }
 
-/** The marked allergens and typed words of the table, each as a chip that can come off (TM-2089). */
-export function removablesOf(order: Pick<Order, 'events'>, deviceId: string | null): Removable[] {
+/**
+ * The marked allergens and typed words of the table, each as a chip that can come off (TM-2089).
+ * `waiting`: the order still sits in the outbox, so this tablet's clear has not been answered.
+ */
+export function removablesOf(
+  order: Pick<Order, 'events'>,
+  deviceId: string | null,
+  waiting: boolean,
+): Removable[] {
   const table = tableAllergyOf(order);
   if (table === null) return [];
-  const waiting = pendingOf(order, deviceId);
+  const { pending, unconfirmed } = notCountingOf(order, deviceId, waiting);
   return [
     ...table.allergens.map((code) => ({
       name: Object.hasOwn(S.pos.dishInfo.allergen, code)
         ? ((S.pos.dishInfo.allergen as Record<string, string>)[code] ?? code)
         : code,
       input: { allergens: [code], others: [] },
-      pending: waiting.codes.has(code),
+      pending: pending.codes.has(code),
+      unconfirmed: !pending.codes.has(code) && unconfirmed.codes.has(code),
     })),
     ...table.others.map((word) => ({
       name: word,
       input: { allergens: [], others: [word] },
-      pending: waiting.words.has(word.toLowerCase()),
+      pending: pending.words.has(word.toLowerCase()),
+      unconfirmed:
+        !pending.words.has(word.toLowerCase()) && unconfirmed.words.has(word.toLowerCase()),
     })),
   ];
 }
