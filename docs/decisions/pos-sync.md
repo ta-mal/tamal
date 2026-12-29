@@ -4466,6 +4466,17 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - HEADS-UP: no contract change, no migration, minimum app unchanged (0.36.0 on main, #1851's): the tablet alone. An older tablet still locks.
 - Links: issue #1798, #1776 (PR #1799), #1098, #1770; `apps/app/src/pin/pinSession.ts` (`ClockRefused`, `StaffTokens`), `apps/app/src/pin/clockNote.ts`, `apps/app/src/shell/ClockNote.tsx`, `apps/app/src/screens/HomeScreen.tsx`, `apps/app/src/DeviceApp.tsx`, `apps/app/src/modules/access.ts` (`withoutTokenPlaces`); tests `apps/app/src/pin/clockRefused.test.ts`, `apps/app/src/shell/ClockNote.test.tsx`, `apps/mock-api/tests/test_mock_api.py` (`..._1798`), `apps/app/e2e/clock-off-pin.spec.ts`, `apps/app/e2e/tablet.spec.ts` (6 minutes behind keeps selling; a PIN too old on a right clock asks again).
 
+### 2026-12-28 · A REHACER that replaces an open ticket keeps its age and its place, rehacer-conserva-edad (#1896, proposed, recommended default (waiter loop r67))
+
+- Status: proposed, recommended default (waiter loop r67). ERMO did not answer within 15 minutes; nobody decided it. ERMO to accept or reject. Refines `docs/tamal/08-pos-design.md` §5.6 "Replaces a ticket still open" (#1673) and #1605.
+- Recorded by: the TM-1896 PR, author Guillermo's build lane.
+- Context: waiter loop r67. Mesa 2's Gringa was sent 7 minutes before; Don Chuy asked "sin salsa" through Rehacer. Cocina showed the old dish struck and a clear REHACER ticket, but it read "hace 1 min" (the guest had waited 7) and sat 13th of 13, below the fold, with the slow and late colours restarted.
+- DECISION (proposed, recommended default): a REHACER that replaces a ticket still open counts from the dish's original Enviar (a chain of Rehacer taps, one replacing the other, from the first Enviar), so it reads "hace 7 min", takes the slow/late colour of that wait and sorts where the original ticket was (oldest first). It is still marked REHACER, with "REEMPLAZA al anterior" and the change. A REHACER of its own (after the dish's Listo, or once served) is unchanged: it counts from its Rehacer, as #1605 decided, since the dish was cooked and that wait is a new one; so does a Rehacer replacing such a REHACER, as the table's tile counts it. If the original's time is later than the Rehacer's (a tablet clock behind), the Rehacer's time is used. A take-out held for later counts from its fire time, as its tickets do.
+- Sync: none. The tablet reads what it already holds (the first `sent` event naming the dish, `line_remade`, `data.replaces`); nothing is rewritten and no clock decides which ticket is replaced.
+- New Spanish text: none ("hace 7 min", "REHACER", "REEMPLAZA al anterior" are today's).
+- HEADS-UP: no contract change, no migration, no minimum app change: an older tablet keeps showing "ahora" and last for a replacing REHACER.
+- Links: issue #1896, #1673, #1605, #1597; `apps/app/src/local/remakeAge.ts`, `kitchenDocs.ts` (`remakeTickets`, the sort); tests `apps/app/src/local/kitchenDocs.replaceAge.test.ts`, `apps/app/e2e/rehacer-keeps-age.spec.ts`.
+
 ### 2026-12-28 · A delivery-app order is named and charged in two taps, pedido-de-app (#1888, proposed, recommended default (waiter loop r64))
 
 - Status: proposed, recommended default (waiter loop r64). Picked by the build lane from the issue's proposal and the supervisor's brief; nobody decided it. ERMO to accept or reject. Design addition to `docs/tamal/08-pos-design.md` §5.1 ("Pedido de app") and §6.1.
