@@ -1,3 +1,4 @@
+import type { Order } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -44,7 +45,12 @@ describe('readClosedSince (TM-2151)', () => {
       closed_at: instant(201),
       updated_at: instant(201),
     });
-    await applyPull(db, pullOf('1', { orders: [twice, ...later, takeout] }));
+    // A closed bill with no payments key at all (a $0 one): never read.
+    const noPayments: Order = {
+      ...billOf(0, [], { id: id(5200), closed_at: instant(202), updated_at: instant(202) }),
+    };
+    delete noPayments.payments;
+    await applyPull(db, pullOf('1', { orders: [twice, ...later, takeout, noPayments] }));
     const now = Date.parse(instant(300));
 
     const floor = await readClosedChecks(db, now);

@@ -48,6 +48,22 @@ function firstOf(names: ReadonlyMap<string, string>, staffId: string): string | 
   return name === '' ? null : name;
 }
 
+/**
+ * What "Deshacer mi cobro" says once the undo is saved, from the bill `closeAgain` returned: done
+ * when it closed again; otherwise (someone changed it meanwhile: the first payment reversed, a
+ * third tablet, a QR checkout) an error saying it is still open. Cash says to hand it back either
+ * way: the payment is reversed.
+ */
+export function undoOutcome(
+  row: DoubleChargeRow,
+  after: Order,
+): { done: string; error: null } | { done: null; error: string } {
+  const cash = row.charge.payment.method === 'cash';
+  return after.status === 'closed'
+    ? { done: T.done(row.label, formatCentavos(chargedOf(row.charge)), cash), error: null }
+    : { done: null, error: T.stillOpen(row.label, cash) };
+}
+
 /** What the person who took the extra payment reads. */
 export function noticeOf(
   row: DoubleChargeRow,

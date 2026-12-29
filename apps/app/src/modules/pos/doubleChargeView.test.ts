@@ -7,6 +7,7 @@ import {
   doubleChargeRows,
   myDoubleCharges,
   noticeOf,
+  undoOutcome,
 } from './doubleChargeView';
 
 /**
@@ -97,5 +98,20 @@ describe('a check charged twice, as the tablets say it (TM-2151)', () => {
     ]);
     expect(corteLines([twice()], DRAWER_A, NAMES)).toEqual([]);
     expect(corteLines([twice(true)], DRAWER_B, NAMES)).toEqual([]);
+  });
+
+  it('after the undo: done if the bill closed again, else still open; cash is handed back either way', () => {
+    const [row] = mine(MARISOL, TABLET_B);
+    if (row === undefined) throw new Error('no notice');
+    expect(undoOutcome(row, twice(true))).toEqual({
+      done: 'Mesa 4: tu cobro de $130.00 se deshizo. Devuélvele el efectivo al cliente.',
+      error: null,
+    });
+    // Someone reversed the first payment meanwhile: the bill does not close again.
+    expect(undoOutcome(row, { ...twice(true), status: 'open' })).toEqual({
+      done: null,
+      error:
+        'Mesa 4: tu cobro se deshizo, pero la cuenta sigue abierta. Revísala en Mesas. Devuélvele el efectivo al cliente.',
+    });
   });
 });

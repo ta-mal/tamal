@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useOrderCommands } from '../../local/orderStore';
-import { chargedOf } from '../../local/doubleCharge';
-import { formatCentavos, S } from '../../strings';
+import { S } from '../../strings';
 import { usePosContext } from './PosContext';
-import { myDoubleCharges, noticeOf } from './doubleChargeView';
+import { myDoubleCharges, noticeOf, undoOutcome } from './doubleChargeView';
 import { clearUndo } from './undoOffer';
 import { useDoubleCharges } from './useDoubleCharges';
 import { messageOf } from './useOrderActions';
@@ -94,19 +93,16 @@ export function DoubleChargeNotice() {
   const notice = row === null ? null : noticeOf(row, names, Date.now());
   const undo = async () => {
     if (row === null || commands === null || busy) return;
-    const { order, charge, label } = row;
+    const { order, charge } = row;
     setBusy(true);
     setError(null);
     try {
       await commands.undoCharge(order.id, charge.payment.id);
-      // The other tablet's payment still pays the bill: it closes again, as it was.
-      const after = await commands.closeAgain(order.id);
-      // A bill someone changed meanwhile (the first payment reversed) stays open, owing.
-      if (after.status !== 'closed') {
-        setError(T.stillOpen(label));
-        return;
-      }
-      setDone(T.done(label, formatCentavos(chargedOf(charge)), charge.payment.method === 'cash'));
+      // The other tablet's payment still pays the bill: it closes again, as it was (unless someone
+      // changed it meanwhile: then it says the bill is still open).
+      const outcome = undoOutcome(row, await commands.closeAgain(order.id));
+      setDone(outcome.done);
+      setError(outcome.error);
     } catch (failure) {
       setError(messageOf(failure));
     } finally {
