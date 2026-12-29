@@ -122,6 +122,13 @@ describe('the actions of a table', () => {
     expect(reasons(discounted, floorOf([discounted])).merge).toBe(
       S.pos.transferSheet.mergeDiscounted,
     );
+    // #1996: a bill with a payment and a discount on all of it still takes the discount off first,
+    // even with another bill that could come in.
+    const paidDiscounted = { ...discounted, payments: [{ id: id(3) }] } as unknown as Order;
+    const joinable = openOrderOf(5, { table: T2, lines: [DISH] });
+    expect(reasons(paidDiscounted, floorOf([paidDiscounted, joinable])).merge).toBe(
+      S.pos.transferSheet.mergeDiscounted,
+    );
   });
 
   it('greys move with no free table, join with no other check, hand over with nobody else', () => {
