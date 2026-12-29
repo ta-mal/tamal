@@ -121,6 +121,11 @@ export function TodayScreen() {
               <span data-testid="today-bills">{T.bills(view.bills)}</span>
               <span data-testid="today-tips">{T.tips(formatCentavos(view.tips))}</span>
             </p>
+            {view.refunds > 0 && (
+              <p className="today-meta" data-testid="today-refunds">
+                {T.refunds(formatCentavos(view.refunds))}
+              </p>
+            )}
             {at !== null && !failed && (
               <p className="today-fresh" data-testid="today-updated">
                 {T.updated(time(at))}
