@@ -1,13 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.245.0** (`API_VERSION` 0.245.0; v0.245.0, 2026-12-28, #1837, proposed,
-recommended default "ultima-llamada": `PUT /v1/pos/kitchen`, `PosSnapshot.kitchen`, `PullChanges.kitchen`,
-`SyncFlag.kitchen_closed_sent`, `OrderEventKind.kitchen_closed_allowed` (after #1775's `table_allergy`), shared vectors
-`vectors/kitchen_state.json`, section 5.15; migration `20261229200000_pos_kitchen_close.sql` (after #1830's, whose
-`app.pos_push_context` it carries), minimum app 0.54.0; 0.223.0 (#1830) is on main and open PRs claim versions up to
-0.241.0, migrations up to `20261229160000` and minimum apps up to 0.50.0, so this takes 0.245.0, with room left for PRs
-bumping at the same time (it was 0.195.0, then 0.207.0, 0.213.0, 0.222.0 and 0.225.0; 0.241.0 (#1854) merged to main
-before this did); v0.241.0, 2026-12-28, #1854, proposed, recommended
+Date: 2026-12-02. Status: **proposed**, `API_VERSION` counted from the note files (TM-1931; `GET /v1/health` shows it)
+(2026-12-28, #1837, proposed, recommended default "ultima-llamada": `PUT /v1/pos/kitchen`, `PosSnapshot.kitchen`,
+`PullChanges.kitchen`, `SyncFlag.kitchen_closed_sent`, `OrderEventKind.kitchen_closed_allowed` (after #1775's
+`table_allergy`), shared vectors `vectors/kitchen_state.json`, section 5.15; migration
+`20261229200000_pos_kitchen_close.sql` (after #1830's, whose `app.pos_push_context` it carries); a contract note and a
+min_app note `changes/*/TM-1837.md`; v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
@@ -4040,7 +4038,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 The kitchen's last call and its close (v0.245.0, #1837, proposed, recommended default "ultima-llamada")
+### 5.15 The kitchen's last call and its close (#1837, proposed, recommended default "ultima-llamada")
 
 Stopping the kitchen at closing was "Agotar" dish by dish (about 78 taps for the demo menu) and the
 floor was never told. Now the kitchen of a location has one state, `KitchenState`: `open`,
@@ -4093,7 +4091,7 @@ floor was never told. Now the kitchen of a location has one state, `KitchenState
   never read: a dish sent offline before the close that arrives after it is stored and flagged. An
   allowance the server cannot prove, with no `authorized_by`, or whose `authorized_by` lacks
   `pos.sold_out` as it arrives, is stored and marked `unproven`, and lets nothing through.
-- **Minimum app 0.54.0.** An older tablet neither shows the last call nor asks the PIN, so its
+- **A newer minimum app** (the min_app note `changes/min_app/TM-1837.md`). An older tablet neither shows the last call nor asks the PIN, so its
   waiters would keep sending after the close (every such dish flagged); it is asked to update.
 
 Not in this version: a closing time on the location ("La cocina cierra a las 11:00 p. m.") that

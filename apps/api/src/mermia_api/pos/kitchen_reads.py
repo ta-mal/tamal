@@ -1,4 +1,4 @@
-"""#1837 (contract v0.245.0, proposed, "ultima-llamada"): the location's kitchen mark as the API
+"""#1837 (proposed, "ultima-llamada"): the location's kitchen mark as the API
 reads it (`public.pos_kitchen_state`, migration 20261229200000_pos_kitchen_close.sql).
 
 - The sync documents (a snapshot and every pull page) carry the mark that stands as

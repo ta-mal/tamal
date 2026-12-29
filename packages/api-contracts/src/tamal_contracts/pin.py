@@ -448,7 +448,7 @@ def kitchen_authorization_message(
     state: str,
     minutes: int | None,
 ) -> bytes:
-    """#1837 (proposed, v0.245.0, "ultima-llamada"): what the proof of a manager's change of the
+    """#1837 (proposed,"ultima-llamada"): what the proof of a manager's change of the
     kitchen of a location signs: this person set the kitchen of this location to `state`
     (`open`, `last_call` or `closed`) with these `minutes` (a last call's; 0 for another state),
     on this device, at `changed_at`. So a proof of a last call never passes for a close or a
@@ -485,7 +485,7 @@ def kitchen_allowed_authorization_message(
     cycle: int,
     line_ids: Sequence[UUID],
 ) -> bytes:
-    """#1837 (proposed, v0.245.0, "ultima-llamada"): what the proof of a manager's letting dishes
+    """#1837 (proposed,"ultima-llamada"): what the proof of a manager's letting dishes
     past a closed kitchen (`kitchen_closed_allowed`) signs: this person allowed this event on this
     order, in this cycle (`data.cycle`), for these dishes (`data.line_ids`, each id in its
     canonical form, in the order the event lists them, joined by commas), on the device that

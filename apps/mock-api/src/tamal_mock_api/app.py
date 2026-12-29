@@ -41,6 +41,10 @@ from tamal_mock_api import (
 from tamal_mock_api.devices import DEVICES, is_pin_token
 from tamal_mock_api.kit import ApiError, forbidden
 
+# `info.version` of the contract file. The contract's real version is `API_VERSION`, counted from
+# the contract notes and answered by `GET /v1/health` (TM-1931).
+OPENAPI_VERSION = "see GET /v1/health"
+
 DESCRIPTION = """
 One API for the Tamal app: the POS and the ERP are two modules over the same data.
 
@@ -216,7 +220,9 @@ app = _TamalApi(
     # Before every route; it adds nothing to the contract (it reads only the request).
     dependencies=[Depends(_pin_session_holds_no_excluded)],
     title="Tamal API",
-    version=API_VERSION,
+    # Fixed (TM-1931): the number is counted from the contract notes on main, so a typed one here
+    # would make every contract PR regenerate the same line and clash. The live one is in health.
+    version=OPENAPI_VERSION,
     description=DESCRIPTION,
     openapi_tags=TAGS,
     responses=_ERRORS,
