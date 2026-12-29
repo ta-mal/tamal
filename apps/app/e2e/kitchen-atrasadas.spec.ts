@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './base';
+import { serverClockFollows } from './server-clock-follows';
 import {
   enter,
   floorDrawn,
@@ -71,6 +72,7 @@ test.describe('the kitchen is behind: a manager sees it on Mesas (#1915)', () =>
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.clock.install();
+    const fastForward = await serverClockFollows(page);
     const label = await giveOwnTable(page);
     const [first, second] = [unique('Gringa'), unique('Taco')];
     for (const dish of [first, second]) await makeDish(page, dish);
@@ -89,7 +91,9 @@ test.describe('the kitchen is behind: a manager sees it on Mesas (#1915)', () =>
     // A waiter has no chip, only the manager does.
     await expect(page.getByTestId('kitchen-pace-chip')).toHaveCount(0);
     await lockTablet(page);
-    await page.clock.fastForward(11 * 60_000);
+    // TODO: TM-2153 follow-up: the faked minutes move the server's answers but not the mock's own
+    // clock, so Marisol's PIN session is stamped 11 minutes ahead of it and asked again.
+    await fastForward(11 * 60_000);
 
     await enter(page, 'Marisol', '1111');
     await floorDrawn(page);

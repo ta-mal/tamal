@@ -69,12 +69,15 @@ function remembered(): string | null {
   }
 }
 
-/** The clock the "hace 6 min" reads, moved on every 20 s. */
+/**
+ * The clock the "hace 6 min" reads, moved on every 20 s: the server's as this tablet knows it
+ * (TM-2153: the tickets are stamped on it, whatever this tablet's own hour).
+ */
 function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => onServerClock(Date.now()));
   useEffect(() => {
     const timer = setInterval(() => {
-      setNow(Date.now());
+      setNow(onServerClock(Date.now()));
     }, 20_000);
     return () => {
       clearInterval(timer);
@@ -136,8 +139,8 @@ export function CocinaScreen() {
     stations.find((s) => s.kind === 'kitchen') ??
     stations[0];
   const { timeZone } = useVoidInfo();
-  // #1649: a hold on the kitchen is read on the server's clock.
-  const serverNow = onServerClock(now);
+  // #1649: a hold on the kitchen is read on the server's clock (`now` already is, TM-2153).
+  const serverNow = now;
   const tickets = useMemo(
     () =>
       station === undefined || orders === null

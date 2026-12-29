@@ -12,8 +12,10 @@ than the clock skew tolerance) is never stored as it came:
 - when the push's own clock is off too (its `sent_at` is ahead of the server's by more than the
   tolerance), the clock is moved back by that gap: the instant the fact happened, on the
   server's clock, as well as the push can tell (a wrong date is the same gap on every stamp);
-- otherwise, or when the moved clock is still in the future, it is held at the server's clock
-  when the push arrived;
+- otherwise (the tablet's clock was put right since, so the push cannot say when it happened),
+  or when the moved clock is still in the future: when the server holds a clock for that fact
+  with another value, the stored value stands; when it holds none, the change stands with its
+  clock held at the server's clock when the push arrived;
 - a fact whose value the server already holds keeps the stored clock: a fast tablet that pushes
   its order again moves nothing (`unchanged`), whatever the travel time of each push.
 
@@ -59,10 +61,12 @@ def _moved(
     stored: Order | OrderLine | None,
     pushed: Order | OrderLine,
     facts: Mapping[str, Callable[[Order | OrderLine], object]],
-    move: Callable[[dt.datetime], dt.datetime],
+    move: Callable[[dt.datetime], dt.datetime | None],
+    now: dt.datetime,
     limit: dt.datetime,
 ) -> dict[str, dt.datetime | None]:
-    """The clocks of `pushed` past `limit`, each moved (see the module)."""
+    """The clocks of `pushed` past `limit`, each moved (see the module). None: the pushed
+    change cannot be placed in time and the stored value stands (a clock never written loses)."""
     clocks: OrderChangedAt | LineChangedAt = pushed.changed_at
     old_clocks = None if stored is None else stored.changed_at
     out: dict[str, dt.datetime | None] = {}
@@ -73,8 +77,12 @@ def _moved(
         kept: dt.datetime | None = None if old_clocks is None else getattr(old_clocks, name)
         if stored is not None and kept is not None and value_of(stored) == value_of(pushed):
             out[name] = kept  # nothing new: the stored clock stands
+            continue
+        moved = move(at)
+        if moved is not None:
+            out[name] = moved
         else:
-            out[name] = move(at)
+            out[name] = None if kept is not None else now
     return out
 
 
@@ -106,17 +114,18 @@ def future_clocks_held(
     limit = now + tolerance
     gap = None if ctx.sent_at is None else ctx.sent_at - now
 
-    def move(at: dt.datetime) -> dt.datetime:
+    def move(at: dt.datetime) -> dt.datetime | None:
+        """Back by the push's own gap; None when that does not bring it to the present."""
         back = at - gap if gap is not None and gap > tolerance else at
-        return back if back <= limit else now
+        return back if back <= limit else None
 
     order_values = {**_values(order_facts), "split": _split_of}
-    clocks = _moved(stored, pushed, order_values, move, limit)
+    clocks = _moved(stored, pushed, order_values, move, now, limit)
     line_values = _values(line_facts)
     held_lines = {x.id: x for x in stored.lines} if stored is not None else {}
     lines: list[OrderLine] = []
     for line in pushed.lines:
-        line_clocks = _moved(held_lines.get(line.id), line, line_values, move, limit)
+        line_clocks = _moved(held_lines.get(line.id), line, line_values, move, now, limit)
         if line_clocks:
             changed_at = line.changed_at.model_copy(update=line_clocks)
             line = line.model_copy(update={"changed_at": changed_at})

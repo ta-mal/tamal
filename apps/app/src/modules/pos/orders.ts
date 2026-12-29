@@ -2,6 +2,7 @@ import type { Centavos, Order, OrderLine } from '@tamal/api-client';
 import { amountLeft as moneyAmountLeft } from '@tamal/money';
 import { isPaidInFull } from '../../local/orderDocs';
 import { activeQrCheckouts, isOverpaid } from '../../local/qrPay';
+import { onServerClock, toTabletClock } from '../../local/serverClock';
 import { formatCentavos, S } from '../../strings';
 
 /**
@@ -61,9 +62,11 @@ export function amountText(order: Order): string {
   return left === null ? formatCentavos(total) : S.pos.pay.due(formatCentavos(left));
 }
 
-export function stageOf(order: Order, nowMs: number = Date.now()): Stage {
+/** `nowMs`: on the server's clock (`useNow`, TM-2153). */
+export function stageOf(order: Order, nowMs: number = onServerClock(Date.now())): Stage {
   // #880: a guest is paying by QR; or everything is paid and only the close is left.
-  const guests = activeQrCheckouts(order, nowMs);
+  // (`activeQrCheckouts` takes the tablet's clock and puts it on the server's itself.)
+  const guests = activeQrCheckouts(order, toTabletClock(nowMs));
   // "Cobrando": the payment is in and the provider has not confirmed; else a guest is paying.
   if (guests.length > 0) return guests.every((g) => g.capturing) ? 'qrCapturing' : 'qr';
   if (isPaidInFull(order) && !isOverpaid(order)) return 'settled';

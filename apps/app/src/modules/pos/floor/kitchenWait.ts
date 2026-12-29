@@ -14,7 +14,6 @@ import { liveLineIds } from '../../../local/orderDocs';
 import { type Replacements, servedRemakeIds } from '../../../local/remakeReplaces';
 import { heldFromKitchen } from '../../../local/pickup';
 import { waitingSince } from '../../../local/pickupView';
-import { onServerClock } from '../../../local/serverClock';
 import { isProven, type KitchenStaff, vouchedIds } from '../order/allergy';
 import { platesOf } from '../order/lines';
 
@@ -62,7 +61,10 @@ export interface KitchenWaitOptions {
    * Cocina counts it (`marksReady`); none known: only the server's `unproven` mark is read.
    */
   kitchen?: KitchenStaff | undefined;
-  /** #1649: now on the server's clock, which a take-out's hold is read on; left out: converted. */
+  /**
+   * #1649: now on the server's clock, which a take-out's hold is read on; left out: `nowMs`,
+   * which is on the server's clock too since TM-2153 (the facts are stamped on it).
+   */
   serverNowMs?: number | undefined;
 }
 
@@ -190,7 +192,7 @@ function waitingTickets(
   const found: Ticket[] = [];
   for (const order of orders) {
     // #1649: held dishes are not in the kitchen yet (the tile says "Programado").
-    if (heldFromKitchen(order, serverNowMs ?? onServerClock(nowMs))) continue;
+    if (heldFromKitchen(order, serverNowMs ?? nowMs)) continue;
     // #1725: each station's part of a combo is ready on its own (Cocina's dish, not Barra's drink).
     const parts = readyPartKeys(order, kitchen ?? NOBODY);
     // #1673: a dish a "Rehacer" replaced is never in a "Listo" `line_ids`: it is ready once the
@@ -306,7 +308,7 @@ export function kitchenWaitOf(
   const tickets = waitingTickets(orders, nowMs, options);
   if (tickets.length === 0) {
     // #1649: nothing in the kitchen, but dishes held for later: "Programado".
-    const serverNow = options.serverNowMs ?? onServerClock(nowMs);
+    const serverNow = options.serverNowMs ?? nowMs;
     const held = orders.some(
       (order) =>
         heldFromKitchen(order, serverNow) && (order.lines ?? []).some((l) => l.sent_at != null),

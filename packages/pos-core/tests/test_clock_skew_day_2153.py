@@ -3,8 +3,9 @@
 - A sale it makes is filed on the business day of the server's own clock when the push arrives,
   not the day its wrong clock says; it is stored, never refused, and keeps `clock_skew`.
 - A clock of `changed_at` stamped in the future (past the server's clock by more than the clock
-  skew tolerance) never beats a clock the server already holds for that fact, and is stored held
-  at the server's clock, so a fast tablet cannot win every later last-writer comparison.
+  skew tolerance) is moved back by the push's own gap, or, when the push cannot say when it
+  happened, loses to a clock the server holds and is held at the server's clock otherwise; so a
+  fast tablet cannot win every later last-writer comparison.
 """
 
 import datetime as dt
@@ -117,6 +118,22 @@ def test_a_fast_tablets_change_that_arrives_late_still_loses_to_a_later_right_on
     two = merge_order(b, fast, fast_ctx)
     for result in (one.document, two.document):
         assert result is not None and result.note == "Después"
+
+
+def test_a_stale_push_after_the_clock_is_fixed_does_not_beat_a_later_right_change() -> None:
+    base = order([line(1)])
+    stored = merge_order(None, base, arriving(0, 0)).document
+    assert stored is not None
+    fast = edit(base, 100 + AHEAD, note="F")  # made at 100 on a clock 27 h ahead
+    s1 = merge_order(stored, fast, arriving(110, 110 + AHEAD)).document
+    assert s1 is not None and s1.changed_at.note == at(100)
+    s2 = merge_order(s1, edit(s1, 300, note="R"), arriving(310, 310)).document
+    assert s2 is not None and s2.note == "R"
+    # its clock is put right; its order, still waiting to go up, keeps the old future clock
+    for when in (400, 500):
+        s3 = merge_order(s2, fast, arriving(when, when)).document
+        assert s3 is not None and s3.note == "R"
+        assert s3.changed_at.note == at(300)
 
 
 def test_a_fast_tablet_pushing_its_order_again_changes_nothing() -> None:
