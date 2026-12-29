@@ -99,7 +99,7 @@
   }
   /* A dish with a hint ("Con opciones") keeps it, between the name and the price's row. */
   .pos-order-body .pos-tile > .pos-item .pos-item-hint {
-    font-size: 12px;
+    font-size: 13px;
   }
 
   /* The parts of a split are one row of 44 px on every phone, not two: a part is its name and
