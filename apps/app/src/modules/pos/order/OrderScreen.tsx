@@ -278,7 +278,7 @@ export function OrderScreen({
   const titleRef = useRef('');
   const orderIdRef = useRef<string | null>(null);
   orderIdRef.current = orderId;
-  const guestState = useGuests(target, order);
+  const guestState = useGuests(target, order, pos?.deviceId ?? null);
   // #1246: the optional name of an order with no table.
   const nameState = useOrderName(guestState.target, order);
   const [naming, setNaming] = useState(false);
@@ -682,6 +682,9 @@ export function OrderScreen({
   const adoptArriving = useCallback((arrived: string) => {
     setOrderId((current) => current ?? arrived);
   }, []);
+  const sayTakenIn = useCallback(() => {
+    joinedAway(target.tableId);
+  }, [joinedAway, target.tableId]);
   useArrivingOrder({
     floor,
     tableId: target.tableId,
@@ -692,6 +695,7 @@ export function OrderScreen({
     timeZone: voidInfo.timeZone,
     adopt: adoptArriving,
     say: joinNotice.say,
+    sayJoined: sayTakenIn,
   });
   // The lines this "Enviar" sends: all but the ones "En espera"; with only those left, the button
   // is "Enviar en espera" and sends them (#1714). A plain Enviar ends any "Enviar y cobrar" still

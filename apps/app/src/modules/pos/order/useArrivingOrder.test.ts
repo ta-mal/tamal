@@ -32,14 +32,20 @@ const orderOf = (id: string, over: Partial<Order> = {}): Order =>
     ...over,
   }) as Order;
 
-const floorOf = (orders: Order[], tableId = TABLE): Floor =>
+const floorOf = (orders: Order[], tableId = TABLE, joinedInto?: Order): Floor =>
   ({
     areas: [
       {
         area: { id: 'salon' },
         tables: [
           { table: { id: 'table-1', label: '1' }, orders: [] },
-          { table: { id: tableId, label: 'T2' }, orders },
+          {
+            table: { id: tableId, label: 'T2' },
+            orders,
+            ...(joinedInto === undefined
+              ? {}
+              : { joinedInto: { order: joinedInto, table: { id: 'table-5' }, since: 0 } }),
+          },
         ],
       },
     ],
@@ -60,6 +66,9 @@ const adopt = (id: string) => {
 const say = (text: string) => {
   screen.said.push(text);
 };
+const sayJoined = () => {
+  screen.said.push('joined away');
+};
 
 function show(args: { floor: Floor | null; order?: Order | null; saving?: boolean }): void {
   render(() => {
@@ -73,6 +82,7 @@ function show(args: { floor: Floor | null; order?: Order | null; saving?: boolea
       timeZone: ZONE,
       adopt,
       say,
+      sayJoined,
     });
   });
   flushEffects();
@@ -94,6 +104,11 @@ describe('arrivingOrder', () => {
     expect(arrivingOrder(floorOf([orderOf('o-1')], 'table-9'), TABLE)).toBeNull();
     expect(arrivingOrder(floorOf([orderOf('o-1')]), null)).toBeNull();
     expect(arrivingOrder(null, TABLE)).toBeNull();
+  });
+
+  it('is the bill that took the table in when it was joined into another table (TM-1830)', () => {
+    const holding = orderOf('o-5', { table_id: 'table-5' });
+    expect(arrivingOrder(floorOf([], TABLE, holding), TABLE)?.id).toBe('o-5');
   });
 });
 
@@ -136,7 +151,7 @@ describe('useArrivingOrder', () => {
     show({ floor: floorOf([anas]), order: anas });
     // Marisol's beer, unsent, is saved on Ana's order: the screen stays on it.
     const withBeer = orderOf('o-ana', {
-      lines: [{ id: 'beer', created_by: 'marisol', sent_at: null }] as Order['lines'],
+      lines: [{ id: 'beer', created_by: 'marisol', sent_at: null }] as NonNullable<Order['lines']>,
     });
     show({ floor: floorOf([withBeer]), order: withBeer, saving: true });
     show({ floor: floorOf([withBeer]), order: withBeer });
@@ -164,6 +179,14 @@ describe('useArrivingOrder', () => {
     show({ floor: floorOf([mine]) });
     show({ floor: floorOf([mine]), order: mine });
     expect(screen.said).toEqual([]);
+  });
+
+  it('a table joined into another table’s bill meanwhile: follows that bill and says so', () => {
+    const holding = orderOf('o-5', { table_id: 'table-5' });
+    show({ floor: floorOf([], TABLE, holding) });
+    expect(screen.orderId).toBe('o-5');
+    show({ floor: floorOf([], TABLE, holding), order: holding });
+    expect(screen.said).toEqual(['joined away']);
   });
 
   it('leaves a screen that already shows an order alone', () => {

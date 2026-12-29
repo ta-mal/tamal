@@ -11,13 +11,19 @@ import { add, billsOnServer, makeDish, tablet, tile, unique } from './two-tablet
  * Own table, tablets and dishes in the shared mock.
  */
 
+const OWNER = { Authorization: 'Bearer mock-owner' };
 const opened: BrowserContext[] = [];
+/** Dishes made for the test, deleted after it so the shared menu stays small. */
+const dishIds: string[] = [];
 const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
 
 test.describe('a free table another tablet orders at (TM-2147)', () => {
   test.setTimeout(150_000);
-  test.afterEach(async () => {
+  test.afterEach(async ({ request }) => {
     await Promise.all(opened.splice(0).map((context) => context.close()));
+    for (const id of dishIds.splice(0)) {
+      await request.delete(`/v1/menu/items/${id}`, { headers: OWNER });
+    }
   });
 
   test('the empty order screen adopts the order Ana sent, and Marisol’s dish goes onto it', async ({
@@ -27,8 +33,7 @@ test.describe('a free table another tablet orders at (TM-2147)', () => {
   }) => {
     const own = { id: randomUUID(), label: `L${Math.random().toString(36).slice(2, 7)}` };
     const [corona, gringa] = [unique('Corona'), unique('Gringa')];
-    await makeDish(page, corona, 4500);
-    await makeDish(page, gringa, 8500);
+    dishIds.push(await makeDish(page, corona, 4500), await makeDish(page, gringa, 8500));
     const ana = await tablet(browser, baseURL, own, opened);
     const marisol = await tablet(browser, baseURL, own, opened, { name: 'Marisol', pin: '1111' });
     for (const each of [ana, marisol]) await each.setViewportSize({ width: 1024, height: 768 });

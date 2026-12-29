@@ -19,12 +19,16 @@ import { firstNameOf } from './senders';
  * no bill of its own yet.
  */
 
-/** The table's open order the screen would show: the oldest, the one a join keeps (`readFloor` order). */
+/**
+ * The table's open order the screen would show: the oldest, the one a join keeps (`readFloor`
+ * order); or, when the table was joined into another table's bill meanwhile (TM-1830), that bill,
+ * as its tile now opens it.
+ */
 export function arrivingOrder(floor: Floor | null, tableId: string | null): Order | null {
   if (floor === null || tableId === null) return null;
   for (const area of floor.areas) {
     const found = area.tables.find((entry) => entry.table.id === tableId);
-    if (found !== undefined) return found.orders[0] ?? null;
+    if (found !== undefined) return found.orders[0] ?? found.joinedInto?.order ?? null;
   }
   return null;
 }
@@ -51,6 +55,8 @@ export interface ArrivingOrderArgs {
   timeZone: string | null;
   adopt: (orderId: string) => void;
   say: (text: string) => void;
+  /** The bill taken is another table's, which took this one in: "sigues en la cuenta que quedó". */
+  sayJoined: () => void;
 }
 
 export function useArrivingOrder({
@@ -63,6 +69,7 @@ export function useArrivingOrder({
   timeZone,
   adopt,
   say,
+  sayJoined,
 }: ArrivingOrderArgs): void {
   const arrived = orderId === null && !saving ? arrivingOrder(floor, tableId) : null;
   const arrivedId = arrived?.id ?? null;
@@ -85,6 +92,7 @@ export function useArrivingOrder({
     if (told.current !== order.id) return;
     told.current = null;
     if (deviceId === null || order.device_id === deviceId) return;
-    say(arrivedText(order, names ?? {}, timeZone));
-  }, [order, deviceId, names, timeZone, say]);
+    if (order.table_id !== tableId) sayJoined();
+    else say(arrivedText(order, names ?? {}, timeZone));
+  }, [order, deviceId, tableId, names, timeZone, say, sayJoined]);
 }
