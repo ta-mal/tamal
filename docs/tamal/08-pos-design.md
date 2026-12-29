@@ -138,6 +138,8 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   mesas** first (their open tables, oldest first), then the area's map with only the free tables
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
+  **Abiertas** (TM-1890, proposed) lists only the open tables as rows, the one open the longest
+  first, each with the table, who has it, the time open and the total; one tap opens it.
 - **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
   loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per signed-in waiter
   (proposed, recommended default "todos-en-tira", waiter loop r81, #1948; it was one chip per
@@ -795,6 +797,15 @@ días" when older) with **Cerrar caja**, which opens the count above: 0 extra ta
 usual 3 to close. The opening line names the date whenever it is not today ("abrió Beto el sáb 26
 dic, 11:21 a. m."). No amount for a cashier: the float rules above hold. Entry in
 `docs/decisions/pos-sync.md` ("Caja tells yesterday's drawer").
+
+Note, proposed (#1800 "descuentos-en-corte", 2026-12-27, waiter loop r44, recommended default,
+within the corte above): the corte's "Para revisar" lists the discounts and courtesies as two closed
+groups, **Descuentos** and **Cortesías**, each with its count and the total the corte prints (0 taps);
+one tap opens a group to each reason with its subtotal and, under it, each case with the bill and
+table, the value, who gave it and when, and who allowed it (the PIN holder). "Descuentos" counts the
+courtesies too and ends with them as one line, so the subtotals add up. The paper prints the same
+under each total. Who reads it is the report's rule (the blind count above). Entry in
+`docs/decisions/pos-sync.md` ("The corte lists each discount").
 
 Note, proposed (#1822 "mesas-abiertas", 2026-12-27, waiter loop r50, recommended default, a fix within
 this section): with tables still open, **Cerrar turno** asks once before the count "Hay 4 mesas
