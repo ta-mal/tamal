@@ -140,8 +140,9 @@ def move_line(order: Order, line_id: UUID, to: UUID) -> Move:
 def moved_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
     """True when, in a split by dish, a check that still owes something got a dish after it was
     charged: a payment that stands on that check is older than the dish's check clock
-    (`changed_at.check`). A tablet never moves a dish onto a charged check (`check_paid`) and
-    never splits again once a cobro stands (#1054), so two tablets crossed: one took the check
+    (`changed_at.check`). A tablet never moves a dish onto a charged check (`check_paid`), and
+    after a cobro it splits again only around checks paid in full, which owe nothing and are not
+    read here (#1054, #2018 `regroup.blocked`), so two tablets crossed: one took the check
     while the other, offline, moved a dish onto it or split again, and the check owes a dish its
     guests may never pay. The server stores it as sent and a person looks (`sync_conflict`,
     `flags.needs_a_person`); once the check owes nothing (the dish charged, or the cobro
@@ -157,6 +158,8 @@ def moved_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
     running behind, or one that lies) is not seen here (#1748)."""
     if order.split_mode is not SplitMode.by_item:
         return False
+    # TODO: #2021 also flag a dish whose check clock is later than a cobro on a check paid in
+    # full (an equal-value swap on a paid check leaves its total and is not seen here).
     owing = {c.id for c in order.checks if c.totals.due > 0}
     charged: dict[UUID, list[dt.datetime]] = {}
     for x in order.payments:

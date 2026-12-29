@@ -50,8 +50,13 @@ export function rowWhere(
   rowKey: string,
   origins: Origins | null = null,
 ): string | null {
-  if (saved === undefined || !checkPickable(saved)) return null;
+  if (saved === undefined) return null;
   const row = ticketRows(saved).find((each) => each.key === rowKey);
+  // #2018: a dish shared al centro says by how many checks: "Entre 4 cuentas · 1 × Flan".
+  const shares = row?.line.share_check_ids ?? [];
+  const byDish = saved.split_mode === 'by_item' || saved.split_mode === 'by_seat';
+  if (byDish && shares.length > 1) return S.pos.split.sharedAmong(shares.length);
+  if (!checkPickable(saved)) return null;
   return row === undefined ? null : checkShortName(saved, row.line.check_id, origins);
 }
 
