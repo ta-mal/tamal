@@ -843,7 +843,7 @@
   position: absolute;
   inset-block-end: 0;
   inset-inline: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 16px;
   text-align: center;
@@ -866,7 +866,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.15;
   color: inherit;
@@ -1265,7 +1265,7 @@
   order: 3;
   flex-basis: 100%;
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
 /* #1190: the part's name reads on the green button (the foot's muted grey did not), in a size and

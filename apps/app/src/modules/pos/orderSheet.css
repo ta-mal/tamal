@@ -277,7 +277,7 @@
 .pos-transfer .pos-chip small {
   display: block;
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 .pos-transfer .pos-chip:focus-visible {
   outline: 3px solid var(--ring);

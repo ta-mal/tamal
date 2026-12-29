@@ -181,7 +181,7 @@
   }
   .pos-ticket-foot small {
     margin-bottom: 4px;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.2;
   }
   .pos-ticket-foot .pos-order-discount {
@@ -495,7 +495,7 @@
     min-width: 0;
   }
   .pos-order-strips .pos-reopen-trail {
-    font-size: 12.5px;
+    font-size: 13px;
   }
   .pos-order-strips .pos-reopen-band > .btn-pos {
     flex: none;

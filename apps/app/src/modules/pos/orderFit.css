@@ -99,7 +99,7 @@
   }
   .pos-send-lead,
   .pos-send-tail {
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.2;
   }
   .pos-send-tail {
@@ -319,7 +319,7 @@
   }
   .pos-send-lead,
   .pos-send-tail {
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.1;
   }
 }

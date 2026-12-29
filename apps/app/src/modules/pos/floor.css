@@ -88,6 +88,7 @@
 }
 .pos-chip small {
   margin-left: 4px;
+  font-size: 13px;
   color: var(--muted-foreground);
   font-weight: 500;
 }
@@ -394,7 +395,7 @@
   border-radius: 999px;
   background: var(--muted);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
 }
