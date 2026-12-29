@@ -146,7 +146,7 @@ for (const size of [...PHONES, ...BIG]) {
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
     await page
       .getByRole('dialog', { name: 'Dividir cuenta' })
-      .getByRole('button', { name: '3 partes' })
+      .getByRole('button', { name: 'Entre 3' })
       .click();
     await expect(page.getByRole('region', { name: 'Cuentas' }).getByRole('listitem')).toHaveCount(
       3,

@@ -334,8 +334,9 @@ export function kitchenLineView(
     id: line.id,
     qty: formatLineQty(line, weightItems),
     name: sold !== undefined && sold !== '' ? sold : line.name,
+    // #1905: an option taken twice reads as a dish does on Cocina, the count first: "2 Pastor".
     modifiers: (line.modifiers ?? []).map((m) =>
-      m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ${m.name}` : m.name,
+      m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} ${m.name}` : m.name,
     ),
     note: allergy?.noteShown === true ? null : note,
     allergy: allergy?.text ?? null,

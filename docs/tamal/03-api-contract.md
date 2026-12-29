@@ -6,6 +6,10 @@ Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, 
 section 5.15, after #1775's `table_allergy`; migration `20261230030000_pos_kitchen_moved.sql` (the enum value and
 `app.pos_push_stations`, a move to a station that is not the location's, archived ones counting as its own, flags
 `sync_conflict`); shared vectors `packages/api-contracts/vectors/kitchen_moves.json`; raises the minimum app (its note);
+TM-1905, #1905, 2026-12-28, proposed,
+recommended default (waiter loop r70): version only, a new shared vector `modifiers_repeated` in `vectors/totals.json` (an option
+taken twice, `LineModifier.qty` 2, charges its `price_delta` twice inside the unit price, rounded once); no field, route or rule
+change; no migration; minimum app unchanged; note `changes/contract/TM-1905.md`;
 TM-1859, #1859, 2026-12-27, proposed,
 recommended default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
 `GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged;

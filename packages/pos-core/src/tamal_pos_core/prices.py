@@ -199,6 +199,7 @@ def _off_menu(
         ):
             return True
     # Money off: each option at most once, and no more of them in a group than it allows.
+    # TODO: #1911 also hold a group whose options in all (with `qty`) pass its `max_select`.
     per_option: Counter[UUID] = Counter()
     per_group: Counter[UUID] = Counter()
     for m in line.modifiers:
