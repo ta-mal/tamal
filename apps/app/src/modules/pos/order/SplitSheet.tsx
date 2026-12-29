@@ -457,7 +457,7 @@ export function SplitSheet({
                           void run(() => onEqual(n));
                         }}
                       >
-                        {n}
+                        {T.partsChipText(n)}
                       </button>
                     ))}
                     <button
