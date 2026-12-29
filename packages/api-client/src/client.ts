@@ -223,6 +223,10 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         method: route.method,
         headers,
         signal: controller.signal,
+        // #1928: an answer never comes from the browser's HTTP cache. A sync pull keeps its URL
+        // while the cursor stays put, and Firefox offline answered it from the cache (200 in
+        // 0 ms, the old answer): the tablet read that as the server answering.
+        cache: 'no-store',
         ...(body === undefined ? {} : { body }),
       });
       ({ status, ok } = response);
