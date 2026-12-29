@@ -942,7 +942,7 @@ export function Ticket({
                       {quickSwap?.can(row.line) === true && (
                         <button
                           type="button"
-                          className="pos-remake-btn"
+                          className="pos-remake-btn pos-swap-btn"
                           data-testid="quick-swap"
                           aria-label={S.pos.ticket.swapQuickLine(row.line.name)}
                           onClick={() => {

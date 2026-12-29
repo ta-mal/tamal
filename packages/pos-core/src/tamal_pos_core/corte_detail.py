@@ -21,6 +21,7 @@ from tamal_contracts.pos import (
     Payment,
     RemakeItem,
     ReversedPayment,
+    SyncFlag,
     VoidItem,
 )
 from tamal_pos_core.corte_voids import counted_voids
@@ -46,8 +47,11 @@ def void_items(orders: Iterable[Order], known: Iterable[Order] = ()) -> list[Voi
                 amount=voided_gross(order.lines, line), reason_code=gone.reason_code,
                 note=gone.note, was_prepared=gone.was_prepared, by=gone.by,
                 authorized_by=gone.authorized_by, at=gone.at,
-                # #2049: a quick void with no PIN, shown as such by who took it off
-                quick=gone.quick and gone.authorized_by is None,
+                # #2049: a quick void with no PIN, shown as such by who took it off; never on a
+                # bill held for a missing permission (the device's mark alone says nothing)
+                quick=gone.quick
+                and gone.authorized_by is None
+                and SyncFlag.permission_missing not in order.flags,
             )
         )  # fmt: skip
     return sorted(rows, key=lambda r: (instant_ms(r.at), str(r.line_id)))

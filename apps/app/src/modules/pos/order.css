@@ -1171,6 +1171,20 @@
 .pos-tline-actions.is-sent-actions {
   flex-wrap: wrap;
 }
+/* #2049: for 90 s after Enviar a fourth button, "Cambiar", leads the row; the four pills are
+   narrower so they stay on one phone row (still 44 px tall). */
+.pos-tline-actions.is-sent-actions:has(.pos-swap-btn) {
+  gap: 2px;
+}
+.pos-tline-actions.is-sent-actions:has(.pos-swap-btn) > button {
+  padding: 0 7px;
+}
+@media (max-width: 379px) {
+  .pos-tline-actions.is-sent-actions:has(.pos-swap-btn) > button {
+    padding: 0 5px;
+    font-size: 0.875rem;
+  }
+}
 
 .pos-stepper {
   display: inline-flex;

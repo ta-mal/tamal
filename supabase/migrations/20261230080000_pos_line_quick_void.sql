@@ -148,7 +148,7 @@ begin
     select 'event'::text, e.id, e.created_at
     from public.pos_order_event e
     where e.order_id = any (p_orders) and e.tenant_id = t and e.location_id = loc
-      and e.kind in ('merged_in', 'kitchen_ready', 'served', 'line_remade');
+      and e.kind in ('merged_in', 'kitchen_ready', 'served', 'line_remade', 'allergy_checked');
 end
 $$;
 

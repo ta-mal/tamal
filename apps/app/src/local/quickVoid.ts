@@ -32,7 +32,11 @@ export function canQuickVoid(
     const data = event.data as Record<string, unknown> | undefined;
     if (event.kind === 'sent') {
       if (event.by !== actorId && idsOf(data?.line_ids).includes(mine)) return false;
-    } else if (event.kind === 'kitchen_ready' || event.kind === 'served') {
+    } else if (
+      event.kind === 'kitchen_ready' ||
+      event.kind === 'served' ||
+      event.kind === 'allergy_checked'
+    ) {
       if (idsOf(data?.line_ids).includes(mine)) return false;
     } else if (event.kind === 'line_remade') {
       if (lower(data?.line_id) === mine) return false;

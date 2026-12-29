@@ -193,6 +193,9 @@ export function OrderScreen({
   const [paying, setPaying] = useState(target.pay === true);
   const [splitting, setSplitting] = useState(target.split === true);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  // #2049: a line whose "Cambiar por otro" was refused (its send has not reached the server, or
+  // the window closed): its void sheet opens on today's flow, not the quick one.
+  const [quickClosed, setQuickClosed] = useState<string | null>(null);
   // #2049: "Cambiar por otro" opens the menu at the voided dish's category.
   const [menuAt, setMenuAt] = useState<{ itemId: string; nonce: number } | null>(null);
   // #1597: the sent dish being remade.
@@ -1437,6 +1440,7 @@ export function OrderScreen({
                         },
                         () => {
                           // The window closed on the way: the usual void sheet takes over.
+                          setQuickClosed(line.id);
                           setVoiding(line);
                         },
                       );
@@ -1680,7 +1684,11 @@ export function OrderScreen({
           reasons={voidInfo.reasons}
           weightItems={weightItems}
           quickUntil={
+            // #2049: only for a person with no `pos.void`; one who holds it already voids with no
+            // PIN and still answers "¿Ya se preparó?" (the waste count is theirs to keep).
             order !== null &&
+            quickClosed !== voiding.id &&
+            !hasPermission(pos.permissions, 'pos.void') &&
             canQuickVoid(order, voiding, pos.staffId, Date.now()) &&
             voiding.sent_at != null
               ? Date.parse(voiding.sent_at) + QUICK_VOID_UI_MS

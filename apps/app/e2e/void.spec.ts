@@ -64,6 +64,9 @@ async function sentDish(
   const name = await makeDish(page);
   await plugPrinter(page);
   if (!push) await keepSalesOnTablet(page);
+  // #2049: these tests are about the PIN path; the quick void of a dish sent under 90 s ago
+  // (quick-void-swap.spec.ts) is passed by moving the tablet's clock on after the send.
+  await page.clock.install();
   await pairByLink(page);
   await enter(page, who.name, who.pin);
   await page
@@ -79,6 +82,7 @@ async function sentDish(
   await backToTable(page);
   // TODO: #774 this wait and the void's PIN check pass 5 s under heavy load
   await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+  await page.clock.fastForward(91_000);
   return name;
 }
 

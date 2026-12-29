@@ -1163,7 +1163,9 @@ export const S = {
       // of a void the sender made within 90 s with no PIN.
       voidedByQuick: (by: string, time: string) =>
         `${time} · Anuló ${by} · sin PIN (menos de 90 s)`,
-      swapQuick: 'Cambiar por otro',
+      // #2049: the row's fourth button for 90 s; "Cambiar" keeps the four on one phone row (the
+      // full words are its accessible name).
+      swapQuick: 'Cambiar',
       swapQuickLine: (name: string) => `Cambiar ${name} por otro`,
       voidedWhy: (reason: string, prepared: boolean) =>
         prepared ? `${reason} · Ya estaba preparado (merma)` : `${reason} · No se preparó`,
@@ -2586,6 +2588,9 @@ export const S = {
       // DECISION (proposed, 2026-12-15, #929): the PIN's owner may not allow the join; a copy id
       // that cannot happen with an honest tablet.
       approver_not_allowed: 'Esa persona no puede autorizar esto. Elige a otro gerente.',
+      // #2049 (proposed): the quick void no longer holds (90 s passed, the kitchen started it, or
+      // the send has not reached the server yet): the sheet falls back to today's flow.
+      quick_void_closed: 'Ya no se puede anular sin PIN. Contesta si se preparó y pide el PIN.',
       merge_copy_ids: 'No se pudo unir las cuentas. Inténtalo otra vez.',
       merge_note_long:
         'Las notas de las dos cuentas juntas son muy largas. Acorta una antes de unirlas.',

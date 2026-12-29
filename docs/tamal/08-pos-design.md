@@ -491,13 +491,18 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   person at the screen sent and nothing says the kitchen or bar started, Anular asks no PIN and
   no "¿Ya se preparó?" (it counts as No): the sheet says "Se envió hace menos de 90 segundos y
   cocina no la ha empezado. No hace falta PIN." and the reason tap voids (Ver pedido, line,
-  Anular, reason = 4). The line also offers **Cambiar por otro**, first in its row: it voids the
-  dish the same way ("Se capturó mal") and opens the menu at that dish's category; the tile
-  tapped is added unsent, then Enviar (3 taps from the line). The trail reads "Anuló Ana · sin
-  PIN (menos de 90 s)" and the corte lists it "sin PIN · anulación rápida" by who took it off.
-  The server decides (contract 5.1 rule 2h): late, offline with the send, another person's
-  dish or a started one is kept and held for a manager. Outside the window the PIN path above
-  is unchanged.
+  Anular, reason = 4). The line also offers **Cambiar** ("Cambiar por otro" to a screen
+  reader), first of four narrower pills on one row: it voids the dish the same way ("Se capturó
+  mal") and opens the menu at that dish's category; the tile tapped is added unsent, then Enviar
+  (3 taps from the line). Nothing names it started: no "Listo", served mark, REHACER or the
+  cook's "Revisado". A person who holds `pos.void` keeps the sheet above (no PIN, and the
+  "¿Ya se preparó?" for the waste count) but has Cambiar too. The tablet pushes the send first;
+  if it cannot (offline), the sheet says "Ya no se puede anular sin PIN. Contesta si se preparó
+  y pide el PIN." and today's flow follows. The trail reads "Anuló Ana · sin PIN (menos de
+  90 s)" and the corte lists it "sin PIN · anulación rápida" by who took it off (not on a bill
+  held for a manager). The server decides (contract 5.1 rule 2h): late, another person's dish
+  or a started one is kept and held for a manager. Outside the window the PIN path above is
+  unchanged.
 - **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet

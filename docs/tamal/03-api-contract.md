@@ -1944,13 +1944,15 @@ The details:
      received the void at most 120 seconds after that (`receipt_ms`; `void_received_at` for a
      void it holds, else its clock at this push). A send and its void that arrive in one push
      (offline) are not exempt: a manager looks;
-   - not started: no `kitchen_ready`, `served` or `line_remade` event names the line that the
-     server received no later than the void or that is dated no later than it (counted or not).
-     A "Listo" received and dated after the void does not take it back.
+   - not started: no `kitchen_ready`, `served`, `line_remade` or `allergy_checked` event names
+     the line that the server received no later than the void or that is dated no later than it
+     (counted or not). A "Listo" received and dated after the void does not take it back.
    The verdict is worked out again on every push from the stored receipts, so arrival order and
    who pushes later do not change it; a missing receipt never exempts. A void a join carries to
-   a copy (rule 2f) is judged by that rule, not this one. The corte lists it with
-   `VoidItem.quick` ("sin PIN · anulación rápida", 5.5). "Cambiar por otro" on the line is this
+   a copy (rule 2f) is judged by that rule, not this one. The tablet offers it only once the
+   order has nothing waiting to go up (it pushes the send first). The corte lists it with
+   `VoidItem.quick` ("sin PIN · anulación rápida", 5.5), never on a bill held
+   `permission_missing`. "Cambiar por otro" on the line is this
    void plus a new unsent line of the replacement, two ordinary facts. Additive
    (`LineVoid.quick`, `VoidItem.quick`); migration adds `pos_order_line.sent_received_at` and
    `void_quick`; an older app never marks a void quick and keeps the PIN path.

@@ -1827,9 +1827,9 @@ class VoidItem(Model):
         default=False,
         description="Since TM-2049 (#2049, proposed): the void is a quick void "
         "(`LineVoid.quick`): its waiter took it back seconds after Enviar with no PIN. Printed "
-        '"sin PIN · anulación rápida" after who took it off; the bill of a quick void the '
-        "server did not exempt is held `permission_missing` like any void without its "
-        "permission.",
+        '"sin PIN · anulación rápida" after who took it off. False on a bill held '
+        "`permission_missing` (a quick void the server did not exempt is held like any void "
+        "without its permission, and the device's mark alone is not shown).",
     )
 
 

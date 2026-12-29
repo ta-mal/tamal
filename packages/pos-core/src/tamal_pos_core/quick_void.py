@@ -19,7 +19,8 @@ manager to look at; section 5.1 rule 2h):
   and received the void at most `QUICK_VOID.receipt` after it (`PushContext.voids_received` for a
   void it holds, else `received_at`). A send and its void that arrive together (offline: the
   tablet cannot know whether the kitchen got a paper ticket) are not quick: a manager looks;
-- not started: no `kitchen_ready`, `served` or `line_remade` event names the line that the
+- not started: no `kitchen_ready`, `served`, `line_remade` or `allergy_checked` event names the
+  line that the
   server received no later than the void, or that is dated no later than it (counted or not:
   the kitchen touched it). A "Listo" that only comes after the void (the cook cleared a ticket
   that still listed the struck dish) does not take the exemption back.
@@ -61,9 +62,15 @@ QUICK_VOID = QuickVoidWindow(
 a slow tap or a push that waits a few seconds."""
 
 STARTS = frozenset(
-    {OrderEventKind.kitchen_ready, OrderEventKind.served, OrderEventKind.line_remade}
+    {
+        OrderEventKind.kitchen_ready,
+        OrderEventKind.served,
+        OrderEventKind.line_remade,
+        OrderEventKind.allergy_checked,
+    }
 )
-"""The events that say the kitchen or the floor got to a dish."""
+"""The events that say the kitchen or the floor got to a dish (a cook's "Revisado" on an allergy
+too: the cook has the ticket in hand)."""
 
 
 def _names(event: OrderEvent, line_id: UUID) -> bool:

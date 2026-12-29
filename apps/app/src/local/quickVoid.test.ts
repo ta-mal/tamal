@@ -124,7 +124,7 @@ describe('the quick void the tablet offers (#2049)', () => {
     expect(order.events?.length).toBeGreaterThan(0);
   });
 
-  it.each(['kitchen_ready', 'served'] as const)(
+  it.each(['kitchen_ready', 'served', 'allergy_checked'] as const)(
     'does not hold once a %s names the line',
     (kind) => {
       const real = sentOrder();

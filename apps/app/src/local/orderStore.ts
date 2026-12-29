@@ -1141,6 +1141,24 @@ export function createOrderCommands(
     return answer.kind === 'unavailable' ? { payUnavailable: true } : {};
   }
 
+  /**
+   * #2049: the order has nothing waiting to go up (its send is on the server), after one push
+   * now when it has. Otherwise `quick_void_closed`: a send and its quick void that reach the
+   * server together are held for a manager (contract 5.1 rule 2h).
+   */
+  async function sendReachedServer(orderId: string): Promise<void> {
+    const db = await database();
+    const waiting = async () =>
+      (await db.query('SELECT 1 FROM order_pending WHERE order_id = ?', [orderId])).length > 0;
+    // A ticket's print outcome may save the order again just after Enviar: a few pushes at most.
+    for (let tries = 0; tries < 3 && syncNow !== undefined && (await waiting()); tries += 1) {
+      await syncNow().catch(() => undefined);
+    }
+    if (await waiting()) {
+      throw new PosError('quick_void_closed', 'the send has not reached the server yet');
+    }
+  }
+
   async function settlePrinted(db: LocalDb, orderId: string): Promise<void> {
     const prefix = `${orderId}:`;
     const keys = [...printedNotSaved.keys()].filter((key) => key.startsWith(prefix));
@@ -2084,13 +2102,16 @@ export function createOrderCommands(
     voidDish: async (orderId, lineId, input) => {
       const { authorizer } = input;
       if (authorizer === null) {
+        // #2049: the server exempts a quick void only when it stored the send in an earlier push,
+        // so the send goes up first; still waiting (offline, refused): today's flow.
+        if (input.quick === true) await sendReachedServer(orderId);
         // Their own right to void (checked on the staff list this tablet holds), no PIN.
         const done = await onOrder(orderId, async (order, actor, db) => {
           const line = (order.lines ?? []).find((l) => l.id === lineId);
           if (input.quick === true) {
             // #2049: the sender's own fresh dish; the server decides again from its own clock.
             if (line === undefined || !canQuickVoid(order, line, actor.by, actor.now)) {
-              throw new PosError('approver_not_allowed', 'the quick void no longer applies');
+              throw new PosError('quick_void_closed', 'the quick void no longer applies');
             }
             return voidLine(
               order,

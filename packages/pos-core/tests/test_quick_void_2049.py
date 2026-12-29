@@ -11,6 +11,7 @@ from decimal import Decimal as D
 from pathlib import Path
 from uuid import UUID
 
+import pytest
 from pos_documents import (
     CTX,
     ITEMS,
@@ -154,8 +155,9 @@ def test_a_line_another_person_sent_is_not_the_voiders() -> None:
     assert SyncFlag.permission_missing in flags(voided(base, quick()), at_server(10), base)
 
 
-def test_a_started_dish_needs_a_manager() -> None:
-    ready = event(50, "kitchen_ready", t=15).model_copy(
+@pytest.mark.parametrize("kind", ["kitchen_ready", "served", "allergy_checked"])
+def test_a_started_dish_needs_a_manager(kind: str) -> None:
+    ready = event(50, kind, t=15).model_copy(
         update={"data": {"station_id": str(UUID(int=60)), "line_ids": [str(BEER.id)]}}
     )
     base = stored(ready)
@@ -238,6 +240,12 @@ def test_the_corte_marks_a_quick_void() -> None:
     closed = honest.model_copy(update={"status": p.OrderStatus.closed, "closed_at": at(60)})
     (row,) = void_items([closed])
     assert row.quick and row.by == WAITER and row.authorized_by is None
+    # One the server held for a manager is not listed as quick on the device's word.
+    late = merge_order(stored(), voided(stored(), quick()), at_server(3600)).document
+    assert late is not None and SyncFlag.permission_missing in late.flags
+    held = late.model_copy(update={"status": p.OrderStatus.closed, "closed_at": at(60)})
+    (row,) = void_items([held])
+    assert not row.quick
 
 
 def test_the_windows_are_the_contracts_vectors() -> None:

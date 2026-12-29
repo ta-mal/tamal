@@ -57,12 +57,12 @@ const html = (
 describe('"Cambiar por otro" on a fresh sent line (#2049)', () => {
   it('shows only on the lines where the rule holds, first in the action row', () => {
     const markup = html({ can: (l) => l.id === 'a', onSwap: () => undefined });
-    expect(markup.match(/Cambiar por otro/g)).toHaveLength(1);
-    expect(markup).toContain('Cambiar Cerveza Victoria por otro');
-    expect(markup.indexOf('Cambiar por otro')).toBeLessThan(markup.indexOf('Rehacer'));
+    expect(markup.match(/data-testid="quick-swap"/g)).toHaveLength(1);
+    expect(markup).toContain('aria-label="Cambiar Cerveza Victoria por otro"');
+    expect(markup.indexOf('quick-swap')).toBeLessThan(markup.indexOf('Rehacer'));
   });
 
   it('is not there when the screen gives no rule', () => {
-    expect(html(undefined)).not.toContain('Cambiar por otro');
+    expect(html(undefined)).not.toContain('quick-swap');
   });
 });
