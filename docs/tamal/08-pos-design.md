@@ -757,7 +757,9 @@ wait's minutes). With either line an outline button **Pide a un gerente** opens 
 account sign-in on the tablet (email and password, never a PIN: a PIN never changes people, T7
 and contract 5.7), then the people that account may change at this location (the locked person
 first), then the new PIN twice. Saving clears the person's wrong-PIN count on this tablet, ends
-the manager's session and returns to the pad with the person picked. The tablet's setup turns
+the manager's session and returns to the pad with the person picked once the tablet's list with
+the new PIN arrives (if it cannot fetch it, no pad opens and the screen says to tap
+"¿No apareces? Actualizar"). Leaving the page ends the flow too. The tablet's setup turns
 off the browser's password saving (#2002). Entry in `docs/decisions/pos-sync.md`.
 
 Note, proposed (#1770 "caja-de-ayer", 2026-12-27, waiter loop r38, recommended default, design

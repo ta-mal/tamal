@@ -2,14 +2,7 @@ import { type SyntheticEvent, useState } from 'react';
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
 import { type Account, demoAccount, signInErrorText, signInWithPassword } from './account';
-
-/**
- * #1990: on a shared tablet, what asks the browser and the password managers not to fill in or
- * offer to keep the account. Only a request: Chrome may still offer to save a password, so a POS
- * tablet's setup turns the browser's password saving off (`docs/decisions/pos-sync.md`, #1990).
- */
-// TODO: #2002 the tablet setup guide turns off the browser's password saving (device policy).
-const NOT_KEPT = { 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-form-type': 'other' };
+import { signInFields } from './signInFields';
 
 /** The manager's sign-in: a real account, or the mock's demo accounts. */
 export function SignIn({
@@ -27,6 +20,7 @@ export function SignIn({
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fields = signInFields(shared);
 
   async function submit(e: SyntheticEvent) {
     e.preventDefault();
@@ -76,7 +70,7 @@ export function SignIn({
     <form
       className="card card-glass stack narrow"
       aria-labelledby="signin-title"
-      autoComplete={shared ? 'off' : undefined}
+      {...fields.form}
       onSubmit={(e) => void submit(e)}
     >
       <h1 id="signin-title" className="title">
@@ -92,8 +86,7 @@ export function SignIn({
         <input
           id="email"
           type="email"
-          autoComplete={shared ? 'off' : 'username'}
-          {...(shared ? NOT_KEPT : {})}
+          {...fields.email}
           required
           value={email}
           onChange={(e) => {
@@ -106,8 +99,7 @@ export function SignIn({
         <input
           id="password"
           type="password"
-          autoComplete={shared ? 'one-time-code' : 'current-password'}
-          {...(shared ? NOT_KEPT : {})}
+          {...fields.password}
           required
           value={password}
           aria-invalid={error === S.manager.badLogin}

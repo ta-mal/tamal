@@ -86,8 +86,11 @@ export function ResetPin({ locationId, lockedId, tablet, onDone, onClose }: Prop
     const shown = () => {
       if (document.visibilityState === 'visible') watch.check();
     };
+    // The page put away (closed, or kept by the back-forward cache) ends the session and the flow,
+    // so a page brought back shows the lock screen, never a sign-in that can no longer hold.
     const away = () => {
       void hold.current?.close();
+      closeRef.current('cancel');
     };
     const events = ['pointerdown', 'keydown', 'input'] as const;
     for (const e of events) document.addEventListener(e, touch, true);

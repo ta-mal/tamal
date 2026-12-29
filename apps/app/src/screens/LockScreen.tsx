@@ -9,6 +9,7 @@ import { newPinSession } from '../pin/pinSession';
 import { NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
 import { clock, ROLE_ES, S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
+import { afterReset as afterResetStep } from './afterReset';
 import { forgotPinLine } from './forgotPin';
 import { PinPad } from './PinPad';
 import { refreshedText } from './refreshedText';
@@ -169,8 +170,9 @@ export function LockScreen({
     const got = onRefresh === undefined ? 'failed' : await onRefresh(true);
     if (!mounted.current) return;
     // A list that did not arrive still holds the old PIN: no pad for it, and the screen says so.
-    if (got === 'ok') setPickAfterReset(personId);
-    else setResetNote(S.lock.resetDoneStale(name));
+    const next = afterResetStep(got, personId, name);
+    setResetNote(next.note);
+    if (next.pick !== null) setPickAfterReset(next.pick);
   }
   function resetClosed(why: ResetClosed) {
     setAsking(null);

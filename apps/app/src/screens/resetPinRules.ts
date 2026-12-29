@@ -109,8 +109,9 @@ export class ManagerHold {
     try {
       await this.revoke(account.token);
     } catch {
-      // No internet or a busy server: the session is already gone from this tablet, and its
-      // access token runs out by itself within the hour.
+      // No internet or a busy server: the session is already gone from this tablet (nothing here
+      // holds either token), its access token runs out within the hour and its refresh token
+      // stays live at the server until it expires (accepted, docs/decisions/pos-sync.md #1990).
     }
   }
 }
