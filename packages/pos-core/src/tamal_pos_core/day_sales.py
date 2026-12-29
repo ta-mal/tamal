@@ -24,6 +24,10 @@ days, by hour or by waiter, from the POS documents (`GET /v1/reports/sales` with
   the total alone counts the walkouts apart (`walkouts_count`, `walkouts_amount`, "Se fueron sin
   pagar"). A row's are null.
 
+- **By dish** (#1859, proposed, "mas-vendido"): each dish's units and money on the closed
+  bills, voids, courtesies and refunded units out (`item_sales.by_item`); the total carries what
+  the dish refunds gave back (`dish_refunds`), so the rows plus it make the total's net sales.
+
 Rows carry no voids (`0`): they are counted on the total only. A waiter's row carries no
 discounts either. Every sum is capped (`money_cap.capped`). Pure.
 """
@@ -37,6 +41,7 @@ from tamal_contracts.finance import SalesGroupBy, SalesRow
 from tamal_contracts.pos import Order, OrderStatus, Payment
 from tamal_pos_core.corte_voids import kitchen_voids
 from tamal_pos_core.hand_overs import waiter_at
+from tamal_pos_core.item_sales import by_item
 from tamal_pos_core.money_cap import capped
 from tamal_pos_core.shift_report import _in_review_ids, counts_as_ticket
 from tamal_pos_core.waiter_sales import holder_at_close, sales_by_waiter
@@ -45,8 +50,8 @@ from tamal_pos_core.walkout import sale_total, walkout_amount
 UNKNOWN_NAME = "?"
 """The `label` of a person `names` does not have."""
 
-GROUPS = frozenset({SalesGroupBy.hour, SalesGroupBy.staff})
-"""The groupings worked out from the POS documents."""
+GROUPS = frozenset({SalesGroupBy.hour, SalesGroupBy.staff, SalesGroupBy.item})
+"""The groupings worked out from the POS documents (`item` since #1859: `item_sales`)."""
 
 
 def _row(key: str, label: str, *, net: int, tickets: int, discounts: int = 0,
@@ -91,10 +96,10 @@ def day_sales(
     voids_only: Collection[UUID] = (),
 ) -> tuple[list[SalesRow], SalesRow]:
     """The rows and the total of the orders of business dates `start` to `end` among `orders`
-    (one location's; see the module). `voids_only` as `shift_report`'s. Only `hour` and
-    `staff` (`GROUPS`); any other is a `ValueError`."""
+    (one location's; see the module). `voids_only` as `shift_report`'s. Only `hour`, `staff`
+    and `item` (`GROUPS`); any other is a `ValueError`."""
     if group_by not in GROUPS:
-        raise ValueError(f"day_sales groups by hour or staff, not {group_by.value}")
+        raise ValueError(f"day_sales groups by hour, staff or item, not {group_by.value}")
     ours = [o for o in orders if start <= o.business_date <= end]
     closed = [
         o
@@ -119,6 +124,9 @@ def day_sales(
     )
     if group_by is SalesGroupBy.hour:
         return _by_hour(closed, ZoneInfo(timezone)), total
+    if group_by is SalesGroupBy.item:
+        rows, refunded = by_item(closed)
+        return rows, total.model_copy(update={"dish_refunds": refunded})
     return _by_staff(closed, standing, names or {}), total
 
 

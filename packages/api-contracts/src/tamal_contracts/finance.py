@@ -564,13 +564,22 @@ class SalesRow(Model):
         default=None,
         ge=0,
         description='Since TM-1994 (#1994, proposed, recommended default "fuga-gerente"): only '
-        "on the total of a POS day's sales (`group_by` `hour` or `staff`): the closed bills a "
-        "guest left without paying (`walked_out`). Null elsewhere.",
+        "on the total of a POS day's sales (`group_by` `hour`, `staff` or `item`): the closed "
+        "bills a guest left without paying (`walked_out`). Null elsewhere.",
     )
     walkouts_amount: NonNegativeCents | None = Field(
         default=None,
-        description="Since TM-1994: what those bills still owe; never in `net_sales`. Null "
-        "elsewhere.",
+        description="Since TM-1994: what those bills still owe; never in `net_sales` (by "
+        "`item`, it comes off each of their dishes' money in proportion). Null elsewhere.",
+    )
+    dish_refunds: NonNegativeCents | None = Field(
+        default=None,
+        description='Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): only '
+        "on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds "
+        "gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; "
+        "`tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its "
+        "money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the "
+        "corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere.",
     )
 
 

@@ -4056,6 +4056,8 @@ export type SalesGroupBy =
 export interface SalesRow {
   /** Centavos, >= 0. */
   discounts: Centavos;
+  /** Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): only on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere. */
+  dish_refunds?: Centavos | null;
   key: string;
   label: string;
   /** Centavos, >= 0. */
@@ -4066,9 +4068,9 @@ export interface SalesRow {
   /** Centavos, >= 0. */
   voids_amount: Centavos;
   voids_count: number;
-  /** Since TM-1994: what those bills still owe; never in `net_sales`. Null elsewhere. */
+  /** Since TM-1994: what those bills still owe; never in `net_sales` (by `item`, it comes off each of their dishes' money in proportion). Null elsewhere. */
   walkouts_amount?: Centavos | null;
-  /** Since TM-1994 (#1994, proposed, recommended default "fuga-gerente"): only on the total of a POS day's sales (`group_by` `hour` or `staff`): the closed bills a guest left without paying (`walked_out`). Null elsewhere. */
+  /** Since TM-1994 (#1994, proposed, recommended default "fuga-gerente"): only on the total of a POS day's sales (`group_by` `hour`, `staff` or `item`): the closed bills a guest left without paying (`walked_out`). Null elsewhere. */
   walkouts_count?: number | null;
 }
 

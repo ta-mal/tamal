@@ -264,6 +264,23 @@ def test_the_days_sales_leave_the_walkout_out_and_count_it_apart() -> None:
         assert all(r.walkouts_count is None for r in rows)
 
 
+def test_by_dish_the_walkout_comes_off_each_dish_in_proportion_and_units_stay() -> None:
+    # #1859's rule holds: the rows' money plus `dish_refunds` is the total's net sales; the
+    # $80.00 unpaid comes off the $85.00 and $45.00 dishes in proportion (5231 and 2769)
+    stored = _stored(_walked_out(_mesa()))
+    rows, total = day_sales(
+        [stored],
+        group_by=SalesGroupBy.item,
+        start=stored.business_date,
+        end=stored.business_date,
+        timezone="America/Mexico_City",
+    )
+    assert (total.net_sales, total.walkouts_count, total.walkouts_amount) == (5000, 1, 8000)
+    assert sum(r.net_sales for r in rows) + (total.dish_refunds or 0) == total.net_sales
+    assert sorted(r.net_sales for r in rows) == [4500 - 2769, 8500 - 5231]
+    assert all(r.units == 1 for r in rows)  # the dishes were cooked
+
+
 def test_the_waiter_is_credited_only_what_was_paid_and_charged_nothing() -> None:
     assert sales_by_waiter(_walked_out(_mesa())) == {WAITER: 5000}
     assert sales_by_waiter(_walked_out(_mesa(paid=0))) == {}
