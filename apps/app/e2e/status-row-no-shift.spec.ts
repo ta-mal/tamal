@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './base';
-import { enter, floorDrawn, giveOwnTable, leaveOrder, pairByLink } from './helpers';
+import { enter, floorDrawn, giveOwnTable, leaveOrder, pairByLink, tapTable } from './helpers';
 import { expectNoSideScroll, makeDishes, shot, tapFace, unique } from './r6-helpers';
 
 /**
@@ -249,10 +249,11 @@ for (const size of SCREENS) {
       await pairByLink(page);
       await enter(page, 'Ana', '3333');
       await floorDrawn(page);
-      await page
-        .locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) })
-        .click();
-      await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
+      await tapTable(
+        page,
+        page.locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) }),
+        page.getByRole('heading', { name: `Mesa ${label}` }),
+      );
       await expect(page.locator('.pos-order .pos-tile').first()).toBeVisible();
       await expect(page.locator('.sync-note').first()).toBeAttached();
       await settled(page);
@@ -266,11 +267,20 @@ for (const size of SCREENS) {
       await settled(page);
       await shot(page, `1590-${size.name}-order-offline`);
       // Lying over the screen, it covers neither the bar's title nor its buttons.
-      const chip = await page
-        .getByRole('status')
-        .filter({ hasText: 'Sin internet' })
-        .first()
-        .boundingBox();
+      // TM-2025: the chip can blink away between the check above and the measure (a retry reads
+      // "Sincronizando…"): measure it when it is there, never wait out the test on it.
+      const offlineChip = page.getByRole('status').filter({ hasText: 'Sin internet' }).first();
+      const measured: { box: { y: number; height: number } | null } = { box: null };
+      await expect
+        .poll(
+          async () => {
+            measured.box = await offlineChip.boundingBox({ timeout: 2_000 }).catch(() => null);
+            return measured.box !== null;
+          },
+          { timeout: 30_000 },
+        )
+        .toBe(true);
+      const chip = measured.box;
       const bar = await page.locator('.pos-order-head').boundingBox();
       if (size.width < 600 && chip !== null && bar !== null) {
         expect(chip.y, 'the chip starts under the bar').toBeGreaterThanOrEqual(

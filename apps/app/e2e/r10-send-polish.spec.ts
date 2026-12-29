@@ -158,7 +158,13 @@ for (const size of SIZES) {
       await expect(target).toHaveText('Sin impresora: Barra y Cocina');
       await send.click();
       const alert = ticket(page).getByRole('alert');
-      await expect(alert.getByRole('listitem')).toHaveCount(2, { timeout: 30_000 });
+      // A tablet gives both stations one row (TM-1968); a phone's bar one row each.
+      await expect(alert.getByRole('listitem')).toHaveCount(size.name === 'phone' ? 2 : 1, {
+        timeout: 30_000,
+      });
+      await expect(alert).toContainText(/No se imprimió/);
+      await expect(alert).toContainText('Cocina');
+      await expect(alert).toContainText('Barra');
       await shot(page, `${size.name}-none-after-send`);
       await expect(alert).toContainText(/avísale a (barra y cocina|cocina y barra) a mano/);
       await expect(alert).not.toContainText('tablet');

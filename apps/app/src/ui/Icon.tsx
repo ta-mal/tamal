@@ -34,6 +34,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   SlidersHorizontal,
+  StickyNote,
   Tablet,
   Trash2,
   TrendingUp,
@@ -95,6 +96,7 @@ const ICONS = {
   rise: TrendingUp,
   allGood: CircleCheck,
   info: Info,
+  note: StickyNote,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
