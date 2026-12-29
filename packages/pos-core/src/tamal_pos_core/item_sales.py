@@ -82,6 +82,8 @@ def by_item(closed: Iterable[Order]) -> tuple[list[SalesRow], int]:
             if not counts(line):
                 continue
             gone, gave = back.get(line.id, (Decimal(0), 0))
+            # TODO: #1937 lines of the off-menu item (#1930) all land on one row named after the
+            # newest typed dish; split them by name and price, as the corte does, once it is marked.
             item = line.menu_item_id
             units[item] = units.get(item, Decimal(0)) + max(
                 Decimal(0), _paid_units(order, line) - gone
