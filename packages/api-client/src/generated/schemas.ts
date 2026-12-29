@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.265.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json.
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -4181,7 +4181,7 @@ export interface VoidItem {
  * ("Se fue sin pagar"), printed under "Se fueron sin pagar". Never charged to the waiter.
  */
 export interface Walkout {
-  /** What the bill still owes (`totals.due`): no sale, not in `net_sales`. */
+  /** What the bill still owes (`totals.due`), up to the walkout's signed `data.amount`: no sale, not in `net_sales`. */
   amount: Centavos;
   at: string;
   /** The manager whose PIN allowed it. Named in `staff_names`. */
