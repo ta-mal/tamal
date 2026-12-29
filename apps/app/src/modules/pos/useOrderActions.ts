@@ -34,6 +34,7 @@ import { joinNamesLower } from './stationNames';
 import { partialSend } from './sendPartial';
 import { reachedOnScreen } from './screenReach';
 import { screenReaches } from '../../local/stationScreens';
+import { screenOnline } from '../../local/screenOnline';
 
 /** #1241: taps on "Repetir" closer than this are one tap. */
 const REPEAT_DEBOUNCE_MS = 700;
@@ -758,7 +759,7 @@ export function useOrderActions(
               ? undefined
               : [...going.map((row) => row.line.id), ...owed];
           // TM-2116: a station that reads on its Cocina screen, with a screen there, is reached.
-          const online = offlineNow() === null;
+          const online = screenOnline();
           const result = reachedOnScreen(
             await commands.sendOrder(orderId, only, setPrintingAt, pick),
             (id) =>

@@ -4130,7 +4130,8 @@ imprimió ... avísale a cocina a mano" at every send.
 4. **Reached.** `tamal_pos_core.station_screen.screen_reaches` and the tablet's
    `apps/app/src/local/stationScreens.ts` (vectors `packages/pos-core/tests/vectors/station_screen.json`):
    a send to a station with no printer on the tablet counts as reached when the setting is on,
-   the tablet is online (the send goes up, the screen gets it on its next pull) and `seen_at` is
+   the tablet is online with its pushes going through (the send goes up, the screen gets it on
+   its next pull; a push the server keeps failing counts as offline here) and `seen_at` is
    less than 2 minutes before the server's clock (the tablet: its estimate of it, from
    `server_time`). Then the order returns to Mesas with "enviado a Cocina" and no banner, and the
    Enviar button's second line says where it goes instead of "Sin impresora".

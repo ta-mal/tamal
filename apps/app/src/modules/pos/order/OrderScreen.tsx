@@ -30,7 +30,7 @@ import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
 import { onServerClock } from '../../../local/serverClock';
-import { offlineNow } from '../../../local/offlineNow';
+import { screenOnline } from '../../../local/screenOnline';
 import { screenReaches, useScreensVersion } from '../../../local/stationScreens';
 import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
@@ -494,7 +494,7 @@ export function OrderScreen({
   // impresora": the line says where it goes, as with a printer.
   const screens = useScreensVersion();
   const sendTo = useMemo(() => {
-    const online = offlineNow() === null;
+    const online = screenOnline();
     const reaches = (id: string) =>
       printsAt(id) ||
       screenReaches(
