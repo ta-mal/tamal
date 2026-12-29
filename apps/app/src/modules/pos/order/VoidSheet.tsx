@@ -51,9 +51,7 @@ export function VoidSheet({
   onClose,
 }: Props) {
   // #2049: when the 90 seconds pass with the sheet open, today's flow takes over.
-  const [quickOn, setQuickOn] = useState(
-    quickUntil !== null && Date.now() <= quickUntil,
-  );
+  const [quickOn, setQuickOn] = useState(quickUntil !== null && Date.now() <= quickUntil);
   useEffect(() => {
     if (!quickOn || quickUntil === null) return;
     const timer = window.setTimeout(
