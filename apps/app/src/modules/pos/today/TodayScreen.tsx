@@ -1,5 +1,6 @@
-import { isApiError } from '@tamal/api-client';
-import { useEffect, useState } from 'react';
+import { isApiError, type VoidsReport } from '@tamal/api-client';
+import { useEffect, useMemo, useState } from 'react';
+import { useVoidInfo } from '../../../local/orderStore';
 import { useTabletErp } from '../../../shell/tabletErp';
 import { formatCentavos } from '../../../strings';
 import { time } from '../cash/Ledger';
@@ -8,6 +9,7 @@ import { CashDifferencesList } from './CashDifferencesList';
 import { type CashDifferenceRow, cashDifferencesFor } from './cashDifferences';
 import { TODAY_ES as T } from './todayStrings';
 import { maySeeTodaySales, TODAY_EVERY_MS, type TodayView, todayView } from './todaySales';
+import { TodayVoids } from './TodayVoids';
 import { TopDishes } from './TopDishes';
 import { type DishesView, dishesView } from './dishesView';
 import './today.css';
@@ -45,6 +47,12 @@ export function TodayScreen() {
     failed: false,
     refused: false,
   });
+  const [voids, setVoids] = useState<VoidsReport | null>(null);
+  const info = useVoidInfo();
+  const reasons = useMemo(
+    () => Object.fromEntries(info.reasons.map((r) => [r.code, r.label])),
+    [info.reasons],
+  );
 
   const [cash, setCash] = useState<CashDifferenceRow[]>([]);
 
@@ -90,6 +98,16 @@ export function TodayScreen() {
             failed: true,
             refused,
           }));
+        },
+      );
+      // #1970: the day's voids on their own, so a server without the route (or a failure) only
+      // leaves the line out, never the sales; a failure keeps the last answer
+      api.call('getVoidsReport', { query: { location_id: locationId } }).then(
+        (answer) => {
+          if (!stopped) setVoids(answer);
+        },
+        (failure: unknown) => {
+          if (!stopped && isApiError(failure) && failure.status === 403) setVoids(null);
         },
       );
     };
@@ -140,6 +158,14 @@ export function TodayScreen() {
               </p>
             )}
           </div>
+
+          {voids !== null && (
+            <TodayVoids
+              report={voids}
+              reasons={reasons}
+              timeZone={info.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
+            />
+          )}
 
           <div className="today-columns">
             <section className="today-block" aria-labelledby="today-hours">
