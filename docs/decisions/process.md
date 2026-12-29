@@ -2,6 +2,8 @@
 
 Owner: both founders.
 
+New entries and "Now" lines no longer go in this file: each ticket adds its own file in `entries/process/` (newest first: `python3 scripts/decision_entries.py index process --now`). The entries below stay where they are (TM-2039).
+
 ## Now
 
 Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR rule is proposed by ERMO and waits on Arturo.

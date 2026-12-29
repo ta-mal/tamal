@@ -104,7 +104,8 @@ describe('a dish shared by checks (#1618)', () => {
     expect(dues(split)).toEqual([5750, 3250]);
   });
 
-  it('cannot change the share once a check is paid', () => {
+  // #2018: after a cobro the split may change, but never a dish shared with the paid check.
+  it('cannot change the share of a dish shared with a paid check', () => {
     const { split, taco, gringa } = shareGringa(2, [1, 2]);
     const [one] = [...split.checks].sort((a, b) => a.seq - b.seq);
     const paid = addPayment(
@@ -125,7 +126,7 @@ describe('a dish shared by checks (#1618)', () => {
           ana(30),
         ),
       ),
-    ).toBe('split_locked');
+    ).toBe('regroup_line_paid');
   });
 
   it('ends the share, with a newer clock, when the bill is split another way', () => {

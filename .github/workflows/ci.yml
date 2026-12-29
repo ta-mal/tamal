@@ -250,6 +250,14 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: python3 scripts/check_branch_clash.py --base "origin/${BASE_REF}"
 
+      # TM-2039: decisions go in docs/decisions/entries/<area>/TM-<n>.md, not in the shared lists
+      # every PR used to edit (the "Now" list and the end of pos-sync.md and process.md, the
+      # header of the API contract), which made PRs conflict with each other.
+      - name: Decision entries are per-ticket files
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/decision_entries.py check --base "origin/${BASE_REF}"
+
   db:
     name: Database (pgTAP, db and REST contract tests)
     runs-on: ubuntu-latest
