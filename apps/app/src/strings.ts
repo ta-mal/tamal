@@ -651,14 +651,22 @@ export const S = {
       // manager's strip of waiter chips ("Ana · 3 mesas · 18 min máx"); a tap shows only that
       // waiter's tables, a second tap clears.
       byWaiter: 'Esperas por mesero',
+      // DECISION (proposed, recommended default "todos-en-tira", waiter loop r81, TM-1948): a
+      // waiter who signed in today and holds no table is a faded chip "Pepe · 0" at the end;
+      // tapping it says "Pepe no tiene mesas abiertas".
       waiterChip: (name: string, tables: number, longest: number | null) =>
-        `${name} · ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
-          longest === null ? '' : ` · ${elapsedText(longest)} máx`
-        }`,
+        tables === 0
+          ? `${name} · 0`
+          : `${name} · ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+              longest === null ? '' : ` · ${elapsedText(longest)} máx`
+            }`,
       waiterChipSpoken: (name: string, tables: number, longest: number | null) =>
-        `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
-          longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
-        }`,
+        tables === 0
+          ? `${name}: sin mesas abiertas`
+          : `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+              longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
+            }`,
+      waiterNoTables: (name: string) => `${name} no tiene mesas abiertas`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,
