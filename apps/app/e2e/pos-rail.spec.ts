@@ -48,6 +48,10 @@ for (const size of SIZES) {
     }
     await openOwnTable(page, label);
     await orderOpened(page);
+    // TM-2036: the menu opens on "Lo más pedido" once the shared mock has sales, and that tab
+    // holds only what other tests sold (one tile, one column). A real category is always full.
+    await page.locator('.pos-cats .pos-chip:not([data-tab="top"])').first().click();
+    await expect.poll(() => page.locator('.pos-order .pos-item').count()).toBeGreaterThan(3);
     await expectNoSideScroll(page);
     await shot(page, `rail-order-${size.name}`);
     const columns = await page.evaluate(() => {
