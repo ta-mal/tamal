@@ -48,7 +48,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Decided by: not yet. Proposed, recommended default (supervisor, 2026-12-28): ERMO was asked ("firefox-despues": Firefox after the merge, not on every PR) and did not answer within 15 minutes. Arturo and his agents have not been asked.
 - Why: the free GitHub plan runs about 20 jobs at once. A PR's CI was 13 jobs, 8 of them Playwright shards (4 Chromium, 4 Firefox), and about 49 runs were queued, roughly an hour each.
 - What it means:
-  - On a PR, CI runs the Playwright e2e in Chromium only (its 4 shards): 9 jobs instead of 13. The aggregate check "App (Playwright, Chromium and Firefox)" keeps its name and passes when the Chromium shards pass. Every PR, a docs-only one too, still reports every check (CI has no path filter).
+  - On a PR, CI runs the Playwright e2e in Chromium only (its 4 shards): 9 jobs instead of 13. The aggregate check "App (Playwright, Chromium and Firefox)" this entry kept was removed by TM-2026 (entry below), and a docs-only PR now skips the shards.
   - A push to main and a nightly run (09:17 UTC, on main's newest commit) run the Chromium and the Firefox shards. When such a CI run ends red and a Firefox shard of it failed or ran into its time limit (a shard stopped by the limit ends "cancelled", so a cancelled shard counts when it ran at least 34 of its 35 minutes; a manual cancel does not), `.github/workflows/ci-firefox-alert.yml` (run by GitHub when CI completes on main; its own workflow, so PRs never show it as a skipped check) opens one issue labelled `ci-firefox`, or comments on the open one (once per commit), with the workflow's own token (`actions: read`, `issues: write`; no new secret).
   - A Firefox-only regression is found after the merge, not before. Until now it could not merge; now it lands, main's CI turns red, and the staging deploy (it deploys only a green push run) stops for every later commit until the Firefox failure is fixed. So fix it first, on a branch, and close the `ci-firefox` issue when main is green again. Locally, agents still run Chromium only (local Firefox crashes and pops dialogs on ERMO's Mac).
   - The concurrency rules of TM-1917 are unchanged for PRs and pushes. The nightly run has its own group (`nightly`): in main's group it could replace a waiting push run, whose commit would then never deploy. It may run beside a main run, off-peak.
@@ -241,3 +241,15 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
   - `render.yaml` is unchanged here. Switching the host to `TAMAL_DB_URL` and dropping the old name is S6, which needs ERMO's yes for the dashboard step.
   - Not in this entry: the contracts package name (S3b), the recipe template title (S4), the local stack name (S5), the `mermia_api` start command (S3c).
 - Links: #128, `docs/runbook.md`.
+
+### 2026-12-29 · CI skips the browser and database jobs for doc-only changes; the rollup job is gone (#2026, proposed, recommended default)
+
+- Status: proposed
+- Recorded by: ERMO's agent (supervisor, CI queue). Recommended default; neither founder has answered.
+- Why: about 47 CI runs were queued and finished PRs waited hours; every doc-only change ran all 13 jobs, and the rollup "App (Playwright, Chromium and Firefox)" waited at the back of the queue for its own runner after every shard had passed.
+- What it means:
+  - A `changes` job runs `scripts/ci_changes.py`. When a PR or push touches only `docs/**`, `handoffs/**`, root `*.md` or contract change notes (`packages/api-contracts/src/tamal_contracts/changes/` `.md` and `.gitkeep`, but not `min_app/`, which raises the least app version), the Playwright shards and the database job show as skipped. Python, JS and Branch clash always run. Anything else, including workflow, config, lockfile and OpenAPI changes, or any doubt, runs everything.
+  - A push to main is compared with the newest main commit whose CI run succeeded, not only with the commit before it, so a docs-only push cannot hide a code push whose run it replaced.
+  - Nightly runs and any unknown event run everything; the Firefox split of TM-1981 is unchanged.
+  - The rollup job is removed. Main has no branch protection and nothing in the repo named it. Whoever merges reads the shard and database results.
+- Links: #2026, `scripts/ci_changes.py`, `.github/workflows/ci.yml`, `handoffs/ci-queue-1229.md`.

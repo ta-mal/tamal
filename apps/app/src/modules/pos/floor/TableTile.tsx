@@ -89,7 +89,7 @@ export function OrderFacts({
       </span>,
     );
   } else if (minutes !== undefined) {
-    facts.push(<Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />);
+    facts.push(<Said seen={S.pos.openFor(minutes)} spoken={S.pos.openForSpoken(minutes)} />);
   }
   if (unsent > 0) facts.push(<b className="pos-unsent">{S.pos.unsent(unsent)}</b>);
   if (held > 0) {
@@ -331,7 +331,7 @@ function TileBody({
             ) : unsent !== null ? null : (
               <span className="pos-table-time">
                 <Icon name="clock" />
-                <Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />
+                <Said seen={S.pos.openFor(minutes)} spoken={S.pos.openForSpoken(minutes)} />
               </span>
             )}
             <span className="pos-table-amount">{tableAmountText(orders)}</span>
