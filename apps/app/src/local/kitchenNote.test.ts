@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { lineOf, MINUTE, openOrderOf, T0_MS } from '../modules/pos/floor/orders.testing';
 import { id } from './fixtures.testing';
 import { kitchenTickets, type KitchenTicketView } from './kitchenDocs';
-import { noteSeenIn, seenAfterTap, unseenNote, withoutGone } from './kitchenNote';
+import { lateNoteAt, noteSeenIn, seenAfterTap, unseenNote, withoutOld } from './kitchenNote';
 
 /**
  * TM-2156 (proposed, recommended default, waiter loop r132): a table note saved or changed after
@@ -89,9 +89,19 @@ describe('the cook seeing the new note (TM-2156)', () => {
     expect(unseenNote(again, seen)).toBe(true);
   });
 
-  it('keeps only the tickets still on screen', () => {
-    const seen = { [marked.key]: at(12), 'gone:ticket': at(3) };
-    expect(withoutGone(seen, [marked])).toEqual({ [marked.key]: at(12) });
+  it('forgets a seen note only once its ticket is past the kitchen window, not when it leaves', () => {
+    const seen = { [marked.key]: at(12), 'old:ticket': at(-13 * 60) };
+    // A ticket marked Listo leaves the list; it can come back with "Deshacer", still seen.
+    expect(withoutOld(seen, now, 12)).toEqual({ [marked.key]: at(12) });
+    expect(unseenNote(marked, withoutOld(seen, now, 12))).toBe(false);
+    expect(withoutOld({ [marked.key]: at(12) }, now, 12)).toEqual({ [marked.key]: at(12) });
+  });
+
+  it('marks nothing on a held take-out for a note saved while it was held', () => {
+    const held = { ...orderOf('Prisa', 8), pickup_at: at(60) } as Order;
+    // Sent at 5, released at 30 (its ticket's `sentAt`): a note at 8 predates what the cook sees.
+    expect(lateNoteAt(held, at(30))).toBeNull();
+    expect(lateNoteAt(held, at(5))).toBe(at(8));
   });
 
   it('reads what the device saved, and nothing odd', () => {

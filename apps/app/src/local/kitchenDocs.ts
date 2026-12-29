@@ -528,7 +528,8 @@ export function kitchenTickets(
         remakeIds: [],
         remake: null,
         pickupMs: order.pickup_at == null ? null : pickupMs(order),
-        noteNewAt: lateNoteAt(order, event.at),
+        // A held take-out's ticket starts when it was released, not at its `sent` event.
+        noteNewAt: lateNoteAt(order, waitingSince(order, event.at)),
       });
     });
     found.push(

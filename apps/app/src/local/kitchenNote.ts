@@ -41,11 +41,15 @@ export function seenAfterTap(
   return ticket.noteNewAt === null ? seen : { ...seen, [ticket.key]: ticket.noteNewAt };
 }
 
-/** Drops the entries of tickets that are gone, so the saved map stays small. */
-export function withoutGone(seen: NoteSeen, tickets: readonly { key: string }[]): NoteSeen {
-  const live = new Set(tickets.map((t) => t.key));
+/**
+ * Drops the entries whose note is older than the kitchen window (`hours`): their tickets are
+ * gone for good. A ticket marked "Listo" is not gone (it comes back with "Deshacer" or "Volver a
+ * cocina"), so its entry stays and the note it already read does not show as new again.
+ */
+export function withoutOld(seen: NoteSeen, nowMs: number, hours: number): NoteSeen {
+  const since = nowMs - hours * 3600_000;
   const all = Object.entries(seen);
-  const kept = all.filter(([key]) => live.has(key));
+  const kept = all.filter(([, instant]) => Date.parse(instant) >= since);
   return kept.length === all.length ? seen : Object.fromEntries(kept);
 }
 

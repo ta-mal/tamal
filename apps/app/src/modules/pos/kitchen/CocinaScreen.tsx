@@ -5,6 +5,7 @@ import { onServerClock } from '../../../local/serverClock';
 import { clockOf } from '../order/clock';
 import {
   allVoided,
+  KITCHEN_HOURS,
   KITCHEN_SLOW_MIN,
   kitchenTickets,
   minutesSince,
@@ -18,7 +19,7 @@ import {
   noteSeenIn,
   seenAfterTap,
   unseenNote,
-  withoutGone,
+  withoutOld,
 } from '../../../local/kitchenNote';
 import { useOrderCommands, useVoidInfo } from '../../../local/orderStore';
 import { useStations } from '../../../local/useStations';
@@ -202,13 +203,11 @@ export function CocinaScreen() {
     [everyTicket, noteSeen],
   );
   useEffect(() => {
-    if (orders === null) return;
-    setNoteSeen((all) => {
-      const keep = withoutGone(all, everyTicket);
-      if (keep !== all) saveNoteSeen(keep);
-      return keep;
-    });
-  }, [orders, everyTicket]);
+    const keep = withoutOld(noteSeen, now, KITCHEN_HOURS);
+    if (keep === noteSeen) return;
+    saveNoteSeen(keep);
+    setNoteSeen(keep);
+  }, [noteSeen, now]);
   ordersRef.current = orders;
   readAtRef.current = readAt;
   const scheduled = useMemo(
