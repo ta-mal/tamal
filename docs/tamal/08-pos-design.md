@@ -141,8 +141,11 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
 - **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
-  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per waiter with open
-  tables, the longest wait first: "Ana · 3 mesas · 18 min máx". A chip turns amber at the same
+  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per signed-in waiter
+  (proposed, recommended default "todos-en-tira", waiter loop r81, #1948; it was one chip per
+  waiter with open tables): those with open tables first, the longest wait first, "Ana · 3 mesas
+  · 18 min máx"; those signed in today with none read "Pepe · 0", faded, at the end (a tap says
+  "Pepe no tiene mesas abiertas"), first names only. A chip turns amber at the same
   mark as the tiles' "En cocina" (10 min). One tap on a chip shows only that waiter's tables,
   the longest wait first; the same chip again clears it. Only a person who holds `pos.void` (as
   the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
@@ -641,7 +644,19 @@ with no dates, so the server picks the business day by its corte boundary, never
 clock, and refreshes every minute ("Actualizado 14:05"); the server answers only `reports.read`,
 so a cashier's or a waiter's token gets `403` and no list. Offline it keeps the last answer and
 says so ("No se pudieron leer las ventas; estas son las de las 14:05."). It is not the ERP's Reportes: no
-ranges, no export, no other grouping.
+ranges, no export, no other grouping than the three lists here.
+
+Design addition (#1859, waiter loop r59, proposed, recommended default "mas-vendido"; not in the
+approved design). Under "Por mesero", a third list **Lo más vendido hoy**: the server's first 5
+dishes of the business day, each with its units ("3 vendidos", "0.75 kg") and its money, most units
+first; **"Ver todos (N)"** opens the whole list in 1 tap when there are more (empty day: "Todavía
+no se vende nada hoy."). It reads `GET /v1/reports/sales?group_by=item`, the same day, bills and
+`reports.read` as the rest. Units are the ones paid for, as the corte counts them (voids,
+courtesies and refunded units out); "Vendido" keeps a refunded sale, so the list says what it
+leaves out ("No incluye $30.00 de platillos devueltos.") and the full list ends with "Suma de los
+platillos: $X". Reportes on the tablet is no dead end: it says "Reportes completos: en Tamal web
+(próximamente)." and offers **Ver Ventas de hoy** (1 tap). Cobrar's chips of an equal split say
+"Parte 1 de 3", as the strip does (§5.5).
 
 ## 6. Cashier flows
 

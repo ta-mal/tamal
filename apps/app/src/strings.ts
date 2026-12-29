@@ -651,14 +651,22 @@ export const S = {
       // manager's strip of waiter chips ("Ana · 3 mesas · 18 min máx"); a tap shows only that
       // waiter's tables, a second tap clears.
       byWaiter: 'Esperas por mesero',
+      // DECISION (proposed, recommended default "todos-en-tira", waiter loop r81, TM-1948): a
+      // waiter who signed in today and holds no table is a faded chip "Pepe · 0" at the end;
+      // tapping it says "Pepe no tiene mesas abiertas".
       waiterChip: (name: string, tables: number, longest: number | null) =>
-        `${name} · ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
-          longest === null ? '' : ` · ${elapsedText(longest)} máx`
-        }`,
+        tables === 0
+          ? `${name} · 0`
+          : `${name} · ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+              longest === null ? '' : ` · ${elapsedText(longest)} máx`
+            }`,
       waiterChipSpoken: (name: string, tables: number, longest: number | null) =>
-        `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
-          longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
-        }`,
+        tables === 0
+          ? `${name}: sin mesas abiertas`
+          : `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+              longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
+            }`,
+      waiterNoTables: (name: string) => `${name} no tiene mesas abiertas`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,
@@ -1010,6 +1018,10 @@ export const S = {
       printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, recommended default, waiter loop r80, #1935): a round says who rang it,
+      // by first name ("Ronda de 14:51 · Ana · 2 artículos"); when one round holds the dishes of
+      // two people, each dish says whose it is ("Enviado 14:51 · Beto").
+      sentBy: (time: string, who: string) => `Enviado ${time} · ${who}`,
       // DECISION (proposed, recommended default, 2026-12-20, #1241; design 08 section 5.2): the
       // button on each sent round and what the waiter reads after it.
       repeatButton: 'Repetir',
@@ -2102,7 +2114,9 @@ export const S = {
         `Un gerente dio por perdidos ${amount} de un corte cerrado. Ya no los debes entregar.`,
       sales: 'Mis ventas',
       salesHint: (bills: number, tables: number) =>
-        `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa' : `${tables} mesas`}`,
+        // #1935 (proposed, recommended default, waiter loop r80): "2 mesas atendidas" says the
+        // tables include one still open, so it no longer contradicts "1 cuenta cobrada".
+        `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa atendida' : `${tables} mesas atendidas`}`,
       // DECISION (proposed, recommended default, 2026-12-21, #1287): what each total counts.
       // #1507 (proposed, "dia-de-negocio-mi-turno", 2026-12-25): her business day, not the open
       // cash shift, so a cashier's close does not take them away.
@@ -2884,6 +2898,11 @@ export const S = {
     soldOutChanged: 'Este platillo cambió desde que lo viste. Ya está al día: intenta de nuevo.',
     soldOutDone: (name: string) => `“${name}” quedó agotado.`,
     backOnSaleDone: (name: string) => `“${name}” se vende otra vez.`,
+    // #1967 (proposed, recommended default "agotados", waiter loop r88)
+    soldOutChip: (n: number) => `Agotados (${String(n)})`,
+    soldOutNone: 'Nada está agotado.',
+    backAvailable: 'Volver a disponible',
+    backAvailableFor: (name: string) => `Volver a disponible: ${name}`,
   },
   modifiers: {
     newGroup: 'Nuevo grupo',
@@ -2944,6 +2963,10 @@ export const S = {
     close: 'Cerrar',
     building: 'En construcción',
     notYet: 'Esta pantalla todavía no existe. Aquí va a estar:',
+    // #1859 (proposed, "mas-vendido"; waiter loop r59): Reportes on a PIN tablet is no dead end
+    reportsOnTablet: 'Reportes completos: en Tamal web (próximamente).',
+    reportsToday: 'Lo vendido hoy, por hora, por mesero y por platillo, está en Ventas de hoy.',
+    reportsOpenToday: 'Ver Ventas de hoy',
     sectionsOf: (module: string) => `Secciones de ${module}`,
     loadFailedTitle: 'No se pudo cargar esta sección',
     loadFailedBody: 'Revisa tu conexión e intenta de nuevo.',

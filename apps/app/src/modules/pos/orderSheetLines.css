@@ -18,8 +18,9 @@
     padding-block: 4px;
   }
   /* "Enviado 09:06" under every line repeats the round's head ("Ronda de 09:06"): a word for a
-     screen reader, no row of its own. */
-  .pos-ticket.is-open .pos-tline:not(.is-voided) .pos-sent-mark {
+     screen reader, no row of its own. A line that says whose it is (#1935, a round of two people)
+     stays in view. */
+  .pos-ticket.is-open .pos-tline:not(.is-voided) .pos-sent-mark:not(.has-who) {
     position: absolute;
     width: 1px;
     height: 1px;
