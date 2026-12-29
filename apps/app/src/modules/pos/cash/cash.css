@@ -100,6 +100,7 @@
 }
 .cash-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
@@ -229,23 +230,30 @@
 
 .cash-count {
   display: grid;
-  /* One column: − count + needs the room (D23); the sheet scrolls. */
-  grid-template-columns: 1fr;
-  gap: 8px 16px;
+  /* One denomination a row: − count + needs the room (D23); the sheet scrolls. TM-2074: the
+     denominations' column grows with the system's text size, or − would cover them. */
+  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .cash-count li {
-  display: grid;
-  grid-template-columns: 90px 1fr;
-  align-items: center;
-  gap: 8px;
+  display: contents;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 .cash-count .pos-input {
   text-align: right;
+}
+/* TM-2074: with big text and the keyboard open, the head and the foot left the rows no height and
+   the save button fell outside: the rows keep some and the whole sheet scrolls. */
+.pos-sheet:has(.cash-count) {
+  overflow-y: auto;
+}
+.pos-sheet-box:has(.cash-count) {
+  grid-template-rows: auto minmax(120px, 1fr) auto;
 }
 /* D23: − count + per denomination; the buttons are finger-sized. */
 .cash-step {
