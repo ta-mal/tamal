@@ -19,6 +19,7 @@ import { sendToLine } from '../stationNames';
 import type { SendNote } from '../useOrderActions';
 import { checkedAllergies, dishAllergy } from './allergy';
 import { lineCheckTag, moveTargets } from './checkNames';
+import { modifierText } from './modifierText';
 import './activeCheck.css';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
@@ -36,6 +37,7 @@ import { dishOriginText, roundOriginText } from './origins';
 import { payTarget } from './payTarget';
 import { RoundHead } from './RoundHead';
 import { inRoundOrder, latestRound, roundsOf } from './rounds';
+import { roundWho } from './senders';
 import { useRevealNewest } from './useRevealNewest';
 import { allowedName } from './voidTrail';
 
@@ -137,14 +139,7 @@ function LineBody({
   pick?: { selected: boolean; onPick: () => void };
 }) {
   const modifiers = line.modifiers ?? [];
-  const subs = modifiers.map((modifier) => {
-    const delta = modifier.price_delta ?? 0;
-    const times = modifier.qty ?? 1;
-    const name = times > 1 ? `${times} × ${modifier.name}` : modifier.name;
-    if (delta === 0) return name;
-    const amount = formatCentavos(delta);
-    return `${name} ${delta > 0 ? S.pos.item.extra(amount) : amount}`;
-  });
+  const subs = modifiers.map(modifierText);
   if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
   // #1306: a phone's open sheet also shows only the selected line's buttons, so four lines fit.
   const pick = pickOnTablet;
@@ -646,6 +641,11 @@ export function Ticket({
   }, [scrollRef, selectedKey, selectedSent, last, tablet, open]);
   const rounds = roundsOf(rows);
   const latest = latestRound(rounds);
+  // TM-1935: the name under each sent dish of a round with lines of more than one person.
+  const whoByLine = new Map<string, string>();
+  for (const round of rounds.values()) {
+    for (const [id, name] of roundWho(rows, round.lineIds, names).byLine) whoByLine.set(id, name);
+  }
   // How many dishes a round holds: what its "Repetir" brings back, and what its header says.
   const roundPieces = (round: { lineIds: readonly string[] }): number =>
     pieces(rows.filter((row) => round.lineIds.includes(row.line.id)));
@@ -876,6 +876,9 @@ export function Ticket({
           <ul className="pos-tlines">
             {inRoundOrder(rows, rounds).map((row) => {
               const round = rounds.get(row.key);
+              // TM-1935: who rang the round, the line's own name when a round holds several.
+              const who = round === undefined ? null : roundWho(rows, round.lineIds, names);
+              const lineWho = whoByLine.get(row.line.id);
               return isSent(row.line) ? (
                 <Fragment key={row.key}>
                   {round !== undefined &&
@@ -884,6 +887,7 @@ export function Ticket({
                       <RoundHead
                         time={clockOf(round.at, timeZone)}
                         origin={roundOriginText(origins, round.lineIds)}
+                        who={who?.header ?? null}
                         count={roundPieces(round)}
                         onRepeat={() => {
                           onRepeat(round.lineIds);
@@ -912,9 +916,14 @@ export function Ticket({
                         },
                       }}
                     />
-                    <span className="pos-sent-mark">
+                    <span
+                      className={`pos-sent-mark${lineWho === undefined ? '' : ' has-who'}`}
+                      data-testid={lineWho === undefined ? undefined : 'line-who'}
+                    >
                       <Icon name="check" />
-                      {S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))}
+                      {lineWho === undefined
+                        ? S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))
+                        : S.pos.ticket.sentBy(clockOf(row.line.sent_at, timeZone), lineWho)}
                     </span>
                     <span className="pos-tline-actions is-sent-actions">
                       {onRemake !== undefined && (

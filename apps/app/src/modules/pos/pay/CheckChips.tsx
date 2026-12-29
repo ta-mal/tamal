@@ -22,12 +22,17 @@ interface CheckChipsProps {
   onJoin: (checkIds: readonly string[]) => void;
 }
 
+/**
+ * As the strip names it (`ChecksStrip`): a seat's or a table's name first, then, #1859 (waiter
+ * loop r59), an equal part as "Parte 1 de 3", else "Cuenta 2".
+ */
 function nameOf(order: Order, origins: Origins | null, check: Check): string {
-  return check.in_split === false
-    ? T.previousCheck
-    : (seatCheckName(order, check) ??
-        originCheckName(order, origins, check) ??
-        T.checkName(check.seq));
+  if (check.in_split === false) return T.previousCheck;
+  const named = seatCheckName(order, check) ?? originCheckName(order, origins, check);
+  if (named !== null) return named;
+  return check.equal_part != null
+    ? S.pos.split.partOf(check.equal_part.part, check.equal_part.parts)
+    : T.checkName(check.seq);
 }
 
 /**

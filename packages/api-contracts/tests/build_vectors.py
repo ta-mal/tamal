@@ -43,11 +43,14 @@ def line(
     check_n: int = 1,
     rate: str = "0.16",
     mods: tuple[int, ...] = (),
+    mod_qty: tuple[int, ...] = (),
     discount: p.Discount | None = None,
     void: bool = False,
     seat: int | None = None,
     shares: tuple[int, ...] = (),
 ) -> p.OrderLine:
+    """`mods` are the options' price deltas; `mod_qty` how many times each was taken (#1905),
+    1 for any it leaves out."""
     return p.OrderLine(
         seat=seat,
         share_check_ids=[_id(1, n) for n in shares],
@@ -63,7 +66,11 @@ def line(
         device_id=DEVICE,
         modifiers=[
             p.LineModifier(
-                group_id=_id(4, i), option_id=_id(5, i), name=f"Mod {i}", price_delta=delta
+                group_id=_id(4, i),
+                option_id=_id(5, i),
+                name=f"Mod {i}",
+                price_delta=delta,
+                qty=mod_qty[i] if i < len(mod_qty) else 1,
             )
             for i, delta in enumerate(mods)
         ],
@@ -150,6 +157,13 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         "$35 + $5 + $15 = $55.00. IVA is 55.00 - 47.41 = 7.59.",
         order([line(1, 3500, mods=(500, 1500))]),
         {"total": 5500, "tax": 759},
+    ),
+    (
+        "modifiers_repeated",
+        "#1905: 2 combos at $99.00, each with Pastor taken twice at +$5.00 and a free "
+        "Horchata: (99 + 2 x 5) x 2 = $218.00. IVA is 218.00 - 187.93 = 30.07.",
+        order([line(1, 9900, "2", mods=(500, 0), mod_qty=(2, 1))]),
+        {"total": 21800, "tax": 3007, "gross": 21800},
     ),
     (
         "by_weight",
