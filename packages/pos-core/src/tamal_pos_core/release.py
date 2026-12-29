@@ -47,6 +47,7 @@ def released_over_a_line(order: Order) -> bool:
     taken off, not replaced): another tablet added or sent it where the releasing tablet saw no
     dish. A person's own cancel of the same cycle (a release is never one) leaves its unsent
     dishes on the bill on purpose, so with one there is nothing to look at."""
+    # TODO: #1971 a $0.00 close (#1854) racing a release ends closed with no dish and no flag
     return stands_released(order) and any(counts(line) for line in order.lines)
 
 
