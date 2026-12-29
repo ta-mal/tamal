@@ -2202,8 +2202,16 @@ export const S = {
       // DECISION (proposed, recommended default, 2026-12-29, TM-2100 "entregaste", waiter loop
       // r114): once the cashier received her cash, a read-only line per receipt stays where the
       // ENTREGA card was: "Entregaste $170.00 a Beto a las 12:00 p. m.".
-      handedIn: (amount: string, cashier: string | null, time: string | null) =>
-        `Entregaste ${amount} ${cashier === null ? 'al cajero' : `a ${cashier}`}${time === null ? '' : ` a las ${time}`}`,
+      // The receipt of an earlier calendar day of the same business day (after midnight) says its
+      // date first: "Entregaste $170.00 a Beto el dom 28 dic a las 11:30 p. m.".
+      handedIn: (
+        amount: string,
+        cashier: string | null,
+        when: { date: string | null; time: string } | null,
+      ) =>
+        `Entregaste ${amount} ${cashier === null ? 'al cajero' : `a ${cashier}`}${
+          when === null ? '' : `${when.date === null ? '' : ` el ${when.date}`} a las ${when.time}`
+        }`,
       // DECISION (proposed, recommended default, 2026-12-24, #1474): what a closed corte left with
       // her stays on Mi turno. #1487 ("siguiente-turno", 2026-12-25): the next cashier receives it
       // with a manager's PIN, and then it goes.

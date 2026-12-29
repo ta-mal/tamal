@@ -2,6 +2,7 @@ import type { CashMovement } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, shiftOf } from './fixtures.testing';
 import { handedInOf } from './handedIn';
+import { S } from '../strings';
 import { myShiftOf } from './myShift';
 
 /**
@@ -83,8 +84,38 @@ describe('handedInOf (TM-2100)', () => {
     expect(run([held])).toEqual([]);
   });
 
+  it('does not let a correction the server held lower a receipt of another corte`s cash', () => {
+    const left = receipt(17000, { from_shift_id: id(701) });
+    const held = receipt(-2000, {
+      kind: 'correction',
+      corrects_id: left.id,
+      from_staff_id: null,
+      covers_payment_ids: null,
+      flags: ['permission_missing'],
+    });
+    const fine = { ...held, id: id(8999), flags: [] } as CashMovement;
+    expect(run([left, held])[0]?.amount).toBe(17000);
+    expect(run([left, fine])[0]?.amount).toBe(15000);
+    // a drawer's own receipt is read as its own corrections say
+    const own = receipt(17000);
+    expect(run([own, { ...held, corrects_id: own.id }])[0]?.amount).toBe(15000);
+  });
+
   it('names no cashier it does not know', () => {
     expect(run([receipt(100, { created_by: id(399) })])[0]?.cashier).toBeNull();
+  });
+});
+
+describe('the wording of the line (TM-2100)', () => {
+  const say = S.pos.mine.handedIn;
+  it('says the time, and a date first only when the receipt is of another calendar day', () => {
+    expect(say('$170.00', 'Beto', { date: null, time: '12:00 p. m.' })).toBe(
+      'Entregaste $170.00 a Beto a las 12:00 p. m.',
+    );
+    expect(say('$170.00', 'Beto', { date: 'dom 28 dic', time: '11:30 p. m.' })).toBe(
+      'Entregaste $170.00 a Beto el dom 28 dic a las 11:30 p. m.',
+    );
+    expect(say('$170.00', null, null)).toBe('Entregaste $170.00 al cajero');
   });
 });
 

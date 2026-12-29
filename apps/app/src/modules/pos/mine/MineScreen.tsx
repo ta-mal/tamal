@@ -141,16 +141,11 @@ export function MineScreen() {
           </h3>
         )}
         {/* TM-2100: what she already handed in, one quiet line per receipt */}
-        {shift.handedIn.map((h) => {
-          const stamp = stampOf(h.at);
-          const time =
-            stamp === null ? null : `${stamp.date === null ? '' : `${stamp.date} `}${stamp.time}`;
-          return (
-            <p key={h.id} className="mine-tip-line is-done" data-testid="mine-handed-in">
-              {T.handedIn(formatCentavos(h.amount), h.cashier, time)}
-            </p>
-          );
-        })}
+        {shift.handedIn.map((h) => (
+          <p key={h.id} className="mine-tip-line is-done" data-testid="mine-handed-in">
+            {T.handedIn(formatCentavos(h.amount), h.cashier, stampOf(h.at))}
+          </p>
+        ))}
         {tipLines}
         {/* #1511: the open shift her cash counts in, so the cashier knows where to look */}
         {shift.toHandInShifts.map((s) => (

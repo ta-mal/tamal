@@ -39,10 +39,15 @@ export function handedInOf(input: HandedInInput): HandedIn[] {
   // corrections count in the drawer of their receipt, as Caja's ledger reads them
   const byShift = new Map<string, CashMovement[]>();
   for (const m of input.movements) byShift.set(m.shift_id, [...(byShift.get(m.shift_id) ?? []), m]);
+  // a receipt of another shift's cash is corrected only by corrections the server did not hold
+  // (`crossStands`, as `tableCash` and `receivedAfterClose` read them); a drawer's own as Caja does
   const fixes = new Map<string, number>();
+  const heldFixes = new Map<string, number>();
   for (const own of byShift.values()) {
     for (const [movement, sum] of chainFixes(own)) fixes.set(movement, sum);
+    for (const [movement, sum] of chainFixes(own, crossStands)) heldFixes.set(movement, sum);
   }
+  const fixOf = (m: CashMovement) => (m.from_shift_id == null ? fixes : heldFixes).get(m.id) ?? 0;
   return input.movements
     .filter(
       (m) =>
@@ -54,7 +59,7 @@ export function handedInOf(input: HandedInInput): HandedIn[] {
     )
     .map((m) => ({
       id: m.id,
-      amount: Math.max(0, m.amount + (fixes.get(m.id) ?? 0)) as Centavos,
+      amount: Math.max(0, m.amount + fixOf(m)) as Centavos,
       cashier: firstName(input.staffNames?.get(m.created_by)),
       at: m.created_at,
     }))
