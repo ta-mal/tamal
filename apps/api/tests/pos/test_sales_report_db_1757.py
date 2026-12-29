@@ -183,7 +183,7 @@ def test_one_date_alone_a_long_range_or_another_grouping_is_refused(pins: Pins) 
         {"group_by": "hour", "start": "2026-12-01"},
         {"group_by": "hour", "start": "2026-12-01", "end": "2026-12-08"},
         {"group_by": "hour", "start": "2026-12-02", "end": "2026-12-01"},
-        {"group_by": "item"},
+        {"group_by": "category"},  # #1859: `item` is answered now
     ):
         answer = pins.api.get(PATH, params=query, headers=auth(token))
         assert error(answer) == (422, "validation_error"), query

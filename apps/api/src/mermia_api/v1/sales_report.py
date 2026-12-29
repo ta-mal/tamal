@@ -1,7 +1,8 @@
 """#1757 (v0.182.0, proposed, recommended default "ventas-hoy"; waiter loop r36): `GET
 /v1/reports/sales` by hour and by waiter, for a manager's "Ventas de hoy" on the tablet
-(docs/tamal/03-api-contract.md, "Today's sales"). Signature copied from apps/mock-api
-`routes_erp.py`.
+(docs/tamal/03-api-contract.md, "Today's sales"), and since TM-1859 by dish (#1859, proposed,
+"mas-vendido": "Lo más vendido hoy"), under the same permission and day. Signature copied from
+apps/mock-api `routes_erp.py`.
 
 - **The server decides who is told**: `reports.read` (an owner, an admin, a manager, also in a
   PIN session's token; support); a cashier, a waiter or a cook is `403` before anything is read.
@@ -102,13 +103,13 @@ def get_sales_report(
             "Send start and end together, or neither.",
             "Indica las dos fechas, o ninguna para hoy.",
         )
-    # TODO: #1757 the other groupings (day, item, category, payment_method, channel) from the
-    # sales facts; until then only the POS bills' hour and staff are answered.
+    # TODO: #1757 the other groupings (day, category, payment_method, channel) from the sales
+    # facts; until then only the POS bills' hour, staff and item (#1859) are answered.
     if group_by not in day_sales.GROUPS:
         raise _refused(
             "group_by",
-            "Only hour and staff are grouped on this server for now.",
-            "Por ahora solo se agrupa por hora o por mesero.",
+            "Only hour, staff and item are grouped on this server for now.",
+            "Por ahora solo se agrupa por hora, por mesero o por platillo.",
         )
     location, zone, cutoff = _location(s, location_id)
     if start is None or end is None:
