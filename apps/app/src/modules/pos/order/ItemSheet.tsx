@@ -17,10 +17,11 @@ import { PriceApproval } from './PriceApproval';
 import { NOTE_MAX, normalizeNote, partsOf, toggleNote } from './noteParts';
 import { QuickForm } from './QuickSheet';
 import {
+  countOf,
   type GroupRule,
   isFull,
   isSingleChoice,
-  isTaken,
+  less,
   missing,
   needsChoice,
   optionsOf,
@@ -29,6 +30,7 @@ import {
   takenOptions,
   toggle,
 } from './modifiers';
+import { OptionChoice } from './OptionChoice';
 import '../orderSheet.css';
 
 /** What the sheet is open for: a dish to add, or a row of the ticket to change. */
@@ -60,7 +62,8 @@ export interface Choice {
   weightKg?: string;
   /** Centavos, for a dish at an open price. */
   unitPrice?: number;
-  options: { optionId: string }[];
+  /** #1905: `qty` when an option was taken more than once ("2 de pastor"). */
+  options: { optionId: string; qty?: number }[];
   note: string | null;
   /** #1547: the guest's allergy, marked with the note sheet's "Alergia" row. Null: none. */
   allergy: LineAllergy | null;
@@ -477,7 +480,7 @@ function ItemForm({
           const labelId = `${formId}-${rule.group.id}`;
           // #1838: a one-choice group holding a priced option cannot move off it on a locked line.
           const pricedTaken = rule.options.some(
-            (o) => (o.price_delta ?? 0) !== 0 && isTaken(selection, rule, o.id),
+            (o) => (o.price_delta ?? 0) !== 0 && countOf(selection, rule, o.id) > 0,
           );
           return (
             <div
@@ -496,48 +499,31 @@ function ItemForm({
                 <em>{S.pos.item.rule(rule.min, rule.max)}</em>
               </div>
               <div className="pos-opts">
-                {rule.options.map((option) => {
-                  const taken = isTaken(selection, rule, option.id);
-                  const delta = option.price_delta ?? 0;
-                  return (
-                    <label key={option.id} className="pos-opt">
-                      <input
-                        type={single ? 'radio' : 'checkbox'}
-                        name={`${formId}-${rule.group.id}`}
-                        checked={taken}
-                        // A full group of several: the rest wait until one is taken off. #1838:
-                        // on a discounted line an option that costs something stays as it is.
-                        disabled={
-                          (locked && (delta !== 0 || (single && pricedTaken))) ||
-                          (!taken && rule.max > 1 && isFull(selection, rule))
-                        }
-                        onChange={() => {
-                          setSelection(toggle(selection, rule, option.id));
-                        }}
-                        // A tap or click adds the dish; the arrow keys only move through the
-                        // options (`detail` is 0 for a key), then "Agregar" adds it.
-                        onClick={(event) => {
-                          if (event.detail === 0) return;
-                          const next = toggle(selection, rule, option.id);
-                          if (addsOnChoice(next)) onSubmit(choice(next), target);
-                        }}
-                      />
-                      <span className={single ? 'pos-opt-mark' : 'pos-opt-mark is-box'}>
-                        <Icon name="check" />
-                      </span>
-                      <span className="pos-opt-text">
-                        {option.name}
-                        <small>
-                          {delta === 0
-                            ? S.pos.item.included
-                            : delta > 0
-                              ? S.pos.item.extra(formatCentavos(delta))
-                              : formatCentavos(delta)}
-                        </small>
-                      </span>
-                    </label>
-                  );
-                })}
+                {rule.options.map((option) => (
+                  <OptionChoice
+                    key={option.id}
+                    rule={rule}
+                    option={option}
+                    selection={selection}
+                    name={`${formId}-${rule.group.id}`}
+                    showIncluded
+                    // #1838: on a discounted line an option that costs something stays as it is.
+                    frozen={locked && ((option.price_delta ?? 0) !== 0 || (single && pricedTaken))}
+                    onToggle={() => {
+                      setSelection(toggle(selection, rule, option.id));
+                    }}
+                    // A tap or click adds the dish; the arrow keys only move through the
+                    // options (`detail` is 0 for a key), then "Agregar" adds it.
+                    onTap={(event) => {
+                      if (event.detail === 0) return;
+                      const next = toggle(selection, rule, option.id);
+                      if (addsOnChoice(next)) onSubmit(choice(next), target);
+                    }}
+                    onLess={() => {
+                      setSelection(less(selection, rule, option.id));
+                    }}
+                  />
+                ))}
               </div>
             </div>
           );
