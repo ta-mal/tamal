@@ -11,6 +11,8 @@ import { ClockRefused, measuredClockGap, PinAgain, type StaffTokens } from '../p
 import { lockAfterPinAgain } from '../pin/clockNote';
 import { serverClockMoves } from '../local/serverClock';
 import { ClockNote } from '../shell/ClockNote';
+import { useBackGuard } from '../shell/backGesture';
+import { ExitHint } from '../shell/ExitHint';
 import { connectionStatus } from '../connectivity/connectivity';
 import { useConnectivity } from '../connectivity/store';
 import { ConnectionNote } from '../shell/ConnectionNote';
@@ -165,6 +167,8 @@ export function HomeScreen({
   // `GET /v1/me` answers); until then a cook is on Cocina.
   const preferred = destinations.some((d) => d.key === backTo) ? backTo : landingFor(destinations);
   const { current, go, moved } = useDestination(destinations, preferred);
+  // TM-2140: the system Back steps back inside the POS; a second one in a row leaves.
+  useBackGuard();
   const currentKey = current?.key ?? null;
   useEffect(() => {
     noteWhere({ destination: currentKey });
@@ -286,6 +290,7 @@ export function HomeScreen({
           />
         </div>
       </header>
+      <ExitHint />
       <ClockNote offsetMs={clockOff} />
       {current === null ? (
         // Nothing of the POS for this person: the rest needs the server's answer first.
