@@ -149,6 +149,31 @@
 .lock-refresh .hint {
   margin: 0;
 }
+/* #1990: what to do with a forgotten PIN, under the pad */
+.lock-forgot {
+  margin: -8px 0 0;
+  text-align: center;
+  font-size: 14px;
+}
+/* #1990 "pin-cuenta": "Pide a un gerente", the manager's sign-in and the new PIN, on the tablet */
+.reset-narrow {
+  width: min(480px, 100%);
+  margin-inline: auto;
+}
+.reset-narrow > .card {
+  width: 100%;
+}
+.reset-lead {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted-foreground);
+}
+.reset .lock-pad .stack {
+  gap: 12px;
+}
+.reset-pin {
+  letter-spacing: 0.3em;
+}
 
 .person {
   width: 100%;
@@ -454,6 +479,34 @@
 }
 .menu-toolbar .btn {
   white-space: nowrap;
+}
+/* #1967: the "Agotados (N)" chip, and a sold-out row with its own "Volver a disponible". */
+.menu-out-chip {
+  min-height: 44px;
+  justify-self: start;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  font: 600 15px var(--font-sans, inherit);
+  cursor: pointer;
+}
+.menu-out-chip[aria-pressed='true'] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.menu-out-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.menu-out-who {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.menu-out-back {
+  width: calc(100% - 28px);
+  margin: 0 14px 12px;
 }
 /* Inside the section's own card the form needs no second box; beside the list it lifts. */
 .menu-form {
