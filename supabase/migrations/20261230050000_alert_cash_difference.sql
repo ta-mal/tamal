@@ -230,7 +230,6 @@ end
 $$;
 
 -- Seen, or not seen again: as 20261225110000_alerts.sql; a cash difference needs reports.read -------------------
--- TODO: #2017 whether a manager may mark her own drawer's difference as seen
 create or replace function app.set_alert_seen(p_id uuid, p_seen boolean, p_note text default null, p_request_id text default null, p_level numeric default null)
 returns void
 language plpgsql security definer set search_path = '' as $$

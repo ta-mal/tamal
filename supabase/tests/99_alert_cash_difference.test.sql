@@ -87,6 +87,7 @@ select pg_temp.act(:TA, 'support');
 select throws_ok($$ select app.set_alert_seen(current_setting('t.id')::uuid, true) $$, 'P0002', null,
                  'who lacks reports.read finds no cash difference to mark, though alerts.read and costing.read');
 select pg_temp.act(:TA, 'manager');
+-- TODO: #2017 whether a manager may mark her own drawer's difference as seen (app.set_alert_seen)
 select lives_ok($$ select app.set_alert_seen(current_setting('t.id')::uuid, true) $$, 'who also holds reports.read marks it');
 select is((select status from public.alert where id = current_setting('t.id')::uuid), 'acknowledged', 'and it is seen');
 reset role;
