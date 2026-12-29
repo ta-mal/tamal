@@ -4064,7 +4064,8 @@ has not gone yet.
    as sent; the server reads nothing from it. The paid bill is never touched, so no PIN is asked.
 4. **What the device does**: a take-out paid at the counter when the kitchen has nothing left for it
    (every dish sent to a kitchen station counted "Listo", or none sent there) writes its `picked_up`
-   with the payment, in the same save: the guest is there. A "+ Agregar" bill never does; it waits
+   with the payment, in the same save: the guest is there (so does #1854's close at $0.00, proposed
+   with the #1858 merge; such a bag that waits reads "Cerrada sin cobro"). A "+ Agregar" bill never does; it waits
    with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).

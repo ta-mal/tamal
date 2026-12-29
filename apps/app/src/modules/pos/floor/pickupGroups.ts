@@ -1,5 +1,6 @@
 import type { Order, PaymentMethod } from '@tamal/api-client';
 import { addOnOf } from '../../../local/handedOut';
+import { S } from '../../../strings';
 
 /**
  * #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"): the cards of
@@ -40,6 +41,18 @@ export function paidMethods(orders: readonly Order[]): PaymentMethod[] {
     .filter((payment) => payment.reversal == null)
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   return [...new Set(payments.map((payment) => payment.method))];
+}
+
+/**
+ * The card's payment line: "Pagado · Transferencia · Efectivo", or "Cerrada sin cobro" for a bag
+ * with no payment standing (#1854's close at $0.00, a staff meal to go).
+ */
+export function paidLine(orders: readonly Order[]): string {
+  const methods = paidMethods(orders);
+  if (methods.length === 0) return S.pos.floor.pickupNoCharge;
+  return S.pos.floor.pickupPaid(
+    methods.map((method) => S.pos.floor.pickupMethods[method]).join(' · '),
+  );
 }
 
 /** What the card's bills add up to (centavos, each bill's own total). */

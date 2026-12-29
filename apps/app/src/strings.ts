@@ -624,6 +624,8 @@ export const S = {
       pickupRow: 'Para llevar',
       pickupRowHint: 'Pagados, por entregar',
       pickupPaid: (methods: string) => `Pagado · ${methods}`,
+      /** #1854: a take-out closed at $0.00 has no payment to name. */
+      pickupNoCharge: 'Cerrada sin cobro',
       pickupMethods: {
         cash: 'Efectivo',
         card: 'Tarjeta',

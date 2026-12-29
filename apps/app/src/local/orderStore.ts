@@ -2796,7 +2796,17 @@ export function createOrderCommands(
 
     closeAtZero: async (orderId) => {
       requirePay(who);
-      return onOrder(orderId, (order, actor) => closeAtZero(order, actor));
+      return onOrder(orderId, async (order, actor, db) => {
+        const closed = closeAtZero(order, actor);
+        // #1817: as Cobrar, a take-out the kitchen has nothing left for goes with its guest.
+        if (
+          !hasPermission(who.permissions, 'pos.sell') ||
+          !handsOutWithPayment(order, closed, await kitchenDone(db, closed, actor.now))
+        ) {
+          return closed;
+        }
+        return recordPickedUp(closed, actor);
+      });
     },
 
     reprintKitchen: async (orderId, stationId) => {

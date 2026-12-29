@@ -1,6 +1,6 @@
 import type { Order, Payment } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { groupTotal, paidMethods, pickupGroups } from './pickupGroups';
+import { groupTotal, paidLine, paidMethods, pickupGroups } from './pickupGroups';
 
 // #1817: a paid bag and its "+ Agregar" bills are one card of "Para llevar".
 
@@ -57,5 +57,12 @@ describe('the cards of "Para llevar" (#1817)', () => {
       { method: 'transfer' },
     ]);
     expect(paidMethods([fixed])).toEqual(['transfer']);
+  });
+
+  it('the card names how it was paid, and a bag closed at $0.00 (#1854) says it had no charge', () => {
+    expect(paidLine([bill(5, 16000, [{ method: 'transfer' }, { method: 'cash' }])])).toBe(
+      'Pagado · Transferencia · Efectivo',
+    );
+    expect(paidLine([bill(6, 0, [])])).toBe('Cerrada sin cobro');
   });
 });

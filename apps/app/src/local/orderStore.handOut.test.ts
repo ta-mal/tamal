@@ -165,6 +165,32 @@ describe('a take-out paid before pickup waits on Mesas until Entregar (#1817)', 
     expect(awaitingPickup(paid)).toBe(false);
   });
 
+  it('a take-out closed at $0.00 (#1854) goes as a paid one does: drinks only go with it', async () => {
+    const { as } = await tablet();
+    const manager = as(BETO, ['pos.sell', 'pos.pay', 'pos.discount']);
+    const meal = { kind: 'percent', percent: '100', reasonCode: 'staff_meal' } as const;
+    const drinks = await manager.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: CERVEZA.id },
+    );
+    await manager.sendOrder(drinks.id);
+    await manager.discountOrder(drinks.id, meal);
+    const gone = await manager.closeAtZero(drinks.id);
+    expect(gone.status).toBe('closed');
+    expect(pickedUp(gone)).toHaveLength(1);
+    expect(awaitingPickup(gone)).toBe(false);
+
+    const tacos = await manager.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    await manager.sendOrder(tacos.id);
+    await manager.discountOrder(tacos.id, meal);
+    const cooking = await manager.closeAtZero(tacos.id);
+    expect(pickedUp(cooking)).toHaveLength(0);
+    expect(awaitingPickup(cooking)).toBe(true);
+  });
+
   it('a cashier who may take payments but not sell leaves the hand-over to someone who may', async () => {
     const { db, cashier, as } = await tablet();
     const open = await cashier.addDish(
