@@ -1,0 +1,20 @@
+/* TM-1965 (waiter loop r86, proposed, recommended default): on a tablet a tile's key lines, who has
+   the table and how many guests and unsent dishes, "En cocina 2 min", the wait and the total, are 16 px
+   and its state word ("Libre", "Abierta") 14 px, so a waiter reads them from an arm's length. The
+   tile grows by a few pixels; the first screen at 1024 x 768 keeps at least 12 tiles. A phone's
+   tile, 150 px wide, keeps its sizes (13 px at least). Loaded after floorMove.css. */
+@media (min-width: 721px) {
+  .pos-floor .pos-table-who,
+  .pos-floor .pos-table-foot {
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .pos-floor .pos-table .pos-pill {
+    font-size: 14px;
+  }
+  /* "En cocina 2 h 03" and "Por cobrar $370.00" at 16 px need about 150 px: five tiles of 159 px
+     cut them, four of about 209 px at 1024 px do not. */
+  .pos-floor .pos-tables {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
+}

@@ -181,7 +181,7 @@
 /* #1776: a row of another day than today names it, small, above its time */
 .cash-date {
   display: block;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.2;
 }
 .cash-what i {
