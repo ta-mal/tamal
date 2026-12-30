@@ -124,7 +124,7 @@ export function ExpenseSheet({
   );
   const blocked = saving || offline || !ready;
 
-  /** A change got no answer: it may be stored, so the list is read again when this closes. */
+  /** A save got no answer: it may be stored, so the list is read again when this closes. */
   const unanswered = useRef(false);
   const close = () => {
     if (unanswered.current) onStale();
@@ -164,8 +164,17 @@ export function ExpenseSheet({
       if (isApiError(error) && error.status === 401) onExpired();
       else if (isApiError(error) && error.code === 'version_conflict') {
         const now = await api.call('getExpense', { path }).catch(() => null);
-        // the first try did reach the server: its answer was lost
-        if (now !== null && holds(now, changes)) {
+        // The first try did reach the server: its answer was lost. All of the form is compared, not
+        // only `changes`: a field of that try may have been put back since.
+        const form = {
+          category_id: categoryId,
+          description: note.trim(),
+          amount: cents as Centavos,
+          payment_method: method,
+          business_date: date,
+          supplier_id: supplier,
+        };
+        if (now !== null && holds(now, form)) {
           onSaved(now);
           return;
         }
@@ -173,9 +182,8 @@ export function ExpenseSheet({
         onStale();
         if (now !== null) rebase(expense, now); // without it, what was typed stays
       } else {
-        const lost = isApiError(error) && error.unreachable;
-        if (lost) unanswered.current = true;
-        setFailure(isApiError(error) && !lost ? error.messageEs : T.sheet.failed);
+        if (noAnswer(error)) unanswered.current = true;
+        setFailure(isApiError(error) && !error.unreachable ? error.messageEs : T.sheet.failed);
         if (isApiError(error) && error.status === 404) onStale(); // deleted elsewhere
       }
       setSaving(false);
@@ -211,7 +219,10 @@ export function ExpenseSheet({
     } catch (error) {
       if (isApiError(error) && error.status === 401) onExpired();
       else if (isApiError(error) && error.code === 'idempotency_conflict') onDuplicate();
-      else setFailure(isApiError(error) && !error.unreachable ? error.messageEs : T.sheet.failed);
+      else {
+        if (noAnswer(error)) unanswered.current = true;
+        setFailure(isApiError(error) && !error.unreachable ? error.messageEs : T.sheet.failed);
+      }
       setSaving(false);
     }
   };
@@ -485,12 +496,15 @@ function PlaceSelect({
   );
 }
 
-/** Whether the server's expense already has every value that was sent. */
-function holds(now: Expense, sent: Partial<Expense>): boolean {
-  return (Object.keys(sent) as (keyof Expense)[]).every(
-    (field) => (now[field] ?? null) === (sent[field] ?? null),
+/** Whether the server's expense is what the form says; an empty text is none. */
+function holds(now: Expense, form: Partial<Expense>): boolean {
+  return (Object.keys(form) as (keyof Expense)[]).every(
+    (field) => (now[field] ?? '') === (form[field] ?? ''),
   );
 }
+
+/** It may be stored: nothing came back, or a proxy answered for the server. */
+const noAnswer = (error: unknown) => !isApiError(error) || error.unreachable || error.status >= 500;
 
 function DrawerFacts({ expense }: { expense: Expense }) {
   return (

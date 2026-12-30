@@ -534,6 +534,48 @@ test('a change whose answer is lost is not blamed on somebody else, and the tota
   await save.click();
   await expect(panel).toBeHidden();
   await expect(total(page)).toHaveText('$16,420.01');
+
+  // put back before the retry: the server has another amount, so it is not said to be saved
+  lose = true;
+  await page.getByRole('button', { name: /^Pintura/ }).click();
+  await panel.getByRole('button', { name: 'Borrar' }).click(); // $50.00 to $5.00
+  await panel.getByText('Más detalles').click();
+  await panel.getByLabel('Nota').fill('Pintura azul');
+  await save.click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await panel.getByRole('button', { name: '0', exact: true }).click(); // $50.00 again
+  await expect(panel.getByTestId('expense-amount')).toHaveText('$50.00');
+  lose = false;
+  await save.click();
+  await expect(panel.getByRole('alert')).toHaveText('Este gasto cambió.');
+  await expect(panel.getByTestId('expense-amount')).toHaveText('$5.00');
+});
+
+test('a new expense whose answer is lost is in the total once the panel closes', async ({
+  page,
+}) => {
+  await serve(page, MONTH);
+  await openExpenses(page);
+  let made = false;
+  await page.route(/\/v1\/finance\/expenses(\?|$)/, (route) => {
+    if (route.request().method() === 'POST') {
+      made = true;
+      return route.abort(); // stored, and its answer never arrives
+    }
+    const items = made ? [row(60, '2026-12-21', 1, 8_000, 'cash', null), ...MONTH] : MONTH;
+    return route.fulfill({ json: { items, next_cursor: null } });
+  });
+  await page.getByRole('button', { name: /Nuevo gasto/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Nuevo gasto' });
+  for (const d of ['8', '0', '0', '0'])
+    await panel.getByRole('button', { name: d, exact: true }).click();
+  await panel.getByRole('button', { name: 'Mantenimiento' }).click();
+  await panel.getByRole('button', { name: 'Efectivo' }).click();
+  await panel.getByRole('button', { name: 'Guardar' }).click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await panel.getByRole('button', { name: 'Cerrar' }).click();
+  await panel.getByRole('button', { name: 'Salir sin guardar' }).click();
+  await expect(total(page)).toHaveText('$21,450.01');
 });
 
 test('one deleted elsewhere leaves the total, and another year says so', async ({ page }) => {
