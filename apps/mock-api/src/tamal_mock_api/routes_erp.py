@@ -584,6 +584,8 @@ crud(
     write=P.purchasing_write,
     guard=_may_write_suppliers,
     settle=lambda _, row: purchasing.own_name(STATE.inventory.suppliers, row),
+    changed=lambda row: STATE.inventory.keep_supplier(row),
+    archive=lambda row: STATE.inventory.keep_supplier(row.model_copy(update={"is_active": False})),
     what_es="supplier",
     build=_new_supplier,
     once=lambda *a: purchasing.once(STATE.inventory, *a),
@@ -733,9 +735,7 @@ def get_capture_usage() -> pu.CaptureUsage:
     **perm(P.purchasing_read),
 )
 def get_reorder_suggestions(location_id: LocationId) -> pu.ReorderSuggestions:
-    held = STATE.inventory
-    have = {i.id: held.on_hand(i.id) for i in held.raw()}
-    return demo.reorder(have, purchasing.on_order(held, location_id))
+    return purchasing.reorder(STATE.inventory, location_id)
 
 
 @router.get(

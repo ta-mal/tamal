@@ -298,3 +298,25 @@ def test_a_supplier_as_the_real_api_answers(shop: Shop) -> None:
     shop.call("POST", "/suppliers", 403, json={"name": "Otro más"})
     shop.call("PATCH", f"/suppliers/{meat.id}", 403, json={"phone": "55 2"})
     shop.call("DELETE", f"/suppliers/{meat.id}", 403)
+
+
+def test_an_invoice_finds_a_supplier_made_in_this_session(shop: Shop) -> None:
+    made = shop.call("POST", "/suppliers", 201, json={"name": "verduras  la huerta"})
+    read = shop.upload("1042")["purchase"]
+    assert (read["supplier_id"], read["supplier_name"]) == (made["id"], "verduras  la huerta")
+
+
+def test_what_to_order_never_names_an_archived_supplier(shop: Shop) -> None:
+    def seller() -> str | None:
+        groups = shop.call("GET", f"/purchasing/reorder-suggestions?location_id={LOC}")["groups"]
+        ids = {x["ingredient_id"]: g["supplier_id"] for g in groups for x in g["lines"]}
+        found: str | None = ids[ID["Aguacate Hass"]]
+        return found
+
+    made = shop.call("POST", "/suppliers", 201, json={"name": "La Central"})
+    own = {"default_supplier_id": made["id"]}
+    shop.call("PATCH", f"/ingredients/{ID['Aguacate Hass']}", json=own)
+    assert seller() == made["id"]
+    client.delete(f"/v1/suppliers/{made['id']}", headers=shop.headers)
+    assert seller() is None
+    shop.call("PATCH", f"/ingredients/{ID['Aguacate Hass']}", 422, json=own)

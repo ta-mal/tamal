@@ -9,7 +9,7 @@ import datetime as dt
 import re
 import unicodedata
 from collections.abc import Callable, Sequence
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID, uuid4, uuid5
 from xml.etree import ElementTree
 
@@ -100,6 +100,13 @@ def own_name(suppliers: Sequence[pu.Supplier], row: pu.Supplier) -> pu.Supplier:
     return row
 
 
+def _seller(held: InventoryState, rfc: str, name: str) -> pu.Supplier | None:
+    """As the real API: by its RFC, or the only one of that name with no other RFC on file."""
+    by_rfc = next((s for s in held.suppliers if s.rfc == rfc), None)
+    named = [s for s in held.suppliers if _plain(s.name) == _plain(name)]
+    return by_rfc or (named[0] if len(named) == 1 and not named[0].rfc else None)
+
+
 def _draft(
     held: InventoryState, root: ElementTree.Element, location_id: UUID, spends: bool
 ) -> pu.PurchaseImportResult:
@@ -117,7 +124,7 @@ def _draft(
                 purchase=old, already_saved=True, last_payment_method=paid
             )
     draft = next((p.id for p in same if p.status is pu.PurchaseStatus.draft), None)
-    supplier = next((s for s in demo.SUPPLIERS if s.rfc == rfc), None)
+    supplier = _seller(held, rfc, issuer.attrib["Nombre"])
     id = draft or uuid4()
     lines = [_line(held, id, n, rfc, c) for n, c in enumerate(concepts)]
     if not spends:  # never offered an expense
@@ -546,3 +553,81 @@ def on_order(held: InventoryState, location_id: UUID) -> dict[UUID, Decimal]:
         for x in order_shown(held, id).lines:
             coming[x.ingredient_id] = coming.get(x.ingredient_id, D(0)) + x.pending_base
     return coming
+
+
+def _last_seller(held: InventoryState, ingredient_id: UUID) -> UUID | None:
+    active = {s.id for s in held.suppliers if s.is_active}
+    bought = [
+        p
+        for p in held.purchases.values()
+        if p.status is pu.PurchaseStatus.confirmed
+        and p.supplier_id in active
+        and any(x.ingredient_id == ingredient_id for x in p.lines)
+    ]
+    return max(bought, key=lambda p: p.document_date).supplier_id if bought else None
+
+
+def reorder(held: InventoryState, location_id: UUID) -> pu.ReorderSuggestions:
+    """As the real API: what is under its minimum, by its own supplier or the last one it was
+    bought from, never an archived one."""
+    names = {s.id: s.name for s in held.suppliers if s.is_active}
+    coming = on_order(held, location_id)
+    groups: dict[UUID | None, list[pu.ReorderLine]] = {}
+    for i in sorted(held.listed(), key=lambda i: i.name.lower()):
+        level = next((x for x in i.levels if x.location_id == location_id), None)
+        if level is None or level.min_qty is None or i.is_prepared or not i.is_active:
+            continue
+        have, low, high = held.on_hand(i.id), level.min_qty, level.max_qty
+        need = (high if high is not None and high > low else low) - max(have, D(0))
+        need -= coming.get(i.id, D(0))
+        if have >= low or need <= 0:
+            continue
+        pack = next((u for u in i.purchase_units if u.is_default), None)
+        packs = None if pack is None else (need / pack.qty_base).to_integral_value(ROUND_CEILING)
+        qty = need if pack is None or packs is None else packs * pack.qty_base
+        cost = i.current_cost
+        own = i.default_supplier_id
+        seller = own if own in names else _last_seller(held, i.id)
+        groups.setdefault(seller, []).append(
+            pu.ReorderLine(
+                ingredient_id=i.id,
+                name=i.name,
+                on_hand=have,
+                on_order=coming.get(i.id, D(0)),
+                min_qty=low,
+                max_qty=high,
+                suggested_qty=need,
+                suggested_purchase=None
+                if pack is None or packs is None
+                else pu.PurchaseUnitQty(qty=packs, unit_name=pack.name),
+                last_unit_price=cost,
+                estimated_cost=None
+                if cost is None
+                else int((qty * cost * 100).quantize(D(1), ROUND_HALF_UP)),
+            )
+        )
+    return pu.ReorderSuggestions(
+        location_id=location_id,
+        generated_at=dt.datetime.now(dt.UTC),
+        groups=[
+            pu.ReorderGroup(
+                supplier_id=seller,
+                supplier_name=names[seller] if seller else None,
+                lines=lines,
+                estimated_total=sum(x.estimated_cost or 0 for x in lines),
+                share_text_es="\n".join(
+                    [
+                        f"Hola, te hago un pedido para {demo.TENANT.name}:",
+                        "",
+                        *(f"- {x.suggested_qty.normalize():f} de {x.name}" for x in lines),
+                        "",
+                        "Gracias.",
+                    ]
+                ),
+            )
+            for seller, lines in sorted(
+                groups.items(),
+                key=lambda g: (g[0] is None, -len(g[1]), names[g[0]] if g[0] else ""),
+            )
+        ],
+    )
