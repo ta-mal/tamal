@@ -11531,7 +11531,7 @@
             "$ref": "#/components/schemas/PosSettings"
           },
           "shift_orders": {
-            "description": "Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. Since v0.97.0 (#1507, proposed) also every order no longer open whose `business_date` is the location's business today (its `business_day_cutoff` applied), whatever shift it was paid in: a waiter's \"Mi turno\" counts her day's sales and tips, so they stay after a cashier closes the shift. `payment_shifts` names the closed shifts they were paid into, and a device keeps such an order until its business day is over.",
+            "description": "Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. Since v0.97.0 (#1507, proposed) also every order no longer open whose `business_date` is the location's business today (its `business_day_cutoff` applied), whatever shift it was paid in: a waiter's \"Mi turno\" counts her day's sales and tips, so they stay after a cashier closes the shift. `payment_shifts` names the closed shifts they were paid into. Since TM-1844 (proposed) the days are the last 7 business days, today and the 6 before: a device keeps such an order for those 7 days (a waiter finds a regular's last order in \"Cuentas cerradas\"), then drops it.",
             "items": {
               "$ref": "#/components/schemas/Order"
             },

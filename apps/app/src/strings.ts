@@ -662,9 +662,26 @@ export const S = {
       // DECISION (proposed, 2026-12-14, #727): the closed checks of the last 12 hours, where a
       // manager finds one to reopen.
       closedChecks: 'Cuentas cerradas',
-      closedChecksHint: 'Las últimas 12 horas',
-      closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
+      // DECISION (proposed, recommended default, TM-1844, waiter loop r56): the list keeps 7 days
+      // (was 12 hours) and is searched by table, waiter or total.
+      closedChecksHint: 'Los últimos 7 días',
+      closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en los últimos 7 días.',
+      closedChecksSearch: 'Buscar por mesa, mesero o total',
+      // DECISION (proposed, recommended default (waiter loop r93), #1983): the heading counts
+      // every bill of the 7 days (never just the drawn page), 30 are drawn at a time and "Ver
+      // 30 más" draws the next 30; a list past the read cap says "Más de".
+      closedChecksCount: (count: number, capped: boolean) =>
+        `${capped ? 'Más de ' : ''}${count.toLocaleString('en-US')} ${
+          count === 1 ? 'cuenta' : 'cuentas'
+        } · últimos 7 días`,
+      closedChecksMore: (shown: number, total: number, searching: boolean) =>
+        `Se muestran ${shown.toLocaleString('en-US')} de ${total.toLocaleString('en-US')}${
+          searching ? ' que coinciden' : ''
+        }.`,
+      closedChecksShowMore: (count: number) => `Ver ${String(count)} más`,
+      closedChecksNoMatch: 'Ninguna cuenta coincide con la búsqueda.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      closedOnDay: (day: string, time: string) => `Cerrada el ${day} a las ${time}`,
       // DECISION (approved by ERMO 2026-12-27, waiter loop r49, #1817 "para-llevar-en-mesas"): a
       // take-out paid before pickup waits near the top of Mesas until "Entregar".
       pickupRow: 'Para llevar',
@@ -690,6 +707,8 @@ export const S = {
       pickupHandedOutPart: (name: string) =>
         `${name}: entregado. Una de sus cuentas se reabrió y sigue en Sin mesa.`,
       handedOutAt: (time: string) => `Entregada a las ${time}`,
+      /** #1817 with TM-1844's week: a take-out handed over on an earlier day. */
+      handedOutOnDay: (day: string, time: string) => `Entregada el ${day} a las ${time}`,
       // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
       // owes is marked on its card, so a manager on Mesas sees it without opening it.
       closedDue: (amount: string) => `Falta cobrar ${amount}`,
@@ -2138,6 +2157,23 @@ export const S = {
       // a refund that does not fit the bill (over): the server flags it, a manager checks it
       billRefundedReview: 'Devuelto · revisar',
       billNow: 'Total actual',
+    },
+    // DECISION (proposed, recommended default, TM-1844, waiter loop r56): a closed bill has "Pedir
+    // lo mismo": the waiter picks a table and every dish with its extras and notes comes back as
+    // an unsent order at today's prices. Text: "¿En qué mesa?", "Sin mesa (para llevar)",
+    // "Se copiaron 3 platillos. No se copió: Pozole (agotado).".
+    same: {
+      button: 'Pedir lo mismo',
+      title: '¿En qué mesa?',
+      subtitle: 'Se copian los platillos de esta cuenta, con sus extras y notas, a precios de hoy.',
+      noTable: 'Sin mesa (para llevar)',
+      noFreeTables: 'No hay mesas libres. Puedes pedirlo para llevar.',
+      copied: (n: number) =>
+        n === 1 ? 'Se copió 1 platillo' : `Se copiaron ${String(n)} platillos`,
+      nothing: 'No se copió nada',
+      nothingBecause: (items: string) => `No se copió nada: ${items}`,
+      notCopied: (items: string) => `No se copió: ${items}`,
+      why: { sold_out: 'agotado', gone: 'ya no está en el menú', other: 'no se puede copiar' },
     },
     // DECISION (proposed, recommended default "devolver-toda", 2026-12-27, #1851, waiter loop
     // r57): a closed bill is given back whole with one reason and one PIN; the sheet says one
