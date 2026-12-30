@@ -5,7 +5,7 @@ import { Icon } from '../../../ui/Icon';
 import { pesos } from '../costing/costing';
 import { useBusinessDate } from '../finance/businessDay';
 import { Field, FormSheet, type InventoryAccess, Num, useSave } from '../inventory/kit';
-import { big, bigCost, micro, per, qtyText, wire } from '../inventory/rules';
+import { big, bigCost, haveText, micro, per, qtyText, wire } from '../inventory/rules';
 import { ShareSheet } from '../ShareSheet';
 import { PURCHASING_ES } from './purchasingStrings';
 import {
@@ -185,7 +185,7 @@ export function Order({
                       <span>
                         <b>{line.name}</b>
                         <small>
-                          {T.hay(qtyText(line.have, line.unit))}
+                          {T.hay(haveText(line.have, line.unit))}
                           {line.price !== null &&
                             `. ${T.precio(bigCost(wire(line.price), line.unit), big(line.unit))}`}
                         </small>

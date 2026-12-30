@@ -163,9 +163,38 @@ export interface Item {
   have: bigint;
   /** Null: no minimum here. */
   min: bigint | null;
+  /** Null: no maximum here. */
+  max: bigint | null;
 }
 
 export const isLow = (i: Item): boolean => i.have <= 0n || (i.min !== null && i.have < i.min);
+
+/** `count`: below zero, so nobody knows. `under`: below its minimum. `low`: about to be. */
+export type Level = 'count' | 'under' | 'low' | 'ok';
+
+/** `low` is up to 40 % over the minimum, but never a full shelf. A minimum of 0 warns of nothing. */
+export function levelOf({ have, min, max }: Pick<Item, 'have' | 'min' | 'max'>): Level {
+  if (have < 0n) return 'count';
+  if (min === null || min === 0n) return 'ok';
+  if (have < min) return 'under';
+  if (max !== null && have >= max) return 'ok';
+  return have * 10n <= min * 14n ? 'low' : 'ok';
+}
+
+/** The bar: full is the maximum, the line is the minimum. Null with no maximum: it would say
+ * nothing true. Numbers only to draw it. */
+export function barOf({ have, min, max }: Pick<Item, 'have' | 'min' | 'max'>) {
+  if (max === null || max === 0n) return null;
+  return {
+    max: Number(max),
+    value: have < 0n ? 0 : Number(have),
+    ...(min === null || min === 0n ? {} : { mark: Number(min) }),
+  };
+}
+
+/** What there is, as a person reads it. Below zero nobody knows, so the figure is not shown. */
+export const haveText = (have: bigint, unit: BaseUnit): string =>
+  have < 0n ? '—' : qtyText(have, unit);
 
 /** What is bought, with what the branch has (0 with no row), low ones first. */
 export function stockItems(
@@ -183,6 +212,7 @@ export function stockItems(
       ingredient: i,
       have: micro(rows.get(i.id)?.on_hand) ?? 0n,
       min: micro(levelAt(i.levels, place)?.min_qty),
+      max: micro(levelAt(i.levels, place)?.max_qty),
     }))
     .sort((a, b) => Number(isLow(b)) - Number(isLow(a)) || byName(a, b));
 }
@@ -190,29 +220,16 @@ export function stockItems(
 const levelAt = (levels: readonly StockLevel[] | undefined, place: string) =>
   levels?.find((l) => l.location_id === place);
 
-/** This branch's maximum, when `min` (millionths of a base unit) goes over it. */
-export function maximumUnder(
-  levels: readonly StockLevel[] | undefined,
-  place: string,
-  min: bigint,
-): bigint | null {
-  const max = micro(levelAt(levels, place)?.max_qty);
-  return max !== null && min > max ? max : null;
-}
-
-/** The levels to save: only this branch's minimum changes; other branches, areas, maximums and
- * tolerances stay. A maximum the new minimum goes over is taken out: the server refuses the pair. */
-export function withMinimum(
+/** The levels to save: only what `change` says of this branch; its area and tolerance, and the
+ * other branches, stay. */
+export function withLevels(
   levels: readonly StockLevel[],
   place: string,
-  min: DecimalString,
+  change: Pick<StockLevel, 'min_qty' | 'max_qty'>,
 ): StockLevel[] {
   const mine = levelAt(levels, place);
-  if (mine === undefined) return [...levels, { location_id: place, min_qty: min }];
-  const over = maximumUnder(levels, place, micro(min) ?? 0n) !== null;
-  return levels.map((l) =>
-    l === mine ? { ...l, min_qty: min, ...(over ? { max_qty: null } : {}) } : l,
-  );
+  if (mine === undefined) return [...levels, { location_id: place, ...change }];
+  return levels.map((l) => (l === mine ? { ...l, ...change } : l));
 }
 
 /** A count's differences: a gram or a hundredth of a piece is rounding, not a change. */

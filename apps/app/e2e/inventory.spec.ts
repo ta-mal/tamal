@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Route } from '@playwright/test';
 import { expect, type Page, test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, navigation, signInDemo } from './shell-helpers';
 
 /**
  * Inventario (#184), against the mock API. Every test has a storeroom of its own (`scoped.ts`):
@@ -17,6 +17,49 @@ const recipe = (page: Page, name: string) =>
     .getByRole('button', { name: new RegExp(`^${name.replace(/[()]/g, '\\$&')}`) });
 const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+
+/** What a kilo, a litre or a piece costs is in its panel. */
+async function expectCost(page: Page, name: string, cost: string): Promise<void> {
+  await row(page, name).click();
+  const panel = page.getByRole('dialog', { name: new RegExp(`^${name}`) });
+  await expect(panel.locator('.inv-facts')).toContainText(cost);
+  await panel.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(panel).toHaveCount(0);
+}
+/** The bar of a row as drawn, in percent of it: how full, and where the line is. */
+const bar = (page: Page, name: string) =>
+  row(page, name).evaluate((r) => {
+    const css = (what: string, prop: 'width' | 'left') =>
+      parseFloat(r.querySelector<HTMLElement>(what)?.style[prop] ?? 'NaN');
+    return [css('.grow-bar-part', 'width'), css('.grow-bar-mark', 'left')];
+  });
+const filter = (page: Page, name: RegExp) =>
+  page.getByRole('group', { name: 'Filtrar insumos' }).getByRole('button', { name });
+
+interface Shelf {
+  on_hand?: string;
+  min_qty?: string | null;
+  max_qty?: string | null;
+}
+/** The server's answer with other amounts for some ingredients. */
+async function shelves(page: Page, by: Record<string, Shelf>): Promise<void> {
+  interface Level {
+    min_qty?: string | null;
+    max_qty?: string | null;
+  }
+  await page.route(/\/v1\/(ingredients|inventory\/stock)(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      items: { name: string; on_hand?: string; levels?: Level[] }[];
+    };
+    for (const i of body.items) {
+      const { on_hand, ...level } = by[i.name] ?? {};
+      if (i.levels) i.levels = i.levels.map((l) => ({ ...l, ...level }));
+      else if (on_hand !== undefined) i.on_hand = on_hand;
+    }
+    await route.fulfill({ response, json: body });
+  });
+}
 
 async function openPlace(page: Page): Promise<void> {
   const more = navigation(page).getByRole('button', { name: 'Más' });
@@ -42,10 +85,10 @@ async function openRecipes(page: Page): Promise<void> {
 test.describe('Insumos (#184)', () => {
   test('lists what is left, what needs attention first, and finds by name', async ({ page }) => {
     await openInventory(page);
-    await expect(row(page, 'Aguacate Hass')).toHaveText(/Queda poco.*700 g.*\$89\.00 por kg/);
-    await expect(row(page, 'Piña')).toHaveText(/Para revisar.*−505 g/);
+    await expect(row(page, 'Aguacate Hass')).toHaveText(/Bajo mínimo.*700 g.*3 kg.*8 kg/);
+    await expect(list(page)).not.toContainText('$');
     const names = await list(page).getByRole('button').allInnerTexts();
-    const marked = names.map((t) => /Queda poco|Se acabó|Para revisar/.test(t));
+    const marked = names.map((t) => /Bajo mínimo|Se acabó|Por contar/.test(t));
     expect(marked.lastIndexOf(true)).toBeLessThan(marked.indexOf(false));
     await expect(row(page, 'Salsa verde')).toHaveCount(0); // a preparation has no stock
 
@@ -75,7 +118,8 @@ test.describe('Insumos (#184)', () => {
 
     await expect(page.getByText('Llegada guardada: 2 kg de Aguacate Hass')).toBeVisible();
     await expect(box).toHaveCount(0);
-    await expect(row(page, 'Aguacate Hass')).toHaveText(/2\.7 kg.*\$100\.00 por kg/);
+    await expect(row(page, 'Aguacate Hass')).toContainText('2.7 kg');
+    await expectCost(page, 'Aguacate Hass', '$100.00 por kg');
 
     // the box is remembered
     await click(page, 'Llegó mercancía');
@@ -86,7 +130,8 @@ test.describe('Insumos (#184)', () => {
 
     await click(page, 'Deshacer');
     await expect(page.getByText('Llegada deshecha')).toBeVisible();
-    await expect(row(page, 'Aguacate Hass')).toHaveText(/700 g.*\$89\.00 por kg/);
+    await expect(row(page, 'Aguacate Hass')).toContainText('700 g');
+    await expectCost(page, 'Aguacate Hass', '$89.00 por kg');
   });
 
   test('goods in without IVA; a failure keeps what was typed and a double tap saves once', async ({
@@ -115,7 +160,8 @@ test.describe('Insumos (#184)', () => {
     await expect(box.getByLabel('¿Cuánto pagaste?')).toHaveValue('40,5');
     fail = false;
     await box.getByRole('button', { name: 'Guardar llegada' }).dblclick();
-    await expect(row(page, 'Aguacate Hass')).toHaveText(/1\.2 kg.*\$81\.00 por kg/);
+    await expect(row(page, 'Aguacate Hass')).toContainText('1.2 kg');
+    await expectCost(page, 'Aguacate Hass', '$81.00 por kg');
     expect(keys).toHaveLength(2);
     expect(new Set(keys).size).toBe(1);
   });
@@ -171,20 +217,6 @@ test.describe('Insumos (#184)', () => {
     await expect(box.getByRole('radio', { name: 'Caducó', exact: true })).toBeVisible();
     await expect(box.getByRole('radio', { name: 'Otro', exact: true })).toBeVisible();
     await expect(box.getByRole('radio', { name: 'Se cayó', exact: true })).toHaveCount(0);
-  });
-
-  test('a minimum over the maximum says so and takes the maximum out', async ({ page }) => {
-    await openInventory(page);
-    await row(page, 'Aguacate Hass').click();
-    const box = sheet(page, 'Aguacate Hass');
-    const min = box.getByLabel('Queda poco si hay menos de (kg)');
-    await min.fill('500');
-    await expect(box.getByText(/^Es más que los .+ que quieres tener\./)).toBeVisible();
-    const sent = page.waitForRequest((r) => r.method() === 'PATCH');
-    await box.getByRole('button', { name: 'Guardar insumo' }).click();
-    const body = (await sent).postDataJSON() as { levels: { max_qty?: string | null }[] };
-    expect(body.levels.some((l) => l.max_qty === null)).toBe(true);
-    await expect(box).toHaveCount(0);
   });
 
   test('a count: only what was typed, reviewed against the stock of now, then undone', async ({
@@ -259,19 +291,371 @@ test.describe('Insumos (#184)', () => {
     await page.keyboard.press('Escape'); // twice in a row never closes it
     await expect(box.getByLabel('Nombre')).toHaveValue('Epazote');
     await box.getByRole('button', { name: 'Guardar insumo' }).click();
-    await expect(row(page, 'Epazote')).toHaveText(/Se acabó.*0 g.*\$30\.00 por kg/);
+    await expect(row(page, 'Epazote')).toHaveText(/Se acabó.*0 g/);
+    await expectCost(page, 'Epazote', '$30.00 por kg');
+  });
+});
 
-    await row(page, 'Carne al pastor').click();
-    const meat = sheet(page, 'Carne al pastor (adobada)');
-    await expect(meat.getByRole('list', { name: 'Últimos movimientos' })).toBeVisible();
-    await expect(meat.getByText('Se mide en')).toHaveCount(0);
-    await meat.getByLabel('Queda poco si hay menos de (kg)').fill('20');
-    const sent = page.waitForRequest((r) => r.method() === 'PATCH');
-    await meat.getByRole('button', { name: 'Guardar insumo' }).click();
-    const body = (await sent).postDataJSON() as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(['levels', 'version']);
-    await expect(row(page, 'Carne al pastor')).toContainText('Queda poco');
-    await expect(row(page, 'Carne al pastor')).toBeFocused();
+test.describe('the level of each insumo and its panel (#2067)', () => {
+  const panelOf = (page: Page) => sheet(page, 'Aguacate Hass');
+  const save = (page: Page, name = 'Aguacate Hass') =>
+    sheet(page, name).getByRole('button', { name: 'Guardar', exact: true }).click();
+
+  test('C1: the bar and its line are the amounts of the insumo', async ({ page }) => {
+    await openInventory(page);
+    // 700 g and 3 kg of 8 kg
+    await expect.poll(() => bar(page, 'Aguacate Hass')).toEqual([8.75, 37.5]);
+    // drawn where they say, not only written
+    await animationsEnded(page);
+    const [full, part] = await row(page, 'Aguacate Hass').evaluate((r) =>
+      ['.grow-bar-track', '.grow-bar-part'].map(
+        (c) => r.querySelector(c)?.getBoundingClientRect().width ?? 0,
+      ),
+    );
+    expect((part ?? 0) / (full ?? 1)).toBeCloseTo(0.0875, 2);
+  });
+
+  test('C2 and C3: with no maximum there is no bar; over it the bar is full and the figure real', async ({
+    page,
+  }) => {
+    await shelves(page, {
+      Limón: { max_qty: null },
+      Sal: { on_hand: '9000' }, // of 5 kg
+      Ajo: { on_hand: '300', max_qty: '300' }, // minimum and maximum are 300 g
+      Arroz: { on_hand: '0', min_qty: '0' },
+      Azúcar: { min_qty: null },
+    });
+    await openInventory(page);
+    await expect(row(page, 'Limón')).toHaveText(/2\.33 kg.*1 kg.*—/);
+    await expect(row(page, 'Limón').locator('.grow-bar')).toHaveCount(0);
+    // and its figures stay under their headings
+    const columns = (name: string) =>
+      row(page, name)
+        .locator('.inv-figure')
+        .evaluateAll((all) => all.map((f) => Math.round(f.getBoundingClientRect().left)));
+    expect(await columns('Limón')).toEqual(await columns('Cilantro'));
+    await expect(row(page, 'Sal')).toHaveText(/9 kg.*1 kg.*5 kg/);
+    await row(page, 'Sal').scrollIntoViewIfNeeded();
+    await expect.poll(() => bar(page, 'Sal')).toEqual([100, 20]);
+    // a full shelf is not about to run out
+    await row(page, 'Ajo').scrollIntoViewIfNeeded();
+    await expect.poll(() => bar(page, 'Ajo')).toEqual([100, 100]);
+    await expect(row(page, 'Ajo').locator('.inv-badge')).toHaveCount(0);
+    // a minimum of zero is written and draws no line; nor does none
+    await expect(row(page, 'Arroz')).toHaveText(/Se acabó.*0 g.*0 g.*10 kg/);
+    await expect(row(page, 'Arroz').locator('.grow-bar-mark')).toHaveCount(0);
+    await expect(row(page, 'Azúcar')).toHaveText(/4\.5 kg.*—.*10 kg/);
+    await expect(row(page, 'Azúcar').locator('.grow-bar-mark')).toHaveCount(0);
+  });
+
+  test('C4: below zero says Por contar, and no figure below zero is written', async ({ page }) => {
+    const minus = async (where: string) => {
+      expect(await page.locator('.inventory').first().innerText(), where).not.toMatch(/[−-]\s?505/);
+    };
+    await openInventory(page);
+    await expect(row(page, 'Piña')).toHaveText(/Por contar.*—.*1\.5 kg.*5 kg/);
+    await filter(page, /^Por contar/).click();
+    await expect(filter(page, /^Por contar/)).toHaveText('Por contar (1)');
+    await expect(list(page).getByRole('button')).toHaveCount(1);
+    await expect(row(page, 'Piña')).toBeVisible();
+    await minus('list');
+    await row(page, 'Piña').click();
+    const box = sheet(page, 'Piña');
+    await expect(box.locator('.inv-facts')).toHaveText(/Existencia—\s*Por contar/);
+    await expect(box.getByRole('list', { name: 'Últimos movimientos' })).toBeVisible();
+    await minus('panel');
+    await box.getByRole('button', { name: 'Cerrar' }).click();
+
+    for (const action of ['Llegó mercancía', 'Merma']) {
+      await click(page, action);
+      await sheet(page, action).getByRole('searchbox').fill('piña');
+      await expect(sheet(page, action).getByRole('button', { name: /^Piña/ })).toHaveText('Piña—');
+      await sheet(page, action).getByRole('button', { name: 'Cerrar' }).click();
+    }
+    await click(page, 'Contar');
+    await page.getByLabel(/^¿Cuánto hay de Piña/).fill('2');
+    await click(page, 'Revisar conteo');
+    await expect(sheet(page, 'Revisa tu conteo').getByRole('list')).toContainText(
+      'Debía haber —. Contaste 2 kg',
+    );
+    await expect(sheet(page, 'Revisa tu conteo').getByRole('list')).not.toContainText('más');
+    await click(page, 'Guardar conteo');
+    await filter(page, /^Todo/).click();
+    await expect(row(page, 'Piña')).toContainText('2 kg');
+    await expect(filter(page, /^Por contar/)).toHaveText('Por contar (0)');
+    await click(page, 'Conteos');
+    await expect(page.getByText(/Debía haber —\. Contaste 2\skg\./)).toBeVisible();
+  });
+
+  test('the filters count, narrow the list and work with the search', async ({ page }) => {
+    await openInventory(page);
+    await expect(filter(page, /^Todo/)).toHaveAttribute('aria-pressed', 'true');
+    await filter(page, /^Por terminarse/).click();
+    await expect(filter(page, /^Por terminarse/)).toHaveText('Por terminarse (2)');
+    await expect(list(page).getByRole('button')).toHaveText([/^Bistec de res/, /^Chile serrano/]);
+    await page.getByRole('searchbox', { name: 'Buscar insumo' }).fill('chile');
+    await expect(list(page).getByRole('button')).toHaveText([/^Chile serrano/]);
+    await click(page, 'Borrar búsqueda');
+    await filter(page, /^Bajo mínimo/).click();
+    await expect(list(page).getByRole('button')).toHaveText([/^Aguacate Hass/]);
+  });
+
+  test('C5: a count from the panel is what there is, leaves its movement and is undone', async ({
+    page,
+  }) => {
+    await openInventory(page);
+    await row(page, 'Aguacate Hass').click();
+    await panelOf(page).getByLabel('Cantidad contada (kg)').fill('4.5');
+    const sent = page.waitForRequest((r) => r.url().endsWith('/v1/inventory/quick-counts'));
+    await save(page);
+    const body = (await sent).postDataJSON() as { lines: { entries: unknown }[] };
+    expect(body.lines).toHaveLength(1);
+    expect(body.lines[0]?.entries).toEqual([{ qty: '4.5', unit: 'kg' }]);
+    await expect(page.getByText('Conteo guardado: 4.5 kg de Aguacate Hass')).toBeVisible();
+    await expect(panelOf(page)).toHaveCount(0);
+    await expect(row(page, 'Aguacate Hass')).toContainText('4.5 kg');
+    await expect(row(page, 'Aguacate Hass')).toBeFocused();
+    await expect.poll(() => bar(page, 'Aguacate Hass')).toEqual([56.25, 37.5]);
+
+    await row(page, 'Aguacate Hass').click();
+    await expect(
+      panelOf(page)
+        .getByRole('list', { name: 'Últimos movimientos' })
+        .getByRole('listitem')
+        .first(),
+    ).toHaveText(/Conteo.*\+3\.8 kg/);
+    await panelOf(page).getByRole('button', { name: 'Cerrar' }).click();
+    await click(page, 'Deshacer');
+    await expect(row(page, 'Aguacate Hass')).toContainText('700 g');
+  });
+
+  test('C5: what moves with the panel open does not change what was counted', async ({ page }) => {
+    await openInventory(page);
+    await row(page, 'Aguacate Hass').click();
+    await panelOf(page).getByLabel('Cantidad contada (kg)').fill('4');
+    // 200 g leave from another device meanwhile
+    const gone = await page.evaluate(async () => {
+      const headers = { authorization: 'Bearer mock-owner', 'content-type': 'application/json' };
+      const read = async <T>(url: string) => (await (await fetch(url, { headers })).json()) as T;
+      const me = await read<{ locations: { id: string }[] }>('/v1/me');
+      const location_id = me.locations[0]?.id ?? '';
+      const stock = await read<{ items: { ingredient_id: string; name: string }[] }>(
+        `/v1/inventory/stock?location_id=${location_id}`,
+      );
+      const subject_id = stock.items.find((i) => i.name === 'Aguacate Hass')?.ingredient_id;
+      const waste = {
+        location_id,
+        subject_kind: 'ingredient',
+        subject_id,
+        qty: '200',
+        unit: 'g',
+        reason_code: 'other',
+      };
+      const body = JSON.stringify(waste);
+      return (await fetch('/v1/inventory/waste', { method: 'POST', headers, body })).status;
+    });
+    expect(gone).toBe(201);
+    await save(page);
+    await expect(row(page, 'Aguacate Hass')).toContainText('4 kg');
+    await row(page, 'Aguacate Hass').click();
+    // from the 500 g there were at that moment, not the 700 of when it was opened
+    await expect(
+      panelOf(page)
+        .getByRole('list', { name: 'Últimos movimientos' })
+        .getByRole('listitem')
+        .first(),
+    ).toHaveText(/Conteo.*\+3\.5 kg/);
+  });
+
+  test('C5: a lost answer, sent again, is one count; another figure is another count', async ({
+    page,
+  }) => {
+    await openInventory(page);
+    const keys: (string | undefined)[] = [];
+    let lose = true;
+    await page.route('**/v1/inventory/quick-counts', async (route) => {
+      keys.push(route.request().headers()['idempotency-key']);
+      if (!lose) return route.continue();
+      await route.fetch(); // it arrived; its answer did not
+      return route.abort();
+    });
+    await row(page, 'Aguacate Hass').click();
+    const box = panelOf(page);
+    await box.getByLabel('Cantidad contada (kg)').fill('2');
+    await save(page);
+    await expect(box.getByText(/^No se pudo guardar/)).toBeVisible();
+    await expect(box.getByLabel('Cantidad contada (kg)')).toHaveValue('2');
+    await save(page);
+    await expect.poll(() => keys.length).toBe(2);
+    await expect(box.getByRole('button', { name: 'Guardar', exact: true })).toBeEnabled();
+    expect(keys[1]).toBe(keys[0]);
+    lose = false;
+    await box.getByLabel('Cantidad contada (kg)').fill('2.5');
+    await save(page);
+    await expect(row(page, 'Aguacate Hass')).toContainText('2.5 kg');
+    expect(keys[2]).not.toBe(keys[0]);
+    await row(page, 'Aguacate Hass').click();
+    const moves = box.getByRole('list', { name: 'Últimos movimientos' }).getByRole('listitem');
+    await expect(moves.nth(0)).toHaveText(/Conteo.*\+500 g/);
+    await expect(moves.nth(1)).toHaveText(/Conteo.*\+1\.3 kg/); // once
+  });
+
+  test('saving leaves the page where it was', async ({ page }) => {
+    await openInventory(page);
+    const last = row(page, 'Tomate verde');
+    await last.scrollIntoViewIfNeeded();
+    await animationsEnded(page);
+    await last.click();
+    const box = sheet(page, 'Tomate verde');
+    await animationsEnded(page);
+    const at = async () => (await last.boundingBox())?.y ?? NaN;
+    const before = await at();
+    await box.getByLabel('Máximo (kg)').fill('9');
+    await save(page, 'Tomate verde');
+    await expect(last).toHaveText(/2 kg.*9 kg/);
+    await expect(box).toHaveCount(0);
+    await animationsEnded(page);
+    expect(Math.abs((await at()) - before)).toBeLessThan(2);
+  });
+
+  test('C7: an account that cannot write reads the panel, with nothing to type or save', async ({
+    page,
+  }) => {
+    await page.route('**/v1/me', async (route) => {
+      const response = await route.fetch();
+      const me = (await response.json()) as object;
+      await route.fulfill({ response, json: { ...me, role: 'support' } });
+    });
+    await openInventory(page);
+    await expect(page.getByRole('button', { name: 'Contar', exact: true })).toHaveCount(0);
+    await row(page, 'Aguacate Hass').click();
+    const box = panelOf(page);
+    await expect(box.locator('.inv-facts')).toHaveText(/700 g.*Mínimo3 kg.*Máximo8 kg/);
+    await expect(box.locator('input')).toHaveCount(0);
+    await expect(box.getByRole('button')).toHaveText(['Cerrar']);
+  });
+
+  test('a count that was saved is not sent again when its levels fail', async ({ page }) => {
+    await openInventory(page);
+    let counts = 0;
+    let fail = true;
+    page.on('request', (r) => {
+      if (r.url().endsWith('/v1/inventory/quick-counts')) counts += 1;
+    });
+    await page.route('**/v1/ingredients/*', (route) =>
+      route.request().method() === 'PATCH' && fail ? route.abort() : route.continue(),
+    );
+    await row(page, 'Aguacate Hass').click();
+    const box = panelOf(page);
+    await box.getByLabel('Cantidad contada (kg)').fill('2');
+    await box.getByLabel('Máximo (kg)').fill('10');
+    await save(page);
+    await expect(box.getByText(/^No se pudo guardar/)).toBeVisible();
+    await expect(box.getByLabel('Cantidad contada (kg)')).toHaveValue('');
+    await expect(box.locator('.inv-facts')).toContainText('2 kg');
+    fail = false;
+    await save(page);
+    await expect(row(page, 'Aguacate Hass')).toHaveText(/2 kg.*3 kg.*10 kg/);
+    expect(counts).toBe(1);
+  });
+
+  test('levels whose answer was lost can be put back, and a lone point erases nothing', async ({
+    page,
+  }) => {
+    await openInventory(page);
+    let lose = true;
+    await page.route('**/v1/ingredients/*', async (route) => {
+      if (route.request().method() !== 'PATCH' || !lose) return route.continue();
+      lose = false;
+      await route.fetch(); // it was saved; its answer did not arrive
+      return route.abort();
+    });
+    await row(page, 'Aguacate Hass').click();
+    const box = panelOf(page);
+    const max = box.getByLabel('Máximo (kg)');
+    await max.fill('10');
+    await save(page);
+    await expect(box.getByText(/^No se pudo guardar/)).toBeVisible();
+    await expect(row(page, 'Aguacate Hass')).toContainText('10 kg');
+    await max.fill('.');
+    await save(page);
+    await expect(box.getByText('Escribe la cantidad con números.')).toBeVisible();
+    await max.fill('8');
+    await save(page);
+    await expect(box).toHaveCount(0);
+    await expect(row(page, 'Aguacate Hass')).toHaveText(/3 kg.*8 kg/);
+  });
+
+  test('two insumos with the same name can still be counted', async ({ page }) => {
+    await page.route(/\/v1\/ingredients(\?|$)/, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { items: { name: string }[] };
+      const twin = body.items.find((i) => i.name === 'Limón');
+      if (twin) twin.name = 'Aguacate hass';
+      await route.fulfill({ response, json: body });
+    });
+    await openInventory(page);
+    await list(page).getByText('Aguacate Hass', { exact: true }).click();
+    await panelOf(page).getByLabel('Cantidad contada (kg)').fill('2');
+    await save(page);
+    await expect(page.getByText('Conteo guardado: 2 kg de Aguacate Hass')).toBeVisible();
+  });
+
+  test('C6: a minimum over the maximum is an error in its field; equal is fine', async ({
+    page,
+  }) => {
+    await openInventory(page);
+    const sent: Record<string, unknown>[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') sent.push(r.postDataJSON() as Record<string, unknown>);
+    });
+    await row(page, 'Aguacate Hass').click();
+    const box = panelOf(page);
+    const min = box.getByLabel('Mínimo (kg)');
+    await min.fill('9');
+    await save(page);
+    await expect(box.getByText('El mínimo no puede ser mayor que el máximo.')).toBeVisible();
+    await expect(min).toHaveAttribute('aria-invalid', 'true');
+    await expect(min).toBeFocused();
+    expect(sent).toEqual([]);
+    await min.fill('8');
+    await save(page);
+    await expect(box).toHaveCount(0);
+    await expect(row(page, 'Aguacate Hass')).toHaveText(/700 g.*8 kg.*8 kg/);
+    expect(Object.keys(sent[0] ?? {}).sort()).toEqual(['levels', 'version']);
+
+    await row(page, 'Aguacate Hass').click();
+    await min.fill('');
+    await box.getByLabel('Máximo (kg)').fill('');
+    await save(page);
+    await expect(row(page, 'Aguacate Hass')).toHaveText(/700 g.*—.*—/);
+    await expect(row(page, 'Aguacate Hass').locator('.grow-bar')).toHaveCount(0);
+  });
+
+  test('closing with something typed asks; its name, cost and prices are in the panel', async ({
+    page,
+  }) => {
+    await openInventory(page);
+    await row(page, 'Aguacate Hass').click();
+    const box = panelOf(page);
+    await box.getByText('Historial de precio').click();
+    await expect(
+      box.getByRole('list', { name: 'Historial de precio' }).getByRole('listitem').first(),
+    ).toContainText('por kg');
+    await box.getByText('Nombre y costo').click();
+    await box.getByLabel('Nombre', { exact: true }).fill('');
+    await box.getByText('Nombre y costo').click(); // folded: the error opens it
+    await save(page);
+    await expect(box.getByText('Escribe el nombre.')).toBeVisible();
+    await expect(box.getByLabel('Nombre', { exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(box.getByText('¿Salir sin guardar?')).toBeVisible();
+    await box.getByRole('button', { name: 'Seguir aquí' }).click();
+    await box.getByLabel('Nombre', { exact: true }).fill('Aguacate');
+    await box.getByLabel('Costo por kg, sin IVA').fill('95');
+    await save(page);
+    await expect(row(page, 'Aguacate')).toContainText('700 g');
+    await expectCost(page, 'Aguacate', '$95.00 por kg');
   });
 });
 
@@ -444,10 +828,13 @@ for (const [size, width, height] of [
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openInventory(page);
     const check = async (name: string) => {
+      await animationsEnded(page);
       const wide = await page.evaluate(() =>
-        [...document.querySelectorAll('html, .panel, .pos-sheet, .pos-sheet-body')].some(
-          (e) => e.scrollWidth > e.clientWidth + 1,
-        ),
+        [
+          ...document.querySelectorAll(
+            'html, .panel, .pos-sheet, .pos-sheet-body, .slide-panel-body',
+          ),
+        ].some((e) => e.scrollWidth > e.clientWidth + 1),
       );
       expect(wide, name).toBe(false);
       const { violations } = await new AxeBuilder({ page }).include('.inventory').analyze();
