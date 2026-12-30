@@ -77,6 +77,45 @@ export function newestFirst<E extends ExpenseLike>(rows: readonly E[]): E[] {
   );
 }
 
+/** One fixed colour per category, by its place in the API's list (DESIGN.md, Meaning); past six, grey. */
+const CATEGORY_COLORS = [
+  'var(--split-payroll)',
+  'var(--split-supplies)',
+  'var(--split-expenses)',
+  'var(--sales)',
+  'var(--level-low)',
+  'var(--split-fees)',
+];
+
+export interface CategoryPart {
+  id: string;
+  value: number;
+  color: string;
+}
+
+/**
+ * What the listed expenses add up to per category, in the API's order of categories. The income
+ * statement has sums by category too, but with the fixed costs in them: not what this list shows.
+ */
+export function categoryParts(
+  rows: readonly { category_id: string; amount: number }[],
+  categories: readonly { id: string }[],
+): CategoryPart[] {
+  const sums = new Map<string, number>();
+  for (const e of rows) sums.set(e.category_id, (sums.get(e.category_id) ?? 0) + e.amount);
+  const place = (id: string) => {
+    const at = categories.findIndex((c) => c.id === id);
+    return at < 0 ? categories.length : at;
+  };
+  return [...sums]
+    .sort(([a], [b]) => place(a) - place(b))
+    .map(([id, value]) => ({
+      id,
+      value,
+      color: CATEGORY_COLORS[place(id)] ?? 'var(--chart-neutral)',
+    }));
+}
+
 // "+ Nuevo gasto" on Resumen opens Gastos y nómina with the form open: a one-shot mark in the
 // address bar that the expenses screen reads once and clears.
 const NEW_MARK = 'gasto';

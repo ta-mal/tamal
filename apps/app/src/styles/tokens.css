@@ -80,4 +80,5 @@
   --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-sans); /* figures: the same letter, with digits of one width */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-slide: cubic-bezier(0.32, 0.72, 0, 1); /* panels, tabs and bars that travel */
 }

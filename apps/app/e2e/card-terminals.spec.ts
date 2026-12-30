@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, navigation, signInDemo } from './shell-helpers';
 
 /**
  * Card fees by terminal (#1400) against the mock API: Desglose's "Comisiones de tarjeta" and
@@ -38,6 +38,7 @@ async function toTerminals(page: Page): Promise<void> {
     await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
   else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
   await page.getByRole('tab', { name: 'Terminales' }).click();
+  await animationsEnded(page); // the view slides in, and axe reads colours
 }
 
 const BANORTE = {

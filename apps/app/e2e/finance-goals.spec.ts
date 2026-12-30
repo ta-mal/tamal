@@ -218,12 +218,18 @@ test('the goals window fades as it opens and never moves, and stays still with r
   expect(await motion()).toEqual(['goals-in', 'goals-dim']);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await motion()).toEqual(['none', 'none']);
-  // every window of Finanzas opens the same way (#1398)
+  // the redesign's panel slides instead (#2053)
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('button', { name: /Nuevo gasto/ }).click();
-  const expense = page.locator('dialog.pos-sheet');
-  await expect(expense).toBeVisible();
-  const name = () => expense.evaluate((el) => getComputedStyle(el).animationName);
+  const expense = page.getByRole('dialog', { name: 'Nuevo gasto' });
+  await expect(expense).toHaveCSS('animation-name', 'slide-panel-in');
+  await expense.getByRole('button', { name: 'Cerrar' }).click();
+  // every other window of Finanzas opens the same way (#1398)
+  await page.getByRole('tab', { name: 'Costos fijos' }).click();
+  await page.getByRole('button', { name: /Nuevo costo fijo/ }).click();
+  const cost = page.locator('dialog.pos-sheet');
+  await expect(cost).toBeVisible();
+  const name = () => cost.evaluate((el) => getComputedStyle(el).animationName);
   expect(await name()).toBe('goals-in');
   // the same sheet outside Finanzas (the POS) stays still, so no tap is lost (#1332)
   await page.locator('.ledger-home').evaluate((el) => {

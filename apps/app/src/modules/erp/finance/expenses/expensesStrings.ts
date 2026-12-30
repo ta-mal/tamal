@@ -8,6 +8,7 @@ export const EXPENSES_ES = {
   empty: 'Aún no hay gastos este mes',
   unknownCategory: 'Sin categoría',
   list: 'Gastos de este mes',
+  byCategory: 'Gastos por categoría',
   saved: 'Gasto guardado',
   duplicate: 'Este gasto ya se había guardado con los datos anteriores; revísalo en la lista',
   photo: {

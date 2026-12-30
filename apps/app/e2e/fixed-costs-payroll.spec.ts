@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, navigation, signInDemo } from './shell-helpers';
 
 /**
  * Finanzas › Gastos y nómina › Costos fijos and Nómina (#1117) against the mock API (it answers
@@ -27,6 +27,7 @@ async function openView(page: Page, view: 'Costos fijos' | 'Nómina'): Promise<v
   // Gastos stays the default view
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
   await page.getByRole('tab', { name: view }).click();
+  await animationsEnded(page); // the view slides in, and axe reads colours
 }
 
 const settled = (sheet: ReturnType<Page['getByRole']>) =>
