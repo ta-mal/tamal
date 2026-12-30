@@ -17,6 +17,8 @@ import { Spinner } from '../../ui/Shell';
 export interface Note {
   text: string;
   tone: 'ok' | 'error';
+  /** A button beside an ok note ("Deshacer"). */
+  action?: { label: string; onClick: () => void };
 }
 
 /** A write's words when it fails: the server's own plain Spanish, else ours. */
@@ -137,10 +139,28 @@ export function useFocusReturn(
 }
 
 /** Said after a write, and read out by screen readers. */
-export function Notes({ note }: { note: Note | null }) {
+export function Notes({ note, busy = false }: { note: Note | null; busy?: boolean }) {
   return (
     <div aria-live="polite">
-      {note !== null && note.tone === 'ok' && <p className="notice notice-ok">{note.text}</p>}
+      {note !== null && note.tone === 'ok' && (
+        <p className="notice notice-ok">
+          {note.text}
+          {note.action !== undefined && (
+            <>
+              {' '}
+              <button
+                type="button"
+                id="note-action"
+                className="btn btn-outline"
+                disabled={busy}
+                onClick={note.action.onClick}
+              >
+                {note.action.label}
+              </button>
+            </>
+          )}
+        </p>
+      )}
       {note !== null && note.tone === 'error' && (
         <p className="notice notice-error" role="alert">
           {note.text}

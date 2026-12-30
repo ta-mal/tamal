@@ -1103,6 +1103,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | DELETE | `/v1/staff/{id}` | Archive a staff member | `staff.manage` |
 | PUT | `/v1/staff/{id}/pin` | Set a person's PIN | `staff.manage` |
 | GET | `/v1/locations/{id}/staff-today` | Who works today at a location (v0.169.0, #1736) | `pos.reopen` |
+| GET | `/v1/locations/{id}/tablets` | How the location's tablets are (#1927) | `pos.reopen` |
 
 **Who works today** (v0.169.0, #1736, proposed, recommended default "caja-con-fondo"). A manager's
 Caja says "Hoy trabajan: Ana, Beto, Chuy". `GET /v1/locations/{id}/staff-today` lists every person
@@ -1113,6 +1114,24 @@ Only someone who may reopen (`pos.reopen`: owner, admin, manager) is told, with 
 a PIN session's token (`tamal_pos_core.staff_today.may_see_staff_today`, vectors
 `staff_today.json`); anyone else is `403` before the location is read, a location not the caller's
 is `404`. It names people, never money: an open shift's figures stay `pos.reopen`'s (5.5, #1666).
+
+**How the location's tablets are** (#1927, proposed, recommended default "tablets-al-dia").
+At closing a manager asks "¿todo al día?" of every tablet, not only the one in her hand.
+`GET /v1/locations/{id}/tablets` lists every paired device of the location (an un-paired one is left
+out), by name, at most `TABLETS_MAX` (100): `connected` when the server heard from it within
+`connected_within_seconds` (180) of `server_time`, by the server's clock; `last_seen_at`
+(`pos_device.last_seen_at`, written at most once a minute); `unsent`, what its latest pull said it had
+not sent (`outbox_count`, section 9), null when no pull said it since its pairing or since its last push
+began (the push empties the report); `this_device` for the device of the caller's PIN session. Only
+someone who may reopen is told, with their own account or a PIN session's token
+(`tamal_pos_core.tablets.may_see_tablets`); anyone else is `403` before the location is read, a location
+not the caller's is `404`, a device token is `401`. It names devices, never tokens, salts, ids, folio
+prefixes, people or money; the rows are read as the backend after those checks, since `pos_device`'s
+policy asks `devices.manage`, which a PIN session never holds. The tablet sends `outbox_count` (the
+orders, shifts and cash movements of the location still on their way; a refused one is not) and
+`outbox_oldest_at` (when some wait) on every pull since #1927. The mock keeps every device's
+report for this list, but its guest checkout gate hears only the demo device's (browser tests share one
+mock); the real gate is unchanged.
 
 **Settings**
 
@@ -1139,6 +1158,12 @@ else (`422 validation_error` otherwise): a sold line keeps the rate it was sold 
 1 to 120 characters. Every change
 is audited and reaches the devices in their next pull. Settings are saved when the restaurant's
 document holds the rate, the tips and the four reason lists (`app.tenant_settings_saved`).
+
+`chart_colors` (TM-2056, proposed) is the color of each concept in the charts: `supplies`,
+`payroll`, `expenses`, `fixed_costs`, `commissions` and `dish_cost`, each a `PaletteColor` key
+(`naranja`, `lila`, `celeste`, `rosa`, `amarillo`, `azul`, `lima`, `arena`, `durazno`, `gris`), never
+a hex code: the app decides how each looks. A `PATCH` that changes one sends all six; a restaurant
+that never saved them reads the starters. Profit and sales keep fixed colors and are not here.
 
 **Inventory**
 
@@ -1262,6 +1287,13 @@ only the corrections in the cash out's own shift and location, through correctio
 count: as in the drawer (money rule 14), one filed in another shift changes nothing (migration
 `20261227200000_pos_expense_own_drawer.sql`, which syncs again every expense a correction changed).
 
+An expense category has a `color` (TM-2056, proposed), a `PaletteColor` key. Created without one,
+it gets the first color of the palette no category of the restaurant uses, inactive ones included;
+with the ten used, the least used one. Two categories may share a color; one outside the palette is
+`422`. "Sin categoría", which the server finds by name for a drawer's cash out with no category, is
+neither renamed nor deactivated, and an inactive category cannot take its name (`409 conflict`);
+its color can change.
+
 The income statement (v0.69.0, TM-1356; v0.71.0, TM-1375): `gross_profit` = `net_sales` -
 `cost_of_goods` - `waste_value` - `inventory_shortage`; `net_profit` = `gross_profit` - `expenses` - `payroll` - `card_fees`, and
 `net_margin_pct` is it over `net_sales`. Food thrown away is a cost of sales, on its own line. A
@@ -1338,6 +1370,16 @@ out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own 
 less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
 (the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,
 to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish.
+Since TM-2030 (proposed, recommended default, waiter loop r105), `hour` and `staff` say the dish refunds too, as the corte's
+"Devoluciones": the total and every row carry `dish_refunds`, and `net_sales` keeps the sale (the corte's), so
+`net_sales - dish_refunds` is the corte's "Venta neta (con IVA)" and the screen's "Vendido", and the rows' add up to the total's.
+A refund counts as the corte counts it: each `dish_refunded` the contract reads whose payment is on its bill (over the rule or
+not), at its `amount` (never its tip), on the business date of its own `at` (the location's time zone and cutoff), never before
+its bill's (#1687's rule), for a bill of a business date up to 7 days before it (`REFUND_REACH_DAYS`, as the corte reads them);
+the server reads those older bills only for their refunds. `hour`: the local hour of its `at` (a row may hold only a refund:
+`tickets` 0, `net_sales` 0). `staff`: who held the table when the payment it gives back was taken (whom that payment's sale is
+credited to), else who held the bill when it closed; rows sort by `net_sales - dish_refunds`. The tip a refund gave back comes
+off the total's `tips` and that waiter's on the refund's day (the corte's `dish_refund_tips`), never below 0.
 
 Today's voids (#1970, note `changes/contract/TM-1970.md`, proposed, recommended default "anulaciones-del-dia", waiter loop r90): `GET /v1/reports/voids`
 takes `start` and `end` as `GET /v1/reports/sales` does (together or neither; neither is the location's business day now, by
@@ -2466,7 +2508,9 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      rule 10 of section 5.1, so the amounts are right before the push (the client's
      `addLine` with `replacesLineId` does both). Replace the line the person is
      looking at, which is the one of its family that counts. A superseded line is shown as
-     gone, is never sent to a station and is never printed on a bill.
+     gone, is never sent to a station and is never printed on a bill. A line with a discount
+     (TM-2117) keeps it as it was when the dish, count and gross stay the same; at another
+     price it gets the discount again, with a manager's proof for the new line (section 5.7).
    - **of a line a station received**: void it, which needs the permission, and add another
      without `replaces_line_id`.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
@@ -3517,6 +3561,22 @@ for the line feed that ends a part. The server checks the note as the device sen
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged
 `identity_unverified`; the sale is never refused.
+
+**A changed dish with a discount** (TM-2117, proposed, recommended default; client rule 2 of 5.3).
+The new version (`replaces_line_id`) of an unsent dish whose line discount is exactly the one of the
+version it replaces, for the same `menu_item_id`, the same `qty` and the same gross (`line_gross`: a
+note, a seat, an extra of the same price), carries that same fact: it is no new act, because its proof
+was checked with the version it was made for. That holds only when the chain of such versions ends at
+a line the server holds that still counts or is replaced by that very line (its stored copy wins
+over a pushed copy of it; of an id pushed twice, the first copy, the one the merge keeps), with no
+line of the chain sent or voided, or at a new line of the push
+whose own discount is checked as a new act; a line that names itself, a loop or a chain that ends at
+nothing is checked as a new act. Any other dish, count or gross makes the discount a new
+act of the new line: its `by` needs a PIN session and its `authorized_by` a proof for the new line's id
+and the discount's `at` (the tablet gives the same kind, value, reason and note again, `at` the new
+line's `created_at`, with the manager's PIN). One that kept the old proof is `identity_unverified`, one
+with no authorizer from a person without `pos.discount` is `permission_missing`; stored, never refused.
+No `discount_removed` event is written: the old version keeps its discount, the new one the re-approval.
 
 A discount or courtesy that is gone from the merged order, while the server held it, with no
 `discount_removed` event of that line (of the order, for the order's) whose `at` equals the removal's own
