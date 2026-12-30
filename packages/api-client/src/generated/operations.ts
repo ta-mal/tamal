@@ -2341,7 +2341,7 @@ export const operations = {
     tag: 'reports',
     tags: ['Reports'],
     pathParams: [],
-    queryParams: ['group_by', 'start', 'end', 'location_id'],
+    queryParams: ['group_by', 'start', 'end', 'location_id', 'item_refunds_by_date'],
     serialization: {
       explode: [],
       arrayFormat: [],

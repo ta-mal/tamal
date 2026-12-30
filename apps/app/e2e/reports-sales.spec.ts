@@ -7,7 +7,7 @@ import { animationsEnded, openPlace, signInDemo } from './shell-helpers';
 /**
  * Reportes › Ventas in the back office (#2062). The mock has one bill, so the reports are answered
  * here from the days below, with the limits of the real server (`sales_report.py`): only by hour,
- * dish and waiter, and at most 7 days. Read only. Screenshots go where SHOTS says (not committed).
+ * dish, waiter and payment method, and at most 7 days. Read only. Screenshots go where SHOTS says (not committed).
  */
 const SHOTS = process.env.TAMAL_SHOTS_DIR;
 const TODAY = '2026-12-30';
@@ -56,6 +56,32 @@ function report(group: string, start: string, end: string, dayOf: DayOf) {
     sum((d) => d.bills * d.each),
     sum((d) => d.refund ?? 0),
   ];
+  const tips = tickets > 0 ? 2_000 : 0;
+  const summary = {
+    location_id: '00000000-0000-0000-0000-0000000000c1',
+    start,
+    end,
+    group_by: group,
+    total: row({ tickets, net_sales: sales, tips, dish_refunds: refunds }),
+  };
+  if (group === 'payment_method' && tickets > 0) {
+    const cash = Math.min(18_000, sales);
+    const rows = [
+      row({ key: 'cash', label: 'Efectivo', tickets: 1, net_sales: cash, tips, dish_refunds: 0 }),
+    ];
+    if (sales > cash)
+      rows.push(
+        row({
+          key: 'card',
+          label: 'Tarjeta',
+          tickets,
+          net_sales: sales - cash,
+          tips: 0,
+          dish_refunds: refunds,
+        }),
+      );
+    return { ...summary, rows };
+  }
   const rows =
     group === 'hour'
       ? days
@@ -94,18 +120,18 @@ function report(group: string, start: string, end: string, dayOf: DayOf) {
                 key: 'taco',
                 label: 'Tacos al pastor (orden de 3)',
                 units: '12.000000',
-                net_sales: sales - refunds - 9_000,
+                net_sales: sales - 9_000,
+                dish_refunds: refunds,
               }),
-              row({ key: 'barbacoa', label: 'Barbacoa', units: '0.750000', net_sales: 9_000 }),
+              row({
+                key: 'barbacoa',
+                label: 'Barbacoa',
+                units: '0.750000',
+                net_sales: 9_000,
+                dish_refunds: 0,
+              }),
             ];
-  return {
-    location_id: '00000000-0000-0000-0000-0000000000c1',
-    start,
-    end,
-    group_by: group,
-    rows,
-    total: row({ tickets, net_sales: sales, tips: 0, dish_refunds: refunds }),
-  };
+  return { ...summary, rows };
 }
 
 const SALES = '**/v1/reports/sales?*';
@@ -119,7 +145,11 @@ async function serve(page: Page, dayOf: DayOf = known) {
       (name) => url.searchParams.get(name) ?? '',
     ) as [string, string, string];
     const days = (Date.parse(end) - Date.parse(start)) / 86_400_000 + 1;
-    if (!['hour', 'item', 'staff'].includes(group) || !(days >= 1 && days <= 7)) {
+    if (
+      !['hour', 'item', 'staff', 'payment_method'].includes(group) ||
+      (group === 'item' && url.searchParams.get('item_refunds_by_date') !== 'true') ||
+      !(days >= 1 && days <= 7)
+    ) {
       seen.refused.push(url.search);
       await route.fulfill({
         status: 422,
@@ -206,6 +236,7 @@ test('a bill closed meanwhile: the figures, the charts and the table are of the 
     ['Mesero', '$2,202', '8'],
     ['Platillo', '$2,502', '9'],
     ['Hora', '$2,802', '10'],
+    ['Forma de pago', '$3,102', '11'],
   ] as const) {
     bills += 1;
     // the new figures wait: the old ones stay on screen, and no table contradicts them
@@ -239,12 +270,12 @@ test('a bill closed meanwhile: the figures, the charts and the table are of the 
     await page.unroute(SALES, hold);
   }
   await by(page, 'Día').click();
-  await expect(total(page)).toHaveText('Total10$2,802');
+  await expect(total(page)).toHaveText('Total11$3,102');
   // nothing closed since: the figures are not read again
   await page.waitForLoadState('networkidle');
   seen.asked.length = 0;
   await by(page, 'Mesero').click();
-  await expect(total(page)).toContainText('$2,802');
+  await expect(total(page)).toContainText('$3,102');
   expect(different(seen.asked)).toBe(1);
 });
 
@@ -325,6 +356,7 @@ test('C3: a period longer than the API takes says how many days, and asks for no
   for (const [name, words] of [
     ['Hora', 'Por hora se pueden ver hasta 7 días'],
     ['Platillo', 'Por platillo se pueden ver hasta 7 días'],
+    ['Forma de pago', 'Por forma de pago se pueden ver hasta 7 días'],
     ['Mesero', 'Por mesero se pueden ver hasta 7 días'],
   ] as const) {
     const asked = seen.asked.length;
@@ -372,7 +404,7 @@ test('C4: a manager sees the sales and no profit, and nothing of finance is aske
   await open(page, 'comparar=anterior', 'gerente');
   await expect(figure(page, 'sales')).toHaveText('$1,817');
   await expect(before(page, 'sales')).toHaveText(/^Antes \$/);
-  for (const name of ['Hora', 'Platillo', 'Mesero']) {
+  for (const name of ['Hora', 'Platillo', 'Mesero', 'Forma de pago']) {
     await by(page, name).click();
     await expect(total(page)).toContainText('$1,817');
   }
@@ -398,13 +430,13 @@ test('C5: comparing is of the figures and the charts, whatever "Ventas por" says
   await expect(before(page, 'sales')).toHaveText('Antes $1,200 +$617');
   await expect(before(page, 'tickets')).toHaveText('Antes 5 +2');
   await expect(before(page, 'average')).toHaveText('Antes $240 +$20');
-  for (const name of ['Día', 'Hora', 'Platillo', 'Mesero']) {
+  for (const name of ['Día', 'Hora', 'Platillo', 'Mesero', 'Forma de pago']) {
     await by(page, name).click();
     await expect(rows(page).first()).toBeVisible();
     await expect(before(page, 'sales')).toHaveText('Antes $1,200 +$617');
     await expect(page.getByTestId('before-line')).toHaveCount(2);
     await expect(table(page)).not.toContainText(/antes \$|\+|contra/i);
-    await expect(table(page).locator('thead th')).toHaveCount(3);
+    await expect(table(page).locator('thead th')).toHaveCount(name === 'Forma de pago' ? 4 : 3);
   }
   await expect(chart(page, 'Cuentas por día').getByRole('img')).toHaveAccessibleName(
     'Lun 28: 4, antes 21 dic: 2; Mar 29: 0, antes 22 dic: 1; Hoy: 3, antes 23 dic: 2',
@@ -456,18 +488,74 @@ test('a period with no bills says "Sin datos", with no difference', async ({ pag
   await expect(page.getByTestId('before-line')).toHaveCount(0);
 });
 
-test('C6: with dishes given back, Platillo says the difference as the API gives it', async ({
+test('TM-2237: the same refund comes off the card and the dish without a second total', async ({
   page,
 }) => {
-  await serve(page);
-  await open(page, 'por=platillo');
-  await expect(table(page).locator('tfoot tr')).toHaveText([
-    'Antes de devoluciones$1,902',
-    'Devoluciones de estas cuentas−$85',
-    'Total$1,817',
+  const seen = await serve(page);
+  await open(page, 'por=pago');
+  await expect(table(page).locator('thead th')).toHaveText([
+    'Forma de pago',
+    'Cuentas',
+    'Ventas',
+    'Propina',
   ]);
-  await pickPeriod(page, 'Semana pasada'); // nothing given back
-  await expect(table(page).locator('tfoot tr')).toHaveCount(1);
+  // One mixed bill. Its cash payment was $180 plus $20 tip, tendered $500.
+  await expect(rows(page)).toHaveText(['Efectivo1$180$20', 'Tarjeta7$1,637$0']);
+  await expect(total(page)).toHaveText('Total7$1,817$20');
+  await expect(figure(page, 'sales')).toHaveText('$1,817');
+  await page.waitForLoadState('networkidle');
+  seen.asked.length = 0;
+  await by(page, 'Platillo').click();
+  await expect(table(page).locator('tfoot tr')).toHaveText(['Total$1,817']);
+  expect(different(seen.asked)).toBe(1);
+  for (const name of ['Hora', 'Mesero']) {
+    await by(page, name).click();
+    await expect(total(page)).toHaveText('Total7$1,817');
+  }
+});
+
+test('TM-2237: a card refund without a new sale shows up on its own day', async ({ page }) => {
+  const yesterday = '2026-12-29';
+  await page.route(SALES, async (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    const group = q.get('group_by') ?? '';
+    const date = q.get('start') ?? '';
+    const old = date === yesterday;
+    const amounts = {
+      net_sales: old ? 8500 : 0,
+      dish_refunds: old ? 0 : 8500,
+      tickets: old ? 1 : 0,
+      tips: 0,
+    };
+    const data =
+      group === 'payment_method'
+        ? { key: 'card', label: 'Tarjeta' }
+        : group === 'item'
+          ? { key: 'g', label: 'Gringa', units: old ? '1' : '0' }
+          : group === 'staff'
+            ? { key: 'a', label: 'Ana' }
+            : { key: `${date}T14:00`, label: '14:00' };
+    await route.fulfill({
+      json: {
+        location_id: null,
+        start: date,
+        end: date,
+        group_by: group,
+        rows: [row({ ...amounts, ...data })],
+        total: row(amounts),
+      },
+    });
+  });
+  await open(page, 'periodo=fechas&desde=2026-12-29&hasta=2026-12-29&por=pago');
+  await expect(rows(page)).toHaveText(['Tarjeta1$85$0']);
+  await pickPeriod(page, 'Hoy');
+  await expect(rows(page)).toHaveText(['Tarjeta0−$85$0']);
+  for (const name of ['Platillo', 'Hora', 'Mesero']) {
+    await by(page, name).click();
+    await expect(total(page)).toContainText('−$85');
+    await expect(figure(page, 'sales')).toHaveText('−$85');
+    if (name === 'Platillo') await expect(rows(page)).toHaveText(['Gringa0−$85']);
+  }
 });
 
 test('a slow answer of an old choice never lands on the new one', async ({ page }) => {
@@ -616,7 +704,7 @@ for (const [name, size] of [
       };
       await fits();
       await pickPeriod(page, 'Esta semana');
-      for (const group of ['Hora', 'Platillo', 'Mesero']) {
+      for (const group of ['Hora', 'Platillo', 'Mesero', 'Forma de pago']) {
         await by(page, group).click();
         await expect(rows(page).first()).toBeVisible();
         await fits();
@@ -642,6 +730,9 @@ for (const [name, size] of [
       await by(page, 'Platillo').click();
       await expect(rows(page).first()).toBeVisible();
       await shot('comparar');
+      await by(page, 'Forma de pago').click();
+      await expect(table(page).getByText('Tarjeta')).toBeVisible();
+      await shot('forma-de-pago');
       await pickPeriod(page, 'Este mes');
       await by(page, 'Hora').click();
       await expect(limit(page)).toBeVisible();

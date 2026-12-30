@@ -40,7 +40,7 @@ import '../finance/finance.css';
 import './sales.css';
 
 /** The address-bar words of "Ventas por"; anything else is by day (or by week). */
-const BY = { hora: 'hour', platillo: 'item', mesero: 'staff' } as const;
+const BY = { hora: 'hour', platillo: 'item', mesero: 'staff', pago: 'payment_method' } as const;
 type By = keyof typeof BY;
 const BYS = Object.keys(BY) as By[];
 const parseBy = (raw: string): By | null => BYS.find((b) => b === raw) ?? null;
@@ -76,6 +76,7 @@ export function SalesReport({ admin, place, dates, picker }: ReportProps) {
     api.call('getSalesReport', {
       query: {
         group_by: group,
+        ...(group === 'item' ? { item_refunds_by_date: true } : {}),
         start: r.start,
         end: r.end,
         ...(place === '' ? {} : { location_id: place }),
@@ -184,7 +185,7 @@ export function SalesReport({ admin, place, dates, picker }: ReportProps) {
                   key={by}
                   group={BY[by]}
                   sold={sold}
-                  ask={(group) => ask(range, group)}
+                  ask={() => ask(range, BY[by])}
                   askSold={() => totals(asked)}
                   onSold={(next) => {
                     main.change((d) => (d.key === key ? { key, parts: next } : d));
@@ -370,9 +371,9 @@ function Charts({
 const TRIES = 3;
 
 /**
- * The sales by hour, dish or waiter: the API answers each one for up to a week. It is read when it
- * is chosen, after the figures: if a bill closed since, the figures are read again (`onSold`), so
- * the page never says two totals. With new dates it is another one: it goes while they load.
+ * The API answers each grouping for up to a week. If a bill closed or a refund came in
+ * since the figures loaded, read them again (`onSold`) so the page shows one total.
+ * Changing dates removes the old table while the new figures load.
  */
 function Grouped({
   group,
@@ -385,7 +386,7 @@ function Grouped({
   group: Group;
   /** The total of the figures on screen. */
   sold: Sold;
-  ask: (group: Group) => Promise<Answer>;
+  ask: () => Promise<Answer>;
   askSold: () => Promise<Sold[]>;
   onSold: (parts: Sold[]) => void;
   onExpired: () => void;
@@ -407,15 +408,13 @@ function Grouped({
       let known = sold;
       let fresh: Sold[] | null = null;
       for (let i = 0; i < TRIES; i += 1) {
-        const got = await ask(group);
-        // the dishes count a refund on the day of its bill: the hours say what the figures say
-        const now = group === 'item' ? await ask('hour') : got;
-        const whole = got.total.net_sales === now.total.net_sales;
-        if (whole && !isSame(soldIn(now), known)) {
+        const got = await ask();
+        const now = soldIn(got);
+        if (!isSame(now, known)) {
           fresh = await askSold();
           known = added(fresh);
         }
-        if (whole && isSame(soldIn(now), known)) {
+        if (isSame(now, known)) {
           // one that was left behind says nothing
           if (fresh !== null && turn.current === mine) onSold(fresh);
           return got;
@@ -430,7 +429,6 @@ function Grouped({
   if (answer === null)
     return failed === null ? <Loading /> : <Failed text={failed} onRetry={reload} />;
   const { total } = answer;
-  const refunds = total.dish_refunds ?? 0;
   return (
     <SalesTable
       name={T.groups[group]}
@@ -440,8 +438,8 @@ function Grouped({
         // the API adds up the bills, not the units
         count: group === 'item' ? null : countText(total.tickets ?? 0),
         sales: soldIn(answer).sales,
+        ...(group === 'payment_method' ? { tips: total.tips ?? 0 } : {}),
       }}
-      refunds={group === 'item' && refunds > 0 ? { sold: total.net_sales, refunds } : undefined}
     />
   );
 }
@@ -451,19 +449,19 @@ function SalesTable({
   count,
   rows,
   total,
-  refunds,
 }: {
   name: string;
   count: string;
   rows: readonly SalesRow[];
-  total: { count: string | null; sales: number };
-  /** What the API says was sold, and what refunds took out of these rows. */
-  refunds?: { sold: number; refunds: number } | undefined;
+  total: { count: string | null; sales: number; tips?: number };
 }) {
   const most = Math.max(0, ...rows.map((r) => r.sales));
-  if (rows.length === 0 && refunds === undefined) return <p className="sales-limit">{T.empty}</p>;
+  if (rows.length === 0) return <p className="sales-limit">{T.empty}</p>;
   return (
-    <table className="finance-table sales-table" aria-labelledby="sales-by">
+    <table
+      className={`finance-table sales-table${total.tips === undefined ? '' : ' sales-methods'}`}
+      aria-labelledby="sales-by"
+    >
       <thead>
         <tr>
           <th scope="col">{name}</th>
@@ -473,6 +471,11 @@ function SalesTable({
           <th scope="col" className="num">
             {T.sales}
           </th>
+          {total.tips !== undefined && (
+            <th scope="col" className="num">
+              {T.tips}
+            </th>
+          )}
         </tr>
       </thead>
       <tbody>
@@ -489,30 +492,16 @@ function SalesTable({
             </th>
             <td className="num">{r.count}</td>
             <td className="num">{exactPesos(r.sales)}</td>
+            {r.tips !== undefined && <td className="num">{exactPesos(r.tips)}</td>}
           </tr>
         ))}
       </tbody>
       <tfoot>
-        {refunds !== undefined && (
-          <>
-            <tr>
-              <th scope="row" colSpan={2}>
-                {T.beforeRefunds}
-              </th>
-              <td className="num">{exactPesos(refunds.sold)}</td>
-            </tr>
-            <tr>
-              <th scope="row" colSpan={2}>
-                {T.refunds}
-              </th>
-              <td className="num">{exactPesos(-refunds.refunds)}</td>
-            </tr>
-          </>
-        )}
         <tr className="is-total">
           <th scope="row">{T.total}</th>
           <td className="num">{total.count}</td>
           <td className="num">{exactPesos(total.sales)}</td>
+          {total.tips !== undefined && <td className="num">{exactPesos(total.tips)}</td>}
         </tr>
       </tfoot>
     </table>

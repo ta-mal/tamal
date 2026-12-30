@@ -1,7 +1,8 @@
 """#1757 (v0.182.0, proposed, recommended default "ventas-hoy"; waiter loop r36): `GET
 /v1/reports/sales` by hour and by waiter, for a manager's "Ventas de hoy" on the tablet
 (docs/tamal/03-api-contract.md, "Today's sales"), and since TM-1859 by dish (#1859, proposed,
-"mas-vendido": "Lo más vendido hoy"), under the same permission and day. Signature copied from
+"mas-vendido": "Lo más vendido hoy"). TM-2237 adds payment methods and the office's dated
+dish refunds under the same permission and day. Signature copied from
 apps/mock-api `routes_erp.py`.
 
 - **The server decides who is told**: `reports.read` (an owner, an admin, a manager, also in a
@@ -104,6 +105,13 @@ def get_sales_report(
     location_id: Annotated[
         UUID | None, Query(description="None = every location you can see.")
     ] = None,
+    item_refunds_by_date: Annotated[
+        bool,
+        Query(
+            description="For item, report refunds on their business date separately "
+            "from sales. Default keeps the tablet ranking."
+        ),
+    ] = False,
 ) -> f.SalesReport:
     s.require(P.reports_read)
     if (start is None) != (end is None):
@@ -112,13 +120,12 @@ def get_sales_report(
             "Send start and end together, or neither.",
             "Indica las dos fechas, o ninguna para hoy.",
         )
-    # TODO: #1757 the other groupings (day, category, payment_method, channel) from the sales
-    # facts; until then only the POS bills' hour, staff and item (#1859) are answered.
+    # TODO: #1757 the other groupings (day, category, channel) from the sales facts.
     if group_by not in day_sales.GROUPS:
         raise _refused(
             "group_by",
-            "Only hour, staff and item are grouped on this server for now.",
-            "Por ahora solo se agrupa por hora, por mesero o por platillo.",
+            "Only hour, staff, item and payment_method are grouped on this server for now.",
+            "Por ahora solo se agrupa por hora, por mesero, por platillo o por forma de pago.",
         )
     location, zone, cutoff = _location(s, location_id)
     if start is None or end is None:
@@ -144,6 +151,7 @@ def get_sales_report(
     s.conn.execute("set local role authenticated")
     lines, total = day_sales.day_sales(
         orders,
+        item_refunds_by_date=item_refunds_by_date,
         group_by=group_by,
         start=start,
         end=end,

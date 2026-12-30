@@ -89,13 +89,14 @@ export const averageMore = (now: Sold, before: Sold): number | null =>
     ? null
     : difference(now.sales, before.sales, [now.tickets, before.tickets]);
 
-export type Group = 'hour' | 'item' | 'staff';
+export type Group = 'hour' | 'item' | 'staff' | 'payment_method';
 export interface SalesRow {
   key: string;
   name: string;
   /** Bills, or units of a dish. */
   count: string;
   sales: number;
+  tips?: number;
 }
 export const countText = (n: number): string => n.toLocaleString('es-MX');
 
@@ -114,7 +115,7 @@ export function rowsOf({ rows, group_by: group }: SalesReport): SalesRow[] {
         key: r.key,
         name: r.label,
         count: units.includes('.') ? `${units} kg` : units,
-        sales: r.net_sales,
+        sales: soldOf(r),
       };
     });
   if (group !== 'hour')
@@ -123,6 +124,7 @@ export function rowsOf({ rows, group_by: group }: SalesReport): SalesRow[] {
       name: r.label,
       count: countText(r.tickets ?? 0),
       sales: soldOf(r),
+      ...(group === 'payment_method' ? { tips: r.tips ?? 0 } : {}),
     }));
   const hours = new Map<number, { name: string; parts: Sold[] }>();
   for (const r of rows) {

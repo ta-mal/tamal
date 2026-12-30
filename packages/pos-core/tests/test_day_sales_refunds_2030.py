@@ -12,11 +12,12 @@ was taken (whom that payment's sale is credited to). Fixed clocks:
 """
 
 import datetime as dt
+import random
 from decimal import Decimal as D
 from typing import Any
 from uuid import UUID
 
-from pos_documents import T0, at, event, line, order, payment, shift, uid
+from pos_documents import T0, at, discount, edit, event, line, order, payment, reversal, shift, uid
 
 from tamal_contracts import pos as p
 from tamal_contracts.finance import SalesGroupBy, SalesRow
@@ -289,8 +290,18 @@ def test_a_refund_of_a_bill_older_than_the_corte_reads_is_left_out() -> None:
     lines = [line(1, GRINGA)]
     old = DAY - dt.timedelta(days=8)
     bill = _bill(1, lines, [(GRINGA, 0, ANA)], day=old, closed_t=-8 * 86400)
-    _, total = _sales([_refund(bill, 1, [(lines[0].id, "1")])], SalesGroupBy.hour)
-    assert total.dish_refunds == 0
+    refunded = _refund(bill, 1, [(lines[0].id, "1")])
+    for group in (
+        SalesGroupBy.hour,
+        SalesGroupBy.staff,
+        SalesGroupBy.item,
+        SalesGroupBy.payment_method,
+    ):
+        assert _sales([refunded], group)[0] == []
+        within = refunded.model_copy(update={"business_date": old + dt.timedelta(days=1)})
+        rows, total = _sales([within], group)
+        assert total.dish_refunds == GRINGA
+        assert sum(_sold(r) for r in rows) == -GRINGA
 
 
 def test_the_corte_s_refunds_an_over_one_at_its_amount_one_of_an_unknown_payment_not() -> None:
@@ -301,11 +312,158 @@ def test_the_corte_s_refunds_an_over_one_at_its_amount_one_of_an_unknown_payment
     report = shift_report(shift(), [stray], [], location_name="C", names=NAMES, shifts=[])
     _, total = _sales([stray], SalesGroupBy.hour)
     assert total.dish_refunds == report.dish_refunds == GRINGA + 100
+    rows, items = _sales([stray], SalesGroupBy.item)
+    assert items == total
+    assert [(r.label, r.units, _sold(r)) for r in rows] == [
+        ("Item 0", D(2), 17000),
+        ("Sin platillo", D(0), -8600),
+    ]
 
 
-def test_a_day_with_no_refund_says_none_and_the_dishes_keep_their_own_rule() -> None:
+def test_a_day_with_no_refund_says_none_and_the_dishes_say_their_refunds() -> None:
     bill = _bill(1, [line(1, GRINGA)], [(GRINGA, 0, ANA)])
     rows, total = _sales([bill], SalesGroupBy.hour)
     assert total.dish_refunds == 0 and [r.dish_refunds for r in rows] == [0]
     _, items = _sales([_r105()], SalesGroupBy.item)
     assert (items.net_sales, items.dish_refunds) == (26000, GRINGA)
+
+
+def test_refund_follows_its_named_card_payment_and_its_own_business_day() -> None:
+    yesterday = DAY - dt.timedelta(days=1)
+    old = _bill(
+        1,
+        [line(1, GRINGA, "2")],
+        [(GRINGA, 0, ANA), (GRINGA, 900, ANA)],
+        day=yesterday,
+        closed_t=-86400,
+    )
+    cash, card = old.payments
+    old = old.model_copy(
+        update={"payments": [cash.model_copy(update={"method": p.PaymentMethod.cash}), card]}
+    )
+    old = _refund(old, 1, [(old.lines[0].id, "1")], pay=1, tip=True, t=12 * 3600)
+    today = _bill(2, [line(2, 18000, item=1)], [(18000, 2000, ANA)])
+    bills = [old, today]
+    before, total = _sales(bills, SalesGroupBy.payment_method, yesterday, cutoff=dt.time(5))
+    assert [_sold(r) for r in before] == [8500, 8500]
+    assert (total.tips, _sold(total)) == (900, 17000)
+    rows, total = _sales(bills, SalesGroupBy.payment_method, cutoff=dt.time(5))
+    assert [(r.key, r.net_sales, r.dish_refunds, r.tips) for r in rows] == [
+        ("card", 18000, 8500, 1100)
+    ]
+    assert (total.tips, _sold(total)) == (1100, 9500)
+    rows, total = _sales([old], SalesGroupBy.payment_method, cutoff=dt.time(5))
+    assert [(r.key, r.tickets, _sold(r), r.tips) for r in rows] == [("card", 0, -8500, 0)]
+
+
+def test_all_four_tables_of_a_day_with_a_card_refund_from_yesterday() -> None:
+    yesterday = DAY - dt.timedelta(days=1)
+    old = _bill(1, [line(1, GRINGA)], [(GRINGA, 0, ANA)], day=yesterday, closed_t=-86400)
+    old = _refund(old, 1, [(old.lines[0].id, "1")], t=3600)
+    today = _bill(2, [line(2, 18000, item=1)], [(18000, 2000, ANA)])
+    cash = today.payments[0].model_copy(
+        update={"method": p.PaymentMethod.cash, "tendered": 50000, "change": 30000}
+    )
+    bills = [old, today.model_copy(update={"payments": [cash]})]
+    expected = {
+        SalesGroupBy.hour: [("14:00", 18000), ("15:00", -8500)],
+        SalesGroupBy.staff: [("Ana", 9500)],
+        SalesGroupBy.item: [("Item 1", 18000), ("Item 0", -8500)],
+        SalesGroupBy.payment_method: [("Efectivo", 18000), ("Tarjeta", -8500)],
+    }
+    for group, amounts in expected.items():
+        rows, total = _sales(bills, group)
+        assert [(r.label, _sold(r)) for r in rows] == amounts
+        assert (total.net_sales, total.dish_refunds, total.tips, total.tickets) == (
+            18000,
+            8500,
+            2000,
+            1,
+        )
+        assert sum(_sold(r) for r in rows) == _sold(total) == 9500
+        before, first = _sales(bills, group, yesterday)
+        assert sum(_sold(r) for r in before) == _sold(first) == 8500
+    dishes, _ = _sales(bills, SalesGroupBy.item)
+    assert [(r.units, r.net_sales, r.dish_refunds) for r in dishes] == [
+        (D(1), 18000, 0),
+        (D(0), 0, 8500),
+    ]
+
+
+def test_random_days_reconcile_every_group_to_the_centavo() -> None:
+    rng = random.Random(2237)
+    groups = (SalesGroupBy.hour, SalesGroupBy.staff, SalesGroupBy.item, SalesGroupBy.payment_method)
+    for sample in range(100):
+        bills = []
+        sales = refunds = tips = tips_back = tickets = 0
+        for n in range(1, rng.randint(8, 22)):
+            kind = rng.choice(("mixed", "mixed", "reversed", "review", "open", "refund", "old"))
+            age = rng.randint(1, 7) if kind == "old" else 0
+            t = rng.randrange(3600) - age * 86400
+            doc = order(
+                [
+                    line(n, rng.randint(501, 20000), "3", item=rng.randrange(5)),
+                    line(100 + n, rng.randint(101, 5000), item=rng.randrange(5)),
+                ],
+                id=uid(9, n),
+                business_date=DAY - dt.timedelta(days=age),
+                opened_by=rng.choice([ANA, BETO]),
+                discount=discount(str(rng.randrange(1, 30))),
+            )
+            amount = doc.totals.total
+            first = rng.randint(1, amount // 2)
+            tip = rng.randrange(1, 600)
+            change = rng.randrange(10000)
+            cash = payment(n * 2, first, method="cash", t=t).model_copy(
+                update={"tendered": first + change, "change": change}
+            )
+            second = payment(
+                n * 2 + 1,
+                amount - first,
+                method="qr" if kind == "review" else "card",
+                t=t + 1,
+                tip=tip,
+            )
+            if kind == "reversed":
+                second = second.model_copy(update={"reversal": reversal(t + 3)})
+            elif kind == "review":
+                doc = doc.model_copy(update={"flags": [p.SyncFlag.device_qr_fact]})
+            elif not age:
+                tips += tip
+            doc = edit(doc, t + 2, payments=[cash, second])
+            if kind != "open":
+                doc = edit(
+                    doc,
+                    t + 3,
+                    status=p.OrderStatus.closed,
+                    closed_at=at(t + 3),
+                    events=[event(n, "closed", t=t + 3)],
+                )
+                if not age:
+                    tickets += 1
+                    sales += amount
+            if kind in ("old", "refund"):
+                give_tip = rng.choice([True, False])
+                doc = _refund(
+                    doc,
+                    n,
+                    [(doc.lines[0].id, "1")],
+                    pay=1,
+                    t=rng.randrange(4000, 40000),
+                    tip=give_tip,
+                )
+                # The first of three units gets the extra centavo if there is one.
+                refunds += (doc.lines[0].amounts.net + 2) // 3
+                tips_back += tip if give_tip else 0
+            bills.append(doc)
+        rng.shuffle(bills)
+        for group in groups:
+            rows, total = _sales(bills, group, cutoff=dt.time(5))
+            assert (total.net_sales, total.dish_refunds, total.tickets, total.tips) == (
+                sales,
+                refunds,
+                tickets,
+                max(0, tips - tips_back),
+            ), (sample, group)
+            assert sum(r.net_sales for r in rows) == sales, (sample, group)
+            assert sum(_sold(r) for r in rows) == _sold(total) == sales - refunds, (sample, group)

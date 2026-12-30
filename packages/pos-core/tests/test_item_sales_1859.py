@@ -42,7 +42,14 @@ def _closed(n: int, lines: list[p.OrderLine], *, t: float = 30, day: dt.date = D
 
 
 def _items(orders: list[p.Order], day: dt.date = DAY) -> tuple[list[SalesRow], SalesRow]:
-    return day_sales(orders, group_by=SalesGroupBy.item, start=day, end=day, timezone=ZONE)
+    return day_sales(
+        orders,
+        group_by=SalesGroupBy.item,
+        start=day,
+        end=day,
+        timezone=ZONE,
+        item_refunds_by_date=False,
+    )
 
 
 def _refund(doc: p.Order, n: int, items: list[tuple[UUID, str]], *, amount: int | None = None,
@@ -136,6 +143,14 @@ def test_a_whole_bill_refund_on_two_payments_gives_each_dish_back_once() -> None
     rows, total = _items([refunded, other])
     assert {str(i) for i, _ in how.items} == {str(coca), str(taco)}
     assert [(r.key, r.units, r.net_sales) for r in rows] == [(str(ITEMS[2]), D("1"), 2500)]
+    dated, whole = day_sales(
+        [refunded, other], group_by=SalesGroupBy.item, start=DAY, end=DAY, timezone=ZONE
+    )
+    assert [(r.label, r.units, r.net_sales, r.dish_refunds) for r in dated] == [
+        ("Item 2", D(1), 5000, 2500),
+        ("Item 1", D(0), 6000, 6000),
+    ]
+    assert whole.dish_refunds == 8500
     assert total.dish_refunds == 8500  # the dishes' worth once, not 17000
     assert sum(r.net_sales for r in rows) + total.dish_refunds == total.net_sales == 11000
 
@@ -213,3 +228,40 @@ def test_a_sale_before_the_cutoff_counts_toward_the_day_before() -> None:
     assert [(r.key, r.units) for r in rows] == [(str(ITEMS[4]), D("2"))]
     rows, _ = _items([late, today])
     assert [(r.key, r.units) for r in rows] == [(str(ITEMS[5]), D("1"))]
+
+
+def test_tablet_only_lists_what_remains_of_today_s_bills() -> None:
+    yesterday = DAY - dt.timedelta(days=1)
+    old = _closed(1, [line(1, 8500, item=1)], t=-86400, day=yesterday)
+    today = _closed(2, [line(2, 3000, "2", item=2)])
+    bills = [
+        _refund(old, 1, [(old.lines[0].id, "1")]),
+        _refund(today, 2, [(today.lines[0].id, "1")]),
+    ]
+    rows, total = _items(bills)
+    assert [(r.units, r.net_sales) for r in rows] == [(D(1), 3000)]
+    assert (total.net_sales, total.dish_refunds) == (6000, 3000)
+    before, old_total = _items(bills, yesterday)
+    assert before == []
+    assert (old_total.net_sales, old_total.dish_refunds) == (8500, 8500)
+
+
+def test_returning_a_free_unit_never_removes_another_bill_s_paid_dish() -> None:
+    pair = line(1, 3000, "2", item=1).model_copy(update={"discount": _courtesy(1)})
+    first = _refund(_closed(1, [pair]), 1, [(pair.id, "2")])
+    other = _closed(2, [line(2, 3000, item=1)])
+    rows, total = day_sales(
+        [first, other], group_by=SalesGroupBy.item, start=DAY, end=DAY, timezone=ZONE
+    )
+    assert [(r.units, r.net_sales, r.dish_refunds) for r in rows] == [(D(1), 6000, 3000)]
+    assert total.dish_refunds == 3000
+
+
+def test_a_later_refund_only_takes_paid_units_still_left_on_its_line() -> None:
+    three = line(1, 3000, "3", item=1).model_copy(update={"discount": _courtesy(1)})
+    old = _closed(1, [three], day=DAY - dt.timedelta(days=1), t=-86400)
+    old = _refund(old, 1, [(three.id, "1")], t=-86000)
+    old = _refund(old, 2, [(three.id, "2")])  # one paid, one free
+    today = _closed(2, [line(2, 3000, "2", item=1)])
+    rows, _ = day_sales([old, today], group_by=SalesGroupBy.item, start=DAY, end=DAY, timezone=ZONE)
+    assert [(r.units, r.net_sales, r.dish_refunds) for r in rows] == [(D(1), 6000, 3000)]

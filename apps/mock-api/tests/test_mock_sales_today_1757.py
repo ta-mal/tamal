@@ -157,3 +157,56 @@ def test_one_date_without_the_other_is_refused() -> None:
     answer = client.get(PATH, params={"group_by": "hour", "start": "2026-03-10"}, headers=manager)
     assert answer.status_code == 422, answer.text
     assert answer.json()["error"]["details"][0]["field"] == "end"
+
+
+def test_refund_of_an_earlier_card_sale_in_reports_and_on_an_installed_tablet() -> None:
+    day = dt.date(2026, 3, 24)
+    later = day + dt.timedelta(days=1)
+    doc = _bill(demo.ANA, _local(day, 16), _local(day, 17))
+    price = doc.lines[0].price
+    data = p.DishRefundData(
+        payment_id=doc.payments[0].id,
+        shift_id=demo.SHIFT,
+        items=[p.RefundItem(line_id=doc.lines[0].id, qty=D(1))],
+        amount=price,
+        tip=0,
+        cycle=0,
+    )
+    refund = p.OrderEvent(
+        id=uuid4(),
+        kind=p.OrderEventKind.dish_refunded,
+        at=_local(later, 13),
+        by=demo.ANA,
+        device_id=demo.DEVICE_2,
+        data=data.model_dump(mode="json"),
+    )
+    _push(doc.model_copy(update={"events": [*doc.events, refund], "updated_at": refund.at}))
+    manager = _pin_token(demo.MARISOL)
+    before = {"start": str(day), "end": str(day)}
+    today = {"start": str(later), "end": str(later)}
+    legacy = _report(manager, group_by="item", **before)
+    assert [(r.units, r.net_sales) for r in legacy.rows] == [(D(1), price)]
+    assert _report(manager, group_by="item", **today).rows == []
+    for group in ("hour", "staff", "payment_method", "item"):
+        query = {"group_by": group}
+        if group == "item":
+            query["item_refunds_by_date"] = "true"
+        old = _report(manager, **query, **before)
+        assert (old.total.net_sales, old.total.dish_refunds) == (2 * price, 0)
+        now = _report(manager, **query, **today)
+        assert [(r.net_sales, r.dish_refunds) for r in now.rows] == [(0, price)]
+        assert now.total.dish_refunds == price
+        if group == "payment_method":
+            assert now.rows[0].label == "Tarjeta"
+
+
+def test_payment_method_enforces_access_and_seven_days() -> None:
+    query = {"group_by": "payment_method"}
+    manager = _bearer(_pin_token(demo.MARISOL))
+    assert client.get(PATH, params=query, headers=_bearer(_pin_token(demo.ANA))).status_code == 403
+    assert (
+        client.get(PATH, params={**query, "location_id": str(uuid4())}, headers=manager).status_code
+        == 404
+    )
+    dates = {"start": "2026-03-01", "end": "2026-03-08"}
+    assert client.get(PATH, params=query | dates, headers=manager).status_code == 422

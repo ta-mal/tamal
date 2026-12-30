@@ -80,3 +80,31 @@
     --grow-height: 8px;
   }
 }
+
+/* Give the method its own line so both amounts still have room on a phone. */
+@media (max-width: 559px) {
+  .sales-methods,
+  .sales-methods :is(thead, tbody, tfoot) {
+    display: block;
+  }
+  .sales-methods tr {
+    display: grid;
+    grid-template-columns: 24% 38% 38%;
+    align-items: center;
+    border-top: 1px solid var(--border);
+  }
+  .sales-table.sales-methods tr > :is(th, td) {
+    width: auto;
+    height: auto;
+    border-top: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sales-methods tr > :first-child {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+  .sales-methods .sales-name {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
