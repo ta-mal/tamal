@@ -13,7 +13,7 @@ export const COSTING_ES = {
   loadError: 'No se pudieron cargar los costos.',
   retry: 'Intentar de nuevo',
   noPlace: 'Tu cuenta no tiene sucursales. Pídele al dueño que te asigne una.',
-  empty: 'Todavía no hay platillos con costo. Agrega platillos y sus recetas.',
+  empty: 'Todavía no hay platillos.',
   emptyFilter: 'Ningún platillo coincide con lo que buscas.',
   search: 'Buscar platillo',
   category: 'Categoría',

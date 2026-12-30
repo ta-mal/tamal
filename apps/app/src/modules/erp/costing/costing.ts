@@ -1,10 +1,10 @@
 import type { CostComponent, DishCost } from '@tamal/api-client';
 
 /**
- * The dish costing screen's pure parts: ordering, filtering and showing. Every number on the
- * screen comes from the API (`GET /v1/costing/dishes`): nothing here computes a cost, a
- * percentage or a margin. Money arrives in integer centavos and is shown with integer
- * arithmetic; percentages and quantities arrive as decimal strings and are shown as text.
+ * The dish costing screen's pure parts: ordering, filtering and showing. Every amount and the cost
+ * percentage come from the API (`GET /v1/costing/dishes`); only the profit's percentage, which it
+ * does not send, is made here (`shares`). Money arrives in integer centavos and is shown with
+ * integer arithmetic; percentages and quantities arrive as decimal strings.
  */
 
 /** Centavos as pesos: "$1,250.05"; a loss keeps its sign in front: "-$1.50". */

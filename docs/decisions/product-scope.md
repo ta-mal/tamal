@@ -167,7 +167,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-14 · Dish costing screen: order, marks and wording (TM-191, proposed)
 
-- Status: superseded by "Costos shows cost and profit per dish, with no target" (2026-12-29)
+- Status: superseded by [Costos shows cost and profit per dish, with no target](#2026-12-29--costos-shows-cost-and-profit-per-dish-with-no-target-tm-2064)
 - Recorded by: TM-191 (ERMO's agent); recommended default, not yet seen by either founder.
 - Why: the issue asks for a list "ordered by margin", a highlight above the target food cost %, estimated and missing costs marked clearly, and a spreadsheet-like view.
 - What it means: Costos > "Costo por platillo" lists every dish from `GET /v1/costing/dishes`, the ones that leave the most first and the ones with no cost last; sorting, search, category and "only above the target" are done on the screen over what the API returned, and the screen computes no cost. A dish above its target gets a chip with words, never colour alone. "Lista" (tappable rows, phone first) and "Tabla" (every column, scrolls sideways) are two views of the same rows. A dish opens to the API's detail (`GET /v1/costing/dishes/{id}`), its ingredients with their share, and the price history (`GET /v1/ingredients/{id}/price-history`) of the three that weigh most. The section "Precios de insumos" is still a placeholder.

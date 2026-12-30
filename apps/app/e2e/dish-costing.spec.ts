@@ -79,13 +79,13 @@ async function makeDish(page: Page, price: number, taxRate = '0.16') {
   made.push(id);
   return { id, name };
 }
-const giveRecipe = (page: Page, dish: string, ingredient: string, qty: string) =>
+const giveRecipe = (page: Page, dish: string, ...lines: [ingredient: string, qty: string][]) =>
   api(page, 'POST', '/recipes', {
     target_kind: 'menu_item',
     target_id: dish,
     yield_qty: '1',
     status: 'confirmed',
-    lines: [{ ingredient_id: ingredient, qty, unit: 'pza' }],
+    lines: lines.map(([ingredient_id, qty]) => ({ ingredient_id, qty, unit: 'pza' })),
   });
 
 /** The widths of the two parts of a row's bar, in percent of it. */
@@ -191,7 +191,8 @@ test.describe('dish costing (#191, #2064)', () => {
       name: 'Epazote',
       base_unit: 'pza',
     });
-    await giveRecipe(page, dish.id, unpriced.id, '1');
+    const water = await find(page, '/ingredients', 'Agua natural 600 ml');
+    await giveRecipe(page, dish.id, [water, '1'], [unpriced.id, '1']);
     await openCosting(page);
     await search(page, dish.name);
     const row = rowOf(page, dish.name);
@@ -209,7 +210,8 @@ test.describe('dish costing (#191, #2064)', () => {
   test('C4: a cost above the price is a loss, and the bar stays in its place', async ({ page }) => {
     // Three bottles at $6 in a dish of $11.60, $10 without IVA.
     const dish = await makeDish(page, 1160);
-    await giveRecipe(page, dish.id, await find(page, '/ingredients', 'Agua natural 600 ml'), '3');
+    const water = await find(page, '/ingredients', 'Agua natural 600 ml');
+    await giveRecipe(page, dish.id, [water, '3']);
     await openCosting(page);
     await search(page, dish.name);
     const row = rowOf(page, dish.name);
@@ -218,6 +220,26 @@ test.describe('dish costing (#191, #2064)', () => {
     expect(await widths(page, dish.name)).toEqual([100, 0]);
     await page.setViewportSize(PHONE);
     await expect(row.getByRole('cell')).toHaveText(['$11.60', '$18.00180%', '-$8.00-80%']);
+  });
+
+  test('a cost with no percentage (no price, or ten times it) shows its pesos and no bar', async ({
+    page,
+  }) => {
+    await page.route(
+      (url) => url.pathname === '/v1/costing/dishes',
+      async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { items: { name: string }[] };
+        const free = { price: 0, price_net: 0, food_cost_pct: null, margin: -6136 };
+        const items = body.items.map((d) => (d.name === 'Alambre de res' ? { ...d, ...free } : d));
+        await route.fulfill({ response: answer, json: { ...body, items } });
+      },
+    );
+    await openCosting(page);
+    await search(page, 'Alambre de res');
+    const row = rowOf(page, 'Alambre de res');
+    await expect(row.getByRole('cell')).toHaveText(['', '$0', '$61.36', '-$61.36']);
+    await expect(row.locator('.grow-bar')).toHaveCount(0);
   });
 
   test('C5: a new dish with no recipe adds one to Todos and one to Sin receta', async ({
@@ -262,7 +284,7 @@ test.describe('dish costing (#191, #2064)', () => {
     const zero = await makeDish(page, 2000, '0');
     const border = await makeDish(page, 2160, '0.08');
     const water = await find(page, '/ingredients', 'Agua natural 600 ml');
-    for (const dish of [zero, border]) await giveRecipe(page, dish.id, water, '1');
+    for (const dish of [zero, border]) await giveRecipe(page, dish.id, [water, '1']);
     await openCosting(page);
     await search(page, zero.name);
     await expect(rowOf(page, zero.name).getByRole('cell')).toHaveText([

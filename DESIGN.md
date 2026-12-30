@@ -44,6 +44,17 @@ colors:
   split-expenses: "#6CC0D6"
   split-fees: "#EC93BB"
   bar-track: "#F3F5F3"
+  profit-soft: "#7FCBA4"
+  palette-naranja: "#F7BF8A"
+  palette-lila: "#C6B8F3"
+  palette-celeste: "#9FD8E6"
+  palette-rosa: "#F3B6D0"
+  palette-amarillo: "#FBE09A"
+  palette-azul: "#B5CCF5"
+  palette-lima: "#DDE7A0"
+  palette-arena: "#E3D3B8"
+  palette-durazno: "#F7CBB8"
+  palette-gris: "#D3D9D5"
   level-ok: "#BCE3CF"
   level-low: "#FFDE7D"
   level-out: "#F5C0B7"
@@ -352,7 +363,7 @@ What is quick to do opens over the page, never on another page. White, 540px wid
 - The mark travels from one option to the other.
 
 ### Bars (`ui/GrowBar`)
-A solid fill on `--bar-track`, 14px tall with 6px corners (26px and 8px when it is split in parts). Its colour is a level, a kind of cost, sales or profit. An optional 2px Ink line marks a value, such as a minimum. The words beside it say the figures.
+A solid fill on `--bar-track`, 14px tall with 6px corners (26px and 8px when it is split in parts, 10px when it goes under a name in a phone's row). Its colour is a level, a kind of cost, sales or profit. An optional 2px Ink line marks a value, such as a minimum. The words beside it say the figures; on a pastel split bar with room (Costos) they go on it, one at each end.
 
 ### Navigation
 - **Rail:** items with a lucide icon and a name in Rail Text; the active place is #0E6B53 with white text. Counts are pale maize pills.
