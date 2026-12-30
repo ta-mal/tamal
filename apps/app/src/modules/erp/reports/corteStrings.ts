@@ -1,11 +1,11 @@
-/** Mexican Spanish texts of Reportes › Turnos de caja in the back office (#2063). */
+/** Mexican Spanish texts of Reportes › Cortes in the back office (#2063). */
 export const CORTE_ES = {
   list: 'Cortes de caja',
   loading: 'Cargando cortes…',
   error: 'No pudimos cargar los cortes. Intenta de nuevo.',
   retry: 'Reintentar',
-  empty: (days: number) => `Sin cortes en los últimos ${String(days)} días`,
-  older: (days: number) => `Ver ${String(days)} días más`,
+  empty: 'Sin cortes en estas fechas',
+  older: 'Ver más cortes',
   date: 'Fecha',
   drawer: 'Caja',
   closedBy: 'Cerró',

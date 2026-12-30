@@ -1,4 +1,4 @@
-/* Reportes › Turnos de caja (#2063). The table is Finanzas' own (`finance-table`). */
+/* Reportes › Cortes (#2063). The table is Finanzas' own (`finance-table`). */
 .cortes {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

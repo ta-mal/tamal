@@ -151,6 +151,14 @@
   --line: var(--profit);
   --word: var(--profit);
 }
+.board-chart .is-tickets {
+  --line: var(--tickets);
+  --word: var(--tickets);
+}
+.board-chart .is-average {
+  --line: var(--average);
+  --word: var(--average);
+}
 .board-chart .is-loss {
   --line: var(--loss);
   --word: var(--loss);
@@ -277,7 +285,7 @@
   inset: 0;
   display: flex;
 }
-.board-days button {
+.board-days > * {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
@@ -289,12 +297,14 @@
   font: inherit;
   font-size: 0.8125rem;
   letter-spacing: -0.02em;
+}
+.board-days button {
   cursor: pointer;
 }
 .board-days button:is(:hover, :focus-visible) {
   background: rgb(4 120 87 / 0.06);
 }
-.board-days button span {
+.board-days > * > span {
   position: absolute;
   bottom: 5px;
   left: calc(clamp(var(--half), var(--to), 100cqw - var(--half)) - var(--from));
