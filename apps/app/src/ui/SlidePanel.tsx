@@ -10,6 +10,8 @@ interface SlidePanelProps {
   onClose: () => void;
   /** Something is typed and not saved: closing asks first. */
   dirty?: boolean;
+  /** What closing asks, when what would be lost is not (only) what was typed. */
+  ask?: { title: string; text: string; leave: string };
   /** It is saving: it cannot be closed. */
   busy?: boolean;
   /** Pinned under the scrolling body: the button that finishes what the panel asks for. */
@@ -27,6 +29,7 @@ export function SlidePanel({
   title,
   onClose,
   dirty = false,
+  ask: words = { title: S.panel.leaveTitle, text: S.panel.leaveText, leave: S.panel.leave },
   busy = false,
   footer,
   children,
@@ -163,9 +166,9 @@ export function SlidePanel({
           </footer>
         )}
         {asking && (
-          <footer className="slide-panel-foot" role="group" aria-label={S.panel.leaveTitle}>
+          <footer className="slide-panel-foot" role="group" aria-label={words.title}>
             <p role="alert">
-              <b>{S.panel.leaveTitle}</b> {S.panel.leaveText}
+              <b>{words.title}</b> {words.text}
             </p>
             <button
               type="button"
@@ -175,7 +178,7 @@ export function SlidePanel({
                 onClose();
               }}
             >
-              {S.panel.leave}
+              {words.leave}
             </button>
             <button type="button" autoFocus className="btn btn-primary" onClick={stay}>
               {S.panel.stay}

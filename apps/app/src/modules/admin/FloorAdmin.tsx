@@ -1,7 +1,9 @@
 import { useShowBranch } from '../../shell/branch';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { type Area, newIdempotencyKey, type Table } from '@tamal/api-client';
 import { S } from '../../strings';
+import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Shell';
 import type { AdminContextValue } from './AdminContext';
 import {
@@ -16,26 +18,18 @@ import {
   parseSeats,
   replaceRow,
 } from './floor';
+import { AskWrite, FormPanel, isGone, type Problem, sendEdit, useWrite } from './FormPanel';
 import {
-  ConfirmArchive,
-  EscForm,
+  LoadFailed,
   LocationPicker,
   type Note,
   Notes,
   RowActions,
+  useFocusKept,
   useFocusReturn,
-  useRunner,
   useServerData,
 } from './kit';
-import {
-  focusIsLost,
-  PrintCodes,
-  QrButtonSlot,
-  qrShown,
-  QrStatus,
-  TableQrPanel,
-  useTableQr,
-} from './TableQrPanel';
+import { PrintCodes, QrStatus, TableQrPanel, type TableQrState, useTableQr } from './TableQrPanel';
 
 const F = S.admin.floor;
 
@@ -44,121 +38,171 @@ interface Data {
   tables: Table[];
 }
 
-/** An area's name, in a form that adds one or renames one. */
-function AreaForm({
-  formLabel,
-  initial,
-  button,
-  focus,
-  onSubmit,
-  onCancel,
-  busy,
+/** A new area, or one to rename. What was not touched follows what the server last said. */
+function AreaPanel({
+  admin,
+  area,
+  place,
+  nextOrder,
+  reload,
+  onSaved,
+  onGone,
+  onClose,
 }: {
-  formLabel: string;
-  initial: string;
-  button: string;
-  focus?: boolean;
-  /** `key` is for a create: the same until the text changes, so a retry is the same request. */
-  onSubmit: (name: string, key: string) => Promise<string | null>;
-  onCancel?: () => void;
-  busy: boolean;
+  admin: AdminContextValue;
+  /** The one to rename; none for a new one. */
+  area: Area | undefined;
+  place: string;
+  nextOrder: number;
+  reload: () => void;
+  onSaved: (saved: Area, text: string) => void;
+  onGone: (text: string) => void;
+  onClose: (unknown: boolean) => void;
 }) {
-  const [text, setText] = useState(initial);
+  const { api, onExpired } = admin;
+  const { busy, write } = useWrite(onExpired, reload);
+  const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const key = useRef(newIdempotencyKey());
+  const [problem, setProblem] = useState<Problem | null>(null);
+  // The key with the number it was sent with: a retry is the very same request, or it is refused.
+  const request = useRef({ key: newIdempotencyKey(), order: nextOrder });
   const id = useId();
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focus === true) input.current?.focus();
-  }, [focus]);
+  const name = typed ?? area?.name ?? '';
+  const dirty = name !== (area?.name ?? '');
+
   async function submit() {
-    const checked = checkName(text);
+    const checked = checkName(name);
     if (!checked.ok) {
       setError(F.areaError);
       return;
     }
-    setError(null);
-    const problem = await onSubmit(checked.value, key.current);
-    if (problem !== null) setError(problem);
-    else if (initial === '') {
-      setText('');
-      key.current = newIdempotencyKey();
-    }
+    const again = problem?.lost === true;
+    setProblem(null);
+    const failed = await write(async () => {
+      if (area === undefined) {
+        const made = await api.call('createArea', {
+          body: { location_id: place, name: checked.value, sort_order: request.current.order },
+          idempotencyKey: request.current.key,
+        });
+        onSaved(made, F.areaAdded(made.name));
+        return;
+      }
+      const path = { id: area.id };
+      const saved = await sendEdit(
+        again,
+        () =>
+          api.call('updateArea', { path, body: { name: checked.value, version: area.version } }),
+        () => api.call('getArea', { path }),
+        (now) => now.name === checked.value,
+      );
+      onSaved(saved, F.areaSaved(saved.name));
+    });
+    if (failed !== null && isGone(failed)) onGone(failed.text);
+    else setProblem(failed);
   }
+
   return (
-    <EscForm
-      label={formLabel}
-      className="admin-form"
+    <FormPanel
+      title={area === undefined ? F.addArea : S.admin.common.edit(area.name)}
+      button={area === undefined ? F.addArea : S.admin.common.save}
+      dirty={dirty}
       busy={busy}
+      problem={problem}
+      canSave={area === undefined || dirty}
       onSubmit={() => void submit()}
-      {...(onCancel === undefined ? {} : { onCancel })}
+      onClose={() => {
+        onClose(problem?.lost === true);
+      }}
     >
-      <div className="field admin-grow">
+      <div className="field">
         <label htmlFor={`${id}-n`}>{F.areaName}</label>
         <input
           id={`${id}-n`}
-          ref={input}
-          value={text}
+          value={name}
           placeholder={F.areaPlaceholder}
           aria-invalid={error !== null}
           aria-describedby={error === null ? undefined : `${id}-e`}
           onChange={(e) => {
-            setText(e.target.value);
+            setTyped(e.target.value);
             setError(null);
-            key.current = newIdempotencyKey();
+            setProblem(null);
+            request.current = { key: newIdempotencyKey(), order: nextOrder };
           }}
         />
         {error !== null && (
-          <span id={`${id}-e`} className="field-error">
+          <span id={`${id}-e`} className="field-error" role="alert">
             {error}
           </span>
         )}
       </div>
-      <div className="row">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {button}
-        </button>
-        {onCancel !== undefined && (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onCancel}>
-            {S.admin.common.cancel}
-          </button>
-        )}
-      </div>
-    </EscForm>
+    </FormPanel>
   );
 }
 
-/** A table's label and seats, in a form that adds one or edits one. */
-function TableForm({
-  formLabel,
-  initial,
-  button,
-  focus,
+/** What a table's panel does besides its form: its place in the area, its QR code, archiving it. */
+interface TableTools {
+  qr: TableQrState;
+  /** The last thing said of the QR code or the order: said here, over the page. */
+  note: Note | null;
+  canUp: boolean;
+  canDown: boolean;
+  moving: boolean;
+  onMove: (by: -1 | 1) => void;
+  archive: () => Promise<void>;
+}
+
+/** A new table, or an open one: number and seats, order, QR code and archiving. */
+function TablePanel({
+  admin,
+  table,
+  areaId,
+  nextOrder,
   taken,
-  onSubmit,
-  onCancel,
-  busy,
+  tools,
+  reload,
+  onSaved,
+  onGone,
+  onClose,
 }: {
-  formLabel: string;
-  initial: { label: string; seats: string };
-  button: string;
-  focus?: boolean;
+  admin: AdminContextValue;
+  /** The open one; none for a new one. */
+  table: Table | undefined;
+  areaId: string;
+  nextOrder: number;
   /** Is this label already a table of the place? */
   taken: (label: string) => boolean;
-  /** `key` is for a create: the same until a field changes, so a retry is the same request. */
-  onSubmit: (label: string, seats: number | null, key: string) => Promise<string | null>;
-  onCancel?: () => void;
-  busy: boolean;
+  tools?: TableTools;
+  reload: () => void;
+  /** `stay`: its code is on screen, and closing would lose it. */
+  onSaved: (saved: Table, text: string, stay: boolean) => void;
+  onGone: (text: string) => void;
+  onClose: (unknown: boolean) => void;
 }) {
-  const [label, setLabel] = useState(initial.label);
-  const [seats, setSeats] = useState(initial.seats);
+  const { api, onExpired } = admin;
+  const { busy, write } = useWrite(onExpired, reload);
+  const [typed, setTyped] = useState<{ label?: string; seats?: string }>({});
   const [error, setError] = useState<{ field: 'label' | 'seats'; text: string } | null>(null);
-  const key = useRef(newIdempotencyKey());
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [archiving, setArchiving] = useState(false);
+  /** Its code was made since the panel opened: only then is it shown. */
+  const [made, setMade] = useState(false);
+  const request = useRef({ key: newIdempotencyKey(), order: nextOrder });
+  const archiveButton = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focus === true) input.current?.focus();
-  }, [focus]);
+  const was = { label: table?.label ?? '', seats: String(table?.seats ?? '') };
+  const label = typed.label ?? was.label;
+  const seats = typed.seats ?? was.seats;
+  const dirty = label !== was.label || seats !== was.seats;
+  const code = made && table !== undefined ? tools?.qr.codes.get(table.id) : undefined;
+  const doubt = problem?.lost === true;
+  const off = busy || doubt || tools?.moving === true || tools?.qr.busy === true;
+  const put = (next: { label?: string; seats?: string }) => {
+    setTyped((now) => ({ ...now, ...next }));
+    setError(null);
+    setProblem(null);
+    request.current = { key: newIdempotencyKey(), order: nextOrder };
+  };
+
   async function submit() {
     const checked = checkLabel(label);
     const count = parseSeats(seats);
@@ -166,7 +210,8 @@ function TableForm({
       setError({ field: 'label', text: F.labelError });
       return;
     }
-    if (taken(checked.value)) {
+    // Not for the same save again: the table that has the label may be this one, stored.
+    if (!doubt && taken(checked.value)) {
       setError({ field: 'label', text: F.labelTaken(checked.value) });
       return;
     }
@@ -174,40 +219,147 @@ function TableForm({
       setError({ field: 'seats', text: F.seatsError });
       return;
     }
-    setError(null);
-    const problem = await onSubmit(checked.value, count.value, key.current);
-    if (problem !== null) setError({ field: 'label', text: problem });
-    else if (initial.label === '') {
-      setLabel('');
-      setSeats('');
-      key.current = newIdempotencyKey();
-    }
+    setProblem(null);
+    const failed = await write(async () => {
+      if (table === undefined) {
+        const row = await api.call('createTable', {
+          body: {
+            area_id: areaId,
+            label: checked.value,
+            sort_order: request.current.order,
+            ...(count.value === null ? {} : { seats: count.value }),
+          },
+          idempotencyKey: request.current.key,
+        });
+        onSaved(row, F.tableAdded(row.label), false);
+        return;
+      }
+      const path = { id: table.id };
+      const body = { label: checked.value, seats: count.value };
+      const saved = await sendEdit(
+        doubt,
+        () => api.call('updateTable', { path, body: { ...body, version: table.version } }),
+        () => api.call('getTable', { path }),
+        (now) => now.label === body.label && (now.seats ?? null) === body.seats,
+      );
+      setTyped({});
+      onSaved(saved, F.tableSaved(saved.label), code !== undefined);
+    });
+    if (failed !== null && isGone(failed)) onGone(failed.text);
+    else setProblem(failed);
   }
+
   const bad = (field: 'label' | 'seats') => error?.field === field;
+  const wrong = (field: 'label' | 'seats') =>
+    bad(field) && (
+      <span id={`${id}-e`} className="field-error" role="alert">
+        {error?.text}
+      </span>
+    );
   return (
-    <EscForm
-      label={formLabel}
-      className="admin-form"
+    <FormPanel
+      title={table === undefined ? F.addTable : F.tableName(table.label)}
+      button={table === undefined ? F.addTable : S.admin.common.save}
+      dirty={dirty || code !== undefined}
       busy={busy}
+      locked={!busy && !doubt && off}
+      problem={problem}
+      canSave={table === undefined || dirty}
+      startTyping={table === undefined}
+      ask={
+        code === undefined
+          ? undefined
+          : {
+              title: F.qr.leaveTitle,
+              text: dirty ? `${F.qr.leaveText} ${F.qr.leaveTyped}` : F.qr.leaveText,
+              leave: F.qr.leave,
+            }
+      }
       onSubmit={() => void submit()}
-      {...(onCancel === undefined ? {} : { onCancel })}
+      onClose={() => {
+        onClose(doubt);
+      }}
+      extra={
+        table !== undefined &&
+        tools !== undefined && (
+          <div className="stack admin-extra">
+            <Notes note={tools.note} />
+            <section className="stack" aria-labelledby={`${id}-q`}>
+              <h3 id={`${id}-q`}>{F.qr.title}</h3>
+              <TableQrPanel
+                table={table}
+                qr={tools.qr}
+                disabled={busy || doubt || tools.moving}
+                shown={code}
+                onMade={() => {
+                  setMade(true);
+                }}
+              />
+            </section>
+            {archiving ? (
+              <AskWrite
+                title={F.archiveTableTitle(table.label)}
+                body={F.archiveTableBody}
+                call={tools.archive}
+                onExpired={onExpired}
+                reload={reload}
+                onGone={onGone}
+                onCancel={() => {
+                  setArchiving(false);
+                  // once its button is back
+                  requestAnimationFrame(() => archiveButton.current?.focus());
+                }}
+              />
+            ) : (
+              <div className="admin-actions">
+                {([-1, 1] as const).map((by) => {
+                  const can = by === -1 ? tools.canUp : tools.canDown;
+                  return (
+                    <button
+                      key={by}
+                      type="button"
+                      className="btn btn-outline"
+                      // never `disabled`: the keyboard stays on it for the next step
+                      aria-disabled={off || !can}
+                      onClick={() => {
+                        if (!off && can) tools.onMove(by);
+                      }}
+                    >
+                      {by === -1 ? F.upWord : F.downWord}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  ref={archiveButton}
+                  className="btn btn-outline"
+                  disabled={off}
+                  onClick={() => {
+                    setArchiving(true);
+                  }}
+                >
+                  {F.archiveTable}
+                </button>
+              </div>
+            )}
+          </div>
+        )
+      }
     >
-      <div className="field admin-grow">
+      <div className="field">
         <label htmlFor={`${id}-l`}>{F.tableLabel}</label>
         <input
           id={`${id}-l`}
-          ref={input}
           value={label}
           aria-invalid={bad('label')}
           aria-describedby={bad('label') ? `${id}-e` : undefined}
           onChange={(e) => {
-            setLabel(e.target.value);
-            setError(null);
-            key.current = newIdempotencyKey();
+            put({ label: e.target.value });
           }}
         />
+        {wrong('label')}
       </div>
-      <div className="field admin-seats">
+      <div className="field">
         <label htmlFor={`${id}-s`}>{F.tableSeats}</label>
         <input
           id={`${id}-s`}
@@ -216,30 +368,16 @@ function TableForm({
           aria-invalid={bad('seats')}
           aria-describedby={bad('seats') ? `${id}-e` : undefined}
           onChange={(e) => {
-            setSeats(e.target.value);
-            setError(null);
-            key.current = newIdempotencyKey();
+            put({ seats: e.target.value });
           }}
         />
+        {wrong('seats')}
       </div>
-      {error !== null && (
-        <span id={`${id}-e`} className="field-error admin-error">
-          {error.text}
-        </span>
-      )}
-      <div className="row">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {button}
-        </button>
-        {onCancel !== undefined && (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onCancel}>
-            {S.admin.common.cancel}
-          </button>
-        )}
-      </div>
-    </EscForm>
+    </FormPanel>
   );
 }
+
+type Panel = { area: Area | null } | { table: Table | null; areaId: string };
 
 /**
  * Areas and tables (contract 3, "Floor and stations"): add, rename, reorder and archive, for
@@ -250,17 +388,13 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   const { api, locations, onExpired } = admin;
   const [place, setPlace] = useState(locations[0]?.id ?? '');
   useShowBranch(locations.find((l) => l.id === place)?.name);
+  /** Said on the page, or in the table's panel while it is open. */
   const [note, setNote] = useState<Note | null>(null);
-  /** What is open: a rename or edit form (`a:<id>`, `t:<id>`), and a question (same keys). */
-  const [editing, setEditing] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  /** The area that asks to be archived. */
   const [asking, setAsking] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const {
-    data,
-    failed,
-    reload,
-    change: changeData,
-  } = useServerData<Data>(
+  const { data, failed, reload, change } = useServerData<Data>(
     async () => {
       const [areas, tables] = await Promise.all([
         api.listAll('listAreas'),
@@ -272,30 +406,10 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
     onExpired,
     F.loadError,
   );
-  const { busy, run } = useRunner(onExpired, reload);
-  const focusBack = useFocusReturn(editing ?? asking, root);
-  /** The table whose QR is open (its id). */
-  const [qrOpen, setQrOpen] = useState<string | null>(null);
+  const { busy, write } = useWrite(onExpired, reload);
+  const focusBack = useFocusReturn(asking, root);
+  useFocusKept(panel === null, root);
   const qr = useTableQr({ api, place, onExpired, report: setNote });
-  // The table whose "Código QR" button gets the keyboard back after its panel closes. While the
-  // status is asked again the button is off (it cannot hold focus), so this waits for it.
-  const [qrBack, setQrBack] = useState<string | null>(null);
-  useEffect(() => {
-    if (qrBack === null || qr.stale) return;
-    const button = document.getElementById(`qr-button-${qrBack}`);
-    if (focusIsLost(button)) button?.focus();
-    setQrBack(null);
-  }, [qrBack, qr.stale]);
-  /** A create's number stays with its key, so a retry sends the same body (else: 409). */
-  const pinned = useRef(new Map<string, number>());
-  const numberFor = (key: string, next: () => number) => {
-    let n = pinned.current.get(key);
-    if (n === undefined) {
-      n = next();
-      pinned.current.set(key, n);
-    }
-    return n;
-  };
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
 
@@ -308,178 +422,164 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   );
   const tablesOf = (areaId: string) => orderedTables(tables.filter((t) => t.area_id === areaId));
 
-  const change = changeData;
-  const say = (text: string) => {
-    setNote({ text, tone: 'ok' });
+  const open = (what: Panel) => () => {
+    setNote(null);
+    setAsking(null);
+    setPanel(what);
   };
-  /** A write from a row's button: its problem goes in the note at the top. */
-  async function act(call: () => Promise<void>, options?: { reload?: boolean }) {
+  const gone = (text: string) => {
+    setNote({ text, tone: 'error' });
+    setPanel(null);
+    setAsking(null);
+  };
+  const closed = (unknown: boolean) => {
+    setPanel(null);
+    setNote(unknown ? { text: S.admin.common.leftUnknown, tone: 'error' } : null);
+    if (unknown) reload();
+  };
+
+  /** Moves a row: one write per row that changes its number, and the list as the server has it. */
+  async function move<T extends Area | Table>(
+    rows: readonly T[],
+    row: T,
+    by: -1 | 1,
+    send: (row: T, order: number) => Promise<void>,
+    done: string,
+  ) {
     setNote(null);
-    const problem = await run(call, options);
-    if (problem !== null) setNote({ text: problem, tone: 'error' });
+    const problem = await write(
+      async () => {
+        for (const m of moveInOrder(rows, row.id, by)) {
+          const one = rows.find((r) => r.id === m.id);
+          if (one !== undefined) await send(one, m.sort_order);
+        }
+        setNote({ text: done, tone: 'ok' });
+      },
+      { reload: true },
+    );
+    if (problem !== null)
+      setNote({ text: problem.lost ? F.moveUnknown : problem.text, tone: 'error' });
   }
-  /** A write from a form: its problem goes back to the form. */
-  async function submit(call: () => Promise<void>): Promise<string | null> {
-    setNote(null);
-    return run(call);
-  }
-  const close = () => {
-    setEditing(null);
+
+  const moveArea = (area: Area, by: -1 | 1) =>
+    move(
+      areas,
+      area,
+      by,
+      async (row, order) => {
+        const saved = await api.call('updateArea', {
+          path: { id: row.id },
+          body: { sort_order: order, version: row.version },
+        });
+        change((d) => ({ ...d, areas: replaceRow(d.areas, saved) }));
+      },
+      F.areaMoved(area.name),
+    );
+
+  const moveTable = (table: Table, by: -1 | 1) =>
+    move(
+      tablesOf(table.area_id),
+      table,
+      by,
+      async (row, order) => {
+        const saved = await api.call('updateTable', {
+          path: { id: row.id },
+          body: { sort_order: order, version: row.version },
+        });
+        change((d) => ({ ...d, tables: replaceRow(d.tables, saved) }));
+      },
+      F.tableMoved(table.label),
+    );
+
+  const archiveArea = async (area: Area) => {
+    await api.call('archiveArea', { path: { id: area.id } });
+    change((d) => ({ ...d, areas: dropRow(d.areas, area.id) }));
+    toast.success(F.areaArchived(area.name));
+    focusBack(`archive-${area.id}`);
     setAsking(null);
   };
 
-  const addArea = (name: string, key: string) =>
-    submit(async () => {
-      const made = await api.call('createArea', {
-        body: {
-          location_id: place,
-          name,
-          sort_order: numberFor(key, () => nextSortOrder(areas)),
-        },
-        idempotencyKey: key,
-      });
-      change((d) => ({ ...d, areas: replaceRow(d.areas, made) }));
-      say(F.areaAdded(made.name));
-    });
-
-  const renameArea = (area: Area, name: string) => {
-    if (name === area.name) {
-      focusBack(`edit-${area.id}`);
-      close();
-      return Promise.resolve(null);
-    }
-    return submit(async () => {
-      const saved = await api.call('updateArea', {
-        path: { id: area.id },
-        body: { name, version: area.version },
-      });
-      change((d) => ({ ...d, areas: replaceRow(d.areas, saved) }));
-      say(F.areaSaved(saved.name));
-      focusBack(`edit-${area.id}`);
-      close();
-    });
+  const archiveTable = async (table: Table) => {
+    await api.call('archiveTable', { path: { id: table.id } });
+    change((d) => ({ ...d, tables: dropRow(d.tables, table.id) }));
+    toast.success(F.tableArchived(table.label));
+    closed(false);
   };
 
-  const moveArea = (area: Area, by: -1 | 1) =>
-    act(
-      async () => {
-        for (const m of moveInOrder(areas, area.id, by)) {
-          const row = areas.find((a) => a.id === m.id);
-          if (row === undefined) continue;
-          const saved = await api.call('updateArea', {
-            path: { id: row.id },
-            body: { sort_order: m.sort_order, version: row.version },
-          });
-          change((d) => ({ ...d, areas: replaceRow(d.areas, saved) }));
-        }
-        say(F.areaMoved(area.name));
-      },
-      { reload: true },
-    );
-
-  const archiveArea = (area: Area) =>
-    act(async () => {
-      await api.call('archiveArea', { path: { id: area.id } });
-      change((d) => ({ areas: dropRow(d.areas, area.id), tables: d.tables }));
-      say(F.areaArchived(area.name));
-      focusBack(`archive-${area.id}`);
-      close();
-    });
-
-  const addTable = (area: Area, label: string, seats: number | null, key: string) =>
-    submit(async () => {
-      const made = await api.call('createTable', {
-        body: {
-          area_id: area.id,
-          label,
-          sort_order: numberFor(key, () => nextSortOrder(tablesOf(area.id))),
-          ...(seats === null ? {} : { seats }),
-        },
-        idempotencyKey: key,
-      });
-      change((d) => ({ ...d, tables: replaceRow(d.tables, made) }));
-      say(F.tableAdded(made.label));
-    });
-
-  const editTable = (table: Table, label: string, seats: number | null) => {
-    if (label === table.label && seats === (table.seats ?? null)) {
-      focusBack(`edit-${table.id}`);
-      close();
-      return Promise.resolve(null);
-    }
-    return submit(async () => {
-      const saved = await api.call('updateTable', {
-        path: { id: table.id },
-        body: { label, seats, version: table.version },
-      });
-      change((d) => ({ ...d, tables: replaceRow(d.tables, saved) }));
-      say(F.tableSaved(saved.label));
-      focusBack(`edit-${table.id}`);
-      close();
-    });
-  };
-
-  const moveTable = (table: Table, by: -1 | 1) =>
-    act(
-      async () => {
-        const siblings = tablesOf(table.area_id);
-        for (const m of moveInOrder(siblings, table.id, by)) {
-          const row = siblings.find((t) => t.id === m.id);
-          if (row === undefined) continue;
-          const saved = await api.call('updateTable', {
-            path: { id: row.id },
-            body: { sort_order: m.sort_order, version: row.version },
-          });
+  const tablePanel = (at: { table: Table | null; areaId: string }) => {
+    // As the list has it now; one that left the list keeps its panel, and the save says it is gone.
+    const table = tables.find((t) => t.id === at.table?.id) ?? at.table ?? undefined;
+    const mine = tablesOf(at.areaId);
+    const index = mine.findIndex((t) => t.id === table?.id);
+    return (
+      <TablePanel
+        admin={admin}
+        table={table}
+        areaId={at.areaId}
+        nextOrder={nextSortOrder(mine)}
+        taken={(label) => labelTaken(tables, label, table?.id)}
+        {...(table === undefined
+          ? {}
+          : {
+              tools: {
+                qr,
+                note,
+                canUp: index > 0,
+                canDown: index >= 0 && index < mine.length - 1,
+                moving: busy,
+                onMove: (by) => void moveTable(table, by),
+                archive: () => archiveTable(table),
+              },
+            })}
+        reload={reload}
+        onSaved={(saved, text, stay) => {
           change((d) => ({ ...d, tables: replaceRow(d.tables, saved) }));
-        }
-        say(F.tableMoved(table.label));
-      },
-      { reload: true },
+          if (stay) setNote({ text, tone: 'ok' });
+          else {
+            toast.success(text);
+            closed(false);
+          }
+        }}
+        onGone={gone}
+        onClose={closed}
+      />
     );
-
-  const archiveTable = (table: Table) =>
-    act(async () => {
-      await api.call('archiveTable', { path: { id: table.id } });
-      change((d) => ({ areas: d.areas, tables: dropRow(d.tables, table.id) }));
-      say(F.tableArchived(table.label));
-      focusBack(`archive-${table.id}`);
-      close();
-    });
+  };
 
   return (
     <div className="stack admin-screen" ref={root} tabIndex={-1}>
-      <p className="hint">{F.intro}</p>
-      <LocationPicker
-        locations={locations}
-        value={place}
-        disabled={busy || qr.busy}
-        onChange={(id) => {
-          setPlace(id);
-          setNote(null);
-          setQrOpen(null);
-          close();
-        }}
-      />
-      <Notes note={note} />
+      <div className="admin-bar">
+        <LocationPicker
+          locations={locations}
+          value={place}
+          disabled={busy || qr.busy}
+          onChange={(id) => {
+            setPlace(id);
+            setNote(null);
+            setAsking(null);
+          }}
+        />
+        {data !== null && (
+          <>
+            <PrintCodes qr={qr} areas={areas} tables={tables} disabled={busy} />
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy || qr.busy}
+              onClick={open({ area: null })}
+            >
+              <Icon name="plus" />
+              {F.addArea}
+            </button>
+          </>
+        )}
+      </div>
+      {!(panel !== null && 'table' in panel && panel.table !== null) && <Notes note={note} />}
       <QrStatus qr={qr} />
-      {data !== null && (
-        <div className="row">
-          <PrintCodes qr={qr} areas={areas} tables={tables} disabled={busy} />
-        </div>
-      )}
-      {failed !== null && (
-        <div className="stack">
-          <p className="notice notice-error" role="alert">
-            {failed}
-          </p>
-          <button type="button" className="btn btn-outline" disabled={busy} onClick={reload}>
-            {S.admin.common.retry}
-          </button>
-        </div>
-      )}
-      {/* The list does not wait for the QR status. The status line, the print button and each
-          table's QR button have their place from the first render (invisible until the status
-          answers), and a reload of the status keeps its last answer: nothing moves under a tap. */}
+      <LoadFailed failed={failed} onRetry={reload} />
+      {/* The list does not wait for the QR status. The status line and the print button have their
+          place from the first render (invisible until the status answers), and a reload of the
+          status keeps its last answer: nothing moves under a tap. */}
       {data === null ? (
         failed === null && (
           <p className="progress">
@@ -492,7 +592,6 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
           {areas.length === 0 && <p className="lead">{F.noAreas}</p>}
           {areas.map((area, index) => {
             const mine = tablesOf(area.id);
-            const key = `a:${area.id}`;
             const headingId = `area-${area.id}`;
             return (
               <section key={area.id} className="admin-area" aria-labelledby={headingId}>
@@ -500,172 +599,93 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                   <h2 id={headingId} className="admin-area-name">
                     {area.name}
                   </h2>
-                  {editing !== key && asking !== key && (
+                  <span className="tablet-meta">{F.tables(mine.length)}</span>
+                  {asking !== area.id && (
                     <RowActions
                       idKey={area.id}
                       what={area.name}
                       canUp={index > 0}
                       canDown={index < areas.length - 1}
-                      disabled={busy}
+                      disabled={busy || qr.busy}
                       onUp={() => void moveArea(area, -1)}
                       onDown={() => void moveArea(area, 1)}
-                      onEdit={() => {
-                        setNote(null);
-                        setAsking(null);
-                        setEditing(key);
-                      }}
+                      onEdit={open({ area })}
                       onArchive={() => {
                         setNote(null);
-                        setEditing(null);
-                        setAsking(key);
+                        setAsking(area.id);
                       }}
                     />
                   )}
                 </div>
-                {editing === key && (
-                  <AreaForm
-                    formLabel={S.admin.common.edit(area.name)}
-                    initial={area.name}
-                    button={S.admin.common.save}
-                    focus
-                    busy={busy}
-                    onSubmit={(name) => renameArea(area, name)}
-                    onCancel={() => {
-                      focusBack(`edit-${area.id}`);
-                      close();
-                    }}
-                  />
-                )}
-                {asking === key && (
-                  <ConfirmArchive
+                {asking === area.id && (
+                  <AskWrite
                     title={F.archiveAreaTitle(area.name)}
                     body={F.archiveAreaBody}
-                    busy={busy}
-                    onYes={() => void archiveArea(area)}
+                    call={() => archiveArea(area)}
+                    onExpired={onExpired}
+                    reload={reload}
+                    onGone={gone}
                     onCancel={() => {
                       focusBack(`archive-${area.id}`);
-                      close();
+                      setAsking(null);
                     }}
                   />
                 )}
-                {mine.length === 0 ? (
-                  <p className="hint">{F.noTables}</p>
-                ) : (
-                  <ul className="tablet-list">
-                    {mine.map((table, at) => {
-                      const tkey = `t:${table.id}`;
-                      const what = F.tableWhat(table.label);
-                      return (
-                        <li key={table.id} className="tablet-row">
-                          <div className="tablet-what">
-                            <p className="tablet-name">{F.tableName(table.label)}</p>
-                            {typeof table.seats === 'number' && (
-                              <p className="tablet-meta">{F.seats(table.seats)}</p>
-                            )}
-                          </div>
-                          {!qrShown(qr) && editing !== tkey && asking !== tkey && <QrButtonSlot />}
-                          {qrShown(qr) && editing !== tkey && asking !== tkey && (
-                            <button
-                              type="button"
-                              id={`qr-button-${table.id}`}
-                              className="btn btn-outline"
-                              aria-label={F.qr.buttonFor(what)}
-                              disabled={qr.stale && qrOpen !== table.id}
-                              aria-expanded={qrOpen === table.id}
-                              aria-controls={`qr-${table.id}`}
-                              onClick={() => {
-                                setQrOpen(qrOpen === table.id ? null : table.id);
-                                if (qrOpen === table.id) setQrBack(table.id);
-                              }}
-                            >
-                              {F.qr.button}
-                            </button>
-                          )}
-                          {editing !== tkey && asking !== tkey && (
-                            <RowActions
-                              idKey={table.id}
-                              what={what}
-                              canUp={at > 0}
-                              canDown={at < mine.length - 1}
-                              disabled={busy}
-                              onUp={() => void moveTable(table, -1)}
-                              onDown={() => void moveTable(table, 1)}
-                              onEdit={() => {
-                                setNote(null);
-                                setAsking(null);
-                                setEditing(tkey);
-                              }}
-                              onArchive={() => {
-                                setNote(null);
-                                setEditing(null);
-                                setAsking(tkey);
-                              }}
-                            />
-                          )}
-                          {qrShown(qr) && qrOpen === table.id && (
-                            <TableQrPanel
-                              table={table}
-                              qr={qr}
-                              disabled={busy}
-                              onClose={() => {
-                                setQrOpen(null);
-                                setQrBack(table.id);
-                              }}
-                            />
-                          )}
-                          {editing === tkey && (
-                            <TableForm
-                              formLabel={S.admin.common.edit(what)}
-                              initial={{ label: table.label, seats: String(table.seats ?? '') }}
-                              button={S.admin.common.save}
-                              focus
-                              busy={busy}
-                              taken={(label) => labelTaken(tables, label, table.id)}
-                              onSubmit={(label, seats) => editTable(table, label, seats)}
-                              onCancel={() => {
-                                focusBack(`edit-${table.id}`);
-                                close();
-                              }}
-                            />
-                          )}
-                          {asking === tkey && (
-                            <ConfirmArchive
-                              title={F.archiveTableTitle(table.label)}
-                              body={F.archiveTableBody}
-                              busy={busy}
-                              onYes={() => void archiveTable(table)}
-                              onCancel={() => {
-                                focusBack(`archive-${table.id}`);
-                                close();
-                              }}
-                            />
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                <TableForm
-                  formLabel={`${F.addTable}: ${area.name}`}
-                  initial={{ label: '', seats: '' }}
-                  button={F.addTable}
-                  busy={busy}
-                  taken={(label) => labelTaken(tables, label)}
-                  onSubmit={(label, seats, key) => addTable(area, label, seats, key)}
-                />
+                <ul className="table-tiles">
+                  {mine.map((table) => (
+                    <li key={table.id} className="table-tile">
+                      <button
+                        type="button"
+                        disabled={busy || qr.busy}
+                        onClick={open({ table, areaId: area.id })}
+                      >
+                        <b>
+                          <span className="sr-only">
+                            {F.tableName(table.label).slice(0, -table.label.length)}
+                          </span>
+                          {table.label}
+                        </b>
+                        {typeof table.seats === 'number' && (
+                          <span className="tablet-meta">{F.seats(table.seats)}</span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                  <li className="table-tile table-tile-new">
+                    <button
+                      type="button"
+                      disabled={busy || qr.busy}
+                      onClick={open({ table: null, areaId: area.id })}
+                    >
+                      <Icon name="plus" />
+                      {F.addTable}
+                    </button>
+                  </li>
+                </ul>
               </section>
             );
           })}
-          <AreaForm
-            key={place}
-            formLabel={F.addAreaTitle}
-            initial=""
-            button={F.addArea}
-            busy={busy}
-            onSubmit={addArea}
-          />
         </>
       )}
+      {panel !== null &&
+        ('area' in panel ? (
+          <AreaPanel
+            admin={admin}
+            area={areas.find((a) => a.id === panel.area?.id) ?? panel.area ?? undefined}
+            place={place}
+            nextOrder={nextSortOrder(areas)}
+            reload={reload}
+            onSaved={(saved, text) => {
+              change((d) => ({ ...d, areas: replaceRow(d.areas, saved) }));
+              toast.success(text);
+              closed(false);
+            }}
+            onGone={gone}
+            onClose={closed}
+          />
+        ) : (
+          tablePanel(panel)
+        ))}
     </div>
   );
 }

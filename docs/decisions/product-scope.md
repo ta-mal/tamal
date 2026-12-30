@@ -27,6 +27,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: the inventory "Existencias" screen (stock by storage area, "Bajo mínimo" filter, movements per ingredient) is on main once TM-185's first PR merges; tablet access and movements for the kitchen (#851) remain on #185.
 - 2026-12-15: "Existencias" also opens on a PIN tablet for sessions that hold `inventory.read` (stock without costs); movements by date and movements for the kitchen (#851) remain on #185.
 - 2026-12-16: "Enviar" returns to Mesas with a toast, can send only some dishes, asks before leaving with unsent dishes and asks "¿Salió la comanda?" after a printer timeout (#1038, on main once its PR merges); rerouting to another printer, rush and the rail's Mesas warning remain on #1038.
+- 2026-12-30: Personal, Salón y mesas, Estaciones, Dispositivos, Impresoras and Ajustes have the redesign: what is added or changed opens in a panel, and a table's panel has its seats, its order and its QR code (#2071, on main once its PR merges).
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
 - 2026-12-14: pay-at-table QR is in launch scope (M2), decided by ERMO after meeting Arturo; epic TM-868, plan `docs/tamal/09-pay-at-table.md` (on main once TM-868's plan PR merges). Its twelve questions have recommended defaults, proposed (entries below). Nothing built; no provider account exists. Waiting on the founder steps of TM-868 (Stripe sales' answer, platform account, lawyer's check of the 2026-12-02 CNBV/Banxico rules).
@@ -68,6 +69,21 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-30 · Personal and the pages of "Más" in panels (TM-2071)
+
+- Status: proposed
+- Recorded by: ticket #2071 (Arturo), built by his agent; its PR is not reviewed yet
+- Why: these pages had a form open inside the page for each thing, and leaving could drop what was typed or a QR code that is shown once.
+- What it means:
+  - A person, an area, a table, a station and a printer are added and changed in a `SlidePanel`. Archiving and "Dar de baja" keep asking where they were.
+  - A table is a tile; its panel has number and seats, Subir and Bajar, its QR code and "Archivar mesa".
+  - A table's code shows only in the opening that made it. Every way of closing asks first, and saving the table keeps the panel open. "Imprimir códigos" still prints the codes made since the page opened.
+  - Ajustes asks before leaving with something typed: another page, Salir, the system Back, a reload. "Volver sin guardar" leaves at once, as its name says. It asked nothing before.
+  - A write with no answer says that nobody knows if it was stored, locks its fields and sends the same request again.
+  - A change refused because someone else saved first keeps what was typed (before, Personal closed the form and Ajustes read everything again over it).
+  - Below 1100 px Ajustes has two views at its top, "Restaurante" and "Tipos de gasto y colores".
+- Links: https://github.com/ta-mal/tamal/issues/2071
 
 ### 2026-12-30 · A dish's recipe and its cost in the dish's panel (#2066)
 

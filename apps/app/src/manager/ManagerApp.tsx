@@ -5,6 +5,8 @@ import { makeApi } from '../api';
 import { accountDestinations } from '../modules/access';
 import { AdminContext } from '../modules/admin/AdminContext';
 import { ConnectionNote } from '../shell/ConnectionNote';
+import { SCREEN, useBackAnswer } from '../shell/backGesture';
+import { HoldPage } from '../shell/HoldPage';
 import { ModuleView } from '../shell/ModuleView';
 import { Navigation } from '../shell/Navigation';
 import { useBranch } from '../shell/branch';
@@ -14,6 +16,7 @@ import { useDestination } from '../shell/useDestination';
 import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
 import { type Account, refreshSession, revokeSession } from './account';
+import { LeaveSettings } from './LeaveSettings';
 import { PlacePicker } from './PlacePicker';
 import { type EndReason, pageStore, SessionKeeper } from './sessionKeeper';
 import { PairTablet } from './PairTablet';
@@ -45,6 +48,27 @@ async function judge(
   if (typeof out === 'string') return out;
   setAccount(out);
   return 'renewed';
+}
+
+/** The page's title; it takes the focus when the page is chosen, as every other page's does. */
+function DevicesTitle({ focus }: { focus: boolean }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focus) title.current?.focus();
+  }, [focus]);
+  return (
+    <header className="module-head">
+      <h1 className="title" tabIndex={-1} ref={title}>
+        {S.modules.devices.label}
+      </h1>
+    </header>
+  );
+}
+
+/** While there is something to lose: the system Back is a way out as the others. */
+function SystemBack({ onBack }: { onBack: () => void }) {
+  useBackAnswer(onBack, SCREEN);
+  return <HoldPage />;
 }
 
 /**
@@ -82,6 +106,13 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const [pending, setPending] = useState<PendingQr | null>(null);
   const pendingRef = useRef<PendingQr | null>(null);
   pendingRef.current = pending;
+  /** Ajustes has something typed and not saved, and the way out that waits for the answer. */
+  const [unsaved, setUnsaved] = useState(false);
+  const [leaving, setLeaving] = useState<{ run: () => void } | null>(null);
+  const leave = (run: () => void) => {
+    if (unsaved) setLeaving({ run });
+    else run();
+  };
   /** The settings were just saved: the pairing screen says so until the manager leaves it. */
   const [saved, setSaved] = useState(false);
   const [tablets, setTablets] = useState<readonly Device[]>([]);
@@ -159,6 +190,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     setUnseen(false);
     reset();
     setSaved(false);
+    setLeaving(null);
   }, [reset]);
   const signOut = useCallback(() => {
     setNotice(null);
@@ -321,8 +353,10 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
           type="button"
           className="btn btn-on-dark shell-change"
           onClick={() => {
-            keeper.forgetPlace();
-            setPlace(null);
+            leave(() => {
+              keeper.forgetPlace();
+              setPlace(null);
+            });
           }}
         >
           <Icon name="swap" />
@@ -332,7 +366,10 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       <button
         type="button"
         className="btn btn-on-dark"
-        onClick={account === null ? onBack : signOut}
+        onClick={() => {
+          if (account === null) onBack();
+          else leave(signOut);
+        }}
       >
         {account === null ? S.manager.back : S.manager.signOut}
       </button>
@@ -423,6 +460,14 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     );
   }
 
+  const goTo = (key: string) => {
+    const run = () => {
+      if (key !== 'devices') setSaved(false);
+      go(key);
+    };
+    if (key === current?.key) run();
+    else leave(run);
+  };
   const onDevices = current?.key === 'devices';
   // Seen once the manager is on Dispositivos (the settings end the block, as before).
   const seen = onDevices || current?.key === 'settings';
@@ -438,6 +483,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       destinations.some((d) => d.key === 'devices'));
   const devices = (
     <div className="manager" hidden={!onDevices}>
+      <DevicesTitle focus={onDevices && moved} />
       {saved && (
         <p className="notice notice-ok manager-note" role="status">
           {S.manager.settingsSaved}
@@ -489,6 +535,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
           onCancel={() => {
             go('devices');
           }}
+          onDirty={setUnsaved}
         />
       );
     }
@@ -536,16 +583,31 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
           current={current}
           left={left}
           pendingAlerts={pendingAlerts}
-          onGo={(key) => {
-            if (key !== 'devices') setSaved(false);
-            go(key);
-          }}
+          onGo={goTo}
         />
       }
     >
       <ConnectionNote tablet={false} />
       <AdminContext.Provider value={adminContext}>{screen}</AdminContext.Provider>
       {keepDevices && devices}
+      {unsaved && (
+        <SystemBack
+          onBack={() => {
+            goTo('devices');
+          }}
+        />
+      )}
+      {leaving !== null && (
+        <LeaveSettings
+          onLeave={() => {
+            setLeaving(null);
+            leaving.run();
+          }}
+          onStay={() => {
+            setLeaving(null);
+          }}
+        />
+      )}
       <Toaster
         mobileOffset={{ bottom: 'calc(80px + env(safe-area-inset-bottom))' }} // over the phone's bar, not on it
         position="bottom-right"

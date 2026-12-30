@@ -93,3 +93,60 @@ export function onlyRecolored(was: TenantSettings, now: TenantSettings): boolean
   const rest = (s: TenantSettings) => JSON.stringify({ ...s, chart_colors: null, version: 0 });
   return now.version !== was.version && rest(was) === rest(now);
 }
+
+/** The form as it is typed. */
+export interface TypedSettings {
+  rate: string;
+  tips: string;
+  voids: ReasonOption[];
+  discounts: ReasonOption[];
+}
+
+export const typedFrom = (s: TenantSettings): TypedSettings => ({
+  rate: s.default_tax_rate,
+  tips: s.tip_presets_pct.join(', '),
+  voids: s.void_reasons,
+  discounts: s.discount_reasons,
+});
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export const sameTyped = (a: TypedSettings, b: TypedSettings): boolean =>
+  (Object.keys(a) as (keyof TypedSettings)[]).every((k) => same(a[k], b[k]));
+
+/**
+ * The settings moved on (`now`) from the ones the form opened with (`was`): what was typed stays,
+ * the rest is what the server has. `both`: what changed on the two sides, to something else.
+ */
+export function mergeTyped(
+  was: TypedSettings,
+  typed: TypedSettings,
+  now: TypedSettings,
+): { form: TypedSettings; both: (keyof TypedSettings)[] } {
+  const mine = (k: keyof TypedSettings) => !same(typed[k], was[k]);
+  return {
+    form: {
+      rate: mine('rate') ? typed.rate : now.rate,
+      tips: mine('tips') ? typed.tips : now.tips,
+      voids: mine('voids') ? typed.voids : now.voids,
+      discounts: mine('discounts') ? typed.discounts : now.discounts,
+    },
+    both: (Object.keys(was) as (keyof TypedSettings)[]).filter(
+      (k) => mine(k) && !same(now[k], was[k]) && !same(now[k], typed[k]),
+    ),
+  };
+}
+
+/** What the form would send is what the server has. */
+export function isStored(now: TenantSettings, form: SettingsForm): boolean {
+  const list = (rows: readonly ReasonOption[]) => rows.map((r) => [r.code, r.label_es]);
+  return same(
+    [
+      Number(now.default_tax_rate),
+      now.tip_presets_pct.map(Number),
+      list(now.void_reasons),
+      list(now.discount_reasons),
+    ],
+    [Number(form.rate), form.tips.map(Number), list(form.voidReasons), list(form.discountReasons)],
+  );
+}

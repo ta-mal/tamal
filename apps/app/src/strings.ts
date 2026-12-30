@@ -3095,6 +3095,14 @@ export const S = {
     loading: 'Cargando los ajustes…',
     loadError: 'No se pudieron cargar los ajustes.',
     saveError: 'No se pudieron guardar los ajustes.',
+    // No answer came: they may be stored.
+    saveUnknown: 'No sabemos si se guardaron los ajustes. Revisa tu conexión e intenta de nuevo.',
+    leftUnknown: 'No sabemos si se guardaron los ajustes. Ábrelos para revisarlos.',
+    alsoChanged: (what: string) =>
+      `También cambió: ${what}. Aquí sigue lo que escribiste; si guardas, se queda lo tuyo.`,
+    views: 'Partes de Ajustes',
+    restaurantView: 'Restaurante',
+    colorsView: 'Tipos de gasto y colores',
     retry: 'Intentar de nuevo',
     iva: 'IVA',
     iva16: '16 % (general)',
@@ -3125,6 +3133,8 @@ export const S = {
     confirmYes: 'Sí, desvincular',
     cancel: 'Cancelar',
     unpaired: (name: string) => `“${name}” quedó desvinculada.`,
+    unpairUnknown: (name: string) =>
+      `No sabemos si “${name}” quedó desvinculada. Revisa la lista e intenta de nuevo.`,
     paired: (name: string) => `“${name}” quedó vinculada.`,
     isNew: 'Nueva',
   },

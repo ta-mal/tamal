@@ -9,9 +9,12 @@ import {
   type TablePayToken,
 } from '@tamal/api-client';
 import { Qr } from '../../manager/Qr';
+import { noAnswer } from '../../noAnswer';
 import { S } from '../../strings';
+import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Shell';
-import { ConfirmArchive, type Note, useRunner } from './kit';
+import { useWrite } from './FormPanel';
+import { ConfirmArchive, type Note } from './kit';
 import { domainOf, type PayState, payStateOf, qrLoadProblem, sheetPlan, stickers } from './tableQr';
 
 const F = S.admin.floor;
@@ -53,7 +56,7 @@ export function useTableQr({
     setRefreshing(true);
     setAttempt((n) => n + 1);
   }, []);
-  const { busy, run } = useRunner(onExpired, reload);
+  const { busy, write } = useWrite(onExpired, reload);
   /** The location now on screen; `null` once the screen is gone. */
   const current = useRef<string | null>(place);
   useEffect(() => {
@@ -103,20 +106,35 @@ export function useTableQr({
     };
   }, [api, place, attempt, onExpired]);
 
-  async function act(call: () => Promise<void>) {
+  /** `lost`: what to say when no answer came. Whatever failed, the status is asked again. */
+  async function act(call: () => Promise<void>, lost: string) {
     report(null);
-    const problem = await run(call);
-    if (problem !== null) report({ text: problem, tone: 'error' });
+    const problem = await write(call, { reload: true });
+    if (problem !== null) report({ text: problem.lost ? lost : problem.text, tone: 'error' });
     return problem === null;
   }
+
+  const forget = (tableId: string) => {
+    setCodes((c) => {
+      const next = new Map(c);
+      next.delete(tableId);
+      return next;
+    });
+  };
 
   async function makeOne(table: Table): Promise<void> {
     const at = place;
     // A new key each time: a rotation is a new decision, never the replay of an old answer.
-    const code = await api.call('createTablePayToken', {
-      path: { id: at, tableId: table.id },
-      idempotencyKey: newIdempotencyKey(),
-    });
+    const code = await api
+      .call('createTablePayToken', {
+        path: { id: at, tableId: table.id },
+        idempotencyKey: newIdempotencyKey(),
+      })
+      .catch((error: unknown) => {
+        // The one held may be dead already: it is not shown or printed as if it worked.
+        if (noAnswer(error)) forget(table.id);
+        throw error;
+      });
     // The screen moved to another location (or closed) meanwhile: keep nothing, stop the run.
     if (current.current !== at) throw new Error('moved');
     // A code that is not an https address is never drawn.
@@ -140,15 +158,11 @@ export function useTableQr({
         await makeOne(table);
         const what = F.tableName(table.label);
         report({ text: rotation ? Q.rotated(what) : Q.made(what), tone: 'ok' });
-      }),
+      }, Q.makeUnknown),
     revoke: (table: Table) =>
       act(async () => {
         await api.call('revokeTablePayToken', { path: { id: place, tableId: table.id } });
-        setCodes((c) => {
-          const next = new Map(c);
-          next.delete(table.id);
-          return next;
-        });
+        forget(table.id);
         setAnswer((s) => {
           if (s === null) return s;
           const live = new Set(s.live);
@@ -156,12 +170,12 @@ export function useTableQr({
           return { ...s, live };
         });
         report({ text: Q.revoked(F.tableName(table.label)), tone: 'ok' });
-      }),
+      }, Q.revokeUnknown),
     /** Makes the codes the sheet lacks, one after the other; stops at the first problem. */
     makeMissing: (missing: readonly Table[]) =>
       act(async () => {
         for (const table of missing) await makeOne(table);
-      }),
+      }, Q.makeUnknown),
   };
 }
 
@@ -207,50 +221,37 @@ export function QrStatus({ qr }: { qr: TableQrState }) {
   );
 }
 
-/** Is the QR tool shown? Always once we know: turning pay on needs the codes made first (#901). */
-export const qrShown = (qr: TableQrState) => qr.pay !== null;
-
-/** The place of a table's "Código QR" button until the status is known (invisible, no tap). */
-export function QrButtonSlot() {
-  return (
-    <button
-      type="button"
-      className="btn btn-outline qr-reserved"
-      aria-hidden="true"
-      tabIndex={-1}
-      disabled
-    >
-      {Q.button}
-    </button>
-  );
-}
-
 /**
  * May the keyboard be sent back to `target`? Only when it is on the page itself (a button that
  * was disabled or removed drops it there), never when the person moved it somewhere else.
  */
-export function focusIsLost(target: HTMLElement | null): boolean {
+function focusIsLost(target: HTMLElement | null): boolean {
   if (target === null) return false;
   const now = document.activeElement;
   return now === null || now === document.body || now === target;
 }
 
-/** One table's code: the QR, a new one, or turning it off. */
+/**
+ * One table's code: the QR, a new one, or turning it off. `shown` is the code made while the
+ * panel is open: closed, it is not shown again (the caller asks first).
+ */
 export function TableQrPanel({
   table,
   qr,
   disabled,
-  onClose,
+  shown,
+  onMade,
 }: {
   table: Table;
   qr: TableQrState;
   disabled: boolean;
-  onClose: () => void;
+  shown: TablePayToken | undefined;
+  onMade: () => void;
 }) {
   const [asking, setAsking] = useState<'rotate' | 'revoke' | null>(null);
   const rotateButton = useRef<HTMLButtonElement>(null);
   const revokeButton = useRef<HTMLButtonElement>(null);
-  const code = qr.codes.get(table.id);
+  const image = useRef<HTMLDivElement>(null);
   const live = qr.live.has(table.id);
   const what = F.tableWhat(table.label);
   const name = F.tableName(table.label);
@@ -269,84 +270,140 @@ export function TableQrPanel({
     const target =
       back === 'revoke' ? (revokeButton.current ?? rotateButton.current) : rotateButton.current;
     if (focusIsLost(target)) target?.focus();
+    image.current?.scrollIntoView({ block: 'nearest' });
     setBack(null);
   }, [back, asking, off]);
-  async function yes(kind: 'rotate' | 'revoke') {
-    const ok = kind === 'rotate' ? await qr.make(table, true) : await qr.revoke(table);
-    if (kind === 'revoke' && ok) onClose();
-    else done(kind);
+  async function make(rotation: boolean) {
+    if (await qr.make(table, rotation)) onMade();
+    done('rotate');
   }
+  if (qr.pay === null && qr.failed === null) return <Spinner />;
   return (
-    <div className="table-qr" id={`qr-${table.id}`}>
-      {code !== undefined ? (
-        <>
-          <div className="table-qr-code">
-            <Qr text={code.url} label={Q.codeOf(what)} />
-          </div>
-          <div className="table-qr-side stack">
-            <p className="tablet-name">{name}</p>
-            <p className="table-qr-domain">{domainOf(code.url)}</p>
-          </div>
-        </>
-      ) : (
-        <p className="hint">{live ? Q.hidden : Q.none}</p>
-      )}
-      {asking === null ? (
-        <div className="admin-actions">
-          <button
-            type="button"
-            ref={rotateButton}
-            className="btn btn-outline"
-            disabled={off}
-            onClick={() => {
-              if (live) setAsking('rotate');
-              else
-                void qr.make(table, false).then(() => {
-                  done('rotate');
-                });
-            }}
-          >
-            {qr.busy && <Spinner />}
-            {live ? Q.rotate : Q.make}
+    <div className="stack table-qr">
+      {qr.failed !== null && (
+        <div className="qr-failed">
+          <p className="notice notice-error" role="alert">
+            {qr.failed}
+          </p>
+          <button type="button" className="btn btn-outline" onClick={qr.reload}>
+            {S.admin.common.retry}
           </button>
-          {live && (
-            <button
-              type="button"
-              ref={revokeButton}
-              className="btn btn-outline"
-              disabled={off}
-              onClick={() => {
-                setAsking('revoke');
-              }}
-            >
-              {Q.revoke}
-            </button>
-          )}
         </div>
-      ) : asking === 'rotate' ? (
-        <ConfirmArchive
-          title={Q.rotateTitle}
-          body={Q.rotateBody}
-          yes={Q.rotateYes}
-          busy={qr.busy}
-          onYes={() => void yes('rotate')}
-          onCancel={() => {
-            done('rotate');
-          }}
-        />
-      ) : (
-        <ConfirmArchive
-          title={Q.revokeTitle(name)}
-          body={Q.revokeBody}
-          yes={Q.revokeYes}
-          busy={qr.busy}
-          onYes={() => void yes('revoke')}
-          onCancel={() => {
-            done('revoke');
-          }}
-        />
+      )}
+      {qr.pay !== null && (
+        <>
+          {shown !== undefined ? (
+            <>
+              <div className="table-qr-code" ref={image}>
+                <Qr text={shown.url} label={Q.codeOf(what)} />
+              </div>
+              <p className="table-qr-domain">{domainOf(shown.url)}</p>
+              <p className="hint">{Q.once}</p>
+              <PrintOne table={table} code={shown} />
+            </>
+          ) : (
+            <p className="hint">{live ? Q.hidden : Q.none}</p>
+          )}
+          {asking === null ? (
+            <div className="admin-actions">
+              {shown !== undefined && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    window.print();
+                  }}
+                >
+                  <Icon name="printer" />
+                  {Q.printNow}
+                </button>
+              )}
+              <button
+                type="button"
+                ref={rotateButton}
+                className="btn btn-outline"
+                disabled={off}
+                onClick={() => {
+                  if (live) setAsking('rotate');
+                  else void make(false);
+                }}
+              >
+                {qr.busy && <Spinner />}
+                {live ? Q.rotate : Q.make}
+              </button>
+              {live && (
+                <button
+                  type="button"
+                  ref={revokeButton}
+                  className="btn btn-outline"
+                  disabled={off}
+                  onClick={() => {
+                    setAsking('revoke');
+                  }}
+                >
+                  {Q.revoke}
+                </button>
+              )}
+            </div>
+          ) : asking === 'rotate' ? (
+            <ConfirmArchive
+              title={Q.rotateTitle}
+              body={Q.rotateBody}
+              yes={Q.rotateYes}
+              busy={qr.busy}
+              onYes={() => void make(true)}
+              onCancel={() => {
+                done('rotate');
+              }}
+            />
+          ) : (
+            <ConfirmArchive
+              title={Q.revokeTitle(name)}
+              body={Q.revokeBody}
+              yes={Q.revokeYes}
+              busy={qr.busy}
+              onYes={() => {
+                void qr.revoke(table).then(() => {
+                  done('revoke');
+                });
+              }}
+              onCancel={() => {
+                done('revoke');
+              }}
+            />
+          )}
+        </>
       )}
     </div>
+  );
+}
+
+function Sticker({ table, code }: { table: Table; code: TablePayToken }) {
+  return (
+    <li className="qr-sticker">
+      <p className="qr-sticker-name">{F.tableName(table.label)}</p>
+      <Qr text={code.url} label={Q.codeOf(F.tableWhat(table.label))} />
+      <p className="qr-sticker-help">{Q.instruction}</p>
+      <p className="qr-sticker-domain">{domainOf(code.url)}</p>
+    </li>
+  );
+}
+
+/** The sticker of the code on screen: only on paper, where nothing else is. */
+function PrintOne({ table, code }: { table: Table; code: TablePayToken }) {
+  useEffect(() => {
+    document.body.classList.add('printing-qr');
+    return () => {
+      document.body.classList.remove('printing-qr');
+    };
+  }, []);
+  return createPortal(
+    <div className="qr-sheet qr-sheet-one">
+      <ul className="qr-stickers">
+        <Sticker table={table} code={code} />
+      </ul>
+    </div>,
+    document.body,
   );
 }
 
@@ -395,12 +452,7 @@ function QrSheet({ list, onClose }: { list: ReturnType<typeof stickers>; onClose
       ) : (
         <ul className="qr-stickers">
           {list.map(({ table, code }) => (
-            <li key={table.id} className="qr-sticker">
-              <p className="qr-sticker-name">{F.tableName(table.label)}</p>
-              <Qr text={code.url} label={Q.codeOf(F.tableWhat(table.label))} />
-              <p className="qr-sticker-help">{Q.instruction}</p>
-              <p className="qr-sticker-domain">{domainOf(code.url)}</p>
-            </li>
+            <Sticker key={table.id} table={table} code={code} />
           ))}
         </ul>
       )}
@@ -457,6 +509,7 @@ export function PrintCodes({
         tabIndex={-1}
         disabled
       >
+        <Icon name="printer" />
         {Q.print}
       </button>
     );
@@ -486,7 +539,7 @@ export function PrintCodes({
             else void go();
           }}
         >
-          {qr.busy && <Spinner />}
+          {qr.busy ? <Spinner /> : <Icon name="printer" />}
           {Q.print}
         </button>
       )}

@@ -138,6 +138,31 @@ export function useFocusReturn(
   };
 }
 
+/** The row whose button opened a panel can leave the list with the save: focus goes to the screen. */
+export function useFocusKept(closed: boolean, fallback: RefObject<HTMLElement | null>): void {
+  const was = useRef(closed);
+  useEffect(() => {
+    if (closed && !was.current && document.activeElement === document.body)
+      fallback.current?.focus();
+    was.current = closed;
+  }, [closed, fallback]);
+}
+
+/** The list could not be read, and the way to try again. */
+export function LoadFailed({ failed, onRetry }: { failed: string | null; onRetry: () => void }) {
+  if (failed === null) return null;
+  return (
+    <div className="stack">
+      <p className="notice notice-error" role="alert">
+        {failed}
+      </p>
+      <button type="button" className="btn btn-outline" onClick={onRetry}>
+        {S.admin.common.retry}
+      </button>
+    </div>
+  );
+}
+
 /** Said after a write, and read out by screen readers. */
 export function Notes({ note, busy = false }: { note: Note | null; busy?: boolean }) {
   return (
