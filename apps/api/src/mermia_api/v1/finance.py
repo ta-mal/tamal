@@ -70,7 +70,7 @@ TERMINAL_CHANGED_ES = "Esta terminal cambió desde que la viste. Revísala otra 
 _TERMINAL_NULLABLE = frozenset({"ends_on"})
 _TERMINAL = "id, location_id, name, fee_pct, starts_on, ends_on, version"
 
-_CATEGORY = "id, name, kind, is_active, version"
+_CATEGORY = "id, name, kind, is_active, version, color"
 _EXPENSE = (
     "id, location_id, category_id, amount, business_date, payment_method, description, supplier_id,"
     " receipt_file_id, cash_movement_id, created_by, created_at, version"
@@ -78,7 +78,9 @@ _EXPENSE = (
 
 
 def _category(r: tuple[Any, ...]) -> f.ExpenseCategory:
-    return f.ExpenseCategory(id=r[0], name=r[1], kind=r[2], is_active=r[3], version=r[4])
+    return f.ExpenseCategory(
+        id=r[0], name=r[1], kind=r[2], is_active=r[3], version=r[4], color=r[5]
+    )
 
 
 def _expense(r: tuple[Any, ...]) -> f.Expense:
@@ -338,7 +340,9 @@ def create_expense_category(
     "/finance/expense-categories/{id}",
     tags=[TAG],
     summary="Update an expense category",
-    description="Rename it, change its kind, or deactivate it (`is_active`).",
+    description="Rename it, change its kind or its color, or deactivate it (`is_active`). "
+    '"Sin categoría" is neither renamed nor deactivated, and an inactive category cannot take its '
+    "name (`409`).",
     responses=_RESPONSES,
     **perm(P.finance_write),
 )

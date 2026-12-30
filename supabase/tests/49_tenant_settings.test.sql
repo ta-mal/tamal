@@ -55,5 +55,19 @@ select is(pg_temp.upd(:OWN, :TB, 'owner', 'account', '{"default_tax_rate": "0.16
 select is((select settings from public.tenant where id = :TB), '{}'::jsonb, 'the other tenant is untouched');
 select is(pg_temp.upd(:OWN, :TA, 'owner', 'account', '{"default_tax_rate": "0.08"}', 1), 'OK:stale', 'a stale version');
 
+-- TM-2056: chart_colors
+select is(pg_temp.upd(:OWN, :TA, 'owner', 'account', '{"chart_colors": "naranja"}'), 'ERR 23514', 'chart_colors is an object');
+select is(pg_temp.upd(:OWN, :TA, 'owner', 'account', '{"chart_colors": {"supplies": "gris"}}'), 'ERR 23514', 'with every concept');
+select is(pg_temp.upd(:OWN, :TA, 'owner', 'account', jsonb_build_object('chart_colors',
+            (app.starter_settings() -> 'chart_colors') || '{"profit": "gris"}')), 'ERR 23514', 'and no other');
+select is(pg_temp.upd(:OWN, :TA, 'owner', 'account', jsonb_build_object('chart_colors',
+            (app.starter_settings() -> 'chart_colors') || '{"payroll": "#C6B8F3"}')), 'ERR 23514', 'each a key of the palette');
+select is((select settings -> 'chart_colors' from public.tenant where id = :TA), app.starter_settings() -> 'chart_colors', 'nothing was saved over them');
+select is(pg_temp.upd(:OWN, :TA, 'owner', 'account', jsonb_build_object('chart_colors',
+            (app.starter_settings() -> 'chart_colors') || '{"payroll": "gris"}')), 'OK:updated', 'a color of the palette saves');
+select is((select settings -> 'chart_colors' ->> 'payroll' from public.tenant where id = :TA), 'gris', 'as sent');
+select ok(not app.settings_view((select settings from public.tenant where id = :TA)) ? 'chart_colors',
+          'the document the API from before TM-2056 reads does not have the key it refuses');
+
 select * from finish();
 rollback;
