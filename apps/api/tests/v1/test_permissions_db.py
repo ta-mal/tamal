@@ -149,6 +149,14 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     },
     # A purchase that does not exist: a holder gets 404 and writes nothing.
     ("POST", "/v1/purchases/{id}/confirm"): {"lines": [{"line_id": str(uuid4())}]},
+    # A location or an order that does not exist: a holder gets 404 and writes nothing.
+    ("POST", "/v1/purchase-orders"): {
+        "location_id": str(uuid4()),
+        "lines": [{"ingredient_id": str(uuid4()), "qty": "1", "unit": "g"}],
+    },
+    ("POST", "/v1/purchase-orders/{id}/receipts"): {
+        "lines": [{"line_id": str(uuid4()), "qty": "1", "unit": "g", "paid": 100}],
+    },
     ("POST", "/v1/inventory/waste"): {
         "location_id": str(uuid4()),
         "subject_kind": "ingredient",
