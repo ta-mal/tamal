@@ -1,15 +1,9 @@
 /* Compras (#202): over the pieces of Inventario (`inventory.css`). Phone first. */
-.module[data-module='purchasing'] {
-  gap: 0;
-}
 .purchasing h4 {
   margin: 0;
 }
-.buy-title {
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 48px;
-  letter-spacing: -0.03em;
+.buy-place {
+  display: contents;
 }
 
 /* the list */

@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, type Request } from './base';
 import { test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * The manager's team (#159): people, roles and PINs, against the mock API. The mock echoes a
@@ -14,8 +14,7 @@ import { navigation, signInDemo } from './shell-helpers';
 
 async function openTeam(page: Page, who: 'gerente' | 'dueño' = 'gerente'): Promise<void> {
   await signInDemo(page, who);
-  await navigation(page).getByRole('button', { name: 'Personal' }).click();
-  await page.getByRole('button', { name: 'Equipo', exact: true }).click();
+  await openPlace(page, 'Personal');
   await expect(page.getByRole('heading', { name: 'Equipo', level: 2 })).toBeVisible();
   await expect(page.getByText('Cargando el equipo…')).toHaveCount(0);
 }

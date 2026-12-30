@@ -80,14 +80,16 @@
 }
 .inv-tabs {
   display: flex;
-  gap: clamp(14px, 4.4vw, 26px); /* three tabs fit from 320 px on */
+  gap: clamp(12px, 3.4vw, 26px); /* four tabs fit from 360 px on; under that they scroll */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .inventory .inv-tabs button {
   min-height: 48px;
   padding: 0;
   border-bottom: 3px solid transparent;
   color: var(--muted-foreground);
-  font-size: clamp(21px, 6.6vw, 26px);
+  font-size: clamp(18px, 4.8vw, 26px);
   font-weight: 700;
   letter-spacing: -0.03em;
 }

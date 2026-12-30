@@ -17,7 +17,7 @@ type View = (typeof VIEWS)[number];
 const OPTIONS = VIEWS.map((value) => ({ value, label: T.views[value] }));
 
 /**
- * Finanzas in one row of tabs (#2058). The navigation knows two sections, Resumen and Gastos y
+ * Finanzas in one row of tabs (#2058). The shell knows two sections, Resumen and Gastos y
  * nómina: every tab but the first is of the second, which opens on Gastos.
  */
 export function FinanceHome({
@@ -27,7 +27,7 @@ export function FinanceHome({
   toModule,
 }: { admin: AdminContextValue } & Pick<ModuleScreenProps, 'section' | 'onSection' | 'toModule'>) {
   const [last, setLast] = useState<View>('summary');
-  // the navigation went back to Resumen: its Gastos y nómina opens on Gastos again
+  // back on Resumen: the next time the second section opens, it is on Gastos
   if (section === 'summary' && last !== 'summary') setLast('summary');
   const inExpenses = section === undefined ? last !== 'summary' : section === 'expenses';
   const view = !inExpenses ? 'summary' : last === 'summary' ? 'expenses' : last;

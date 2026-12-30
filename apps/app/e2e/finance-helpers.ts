@@ -1,19 +1,12 @@
 import { expect, type Page } from '@playwright/test';
-import { animationsEnded, navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, navigation, openPlace, signInDemo } from './shell-helpers';
 
-/** The one place that knows how to reach Finanzas from the navigation. */
+/** Goes to Finanzas; an owner starts there, maybe with a panel of the address already open. */
 export async function goFinance(page: Page): Promise<void> {
+  const here = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
   await expect(navigation(page)).toBeVisible();
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-    return;
-  }
-  await navigation(page).getByRole('button', { name: 'Más' }).click();
-  await page
-    .getByRole('dialog', { name: 'Más secciones' })
-    .getByRole('button', { name: /^Finanzas/ })
-    .click();
+  if ((await here.count()) > 0 && (await here.getAttribute('aria-current')) === 'page') return;
+  await openPlace(page, 'Finanzas');
 }
 
 /** Signs in as the owner and opens Finanzas on its figures. */

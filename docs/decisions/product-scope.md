@@ -33,6 +33,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 - 2026-12-29: the redesign's base (colours, buttons, fields, sheets, logo) is in the app for every screen, and its mockup is in `design/rediseno` (#2052, on main once its PR merges); each screen is redone in its own ticket (#2053 to #2074).
 - 2026-12-29: the redesign's moving pieces, `SlidePanel`, `SlideTabs` and `GrowBar` (`apps/app/src/ui`, described in `DESIGN.md`), are in the app and used on Finanzas › Gastos (#2053, on main once its PR merges); the screens that follow build on them.
+- 2026-12-29: the navigation has two sides, the office and the point of sale, with "Más" for what is set up once (#2054, on main once its PR merges).
 - 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
 - 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges); ordering is #2070 and a new ingredient #2068.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
@@ -60,6 +61,22 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-29 · The two sides on a paired tablet (#2054, proposed)
+
+- Status: proposed
+- Recorded by: the PR of #2054; the ticket does not say it and neither founder has confirmed it
+- Why: a PIN starts in the point of sale, so "Volver" would name a page they were never on; and the printers belong to the tablet and must open with no network.
+- What it means: until a PIN has been in the office, the button to it reads "Negocio"; afterwards, "Volver". A paired tablet keeps Impresoras in its point of sale; an account has it in "Más".
+- Links: #2054, `docs/tamal/05-app-shell.md` section 2.
+
+### 2026-12-29 · The office and the point of sale are two sides of the navigation (#2054)
+
+- Status: active
+- Decided by: Arturo (#2054, "Decisiones que aplican")
+- Why: selling and running the business are different jobs, and one list of sixteen places served neither.
+- What it means: an owner starts on Finanzas (before, the manager's side opened on Dispositivos: `architecture.md`, "App shell on main's client", 2026-12-13) and finds Punto de venta at the bottom of the rail; there, "Volver" goes back to the page they left. What is set up once is in "Más"; Compras is a tab of Inventario. Permissions do not change: whoever saw a screen still sees it. A PIN still starts in the POS. The rail is 88 px at every width, without the groups and sub-sections of #1110.
+- Links: #2054, #1110, `docs/tamal/05-app-shell.md` sections 2 and 3.
 
 ### 2026-12-30 · Inventario shows the level of each ingredient (TM-2067)
 

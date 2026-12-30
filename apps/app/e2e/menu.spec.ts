@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
 import { openDish } from './menu-helpers';
-import { navigation, signInDemo, SIZES } from './shell-helpers';
+import { signInDemo, SIZES, openPlace } from './shell-helpers';
 
 /** The menu editor (#158) on the manager's side, against the mock. Names are unique per run:
  * the mock is shared by every browser's tests. */
@@ -9,17 +9,7 @@ const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 
 
 async function openMenu(page: Page): Promise<void> {
   await signInDemo(page, 'gerente');
-  const direct = navigation(page).getByRole('button', { name: 'Menú' });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-  } else {
-    // A phone keeps it under "Más".
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Menú/ })
-      .click();
-  }
+  await openPlace(page, 'Menú');
   await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
 }
 

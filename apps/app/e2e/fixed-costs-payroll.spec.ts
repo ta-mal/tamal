@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { animationsEnded, navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Finanzas › Gastos › Costos fijos and Nómina (#1117) against the mock API (it answers
@@ -11,15 +11,7 @@ const SHOTS = process.env.TAMAL_SHOTS_DIR;
 
 async function openView(page: Page, view: 'Costos fijos' | 'Nómina'): Promise<void> {
   await signInDemo(page, 'dueño');
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
+  await openPlace(page, 'Finanzas');
   await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   // Gastos stays the default view
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();

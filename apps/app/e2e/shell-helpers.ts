@@ -12,40 +12,62 @@ export const SIZES = {
 export type SizeName = keyof typeof SIZES;
 export const SIZE_NAMES = Object.keys(SIZES) as SizeName[];
 
-/** Every place of the navigation, in order, as a person reads it. */
-export const ALL_PLACES = [
-  'Mesas',
-  'Caja',
-  'Mi turno',
-  'Ventas de hoy',
-  'Impresoras',
-  'Cocina',
+/** The owner's rail in the office, in order, as a person reads it. */
+export const OFFICE = [
+  'Finanzas',
   'Reportes',
   'Inventario',
-  'Compras',
   'Costos',
-  'Finanzas',
-  'Alertas',
   'Menú',
   'Personal',
-  'Dispositivos',
-  'Ajustes',
+  'Más',
+  'Punto de venta',
 ];
+
+/** The point of sale of who may do everything on it, on a paired tablet. */
+export const POS = ['Mesas', 'Caja', 'Mi turno', 'Ventas de hoy', 'Impresoras', 'Cocina'];
 
 /** The navigation on screen: the bar at the bottom of a phone, the rail from a tablet up. */
 export function navigation(page: Page): Locator {
-  return page.getByRole('navigation', { name: 'Secciones' });
+  return page.getByRole('navigation', { name: 'Secciones', exact: true });
 }
 
-/** The names of the places in the navigation on screen, in order ("Más" and the number of alerts
- * left out). */
+/** The names in the navigation on screen, in order, without the number of alerts. */
 export async function places(page: Page): Promise<string[]> {
   const nav = navigation(page);
   await expect(nav).toBeVisible();
-  const names = await nav.getByRole('button').allInnerTexts();
-  return names
-    .map((name) => (name.trim().split('\n')[0] ?? '').trim())
-    .filter((name) => name !== 'Más');
+  return nav.locator('.nav-label').allInnerTexts();
+}
+
+/**
+ * Opens a page from wherever the app is, as a person would: across to the other side of the app
+ * when it is there, and through "Más" when it is not in the rail or the bar (TM-2054). A PIN's
+ * office comes with the server's answer, so the button to it is waited for.
+ */
+export async function openPlace(page: Page, name: string): Promise<void> {
+  const nav = navigation(page);
+  await expect(nav).toBeVisible();
+  const button = (label: string | RegExp) => nav.getByRole('button', { name: label, exact: true });
+  const panel = page.getByRole('dialog', { name: 'Más', exact: true });
+  const fromMore = async (label: string) => {
+    await button(/^Más/).click();
+    await panel.getByRole('button', { name: new RegExp(`^${label}`) }).click();
+    await expect(panel).toBeHidden();
+  };
+  const selling = (await button(/^(Mesas|Caja|Cocina)$/).count()) > 0;
+  // An account finds the printers in the office; a tablet, in its point of sale.
+  if (name !== 'Impresoras' && POS.includes(name) !== selling) {
+    if (selling) await button(/^(Negocio|Volver a administración)$/).click();
+    else if ((await button('Punto de venta').count()) > 0) await button('Punto de venta').click();
+    else await fromMore('Punto de venta');
+    const arrived = button(/^(Mesas|Caja|Cocina)$/).first();
+    await (selling ? expect(arrived).toBeHidden() : expect(arrived).toBeVisible());
+  }
+  if ((await button(name).count()) > 0) await button(name).click();
+  else await fromMore(name);
+  // The page is downloaded the first time it opens, and moves while it comes in.
+  await expect(page.locator('main .module-loading')).toHaveCount(0);
+  await animationsEnded(page);
 }
 
 /** Signs in on the manager's side with one of the mock's demo accounts. */

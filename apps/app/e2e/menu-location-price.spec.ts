@@ -1,6 +1,6 @@
 import { expect, type Page, test } from './scoped';
 import { openDish } from './menu-helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /** TM-820: a dish's price can differ per location. The demo restaurant has one location and the
  * mock keeps one price per dish, so the test gives the app two locations and answers the dish's
@@ -14,16 +14,7 @@ const PLACES = [
 
 async function openMenu(page: Page): Promise<void> {
   await signInDemo(page, 'gerente');
-  const direct = navigation(page).getByRole('button', { name: 'Menú' });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-  } else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Menú/ })
-      .click();
-  }
+  await openPlace(page, 'Menú');
   await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
 }
 

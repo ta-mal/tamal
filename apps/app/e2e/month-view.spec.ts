@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, type Route, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Finanzas › El mes (#1118) against the mock API. The mock has one branch
@@ -17,15 +17,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openMonth(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
+  await openPlace(page, 'Finanzas');
   await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await page.getByRole('tab', { name: 'El mes' }).click();
   await expect(page.getByRole('heading', { name: 'Diciembre 2026' })).toBeVisible();

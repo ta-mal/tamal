@@ -1,6 +1,6 @@
 import { enter, giveOwnTable, leaveOrder, pairByLink, tapDish, typePin } from './helpers';
 import { expect, type Page, test } from './scoped';
-import { navigation } from './shell-helpers';
+import { navigation, openPlace } from './shell-helpers';
 
 /**
  * A tablet a manager un-paired goes back to pairing and keeps the sales it has not sent (#924,
@@ -127,7 +127,7 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
     await sellOn(page, label, dish);
     await leaveOrder(page);
 
-    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+    await openPlace(page, 'Inventario');
     await expect(page.getByText('Aguacate Hass')).toBeVisible();
     await holdMe(page);
     await revoke(page, deviceId);
@@ -136,9 +136,9 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
     const quick = { timeout: 3_000 };
     const nav = navigation(page);
     await nav
-      .getByRole('button', { name: 'Cocina' })
+      .getByRole('button', { name: 'Punto de venta' })
       .click(quick)
-      .then(() => nav.getByRole('button', { name: 'Inventario' }).click(quick))
+      .then(() => nav.getByRole('button', { name: 'Volver a administración' }).click(quick))
       .catch(() => undefined);
     await pairAgainAndExpectSale(page, dish, label);
   });

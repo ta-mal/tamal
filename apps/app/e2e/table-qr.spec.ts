@@ -2,7 +2,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import type { Page, Response } from '@playwright/test';
 import { qrPath } from '../src/manager/qrPath';
 import { expect, test } from './scoped';
-import { animationsEnded, navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, signInDemo, openPlace } from './shell-helpers';
 
 /**
  * The QR codes of the tables (#873), against the mock API. The mock's floor is fixed and shared
@@ -19,9 +19,8 @@ interface Token {
 
 async function openFloor(page: Page): Promise<void> {
   await signInDemo(page, 'gerente');
-  await navigation(page).getByRole('button', { name: 'Menú' }).click();
-  await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Salón y mesas', level: 2 })).toBeVisible();
+  await openPlace(page, 'Salón y mesas');
+  await expect(page.getByRole('heading', { name: 'Salón y mesas', level: 1 })).toBeVisible();
   await expect(page.getByText('Cargando el salón…')).toHaveCount(0);
 }
 

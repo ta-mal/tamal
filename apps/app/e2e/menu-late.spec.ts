@@ -1,6 +1,6 @@
 import { expect, type Page, test } from './scoped';
 import { openDish } from './menu-helpers';
-import { navigation, signInDemo, SIZES } from './shell-helpers';
+import { signInDemo, SIZES, openPlace } from './shell-helpers';
 
 /**
  * The menu editor, TM-786 and TM-772: a late answer closes only the form it belongs to, even
@@ -12,16 +12,7 @@ const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 
 
 async function openMenu(page: Page): Promise<void> {
   await signInDemo(page, 'gerente');
-  const direct = navigation(page).getByRole('button', { name: 'Menú' });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-  } else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Menú/ })
-      .click();
-  }
+  await openPlace(page, 'Menú');
   await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
 }
 

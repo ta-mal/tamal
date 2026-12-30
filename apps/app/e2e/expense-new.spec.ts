@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { navigation, signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Finanzas › Gastos › Nuevo gasto (#1115) against the mock API (which answers the
@@ -11,15 +11,7 @@ const SHOTS = process.env.TAMAL_SHOTS_DIR;
 
 async function openExpenses(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
+  await openPlace(page, 'Finanzas');
   await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
 }

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from './base';
-import { openAccount, pickPeriod, viewPill } from './finance-helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { goFinance, openAccount, pickPeriod, viewPill } from './finance-helpers';
+import { openPlace, signInDemo } from './shell-helpers';
 
 /**
  * Finanzas keeps the period, the branch and the open account in the address bar (#1122), against the
@@ -14,16 +14,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function goTo(page: Page, name: string): Promise<void> {
-  const direct = navigation(page).getByRole('button', { name, exact: true });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-    return;
-  }
-  await navigation(page).getByRole('button', { name: 'Más' }).click();
-  await page
-    .getByRole('dialog', { name: 'Más secciones' })
-    .getByRole('button', { name: new RegExp(`^${name}`) })
-    .click();
+  await openPlace(page, name);
 }
 
 async function expectView(page: Page, p: string, branch: string): Promise<void> {
@@ -34,8 +25,7 @@ async function expectView(page: Page, p: string, branch: string): Promise<void> 
 /** The demo session lives in memory: after a reload, sign in again and open Finanzas. */
 async function backToFinance(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Probar como dueño' }).click();
-  await expect(navigation(page)).toBeVisible();
-  await goTo(page, 'Finanzas');
+  await goFinance(page);
   await expect(page.locator('.finance-filters')).toBeVisible();
 }
 

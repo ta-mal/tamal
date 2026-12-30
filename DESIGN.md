@@ -212,8 +212,7 @@ components:
   nav-item:
     textColor: "{colors.sidebar-foreground}"
     rounded: "{rounded.sm}"
-    padding: "0 12px"
-    height: "44px"
+    height: "62px"
   nav-item-active:
     backgroundColor: "{colors.sidebar-accent}"
     textColor: "{colors.primary-foreground}"
@@ -314,7 +313,7 @@ Tokens use shadcn CSS variable names (`--background`, `--primary`, `--card`, `--
 
 ## Layout
 
-The rail and the top bar are green and flush with the screen's edges; the page is flush beside them, with 28px of padding (16px on phone). Cards pad 24px, with 12px between them and 8-10px inside clusters. Leave room under a button for its 4px edge. `docs/tamal/05-app-shell.md` has the four layouts.
+The rail and the top bar are green and flush with the screen's edges; the page is flush beside them, with 28px of padding (16px on phone). Cards pad 24px, with 12px between them and 8-10px inside clusters. Leave room under a button for its 4px edge. `docs/tamal/05-app-shell.md` has the two layouts.
 
 Responsive behaviour reflows by whole modules, never by squeezing. Nothing scrolls sideways at 360px except a strip inside itself.
 
@@ -366,8 +365,9 @@ What is quick to do opens over the page, never on another page. White, 540px wid
 A solid fill on `--bar-track`, 14px tall with 6px corners (26px and 8px when it is split in parts, 10px when it goes under a name in a phone's row). Its colour is a level, a kind of cost, sales or profit. An optional 2px Ink line marks a value, such as a minimum. The words beside it say the figures; on a pastel split bar with room (Costos) they go on it, one at each end.
 
 ### Navigation
-- **Rail:** items with a lucide icon and a name in Rail Text; the active place is #0E6B53 with white text. Counts are pale maize pills.
+- **Rail:** 88px (76px on a POS tablet), a lucide icon with its name under it, every icon the same size and stroke; the active place is #0E6B53 with white text, and that mark travels to the next one (0.3s). Counts are pale maize pills. Punto de venta sits at the very bottom, under a line.
 - **Phone:** the same green in a fixed bottom bar with five places.
+- **"Más":** a `SlidePanel` with one row per page: icon, name, count.
 
 ### A total and its categories (`ui/CategoryBar`, `ui/CategoryChip`, `ui/MovingRows`)
 - **Bar:** the total large, and beside it one bar that is that total, split by category, with each name, amount and percent under it. Under one percent is "<1%", and its part is still seen. A category picked in a filter leaves the others in the bar, faded.
@@ -388,7 +388,7 @@ The AI assistant's hint card: Ink background, light text, a 40px maize face tile
 
 ### Motion
 Short and only where it says something. Everything stops with `prefers-reduced-motion`. No animation library: CSS and the browser's own animations, with `--ease-slide` for what travels.
-- **Panel:** in 0.34s, out 0.28s. **Tab:** 0.46s. **Bar:** 0.7s, 0.03s after the one before; from zero when it appears, from the old value when it changes, never again because a panel opened. A `CategoryBar` that has grown answers a filter in 0.25s, with its rows.
+- **Panel:** in 0.34s, out 0.28s. **Tab:** 0.46s. **Bar:** 0.7s, 0.03s after the one before; from zero when it appears, from the old value when it changes, never again because a panel opened. **Page:** when the place changes in the office, 24px and a fade in 0.22s, while the rail's mark travels in 0.3s. A `CategoryBar` that has grown answers a filter in 0.25s, with its rows.
 
 ## Do's and Don'ts
 

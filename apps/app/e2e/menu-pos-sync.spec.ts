@@ -1,6 +1,6 @@
 import { expect, test } from './base';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * #158, "a new item appears on a paired POS after the next sync": a dish made in the manager's
@@ -36,7 +36,7 @@ test('a dish made in the menu editor reaches an open tablet on its next sync', a
   try {
     const mp = await manager.newPage();
     await signInDemo(mp, 'gerente');
-    await navigation(mp).getByRole('button', { name: 'Menú' }).click();
+    await openPlace(mp, 'Menú');
     // The form's category list comes with the list: opened before it, the select has only
     // "new category" at index 1 and the dish is never made.
     await expect(mp.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
