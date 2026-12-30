@@ -375,6 +375,9 @@ A solid fill on `--bar-track`, 14px tall with 6px corners (26px and 8px when it 
 - **Rows:** when a filter changes, what goes fades and the rest moves up, 250ms. The figures change at once.
 - **Filters above it:** in one row and without labels over them: each says what it is of ("Todos los tipos"), and a screen reader hears its name.
 
+### Choosing a colour (`ui/ColorPicker`)
+- The ten of the Palette as 44px circles, each with its name under it. The chosen one has a check in the circle and a dark line around it, never colour alone.
+
 ### Logo
 The tamal standing, in three quarters and looking right, with a coral bow, on its green square: `apps/app/src/ui/logo.svg` (the app and the favicon). The install icons in `apps/app/public` are drawn from it. See `design/brand/logo-guidelines-v1.md`.
 
