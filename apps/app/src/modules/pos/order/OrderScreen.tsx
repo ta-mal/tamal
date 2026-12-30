@@ -948,7 +948,7 @@ export function OrderScreen({
       const item = row === undefined ? undefined : items.get(row.line.menu_item_id);
       // The dish left the menu after it was ordered: it can be taken off, not changed.
       if (row === undefined || item === undefined) {
-        setSoldOut(S.pos.errors.item_unavailable);
+        setSoldOut(S.pos.errors.item_archived);
         return;
       }
       setSheet({

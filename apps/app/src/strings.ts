@@ -2829,6 +2829,8 @@ export const S = {
       recount_needs_manager:
         'Ya viste lo que debía haber: otro gerente debe autorizar el nuevo conteo con su PIN.',
       item_unavailable: 'Ese platillo está agotado.',
+      // DECISION (proposed, 2026-12-29, #2131): an archived dish is "ya no está en el menú".
+      item_archived: 'Ese platillo ya no está en el menú.',
       // DECISION (proposed, 2026-12-14, #720): refusals of a weight or a price typed on the sheet.
       weight_required: 'Escribe el peso en kilos.',
       weight_invalid: 'Revisa el peso: en kilos, de 0.001 a 1000, con hasta 3 decimales.',
