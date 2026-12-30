@@ -282,7 +282,8 @@ function Corte({
 /** When, whose cash, who wrote it down, who allowed it and its note, in the printed corte's words. */
 function Facts({ line: { movement: m }, context }: { line: CorteLine; context: TicketContext }) {
   if (m === undefined) return null;
-  const name = (id: string | null | undefined) => (id == null ? undefined : context.staff[id]);
+  const name = (id: string | null | undefined) =>
+    id == null ? undefined : (context.staff[id] ?? '?');
   const by = name(m.created_by);
   const allowed = name(m.authorized_by);
   return (

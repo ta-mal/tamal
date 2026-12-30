@@ -427,6 +427,8 @@ def shift_report(
     in_money = {pay.id for pay in payments}
     people = {shift.opened_by, *(m.created_by for m in movements)}
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
+    # #2063: whose cash a receipt, a write-off or a payout is
+    people |= {m.from_staff_id for m in movements if m.from_staff_id is not None}
     if shift.close is not None:
         people.add(shift.close.by)
     people |= recount_people(shift)  # #175: who counted again, and who allowed it

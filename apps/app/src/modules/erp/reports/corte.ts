@@ -25,11 +25,11 @@ const LEAVES: readonly CashMovement['kind'][] = ['cash_out', 'tip_payout', 'with
 /**
  * The account of a corte, as the server sums it (`tamal_pos_core.shifts.expected_cash_of`): each
  * line is a figure of its report, or the sum of its rows of one kind, and together they are its
- * `expected_cash`. `uncounted` are the
- * movements that are in no drawer.
+ * `expected_cash`. `uncounted` are the movements that are in no drawer.
  *
- * The report lists at most 50 rows of a kind, and has no figure for what a receipt from before
- * v0.93 gave back: that part of `expected_cash` is one line, "Sin detalle", never left out.
+ * What the report has no figure for is one line, "Sin detalle", never left out: rows past its 50
+ * of a kind, and some receipts of a waiter's cash (from before v0.93, or for more than she still
+ * held). `corte.test.ts` names every case of the vectors that has it.
  */
 export function corteAccount(
   report: ShiftReport,

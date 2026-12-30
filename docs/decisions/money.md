@@ -51,7 +51,8 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
 - Why: the difference of a corte did not say where it came from.
 - What it means:
   - It reads float + cash sales + what came in - what went out - withdrawals = "Debía haber", then "Se contó" and "Faltó", "Sobró" or "Cuadra" with the amount. Every line is a figure of `GET /v1/shifts/{id}` or the sum of its rows of one kind (the waiters' cash at the table, the cash refunds); "Debía haber", "Se contó" and the result are the API's own.
-  - The lines add up to the API's `expected_cash` in every case of `vectors/shift_report.json` below the money cap (a test proves it). What the report has no figure for (rows past its 50, a waiter's receipt from before v0.93) is its own line, "Sin detalle", never hidden in another.
+  - What the report has no figure for (rows past its 50, and some receipts of a waiter's cash: from before v0.93, or for more than she still held) is its own line, "Sin detalle", never hidden in another. A test names the 6 cases of `vectors/shift_report.json` that have it; in every other one below the money cap the lines alone add up to the API's `expected_cash`.
+  - The report names the waiter who holds cash and the one each receipt or write-off is of (`staff_names`, server and tablet).
   - Only closed shifts are asked for, so an open drawer's expected cash is never on this screen (the blind count, #1666).
 - Links: #2063, #2022, `apps/app/src/modules/erp/reports/corte.ts`.
 
