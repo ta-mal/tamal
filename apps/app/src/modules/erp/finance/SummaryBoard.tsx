@@ -103,10 +103,10 @@ export function LinesChart({
   onOpen: (period: StatementPeriod) => void;
 }) {
   const id = useId();
-  /** The one under the pointer, or else with the focus, says its two figures. */
+  /** The one the keyboard is on, or else under the pointer, says its two figures. */
   const [over, setOver] = useState<number | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
-  const at = over ?? focused;
+  const at = focused ?? over;
   const figures = periods.map((p) => [p.lines.net_sales, p.lines.net_profit] as const);
   const scale = plot(figures);
   const x = (i: number) => ((i + 0.5) / periods.length) * 100;
@@ -202,8 +202,9 @@ export function LinesChart({
                 onPointerEnter={() => {
                   setOver(i);
                 }}
-                onFocus={() => {
-                  setFocused(i);
+                onFocus={(e) => {
+                  // a tap leaves the focus too; the pointer still chooses then
+                  if (e.currentTarget.matches(':focus-visible')) setFocused(i);
                 }}
                 onBlur={() => {
                   setFocused(null);
