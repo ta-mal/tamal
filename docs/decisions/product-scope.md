@@ -34,6 +34,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-29: the redesign's base (colours, buttons, fields, sheets, logo) is in the app for every screen, and its mockup is in `design/rediseno` (#2052, on main once its PR merges); each screen is redone in its own ticket (#2053 to #2074).
 - 2026-12-29: the redesign's moving pieces, `SlidePanel`, `SlideTabs` and `GrowBar` (`apps/app/src/ui`, described in `DESIGN.md`), are in the app and used on Finanzas › Gastos (#2053, on main once its PR merges); the screens that follow build on them.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
+- 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
 
 ## Open questions
@@ -64,6 +65,19 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: every redesigned screen uses the same panel, tabs and bars; made once, no screen invents its own.
 - What it means: a short task opens in `SlidePanel` over the same page and saving leaves the page where it was; sections and choices use `SlideTabs`; bars use `GrowBar`. CSS and the browser's own animations, no animation library; everything is immediate with `prefers-reduced-motion`. `DESIGN.md` has the times. A panel moves while it comes in, so a tap in its first 0.34 s can be lost: that is why the windows of Finanzas only faded (#1520) and the POS sheets stay still (#1332). The sheets not redone yet keep that.
 - Links: #2053, #1520, #1332, `DESIGN.md` (Components, Motion), `apps/app/src/ui`.
+
+### 2026-12-30 · Gastos: a total split by category, and filters (TM-2060)
+
+- Status: active
+- Decided by: Arturo (issue #2060, "Decisiones que aplican"); the points marked (proposed) are the TM-2060 branch's.
+- Why: three figures in a row read as a sum; one bar that is the total shows what it is made of.
+- What it means:
+  1. Dates and payment method change the total and the bar; the category filters the list and its total, and the bar stays whole with the rest faded. A category's colour is its own `color`.
+  2. Under 1 % reads "<1%". The other percents are whole and add up to 100, or to at most 99 beside a "<1%", so none is said to be all of it (proposed).
+  3. The API has no sum of expenses by category without the fixed costs, so the screen reads every page (200 each) of the dates before it shows a figure (proposed; a sum by category in the API would be a contract change).
+  4. The parts keep the order of the categories, not of the amounts, so a part never jumps when a filter changes (proposed).
+  5. Whoever holds `finance.write` opens an expense from the list to change it, with the rules `PATCH /v1/finance/expenses/{id}` already had: one from the drawer changes only its category and note (proposed).
+- Links: #2060, #2056, `design/rediseno/d3.html#gastos`, `apps/app/src/ui/CategoryBar.tsx`, `apps/app/src/modules/erp/finance/expenses/`.
 
 ### 2026-12-29 · The POS takes the redesign too (#2052, proposed)
 

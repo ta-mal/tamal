@@ -681,7 +681,21 @@ p {
 }
 .grow-bar-part {
   flex: none;
-  transition: width 0.7s var(--ease-slide);
+  transition:
+    width 0.7s var(--ease-slide),
+    min-width 0.7s var(--ease-slide),
+    opacity 0.25s ease-out;
+}
+/* the smallest part can still be seen; the large ones give it the room */
+.is-split .grow-bar-part {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.is-split .grow-bar-part.is-some {
+  min-width: 6px;
+}
+.grow-bar-part.is-dim {
+  opacity: 0.25;
 }
 .grow-bar-part + .grow-bar-part {
   box-shadow: inset 2px 0 var(--card);

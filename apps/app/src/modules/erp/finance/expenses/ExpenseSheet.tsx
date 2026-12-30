@@ -4,6 +4,7 @@ import {
   type Expense,
   type ExpenseCategory,
   type LocationRef,
+  type PaymentMethod,
   type Supplier,
   isApiError,
   newIdempotencyKey,
@@ -16,8 +17,16 @@ import { SlideTabs } from '../../../../ui/SlideTabs';
 import '../../../pos/floor.css';
 import '../../../pos/orderSheet.css';
 import './expenses.css';
+import { datesText } from '../periods';
 import { EXPENSES_ES as T } from './expensesStrings';
-import { amountText, eraseDigit, METHODS, pushDigits, topCategories } from './expenses';
+import {
+  amountText,
+  eraseDigit,
+  METHOD_NAMES,
+  METHODS,
+  pushDigits,
+  topCategories,
+} from './expenses';
 import { Keypad } from './Keypad';
 import { ReceiptPicker } from './ReceiptPicker';
 import { useReceiptPhoto } from './useReceiptPhoto';
@@ -32,37 +41,49 @@ export interface SheetData {
  * "Nuevo gasto": amount on the keypad, a category chip, a method chip, and Guardar. The branch is
  * preselected with one location; the date, note and supplier wait under "Más detalles". Nothing
  * is queued offline (ERP writes go straight to the API), so Guardar says "Sin conexión".
+ *
+ * With `expense` it is "Cambiar gasto". One that came out of the drawer changes only its category
+ * and note, which is the API's rule: the drawer says the rest.
  */
 export function ExpenseSheet({
   admin,
+  expense: opened,
   data,
   today,
   onSaved,
   onDuplicate,
+  onStale,
   onClose,
 }: {
   admin: AdminContextValue;
+  /** The one to change; none for a new one. */
+  expense?: Expense | undefined;
   data: SheetData;
   /** The business date now: the date's default. */
   today: string;
   onSaved: (expense: Expense, options?: { keepOpen: boolean }) => void;
   /** The server already has this expense (a 409 on the same key after a lost answer). */
   onDuplicate: () => void;
+  /** Somebody else changed the expense meanwhile: the list is old. */
+  onStale: () => void;
   onClose: () => void;
 }) {
   const { api, onExpired, locations } = admin;
   const ids = useId();
-  const [cents, setCents] = useState(0);
-  const [categoryId, setCategoryId] = useState<string | null>(null);
+  /** What the server has: the one it opened with, or a newer one after a conflict. */
+  const [expense, setExpense] = useState(opened);
+  const [cents, setCents] = useState<number>(expense?.amount ?? 0);
+  const [categoryId, setCategoryId] = useState<string | null>(expense?.category_id ?? null);
   const [allCategories, setAllCategories] = useState(false);
-  const [method, setMethod] = useState<(typeof METHODS)[number]['value'] | null>(null);
+  const [method, setMethod] = useState<PaymentMethod | null>(expense?.payment_method ?? null);
   const onlyPlace = locations.length === 1 ? (locations[0]?.id ?? '') : '';
-  const [place, setPlace] = useState(onlyPlace);
+  const [place, setPlace] = useState(expense?.location_id ?? onlyPlace);
   /** The day it opened on: the business day can change while it is open. */
-  const [openedOn] = useState(today);
-  const [date, setDate] = useState(today);
-  const [note, setNote] = useState('');
-  const [supplier, setSupplier] = useState('');
+  const [firstDay] = useState(today);
+  const openedOn = expense?.business_date ?? firstDay;
+  const [date, setDate] = useState(openedOn);
+  const [note, setNote] = useState(expense?.description ?? '');
+  const [supplier, setSupplier] = useState(expense?.supplier_id ?? '');
   const [saving, setSaving] = useState(false);
   const photo = useReceiptPhoto(api);
   /** Set when the expense was saved but its photo did not go up: the sheet stays for a retry. */
@@ -72,23 +93,85 @@ export function ExpenseSheet({
   const [key] = useState(newIdempotencyKey);
   const offline = connectionStatus(useConnectivity()) !== 'online';
 
-  const active = useMemo(() => data.categories.filter((c) => c.is_active !== false), [data]);
+  const fromDrawer = expense?.cash_movement_id != null;
+  // an expense keeps its category when it was archived
+  const active = useMemo(
+    () => data.categories.filter((c) => c.is_active !== false || c.id === expense?.category_id),
+    [data, expense],
+  );
   const top = useMemo(() => topCategories(active, data.recent), [active, data.recent]);
   const shown = allCategories ? active : top;
   const chosenHidden = categoryId !== null && !shown.some((c) => c.id === categoryId);
   const chosen = chosenHidden ? active.find((c) => c.id === categoryId) : undefined;
 
-  const ready = cents > 0 && categoryId !== null && method !== null && place !== '';
-  const blocked = saving || offline || !ready;
   const dirty =
-    cents > 0 ||
-    categoryId !== null ||
-    method !== null ||
-    place !== onlyPlace ||
+    cents !== (expense?.amount ?? 0) ||
+    categoryId !== (expense?.category_id ?? null) ||
+    method !== (expense?.payment_method ?? null) ||
+    place !== (expense?.location_id ?? onlyPlace) ||
     date !== openedOn ||
-    note !== '' ||
-    supplier !== '' ||
+    note !== (expense?.description ?? '') ||
+    supplier !== (expense?.supplier_id ?? '') ||
     photo.state.status !== 'none';
+  const ready =
+    cents > 0 &&
+    categoryId !== null &&
+    method !== null &&
+    place !== '' &&
+    (expense === undefined || (dirty && date !== ''));
+  const suppliers = data.suppliers.filter(
+    (s) => s.is_active !== false || s.id === expense?.supplier_id,
+  );
+  const blocked = saving || offline || !ready;
+
+  /** Somebody changed it meanwhile: their values, except in what was touched here. */
+  const rebase = async (was: Expense) => {
+    try {
+      const now = await api.call('getExpense', { path: { id: was.id } });
+      if (cents === was.amount) setCents(now.amount);
+      if (categoryId === was.category_id) setCategoryId(now.category_id);
+      if (method === was.payment_method) setMethod(now.payment_method);
+      if (date === was.business_date) setDate(now.business_date);
+      if (note === (was.description ?? '')) setNote(now.description ?? '');
+      if (supplier === (was.supplier_id ?? '')) setSupplier(now.supplier_id ?? '');
+      setExpense(now);
+    } catch {
+      // the conflict is already said; what was typed stays
+    }
+  };
+
+  /** Only what changed: the API refuses the rest for one from the drawer. */
+  const update = async () => {
+    if (expense === undefined || categoryId === null || method === null) return;
+    setSaving(true);
+    setFailure(null);
+    try {
+      onSaved(
+        await api.call('updateExpense', {
+          path: { id: expense.id },
+          body: {
+            version: expense.version,
+            ...(categoryId === expense.category_id ? {} : { category_id: categoryId }),
+            ...(note === (expense.description ?? '') ? {} : { description: note.trim() || null }),
+            ...(cents === expense.amount ? {} : { amount: cents as Centavos }),
+            ...(method === expense.payment_method ? {} : { payment_method: method }),
+            ...(date === expense.business_date ? {} : { business_date: date }),
+            ...(supplier === (expense.supplier_id ?? '') ? {} : { supplier_id: supplier || null }),
+          },
+        }),
+      );
+    } catch (error) {
+      if (isApiError(error) && error.status === 401) onExpired();
+      else {
+        setFailure(isApiError(error) && !error.unreachable ? error.messageEs : T.sheet.failed);
+        if (isApiError(error) && error.code === 'version_conflict') {
+          onStale();
+          await rebase(expense);
+        }
+      }
+      setSaving(false);
+    }
+  };
 
   const save = async () => {
     if (categoryId === null || method === null || cents <= 0 || place === '') return;
@@ -178,9 +261,33 @@ export function ExpenseSheet({
     );
   }
 
+  // one that was paid with something nobody records here keeps it as an option
+  const methods: readonly { value: PaymentMethod; label: string }[] =
+    expense === undefined || METHODS.some((m) => m.value === expense.payment_method)
+      ? METHODS
+      : [
+          ...METHODS,
+          { value: expense.payment_method, label: METHOD_NAMES[expense.payment_method] },
+        ];
+  const noteField = (
+    <div className="field">
+      <label htmlFor={`${ids}-note`}>{T.sheet.note}</label>
+      <input
+        id={`${ids}-note`}
+        type="text"
+        maxLength={500}
+        placeholder={T.sheet.notePlaceholder}
+        value={note}
+        onChange={(e) => {
+          setNote(e.target.value);
+        }}
+      />
+    </div>
+  );
+
   return (
     <SlidePanel
-      title={T.sheet.title}
+      title={expense === undefined ? T.sheet.title : T.sheet.editTitle}
       onClose={onClose}
       dirty={dirty}
       busy={saving}
@@ -190,7 +297,7 @@ export function ExpenseSheet({
           className="btn btn-primary btn-block"
           disabled={blocked}
           onClick={() => {
-            void save();
+            void (expense === undefined ? save() : update());
           }}
         >
           {saving ? T.sheet.saving : offline ? T.sheet.offline : T.sheet.save}
@@ -198,30 +305,36 @@ export function ExpenseSheet({
       }
     >
       <div className="pos-item-form expense-form">
-        <div className="expense-amount">
-          <span className="expense-amount-label" id={`${ids}-amount`}>
-            {T.sheet.amount}
-          </span>
-          <output
-            aria-labelledby={`${ids}-amount`}
-            aria-describedby={`${ids}-amount-hint`}
-            data-testid="expense-amount"
-            data-centavos={cents}
-          >
-            {amountText(cents)}
-          </output>
-        </div>
-        <p className="hint" id={`${ids}-amount-hint`}>
-          {T.sheet.amountHint}
-        </p>
-        <Keypad
-          onDigits={(d) => {
-            setCents((c) => pushDigits(c, d));
-          }}
-          onErase={() => {
-            setCents(eraseDigit);
-          }}
-        />
+        {fromDrawer ? (
+          <DrawerFacts expense={expense} />
+        ) : (
+          <>
+            <div className="expense-amount">
+              <span className="expense-amount-label" id={`${ids}-amount`}>
+                {T.sheet.amount}
+              </span>
+              <output
+                aria-labelledby={`${ids}-amount`}
+                aria-describedby={`${ids}-amount-hint`}
+                data-testid="expense-amount"
+                data-centavos={cents}
+              >
+                {amountText(cents)}
+              </output>
+            </div>
+            <p className="hint" id={`${ids}-amount-hint`}>
+              {T.sheet.amountHint}
+            </p>
+            <Keypad
+              onDigits={(d) => {
+                setCents((c) => pushDigits(c, d));
+              }}
+              onErase={() => {
+                setCents(eraseDigit);
+              }}
+            />
+          </>
+        )}
         <div className="pos-group">
           <span className="pos-label" aria-hidden="true">
             {T.sheet.category}
@@ -248,13 +361,20 @@ export function ExpenseSheet({
             </button>
           )}
         </div>
-        <div className="pos-group">
-          <span className="pos-label" aria-hidden="true">
-            {T.sheet.method}
-          </span>
-          <SlideTabs label={T.sheet.method} options={METHODS} value={method} onChange={setMethod} />
-        </div>
-        {locations.length > 1 && (
+        {!fromDrawer && (
+          <div className="pos-group">
+            <span className="pos-label" aria-hidden="true">
+              {T.sheet.method}
+            </span>
+            <SlideTabs
+              label={T.sheet.method}
+              options={methods}
+              value={method}
+              onChange={setMethod}
+            />
+          </div>
+        )}
+        {expense === undefined && locations.length > 1 && (
           <PlaceSelect
             id={`${ids}-place`}
             locations={locations}
@@ -262,62 +382,56 @@ export function ExpenseSheet({
             onChange={setPlace}
           />
         )}
-        <details className="expense-details">
-          <summary>{T.sheet.details}</summary>
-          <div className="stack">
-            <div className="field">
-              <label htmlFor={`${ids}-date`}>{T.sheet.date}</label>
-              <input
-                id={`${ids}-date`}
-                type="date"
-                value={date}
-                onChange={(e) => {
-                  setDate(e.target.value);
-                }}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor={`${ids}-note`}>{T.sheet.note}</label>
-              <input
-                id={`${ids}-note`}
-                type="text"
-                maxLength={500}
-                placeholder={T.sheet.notePlaceholder}
-                value={note}
-                onChange={(e) => {
-                  setNote(e.target.value);
-                }}
-              />
-            </div>
-            {data.suppliers.length > 0 && (
+        {fromDrawer ? (
+          noteField
+        ) : (
+          <details className="expense-details">
+            <summary>{T.sheet.details}</summary>
+            <div className="stack">
               <div className="field">
-                <label htmlFor={`${ids}-supplier`}>{T.sheet.supplier}</label>
-                <select
-                  id={`${ids}-supplier`}
-                  value={supplier}
+                <label htmlFor={`${ids}-date`}>{T.sheet.date}</label>
+                <input
+                  id={`${ids}-date`}
+                  type="date"
+                  value={date}
                   onChange={(e) => {
-                    setSupplier(e.target.value);
+                    setDate(e.target.value);
                   }}
-                >
-                  <option value="">{T.sheet.noSupplier}</option>
-                  {data.suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
-            )}
-            <ReceiptPicker
-              state={photo.state}
-              onPick={photo.pick}
-              onRetry={() => {
-                void photo.retry();
-              }}
-              onRemove={photo.remove}
-            />
-          </div>
-        </details>
+              {noteField}
+              {suppliers.length > 0 && (
+                <div className="field">
+                  <label htmlFor={`${ids}-supplier`}>{T.sheet.supplier}</label>
+                  <select
+                    id={`${ids}-supplier`}
+                    value={supplier}
+                    onChange={(e) => {
+                      setSupplier(e.target.value);
+                    }}
+                  >
+                    <option value="">{T.sheet.noSupplier}</option>
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {expense === undefined && (
+                <ReceiptPicker
+                  state={photo.state}
+                  onPick={photo.pick}
+                  onRetry={() => {
+                    void photo.retry();
+                  }}
+                  onRemove={photo.remove}
+                />
+              )}
+            </div>
+          </details>
+        )}
         {failure !== null && (
           <p className="notice notice-error" role="alert">
             {failure}
@@ -359,5 +473,28 @@ function PlaceSelect({
         ))}
       </select>
     </div>
+  );
+}
+
+function DrawerFacts({ expense }: { expense: Expense }) {
+  return (
+    <dl className="expense-facts">
+      <div>
+        <dt>{T.sheet.amount}</dt>
+        <dd>{amountText(expense.amount)}</dd>
+      </div>
+      <div>
+        <dt>{T.sheet.date}</dt>
+        <dd>{datesText({ start: expense.business_date, end: expense.business_date })}</dd>
+      </div>
+      <div>
+        <dt>{T.sheet.method}</dt>
+        <dd>{METHOD_NAMES[expense.payment_method]}</dd>
+      </div>
+      <div>
+        <dt>{T.sheet.origin}</dt>
+        <dd>{T.sheet.drawer}</dd>
+      </div>
+    </dl>
   );
 }

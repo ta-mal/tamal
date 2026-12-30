@@ -584,8 +584,8 @@ async function filmBar(page: Page): Promise<{
 
 const different = (widths: number[] | undefined) =>
   new Set((widths ?? []).map((w) => Math.round(w))).size;
-const SUPPLIES = 'var(--sales)'; // "Insumos varios", the demo's one expense of the month
-const REPAIRS = 'var(--split-expenses)'; // "Mantenimiento", new when it is saved here
+const SUPPLIES = 'var(--palette-rosa)'; // "Insumos varios", the demo's one expense of the month
+const REPAIRS = 'var(--palette-celeste)'; // "Mantenimiento", new when it is saved here
 
 test('the bar grows from zero, stays still under a panel and moves to a new value', async ({
   page,
@@ -616,7 +616,7 @@ test('the bar grows from zero, stays still under a panel and moves to a new valu
   await panel.getByRole('button', { name: 'Efectivo' }).click();
   await bar.again();
   await panel.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.locator('.grow-bar-part')).toHaveCount(2);
+  await expect(page.locator('.grow-bar-part.is-some')).toHaveCount(2);
   await expect.poll(() => last(REPAIRS)).toBeGreaterThan(100);
   await animationsEnded(page);
   const moved = await bar.widths();
