@@ -332,7 +332,7 @@
   color: var(--destructive);
 }
 /* #1686: the shift's cases to review, each kind a closed group (56 px, the count in a pill, the
-   sum in mono) that opens in place to one row per case; a solid POS card, never glass. */
+   sum in even digits) that opens in place to one row per case; a solid POS card. */
 .corte-cases {
   display: grid;
   gap: 8px;

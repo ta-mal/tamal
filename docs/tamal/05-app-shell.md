@@ -59,8 +59,8 @@ window gets the right one.
 |---|---|
 | under 600 px | phone: a bar at the bottom with five slots; past five places, the fifth is "Más", a sheet with the rest |
 | 600 to 959 | tablet portrait: a rail of icons with short names; a module's sections beside its content |
-| 960 to 1279 | tablet landscape: a rail with names and module squares, in groups (Punto de venta, Negocio, Administración) |
-| 1280 and up | desktop: the same rail at DESIGN.md's 232 px |
+| 960 to 1279 | tablet landscape: a rail with names and icons, in groups (Punto de venta, Negocio, Administración) |
+| 1280 and up | desktop: the same rail at 232 px |
 
 Only the panel scrolls; the bar and the rail never cover it. Every navigation target is at
 least 48 px each way.
@@ -102,12 +102,12 @@ an icon rail instead, as PR #252 did; the design system (#132, #134) may move th
    On `main` the manager's side opens on "Dispositivos" (section 2).
 3. **Typefaces.** Either the mock's two fonts are packaged in the app (built this way: 90 kB,
    the mock's look), or the app uses each system's own font (zero bytes, looks native on each
-   platform, loses the mock's character). On `main` the packaged fonts are Geist and Geist Mono.
+   platform, loses the mock's character). On `main` the packaged font is Plus Jakarta Sans,
+   for figures too (#2052).
 4. **Addresses in Spanish.** Either `/inventario/conteos` (built this way: people see
    addresses in a browser), or English like the code (`/inventory/counts`). Not used yet
    (section 6).
 5. **Oldest iPad.** Either raise the minimum to iOS 16 (drops the iPad Air 2, iPad mini 4 and
    iPhone 7, from 2014 to 2016), or keep iOS 15 and those devices get the phone layout.
 
-The module colours are DESIGN.md's (`--mod-*` in `styles/tokens.css`); the design system
-(#132, #134, #135) replaces the provisional parts.
+The rail's icons take the text's colour: the redesign (#2052) has no colour per module.

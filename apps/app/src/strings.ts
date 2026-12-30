@@ -879,8 +879,10 @@ export const S = {
       moreCategories: 'Ver más categorías',
       topSellers: 'Lo más pedido',
       results: (n: number) => (n === 1 ? '1 resultado' : `${n} resultados`),
-      noResultsTitle: (query: string) => `Sin resultados para “${query}”`,
-      noResultsBody: 'Revisa cómo está escrito o busca por categoría.',
+      // DECISION (proposed, recommended default (waiter loop r112), 2026-12-29, TM-2090): the
+      // search now forgives a slip, so the empty state says plainly that nothing matched.
+      noResultsTitle: (query: string) => `No encontré “${query}”`,
+      noResultsBody: 'Prueba con menos letras o busca por categoría.',
       emptyTitle: 'El menú está vacío',
       emptyBody: 'Los platillos aparecen aquí en cuanto la tablet los descargue.',
       // DECISION (proposed, 2026-12-25, #1544): the "i" on a dish's card, read "Qué lleva".
@@ -2837,6 +2839,8 @@ export const S = {
       recount_needs_manager:
         'Ya viste lo que debía haber: otro gerente debe autorizar el nuevo conteo con su PIN.',
       item_unavailable: 'Ese platillo está agotado.',
+      // DECISION (proposed, 2026-12-29, #2131): an archived dish is "ya no está en el menú".
+      item_archived: 'Ese platillo ya no está en el menú.',
       // DECISION (proposed, 2026-12-14, #720): refusals of a weight or a price typed on the sheet.
       weight_required: 'Escribe el peso en kilos.',
       weight_invalid: 'Revisa el peso: en kilos, de 0.001 a 1000, con hasta 3 decimales.',
