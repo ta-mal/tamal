@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import { pairByLink } from './helpers';
 import {
@@ -176,6 +177,39 @@ test.describe('the two layouts (#139)', () => {
     await openPlace(page, 'Personal'); // the ones above scroll under them
     await expect(page.getByRole('heading', { name: 'Personal', level: 1 })).toBeVisible();
   });
+
+  for (const [width, height] of [
+    [844, 390],
+    [720, 450],
+  ] as const) {
+    test(`a rail of ${String(height)} px: the focus and the page on screen are never under "Más" (TM-2057)`, async ({
+      page,
+    }) => {
+      const nav = navigation(page);
+      /** How far the bottom of a place is past the top of what stays at the bottom of the rail. */
+      const covered = (place: Locator) =>
+        place.evaluate((el) => {
+          const end = document.querySelector('.rail .nav-end');
+          return el.getBoundingClientRect().bottom - (end?.getBoundingClientRect().top ?? 0);
+        });
+      await page.setViewportSize({ width, height });
+      await signInDemo(page, 'dueño');
+      await nav.getByRole('button', { name: 'Finanzas', exact: true }).focus();
+      for (const name of ['Reportes', 'Inventario', 'Costos', 'Menú', 'Personal']) {
+        await page.keyboard.press('Tab');
+        const place = nav.getByRole('button', { name, exact: true });
+        await expect(place).toBeFocused();
+        expect(await covered(place), name).toBeLessThanOrEqual(0);
+      }
+      // opened with the phone upright, then turned
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openPlace(page, 'Personal');
+      await page.setViewportSize({ width, height });
+      const here = nav.getByRole('button', { name: 'Personal', exact: true });
+      await expect(here).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => covered(here)).toBeLessThanOrEqual(0);
+    });
+  }
 
   test('320 px wide: the bar whole, with three digits of alerts, and the tab chosen in view', async ({
     page,

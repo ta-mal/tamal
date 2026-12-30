@@ -1,16 +1,18 @@
-import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import {
   type ApiClient,
   isApiError,
   type ReasonOption,
   type TenantSettings,
 } from '@tamal/api-client';
+import { useAdmin } from '../modules/admin/AdminContext';
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
 import {
   cleanReasons,
   MAX_LABEL,
   MAX_REASONS,
+  onlyRecolored,
   parseTips,
   type SettingsForm,
   updateFrom,
@@ -97,12 +99,53 @@ function Reasons({
   );
 }
 
+/** It uses the ERP's code, which a tablet does not download to start (05-app-shell.md §1). */
+const ExpenseColors = lazy(() =>
+  import('./ExpenseColors').then(
+    (file) => ({ default: file.ExpenseColors }),
+    () => ({ default: NotDownloaded }),
+  ),
+);
+
+function NotDownloaded() {
+  return (
+    <div className="module-error card card-glass" role="alert">
+      <h2 className="title">{S.shell.loadFailedTitle}</h2>
+      <p>{S.shell.loadFailedBody}</p>
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={() => {
+          window.location.reload();
+        }}
+      >
+        {S.shell.reload}
+      </button>
+    </div>
+  );
+}
+
+/** Ajustes: the restaurant's settings, and its types of expense with their colours (#2057). */
+export function Settings(props: Props) {
+  const admin = useAdmin();
+  return (
+    <div className="settings-page">
+      <RestaurantForm {...props} />
+      {admin !== null && (
+        <Suspense fallback={<Spinner />}>
+          <ExpenseColors admin={admin} />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
 /**
  * The restaurant's settings (contract 3, "Settings"): IVA, suggested tips, and the reasons a
  * cashier picks to cancel or discount. Saving them sends the whole form (the first save of a
  * restaurant stores everything) and goes back to the pairing screen.
  */
-export function Settings({ api, onSaved, onCancel }: Props) {
+function RestaurantForm({ api, onSaved, onCancel }: Props) {
   const [load, setLoad] = useState<Load>({ k: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [rate, setRate] = useState('0.16');
@@ -159,9 +202,16 @@ export function Settings({ api, onSaved, onCancel }: Props) {
       await api.call('updateSettings', { body: updateFrom(s, form) });
       onSaved();
     } catch (error) {
+      if (isApiError(error) && error.code === 'version_conflict') {
+        const now = await api.call('getSettings').catch(() => null);
+        if (now !== null && onlyRecolored(s, now)) {
+          await save(now);
+          return;
+        }
+        // Someone saved first: read the settings again, so the next save has their version.
+        setAttempt((n) => n + 1);
+      }
       setProblem(words(error, S.settings.saveError));
-      // Someone saved first: read the settings again, so the next save has their version.
-      if (isApiError(error) && error.code === 'version_conflict') setAttempt((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -209,7 +259,7 @@ export function Settings({ api, onSaved, onCancel }: Props) {
   }
   return (
     <form
-      className="card card-glass stack settings-form"
+      className="card card-glass stack"
       aria-labelledby="settings-form-title"
       onSubmit={submit}
       noValidate

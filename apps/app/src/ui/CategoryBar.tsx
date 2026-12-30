@@ -20,8 +20,9 @@ export function CategoryBar({
   only,
 }: {
   title: string;
-  /** What the parts are, for a screen reader. */
-  label: string;
+  /** What the parts are, for a screen reader. Left out: no legend, when the rows under the bar already
+   *  say each part with its colour. */
+  label?: string;
   /** Always in the same order. One worth 0 is not named, and its part shrinks away. */
   parts: readonly CategoryPart[];
   /** The category that was picked: the others stay in the bar, faded. */
@@ -46,21 +47,23 @@ export function CategoryBar({
           }}
         >
           <GrowBar parts={parts.map((p) => ({ ...p, dim: dim(p.id) }))} max={total} />
-          <ul aria-label={label}>
-            {parts.map(
-              (p, at) =>
-                p.value > 0 && (
-                  <li key={p.id} className={dim(p.id) ? 'is-dim' : ''}>
-                    <span>
-                      <i style={{ background: p.color }} aria-hidden="true" />
-                      {p.name}
-                    </span>
-                    <b>{formatCentavos(p.value)}</b>
-                    <small>{percents[at]}</small>
-                  </li>
-                ),
-            )}
-          </ul>
+          {label !== undefined && (
+            <ul aria-label={label}>
+              {parts.map(
+                (p, at) =>
+                  p.value > 0 && (
+                    <li key={p.id} className={dim(p.id) ? 'is-dim' : ''}>
+                      <span>
+                        <i style={{ background: p.color }} aria-hidden="true" />
+                        {p.name}
+                      </span>
+                      <b>{formatCentavos(p.value)}</b>
+                      <small>{percents[at]}</small>
+                    </li>
+                  ),
+              )}
+            </ul>
+          )}
         </div>
       )}
     </div>

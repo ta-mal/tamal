@@ -17,7 +17,7 @@ from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.catalog import MenuItem
-from tamal_contracts.common import ErrorCode, Model
+from tamal_contracts.common import ErrorCode, ErrorDetail, Model, PaletteColor
 from tamal_contracts.pos import PaymentMethod
 from tamal_contracts.variance import over_tolerance, variance
 from tamal_mock_api import demo
@@ -183,6 +183,7 @@ class InventoryState:
         self.replaced: dict[UUID, UUID] = {}
         self.order_keys: dict[str, tuple[str, Model]] = {}
         self.suppliers: list[pu.Supplier] = list(demo.SUPPLIERS)
+        self.categories: list[f.ExpenseCategory] = list(demo.EXPENSE_CATEGORIES)
         self.areas: list[inv.StorageArea] = list(demo.STORAGE_AREAS)
         self.counts: dict[UUID, inv.Count] = {c.id: c for c in (before, demo.count())}
         # What each import (`ingredient_import`) changed, by id: before and after. And its answer
@@ -205,6 +206,38 @@ class InventoryState:
         """As the real API: an ingredient is linked only to an active supplier of the restaurant."""
         if supplier_id is not None and not find(self.suppliers, supplier_id, "supplier").is_active:
             raise _refused("archived", "Este proveedor está archivado: actívalo primero.")
+
+    def _free_name(self, name: str, id: UUID | None = None) -> None:
+        if any(c.name == name and c.id != id for c in self.categories):
+            raise ApiError(
+                409,
+                ErrorCode.conflict,
+                "Another category has this name.",
+                "Ya hay una categoría con ese nombre. Usa otro nombre.",
+            )
+
+    def create_category(self, body: f.ExpenseCategoryCreate) -> f.ExpenseCategory:
+        self._free_name(body.name)
+        used = [c.color for c in self.categories]
+        color = body.color or min(PaletteColor, key=used.count)
+        made = f.ExpenseCategory(id=uuid4(), version=1, name=body.name, kind=body.kind, color=color)
+        self.categories.append(made)
+        return made
+
+    def edit_category(
+        self, old: f.ExpenseCategory, body: f.ExpenseCategoryUpdate
+    ) -> f.ExpenseCategory:
+        if body.version not in (None, old.version):
+            raise ApiError(
+                409,
+                ErrorCode.version_conflict,
+                f"The expense category is at version {old.version}.",
+                "Esta categoría cambió desde que la viste. Revísala otra vez.",
+            )
+        row = patched(old, body)
+        self._free_name(row.name, row.id)
+        self.categories = [row if c.id == row.id else c for c in self.categories]
+        return row
 
     def create_area(self, body: inv.StorageAreaCreate) -> inv.StorageArea:
         if any(a.location_id == body.location_id and a.name == body.name for a in self.areas):
@@ -628,6 +661,33 @@ class InventoryState:
         mine = self.purchase_expenses.get(id, set())
         return [e for e in self.expenses if e.id in mine]
 
+    def check_category(self, id: UUID) -> None:
+        """The real API's `app.expense_check`: a category it has, and an active one."""
+        if not any(c.id == id and c.is_active for c in self.categories):
+            raise ApiError(
+                422,
+                ErrorCode.validation_error,
+                "The catalog refuses this expense.",
+                "Revisa los datos e intenta de nuevo.",
+                details=[ErrorDetail(field="category_id", message="refused")],
+            )
+
+    def create_expense(self, body: f.ExpenseCreate) -> f.Expense:
+        self.check_category(body.category_id)
+        day = body.business_date or demo.TODAY
+        return f.Expense(
+            id=uuid4(),
+            version=1,
+            created_by=demo.MARISOL,
+            created_at=_now(),
+            **{**body.model_dump(), "business_date": day},
+        )
+
+    def patch_expense(self, old: f.Expense, body: f.ExpenseUpdate) -> f.Expense:
+        if body.category_id not in (None, old.category_id):
+            self.check_category(body.category_id)
+        return patched(old, body)
+
     def edit_expense(self, row: f.Expense) -> None:
         self.expenses = [row if e.id == row.id else e for e in self.expenses]
 
@@ -646,7 +706,7 @@ class InventoryState:
                 )
             if self.on_hand(id) < qty and not self._counted_since(purchase, id):
                 below.append(row.name)
-        names = {c.id: c.name for c in demo.EXPENSE_CATEGORIES}
+        names = {c.id: c.name for c in self.categories}
         gone = [
             pu.CancelledExpense(category_name=names[e.category_id], amount=e.amount)
             for e in self.expenses_of(purchase.id)

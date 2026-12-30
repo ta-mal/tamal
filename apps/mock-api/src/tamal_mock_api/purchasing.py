@@ -182,7 +182,7 @@ def _line(
     )  # fmt: skip
     if alike is None:
         category = next((n for n, says in _EXPENSES.items() if says.search(words)), None)
-        found = next((c for c in demo.EXPENSE_CATEGORIES if c.name == category), None)
+        found = next((c for c in held.categories if c.name == category), None)
         return line.model_copy(update=_category(found))
     kilos = _KILOS.search(text)
     per = _per_unit(held, alike, unit)
@@ -241,7 +241,7 @@ def _decided(
         per = says.qty_per_unit or _per_unit(held, row, line.unit)
         return blank.model_copy(update=_ingredient(line, row, per))
     if says.expense_category_id is not None:
-        found = find(demo.EXPENSE_CATEGORIES, says.expense_category_id, "expense category")
+        found = find(held.categories, says.expense_category_id, "expense category")
         return blank.model_copy(update=_category(found))
     return blank.model_copy(update={"match": pu.LineMatch.unmatched})
 
