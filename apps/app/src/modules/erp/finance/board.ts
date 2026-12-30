@@ -2,9 +2,10 @@
 import type { PaletteColor, StatementLines, StatementPeriod } from '@tamal/api-client';
 import { shares } from '../../../ui/shares';
 import { upper } from './daily';
-import { addDays, type ChartUnit } from './periods';
+import { addDays, type ChartUnit, difference, type Gap, type UnevenDays } from './periods';
 import { terminalRows } from './statement';
 import { formatCentavos } from '../../../strings';
+import { SUMMARY_ES } from './summaryStrings';
 import { type DateRange, dayMonth, marginOf, monthShort, pesos, weekdayShort } from './summary';
 
 export type CostKey = 'supplies' | 'payroll' | 'expenses' | 'fees';
@@ -123,7 +124,7 @@ export function plot(points: readonly (readonly [sales: number, profit: number])
 const dayOf = (date: string): string => String(Number(date.slice(8)));
 const lastOfMonth = (date: string): boolean => addDays(date, 1).endsWith('-01');
 /** "28–30 dic", "30 nov–6 dic"; one day alone "1 dic". */
-const datesShort = ({ start, end }: DateRange): string =>
+export const datesShort = ({ start, end }: DateRange): string =>
   start === end
     ? dayMonth(end)
     : `${start.slice(0, 7) === end.slice(0, 7) ? dayOf(start) : dayMonth(start)}–${dayMonth(end)}`;
@@ -169,6 +170,38 @@ export const signedPesos = (c: number): string => (c < 0 ? `−${pesos(-c)}` : p
 /** To the centavo, for the amounts that are read as a sum: whole pesos would miss it by one. */
 export const exactPesos = (c: number): string =>
   `${c < 0 ? '−' : ''}${formatCentavos(Math.abs(c)).replace(/\.00$/, '')}`;
+
+/** What the figures are compared with, when it was asked for (#2059). */
+export interface Against {
+  /** Null while it loads. */
+  lines: StatementLines | null;
+  gap: Gap | null;
+  days: UnevenDays | null;
+}
+/** Whether a figure has one to compare with: the sales do without costs, never without data. */
+export const compares = ({ gap }: Against, isSales: boolean): boolean =>
+  gap === null || (isSales && (gap === 'no-costs' || gap === 'part-costs'));
+
+const plus = (value: number, said: string): string => (value > 0 ? `+${said}` : said);
+/** "+$13,300", "−$500", or "Igual" when they are the same in whole pesos. */
+export function saidDifference(now: number, before: number, days: UnevenDays | null): string {
+  const more = difference(now, before, days);
+  return more === 0 ? SUMMARY_ES.before.same : plus(more, signedPesos(more));
+}
+/** "+2.1 puntos", between the two margins as they are read; null when one has none. */
+export function saidPoints(
+  now: string | null | undefined,
+  before: string | null | undefined,
+): string | null {
+  const [is, was] = [now, before].map((pct) =>
+    pct === null || pct === undefined ? null : Math.round(Number(pct) * 10),
+  );
+  if (is === null || is === undefined || was === null || was === undefined) return null;
+  const more = is - was;
+  if (more === 0) return SUMMARY_ES.before.same;
+  const said = `${more < 0 ? '−' : ''}${(Math.abs(more) / 10).toFixed(1)}`;
+  return `${plus(more, said)} ${SUMMARY_ES.before.points}`;
+}
 
 /** The statement's own `net_margin_pct`, with one decimal; a dash when it has none. */
 export const marginText = (pct: string | null | undefined): string => {

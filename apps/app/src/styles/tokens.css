@@ -27,6 +27,7 @@
   --destructive-line: rgba(159, 31, 58, 0.25);
   --success: #047857;
   --success-soft: #e1f1e8;
+  --success-strong: #126b33;
   /* Maize: the one accent. Warnings are maize too. */
   --maize: #ffd24a;
   --maize-foreground: #4a3800;

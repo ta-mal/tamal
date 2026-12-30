@@ -1428,7 +1428,9 @@ def income_statement(
         215000,
         86000,
     )
-    quality = QUALITY
+    # the imported days of October are only missing in a range that touches them, as in the API
+    after_october = start is not None and start > dt.date(2026, 10, 15)
+    quality = PREVIOUS_QUALITY if after_october else QUALITY
     if start is not None and end is not None and end < dt.date(2026, 11, 30):
         quality = PREVIOUS_QUALITY
         # Only windows that end before the frozen demo clock's week (2026-11-30) are "the previous

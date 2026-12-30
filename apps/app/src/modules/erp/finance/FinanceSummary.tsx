@@ -1,5 +1,6 @@
 import { useShowBranch } from '../../../shell/branch';
 import { useCallback, useId, useMemo, useState } from 'react';
+import { DateRow } from '../../../ui/DateRow';
 import {
   type Dashboard,
   type IncomeStatement,
@@ -13,49 +14,54 @@ import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
 import { useUrlParam } from '../../../useUrlParam';
 import { BestWorstDishes } from './BestWorstDishes';
-import { type CostColors, COST_KEYS, costs, STARTER_COLORS } from './board';
+import { type Against, compares, type CostColors, COST_KEYS, costs, STARTER_COLORS } from './board';
 import { AccountPanel } from './Breakdown';
 import { useBusinessDate } from './businessDay';
-import { CompareChart } from './CompareChart';
 import { DailyEntry, DailySummary } from './DailySummary';
 import { type ClosedDays, dayGoal } from './goals';
 import { LostMoney, useLostMoney } from './LostMoney';
 import {
+  addDays,
   chartUnit,
-  compareBars,
-  type CompareChoice,
-  comparison,
-  comparisonGap,
+  comparedPoints,
+  comparedRange,
+  type CompareMode,
+  gapOf,
   customRange,
   datesText,
-  latestOtherStart,
+  daysIn,
   parseDay,
+  unevenDays,
 } from './periods';
-import { type Choice, PeriodSheet } from './PeriodSheet';
 import { SalesGoalsSheet } from './SalesGoalsSheet';
-import {
-  dayBars,
-  type DateRange,
-  missingItems,
-  type Period,
-  periodRange,
-  rangeText,
-} from './summary';
-import { GapNotice, GoalsCard, Missing } from './SummaryBlocks';
+import { dayBars, type DateRange, missingItems, type Period, periodRange } from './summary';
+import { GoalsCard, Missing } from './SummaryBlocks';
 import { Blocks, CostPanel, CostsRing, LinesChart, PeriodPanel } from './SummaryBoard';
 import { SUMMARY_ES as T } from './summaryStrings';
 import './finance.css';
 
 const ALL = '';
-// The address-bar words (#1122, #1373); anything else falls back to Semana / Nada / Todas.
-const WORDS = { day: 'dia', week: 'semana', month: 'mes', year: 'anio', custom: 'fechas' } as const;
+// The address-bar words (#1122, #1373); anything else is this week, nothing compared, every branch.
+const WORDS = {
+  day: 'dia',
+  week: 'semana',
+  'last-week': 'semana-pasada',
+  month: 'mes',
+  'last-month': 'mes-pasado',
+  year: 'anio',
+  custom: 'fechas',
+} as const;
 type Word = (typeof WORDS)[Period];
 const parsePeriod = (raw: string): Word | null =>
   Object.values(WORDS).find((w) => w === raw) ?? null;
-const MODE_WORDS = { none: 'nada', previous: 'anterior', year: 'anio', other: 'otras' } as const;
-type ModeWord = (typeof MODE_WORDS)[CompareChoice];
-const parseMode = (raw: string): ModeWord | null =>
-  Object.values(MODE_WORDS).find((w) => w === raw) ?? null;
+const MODE_WORDS = { previous: 'anterior', year: 'anio', custom: 'otras' } as const;
+type ModeWord = (typeof MODE_WORDS)[CompareMode];
+const parseMode = (raw: string): ModeWord | '' =>
+  Object.values(MODE_WORDS).find((w) => w === raw) ?? '';
+const options = <V extends string>(labels: Record<V, string>) =>
+  (Object.keys(labels) as V[]).map((value) => ({ value, label: labels[value] }));
+const PERIODS = options(T.periods);
+const MODES = options(T.compare);
 // `vista=desglose` was the tab Desglose: it opens the full account, so the old links still work
 const parseView = (raw: string): 'desglose' | null => (raw === 'desglose' ? raw : null);
 const parseDaily = (raw: string): 'resumen' | null => (raw === 'resumen' ? raw : null);
@@ -65,10 +71,8 @@ interface Loaded {
   key: string;
   /** The figures of the board: the period, and each day, week or month of the chart. */
   statement: IncomeStatement;
-  /** The period day by day, for the goals and a comparison; null when not asked for, or it failed. */
+  /** The period day by day, for the goals; null when not asked for, or it failed. */
   days: IncomeStatement | null;
-  /** The compared period; null without a comparison, or when it failed. */
-  before: IncomeStatement | null;
   /** The tickets and the dishes; null when it failed: the figures still show. */
   dashboard: Dashboard | null;
   colors: CostColors;
@@ -128,7 +132,7 @@ export function FinanceSummary({
  * the costs went; under it the goals, the lost money and the dishes. The figures are the income
  * statement's (`GET /v1/finance/income-statement`), so the board, its panels and the full account
  * cannot differ. The period, comparison, branch and the open account live in the address bar
- * (`?periodo=fechas&desde=…&hasta=…&comparar=otras&contra=…&sucursal=<id>&vista=desglose`, #1122),
+ * (`?periodo=fechas&desde=…&hasta=…&comparar=otras&contra=…&contrahasta=…&sucursal=<id>`, #1122),
  * so reload, back/forward and a shared link keep them.
  */
 function PeriodSummary({
@@ -143,8 +147,9 @@ function PeriodSummary({
   const [word, setWord] = useUrlParam('periodo', parsePeriod, WORDS.week);
   const [fromRaw, setFrom] = useUrlParam('desde', parseDay, '');
   const [toRaw, setTo] = useUrlParam('hasta', parseDay, '');
-  const [modeWord, setModeWord] = useUrlParam('comparar', parseMode, MODE_WORDS.none);
-  const [otherRaw, setOther] = useUrlParam('contra', parseDay, '');
+  const [modeWord, setModeWord] = useUrlParam<ModeWord | ''>('comparar', parseMode, '');
+  const [otherFrom, setOtherFrom] = useUrlParam('contra', parseDay, '');
+  const [otherTo, setOtherTo] = useUrlParam('contrahasta', parseDay, '');
   const [rawPlace, setPlace] = useUrlParam('sucursal', parseText, ALL);
   // a branch the person cannot see (or one that no longer exists) is Todas, silently
   const place = locations.some((l) => l.id === rawPlace) ? rawPlace : ALL;
@@ -153,7 +158,7 @@ function PeriodSummary({
   const asked =
     (Object.keys(WORDS) as Period[]).find((p) => WORDS[p] === word) ?? ('week' as const);
   const chosen = asked === 'custom' ? customRange(fromRaw, toRaw, today) : null;
-  // chosen dates that do not hold up are Semana
+  // chosen dates that do not hold up are this week
   const period: Period = asked === 'custom' && chosen === null ? 'week' : asked;
   const [start, end] = (() => {
     const r = period === 'custom' ? chosen : periodRange(period, today);
@@ -161,29 +166,28 @@ function PeriodSummary({
   })();
   const range = useMemo(() => ({ start, end }), [start, end]);
   const askedMode =
-    (Object.keys(MODE_WORDS) as CompareChoice[]).find((m) => MODE_WORDS[m] === modeWord) ?? 'none';
-  const mode: CompareChoice =
-    askedMode === 'other' && (otherRaw === '' || otherRaw > latestOtherStart(range, today))
-      ? 'none'
-      : askedMode;
-  const other = mode === 'other' ? otherRaw : '';
-  const cmp = useMemo(
-    () => (mode === 'none' ? null : comparison(period, range, mode, other)),
-    [period, range, mode, other],
-  );
-  // Día, Semana and Mes keep their words; a year and chosen dates say the year
-  const dates = period === 'year' || period === 'custom' ? datesText(range) : rangeText(range);
+    (Object.keys(MODE_WORDS) as CompareMode[]).find((m) => MODE_WORDS[m] === modeWord) ?? null;
+  // an old link says only where the other dates start: they last the same
+  const other =
+    askedMode === 'custom' && otherFrom !== ''
+      ? customRange(otherFrom, otherTo || addDays(otherFrom, daysIn(range) - 1), today)
+      : null;
+  /** What it is compared with; null while nothing was asked for. */
+  const mode = askedMode === 'custom' && other === null ? null : askedMode;
+  /** Its dates; with nothing compared, the ones "Comparar" starts with. */
+  const compared = other ?? comparedRange(range, mode === 'year' ? 'year' : 'previous');
   const unit = chartUnit(range);
-  const key = [start, end, cmp?.range.start, cmp?.range.end, mode, period, place].join(':');
-  const apply = (c: Choice) => {
-    setWord(WORDS[c.period]);
-    setFrom(c.period === 'custom' ? c.from : '');
-    setTo(c.period === 'custom' ? c.to : '');
-    setModeWord(MODE_WORDS[c.mode]);
-    setOther(c.mode === 'other' ? c.other : '');
-    setPicking(false);
+  const key = [start, end, period, place].join(':');
+  const pickPeriod = (next: Period, r: DateRange | null = null) => {
+    setWord(WORDS[next]);
+    setFrom(r?.start ?? '');
+    setTo(r?.end ?? '');
   };
-  const [picking, setPicking] = useState(false);
+  const compareWith = (next: CompareMode | null, r: DateRange | null = null) => {
+    setModeWord(next === null ? '' : MODE_WORDS[next]);
+    setOtherFrom(r?.start ?? '');
+    setOtherTo(r?.end ?? '');
+  };
   const ids = useId();
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
@@ -198,11 +202,10 @@ function PeriodSummary({
       });
     const statementOf = (r: DateRange, granularity: 'day' | 'week' | 'month') =>
       api.call('getIncomeStatement', { query: { ...where(r), granularity } });
-    const needsDays = unit !== 'day' && (cmp !== null || period === 'month');
-    const [statement, byDay, before, dashboard, colors] = await Promise.all([
+    const needsDays = unit !== 'day' && period === 'month';
+    const [statement, byDay, dashboard, colors] = await Promise.all([
       statementOf(range, unit),
       needsDays ? optional(statementOf(range, 'day')) : null,
-      cmp === null ? null : optional(statementOf(cmp.range, 'day')),
       optional(api.call('getDashboard', { query: where(range) })),
       api.call('getSettings').then(
         ({ chart_colors: c }): CostColors => ({
@@ -215,10 +218,47 @@ function PeriodSummary({
       ),
     ]);
     const days = unit === 'day' ? statement : byDay;
-    return { key, statement, days, before, dashboard, colors };
-  }, [api, key, range, cmp, place, unit, period]);
+    return { key, statement, days, dashboard, colors };
+  }, [api, key, range, place, unit, period]);
   const { data, failed, reload } = useServerData(fetchIt, key, onExpired, T.error);
   const current = data !== null && data.key === key ? data : null;
+  // the compared period is read apart, so turning it on or off never takes the figures away
+  const beforeKey = mode === null ? '' : [compared.start, compared.end, place].join(':');
+  const fetchBefore = async () => ({
+    key: beforeKey,
+    statement:
+      mode === null
+        ? null
+        : await api.call('getIncomeStatement', {
+            query: {
+              start: compared.start,
+              end: compared.end,
+              granularity: 'day',
+              ...(place === ALL ? {} : { location_id: place }),
+            },
+          }),
+  });
+  const past = useServerData(fetchBefore, beforeKey, onExpired, T.error);
+  const before = past.data?.key === beforeKey ? past.data.statement : null;
+  const found =
+    before === null || current === null ? null : gapOf(current.statement.total, before.total);
+  const gap = found?.gap ?? null;
+  const days = unevenDays(range, compared);
+  const against: Against | null =
+    mode === null || (before === null && past.failed !== null)
+      ? null
+      : { lines: before?.total.lines ?? null, gap, days };
+  const note =
+    before === null
+      ? null
+      : [
+          ...(gap === null
+            ? []
+            : [T.gap[gap](datesText(found?.side === 'now' ? range : compared))]),
+          ...(days === null || gap === 'no-data' || gap === 'no-sales'
+            ? []
+            : [T.before.days(...days)]),
+        ].join(' · ') || null;
   // the goals are apart from the figures: when they fail, there is just no card of them
   const fetchGoals = useCallback(async () => {
     const [weeks, places] = await Promise.all([
@@ -245,27 +285,38 @@ function PeriodSummary({
     setOpened(null);
   };
 
-  const board = ({ statement, days, before, dashboard, colors }: Loaded) => {
+  const board = ({ statement, days: byDay, dashboard, colors }: Loaded) => {
     const { total, periods } = statement;
     const openedCost = COST_KEYS.find((k) => k === opened);
     const openedPeriod = periods.find((p) => p.start === opened);
     const sold = total.lines.net_sales !== 0;
-    const gap = cmp === null ? null : comparisonGap(before?.total ?? null);
+    const points =
+      before !== null && against !== null && compares(against, true)
+        ? comparedPoints(periods, unit, before.periods)
+        : null;
+    // the days past the chart's length are in "Antes" but have no place in the line
+    const drawn = points?.filter((p) => p !== null) ?? [];
+    const lineDates = {
+      start: drawn[0]?.start ?? compared.start,
+      end: drawn.at(-1)?.end ?? compared.end,
+    };
     // goals only in Semana and Mes (#1373)
     const goalPeriod = period === 'month' ? 'month' : 'week';
     const goalBars =
-      days !== null && period === goalPeriod
-        ? dayBars(days.periods, today, goalPeriod, range.start)
+      byDay !== null && period === goalPeriod
+        ? dayBars(byDay.periods, today, goalPeriod, range.start)
         : [];
     return (
       <>
-        {sold ? (
-          <Blocks total={total} onAccount={openAccount} />
-        ) : (
+        {(sold || against !== null) && (
+          <Blocks total={total} against={against} onAccount={openAccount} />
+        )}
+        {mode !== null && past.failed !== null && <DetailError onRetry={past.reload} />}
+        {!sold && (
           <div className="board-empty">
             <p>{T.empty[period]}</p>
             {/* a rent paid in a week that sold nothing is still a cost */}
-            {total.lines.net_profit !== 0 && (
+            {against === null && total.lines.net_profit !== 0 && (
               <button type="button" className="btn btn-outline" onClick={openAccount}>
                 {T.board.account}
               </button>
@@ -278,6 +329,7 @@ function PeriodSummary({
             {periods.length > 1 && (
               <LinesChart
                 key={key}
+                before={points && { dates: datesText(lineDates), points }}
                 periods={periods}
                 unit={unit}
                 today={today}
@@ -286,34 +338,15 @@ function PeriodSummary({
                 }}
               />
             )}
-            <CostsRing costs={costs(total.lines)} colors={colors} onOpen={setOpened} />
+            <CostsRing
+              costs={costs(total.lines)}
+              colors={colors}
+              against={against}
+              onOpen={setOpened}
+            />
           </div>
         )}
-        {cmp !== null &&
-          (days === null || before === null ? (
-            <DetailError onRetry={reload} />
-          ) : (
-            <>
-              <GapNotice gap={gap} name={cmp.name} />
-              {sold && gap !== 'no-sales' && (
-                <CompareChart
-                  bars={compareBars({
-                    range,
-                    now: days.periods,
-                    compared: cmp.range,
-                    before: before.periods,
-                    mode: cmp.mode,
-                    period,
-                    unit,
-                  })}
-                  unit={unit}
-                  heads={cmp.head}
-                  profitCompares={gap === null}
-                />
-              )}
-            </>
-          ))}
-        {cmp === null && days === null && period === 'month' && <DetailError onRetry={reload} />}
+        {byDay === null && period === 'month' && <DetailError onRetry={reload} />}
         <DailyEntry admin={admin} onOpen={onDaily} />
         {goals.data !== null && (
           <GoalsCard
@@ -343,8 +376,8 @@ function PeriodSummary({
           <AccountPanel
             admin={admin}
             total={total}
-            before={before?.total ?? null}
-            cmp={cmp}
+            against={before === null ? null : against}
+            note={note}
             dashboard={dashboard}
             onClose={() => {
               setAccount('');
@@ -366,6 +399,7 @@ function PeriodSummary({
             admin={admin}
             place={place}
             period={openedPeriod}
+            before={points?.[periods.indexOf(openedPeriod)] ?? null}
             unit={unit}
             onClose={close}
             onOpenExpenses={onOpenExpenses}
@@ -377,61 +411,62 @@ function PeriodSummary({
 
   return (
     <div className="finance">
-      <div className="finance-filters">
-        {(
-          [
-            ['view', T.panel.view, T.periods[period]],
-            ['compare', T.panel.compare, T.compare[mode]],
-          ] as const
-        ).map(([k, label, value]) => (
-          <div key={k} className="finance-filter">
-            <span id={`${ids}-${k}-label`}>{label}</span>
-            <button
-              type="button"
-              id={`${ids}-${k}`}
-              className={k === 'compare' && mode !== 'none' ? 'is-on' : undefined}
-              aria-labelledby={`${ids}-${k}-label ${ids}-${k}`}
-              aria-haspopup="dialog"
-              onClick={() => {
-                setPicking(true);
-              }}
-            >
-              {value}
-              <svg className="finance-caret" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="m4 6 4 4 4-4" />
-              </svg>
-            </button>
-          </div>
-        ))}
-        <p className="finance-dates-said">{dates}</p>
+      <DateRow
+        today={today}
+        period={{
+          value: period,
+          shortcuts: PERIODS,
+          range,
+          onPick: (next) => {
+            pickPeriod(next, next === 'custom' ? range : null);
+          },
+          onRange: (r) => {
+            pickPeriod('custom', r);
+          },
+        }}
+        compare={{
+          on: mode !== null,
+          onToggle: (on) => {
+            compareWith(on ? 'previous' : null);
+          },
+          note,
+          value: mode ?? 'previous',
+          shortcuts: MODES,
+          range: compared,
+          onPick: (next) => {
+            compareWith(next, next === 'custom' ? compared : null);
+          },
+          onRange: (r) => {
+            compareWith('custom', r);
+          },
+        }}
+      >
         {status !== 'online' && <span className="chip chip-warn">{T.offline}</span>}
-        <div className="finance-filters-end">
-          <div className="field finance-pill">
-            <label htmlFor={`${ids}-place`} className="sr-only">
-              {T.placeLabel}
-            </label>
-            <select
-              id={`${ids}-place`}
-              value={place}
-              onChange={(e) => {
-                setPlace(e.target.value);
-              }}
-            >
-              <option value={ALL}>{T.allPlaces}</option>
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          {onNewExpense !== undefined && (
-            <button type="button" className="btn btn-primary finance-new" onClick={onNewExpense}>
-              {T.newExpense}
-            </button>
-          )}
+        <div className="field finance-pill finance-place">
+          <label htmlFor={`${ids}-place`} className="sr-only">
+            {T.placeLabel}
+          </label>
+          <select
+            id={`${ids}-place`}
+            value={place}
+            onChange={(e) => {
+              setPlace(e.target.value);
+            }}
+          >
+            <option value={ALL}>{T.allPlaces}</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
         </div>
-      </div>
+        {onNewExpense !== undefined && (
+          <button type="button" className="btn btn-primary finance-new" onClick={onNewExpense}>
+            {T.newExpense}
+          </button>
+        )}
+      </DateRow>
       {current !== null ? (
         board(current)
       ) : failed !== null ? (
@@ -450,16 +485,6 @@ function PeriodSummary({
           <span className="finance-bone" />
           <span className="finance-bone" />
         </div>
-      )}
-      {picking && (
-        <PeriodSheet
-          choice={{ period, mode, from: range.start, to: range.end, other }}
-          today={today}
-          onClose={() => {
-            setPicking(false);
-          }}
-          onApply={apply}
-        />
       )}
       {editing && goals.data !== null && (
         <SalesGoalsSheet
