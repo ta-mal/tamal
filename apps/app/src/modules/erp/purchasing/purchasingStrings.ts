@@ -13,54 +13,64 @@ const unitName = (unit: string) => MEASURES[unit] ?? unit;
 const many = (unit: string) =>
   /^\p{L}{4,}$/u.test(unit) ? `${unit}${/[aeiouáéíóú]$/i.test(unit) ? 's' : 'es'}` : unit;
 
-const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1); // "Aguacate Hass" keeps its Hass
-
 export const PURCHASING_ES = {
-  pedido: {
-    titulo: 'Pedido sugerido',
-    volver: 'Insumos',
-    entrada: (n: number) => `Queda poco de ${pl(n, 'insumo', 'insumos')}`,
-    ver: 'Ver pedido sugerido',
-    ayuda: 'Lo que falta para llegar a lo que quieres tener. Cambia lo que no te sirva.',
+  pedir: {
+    titulo: 'Pedir',
+    guardar: 'Hacer pedido',
+    hecho: (who: string | null) => `Pedido guardado${who === null ? '' : `: ${short(who)}`}`,
     sinProveedor: 'Sin proveedor',
-    sinProveedorTexto: 'No hay compras de estos insumos con proveedor',
-    deUltima: 'A quien le compraste la última vez',
-    hay: (qty: string) => `Hay ${qty}`,
-    precio: (money: string, unit: string) => `${money} por ${unit}`,
-    sinCosto: 'Sin costo',
-    trae: (name: string, qty: string) => `Cada ${name} trae ${qty}`,
-    cantidad: (name: string, unit: string) => `Cantidad de ${name}, en ${unit}`,
-    mas: (name: string) => `Pedir más ${name}`,
-    menos: (name: string) => `Pedir menos ${name}`,
-    incluir: (name: string) => `Pedir ${name}`,
-    sinMaximo: (qty: string) =>
-      `Solo llega a tu mínimo, ${qty}. No has dicho cuánto quieres tener.`,
-    ponerMaximo: 'Decir cuánto quiero tener',
-    maximo: (name: string) => `¿Cuánto ${lower(name)} quieres tener?`,
-    maximoCampo: 'Comprar hasta tener',
-    maximoError: (qty: string) => `Escribe más de ${qty}, que es tu mínimo.`,
-    guardarMaximo: 'Guardar',
-    maximoListo: 'Cantidad guardada',
+    /** `have` is null below zero: nobody knows. */
+    detalle: (have: string | null, max: string | null, coming: string | null) =>
+      [
+        have === null ? 'Por contar' : `Existencia ${have}`,
+        ...(max === null ? [] : [`máximo ${max}`]),
+        ...(coming === null ? [] : [`por recibir ${coming}`]),
+      ].join(', '),
+    otro: 'Agregar otro insumo',
     total: 'Aproximado, sin IVA',
     compartir: 'Compartir',
-    compartirA: (who: string) => `Compartir pedido de ${who}`,
     compartido: 'Compartido hoy',
-    elige: 'Elige al menos un insumo para compartir.',
-    vacio: 'No falta comprar nada',
-    vacioTexto: 'Todo está arriba de su mínimo. Cuando algo baje, aquí vas a ver cuánto pedir.',
+    saludo: 'Hola, te hago un pedido:',
+    sePidioAhora: (what: readonly string[]) => `Mientras tanto se pidió: ${what.join(', ')}.`,
+    yaNoVieneAhora: (what: readonly string[]) =>
+      `Mientras tanto llegó o se canceló: ${what.join(', ')}.`,
+  },
+  agregar: {
+    titulo: 'Agregar',
+    guardar: 'Agregar al inventario',
+    sinPedido: 'Sin pedido',
+    varios: (n: number) => `Llegada guardada: ${pl(n, 'insumo', 'insumos')}`,
+    nada: 'Escribe cuánto llegó de al menos un insumo.',
+    pagaste: 'Pagaste',
+    iva: 'Incluye 16% de IVA',
+  },
+  pedidos: {
+    titulo: 'Pedidos',
+    estados: { pending: 'Por recibir', received: 'Recibido', cancelled: 'Cancelado' },
+    insumos: (n: number) => pl(n, 'insumo', 'insumos'),
+    fecha: 'Fecha',
+    estado: 'Estado',
+    linea: (asked: string, came: string | null) =>
+      `Pedido ${asked}${came === null ? '' : `, recibido ${came}`}`,
+    vacio: 'Todavía no hay pedidos',
+    cancelar: 'Cancelar pedido',
+    cancelarTitulo: '¿Cancelar este pedido?',
+    cancelarTexto: 'Lo que ya llegó se queda en tu inventario.',
+    si: 'Sí, cancelar pedido',
+    no: 'Conservar pedido',
+    cancelado: 'Pedido cancelado',
+    llegoAhora: (what: readonly string[]) => `Mientras tanto llegó: ${what.join(', ')}.`,
+    seQuitoAhora: (what: readonly string[]) => `Mientras tanto se quitó: ${what.join(', ')}.`,
+    pagoDelResto: 'Escribe cuánto pagaste por el resto.',
+    canceladoAhora: 'Mientras tanto se canceló este pedido.',
   },
   titulo: 'Compras',
   subir: 'Subir factura',
-  llego: 'Llegó mercancía',
   otroArchivo: 'Elegir otro archivo',
   buscar: 'Buscar compra',
-  colCompra: 'Compra',
-  colFecha: 'Fecha',
-  colTotal: 'Pagado',
   aMano: 'Escrita a mano',
   factura: (folio: string | null | undefined) => (folio ? `Factura ${folio}` : 'Factura'),
   vacio: 'Todavía no hay compras',
-  vacioTexto: 'Sube la factura de tu proveedor o anota lo que llegó.',
 
   repetida: 'Esta factura ya está registrada',
   repetidaTexto: (date: string, money: string) =>
@@ -104,12 +114,18 @@ export const PURCHASING_ES = {
 
   mismo: {
     pregunta: '¿Es lo mismo que ya anotaste a mano?',
-    texto: (day: string, qty: string, name: string, money: string) =>
-      `${/^\d/.test(day) ? `El ${day}` : day} anotaste ${qty} de ${short(name)} por ${money}.`,
+    texto: (day: string, qty: string, name: string, more: number, money: string) =>
+      `${/^\d/.test(day) ? `El ${day}` : day} anotaste ${qty} de ${short(name)}${more === 0 ? '' : ` y ${pl(more, 'insumo', 'insumos')} más`} por ${money}.`,
     si: 'Sí, es lo mismo',
     no: 'No, llegó aparte',
     seCancela: 'Se cancela lo que anotaste a mano',
     seSuma: 'Se suma a lo que anotaste a mano',
+    /** The invoice brings `name` and not `missing`: cancelling the purchase would lose them. */
+    parte: (name: string, missing: readonly string[]) => {
+      const rest = new Intl.ListFormat('es-MX').format(missing.map(short));
+      return `Esta factura no trae ${rest}. Para que ${short(name)} no entre dos veces, cancela esa compra y después anota otra vez ${rest}.`;
+    },
+    otros: 'los demás insumos',
     nueva: 'Mientras revisabas se anotó a mano uno de estos productos. Contesta para guardar.',
     entendido: 'Entendido',
     contar: (names: readonly string[]) =>
@@ -171,7 +187,13 @@ export const PURCHASING_ES = {
   },
 
   a11y: {
-    acciones: 'Registrar una compra',
+    proveedores: 'Proveedor',
+    maneras: 'Qué agregar',
+    pedidos: 'Pedidos',
+    insumos: 'Insumos del pedido',
+    cantidad: (name: string, unit: string) => `Cantidad de ${name}, en ${unit}`,
+    unidad: (name: string) => `Unidad de ${name}`,
+    pagaste: (name: string) => `Pagaste por ${name}`,
     lista: 'Compras',
     productos: 'Productos de la compra',
     cambiar: (line: string) => `Cambiar ${line}`,

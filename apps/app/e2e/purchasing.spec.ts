@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './scoped';
-import { signInDemo, openPlace } from './shell-helpers';
+import { animationsEnded, signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Compras (#202), against the mock API, which really reads the XML and remembers. The invented
@@ -11,6 +11,7 @@ import { signInDemo, openPlace } from './shell-helpers';
 const xml = (folio: '1042' | '1057') =>
   readFileSync(new URL(`../../mock-api/tests/cfdi/factura_a_${folio}.xml`, import.meta.url));
 
+const NO_ANSWER = 'No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.';
 const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const list = (page: Page) => page.getByRole('list', { name: 'Compras', exact: true });
 const row = (page: Page, name: string) => list(page).getByRole('button', { name });
@@ -18,10 +19,14 @@ const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exa
 const card = (page: Page, text: string) =>
   page.locator('.buy-cards > li').filter({ hasText: text });
 
-/** Compras is a tab of Inventario (TM-2054). */
+/** Compras is a tab of Agregar, over Inventario (TM-2070). */
+async function openTab(page: Page, name = 'Compras'): Promise<void> {
+  await click(page, 'Agregar');
+  await page.getByRole('tab', { name, exact: true }).click();
+}
 async function openPurchasesTab(page: Page): Promise<void> {
   await openPlace(page, 'Inventario');
-  await page.getByRole('button', { name: 'Compras', exact: true }).click();
+  await openTab(page);
 }
 async function openPurchases(page: Page, who: 'gerente' | 'dueño' = 'dueño'): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' }); // axe reads a sheet that is still fading in
@@ -34,20 +39,24 @@ const upload = (page: Page, buffer: Buffer, name = 'factura.xml') =>
 
 /** No sideways scroll, 44 px targets, axe; and a picture when `TAMAL_SHOTS` says where. */
 async function look(page: Page, name: string): Promise<void> {
+  await animationsEnded(page);
   const wide = await page.evaluate(() =>
-    [...document.querySelectorAll('html, .panel, .pos-sheet, .pos-sheet-body')].some(
-      (e) => e.scrollWidth > e.clientWidth + 1,
-    ),
+    [
+      ...document.querySelectorAll('html, .panel, .pos-sheet, .pos-sheet-body, .slide-panel-body'),
+    ].some((e) => e.scrollWidth > e.clientWidth + 1),
   );
   expect(wide, name).toBe(false);
-  const small = await page.locator('.purchasing').evaluate((e) =>
-    [...e.querySelectorAll('button, input:not([hidden])')]
-      .filter((b) => {
-        const { height, width } = b.getBoundingClientRect();
-        return width > 0 && height < 44;
-      })
-      .map((b) => b.outerHTML),
-  );
+  const small = await page
+    .locator('.inventory.purchasing')
+    .first()
+    .evaluate((e) =>
+      [...e.querySelectorAll('button, input:not([hidden])')]
+        .filter((b) => {
+          const { height, width } = b.getBoundingClientRect();
+          return width > 0 && height < 44;
+        })
+        .map((b) => b.outerHTML),
+    );
   expect(small, name).toEqual([]);
   const { violations } = await new AxeBuilder({ page }).include('.purchasing').analyze();
   expect(
@@ -100,12 +109,13 @@ async function answerAll(page: Page): Promise<void> {
   await click(page, 'Sí, es gasto');
   await page.getByRole('radio', { name: 'Transferencia' }).check();
 }
-async function saveFirst(page: Page): Promise<void> {
+async function saveFirst(page: Page, thenOpens = true): Promise<void> {
   await upload(page, xml('1042'));
   await expect(page.getByRole('heading', { name: 'Factura A-1042' })).toBeFocused();
   await answerAll(page);
   await click(page, 'Guardar compra');
   await expect(page.getByText('Compra guardada')).toBeVisible();
+  if (thenOpens) await openTab(page);
 }
 
 for (const [size, width, height] of [
@@ -172,7 +182,8 @@ for (const [size, width, height] of [
     await click(page, 'Guardar compra');
 
     await expect(page.getByText('Compra guardada')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Subir factura' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Agregar', exact: true })).toBeFocused();
+    await openTab(page);
     const mine = row(page, 'Verduras La Huerta');
     await expect(mine).toHaveText(/Factura A-1042.*1 dic.*\$1,748\.00/);
     await look(page, `${size}-6guardada`);
@@ -236,6 +247,7 @@ test('the second invoice remembers; the first one again says it is already there
   await click(page, 'Listo');
   await expect(page.getByText('20 kg a $80.10 por kg, antes $89.00')).toBeVisible();
   await click(page, 'Guardar compra');
+  await openTab(page);
   await expect(row(page, 'A-1057')).toBeVisible();
 
   await upload(page, xml('1042'));
@@ -248,7 +260,7 @@ test('the second invoice remembers; the first one again says it is already there
 
   // the storeroom has what came in the two: 0.7 + 9 + 20 kg
   await page.keyboard.press('Escape');
-  await click(page, 'Insumos');
+  await page.keyboard.press('Escape');
   const avocado = page
     .getByRole('list', { name: 'Insumos', exact: true })
     .getByRole('button', { name: /^Aguacate/ });
@@ -354,9 +366,10 @@ test('a review left open is not saved at the branch its invoice moved to', async
 
 test('Deshacer of the notice takes the purchase back', async ({ page }) => {
   await openPurchases(page);
-  await saveFirst(page);
+  await saveFirst(page, false); // the notice is of the page: a panel over it covers it
   await click(page, 'Deshacer');
   await expect(page.getByText('Compra deshecha')).toBeVisible();
+  await openTab(page);
   await expect(row(page, 'Verduras La Huerta')).toHaveText(/Cancelada/);
 });
 
@@ -391,15 +404,17 @@ test('a failure keeps the answers, a double tap saves once, and leaving asks', a
   });
   await upload(page, xml('1042'));
   await page.locator('.buy-back').click(); // nothing answered: nothing to ask
+  await openTab(page);
   await upload(page, xml('1042'));
   await answerAll(page);
   await click(page, 'Guardar compra');
-  await expect(page.getByText(/^No se pudo guardar\. Revisa tu conexión/)).toBeVisible();
+  await expect(page.getByText(NO_ANSWER)).toBeVisible();
   await expect(page.getByText('Todo aclarado')).toBeVisible();
 
-  // another module and back: the answers are still there
+  // another module and back: the answers are still there, and still cannot change
   await openPlace(page, 'Reportes');
-  await openPurchasesTab(page);
+  await openPlace(page, 'Inventario');
+  await expect(page.getByRole('button', { name: /^Cambiar JITOM/ })).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'Factura A-1042' })).toBeVisible();
   await expect(page.getByText('Todo aclarado')).toBeVisible();
   await page.locator('.buy-back').click();
@@ -410,10 +425,12 @@ test('a failure keeps the answers, a double tap saves once, and leaving asks', a
   await page.getByRole('button', { name: 'Guardar compra' }).dblclick();
   await expect(page.getByText('Compra guardada')).toBeVisible();
   expect(calls).toBe(2);
+  await openTab(page);
   await upload(page, xml('1057'));
   await click(page, 'Cambiar CLORO LIQ 5L');
   await page.locator('.buy-back').click();
   await click(page, 'Salir sin guardar');
+  await openTab(page);
   await expect(row(page, 'A-1057')).toHaveCount(0);
   await expect(row(page, 'A-1042')).toBeVisible();
 });
@@ -433,6 +450,7 @@ test('no purchases yet, and a list that could not load', async ({ page }) => {
   await page.route('**/v1/purchases?*', (route) =>
     fail ? route.abort() : route.fulfill({ json: { items: [], next_cursor: null } }),
   );
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // one view at a time
   await signInDemo(page, 'dueño');
   await openPurchasesTab(page);
   await expect(page.getByText(/^No se pudo cargar\./)).toBeVisible();
@@ -444,13 +462,15 @@ test('no purchases yet, and a list that could not load', async ({ page }) => {
 
 test('goods typed by hand are in the list, and are found by what came', async ({ page }) => {
   await openPurchases(page);
-  await click(page, 'Llegó mercancía');
-  const box = sheet(page, 'Llegó mercancía');
+  await page.getByRole('tab', { name: 'Sin pedido' }).click();
+  const box = sheet(page, 'Agregar');
   await box.getByRole('searchbox').fill('limon');
   await box.getByRole('searchbox').press('Enter');
   await box.getByLabel('¿Cuánto llegó? kg').fill('3');
   await box.getByLabel('¿Cuánto pagaste?').fill('105');
-  await box.getByRole('button', { name: 'Guardar llegada' }).click();
+  await box.getByRole('button', { name: 'Agregar al inventario' }).click();
+  await expect(box).toHaveCount(0);
+  await openTab(page);
   await expect(row(page, 'Limón')).toHaveText(/Escrita a mano.*Hoy.*\$105\.00/);
   await page.getByRole('searchbox', { name: 'Buscar compra' }).fill('limon');
   await expect(list(page).getByRole('button')).toHaveCount(1);
@@ -528,11 +548,12 @@ test('what was typed by hand is asked, and the same goods come in once', async (
     await route.abort();
   });
   await click(page, 'Guardar compra');
-  await expect(page.getByRole('alert').getByText(/^No se pudo guardar/)).toBeVisible();
+  await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
   await page.unrouteAll();
   await click(page, 'Guardar compra');
   await expect(page.getByText('Compra guardada')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
+  await openTab(page);
   await expect(row(page, 'Jitomate').filter({ hasText: 'Cancelada' })).toBeVisible();
   await expect(row(page, 'A-1042')).toBeVisible();
   expect(await onHand(page, typed)).toBe(had);
@@ -553,8 +574,8 @@ test('goods that came apart are added, and an invoice says so when typing them a
   await expect(page.getByRole('button', { name: 'Deshacer' })).toBeVisible();
   expect(await onHand(page, typed)).toBe(had + 20_000);
 
-  await click(page, 'Llegó mercancía');
-  const box = sheet(page, 'Llegó mercancía');
+  await openTab(page, 'Sin pedido');
+  const box = sheet(page, 'Agregar');
   await box.getByRole('searchbox').fill('jitomate');
   await box.getByRole('searchbox').press('Enter');
   await expect(box.getByText('Ya entraron 20 kg con una factura')).toBeVisible();
@@ -578,6 +599,7 @@ test('goods counted since are said, as the invoice adds them to the count', asyn
   await click(page, 'Guardar compra');
   await expect(page.getByText(/^Vuelve a contar Jitomate, porque la factura/)).toBeVisible();
   // cancelling something else does not take it away
+  await openTab(page);
   await row(page, 'A-1042').click();
   await click(page, 'Cancelar compra');
   await click(page, 'Sí, cancelar compra');
@@ -597,6 +619,7 @@ test('goods typed while the review is open are asked too', async ({ page }) => {
   await click(page, 'No, llegó aparte');
   await click(page, 'Guardar compra');
   await expect(page.getByText('Compra guardada')).toBeVisible();
+  await openTab(page);
 });
 
 test('leaving while it is saved ends the same, and says nothing false', async ({ page }) => {
@@ -641,9 +664,9 @@ test('an invoice somebody else saved first does not take out what was typed', as
   expect(await onHand(page, typed)).toBe(had);
 });
 
-const loseTheAnswer = (page: Page, saves: boolean) =>
+const loseTheAnswer = (page: Page) =>
   page.route('**/v1/purchases/*/confirm', async (route) => {
-    if (saves) await route.fetch();
+    await route.fetch();
     await route.abort();
   });
 async function countJitomate(page: Page, at: { place: string; ingredient: string }) {
@@ -662,12 +685,12 @@ test('coming back after a lost answer remembers what was the same', async ({ pag
   await upload(page, dated(typed.day));
   await answerAll(page);
   await click(page, 'Sí, es lo mismo');
-  await loseTheAnswer(page, true);
+  await loseTheAnswer(page);
   await click(page, 'Guardar compra');
-  await expect(page.getByRole('alert').getByText(/^No se pudo guardar/)).toBeVisible();
+  await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
   await page.unrouteAll();
   await openPlace(page, 'Reportes');
-  await openPurchasesTab(page);
+  await openPlace(page, 'Inventario');
   await click(page, 'Guardar compra');
   await expect(page.getByText('Compra guardada')).toBeVisible();
   await expect(page.getByText(/^Vuelve a contar Jitomate/)).toBeVisible();
@@ -681,9 +704,15 @@ test('an answer changed after a failed save asks for no count', async ({ page })
   await upload(page, dated(typed.day));
   await answerAll(page);
   await click(page, 'Sí, es lo mismo');
-  await loseTheAnswer(page, false);
+  // refused, not lost: what was answered can change
+  await page.route('**/v1/purchases/*/confirm', (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: { code: 'conflict', message: 'no', message_es: 'Otra vez.', details: null } },
+    }),
+  );
   await click(page, 'Guardar compra');
-  await expect(page.getByRole('alert').getByText(/^No se pudo guardar/)).toBeVisible();
+  await expect(page.getByRole('alert').getByText('Otra vez.')).toBeVisible();
   await page.unrouteAll();
   await click(page, 'Cambiar JITOM SALAD 10K');
   await click(page, 'Listo');
@@ -693,7 +722,7 @@ test('an answer changed after a failed save asks for no count', async ({ page })
   await expect(page.getByText(/^Vuelve a contar/)).toHaveCount(0);
 });
 
-test('while an invoice is read, no tab of Inventario takes it away (TM-2054)', async ({ page }) => {
+test('while an invoice is read, nothing takes it away (TM-2054)', async ({ page }) => {
   await openPurchases(page);
   let release: () => void = () => undefined;
   const wait = new Promise<void>((done) => (release = done));
@@ -702,8 +731,141 @@ test('while an invoice is read, no tab of Inventario takes it away (TM-2054)', a
     await route.abort();
   });
   await upload(page, Buffer.from('<x/>'));
-  const tab = page.getByRole('button', { name: 'Insumos', exact: true });
+  const tab = page.getByRole('tab', { name: 'Pedidos', exact: true });
   await expect(tab).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(sheet(page, 'Agregar')).toBeVisible();
   release();
   await expect(tab).toBeEnabled();
+});
+
+/** Jitomate 20 kg and 10 kg of `other`, ordered and received today with no invoice. */
+async function deliver(page: Page, other: string) {
+  const headers = { Authorization: 'Bearer mock-owner' };
+  const typed = await typeJitomate(page);
+  await page.request.post(`/v1/purchases/${typed.id}/reverse`, { headers });
+  const items = (
+    (await (await page.request.get('/v1/ingredients?limit=200', { headers })).json()) as {
+      items: { id: string; name: string }[];
+    }
+  ).items;
+  const second = items.find((i) => i.name === other)?.id ?? '';
+  const post = async (path: string, data: object) =>
+    (await (await page.request.post(path, { headers, data })).json()) as {
+      id: string;
+      lines: { id: string }[];
+    };
+  const lines = [
+    { ingredient_id: typed.ingredient, qty: '20', unit: 'kg' },
+    { ingredient_id: second, qty: '10', unit: 'kg' },
+  ];
+  const order = await post('/v1/purchase-orders', { location_id: typed.place, lines });
+  const { id: delivery } = await post(`/v1/purchase-orders/${order.id}/receipts`, {
+    lines: order.lines.map((l, n) => ({
+      line_id: l.id,
+      qty: n === 0 ? '20' : '10',
+      unit: 'kg',
+      paid: n === 0 ? 62000 : 24000,
+    })),
+  });
+  const pending = async () => {
+    const answer = await page.request.get(`/v1/purchase-orders/${order.id}`, { headers });
+    const now = (await answer.json()) as { lines: { pending_base: string }[] };
+    return now.lines.map((l) => Number(l.pending_base));
+  };
+  return { ...typed, second: { place: typed.place, ingredient: second }, delivery, pending };
+}
+
+test('a delivery of several goods is asked once, and its invoice takes its place (TM-2070)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  const came = await deliver(page, 'Cebolla blanca');
+  const had = [await onHand(page, came), await onHand(page, came.second)];
+  await upload(page, dated(came.day));
+  await answerAll(page);
+  await expect(page.getByText('Falta aclarar 1 producto')).toBeVisible();
+  await expect(page.getByText(/^Hoy anotaste .* y 1 insumo más por \$860\.00\.$/)).toBeVisible();
+  await click(page, 'Sí, es lo mismo');
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect([await onHand(page, came), await onHand(page, came.second)]).toEqual(had);
+});
+
+test('an invoice of a part of a delivery is asked, and cannot come in twice (TM-2070)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPurchases(page);
+  const came = await deliver(page, 'Piña');
+  const had = await onHand(page, came);
+  await upload(page, dated(came.day));
+  await answerAll(page);
+  await expect(page.getByText(/^Hoy anotaste 20 kg de Jitomate y 1 insumo más por/)).toBeVisible();
+  await click(page, 'Sí, es lo mismo');
+  const why = page.getByRole('alert').filter({ hasText: 'Esta factura no trae Piña' });
+  await expect(why).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ver esa compra' })).toBeFocused();
+  await look(page, 'parte-1no-se-puede');
+  await click(page, 'Guardar compra');
+  await expect(why).toBeVisible();
+  expect(await onHand(page, came)).toBe(had);
+
+  await click(page, 'Ver esa compra');
+  await click(page, 'Cancelar compra');
+  // as a real server: the question is still there when the window closes
+  await page.route(/\/v1\/purchases\?/, async (route) => {
+    await new Promise((done) => setTimeout(done, 600));
+    await route.continue();
+  });
+  await click(page, 'Sí, cancelar compra');
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+  await expect(page.locator('.buy-pay input').first()).toBeFocused(); // what comes next
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect(await onHand(page, came)).toBe(had);
+  expect(await came.pending()).toEqual([0, 10000]); // the pineapple can be received again
+});
+
+test('a delivery cancelled elsewhere does not hold its invoice (TM-2070)', async ({ page }) => {
+  await openPurchases(page);
+  const came = await deliver(page, 'Piña');
+  await upload(page, dated(came.day));
+  await answerAll(page);
+  await click(page, 'Sí, es lo mismo');
+  const why = page.getByRole('alert').filter({ hasText: 'Esta factura no trae Piña' });
+  await expect(why).toBeVisible();
+  await page.request.post(`/v1/purchases/${came.delivery}/reverse`, {
+    headers: { Authorization: 'Bearer mock-owner' },
+  });
+  await click(page, 'Ver esa compra');
+  await expect(page.getByText('Compra cancelada')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+  await expect(why).toHaveCount(0);
+});
+
+test('a cancel with no answer is not known, and the stock is read again (TM-2070)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  await saveFirst(page);
+  const bought = list(page).getByRole('button', { name: /^verduras la huerta/i });
+  await bought.click();
+  await click(page, 'Cancelar compra');
+  await page.route('**/v1/purchases/*/reverse', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.route(/\/v1\/purchases\/[^/]+$/, (route) => route.abort());
+  await click(page, 'Sí, cancelar compra');
+  const box = sheet(page, '¿Cancelar esta compra?');
+  await expect(box.getByRole('alert').first()).toHaveText(
+    'No sabemos si se canceló. Revisa tu conexión e intenta de nuevo.',
+  );
+  await page.unrouteAll();
+  await click(page, 'Sí, cancelar compra');
+  await expect(page.getByText('Compra cancelada').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(bought).toContainText('Cancelada');
 });

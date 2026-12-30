@@ -199,6 +199,14 @@ class InventoryState:
         self.suppliers.append(made)
         return made
 
+    def keep_supplier(self, row: pu.Supplier) -> None:
+        self.suppliers = [row if s.id == row.id else s for s in self.suppliers]
+
+    def can_sell(self, supplier_id: UUID | None) -> None:
+        """As the real API: an ingredient is linked only to an active supplier of the restaurant."""
+        if supplier_id is not None and not find(self.suppliers, supplier_id, "supplier").is_active:
+            raise _refused("archived", "Este proveedor está archivado: actívalo primero.")
+
     def _free_name(self, name: str, id: UUID | None = None) -> None:
         if any(c.name == name and c.id != id for c in self.categories):
             raise ApiError(
@@ -277,6 +285,7 @@ class InventoryState:
         return list(self.ingredients.values())
 
     def create(self, body: inv.IngredientCreate) -> inv.Ingredient:
+        self.can_sell(body.default_supplier_id)
         made = inv.Ingredient(
             id=uuid4(),
             version=1,
@@ -287,6 +296,7 @@ class InventoryState:
         return made
 
     def update(self, old: inv.Ingredient, body: inv.IngredientUpdate) -> inv.Ingredient:
+        self.can_sell(body.default_supplier_id)
         row = patched(old, body)
         if body.unit_cost is not None:
             if body.unit_cost != old.current_cost:

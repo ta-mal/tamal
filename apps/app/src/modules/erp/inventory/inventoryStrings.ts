@@ -34,7 +34,8 @@ export const INVENTORY_ES = {
 
   insumos: {
     buscar: 'Buscar insumo',
-    llego: 'Llegó mercancía',
+    pedir: 'Pedir',
+    agregar: 'Agregar',
     merma: 'Merma',
     contar: 'Contar',
     nuevo: 'Nuevo insumo',
@@ -92,7 +93,6 @@ export const INVENTORY_ES = {
       `Ya ${qty.startsWith('1 ') ? 'entró' : 'entraron'} ${qty} con una factura`,
     yaEntroTexto: (invoice: string, supplier: string | null, day: string) =>
       `${invoice}${supplier === null ? '' : ` de ${supplier}`}, ${day}. Anótalo solo si llegó más.`,
-    titulo: 'Llegó mercancía',
     insumo: '¿Qué llegó?',
     buscar: 'Buscar insumo',
     cantidad: '¿Cuánto llegó?',
@@ -101,7 +101,6 @@ export const INVENTORY_ES = {
     ivaAyuda: 'Márcalo solo si tu factura trae IVA. Sin factura, déjalo sin marcar.',
     saleA: (money: string, unit: string) => `Te sale a ${money} por ${unit}`,
     antes: (money: string, unit: string) => `Antes: ${money} por ${unit}`,
-    guardar: 'Guardar llegada',
   },
 
   merma: {
@@ -287,6 +286,9 @@ export const INVENTORY_ES = {
     rinde: 'Escribe cuánto rinde, por ejemplo 2 L.',
     guardar: 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.',
     sinRespuesta: 'No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.',
+    cancelarSinRespuesta: 'No sabemos si se canceló. Revisa tu conexión e intenta de nuevo.',
+    yaDeshecho: 'Ya se había deshecho.',
+    deshacerSinRespuesta: 'No sabemos si se deshizo. Revisa tu conexión e intenta de nuevo.',
     cantidadSinRespuesta:
       'El insumo se guardó. No sabemos si su cantidad también. Revisa tu conexión e intenta de nuevo.',
     sinCantidad: (name: string, why: string) => `${short(name)} se guardó sin su cantidad. ${why}`,

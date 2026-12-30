@@ -278,6 +278,19 @@ test('Deshacer works after leaving, and after coming back', async ({ page }) => 
   await expect(place).toHaveAccessibleName('Más 16 pendientes');
 });
 
+test('a Deshacer with no answer reads the alerts again', async ({ page }) => {
+  await openAlerts(page);
+  await mark(page, 'Suadero').click();
+  await expect(left(page)).toHaveText('15 pendientes');
+  await page.route('**/v1/alerts/*/ack', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(page.getByText(/^No sabemos si se deshizo/)).toBeVisible();
+  await expect(left(page)).toHaveText('16 pendientes');
+});
+
 test('the list waits for the count of the navigation, or it would miss the last change', async ({
   page,
 }) => {
