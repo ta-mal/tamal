@@ -6,13 +6,14 @@ design and approves it alone), with the 12 answers in section 11. Every POS scre
 Mockups: `docs/tamal/pos-design/index.html` (open it from the file system; no build, no network).
 
 **Look (ERMO, 2026-12-19):** colors, fonts, radii and buttons come from `DESIGN.md` and
-`apps/app/src/styles/tokens.css` (Forest Glaze), the same as the rest of the app. The layout and
+`apps/app/src/styles/tokens.css`, the same as the rest of the app (since #2052, the redesign; its
+use on the POS waits for ERMO's yes, see the decision log, product-scope). The layout and
 tap rules in this file stay as written. The mockups show the earlier cobalt colors and are for
 layout only; do not copy their colors.
 
 This file builds on what exists and does not replace it:
 
-- `DESIGN.md` is the visual system (tokens, the tiled wall, the One Lifted Rule) and its
+- `DESIGN.md` is the visual system (tokens, sheets, buttons) and its
   section "POS Flows (TM-135)" chose **tiles with shortcuts**: a tile face adds the dish,
   **+ Extras** and **Nota** sit under it. This file keeps that choice and goes further on taps.
 - `docs/tamal/05-app-shell.md` is the frame (rail, phone bar, the four layouts).
@@ -166,9 +167,9 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
   tile, for those who do not long-press) opens the table's actions. The same actions also sit in
   the order header. Nothing about a table needs the waiter to open it first.
-- **After an idle lock, the same person's PIN returns to the screen that was open** (today it
-  returns to the start). A waiter who was mid-order is back on that order. "Soy otra persona"
-  always lands on Mesas, never on someone else's order.
+- **After an idle lock or Bloquear, the same person's PIN returns to the screen that was open**
+  (Bloquear: TM-2046). A waiter who was mid-order is back on that order. "Soy otra persona" and
+  any other person's PIN always land on Mesas, never on someone else's order.
 - **A PIN typed while the tablet's clock is wrong still opens the POS** (#1798 "seguir-vendiendo",
   2026-12-28, proposed, recommended default). The server will not give the session its
   back-office token (it was stamped on the wrong clock); the person stays in and sells, and only
@@ -183,7 +184,7 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   is a shortcut, never the only way.
 - **POS mode rail.** On a paired POS device the rail shrinks to icons (76 px) so the menu gets
   the width; names show under the icons at 12 px, as the phone bar does. Owner and manager
-  sessions on a laptop keep DESIGN.md's 232 px rail. (Open question 8.)
+  sessions on a laptop keep the 232 px rail. (Open question 8.)
 
 ## 4. Tap counts
 
@@ -656,8 +657,12 @@ From Mesas, long press (or **⋯**) on the table:
 **Mi turno** (rail, under the person's name) is read-only (its figures cannot be edited): my open tables (with **Cambiar
 mesero** on each, so a waiter who leaves hands them over in 2 taps each), my sales today, my
 tips by method, and a line saying what is still on this device only. Built from the orders on
-the device; when online it adds what other devices did. A waiter with open tables who taps
-**Salir** is asked to hand them over first. (Open question 12.)
+the device; when online it adds what other devices did. **Bloquear** locks at once, with no
+question, even with open tables (TM-2046, proposed, recommended default, waiter loop r107; it
+revises #1245): the tables stay the person's, and the same person's PIN returns to the screen
+they left (the open order, an unsent draft intact), as after an idle lock; another person lands
+on Mesas. The hand-over reminder (`shift.handOverFirst`) is a one-line note on Mi turno above the
+open tables, never a blocking sheet.
 
 Addition (TM-2100, waiter loop r114, proposed, recommended default "entregaste"). Where waiters
 collect cash, the yellow ENTREGA card goes once the cashier taps **Recibir**, but Mi turno keeps a
@@ -788,6 +793,15 @@ leaves out ("No incluye $30.00 de platillos devueltos.") and the full list ends 
 platillos: $X". Reportes on the tablet is no dead end: it says "Reportes completos: en Tamal web
 (próximamente)." and offers **Ver Ventas de hoy** (1 tap). Cobrar's chips of an equal split say
 "Parte 1 de 3", as the strip does (§5.5).
+
+Design change (TM-2030, waiter loop r105, proposed, recommended default; not in the approved
+design). "Vendido" no longer keeps a refunded sale: it is the corte's "Venta neta (con IVA)", the
+sales less the dish refunds made that business day, so the phone at 23:00 and the paper corte the
+next morning say the same. When there is one, a line under the total says how much went back
+("Devoluciones −$85.00"); each hour takes a refund off in the hour it was made (an hour with only
+a refund shows its amount below zero and no bar), and each waiter's row takes it off the waiter
+whose payment it gave back, so the hours and the waiters still add up to "Vendido". "Lo más vendido
+hoy" keeps its own note ("No incluye $85.00 de platillos devueltos.").
 
 Design addition (#1970, waiter loop r90, proposed, recommended default "anulaciones-del-dia"; it shows
 what the order already records). Under the total, one closed line **Cancelaciones N $X** opens with
@@ -988,6 +1002,14 @@ cajón."; never a drawer figure, 6.2). The bill stays closed and lists "Devuelto
 the corte prints **Devoluciones**. 5 taps and one PIN, where reopening, reversing, voiding and
 charging again took 24 taps and three PINs. Entry in `docs/decisions/pos-sync.md`.
 
+On a bill split into checks (#2019 "devolver-por-cuenta", proposed, recommended default, waiter
+loop r104): each dish chip has a second line with its seat and check ("Asiento 5 · Cuenta 2") and
+each payment chip its check ("Cuenta 2"); choosing a dish preselects the payment of its own check
+(none with several there), and a payment of another check than any chosen dish's asks first, the
+only payment left included ("Este platillo se cobró en
+la Cuenta 2 (Tarjeta $90.00). ¿Devolver en Tarjeta $140.00 de la Cuenta 3?", **Sí, devolver ahí**
+or **Cambiar**). "Por platillo" in Dividir cuenta names each dish's seat.
+
 **Devolver toda la cuenta** (#1851 "devolver-toda", proposed, recommended default, 2026-12-27,
 waiter loop r57, design addition): beside **Devolver un platillo** while the bill has something
 left to give back. The sheet says what goes back, one line per payment with its tip ("Tarjeta:
@@ -1139,7 +1161,7 @@ Mexican Spanish, tú, sentence case, verbs on buttons. New strings (the rest are
 | pay.splitPay | Dividir el pago |
 | pay.paidToast | {mesa} cobrada. |
 | shift.mine | Mi turno |
-| shift.handOverFirst | Tienes {n} mesas abiertas. Pásalas a otro mesero antes de salir. |
+| shift.handOverFirst | Tienes {n} mesas abiertas. Pásalas a otro mesero antes de irte. (a line on Mi turno, TM-2046) |
 | sync.offlineShort | Sin internet · se guarda aquí |
 | sync.offlineExplain | Las ventas se guardan en este equipo y se suben solas cuando vuelva el internet. Los otros equipos no ven los pedidos nuevos hasta entonces. |
 | sync.updateNeeded | Actualiza la app: no se suben ni llegan cambios |

@@ -129,7 +129,7 @@ describe('a dish not on the menu (#1930)', () => {
     const archived = { ...FUERA, is_active: false };
     expect(
       refused(() => addLine(fresh(), { item: archived, name: 'Sopa', unitPrice: 5000 }, ana(1))),
-    ).toBe('item_unavailable');
+    ).toBe('item_archived'); // #2131: an archived dish is gone, not sold out
   });
 
   it('never joins another line, not even one of the same name and price', () => {

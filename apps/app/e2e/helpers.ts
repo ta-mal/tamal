@@ -300,16 +300,27 @@ export async function tapInBag(page: Page, bag: Locator, button: string): Promis
 }
 
 /**
- * "Bloquear" and the lock screen. A person with open tables is asked first to hand them over
- * (#1245): this answers "Salir así", so the tablet locks as before.
+ * "Bloquear" and the lock screen: one tap, always (TM-2046). The lock then waits for the same
+ * person's PIN (their place is kept), so by default this taps "Soy otra persona" to get the
+ * name list the callers sign in from; `sameUser` stays on that PIN screen.
  */
-export async function lockTablet(page: Page): Promise<void> {
+export async function lockTablet(page: Page, { sameUser = false } = {}): Promise<void> {
   await page.getByRole('button', { name: 'Bloquear' }).click();
-  const leave = page.getByTestId('leave-sheet');
-  const lock = page.getByRole('heading', { name: '¿Quién eres?' });
-  await expect(leave.or(lock)).toBeVisible();
-  if (await leave.isVisible()) await leave.getByRole('button', { name: 'Salir así' }).click();
-  await expect(lock).toBeVisible();
+  const other = page.getByRole('button', { name: 'Soy otra persona' });
+  const heading = page.getByRole('heading', { name: '¿Quién eres?' });
+  if (sameUser) {
+    await expect(other).toBeVisible();
+    return;
+  }
+  await expect(heading).toBeVisible();
+  // The person's own PIN screen has "Soy otra persona"; a tablet whose list no longer holds them
+  // (#1768) shows the names straight away.
+  const waiting = await other.waitFor({ state: 'visible', timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (waiting) await other.click();
+  await expect(heading).toBeVisible();
 }
 
 /**

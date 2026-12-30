@@ -5,6 +5,8 @@ import { migrate } from '../db/schema';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, AGUA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { PosError } from './orderDocs';
+import { repeatLines } from './orderRepeat';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
@@ -165,6 +167,59 @@ describe('repeatRound', () => {
       qty: '2',
       station_id: BARRA.id,
     });
+  });
+
+  // #2131: a dish the owner took off the menu is "gone", never "sold out" (that one may come back).
+  it('names an archived dish as gone, not sold out', async () => {
+    const { db, commands } = await tablet();
+    const orderId = await sentRound(commands);
+    const sent = (await readOrder(db, orderId))?.lines ?? [];
+    await applySnapshot(
+      db,
+      snapshotOf({
+        menu_items: [TACO, { ...BEBIDA, is_active: false, version: 2 }],
+        staff: [ANA],
+      }),
+    );
+    const result = await commands.repeatRound(
+      orderId,
+      sent.map((line) => line.id),
+    );
+    expect(result.added).toHaveLength(1);
+    expect(result.skipped).toEqual([{ name: BEBIDA.name, why: 'gone' }]);
+  });
+
+  it('an archived dish that is also marked sold out is still gone', async () => {
+    const { db, commands } = await tablet();
+    const orderId = await sentRound(commands);
+    const sent = (await readOrder(db, orderId))?.lines ?? [];
+    await applySnapshot(
+      db,
+      snapshotOf({
+        menu_items: [TACO, { ...BEBIDA, is_active: false, is_available: false, version: 2 }],
+        staff: [ANA],
+      }),
+    );
+    const result = await commands.repeatRound(
+      orderId,
+      sent.map((line) => line.id),
+    );
+    expect(result.skipped).toEqual([{ name: BEBIDA.name, why: 'gone' }]);
+  });
+
+  it('a dish the tablet no longer has is gone', async () => {
+    const { db, commands } = await tablet();
+    const orderId = await sentRound(commands);
+    const sent = (await readOrder(db, orderId))?.lines ?? [];
+    const order = await readOrder(db, orderId);
+    if (order === null) throw new Error('order missing');
+    const result = await repeatLines(
+      order,
+      sent.map((line) => line.id),
+      { by: ANA.id, deviceId: WHO.deviceId, now: 1 },
+      () => Promise.reject(new PosError('not_found', 'not on this device')),
+    );
+    expect(result.skipped.map((each) => each.why)).toEqual(['gone', 'gone']);
   });
 
   it('twice is two rounds, each with its own new ids', async () => {

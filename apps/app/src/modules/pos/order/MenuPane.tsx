@@ -402,7 +402,14 @@ export function MenuPane({
     () => offMenuItemOf(catalog.sections.flatMap((section) => section.items)),
     [catalog],
   );
-  const index = useMemo(() => indexMenu(sections.flatMap((section) => section.items)), [sections]);
+  const index = useMemo(
+    () =>
+      indexMenu(
+        sections.flatMap((section) => section.items),
+        catalog.groups,
+      ),
+    [sections, catalog.groups],
+  );
   const hints = useMemo(
     () =>
       new Map(

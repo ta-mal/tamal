@@ -214,7 +214,7 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
           }}
         />
       )}
-      {/* the glass pane would hold a fixed child inside itself: these go to the page */}
+      {/* the sheet could hold a fixed child inside itself: these go to the page */}
       {canWrite && phone && createPortal(newButton, document.body)}
     </div>
   );

@@ -29,7 +29,7 @@ export type BuildLine = (input: DishInput, actor: Actor) => Promise<Omit<LineInp
 
 function whyOf(code: string): SkipWhy {
   if (code === 'item_unavailable') return 'sold_out';
-  if (code === 'not_found') return 'gone';
+  if (code === 'not_found' || code === 'item_archived') return 'gone';
   return 'other';
 }
 

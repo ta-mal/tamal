@@ -10,7 +10,16 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field, field_validator, model_validator
 
 from tamal_contracts.catalog import OFF_MENU_PIN_ABOVE
-from tamal_contracts.common import NOT_BLANK, Code, Model, Name, Pct, PositiveCents, Rate
+from tamal_contracts.common import (
+    NOT_BLANK,
+    Code,
+    Model,
+    Name,
+    PaletteColor,
+    Pct,
+    PositiveCents,
+    Rate,
+)
 from tamal_contracts.permissions import Permission, Role
 
 Pin = Annotated[str, Field(pattern=r"^[0-9]{4,6}$", description="4 to 6 digits. Write-only.")]
@@ -159,6 +168,17 @@ class ReasonOption(Model):
     label_es: Name
 
 
+class ChartColors(Model):
+    """The color of each concept in the charts. Profit and sales keep their own fixed colors."""
+
+    supplies: PaletteColor
+    payroll: PaletteColor
+    expenses: PaletteColor
+    fixed_costs: PaletteColor
+    commissions: PaletteColor
+    dish_cost: PaletteColor
+
+
 class TenantSettings(Model):
     currency: Literal["MXN"] = "MXN"
     default_tax_rate: Rate = Field(description="IVA applied to new menu items.")
@@ -171,6 +191,7 @@ class TenantSettings(Model):
     discount_reasons: list[ReasonOption]
     cash_movement_reasons: list[ReasonOption]
     waste_reasons: list[ReasonOption]
+    chart_colors: ChartColors
     version: int
 
 
@@ -194,6 +215,9 @@ class TenantSettingsUpdate(Model):
     discount_reasons: list[ReasonOption] | None = None
     cash_movement_reasons: list[ReasonOption] | None = None
     waste_reasons: list[ReasonOption] | None = None
+    chart_colors: ChartColors | None = Field(
+        default=None, description="All six concepts: it replaces the saved ones."
+    )
     version: int | None = Field(
         default=None, description="Send it to get a 409 instead of overwriting."
     )
