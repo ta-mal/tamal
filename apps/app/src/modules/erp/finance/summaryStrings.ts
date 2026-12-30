@@ -25,6 +25,7 @@ export const SUMMARY_ES = {
     line: (dates: string) => `Ventas, ${dates}`,
     point: (dates: string, sales: string) => `Antes, ${dates}: ventas ${sales}`,
     days: (now: number, before: number) => `${now} contra ${before} días`,
+    both: (now: string, before: string) => `${now} y ${before}`,
   },
   placeLabel: 'Sucursal',
   allPlaces: 'Todas las sucursales',
@@ -35,6 +36,7 @@ export const SUMMARY_ES = {
     'no-sales': (dates: string) => `Sin ventas: ${dates}`,
     'no-costs': (dates: string) => `Sin costos: ${dates}`,
     'part-costs': (dates: string) => `Con costos incompletos: ${dates}`,
+    payroll: (dates: string) => `Falta nómina: ${dates}`,
   } satisfies Record<Gap, (dates: string) => string>,
   empty: {
     day: 'Aún no hay ventas hoy',

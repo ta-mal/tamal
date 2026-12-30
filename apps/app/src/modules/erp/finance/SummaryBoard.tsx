@@ -94,7 +94,7 @@ export function Blocks({
             against={against}
             was={signedPesos(was?.net_profit ?? 0)}
             more={more(l.net_profit, was?.net_profit)}
-            tone={moved > 0 ? 'good' : moved < 0 ? 'bad' : undefined}
+            tone={against.gap !== null || moved === 0 ? undefined : moved > 0 ? 'good' : 'bad'}
           />
         )}
         <Icon name="open" />

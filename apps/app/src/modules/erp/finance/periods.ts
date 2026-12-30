@@ -2,6 +2,7 @@
 import type { StatementPeriod } from '@tamal/api-client';
 import { addDays, type DateRange } from '../../../ui/dates';
 import { type ChartUnit, isFirst, monthOf } from '../periods';
+import { isMissingPayroll } from './summary';
 
 export { addDays, customError, daysIn, MAX_DAYS, parseDay } from '../../../ui/dates';
 export * from '../periods';
@@ -46,8 +47,15 @@ export function comparedPoints(
   return points;
 }
 
-/** Why the compared period cannot be compared in full (#1374); null when it can. */
-export type Gap = 'no-data' | 'no-sales' | 'no-costs' | 'part-costs';
+/** Gaps that limit which figures can be compared. */
+type BlockingGap = 'no-data' | 'no-sales' | 'no-costs' | 'part-costs';
+/** Missing payroll changes only the colour of the profit difference. */
+export type Gap = BlockingGap | 'payroll';
+
+export interface ComparisonGap {
+  gap: Gap;
+  side: 'now' | 'before' | 'both';
+}
 
 /** How the API's sentence for imported days starts (`app.read_income_statement`). */
 const IMPORTED = 'Sin costo de lo vendido';
@@ -70,7 +78,7 @@ const RECORDED = [
  * shortcut: nothing recorded reads as no history: the API answers zeros for both, so a branch
  * closed for the whole period is "no-data" too; upgrade when it says since when there is data.
  */
-export function comparisonGap(total: StatementPeriod): Gap | null {
+export function comparisonGap(total: StatementPeriod): BlockingGap | null {
   const { net_sales, cost_of_goods, card_fees } = total.lines;
   if (RECORDED.every((line) => total.lines[line] === 0)) return 'no-data';
   if (net_sales === 0) return 'no-sales';
@@ -78,14 +86,19 @@ export function comparisonGap(total: StatementPeriod): Gap | null {
   return cost_of_goods === 0 && card_fees === 0 ? 'no-costs' : 'part-costs';
 }
 
-/** The gap of a comparison and whose it is: with costs missing on either side only the sales can
- *  be compared. A current period that has not sold yet is no gap. */
-export function gapOf(
-  now: StatementPeriod,
-  before: StatementPeriod,
-): { gap: Gap; side: 'now' | 'before' } | null {
+/**
+ * Missing costs on either side limit the comparison to sales. The current period can still
+ * be compared without sales. If nothing blocks the comparison, report missing payroll for the
+ * affected period or 'both' when neither period has complete payroll.
+ */
+export function gapOf(now: StatementPeriod, before: StatementPeriod): ComparisonGap | null {
   const theirs = comparisonGap(before);
   if (theirs !== null) return { gap: theirs, side: 'before' };
   const ours = comparisonGap(now);
-  return ours === 'no-costs' || ours === 'part-costs' ? { gap: ours, side: 'now' } : null;
+  if (ours === 'no-costs' || ours === 'part-costs') return { gap: ours, side: 'now' };
+
+  const missingNow = now.quality.missing_es?.some(isMissingPayroll);
+  const missingBefore = before.quality.missing_es?.some(isMissingPayroll);
+  if (missingNow) return { gap: 'payroll', side: missingBefore ? 'both' : 'now' };
+  return missingBefore ? { gap: 'payroll', side: 'before' } : null;
 }

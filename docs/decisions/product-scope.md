@@ -6,6 +6,7 @@ Owner: both founders.
 
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
+- 2026-12-30: Finanzas flags missing payroll in either period and keeps the signed profit difference in neutral text (#2234, on main once its PR merges).
 - 2026-12-30: Reportes in the office has Ventas (sales, bills, average ticket) and Cortes under the same dates as Finanzas (TM-2062, on main once its PR merges); no "Forma de pago" and at most 92 days until the API answers by payment and by day.
 - 2026-12-25: Cuenta and Cobrado tell the waiter what to do when a guest asks for a factura (#1558, on main once PR #1561 merges); the real flow is the CFDI epic #215.
 - 2026-12-26: the daily summary (#214) is a screen inside Finanzas: the last day with sales, two charts (where the sales went, the last seven days), what to review and a text to share; its phone notice waits for #213.
@@ -70,6 +71,18 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-30 · Finanzas warns of missing payroll when comparing periods (TM-2234)
+
+- Status: active
+- Decided by: Arturo (issue #2234). The points marked (proposed) are assumptions in the ticket.
+- Why: missing payroll can make profit look higher and turn an incomplete comparison into an apparent improvement.
+- What it means:
+  1. Finanzas warns when either period lacks payroll, even for just one location. With comparison off, “Para revisar” stays as it was.
+  2. (proposed) “Falta nómina” shows the dates of the affected period. If both lack payroll, one notice names both periods, current dates first, joined by “y”.
+  3. (proposed) The board and “Cuenta completa” keep the signed profit difference without green or red while either period lacks payroll.
+  4. (proposed) When missing costs limit the comparison to sales, only the costs notice appears.
+- Links: #2234, #2059, `apps/app/src/modules/erp/finance/periods.ts`, `apps/app/e2e/finance-compare.spec.ts`.
 
 ### 2026-12-30 · Personal and the pages of "Más" in panels (TM-2071)
 
