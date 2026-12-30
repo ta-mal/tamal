@@ -289,12 +289,12 @@ export function useDishRecipe(
     const was = latest.current;
     if (was === null || !rewrites(was)) return null;
     try {
-      // shortcut: a recipe saved by someone else between the read before this and here is replaced
-      // by a new version, until the API takes the version it was typed over.
-      await api.call('upsertRecipe', {
+      const saved = await api.call('upsertRecipe', {
         body: {
           target_kind: 'menu_item',
           target_id: id,
+          // the one `was.base` was read from: another one by now is refused (#2231)
+          recipe_version: recipeOf(was.recipes, id)?.recipe_version ?? 0,
           yield_qty: wire(micro(was.draft.portions) ?? 0n),
           status: 'confirmed',
           lines: was.draft.lines.map((l) => ({
@@ -306,9 +306,16 @@ export function useDishRecipe(
         },
       });
       stored.current.recipe = true;
-      put({ ...was, served: null, base: was.draft });
+      // the next save from this panel is over what this one made
+      const recipes = [...was.recipes.filter((r) => r !== recipeOf(was.recipes, id)), saved];
+      put({ ...was, recipes, served: null, base: was.draft });
       return null;
     } catch (error) {
+      if (isApiError(error) && error.code === 'version_conflict') {
+        // theirs is taken in now, so saving again writes over what is on the screen
+        const told = await reread(id, null).catch(() => null);
+        return told ?? R.failed(why(error));
+      }
       if (!noAnswer(error)) return R.failed(why(error));
       setSent({ recipe: picture(was.draft) });
       return R.noAnswer;
