@@ -239,7 +239,7 @@ A flat dark green rail holds the places. Beside it, white sheets lie on a pale g
 
 The same tokens serve the ERP and the POS. The ERP shows short labels and figures; the POS is the same material at service speed: large solid tiles, the total always in view.
 
-Tokens use shadcn CSS variable names (`--background`, `--primary`, `--card`, `--radius`, ...). Tamal's own sit beside them: `--selected`, `--sidebar*`, `--maize`, `--loss`, `--success`, `--warning`, `--sales`, `--profit`, `--split-*`, `--level-*`, `--bar-track` and `--edge*`. Light theme only.
+Tokens use shadcn CSS variable names (`--background`, `--primary`, `--card`, `--radius`, ...). Tamal's own sit beside them: `--selected`, `--sidebar*`, `--maize`, `--loss`, `--success`, `--warning`, `--sales`, `--profit`, `--profit-soft`, `--palette-*`, `--split-*`, `--level-*`, `--bar-track` and `--edge*`. Light theme only.
 
 **Key Characteristics:**
 - Three flat layers: green rail, pale table, white sheets.
@@ -268,6 +268,8 @@ Tokens use shadcn CSS variable names (`--background`, `--primary`, `--card`, `--
 
 ### Meaning
 - **Sales** (#2F6BDE; as text #2458BD) and **Profit** (#047857), in charts on a white sheet. On the dark green card profit is #7FDCB0 in the split bar, and the daily chart of Finanzas keeps white bars until that screen is redone.
+- **Soft profit** (#7FCBA4): profit as a wide part of a bar on a white sheet, with ink words on it (Costos).
+- **Palette**, the ten pastels a restaurant chooses from for its own concepts (`--palette-*`, keys of `PaletteColor`). Fills only, with ink words on them.
 - **Levels**, the fill of a stock bar on `--bar-track`: enough #BCE3CF, low #FFDE7D, below the minimum #F5C0B7. The words say it too.
 - **Kinds of cost**: supplies orange, payroll lilac, expenses sky, fees pink (`--split-*`). Fills only, never text.
 - **Categories of expense**, only inside Gastos: lilac, orange, sky, sales blue, the pale maize of a low level and pink, by the category's place in the list, then grey. There they tell categories apart and mean nothing else; the words beside the bar name them.

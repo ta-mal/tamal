@@ -42,6 +42,7 @@
   --sales: #2f6bde;
   --sales-foreground: #2458bd; /* the same blue as text */
   --profit: #047857;
+  --profit-soft: #7fcba4; /* profit as a wide part of a bar, with ink words on it */
   --profit-on-green: #7fdcb0; /* profit drawn on the dark green card */
   --chart-past: #ddefe5;
   --chart-neutral: #b9c8bf;
@@ -52,6 +53,17 @@
   --split-payroll: #a792ea;
   --split-expenses: #6cc0d6;
   --split-fees: #ec93bb;
+  /* The colours a restaurant chooses from (`PaletteColor`, #2056), always under ink words. */
+  --palette-naranja: #f7bf8a;
+  --palette-lila: #c6b8f3;
+  --palette-celeste: #9fd8e6;
+  --palette-rosa: #f3b6d0;
+  --palette-amarillo: #fbe09a;
+  --palette-azul: #b5ccf5;
+  --palette-lima: #dde7a0;
+  --palette-arena: #e3d3b8;
+  --palette-durazno: #f7cbb8;
+  --palette-gris: #d3d9d5;
   /* A bar that fills: its track, and how much is left. */
   --bar-track: #f3f5f3;
   --level-ok: #bce3cf;

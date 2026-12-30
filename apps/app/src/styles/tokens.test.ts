@@ -49,6 +49,17 @@ describe('contrast of the redesign (WCAG AA)', () => {
     ['primary-foreground', 'sidebar-accent'],
     ['primary-foreground', 'hero'],
     ['loss-on-green', 'hero'],
+    ['foreground', 'profit-soft'],
+    ['foreground', 'palette-naranja'],
+    ['foreground', 'palette-lila'],
+    ['foreground', 'palette-celeste'],
+    ['foreground', 'palette-rosa'],
+    ['foreground', 'palette-amarillo'],
+    ['foreground', 'palette-azul'],
+    ['foreground', 'palette-lima'],
+    ['foreground', 'palette-arena'],
+    ['foreground', 'palette-durazno'],
+    ['foreground', 'palette-gris'],
   ])('%s reads on %s (4.5:1)', (text, surface) => {
     expect(contrast(token(text), token(surface))).toBeGreaterThanOrEqual(4.5);
   });

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
+from tamal_contracts.catalog import MenuItem
 from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page, PaletteColor
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import alerts, costs, demo, ingredient_import, losses, purchasing
@@ -717,11 +718,20 @@ def get_reorder_suggestions(location_id: LocationId) -> pu.ReorderSuggestions:
 # Costing -------------------------------------------------------------------------------------
 
 
+def _made_dishes() -> dict[UUID, MenuItem]:
+    """The dishes created since the mock started that are on the menu."""
+    return {m.id: m for m in STATE.full_menu() if m.id not in demo.ITEM and m.is_active}
+
+
 def _dish_costs(category_id: UUID | None = None) -> list[f.DishCost]:
-    return [
-        STATE.inventory.dish_cost(r.menu_item_id, r, demo.ITEM.get(r.menu_item_id))
-        for r in demo.dish_costs(category_id, lambda m: STATE.target_of(m.id))
+    made = _made_dishes()
+    rows = demo.dish_costs(category_id, lambda m: STATE.target_of(m.id)) + [
+        demo.dish_at_cost(m, None, STATE.target_of(m.id))
+        for m in made.values()
+        if category_id is None or m.category_id == category_id
     ]
+    items = demo.ITEM | made
+    return [STATE.inventory.dish_cost(r.menu_item_id, r, items.get(r.menu_item_id)) for r in rows]
 
 
 @router.get(
@@ -756,10 +766,15 @@ def get_dish_cost(
     location_id: LocationId,
     as_of: Annotated[dt.date | None, Query(description="None = today.")] = None,
 ) -> f.DishCostDetail:
-    detail = demo.dish_cost_detail_of(menu_item_id, lambda m: STATE.target_of(m.id))
-    if detail is None:
+    made = _made_dishes().get(menu_item_id)
+    if made is not None:
+        bare = demo.dish_at_cost(made, None, STATE.target_of(made.id))
+        detail = f.DishCostDetail(**bare.model_dump(), as_of=demo.TODAY, components=[])
+        return STATE.inventory.dish_detail(detail, made)
+    found = demo.dish_cost_detail_of(menu_item_id, lambda m: STATE.target_of(m.id))
+    if found is None:
         raise not_found("menu item")
-    return STATE.inventory.dish_detail(detail)
+    return STATE.inventory.dish_detail(found, demo.ITEM.get(menu_item_id))
 
 
 # Finance -------------------------------------------------------------------------------------
