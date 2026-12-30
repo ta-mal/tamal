@@ -48,6 +48,7 @@ export function PayUnsentSheet({
   unsent,
   held = 0,
   heldAmount = 0,
+  canDropHeld = true,
   soldOut = 0,
   onSendAndPay,
   onPay,
@@ -59,6 +60,8 @@ export function PayUnsentSheet({
   /** #2170: of `unsent`, the dishes "En espera" "Quitar y cobrar" takes off, and their amount. */
   held?: number;
   heldAmount?: number;
+  /** #2170: false when a payment will not let a held dish come off: only "Enviar y cobrar". */
+  canDropHeld?: boolean;
   /** #1626: the unsent dishes that ran out: they come off the bill whatever is tapped. */
   soldOut?: number;
   onSendAndPay: () => void;
@@ -85,12 +88,19 @@ export function PayUnsentSheet({
               {T.soldOutOffBill(soldOut)}
             </p>
           )}
+          {!canDropHeld && (
+            <p className="pos-sold-out-hint" data-testid="held-paid">
+              {T.heldPaid}
+            </p>
+          )}
           <button type="button" className="btn btn-primary btn-pos" onClick={onSendAndPay}>
             {bill ? T.billUnsentSend : T.payUnsentSend}
           </button>
-          <button type="button" className="btn btn-outline btn-pos" onClick={onPay}>
-            {bill ? T.billHeldDrop : T.payHeldDrop}
-          </button>
+          {canDropHeld && (
+            <button type="button" className="btn btn-outline btn-pos" onClick={onPay}>
+              {bill ? T.billHeldDrop : T.payHeldDrop}
+            </button>
+          )}
         </div>
       </Sheet>
     );

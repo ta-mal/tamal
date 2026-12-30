@@ -1373,6 +1373,8 @@ export const S = {
         n === 1
           ? 'Y 1 platillo sin enviar: ese no se quita'
           : `Y ${n} platillos sin enviar: esos no se quitan`,
+      // A held dish on a part already paid cannot come off: only "Enviar y cobrar".
+      heldPaid: 'Ya se pagó en parte: no se puede quitar',
       payHeldDrop: 'Quitar y cobrar',
       billHeldDrop: 'Quitar y ver cuenta',
       // DECISION (proposed, 2026-12-20, #1214): Cuenta with dishes unsent asks the same way, and

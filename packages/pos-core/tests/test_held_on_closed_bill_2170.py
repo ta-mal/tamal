@@ -1,24 +1,26 @@
-"""#2170 (proposed, recommended default, waiter loop r134): a dish "En espera" sent after the bill
-closed.
+"""#2170 (proposed, recommended default, waiter loop r134): a dish "En espera" a closed bill did not
+settle.
 
 Cobrar on a table with held dishes asks first ("Enviar y cobrar" sends them, "Quitar y cobrar"
-takes them off), and a closed bill never sends a held dish. A tablet that does anyway (an older
-app's close, or a send racing the close) is stored as sent, never refused, and flagged
-`held_sent_after_close`: the kitchen may cook a dish for a table that already left. The flag is
-read from the document alone (the hold, the send and the close or reopen events), so any order of
-arrival ends the same.
+takes them off), and a closed bill never sends a held dish. Two things can still happen, and both
+are stored as pushed, never refused, and flagged `held_on_closed_bill` for a manager: a tablet
+sends a held dish after the close (an older app's close, or a send racing it: the kitchen may cook
+for a table that already left), or the bill closes with a held dish still on it, unsent (another
+tablet held it while the pay sheet was open: the guests paid for a dish nobody makes). The flag is
+read from the document alone (the hold, the send, the void and the close or reopen events), so any
+order of arrival ends the same.
 """
 
 from itertools import permutations
 
-from pos_documents import CASHIER, CTX, at, event, line, order, payment, priced
+from pos_documents import CASHIER, CTX, at, event, line, order, payment, priced, void
 
 from tamal_contracts import pos as p
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
-from tamal_pos_core.line_hold import sent_after_close
+from tamal_pos_core.line_hold import on_closed_bill
 
-FLAG = p.SyncFlag.held_sent_after_close
+FLAG = p.SyncFlag.held_on_closed_bill
 
 
 def _table(*, held: bool = True) -> p.Order:
@@ -75,7 +77,7 @@ def test_a_held_dish_sent_after_the_close_is_stored_as_sent_and_flagged() -> Non
     assert merged.document is not None
     assert merged.document.lines[1].sent_at == at(60)
     assert merged.result.flags == [FLAG]
-    assert sent_after_close(merged.document)
+    assert on_closed_bill(merged.document)
 
 
 def test_any_order_of_arrival_ends_flagged() -> None:
@@ -87,6 +89,14 @@ def test_any_order_of_arrival_ends_flagged() -> None:
         assert FLAG in _flags(*pushes, late), pushes
 
 
+def test_sent_before_the_close_ends_unflagged_in_any_order_of_arrival() -> None:
+    held = _table()
+    sent = _send_tacos(held, 40)
+    closed = _close(sent, 50)
+    for pushes in permutations([held, sent, closed]):
+        assert _flags(*pushes, closed) == [], pushes
+
+
 def test_enviar_y_cobrar_sends_before_the_close_and_is_not_flagged() -> None:
     assert _flags(_close(_send_tacos(_table(), 40), 50)) == []
 
@@ -96,8 +106,18 @@ def test_a_dish_nobody_held_sent_at_the_close_is_not_flagged() -> None:
     assert _flags(_send_tacos(_close(_table(held=False), 50), 60)) == []
 
 
-def test_a_held_dish_left_unsent_on_a_closed_bill_is_not_flagged() -> None:
-    assert _flags(_close(_table(), 50)) == []
+def test_a_held_dish_left_unsent_and_charged_on_a_closed_bill_is_flagged() -> None:
+    # Another tablet held it while the pay sheet was open: paid for, never sent.
+    assert _flags(_close(_table(), 50)) == [FLAG]
+    # Reopened, nothing is settled yet: no flag while the bill is open.
+    assert _flags(_reopen(_close(_table(), 50), 55, 2)) == []
+
+
+def test_quitar_y_cobrar_takes_the_held_dish_off_and_is_not_flagged() -> None:
+    held = _table()
+    off = [x.model_copy(update={"void": void(40)}) if x.id == held.lines[1].id else x
+           for x in held.lines]  # fmt: skip
+    assert _flags(_close(priced(held.model_copy(update={"lines": off})), 50)) == []
 
 
 def test_a_held_dish_sent_while_the_bill_was_reopened_is_not_flagged() -> None:

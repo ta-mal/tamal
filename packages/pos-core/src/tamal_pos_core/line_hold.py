@@ -8,14 +8,14 @@ arrival ends the same (`merge._LINE_FACTS`). It holds nothing once the line is s
 
 The kitchen never sees a held dish: it is unsent. Nothing here refuses anything; a hold is no
 sale and needs no person. #2170 (proposed, recommended default, waiter loop r134): a closed bill
-never sends a held dish, and one a tablet sends anyway is flagged `held_sent_after_close`
-(`sent_after_close`, from `flags.state_flags_of_order`).
+never sends a held dish; one a tablet sends anyway, or one left unsent on a closed bill, is
+flagged `held_on_closed_bill` (`on_closed_bill`, from `flags.state_flags_of_order`).
 
 `on_hold`, `waiting_lines` and `ready_lines` are the rules every screen reads; the tablet's copy
 (`apps/app/src/local/lineHold.ts`) is held to them by `tests/vectors/line_hold.json`.
 """
 
-from tamal_contracts.pos import Order, OrderEventKind, OrderLine
+from tamal_contracts.pos import Order, OrderEventKind, OrderLine, OrderStatus
 
 
 def counts(line: OrderLine) -> bool:
@@ -38,14 +38,20 @@ def ready_lines(order: Order) -> list[OrderLine]:
     return [line for line in order.lines if counts(line) and line.sent_at is None and not line.held]
 
 
-def sent_after_close(order: Order) -> bool:
-    """#2170: a line held "En espera" was sent while the order was closed (`held_sent_after_close`).
+def on_closed_bill(order: Order) -> bool:
+    """#2170: a line held "En espera" a closed bill did not settle (`held_on_closed_bill`).
 
-    Closed from each `closed` event (and from `closed_at`, the earliest close) until the next
-    `reopened` event. A send at or after a close with no reopen between them was made on a closed
-    bill: the guests had paid and the table was free. Read from the document alone (events are
-    added by id and never rewritten), so any order of arrival ends the same. A void or a later
-    change of the line clears nothing: the kitchen got the dish either way."""
+    The order is closed with a dish still on hold (unsent, not voided or superseded: the guests
+    paid for it and nobody makes it), or a held dish was sent while the order was closed. Closed
+    from each `closed` event (and from `closed_at`, the earliest close) until the next `reopened`
+    event: a send at or after a close with no reopen between them was made on a closed bill. A
+    void or a later change of a sent line clears nothing (the kitchen got the dish either way).
+    Read from the document alone (events are added by id and never rewritten), so any order of
+    arrival ends the same. Accepted: the send and the close may come from two devices' clocks, so
+    a send just before the close on a tablet whose clock runs ahead can be flagged too (it holds
+    nothing)."""
+    if order.status is OrderStatus.closed and any(on_hold(line) for line in order.lines):
+        return True
     held = [line.sent_at for line in order.lines if line.held and line.sent_at is not None]
     if not held:
         return False

@@ -1,6 +1,7 @@
 """#2170 (proposed, recommended default, waiter loop r134) in the mock: a dish held "En espera"
-that a tablet sends after the bill closed (an older app's close) is stored as sent and flagged
-`held_sent_after_close`, never refused; one sent before the close ("Enviar y cobrar") is not."""
+that a tablet sends after the bill closed (an older app's close), or that stays unsent on a closed
+bill, is stored as pushed and flagged `held_on_closed_bill`, never refused; one sent before the
+close ("Enviar y cobrar") is not."""
 
 from decimal import Decimal as D
 from uuid import uuid4
@@ -14,17 +15,19 @@ from tamal_pos_core import UNCHECKED
 
 DISH = demo.MENU_ITEMS[0]
 ZERO = p.Totals(gross=0, subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
-FLAG = p.SyncFlag.held_sent_after_close
+FLAG = p.SyncFlag.held_on_closed_bill
 
 
-def _closed_bill(*, sent_minute: int) -> p.Order:
-    """Two of the dish held "En espera", paid in cash and closed at 16:10, sent at `sent_minute`."""
+def _closed_bill(*, sent_minute: int | None) -> p.Order:
+    """Two of the dish held "En espera", paid in cash and closed at 16:10, sent at `sent_minute`
+    (None: never sent)."""
     check_id = uuid4()
     opened, closed = demo.at(16, 0), demo.at(16, 10)
     line = p.OrderLine(
         id=uuid4(), menu_item_id=DISH.id, name=DISH.name, qty=D("2"), price=DISH.price,
         tax_rate=DISH.tax_rate, check_id=check_id, created_at=opened, created_by=demo.ANA,
-        device_id=demo.DEVICE, held=True, sent_at=demo.at(16, sent_minute),
+        device_id=demo.DEVICE, held=True,
+        sent_at=None if sent_minute is None else demo.at(16, sent_minute),
         changed_at=p.LineChangedAt(hold=opened),
         amounts=p.LineAmounts(gross=0, discount=0, net=0, tax=0),
     )  # fmt: skip
@@ -78,3 +81,10 @@ def test_a_held_dish_sent_before_the_close_is_not_flagged() -> None:
     result = _push(state, _closed_bill(sent_minute=8))
     assert result.code is None, result
     assert FLAG not in result.flags
+
+
+def test_a_held_dish_left_unsent_on_a_closed_bill_is_flagged() -> None:
+    state = PosState()
+    result = _push(state, _closed_bill(sent_minute=None))
+    assert result.outcome is not PushOutcome.rejected and result.code is None, result
+    assert FLAG in result.flags

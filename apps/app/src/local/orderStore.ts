@@ -3259,7 +3259,7 @@ export function createOrderCommands(
       // #1714: a plain Enviar never takes a dish "En espera"; "Enviar en espera" takes only those.
       // A combo part still owed (its line was sent: the hold is spent) goes with any Enviar.
       // #2170: a closed bill never sends a dish "En espera", whatever was asked (the guests paid
-      // and left; the server flags one sent anyway, `held_sent_after_close`).
+      // and left; the server flags one sent anyway, `held_on_closed_bill`).
       const picked = (order: Order, line: OrderLine) =>
         line.sent_at != null ||
         (order.status === 'closed' && line.held === true

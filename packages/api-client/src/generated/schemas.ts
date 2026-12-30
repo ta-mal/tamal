@@ -345,7 +345,7 @@ export type SyncFlag =
   | 'tip_paid_self'
   | 'hand_over_unverified'
   | 'sold_out_sent'
-  | 'held_sent_after_close';
+  | 'held_on_closed_bill';
 export type CashMovementKind =
   'cash_in' | 'cash_out' | 'withdrawal' | 'correction' | 'write_off' | 'tip_payout';
 /**

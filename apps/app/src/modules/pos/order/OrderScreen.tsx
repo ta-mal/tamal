@@ -113,6 +113,7 @@ import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
 import { sheetAddMerges } from './sheetMerge';
 import { droppableSoldOut } from './soldOutDrop';
+import { heldAtPay } from './heldPay';
 import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
@@ -488,24 +489,15 @@ export function OrderScreen({
     () => pieces(unsentRows(rows).filter((row) => droppableKeys.has(row.key))),
     [rows, droppableKeys],
   );
-  // #2170: the dishes "En espera" Cobrar and Cuenta name, and "Quitar y cobrar" takes off: each
-  // held one (not sold out) whose removal a payment does not refuse, tried after the sold-out
-  // ones as the drop makes them. A held dish that cannot come off is not counted here.
-  // TODO: #2187 a held dish a payment will not let come off is left charged and unsent.
-  const heldDropRows = useMemo(() => {
-    if (order === null || held.size === 0) return [];
-    const unsentNow = unsentRows(rows);
-    const heldRows = unsentNow.filter((row) => held.has(row.key) && !soldOutKeys.has(row.key));
-    const tried = droppableSoldOut(order, [
-      ...unsentNow.filter((row) => droppableKeys.has(row.key)),
-      ...heldRows,
-    ]);
-    return heldRows.filter((row) => tried.has(row.key));
-  }, [order, rows, held, soldOutKeys, droppableKeys]);
-  const heldPayCount = useMemo(() => pieces(heldDropRows), [heldDropRows]);
+  // #2170: the dishes "En espera" Cobrar and Cuenta name, when this payment can close the bill.
+  const heldPay = useMemo(
+    () => heldAtPay(order, unsentRows(rows), held, soldOutKeys, droppableKeys),
+    [order, rows, held, soldOutKeys, droppableKeys],
+  );
+  const heldPayCount = useMemo(() => pieces(heldPay.rows), [heldPay]);
   const heldPayAmount = useMemo(
-    () => heldDropRows.reduce((sum, row) => sum + row.line.amounts.net, 0),
-    [heldDropRows],
+    () => heldPay.rows.reduce((sum, row) => sum + row.line.amounts.net, 0),
+    [heldPay],
   );
   // #1623: the row "Cambiar" was tapped on; the next dish tapped on the menu takes its place.
   const [swapping, setSwapping] = useState<string | null>(null);
@@ -688,8 +680,8 @@ export function OrderScreen({
   const dropSoldOut = useCallback(() => drop(droppableKeys), [drop, droppableKeys]);
   // #2170: "Quitar y cobrar" takes the held dishes off, after the sold-out ones.
   const dropHeld = useCallback(
-    () => drop(new Set([...droppableKeys, ...heldDropRows.map((row) => row.key)])),
-    [drop, droppableKeys, heldDropRows],
+    () => drop(new Set([...droppableKeys, ...heldPay.rows.map((row) => row.key)])),
+    [drop, droppableKeys, heldPay],
   );
   // #1131 and #1214: the bill opens on screen and prints; with dishes unsent, Cuenta asks first.
   const { printBill } = actions;
@@ -1693,6 +1685,7 @@ export function OrderScreen({
           unsent={unsentCount}
           held={heldPayCount}
           heldAmount={heldPayAmount}
+          canDropHeld={heldPay.droppable}
           soldOut={droppableCount}
           onClose={payAsk.dismiss}
           onPay={payAsk.goAnyway}
