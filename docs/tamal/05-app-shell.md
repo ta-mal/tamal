@@ -34,8 +34,8 @@ The navigation has two sides that never mix (#2054):
 
 - **The office** (administration): Finanzas, Reportes, Inventario, Costos, Menú, Personal, "Más",
   and Punto de venta at the very bottom. "Más" is a panel with Alertas (and how many wait, also on
-  the button), Salón y mesas, Estaciones, Dispositivos, Impresoras and Ajustes. Compras is a tab of
-  Inventario.
+  the button), Salón y mesas, Estaciones, Dispositivos, Impresoras and Ajustes. Purchases
+  and orders open over Inventario, with its buttons "Pedir" and "Agregar".
 - **The point of sale**: Mesas, Caja, Mi turno, Ventas de hoy, Impresoras (paired tablets only),
   Cocina, and at the bottom the way to the office: "Volver", to the page and section they were on,
   or "Negocio" when they have not been there yet. Whoever has no office page has no such button.

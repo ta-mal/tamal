@@ -2,10 +2,6 @@
 .purchasing h4 {
   margin: 0;
 }
-.buy-place {
-  display: contents;
-}
-
 /* the list */
 .is-buy > span:first-child {
   min-width: 0;
@@ -43,7 +39,98 @@
   color: var(--muted-foreground);
 }
 
-/* one invoice, in the place of the list */
+/* in a panel every list is one column of names and one of figures, at any width */
+.purchasing .slide-panel-body .inv-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  min-height: 64px;
+  padding: 10px 4px;
+}
+.purchasing .is-order.inv-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.is-order b {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.is-order .inv-badge {
+  grid-area: auto;
+}
+.is-order .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--muted-foreground);
+}
+.buy-tab {
+  padding-top: 18px;
+}
+
+/* what is ordered or comes, one row for each thing */
+.purchasing .buy-rows li {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.purchasing .buy-rows li:first-child {
+  padding-top: 0;
+}
+.buy-rows b {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.buy-much {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.buy-rows .inv-num {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 17px;
+}
+.buy-paid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+}
+.buy-paid .inv-unit input {
+  width: 120px;
+}
+.buy-paid .inv-check {
+  align-items: center;
+}
+.buy-about {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  color: var(--muted-foreground);
+}
+.buy-about b {
+  color: var(--foreground);
+}
+.buy-told,
+.buy-about .is-shared {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+/* one invoice, in the place of the page */
 .buy-head {
   display: grid;
   gap: 0 16px;
@@ -193,25 +280,6 @@
 }
 
 @media (min-width: 720px) {
-  .inventory .is-buy:is(.inv-cols, .inv-row) {
-    grid-template-columns: minmax(0, 1fr) 120px 140px;
-  }
-  .purchasing .is-buy > span:nth-child(2) {
-    grid-column: 2;
-    grid-row: 1;
-    align-self: center;
-  }
-  .is-buy > span:first-child {
-    grid-row: 1;
-    padding: 8px 0;
-  }
-  .inv-cols.is-buy > span:first-child {
-    padding: 0;
-  }
-  .purchasing .is-buy .inv-qty {
-    grid-column: 3;
-    align-self: center;
-  }
   .buy-head {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;

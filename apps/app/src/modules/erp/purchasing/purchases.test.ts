@@ -13,6 +13,7 @@ import {
   type Came,
   comesIn,
   decision,
+  notBrought,
   orderCategories,
   pick,
   split,
@@ -176,17 +177,31 @@ describe('the same goods, typed by hand and in an invoice', () => {
   const ids = (came: Came[]) => came.map((c) => `${c.purchase.id} ${c.ingredientId}`);
 
   it('tells apart what was typed from what an invoice brought', () => {
-    expect(ids(typedByHand(list))).toEqual(['hand jitomate']);
+    expect(ids(typedByHand(list))).toEqual(['hand jitomate', 'several jitomate', 'several cola']);
     expect(ids(withInvoice(list))).toEqual(['invoice jitomate', 'invoice cola']);
   });
 
-  it('is asked once per ingredient, and only of a line already known', () => {
-    const typed = typedByHand(list);
-    const known = said(line(), jitomate, { done: true });
-    const asked = twinsOf(
-      [{ ...known, done: false }, known, known, { ...known, what: 'other' }],
-      typed,
-    );
-    expect(asked.map((x) => x.length)).toEqual([0, 1, 0, 0]);
+  const known = said(line(), jitomate, { done: true });
+  const soda = said(line(), cola, { done: true });
+  const asked = (answers: Answer[]) =>
+    twinsOf(answers, typedByHand(list)).map((x) => x.map((t) => t.purchase.id));
+
+  it('is asked once, and only of a line already known', () => {
+    expect(asked([{ ...known, done: false }, known, known, { ...known, what: 'other' }])).toEqual([
+      [],
+      ['hand'],
+      [],
+      [],
+    ]);
+  });
+
+  it('a delivery of several is asked once, also when the invoice brings a part of it', () => {
+    expect(asked([known, soda])).toEqual([['hand', 'several'], []]);
+    expect(asked([known, { ...soda, what: 'other' }])).toEqual([['hand', 'several'], []]);
+    expect(asked([soda, known])).toEqual([['several'], ['hand']]);
+    expect(asked([soda, { ...known, done: false }])).toEqual([[], []]); // it may still bring all
+    const several = bought('several', { goods: two });
+    expect(notBrought([known], several)).toEqual(['cola']);
+    expect(notBrought([known, soda], several)).toEqual([]);
   });
 });

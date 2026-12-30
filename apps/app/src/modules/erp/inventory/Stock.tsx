@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import type { Ingredient, ReorderSuggestions, StockItem } from '@tamal/api-client';
+import { useEffect, useRef, useState } from 'react';
+import type { Ingredient, StockItem } from '@tamal/api-client';
 import { GrowBar } from '../../../ui/GrowBar';
 import { Icon } from '../../../ui/Icon';
 import { SlideTabs } from '../../../ui/SlideTabs';
 import { useServerData } from '../../admin/kit';
-import { Order } from '../purchasing/Order';
+import { AddPanel, type Typing, wasTyped } from '../purchasing/AddPanel';
+import { OrderPanel } from '../purchasing/OrderPanel';
 import { PURCHASING_ES } from '../purchasing/purchasingStrings';
+import { type Draft, Review, unfinishedAt } from '../purchasing/Review';
 import { Count } from './Count';
 import { hasDraft } from './countDraft';
 import { ImportSheet } from './ImportSheet';
@@ -13,7 +15,6 @@ import { IngredientPanel } from './IngredientPanel';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import { Find, Loading, Mark, Qty, type SectionProps } from './kit';
 import { NewIngredientPanel } from './NewIngredientPanel';
-import { ReceiptSheet } from './ReceiptSheet';
 import { barOf, type Item, type Level, levelOf, matches, stockItems } from './rules';
 import { WasteSheet } from './WasteSheet';
 
@@ -39,7 +40,7 @@ function LevelBar({ item }: { item: Item }) {
   );
 }
 
-type Open = { kind: 'receipt' | 'waste' | 'new' | 'import' } | { kind: 'item'; id: string };
+type Open = { kind: 'order' | 'add' | 'waste' | 'new' | 'import' } | { kind: 'item'; id: string };
 
 /** Insumos: how much is left of what is bought against its minimum and maximum, low ones first. */
 export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
@@ -50,21 +51,28 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
     asked === null ? null : { kind: 'item', id: asked },
   );
   const [counting, setCounting] = useState(() => asked === null && canWrite && hasDraft(place));
-  const [ordering, setOrdering] = useState<boolean | null>(null); // false: came back from it
+  const [draft, setDraft] = useState<Draft | null>(() =>
+    asked === null && canReceive ? unfinishedAt(place) : null,
+  );
+  const [typing, setTyping] = useState<Typing>();
+  // The review of an invoice took the place of the page: the focus comes back to where it began.
+  const add = useRef<HTMLButtonElement>(null);
+  const reviewed = useRef(false);
+  useEffect(() => {
+    if (draft === null && reviewed.current) add.current?.focus();
+    reviewed.current = draft !== null;
+  }, [draft]);
   const { data, failed, reload } = useServerData<{
     ingredients: Ingredient[];
     stock: StockItem[];
-    order: ReorderSuggestions | null;
   }>(
     async () => {
       const query = { location_id: place };
-      const [ingredients, stock, order] = await Promise.all([
+      const [ingredients, stock] = await Promise.all([
         api.listAll('listIngredients'),
         api.listAll('listStock', { query }),
-        // Without it the list still works; an ended sign-in is told by the two above.
-        canOrder ? api.call('getReorderSuggestions', { query }).catch(() => null) : null,
       ]);
-      return { ingredients, stock, order };
+      return { ingredients, stock };
     },
     place,
     onExpired,
@@ -85,17 +93,17 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
       />
     );
   }
-  const toOrder = data?.order?.groups.reduce((n, g) => n + g.lines.length, 0) ?? 0;
-  if (ordering === true && data?.order) {
+  if (draft !== null) {
     return (
-      <Order
+      <Review
+        key={draft.purchase.id}
         access={access}
-        place={place}
-        suggestions={data.order}
-        ingredients={data.ingredients}
-        reload={reload}
-        onBack={() => {
-          setOrdering(false);
+        draft={draft}
+        onSaved={reload}
+        onClose={() => {
+          setDraft(null);
+          // what was typed before the invoice is still there to save
+          if (typing !== undefined && wasTyped(typing)) setOpen({ kind: 'add' });
         }}
       />
     );
@@ -122,19 +130,33 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
     <>
       <header className="inv-top">
         {tabs}
-        {(canReceive || canWaste || canWrite) && (
+        {(canOrder || canWaste || canWrite) && (
           <div className="inv-actions" role="group" aria-label={T.a11y.acciones}>
             {canReceive && (
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-outline"
                 disabled={data === null}
                 onClick={() => {
-                  setOpen({ kind: 'receipt' });
+                  setOpen({ kind: 'order' });
+                }}
+              >
+                <Icon name="cart" />
+                {T.insumos.pedir}
+              </button>
+            )}
+            {canOrder && (
+              <button
+                ref={add}
+                type="button"
+                className={`btn ${canReceive ? 'btn-primary' : 'btn-outline'}`}
+                disabled={data === null}
+                onClick={() => {
+                  setOpen({ kind: 'add' });
                 }}
               >
                 <Icon name="goodsIn" />
-                {T.insumos.llego}
+                {canReceive ? T.insumos.agregar : PURCHASING_ES.titulo}
               </button>
             )}
             {canWaste && (
@@ -166,22 +188,6 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
           </div>
         )}
       </header>
-      {toOrder > 0 && (
-        <button
-          type="button"
-          className="inv-order"
-          autoFocus={ordering === false}
-          onClick={() => {
-            setOrdering(true);
-          }}
-        >
-          <span>
-            <b>{PURCHASING_ES.pedido.entrada(toOrder)}</b>
-            <small>{PURCHASING_ES.pedido.ver}</small>
-          </span>
-          <Icon name="open" />
-        </button>
-      )}
       <div className="inv-tools">
         <Find label={T.insumos.buscar} value={text} onChange={setText} />
         {canWrite && (
@@ -265,13 +271,32 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
           )}
         </div>
       )}
-      {open?.kind === 'receipt' && (
-        <ReceiptSheet
+      {open?.kind === 'order' && (
+        <OrderPanel
           access={access}
           place={place}
           items={items}
-          onSaved={reload}
+          onChanged={reload}
           onClose={close}
+        />
+      )}
+      {open?.kind === 'add' && data !== null && (
+        <AddPanel
+          access={access}
+          place={place}
+          items={items}
+          ingredients={data.ingredients}
+          onSaved={reload}
+          start={typing}
+          onReview={(next, left) => {
+            close();
+            setDraft(next);
+            setTyping(left);
+          }}
+          onClose={() => {
+            close();
+            setTyping(undefined);
+          }}
         />
       )}
       {open?.kind === 'waste' && data !== null && (

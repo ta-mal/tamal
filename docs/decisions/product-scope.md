@@ -39,7 +39,8 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 - 2026-12-29: the navigation has two sides, the office and the point of sale, with "Más" for what is set up once (#2054, on main once its PR merges).
 - 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
-- 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges); ordering is #2070.
+- 2026-12-30: Inventario orders by supplier with "Pedir" and adds what came with "Agregar", in panels over the page, and the Compras tab is gone (#2070, on main once its PR merges).
+- 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges).
 - 2026-12-30: a new ingredient is added in a panel with the pack it is bought in, its supplier, its storage area and what there is of it (#2068, on main once its PR merges); its supplier field shows where the API answers `/v1/suppliers`, which the real one does since #2223.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
@@ -142,6 +143,21 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: selling and running the business are different jobs, and one list of sixteen places served neither.
 - What it means: an owner starts on Finanzas (before, the manager's side opened on Dispositivos: `architecture.md`, "App shell on main's client", 2026-12-13) and finds Punto de venta at the bottom of the rail; there, "Volver" goes back to the page they left. What is set up once is in "Más"; Compras is a tab of Inventario. Permissions do not change: whoever saw a screen still sees it. A PIN still starts in the POS. The rail is 88 px at every width, without the groups and sub-sections of #1110.
 - Links: #2054, #1110, `docs/tamal/05-app-shell.md` sections 2 and 3.
+
+### 2026-12-30 · Inventario orders and adds from the same page (TM-2070)
+
+- Status: active
+- Decided by: Arturo (issue #2070); the readings marked (proposed) are the TM-2070 branch's.
+- Why: ordering and receiving are small acts done while looking at the shelves; a page of their own loses the place.
+- What it means:
+  1. "Pedir" lists what each supplier sells, what is missing first with the quantity written. An order moves no stock.
+  2. "Agregar" has Pedidos (receive an order, all of it or a part), Sin pedido (one ingredient, no order) and Compras (the invoices and purchases of the old tab). No notice of orders at the top of the page.
+  3. The tab Compras is gone; the review of an invoice still takes the whole page, as Contar does (proposed).
+  4. Who reads purchases and cannot write them (support) gets one button, "Compras", to read orders and purchases (proposed).
+  5. An answer that never came locks what was typed and sends the same request again with the same key.
+  6. (proposed) Before an order or a receipt is saved, what another person can have changed is read again; if it did, nothing is sent and the panel says what (review of TM-2070). Between that read and the write somebody can still get in: the server does not take the amounts the person was looking at.
+  7. (proposed) An invoice that brings a part of a typed delivery asks too, and saying it is the same does not save it: the delivery is cancelled by hand first and the rest is received again. The API only replaces a whole delivery (#2232).
+- Links: #2070, `apps/app/src/modules/erp/purchasing/`, `apps/app/e2e/purchase-orders.spec.ts`.
 
 ### 2026-12-30 · Inventario shows the level of each ingredient (TM-2067)
 

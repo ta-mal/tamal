@@ -269,7 +269,7 @@ export function IngredientPanel({
       T.avisos.conteoDeshecho,
       () => api.call('undoCount', { path: { id: made.id } }),
       onSaved,
-      `count-${item.id}`, // a correction takes the place of what it corrects
+      `count-${item.id}`,
     );
   };
   const saveRest = async () => {
