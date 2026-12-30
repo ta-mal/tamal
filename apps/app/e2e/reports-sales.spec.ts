@@ -711,6 +711,72 @@ for (const [name, size] of [
       }
     });
 
+    test('payment headers, amounts and bars align without clipping', async ({ page }) => {
+      const labels = ['Efectivo', 'Tarjeta', 'Transferencia', 'Pago con QR', 'Sin cobro'];
+      const amounts = { net_sales: 123_456_750, tips: 1_234_550, dish_refunds: 0 };
+      await page.route(SALES, async (route) => {
+        const q = new URL(route.request().url()).searchParams;
+        const group = q.get('group_by');
+        const date = q.get('start') ?? '';
+        const methods = labels.map((label, i) =>
+          row({
+            key: ['cash', 'card', 'transfer', 'qr', 'unpaid'][i],
+            label,
+            tickets: 1,
+            net_sales: i ? 100 : amounts.net_sales - 400,
+            tips: i ? 0 : amounts.tips,
+            dish_refunds: 0,
+          }),
+        );
+        const summary = row({ ...amounts, tickets: 5 });
+        await route.fulfill({
+          json: {
+            location_id: null,
+            start: date,
+            end: date,
+            group_by: group,
+            total: summary,
+            rows:
+              group === 'payment_method'
+                ? methods
+                : [{ ...summary, key: date + 'T14:00', label: '14:00' }],
+          },
+        });
+      });
+      await open(page, 'periodo=fechas&desde=2026-12-29&hasta=2026-12-29&por=pago');
+      await expect(total(page)).toHaveText('Total5$1,234,567.50$12,345.50');
+      await expect(table(page).locator('tbody .grow-bar')).toHaveCount(labels.length);
+      await animationsEnded(page);
+      const layout = await table(page).evaluate(async (el) => {
+        await document.fonts.ready;
+        const edges = (cell: Element) => {
+          const { left, right } = cell.getBoundingClientRect();
+          return [left, right];
+        };
+        const headers = Array.from(el.querySelectorAll('thead th'), (th) => {
+          const range = document.createRange();
+          range.selectNodeContents(th);
+          return range.getClientRects().length;
+        });
+        const columns = Array.from(el.querySelectorAll('tr'), (tr) =>
+          Array.from(tr.querySelectorAll('.num'), edges),
+        );
+        const bars = Array.from(el.querySelectorAll('tbody .grow-bar'), edges);
+        const clipped = Array.from(el.querySelectorAll('th, td, .sales-name span'))
+          .filter(
+            (cell) => cell.scrollWidth > cell.clientWidth || cell.scrollHeight > cell.clientHeight,
+          )
+          .map((cell) => cell.textContent);
+        return { headers, columns, bars, clipped };
+      });
+      expect(layout.headers).toEqual([1, 1, 1, 1]);
+      for (const cols of layout.columns) expect(cols).toEqual(layout.columns[0]);
+      for (const bar of layout.bars) expect(bar).toEqual(layout.bars[0]);
+      expect(layout.clipped).toEqual([]);
+      expect(await outsideOf(page, '.sales-by')).toEqual([]);
+      expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+    });
+
     test('pictures', async ({ page }) => {
       await serve(page, (date) => {
         const n = Number(date.slice(8)) + Number(date.slice(5, 7));
