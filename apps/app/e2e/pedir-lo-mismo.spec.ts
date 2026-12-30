@@ -1,5 +1,14 @@
 import { expect, type Page, test } from './base';
-import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
+import {
+  closedCheck,
+  enter,
+  floorDrawn,
+  handOutPaid,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+} from './helpers';
 
 /**
  * TM-1844 "Pedir lo mismo" (waiter loop r56): a regular's last order is found in "Cuentas
@@ -57,6 +66,8 @@ test.describe('Pedir lo mismo (TM-1844)', () => {
     await page.getByRole('button', { name: /^Enviar \(/ }).click();
     await expect(page.getByRole('button', { name: /^Enviar \(/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'Volver a la mesa' }).click();
+    await expect(page.locator('.pos-order-head .pos-folio')).toHaveText(/\S/);
+    const folio = ((await page.locator('.pos-order-head .pos-folio').textContent()) ?? '').trim();
     await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByRole('radio', { name: 'Efectivo' }).check();
@@ -64,6 +75,9 @@ test.describe('Pedir lo mismo (TM-1844)', () => {
     await pay.getByRole('button', { name: 'Cobrar $130.00' }).click();
     await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
     await page.getByRole('button', { name: 'Listo' }).click();
+    // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar.
+    await floorDrawn(page);
+    await handOutPaid(page, folio);
 
     // The list is searched by total: a total nobody has finds nothing, this one finds the bill.
     const search = page.getByTestId('closed-search');
@@ -71,8 +85,8 @@ test.describe('Pedir lo mismo (TM-1844)', () => {
     await search.fill('999999');
     await expect(page.getByText('Ninguna cuenta coincide con la búsqueda.')).toBeVisible();
     await search.fill('130');
-    await expect(page.getByTestId('closed-checks').locator('.pos-card').first()).toBeVisible();
-    await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+    await expect(closedCheck(page, folio)).toBeVisible();
+    await closedCheck(page, folio).click();
     await expect(page.getByTestId('closed-total')).toHaveText('$130.00');
 
     // Tap 1: "Pedir lo mismo". Tap 2: a free table.
