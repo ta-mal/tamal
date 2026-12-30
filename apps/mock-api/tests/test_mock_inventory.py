@@ -242,3 +242,35 @@ def test_a_new_count_has_its_own_differences_until_it_is_undone(room: Room) -> N
     room.call("DELETE", f"/inventory/counts/{made['id']}", 204)
     room.call("GET", f"/inventory/counts/{made['id']}/variance", 404)
     assert _counts(room) == demos and room.stock(AGUACATE.id) == was - 100
+
+
+def test_a_new_ingredient_by_the_box_and_every_create_answers_its_key_again(room: Room) -> None:
+    """TM-2068: as the real API."""
+
+    def twice(path: str, body: dict[str, Any]) -> Any:
+        """Sent twice with one key: one row. With another body the key is refused."""
+        key = {**room.headers, "Idempotency-Key": uuid4().hex}
+        first, again = (client.post(f"/v1{path}", headers=key, json=body) for _ in range(2))
+        assert (first.status_code, again.json()) == (201, first.json())
+        other = {**body, "name": "Otro"} if "name" in body else {**body, "note": "Otra"}
+        assert client.post(f"/v1{path}", headers=key, json=other).status_code == 409
+        return first.json()
+
+    supplier = twice("/suppliers", {"name": "La Central"})
+    area = twice("/storage-areas", {"location_id": LOC, "name": "Cava"})
+    packs = [{"name": "caja", "qty_base": "4260", "is_default": True}]
+    level = {"location_id": LOC, "storage_area_id": area["id"]}
+    body = {"name": "Refresco", "base_unit": "ml", "purchase_units": packs, "levels": [level],
+            "default_supplier_id": supplier["id"], "unit_cost": "0.05"}  # fmt: skip
+    made = twice("/ingredients", body)
+    lines = [{"ingredient_id": made["id"], "qty": "2", "unit": "caja"}]
+    opening = {"location_id": LOC, "kind": "opening_balance", "lines": lines}
+    moved = twice("/inventory/adjustments", opening)["movements"]
+    assert [(m["kind"], m["qty_delta"], m["value"]) for m in moved] == [
+        ("opening_balance", "8520", 42600)
+    ]
+    assert room.stock(made["id"]) == 8520
+    room.call("POST", "/inventory/adjustments", 409, json=opening)
+    room.call("POST", "/storage-areas", 409, json={"location_id": LOC, "name": "Cava"})
+    names = [x["name"] for x in room.call("GET", "/suppliers?limit=200")["items"]]
+    assert names.count("La Central") == 1

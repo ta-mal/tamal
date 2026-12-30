@@ -1,19 +1,17 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { type BaseUnit, decimal, type Ingredient, newIdempotencyKey } from '@tamal/api-client';
+import { type BaseUnit, type Ingredient, newIdempotencyKey } from '@tamal/api-client';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import { Field, FormSheet, type InventoryAccess, Num, Pick, useSave } from './kit';
-import { baseCost, big, micro, per, plain, wire } from './rules';
+import { baseCost, big, micro, plain } from './rules';
 
 const UNITS = Object.entries(T.insumo.unidades) as [BaseUnit, string][];
 
-/** As typed: costs and minimums in kg, L or pieces. */
+/** As typed: the cost of a kg, L or piece. */
 interface Fields {
   name: string;
   unit: BaseUnit;
   cost: string;
-  min: string;
-  pct: string;
 }
 
 /** Another ingredient or preparation already has this name. */
@@ -23,18 +21,16 @@ export const sameName = (all: readonly Ingredient[], name: string, id?: string) 
 /** What is left once clean, in millionths, is from 1 to 100 %. */
 export const badYield = (pct: bigint): boolean => pct < 1_000_000n || pct > 100_000_000n;
 
-/** A new ingredient; from a recipe (`start`) it asks only for what the recipe needs. */
+/** A new ingredient made from a recipe: it asks only for what the recipe needs. */
 export function IngredientSheet({
   access,
-  place,
   start,
   all,
   onSaved,
   onClose,
 }: {
   access: InventoryAccess;
-  place: string;
-  start?: { name: string; unit: BaseUnit };
+  start: { name: string; unit: BaseUnit };
   /** Every ingredient and preparation: two cannot share a name. */
   all: readonly Ingredient[];
   onSaved: (ingredient: Ingredient) => void;
@@ -42,11 +38,8 @@ export function IngredientSheet({
 }) {
   const { api, onExpired } = access;
   const [first] = useState<Fields>(() => ({
-    name: start?.name ?? '',
-    unit: start?.unit ?? 'g',
+    ...start,
     cost: '',
-    min: '',
-    pct: '100',
   }));
   const [form, setForm] = useState(first);
   const [tried, setTried] = useState(false);
@@ -60,7 +53,6 @@ export function IngredientSheet({
   const name = form.name.trim();
   const unit = big(form.unit);
   const twin = sameName(all, name);
-  const pct = micro(form.pct) ?? 0n;
   const bad = {
     name:
       name === ''
@@ -69,22 +61,18 @@ export function IngredientSheet({
           ? undefined
           : T.errores.nombreRepetido(twin.name),
     cost: (micro(form.cost) ?? 0n) === 0n ? T.errores.costo : undefined,
-    pct: badYield(pct) ? T.errores.aprovecha : undefined,
   };
   const error: Partial<typeof bad> = tried ? bad : {};
 
   const submit = () => {
     setTried(true);
-    if (bad.name !== undefined || bad.cost !== undefined || bad.pct !== undefined) return;
-    const min = wire((micro(form.min) ?? 0n) * per(form.unit));
+    if (bad.name !== undefined || bad.cost !== undefined) return;
     save(async () => {
       const saved = await api.call('createIngredient', {
         body: {
           name,
           base_unit: form.unit,
           unit_cost: baseCost(form.cost, form.unit),
-          yield_pct: decimal(wire(pct)),
-          ...(form.min === '' ? {} : { levels: [{ location_id: place, min_qty: min }] }),
         },
         idempotencyKey: key,
       });
@@ -143,36 +131,6 @@ export function IngredientSheet({
           />
         </span>
       </Field>
-      {start === undefined && (
-        <div className="inv-pair">
-          <Field label={T.insumo.minimo}>
-            <span className="inv-unit">
-              <Num
-                label={`${T.insumo.minimo} (${unit})`}
-                value={form.min}
-                onValue={(min) => {
-                  put({ min });
-                }}
-              />
-              {unit}
-            </span>
-          </Field>
-          <Field label={T.insumo.aprovecha} hint={T.insumo.aprovechaAyuda} error={error.pct}>
-            <span className="inv-unit">
-              <Num
-                label={T.insumo.aprovecha}
-                places={2}
-                value={form.pct}
-                onValue={(next) => {
-                  put({ pct: next });
-                }}
-                invalid={error.pct !== undefined}
-              />
-              %
-            </span>
-          </Field>
-        </div>
-      )}
     </FormSheet>
   );
 }

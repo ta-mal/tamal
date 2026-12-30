@@ -20,7 +20,7 @@ import { businessDay, ZONE } from '../finance/businessDay';
  * strings on the wire: here they are whole millionths (`bigint`), never floats.
  */
 
-const ONE = 1_000_000n;
+export const ONE = 1_000_000n;
 const DECIMAL = /^(-?)(\d*)\.?(\d*)$/;
 
 /** A decimal text (from the wire, or as typed: "5.", ".5") as millionths; null when it is not one. */
@@ -54,6 +54,13 @@ export function divide(value: bigint, by: bigint): bigint {
 export const big = (unit: BaseUnit): string => ({ g: 'kg', ml: 'L', pza: 'pza' })[unit];
 export const per = (unit: BaseUnit): bigint => (unit === 'pza' ? 1n : 1000n);
 export const unitsOf = (unit: BaseUnit): string[] => (unit === 'pza' ? ['pza'] : [big(unit), unit]);
+/** Those, and what it is bought by: "caja". */
+export const boughtBy = (ingredient: Ingredient): string[] => [
+  ...new Set([
+    ...unitsOf(ingredient.base_unit),
+    ...(ingredient.purchase_units ?? []).map((u) => shownUnit(u.name)),
+  ]),
+];
 /** The wire writes the litre "l"; people read "L". */
 export const wireUnit = (unit: string): string => (unit === 'L' ? 'l' : unit);
 export const shownUnit = (unit: string): string => (unit === 'l' ? 'L' : unit);
@@ -72,6 +79,57 @@ export function toBase(ingredient: Ingredient, qty: string, unit: string): bigin
   const each = factor(ingredient, unit);
   return typed === null || each === null ? null : divide(typed * each, ONE);
 }
+
+/** What a new ingredient can be measured in, and the packs it can come in. */
+export const MEASURES = ['kg', 'g', 'L', 'ml', 'pza'] as const;
+export const PACKS = ['caja', 'paquete', 'bolsa', 'costal', 'lata', 'botella'] as const;
+type Measure = (typeof MEASURES)[number];
+type Pack = (typeof PACKS)[number];
+export type NewUnit = Measure | Pack;
+export const isPack = (unit: NewUnit): unit is Pack => (PACKS as readonly string[]).includes(unit);
+
+/** The largest amount and the largest pack the database keeps, in millionths. */
+const MOST = 10n ** 18n;
+const MOST_IN_PACK = 10n ** 16n;
+
+/**
+ * One `unit` in base units, in millionths, and the packs to keep (the outer one first): a box of
+ * 12 cans of 355 ml is 4260 ml. `holds` says what each pack brings, from the outside in. `bad` is
+ * the index of the one with no amount, or with one that cannot be kept.
+ */
+export function newUnit(
+  unit: NewUnit,
+  holds: readonly { qty: string; unit: NewUnit }[],
+): { base: BaseUnit; size: bigint; packs: { name: Pack; size: bigint }[] } | { bad: number } {
+  if (!isPack(unit)) {
+    const base = unit === 'pza' ? 'pza' : unit === 'kg' || unit === 'g' ? 'g' : 'ml';
+    return { base, size: unit === big(base) ? per(base) * ONE : ONE, packs: [] };
+  }
+  const [mine, ...rest] = holds;
+  const qty = micro(mine?.qty) ?? 0n;
+  if (mine === undefined || qty === 0n) return { bad: 0 };
+  const inside = newUnit(mine.unit, rest);
+  if ('bad' in inside) return { bad: inside.bad + 1 };
+  const size = divide(qty * inside.size, ONE);
+  if (size === 0n || size >= MOST_IN_PACK) return { bad: 0 };
+  return { base: inside.base, size, packs: [{ name: unit, size }, ...inside.packs] };
+}
+
+/** A typed amount of something of `size`, in base units; null when it cannot be kept: more than
+ * fits, or so little that it would be nothing. */
+export function amountOf(typed: string, size: bigint): bigint | null {
+  const value = micro(typed) ?? 0n;
+  const base = divide(value * size, ONE);
+  return base >= MOST || (value > 0n && base === 0n) ? null : base;
+}
+
+/** Pesos for something of `size`, as the wire's cost per base unit. */
+export const costPer = (typed: string, size: bigint): bigint =>
+  divide((micro(typed) ?? 0n) * ONE, size);
+
+/** What an amount is worth still fits in whole centavos. */
+export const worthFits = (base: bigint, cost: bigint): boolean =>
+  (base * cost * 100n) / (ONE * ONE) <= BigInt(Number.MAX_SAFE_INTEGER);
 
 function decimals(value: bigint, places: number): string {
   const step = 10n ** BigInt(6 - places);
@@ -143,7 +201,11 @@ export const plain = (s: string): string =>
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
+    .replace(/\s+/g, ' ')
     .trim();
+/** The one with this name: capitals, accents and spaces do not make another. */
+export const named = <N extends { name: string }>(all: readonly N[], name: string) =>
+  all.find((each) => plain(each.name) === plain(name));
 /** Every word typed is somewhere in the name. */
 export const matches = (name: string, text: string): boolean =>
   plain(text)
