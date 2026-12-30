@@ -1084,7 +1084,12 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     "refunded units out) and `net_sales` what they sold for, most units first, then the most "
     "money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the "
     "rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on "
-    "a day one shift sold the total is its corte's.",
+    "a day one shift sold the total is its corte's. Since TM-2030 (proposed), for `hour` and "
+    "`staff` the total and each row also carry `dish_refunds`: what the dish refunds made on "
+    "those days gave back (the corte's rule, a dish refunded today of a bill up to 7 days old "
+    "included), in the local hour of the refund and off the waiter who held the table when "
+    "the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta "
+    "neta (con IVA)\" and the rows add up to the total's.",
     responses={
         404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
         422: {"model": ErrorResponse, "description": "`validation_error`."},
@@ -1128,6 +1133,7 @@ def get_sales_report(
         end=end,
         timezone=location.timezone,
         names=STATE.roster.names(),  # #1768: a waiter added in Personal by name too
+        cutoff=location.business_day_cutoff,  # TM-2030: the day a dish refund falls on
     )
     return f.SalesReport(
         location_id=demo.LOC, start=start, end=end, group_by=group_by, rows=rows, total=total
