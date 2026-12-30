@@ -25,6 +25,7 @@ import {
   totalOf,
   type Typed,
 } from './orders';
+import { Told } from './Told';
 import { PURCHASING_ES } from './purchasingStrings';
 import './purchasing.css';
 
@@ -54,6 +55,7 @@ export function OrderPanel({
   /** By supplier and then by ingredient: going to another supplier loses nothing. */
   const [typed, setTyped] = useState<Readonly<Record<string, Readonly<Record<string, Typed>>>>>({});
   const [added, setAdded] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const [told, setTold] = useState<string | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
   const { saving, failure, doubt, send, forget } = useSendOnce(onExpired);
   const { data, failed, reload, change } = useServerData<{
@@ -77,7 +79,8 @@ export function OrderPanel({
 
   const sellers = data === null ? [] : sellersOf(data.suggestions, data.suppliers, items);
   const coming = comingOf(data?.orders ?? []);
-  const seller = sellers.find((s) => keyOf(s) === at) ?? sellers[0];
+  // one archived meanwhile is gone, and another does not take its place by itself
+  const seller = at === null ? sellers[0] : sellers.find((s) => keyOf(s) === at);
   const rowsOf = (s: Seller) => {
     const more = (added[keyOf(s)] ?? []).flatMap((id): Ask[] => {
       const item = items.find((i) => i.id === id);
@@ -104,6 +107,8 @@ export function OrderPanel({
   const submit = () => {
     if (seller === undefined || chosen.length === 0) return;
     const mine = keyOf(seller);
+    setAt(mine);
+    setTold(null);
     const others = sellers.some((s) => keyOf(s) !== mine && touched(s));
     const body = {
       location_id: place,
@@ -121,11 +126,13 @@ export function OrderPanel({
           throw error;
         }),
       (made) => {
-        toast.success(T.hecho(seller.id === null ? null : seller.name));
+        const says = T.hecho(seller.id === null ? null : seller.name);
         if (!others) {
+          toast.success(says);
           onClose();
           return undefined;
         }
+        setTold(says); // the panel covers the notices of the page
         // what was asked for is not proposed again
         const asked = new Set(made.lines.map((l) => l.ingredient_id));
         change((d) => ({
@@ -176,6 +183,7 @@ export function OrderPanel({
               type="submit"
               form={form}
               className="btn btn-primary"
+              aria-busy={saving}
               disabled={saving || chosen.length === 0}
             >
               {saving && <Spinner />}
@@ -195,74 +203,80 @@ export function OrderPanel({
           }}
         >
           {(data === null || failed !== null) && <Loading failed={failed} reload={reload} />}
-          {seller !== undefined && (
+          {data !== null && (
             <fieldset className="inv-panel" disabled={saving || doubt}>
+              {told !== null && <Told says={told} />}
               <SlideTabs
                 label={A.proveedores}
                 options={sellers.map((s) => ({ value: keyOf(s), label: s.name }))}
-                value={keyOf(seller)}
+                value={seller === undefined ? null : keyOf(seller)}
                 onChange={(next) => {
                   forget();
+                  setTold(null);
                   setAt(next);
                 }}
               />
-              {rows.length > 0 && (
-                <ul className="buy-rows" aria-label={A.insumos}>
-                  {rows.map(({ item, now }) => (
-                    <li key={item.id}>
-                      <span>
-                        <b>{item.name}</b>
-                        <small>
-                          {T.detalle(
-                            item.have < 0n ? null : qtyText(item.have, item.unit),
-                            item.max === null ? null : qtyText(item.max, item.unit),
-                            onTheWay(item),
-                          )}
-                        </small>
-                      </span>
-                      <HowMuch
-                        name={item.name}
-                        goods={item.ingredient}
-                        value={now}
-                        onChange={(next) => {
-                          const mine = keyOf(seller);
-                          setTyped((t) => ({ ...t, [mine]: { ...t[mine], [item.id]: next } }));
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Choose
-                key={`${keyOf(seller)} ${String(rows.length)}`}
-                waits
-                label={T.otro}
-                find={INVENTORY_ES.insumos.buscar}
-                choices={items
-                  .filter((i) => !rows.some((r) => r.item.id === i.id))
-                  .map((i) => ({ ...i, detail: haveText(i.have, i.unit) }))}
-                chosen={null}
-                error={undefined}
-                onPick={(id) => {
-                  if (id === null) return;
-                  const mine = keyOf(seller);
-                  setAdded((a) => ({ ...a, [mine]: [...(a[mine] ?? []), id] }));
-                }}
-              />
-              {(total !== null || sharedOn(place, seller.id) === today) && (
-                <p className="buy-about">
-                  {total !== null && (
-                    <span>
-                      {T.total} <b className="mono">{pesos(total)}</b>
-                    </span>
+              {seller !== undefined && (
+                <>
+                  {rows.length > 0 && (
+                    <ul className="buy-rows" aria-label={A.insumos}>
+                      {rows.map(({ item, now }) => (
+                        <li key={item.id}>
+                          <span>
+                            <b>{item.name}</b>
+                            <small>
+                              {T.detalle(
+                                item.have < 0n ? null : qtyText(item.have, item.unit),
+                                item.max === null ? null : qtyText(item.max, item.unit),
+                                onTheWay(item),
+                              )}
+                            </small>
+                          </span>
+                          <HowMuch
+                            name={item.name}
+                            goods={item.ingredient}
+                            value={now}
+                            onChange={(next) => {
+                              const mine = keyOf(seller);
+                              setTyped((t) => ({ ...t, [mine]: { ...t[mine], [item.id]: next } }));
+                            }}
+                          />
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                  {sharedOn(place, seller.id) === today && (
-                    <span className="is-shared">
-                      <Icon name="check" />
-                      {T.compartido}
-                    </span>
+                  <Choose
+                    key={`${keyOf(seller)} ${String(rows.length)}`}
+                    waits
+                    label={T.otro}
+                    find={INVENTORY_ES.insumos.buscar}
+                    choices={items
+                      .filter((i) => !rows.some((r) => r.item.id === i.id))
+                      .map((i) => ({ ...i, detail: haveText(i.have, i.unit) }))}
+                    chosen={null}
+                    error={undefined}
+                    onPick={(id) => {
+                      if (id === null) return;
+                      const mine = keyOf(seller);
+                      setAdded((a) => ({ ...a, [mine]: [...(a[mine] ?? []), id] }));
+                    }}
+                  />
+                  {(total !== null || sharedOn(place, seller.id) === today) && (
+                    <p className="buy-about">
+                      {total !== null && (
+                        <span>
+                          {T.total} <b className="mono">{pesos(total)}</b>
+                        </span>
+                      )}
+                      {sharedOn(place, seller.id) === today && (
+                        <span className="is-shared">
+                          <Icon name="check" />
+                          {T.compartido}
+                        </span>
+                      )}
+                    </p>
                   )}
-                </p>
+                </>
               )}
             </fieldset>
           )}

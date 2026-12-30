@@ -121,6 +121,7 @@
 .buy-about b {
   color: var(--foreground);
 }
+.buy-told,
 .buy-about .is-shared {
   display: inline-flex;
   align-items: center;

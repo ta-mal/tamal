@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Route } from '@playwright/test';
 import { expect, type Page, test } from './scoped';
@@ -10,6 +11,10 @@ import { animationsEnded, openPlace, signInDemo } from './shell-helpers';
 const BODEGA = 'Central de Abasto, Bodega 23';
 const CARNES = 'Carnes Selectas del Bajío';
 const NO_ANSWER = 'No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.';
+/** An invoice the mock reads. */
+const INVOICE = fileURLToPath(
+  new URL('../../mock-api/tests/cfdi/factura_a_1042.xml', import.meta.url),
+);
 const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 const row = (page: Page, name: string) =>
@@ -416,6 +421,60 @@ test('something else is added to an order, and an empty order cannot be saved', 
   await click(page, 'Hacer pedido');
   await click(page, 'Agregar');
   await expect(order(page, 'Sin proveedor')).toHaveText(/1 insumo/);
+});
+
+test('an order refused for its archived supplier leaves nothing chosen in its place', async ({
+  page,
+}) => {
+  await openInventory(page);
+  await openAsk(page);
+  const { id } = await find(page, '/v1/suppliers', BODEGA);
+  expect((await page.request.delete(`/v1/suppliers/${id}`, { headers })).ok()).toBe(true);
+  await click(page, 'Hacer pedido');
+  await expect(sheet(page, 'Pedir').getByRole('alert')).toContainText('está archivado');
+  await expect(page.getByRole('button', { name: BODEGA })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hacer pedido' })).toBeDisabled();
+  await click(page, CARNES);
+  await expect(sheet(page, 'Pedir').getByRole('alert')).toHaveCount(0);
+});
+
+test('a cancel that failed says nothing on another order', async ({ page }) => {
+  await openInventory(page);
+  await ask(page);
+  await openOrder(page);
+  await page.route('**/v1/purchase-orders/*/cancel', (route) => route.abort());
+  await click(page, 'Cancelar pedido');
+  await click(page, 'Sí, cancelar pedido');
+  const box = sheet(page, '¿Cancelar este pedido?');
+  await expect(box.getByRole('alert')).toBeVisible();
+  await click(page, 'Conservar pedido');
+  await click(page, 'Cancelar pedido');
+  await expect(box.getByRole('alert')).toHaveCount(0);
+});
+
+test('saving one with another typed says so in the panel, and an invoice brings it back', async ({
+  page,
+}) => {
+  await openInventory(page);
+  await ask(page);
+  await openOrder(page);
+  await paid(page, 'Aguacate Hass').fill('350');
+  await click(page, 'Pedidos');
+  await page.getByRole('tab', { name: 'Sin pedido' }).click();
+  const box = sheet(page, 'Agregar');
+  await box.getByRole('searchbox').fill('huevo');
+  await box.getByRole('searchbox').press('Enter');
+  await box.getByLabel('¿Cuánto llegó? pza').fill('30');
+  await box.getByLabel('¿Cuánto pagaste?').fill('90');
+  await click(page, 'Agregar al inventario');
+  await expect(box.getByRole('status').filter({ hasText: 'Llegada guardada' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Compras' }).click();
+  await expect(box.getByText('Llegada guardada')).toHaveCount(0);
+  await page.getByTestId('invoice-file').setInputFiles(INVOICE);
+  await expect(page.getByRole('heading', { name: /^Factura/ })).toBeVisible();
+  await click(page, 'Insumos');
+  await order(page).click();
+  await expect(paid(page, 'Aguacate Hass')).toHaveValue('350');
 });
 
 test('cancelling an order keeps what came', async ({ page }) => {

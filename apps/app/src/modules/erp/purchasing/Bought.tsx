@@ -98,6 +98,7 @@ export function ChooseXml({
       <button
         type="button"
         className={`btn ${look}`}
+        aria-busy={busy}
         disabled={busy}
         onClick={() => input.current?.click()}
       >

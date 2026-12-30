@@ -160,7 +160,8 @@ export function Review({
   const rows = purchase.lines.flatMap((line, n) => {
     const a = answers[n];
     const typed = twins[n] ?? [];
-    const asks = typed.find((t) => same[t.purchase.id] === undefined);
+    // a save in doubt goes again as it went: nothing new can be answered
+    const asks = doubt ? undefined : typed.find((t) => same[t.purchase.id] === undefined);
     return a === undefined ? [] : [{ line, a, i: pool.get(a.id ?? ''), typed, asks }];
   });
   const open = rows.filter(({ a, asks }) => !a.done || asks !== undefined);

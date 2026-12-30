@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { toast } from 'sonner';
 import {
   centavos,
   type Ingredient,
@@ -36,6 +35,7 @@ import { NEAR_DAYS, nameOf, orderCategories, withInvoice } from './purchases';
 import { PurchaseSheet } from './PurchaseSheet';
 import { PURCHASING_ES as P } from './purchasingStrings';
 import type { Draft } from './Review';
+import { Told } from './Told';
 import './purchasing.css';
 
 const T = P.agregar;
@@ -57,6 +57,10 @@ export interface Typing {
   orders: Readonly<Record<string, Changes>>;
   loose: LooseGoods;
 }
+export const wasTyped = ({ orders, loose }: Typing): boolean =>
+  loose.qty !== '' ||
+  loose.paid !== '' ||
+  Object.values(orders).some((lines) => Object.keys(lines).length > 0);
 
 type Open =
   | { kind: 'see'; id: string; name: string }
@@ -102,6 +106,8 @@ export function AddPanel({
   const [tried, setTried] = useState(false);
   const [open, setOpen] = useState<Open | null>(null);
   const [reading, setReading] = useState(false);
+  /** Said here when the panel stays open: it covers the notices of the page. */
+  const [told, setTold] = useState<string | null>(null);
   const { saving, failure, doubt, send, forget } = useSendOnce(onExpired);
   const cancelling = useSave(onExpired);
   const { data, failed, reload, change } = useServerData<{
@@ -149,14 +155,22 @@ export function AddPanel({
   }, [orderId, formId]);
 
   /** Saved: the panel closes, unless something else typed in it is not saved yet. */
-  const done = (others: boolean): 'stay' | undefined => {
+  const done = (others: boolean, says: string, id: string): 'stay' | undefined => {
     onSaved();
     if (!others) {
+      sayWithUndo(
+        says,
+        INVENTORY_ES.avisos.llegadaDeshecha,
+        () => api.call('reversePurchase', { path: { id } }),
+        onSaved,
+        id,
+      );
       onClose();
       return undefined;
     }
     setTried(false);
     setOrderId(null);
+    setTold(says);
     reload();
     return 'stay';
   };
@@ -164,6 +178,7 @@ export function AddPanel({
   const go = (id: string | null, to: Tab = tab) => {
     setTried(false);
     forget();
+    setTold(null);
     setOrderId(id);
     setTab(to);
   };
@@ -206,17 +221,10 @@ export function AddPanel({
             throw error;
           }),
       (made) => {
-        sayWithUndo(
-          says,
-          INVENTORY_ES.avisos.llegadaDeshecha,
-          () => api.call('reversePurchase', { path: { id: made.id } }),
-          changed,
-          made.id,
-        );
         setTyped((t) => ({ ...t, [of.id]: {} }));
         // what it says is still to come is old: it comes back when it is read again
         change((d) => ({ ...d, orders: d.orders.filter((o) => o.id !== of.id) }));
-        return done(others);
+        return done(others, says, made.id);
       },
     );
   };
@@ -238,15 +246,9 @@ export function AddPanel({
     send(
       (idempotencyKey) => api.call('createReceipt', { body, idempotencyKey }),
       (made) => {
-        sayWithUndo(
-          INVENTORY_ES.avisos.llegadaGuardada(qtyText(base, item.unit), item.name),
-          INVENTORY_ES.avisos.llegadaDeshecha,
-          () => api.call('reversePurchase', { path: { id: made.id } }),
-          changed,
-          made.id,
-        );
+        const says = INVENTORY_ES.avisos.llegadaGuardada(qtyText(base, item.unit), item.name);
         setLoose(NO_GOODS);
-        return done(orders.some(touched));
+        return done(orders.some(touched), says, made.id);
       },
     );
   };
@@ -357,6 +359,7 @@ export function AddPanel({
                   className="btn btn-outline"
                   disabled={saving || doubt}
                   onClick={() => {
+                    cancelling.forget();
                     setOpen({ kind: 'cancel', order });
                   }}
                 >
@@ -364,7 +367,13 @@ export function AddPanel({
                 </button>
               )}
               {receives && (
-                <button type="submit" form={formId} className="btn btn-primary" disabled={saving}>
+                <button
+                  type="submit"
+                  form={formId}
+                  className="btn btn-primary"
+                  aria-busy={saving}
+                  disabled={saving}
+                >
                   {saving && <Spinner />}
                   {saving ? INVENTORY_ES.shell.guardando : T.guardar}
                 </button>
@@ -387,6 +396,7 @@ export function AddPanel({
           }}
         >
           <fieldset className="inv-panel" disabled={saving || doubt || reading}>
+            {told !== null && <Told says={told} />}
             {order !== undefined ? (
               <Arrivals
                 order={order}
@@ -513,7 +523,7 @@ export function AddPanel({
                 });
               change((d) => ({ ...d, orders: d.orders.map((o) => (o.id === id ? now : o)) }));
               setTyped((t) => ({ ...t, [id]: {} }));
-              toast.success(O.cancelado);
+              setTold(O.cancelado);
               setOrderId(null);
               close();
               return 'stay';

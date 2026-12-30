@@ -473,6 +473,7 @@ def order_shown(held: InventoryState, id: UUID) -> pu.PurchaseOrder:
 
 
 def order(held: InventoryState, body: pu.PurchaseOrderCreate) -> pu.PurchaseOrder:
+    held.can_sell(body.supplier_id)
     seller = find(held.suppliers, body.supplier_id, "supplier") if body.supplier_id else None
     lines = []
     for x in body.lines:

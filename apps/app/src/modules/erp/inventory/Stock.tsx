@@ -4,7 +4,7 @@ import { GrowBar } from '../../../ui/GrowBar';
 import { Icon } from '../../../ui/Icon';
 import { SlideTabs } from '../../../ui/SlideTabs';
 import { useServerData } from '../../admin/kit';
-import { AddPanel, type Typing } from '../purchasing/AddPanel';
+import { AddPanel, type Typing, wasTyped } from '../purchasing/AddPanel';
 import { OrderPanel } from '../purchasing/OrderPanel';
 import { PURCHASING_ES } from '../purchasing/purchasingStrings';
 import { type Draft, Review, unfinishedAt } from '../purchasing/Review';
@@ -102,6 +102,8 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
         onSaved={reload}
         onClose={() => {
           setDraft(null);
+          // what was typed before the invoice is still there to save
+          if (typing !== undefined && wasTyped(typing)) setOpen({ kind: 'add' });
         }}
       />
     );
