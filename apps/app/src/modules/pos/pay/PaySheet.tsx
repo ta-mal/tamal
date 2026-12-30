@@ -38,7 +38,14 @@ import {
   totalDue,
 } from './draft';
 import { terminalsInUse } from './terminals';
-import { divideChips, firstShare, livePaid, rememberedSplit, suggestedParts } from './divide';
+import {
+  divideChips,
+  firstShare,
+  followTarget,
+  livePaid,
+  rememberedSplit,
+  suggestedParts,
+} from './divide';
 import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
@@ -397,25 +404,22 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
       guests: from.guests,
     });
   const memory = check === undefined ? null : memoryOf(check);
-  // The share the sheet filled in for the next guest: if the split stops holding while the sheet
-  // is open (a payment on another tablet, a dish added), that amount goes back to what is due.
-  const filled = useRef<number | null>(memory?.next ?? null);
+  // What the sheet offers now: the remembered share, else what is due.
+  const target = memory?.next ?? check?.totals.due ?? 0;
+  // The amount the sheet itself filled in: while the cashier leaves it as it is, it follows what
+  // the sheet offers when the order changes under it (a payment on another tablet, a dish added,
+  // a read that arrives late), so a share that no longer holds is never charged.
+  const filled = useRef<number | null>(target);
   // #1888: an order named for a delivery app opens on that app, any other on Efectivo
-  const [form, setForm] = useState<Form>(() =>
-    firstForm(order, memory?.next ?? check?.totals.due ?? 0),
-  );
-  const memoryNext = memory?.next ?? null;
-  const dueNow = check?.totals.due ?? 0;
+  const [form, setForm] = useState<Form>(() => firstForm(order, target));
   useEffect(() => {
     const was = filled.current;
-    if (was === null || was === memoryNext) return;
-    filled.current = memoryNext;
-    setForm((before) =>
-      parsePesos(before.amountText) === was
-        ? { ...before, amountText: pesosText(memoryNext ?? dueNow) }
-        : before,
-    );
-  }, [memoryNext, dueNow]);
+    filled.current = target;
+    setForm((before) => {
+      const amountText = followTarget(before.amountText, was, target);
+      return amountText === null ? before : { ...before, amountText };
+    });
+  }, [target]);
   const app = appOfOrder(order);
   const appRef = app === null ? null : appReference(order, app);
   // #1888 (security review R1): the order renamed on another tablet while the sheet is open: the
@@ -571,11 +575,11 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
 
   // TODO: #1706 after a check is paid, pick the next unpaid one on its own ("next seat").
   const pick = (each: Check, from: Order = order) => {
-    const next = memoryOf(each, from)?.next ?? null;
-    filled.current = next;
+    const offer = memoryOf(each, from)?.next ?? each.totals.due;
+    filled.current = offer;
     setCheckId(each.id);
     set({
-      amountText: pesosText(next ?? each.totals.due),
+      amountText: pesosText(offer),
       tip: 'none',
       tipText: '',
       tipsByMethod: {},
@@ -817,7 +821,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
                   set({ amountText: pesosText(memory.next) });
                 }}
               >
-                {T.divideLeft(memory.left, memory.parts, formatCentavos(memory.next))}
+                {T.divideLeft(memory.left, memory.parts, formatCentavos(memory.next), memory.even)}
               </button>
             )}
             {divideChips(order.guests).map((parts) => (

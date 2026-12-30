@@ -1,5 +1,6 @@
 import type { Centavos } from '@tamal/api-client';
 import { splitEvenly } from '@tamal/money';
+import { parsePesos, pesosText } from './pesos';
 
 /** The "Entre N" chips of Dividir el pago (design 6.1). */
 export const DIVIDE_PARTS: readonly number[] = [2, 3, 4];
@@ -69,6 +70,8 @@ export interface RememberedSplit {
   left: number;
   /** What the next guest pays, in centavos. */
   next: number;
+  /** Every share left is `next` ("c/u"); false when one still carries a leftover centavo. */
+  even: boolean;
 }
 
 /** The shares the payments leave owed if `parts` equal shares were meant, else null. */
@@ -90,8 +93,10 @@ function sharesLeft(total: number, paid: readonly number[], parts: number): numb
  * alone (no stored state), so it survives reopening the sheet, a reload and another tablet. The
  * payments must each be one share of `total` divided by the same N, in any order; the shares left
  * keep `splitEvenly`'s order (the bigger ones, with the leftover centavos, first) and must add up to
- * exactly `due`. Anything else (a typed amount, a bill that changed, two divisors that fit with no
- * guest count to choose) is null, and the sheet offers today's chips: never a wrong amount.
+ * exactly `due`. Anything else (an amount typed that is no share, a bill that changed, two divisors
+ * that fit with no guest count to choose) is null, and the sheet offers today's chips: never a wrong
+ * amount. A typed amount that equals a share counts as that share (the payments cannot tell): the
+ * shares left still add up to exactly what is due.
  */
 export function rememberedSplit(facts: {
   total: number;
@@ -113,5 +118,20 @@ export function rememberedSplit(facts: {
   if (chosen === undefined) return null;
   const next = chosen.owed[0];
   if (next === undefined) return null;
-  return { parts: chosen.parts, left: chosen.owed.length, next };
+  const even = chosen.owed.every((each) => each === next);
+  return { parts: chosen.parts, left: chosen.owed.length, next, even };
+}
+
+/**
+ * #2206: the amount the sheet keeps in step with what it would offer now (`target`: the remembered
+ * share, else what is due). `filled` is what the sheet itself put in the amount; an amount the
+ * cashier changed is never touched. Gives the new amount text, or null to leave it as it is.
+ */
+export function followTarget(
+  amountText: string,
+  filled: number | null,
+  target: number,
+): string | null {
+  if (filled === null || filled === target) return null;
+  return parsePesos(amountText) === filled ? pesosText(target) : null;
 }

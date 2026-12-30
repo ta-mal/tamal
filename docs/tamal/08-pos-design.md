@@ -868,9 +868,10 @@ Once a guest paid one share, the sheet remembers the divisor: it opens on **Falt
 personas · $33.33 c/u**, already chosen, on its own row above the chips (the last guest: **Falta
 1 de 3 personas · $33.33**), so "Entre 3" tapped again no longer charges a third of the rest by
 habit ($22.22). The split is read from the check's payments (each one share of the total by the
-same N), so it holds after a reload or a payment on another tablet; a typed amount, a dish added
-or a reversed payment drops it and the sheet is as before. The shares add up exactly to the bill
-($33.34 + $33.33 + $33.33). Entry `docs/decisions/entries/pos-sync/TM-2206.md`.
+same N), so it holds after a reload or a payment on another tablet; a typed amount that is no
+share or a dish added drops it and the sheet is as before, and a reversed payment simply stops
+counting. "c/u" only when the shares left are equal, else "la siguiente $25.01". The shares add
+up exactly to the bill ($33.34 + $33.33 + $33.33). Entry `docs/decisions/entries/pos-sync/TM-2206.md`.
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts

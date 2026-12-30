@@ -3,10 +3,12 @@ import {
   DIVIDE_PARTS,
   divideChips,
   firstShare,
+  followTarget,
   livePaid,
   rememberedSplit,
   suggestedParts,
 } from './divide';
+import { S } from '../../../strings';
 
 describe('Dividir el pago: the first part of an equal division', () => {
   it('offers 2, 3 and 4', () => {
@@ -54,6 +56,7 @@ describe('Dividir el pago remembers its first divisor (#2206)', () => {
       parts: 3,
       left: 2,
       next: 3333,
+      even: true,
     });
   });
 
@@ -62,6 +65,7 @@ describe('Dividir el pago remembers its first divisor (#2206)', () => {
       parts: 3,
       left: 1,
       next: 3333,
+      even: true,
     });
     const paid = payAll(10000, 3);
     expect(paid).toEqual([3334, 3333, 3333]);
@@ -78,12 +82,28 @@ describe('Dividir el pago remembers its first divisor (#2206)', () => {
     expect(payAll(12347, 3).reduce((sum, each) => sum + each, 0)).toBe(12347);
   });
 
+  it('says "c/u" only when every share left is the same', () => {
+    // $100.02 in 4, $25.01 paid: $25.01, $25.00 and $25.00 are left, not 3 x $25.01
+    expect(rememberedSplit({ total: 10002, due: 7501, paid: [2501] })).toEqual({
+      parts: 4,
+      left: 3,
+      next: 2501,
+      even: false,
+    });
+    expect(S.pos.pay.divideLeft(3, 4, '$25.01', false)).toBe(
+      'Faltan 3 de 4 personas · la siguiente $25.01',
+    );
+    expect(S.pos.pay.divideLeft(2, 3, '$33.33', true)).toBe('Faltan 2 de 3 personas · $33.33 c/u');
+    expect(S.pos.pay.divideLeft(1, 3, '$33.33', true)).toBe('Falta 1 de 3 personas · $33.33');
+  });
+
   it('finds the shares whatever order the payments arrive in (another tablet synced late)', () => {
     // the smaller share came first: the bigger one is still owed, and nothing is lost
     expect(rememberedSplit({ total: 10000, due: 6667, paid: [3333] })).toEqual({
       parts: 3,
       left: 2,
       next: 3334,
+      even: false,
     });
   });
 
@@ -138,6 +158,7 @@ describe('Dividir el pago remembers its first divisor (#2206)', () => {
       parts: 6,
       left: 5,
       next: 2000,
+      even: true,
     });
     // with no guest count, 6 is not one of the chips: nothing to remember
     expect(rememberedSplit({ total: 12000, due: 10000, paid: [2000] })).toBeNull();
@@ -150,7 +171,32 @@ describe('Dividir el pago remembers its first divisor (#2206)', () => {
       parts: 3,
       left: 2,
       next: 1,
+      even: true,
     });
+  });
+});
+
+describe('the amount follows what the sheet offers while nobody changed it (#2206)', () => {
+  it('a dish added while the sheet is open: the share it filled in becomes the new due', () => {
+    // $33.33 filled in for guest 2; a $45.00 flan arrives, the split no longer holds
+    expect(followTarget('33.33', 3333, 11166)).toBe('111.66');
+  });
+
+  it('a payment on another tablet: the filled share follows the new share', () => {
+    // guest 2 paid elsewhere: what this sheet offers is now the last share, still $33.33
+    expect(followTarget('33.33', 3333, 3333)).toBeNull();
+    // guest 2 paid $40.00 typed elsewhere: no split, the filled share becomes the $26.66 due
+    expect(followTarget('33.33', 3333, 2666)).toBe('26.66');
+  });
+
+  it('a late read: the sheet opened on the old due takes the share once the payment shows', () => {
+    expect(followTarget('100.00', 10000, 3333)).toBe('33.33');
+  });
+
+  it('an amount the cashier typed or chose with a chip is never touched', () => {
+    expect(followTarget('22.22', 3333, 10000)).toBeNull();
+    expect(followTarget('', 3333, 10000)).toBeNull();
+    expect(followTarget('50', 3333, 10000)).toBeNull();
   });
 });
 
