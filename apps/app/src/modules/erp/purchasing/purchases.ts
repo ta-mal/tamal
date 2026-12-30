@@ -173,19 +173,31 @@ const cameIn = (some: readonly PurchaseSummary[]): Came[] =>
         qty: micro(g.qty) ?? 0n,
       })),
     );
-/** Only what holds one ingredient: cancelling more would take out what the invoice does not have. */
 export const typedByHand = (all: readonly PurchaseSummary[]): Came[] =>
-  cameIn(all.filter((p) => p.capture === 'manual' && p.goods?.length === 1));
+  cameIn(all.filter((p) => p.capture === 'manual'));
 export const withInvoice = (all: readonly PurchaseSummary[]): Came[] =>
   cameIn(all.filter((p) => p.capture !== 'manual'));
 
-/** What was typed by hand and each line may be, line by line: asked once per ingredient, at the
- * first line that is already known to be it. */
+const brought = (answers: readonly Answer[]) =>
+  answers.map((a) => (a.done && a.what === 'ingredient' ? a.id : null));
+/** What a purchase has and the invoice does not: cancelling it for the invoice would lose them. */
+export const notBrought = (answers: readonly Answer[], purchase: PurchaseSummary): string[] =>
+  (purchase.goods ?? []).map((g) => g.ingredient_id).filter((id) => !brought(answers).includes(id));
+
+/**
+ * What was typed by hand and each line may be, line by line. Asked once per purchase, at the first
+ * line that is of it; when the invoice brings only a part of it, once every line is answered.
+ */
 export function twinsOf(answers: readonly Answer[], typed: readonly Came[]): Came[][] {
-  const seen = new Set<string>();
-  return answers.map((a) => {
-    if (!a.done || a.what !== 'ingredient' || a.id === null || seen.has(a.id)) return [];
-    seen.add(a.id);
-    return typed.filter((t) => t.ingredientId === a.id);
-  });
+  const known = brought(answers);
+  const all = answers.every((a) => a.done);
+  const asked = new Set<string>();
+  return known.map((id) =>
+    typed.filter(({ purchase, ingredientId }) => {
+      if (ingredientId !== id || asked.has(purchase.id)) return false;
+      if (!all && notBrought(answers, purchase).length > 0) return false;
+      asked.add(purchase.id);
+      return true;
+    }),
+  );
 }

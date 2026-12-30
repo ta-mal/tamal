@@ -12,7 +12,7 @@ Demo PINs (mock and local seed only): Marisol 1111 (manager), Beto 2222 (cashier
 """
 
 import datetime as dt
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from uuid import UUID, uuid5
 
@@ -979,55 +979,6 @@ def purchase_summary(purchase: pu.Purchase) -> pu.PurchaseSummary:
         document_date=purchase.document_date,
         total=purchase.total,
         unmatched_lines=sum(1 for line in purchase.lines if line.match is not pu.LineMatch.matched),
-    )
-
-
-def _in_purchase_unit(key: str, qty: Decimal) -> str:
-    """'6.8 kg', '12 pza': how a person writes an order to a supplier."""
-    unit = t.INGREDIENTS[key].unit
-    shown = qty / 1000 if unit in ("kg", "l") else qty
-    return f"{shown.normalize():f} {unit}"
-
-
-def reorder(have: Mapping[UUID, Decimal], coming: Mapping[UUID, Decimal]) -> pu.ReorderSuggestions:
-    """What to order with this stock (what is not in `have` has none) and this much on order."""
-    by_supplier: dict[str, list[pu.ReorderLine]] = {}
-    text: dict[str, list[str]] = {}
-    for key, stock in t.STOCK.items():
-        now, ordered = have.get(ING[key], D(0)), coming.get(ING[key], D(0))
-        need = stock.max_qty - max(now, D(0)) - ordered
-        if key == r.SALSA_VERDE or now >= stock.min_qty or need <= 0:
-            continue
-        cost = unit_cost(key)
-        supplier = t.INGREDIENTS[key].supplier
-        by_supplier.setdefault(supplier, []).append(
-            pu.ReorderLine(
-                ingredient_id=ING[key],
-                name=_name(key),
-                on_hand=now,
-                on_order=ordered,
-                min_qty=stock.min_qty,
-                max_qty=stock.max_qty,
-                suggested_qty=need,
-                last_unit_price=cost,
-                estimated_cost=_value(need, cost),
-            )
-        )
-        text.setdefault(supplier, []).append(f"- {_name(key)}: {_in_purchase_unit(key, need)}")
-    header = f"Pedido {r.TENANT_NAME} ({LOCATION.name}):"
-    return pu.ReorderSuggestions(
-        location_id=LOC,
-        generated_at=at(14, 0),
-        groups=[
-            pu.ReorderGroup(
-                supplier_id=SUPPLIER[supplier],
-                supplier_name=SUPPLIER_NAME[supplier],
-                lines=lines,
-                estimated_total=sum(line.estimated_cost or 0 for line in lines),
-                share_text_es="\n".join([header, *text[supplier]]),
-            )
-            for supplier, lines in by_supplier.items()
-        ],
     )
 
 

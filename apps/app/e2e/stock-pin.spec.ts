@@ -35,7 +35,9 @@ for (const [name, pin] of [
     await page.getByRole('button', { name: /^Bajo mínimo/ }).click();
     await expect(list.getByRole('listitem')).toHaveCount(1);
     for (const action of [
-      'Llegó mercancía',
+      'Pedir',
+      'Agregar',
+      'Compras',
       'Merma',
       'Contar',
       'Nuevo insumo',

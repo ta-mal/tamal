@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import type { Ingredient, PaymentMethod, Purchase, PurchaseLine } from '@tamal/api-client';
+import type {
+  Ingredient,
+  PaymentMethod,
+  Purchase,
+  PurchaseLine,
+  PurchaseSummary,
+} from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
 import { useServerData } from '../../admin/kit';
@@ -17,8 +23,10 @@ import {
   FormSheet,
   type InventoryAccess,
   Loading,
+  noAnswer,
   Num,
   Pick,
+  refused,
   sayWithUndo,
   useSave,
 } from '../inventory/kit';
@@ -31,12 +39,15 @@ import {
   comesIn,
   decision,
   lineQty,
+  nameOf,
   NEAR_DAYS,
+  notBrought,
   pick,
   startAnswer,
   twinsOf,
   typedByHand,
 } from './purchases';
+import { PurchaseSheet } from './PurchaseSheet';
 import { PURCHASING_ES as T } from './purchasingStrings';
 import { Sums } from './Sums';
 
@@ -63,6 +74,8 @@ export interface Draft {
     method: PaymentMethod | null;
     same: Same;
     recount: Recount;
+    /** It was sent and had no answer: it may be saved. */
+    doubt: boolean;
   } | null;
 }
 
@@ -71,7 +84,7 @@ export interface Draft {
 const unfinished = new Map<string, Draft>();
 export const unfinishedAt = (place: string): Draft | null => unfinished.get(place) ?? null;
 
-/** The invoice takes the place of the list: only what Tamal does not know is asked. */
+/** The invoice takes the place of Insumos: only what Tamal does not know is asked. */
 export function Review({
   access,
   draft,
@@ -111,8 +124,12 @@ export function Review({
   /** Somebody typed the same goods while this was open. */
   const [late, setLate] = useState(false);
   const [recount, setRecount] = useState<Recount>(() => draft.saved?.recount ?? {});
+  /** The invoice had no answer: nothing can change until this very one is answered. */
+  const [doubt, setDoubt] = useState(() => draft.saved?.doubt ?? false);
   const [tried, setTried] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** The purchase typed by hand that is open over the page. */
+  const [seen, setSeen] = useState<PurchaseSummary | null>(null);
   /** The line opened with Cambiar: its button is gone, so its question takes the focus. */
   const [reopened, setReopened] = useState<string | null>(null);
   const { saving, failure, save } = useSave(onExpired);
@@ -127,13 +144,15 @@ export function Review({
     method?: PaymentMethod;
     same?: Same;
     recount?: Recount;
+    doubt?: boolean;
   }) => {
-    const saved = { answers, method, same, recount, ...next };
+    const saved = { answers, method, same, recount, doubt, ...next };
     unfinished.set(draft.place, { ...draft, saved });
     setAnswers(saved.answers);
     setMethod(saved.method);
     setSame(saved.same);
     setRecount(saved.recount);
+    setDoubt(saved.doubt);
   };
   const set = (id: string, more: Partial<Answer>) => {
     keep({
@@ -142,6 +161,7 @@ export function Review({
   };
   const leave = () => {
     unfinished.delete(draft.place);
+    if (doubt) onSaved(); // it may be saved
     onClose();
   };
 
@@ -151,9 +171,20 @@ export function Review({
   const rows = purchase.lines.flatMap((line, n) => {
     const a = answers[n];
     const typed = twins[n] ?? [];
-    const asks = typed.find((t) => same[t.purchase.id] === undefined);
+    // a save in doubt goes again as it went: nothing new can be answered
+    const asks = doubt
+      ? undefined
+      : typed.find(
+          (t) =>
+            same[t.purchase.id] === undefined ||
+            // the same goods, and it cannot be cancelled for the invoice: saving adds them twice
+            (same[t.purchase.id] === true && notBrought(answers, t.purchase).length > 0),
+        );
     return a === undefined ? [] : [{ line, a, i: pool.get(a.id ?? ''), typed, asks }];
   });
+  /** Of a purchase asked at another line, and answered that it came apart. */
+  const apart = (id: string | null) =>
+    (near.data ?? []).filter((t) => t.ingredientId === id && same[t.purchase.id] === false);
   const open = rows.filter(({ a, asks }) => !a.done || asks !== undefined);
   const ready = rows.filter(({ a, asks }) => a.done && asks === undefined);
   // Of the answers, not of the list just read: after a save whose answer was lost, what it cancelled
@@ -172,8 +203,12 @@ export function Review({
       to?.focus();
     });
   };
+  // read again, a question may be gone with the focus it had
+  useEffect(() => {
+    if (near.data !== null && document.activeElement === document.body) next();
+  }, [near.data]);
   const submit = () => {
-    if (near.data === null) return;
+    if (near.data === null && !doubt) return;
     if (open.length > 0 || unpaid) {
       setTried(true);
       requestAnimationFrame(() => {
@@ -184,28 +219,36 @@ export function Review({
     setLate(false);
     save(async () => {
       const { id } = purchase;
-      const now = await readNear();
-      if (twinsOf(answers, now).some((l) => l.some((t) => same[t.purchase.id] === undefined))) {
-        near.change(() => now);
-        setLate(true);
-        throw new Error('the same goods were typed by hand while this was open');
-      }
-      // What was counted since already has these goods, and the invoice adds them to it.
       const counted = { ...recount };
-      for (const typedId of repeated) {
-        const typed = await api.call('getPurchase', { path: { id: typedId } });
-        if (typed.status === 'confirmed') counted[typedId] = typed.cancel?.stock_stays ?? [];
+      if (!doubt) {
+        const now = await readNear();
+        if (twinsOf(answers, now).some((l) => l.some((t) => same[t.purchase.id] === undefined))) {
+          near.change(() => now);
+          setLate(true);
+          throw new Error('the same goods were typed by hand while this was open');
+        }
+        // What was counted since already has these goods, and the invoice adds them to it.
+        for (const typedId of repeated) {
+          const typed = await api.call('getPurchase', { path: { id: typedId } });
+          if (typed.status === 'confirmed') counted[typedId] = typed.cancel?.stock_stays ?? [];
+        }
+        keep({ recount: counted });
       }
-      keep({ recount: counted });
-      await api.call('confirmPurchase', {
-        path: { id },
-        body: {
-          lines: rows.map(({ line, a, i }) => decision(line, a, i)),
-          payment_method: spends ? method : null,
-          location_id: draft.place,
-          same_goods: repeated,
-        },
-      });
+      try {
+        await api.call('confirmPurchase', {
+          path: { id },
+          body: {
+            lines: rows.map(({ line, a, i }) => decision(line, a, i)),
+            payment_method: spends ? method : null,
+            location_id: draft.place,
+            same_goods: repeated,
+          },
+        });
+      } catch (error) {
+        if (noAnswer(error)) keep({ recount: counted, doubt: true });
+        else if (refused(error)) keep({ recount: counted, doubt: false });
+        throw error;
+      }
       if (repeated.length > 0) toast.success(T.guardada);
       else {
         sayWithUndo(
@@ -241,7 +284,7 @@ export function Review({
           }}
         >
           <Icon name="back" />
-          {T.titulo}
+          {INVENTORY_ES.shell.insumos}
         </button>
         <h2 ref={title} tabIndex={-1}>
           {T.factura(purchase.folio)}
@@ -251,7 +294,7 @@ export function Review({
         </p>
       </header>
       {/* what is being saved cannot change under it */}
-      <fieldset className="buy-review" disabled={saving}>
+      <fieldset className="buy-review" disabled={saving || doubt}>
         {draft.warnings.length > 0 && (
           <div className="inv-note buy-note">
             {draft.warnings.map((w) => (
@@ -273,6 +316,14 @@ export function Review({
                       typed={asks}
                       today={today}
                       tried={tried}
+                      missing={
+                        same[asks.purchase.id] === true
+                          ? notBrought(answers, asks.purchase).map((x) => pool.get(x)?.name)
+                          : null
+                      }
+                      onSee={() => {
+                        setSeen(asks.purchase);
+                      }}
                       onAnswer={(yes) => {
                         keep({ same: { ...same, [asks.purchase.id]: yes } });
                         next();
@@ -311,7 +362,7 @@ export function Review({
                     <b>{a.what === 'other' ? line.description : i?.name}</b>
                     <small>
                       {a.what === 'ingredient'
-                        ? [enters(line, a, i), ...told(typed, same)].join('. ')
+                        ? [enters(line, a, i), ...told([...typed, ...apart(a.id)], same)].join('. ')
                         : a.category === null
                           ? G.fuera
                           : G.va(
@@ -373,12 +424,12 @@ export function Review({
         />
       </fieldset>
       <footer className="inv-bottom">
-        {failure !== null && (
+        {(failure !== null || doubt) && (
           <p className="field-error" role="alert">
-            {late ? M.nueva : failure}
+            {late ? M.nueva : doubt ? INVENTORY_ES.errores.sinRespuesta : failure}
           </p>
         )}
-        {near.data === null ? (
+        {near.data === null && !doubt ? (
           <Loading failed={near.failed} reload={near.reload} />
         ) : (
           <p role="status">{T.faltan(open.length, unpaid)}</p>
@@ -386,13 +437,30 @@ export function Review({
         <button
           type="button"
           className="btn btn-primary"
-          disabled={saving || near.data === null}
+          disabled={saving || (near.data === null && !doubt)}
           onClick={submit}
         >
           {saving && <Spinner />}
           {saving ? INVENTORY_ES.shell.guardando : T.guardar}
         </button>
       </footer>
+      {seen !== null && (
+        <PurchaseSheet
+          access={access}
+          id={seen.id}
+          name={nameOf(seen)}
+          onChanged={(was) => {
+            // what was counted since keeps these goods, and the invoice adds them to it
+            keep({ recount: { ...recount, [seen.id]: was.cancel?.stock_stays ?? [] } });
+            onSaved();
+          }}
+          onClose={() => {
+            near.reload(); // cancelled here, or by somebody else before
+            setSeen(null);
+            next();
+          }}
+        />
+      )}
       {leaving && (
         <FormSheet
           title={INVENTORY_ES.avisos.salirTitulo}
@@ -429,6 +497,8 @@ function Twin({
   typed,
   today,
   tried,
+  missing,
+  onSee,
   onAnswer,
 }: {
   line: PurchaseLine;
@@ -436,13 +506,16 @@ function Twin({
   typed: Came;
   today: string;
   tried: boolean;
+  /** "Sí" was said, and these are not in the invoice (one with no name is not listed any more). */
+  missing: readonly (string | undefined)[] | null;
+  onSee: () => void;
   onAnswer: (yes: boolean) => void;
 }) {
   const { document_date, total } = typed.purchase;
   return (
     <div className="buy-ask">
       <Says line={line} />
-      {tried && (
+      {tried && missing === null && (
         <p className="buy-fix" role="alert">
           {T.errorAclara}
         </p>
@@ -453,19 +526,31 @@ function Twin({
           dayText(document_date, today),
           qtyText(typed.qty, i.base_unit),
           i.name,
+          (typed.purchase.goods?.length ?? 1) - 1,
           pesos(total),
         )}
       </p>
+      {missing !== null && (
+        <p className="buy-fix" role="alert">
+          {M.parte(i.name, [...new Set(missing.map((name) => name ?? M.otros))])}
+        </p>
+      )}
       <div className="buy-answers">
-        <button
-          type="button"
-          className="btn btn-outline is-yes"
-          onClick={() => {
-            onAnswer(true);
-          }}
-        >
-          {M.si}
-        </button>
+        {missing === null ? (
+          <button
+            type="button"
+            className="btn btn-outline is-yes"
+            onClick={() => {
+              onAnswer(true);
+            }}
+          >
+            {M.si}
+          </button>
+        ) : (
+          <button type="button" className="btn btn-outline is-yes" onClick={onSee}>
+            {T.verCompra}
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-outline"

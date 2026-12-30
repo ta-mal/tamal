@@ -1,6 +1,7 @@
 import {
   type InputHTMLAttributes,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -13,11 +14,13 @@ import {
   type Ingredient,
   isApiError,
   type LocationRef,
+  newIdempotencyKey,
   roleHasPermission,
 } from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
 import type { AdminContextValue } from '../../admin/AdminContext';
+import { noAnswer } from '../../admin/menuForm';
 import { Sheet } from '../../pos/floor/FloorSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import {
@@ -45,7 +48,7 @@ export interface InventoryAccess {
   canWaste: boolean;
   /** `purchasing.write`: goods in. */
   canReceive: boolean;
-  /** `purchasing.read`: the suggested order. */
+  /** `purchasing.read`: what was ordered and bought. */
   canOrder: boolean;
   /** `finance.write`: a line of an invoice can be saved as an expense. */
   canSpend: boolean;
@@ -64,10 +67,23 @@ export const accessOf = (admin: AdminContextValue): InventoryAccess => ({
   canSpend: roleHasPermission(admin.role, 'finance.write'),
 });
 
-export const said = (error: unknown) =>
-  isApiError(error) && !error.unreachable ? error.messageEs : T.errores.guardar;
+/** Somebody else changed what is about to be saved: nothing is sent, and the person looks first. */
+export class Changed extends Error {
+  override name = 'Changed';
+}
 
-export { noAnswer } from '../../admin/menuForm';
+export const said = (error: unknown) => {
+  if (error instanceof Changed) return error.message;
+  return isApiError(error) && !error.unreachable ? error.messageEs : T.errores.guardar;
+};
+
+export { noAnswer };
+/** The API itself answered this, not a proxy in front of it while it is away. */
+export const answered = (error: unknown, ...statuses: number[]) =>
+  isApiError(error) && error.code !== 'bad_response' && statuses.includes(error.status);
+/** The server read this very request and refused it: an earlier try of it was not stored, or its
+ * key would have answered. */
+export const refused = (error: unknown) => answered(error, 404, 409, 422);
 
 /** What a section of the module gets. */
 export interface SectionProps {
@@ -106,28 +122,95 @@ export function useSave(onExpired: () => void) {
       },
     );
   };
-  return { saving, failure, save };
+  const forget = useCallback(() => {
+    setFailure(null);
+  }, []);
+  return { saving, failure, save, forget };
 }
 
-/** "Merma guardada…" with Deshacer. `id`: of what it undoes, to take the notice away. */
+/**
+ * One create that the server stores once. While it has no answer (`doubt`) nothing it says may
+ * change: the next `send` repeats that same request with its key, whatever it is given.
+ * `check` reads again what another person can have changed, and throws `Changed`; a request that
+ * may be stored already goes again without it.
+ */
+// shortcut: between `check` and the write somebody else can still get in; closing that needs the
+// server to take what the person was looking at (the received or ordered amounts) and refuse.
+export function useSendOnce(onExpired: () => void, noAnswerText = T.errores.sinRespuesta) {
+  const { saving, failure, save, forget } = useSave(onExpired);
+  const [doubt, setDoubt] = useState(false);
+  const sent = useRef<((key: string) => Promise<() => 'stay' | undefined>) | null>(null);
+  const key = useRef(newIdempotencyKey());
+  const settle = () => {
+    sent.current = null;
+    key.current = newIdempotencyKey();
+    setDoubt(false);
+  };
+  const send = <R,>(
+    request: (key: string) => Promise<R>,
+    then: (made: R) => 'stay' | undefined,
+    check?: () => Promise<void>,
+  ) => {
+    save(async () => {
+      if (sent.current === null) await check?.();
+      sent.current ??= async (k) => {
+        const made = await request(k);
+        return () => then(made);
+      };
+      let done;
+      try {
+        done = await sent.current(key.current);
+      } catch (error) {
+        if (noAnswer(error)) setDoubt(true);
+        else if (!doubt || refused(error)) settle();
+        throw error;
+      }
+      settle();
+      return done();
+    });
+  };
+  /** What is on screen is about something else now. */
+  const start = () => {
+    settle();
+    forget();
+  };
+  return { saving, failure: doubt ? noAnswerText : failure, doubt, send, forget: start };
+}
+
+/** The notice that can undo each thing. */
+const undoing = new Map<string, { shown?: string | number }>();
+/** Nothing undoes these from a notice any more. */
+export function dropUndo(...ids: string[]) {
+  for (const id of ids) {
+    const notice = undoing.get(id);
+    undoing.delete(id);
+    if (notice?.shown !== undefined) toast.dismiss(notice.shown);
+  }
+}
+
+/** "Merma guardada…" with Deshacer. `after` reads the page again, also when it is not known whether
+ * it was undone, or it already was. `ids`: of what it undoes; a newer notice of any of them takes
+ * its place, because undoing the older one would now undo it under the newer. */
 export function sayWithUndo(
   text: string,
   done: string,
   undo: () => Promise<unknown>,
   after: () => void,
-  id?: string,
+  ...ids: string[]
 ) {
   const run = async () => {
     try {
       await undo();
       toast.success(done);
-      after();
     } catch (error) {
-      toast.error(said(error));
+      if (noAnswer(error)) {
+        const last = ids.every((id) => undoing.get(id) === notice);
+        notice.shown = toast.error(T.errores.deshacerSinRespuesta, last ? options : {});
+      } else toast.error(answered(error, 404) ? T.errores.yaDeshecho : said(error));
     }
+    after();
   };
-  toast.success(text, {
-    ...(id !== undefined && { id }),
+  const options = {
     duration: 7000,
     action: {
       label: T.shell.deshacer,
@@ -135,7 +218,10 @@ export function sayWithUndo(
         void run();
       },
     },
-  });
+  };
+  dropUndo(...ids);
+  const notice: { shown?: string | number } = { shown: toast.success(text, options) };
+  for (const id of ids) undoing.set(id, notice);
 }
 
 /** A window with a form: Enter saves, Escape closes, and closing with something typed asks. */

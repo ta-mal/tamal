@@ -100,6 +100,7 @@ export function Count({
         T.avisos.conteoDeshecho,
         () => api.call('undoCount', { path: { id: made.id } }),
         onSaved,
+        ...[...typed.keys()].map((id) => `count-${id}`),
       );
       onSaved();
       leave();

@@ -99,14 +99,15 @@ test('C1: two boxes of 12 cans of 355 ml are 8.52 L, and it is bought by the box
   await panel.getByRole('button', { name: 'Cerrar' }).click();
 
   // and it comes in by the box
-  await page.getByRole('button', { name: 'Llegó mercancía', exact: true }).click();
-  const receipt = page.getByRole('dialog', { name: 'Llegó mercancía' });
+  await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+  await page.getByRole('tab', { name: 'Sin pedido' }).click();
+  const receipt = page.getByRole('dialog', { name: 'Agregar', exact: true });
   await receipt.getByRole('searchbox').fill('refresco');
   await receipt.getByRole('searchbox').press('Enter');
   await receipt.getByRole('radio', { name: 'caja', exact: true }).check();
   await receipt.getByLabel('¿Cuánto llegó? caja').fill('1');
   await receipt.getByLabel('¿Cuánto pagaste?').fill('213');
-  await receipt.getByRole('button', { name: 'Guardar llegada' }).click();
+  await receipt.getByRole('button', { name: 'Agregar al inventario' }).click();
   await expect(row(page, 'Refresco de cola')).toContainText('12.78 L');
 });
 

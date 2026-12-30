@@ -4,9 +4,10 @@ Owners: Arturo for ERP purchasing, including the CFDI XML import into a draft pu
 
 ## Now
 
-Status (2026-12-30): suppliers are written on the real API (#2223); goods typed by hand and then invoiced come in once (#1469); the suggested order per supplier is built (#204); supplier CFDI lines become price proposals (#110); keeping the invoice record moved to #201; the same-day gap is open (#285).
+Status (2026-12-30): suppliers are written on the real API (#2223); goods typed by hand and then invoiced come in once (#1469); the suggested order goes by each ingredient's own supplier (#2070); supplier CFDI lines become price proposals (#110); keeping the invoice record moved to #201; the same-day gap is open (#285).
 
-- 2026-12-30: #2223: `/v1/suppliers` is on the real API (list, read, create, change, archive; on main once its PR merges), with no Proveedores page: a supplier is made from the ingredient's form (#2068) and from invoices. Entry below. Next: the suggested order reads the ingredient's supplier (#2070).
+- 2026-12-30: #2070: the suggested order uses the ingredient's own supplier, else the one of its last purchase, and never an archived one; invoices and purchases are in Inventario > Agregar > Compras; the review of an invoice also asks about a delivery of several goods, once (on main once its PR merges). Open: a supplier made by hand while its invoice is a draft ends up twice (needs a change to `app.confirm_purchase`).
+- 2026-12-30: #2223: `/v1/suppliers` is on the real API (list, read, create, change, archive; on main once its PR merges), with no Proveedores page: a supplier is made from the ingredient's form (#2068) and from invoices. Entry below.
 - 2026-12-26: #1469: the review of an invoice asks whether goods typed by hand are the same (entry below); a draft uploaded again at another location is not saved from the first one; cancelling says which stock stays because it was counted since. Open in #1469: itemized IEPS, undoing a count that is not the last, the purchases list by dates.
 - 2026-12-26: #204: the suggested order, per supplier, from Inventario (`GET /v1/purchasing/reorder-suggestions`), shared by WhatsApp or copy.
 - 2026-12-24: #202 (in progress, branch `TM-202-supplier-invoices`, contract v0.86.0): in Compras an uploaded XML becomes a draft purchase; confirming it adds stock, costs and expenses, and cancelling takes them back (`money.md`, "An invoice line can be saved as an expense"). The XML is not kept.
