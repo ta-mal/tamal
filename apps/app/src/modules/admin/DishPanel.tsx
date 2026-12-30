@@ -481,14 +481,14 @@ export function DishPanel({
       ...places.map(([at]) => readAt(view.current.id, at)),
     ]);
     if (fresh.is_active === false) return 'archived' as const;
-    const dish = settleForm(change.was, change.form, shown(fresh, there), view.form);
-    let stored =
-      dish.stored ||
-      (everywhere !== undefined &&
-        fresh.version !== view.current.version &&
-        prices.every((d) => d === null || d.price === everywhere));
+    const inAll =
+      everywhere === undefined
+        ? undefined
+        : prices.every((d) => d === null || d.price === everywhere);
+    const dish = settleForm(change.was, change.form, shown(fresh, there), view.form, inAll);
+    let stored = dish.stored || (inAll === true && fresh.version !== view.current.version);
     /** How many of the changes since are this panel's: each request moves the version by one. */
-    let ours = stored ? 1 : 0;
+    let ours = stored || dish.untold ? 1 : 0;
     let markMoved = false;
     const settled: Record<string, Mark> = {};
     places.forEach(([at, mark], n) => {

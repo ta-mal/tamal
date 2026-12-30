@@ -206,6 +206,44 @@ for (const arrives of [false, true])
     expect((await server.read(id, POLANCO)).price).toBe(6000);
   });
 
+test("a lost price for every location is not told as saved by one location's same price", async ({
+  page,
+}) => {
+  const server = await realRules(page, true);
+  const name = unique('Coincide');
+  const [id = ''] = await makeDishes(page, [name]);
+  await openMenu(page);
+  await openDish(page, name);
+  await price(page).fill('52');
+  await loseOnePatch(page, null);
+  await save(page);
+  await expect(alert(page)).toContainText('No llegó la respuesta');
+  await server.patch(id, { price: 5200, location_id: CENTRO });
+  await save(page);
+  await expect(alert(page)).toContainText(CHANGED);
+  await save(page);
+  await expect(dishPanel(page)).toHaveCount(0);
+  for (const at of [CENTRO, POLANCO]) expect((await server.read(id, at)).price).toBe(5200);
+});
+
+for (const arrives of [true, false])
+  test(`“Como el restaurante” over that same rate, ${arrives ? 'stored' : 'not stored'} and with no answer, blames nobody`, async ({
+    page,
+  }) => {
+    const server = await realRules(page);
+    const name = unique('Tasa');
+    const [id = ''] = await makeDishes(page, [name], { tax_rate: '0.16' });
+    await openMenu(page);
+    await openDish(page, name);
+    await page.getByLabel('IVA', { exact: true }).selectOption('');
+    await loseOnePatch(page, arrives ? (body) => server.patch(id, body) : null);
+    await save(page);
+    await expect(alert(page)).toContainText('No llegó la respuesta');
+    await save(page);
+    await expect(dishPanel(page)).toHaveCount(0);
+    expect(server.sent.at(-1)).toMatchObject({ tax_rate: null });
+  });
+
 test('a lost price of a dish that only one location sells is saved again', async ({ page }) => {
   const server = await realRules(page, true);
   const name = unique('Propio');

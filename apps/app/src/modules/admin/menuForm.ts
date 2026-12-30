@@ -290,26 +290,40 @@ export const sameForm = (a: ItemForm, b: ItemForm): boolean =>
  * A save got no answer and the dish was read again. `was` is what the form started from, `sent`
  * what went out, `now` what the server has and `typed` what the form says since. A field that was
  * sent keeps what is typed, also when it was put back: the server may have the other value.
- * `stored`: that save did go in. `others`: something moved that it does not explain.
+ * `stored`: that save did go in. `others`: something moved that it does not explain. `untold`:
+ * "Como el restaurante" over that same rate reads the same whether it went in or not.
+ * `everywhere`: the price went out for every location, and whether each of them has it.
  */
-export function settleForm(was: ItemForm, sent: ItemForm, now: ItemForm, typed: ItemForm) {
+export function settleForm(
+  was: ItemForm,
+  sent: ItemForm,
+  now: ItemForm,
+  typed: ItemForm,
+  everywhere?: boolean,
+) {
   const form: ItemForm = { ...typed };
   let stored = false;
   let others = false;
+  let untold = false;
   for (const field of Object.keys(typed) as (keyof ItemForm)[]) {
     const tried = kept(sent, field) !== kept(was, field);
     const moved = kept(now, field) !== kept(was, field);
     // "Como el restaurante" goes out as "" and comes back as that rate.
     const restaurants = field === 'taxRate' && sent.taxRate === '';
-    const ours = tried && (restaurants || kept(now, field) === kept(sent, field));
+    const there =
+      field === 'price' && everywhere !== undefined
+        ? everywhere
+        : restaurants || kept(now, field) === kept(sent, field);
+    const ours = tried && there;
     if (moved && ours) stored = true;
+    if (tried && restaurants && !moved) untold = true;
     if (moved && !ours) others = true;
     const untouched = !tried && kept(typed, field) === kept(was, field);
     if (untouched || (moved && ours && kept(typed, field) === kept(sent, field))) {
       Object.assign(form, { [field]: now[field] });
     }
   }
-  return { form, stored, others };
+  return { form, stored, others, untold };
 }
 
 /** The same for a sold-out mark. The back office's marks name nobody: one with a name is a
