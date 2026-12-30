@@ -50,6 +50,7 @@ const KIND: Partial<Record<StockMovement['kind'], keyof typeof T.insumo.movimien
   sale: 'venta',
   sale_return: 'venta',
   waste: 'merma',
+  opening_balance: 'inicial',
 }; // the rest are adjustments, as after a count
 
 const LAST = 5;
@@ -210,6 +211,9 @@ export function IngredientPanel({
   const [doubt, setDoubt] = useState<{ fields: (keyof Fields)[]; list: typeof all } | null>(null);
   const [warned, setWarned] = useState(false);
   const unread = doubt !== null && doubt.list === all;
+  /** The list of now, also inside a save that began with another. */
+  const shown = useRef(all);
+  shown.current = all;
   const { saving, failure, save } = useSave(onExpired);
   const put = (change: Partial<Fields>) => {
     setMine((f) => ({ ...f, ...change }));
@@ -311,7 +315,7 @@ export function IngredientPanel({
         if (rest.length > 0) await saveRest();
       } catch (error) {
         if (noAnswer(error)) {
-          setDoubt({ fields: [...(unread ? doubt.fields : []), ...sending], list: all });
+          setDoubt({ fields: [...(unread ? doubt.fields : []), ...sending], list: shown.current });
         }
         throw error;
       } finally {

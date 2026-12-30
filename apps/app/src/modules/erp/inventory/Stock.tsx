@@ -10,9 +10,9 @@ import { Count } from './Count';
 import { hasDraft } from './countDraft';
 import { ImportSheet } from './ImportSheet';
 import { IngredientPanel } from './IngredientPanel';
-import { IngredientSheet } from './IngredientSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import { Find, Loading, Mark, Qty, type SectionProps } from './kit';
+import { NewIngredientPanel } from './NewIngredientPanel';
 import { ReceiptSheet } from './ReceiptSheet';
 import { barOf, type Item, type Level, levelOf, matches, stockItems } from './rules';
 import { WasteSheet } from './WasteSheet';
@@ -304,7 +304,7 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
         />
       )}
       {data !== null && open?.kind === 'new' && (
-        <IngredientSheet
+        <NewIngredientPanel
           access={access}
           place={place}
           all={data.ingredients}

@@ -126,6 +126,13 @@ def test_what_is_under_its_minimum_goes_up_to_the_maximum(p: Pantry) -> None:
     assert lines["Elote"]["suggested_qty"] == "12"
 
 
+def test_cans_and_bottles_are_said_in_the_plural(p: Pantry) -> None:
+    p.ingredient("Atún", "710", have="1", unit="g", pack=("lata", "355"))
+    p.ingredient("Vino", "1500", have="1", unit="ml", pack=("botella", "750"))
+    text = p.ok("GET", f"{URL}?location_id={p.w.loc}")["groups"][0]["share_text_es"]
+    assert "- 2 latas de Atún (710 g)\n- 2 botellas de Vino (1.5 L)" in text
+
+
 def test_whole_packs_rounded_up_and_what_they_cost_without_iva(p: Pantry) -> None:
     p.ingredient("Huevo", "5", "12", have="5.5", pack=("caja", "10"))  # not under
     p.ingredient("Limón", "5", "9", have="2", pack=("caja", "10"), cost="1.2345")

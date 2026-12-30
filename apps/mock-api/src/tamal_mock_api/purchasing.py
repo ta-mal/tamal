@@ -16,7 +16,7 @@ from xml.etree import ElementTree
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
-from tamal_contracts.common import ErrorCode
+from tamal_contracts.common import ErrorCode, Model
 from tamal_mock_api import demo
 from tamal_mock_api.inventory import InventoryState, goods_of
 from tamal_mock_api.kit import ApiError, find
@@ -374,9 +374,7 @@ def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:
 # Orders -------------------------------------------------------------------------------------------
 
 
-def once[T: (pu.PurchaseOrder, pu.Purchase)](
-    held: InventoryState, key: str | None, said: str, run: Callable[[], T]
-) -> T:
+def once[T: Model](held: InventoryState, key: str | None, said: str, run: Callable[[], T]) -> T:
     """The first answer again for the same `Idempotency-Key`; 409 when it said something else."""
     if key is None:
         return run()
@@ -454,7 +452,7 @@ def order_shown(held: InventoryState, id: UUID) -> pu.PurchaseOrder:
 
 
 def order(held: InventoryState, body: pu.PurchaseOrderCreate) -> pu.PurchaseOrder:
-    seller = find(demo.SUPPLIERS, body.supplier_id, "supplier") if body.supplier_id else None
+    seller = find(held.suppliers, body.supplier_id, "supplier") if body.supplier_id else None
     lines = []
     for x in body.lines:
         row, base = held.bought(x.ingredient_id, x.qty, x.unit)
