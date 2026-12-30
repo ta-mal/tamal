@@ -5,6 +5,8 @@ it. Five wrong proofs for one person from one device in ten minutes make that de
 other people are not touched, and right proofs never count."""
 
 import datetime as dt
+from collections.abc import Iterator
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -21,7 +23,7 @@ client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def _forget_wrong_proofs():
+def _forget_wrong_proofs() -> Iterator[None]:
     """The count is per person over all devices: leave none behind for other tests."""
     DEVICES.wrong_proofs.clear()
     yield
@@ -58,7 +60,7 @@ class Tablet:
         self.pairing = i.PairResponse.model_validate(paired.json())
         self.headers = {"Authorization": f"Bearer {self.pairing.device_token}"} | scope
 
-    def start(self, who: UUID, *, right: bool):
+    def start(self, who: UUID, *, right: bool) -> Any:  # the test client's answer
         snap = client.get("/v1/pos/snapshot", params={"location_id": LOC}, headers=self.headers)
         verifier = next(s["pin"] for s in snap.json()["staff"] if s["id"] == str(who))
         key = pin.check_pin(
