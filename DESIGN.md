@@ -282,7 +282,7 @@ Tokens use shadcn CSS variable names (`--background`, `--primary`, `--card`, `--
 - **Palette**, the ten pastels a restaurant chooses from for its own concepts (`--palette-*`, keys of `PaletteColor`). Fills only, with ink words on them.
 - **Levels**, the fill of a stock bar on `--bar-track`: enough #BCE3CF, low #FFDE7D, below the minimum #F5C0B7. The words say it too.
 - **Kinds of cost**: supplies orange, payroll lilac, expenses sky, fees pink (`--split-*`). Fills only, never text.
-- **Categories of expense**, only inside Gastos: lilac, orange, sky, sales blue, the pale maize of a low level and pink, by the category's place in the list, then grey. There they tell categories apart and mean nothing else; the words beside the bar name them.
+- **Categories of expense:** each has its own colour of the Palette (`ExpenseCategory.color`), the same in its part of the bar and in its chip. The words beside the bar and in the chip name them.
 - **Success** (#047857 on #E1F1E8): "Bien" badges, positive changes.
 - **Loss Red** (#B5340E): pesos being lost. **Wine** (destructive #9F1F3A): destructive actions and form errors.
 
@@ -369,6 +369,12 @@ A solid fill on `--bar-track`, 14px tall with 6px corners (26px and 8px when it 
 - **Phone:** the same green in a fixed bottom bar with five places.
 - **"Más":** a `SlidePanel` with one row per page: icon, name, count.
 
+### A total and its categories (`ui/CategoryBar`, `ui/CategoryChip`, `ui/MovingRows`)
+- **Bar:** the total large, and beside it one bar that is that total, split by category, with each name, amount and percent under it. Under one percent is "<1%", and its part is still seen. A category picked in a filter leaves the others in the bar, faded.
+- **Chip:** the category's name in ink on its colour, 13px, under what the row is about.
+- **Rows:** when a filter changes, what goes fades and the rest moves up, 250ms. The figures change at once.
+- **Filters above it:** in one row and without labels over them: each says what it is of ("Todos los tipos"), and a screen reader hears its name.
+
 ### Logo
 The tamal standing, in three quarters and looking right, with a coral bow, on its green square: `apps/app/src/ui/logo.svg` (the app and the favicon). The install icons in `apps/app/public` are drawn from it. See `design/brand/logo-guidelines-v1.md`.
 
@@ -382,7 +388,7 @@ The AI assistant's hint card: Ink background, light text, a 40px maize face tile
 
 ### Motion
 Short and only where it says something. Everything stops with `prefers-reduced-motion`. No animation library: CSS and the browser's own animations, with `--ease-slide` for what travels.
-- **Panel:** in 0.34s, out 0.28s. **Tab:** 0.46s. **Bar:** 0.7s, 0.03s after the one before; from zero when it appears, from the old value when it changes, never again because a panel opened. **Page:** when the place changes in the office, 24px and a fade in 0.22s, while the rail's mark travels in 0.3s.
+- **Panel:** in 0.34s, out 0.28s. **Tab:** 0.46s. **Bar:** 0.7s, 0.03s after the one before; from zero when it appears, from the old value when it changes, never again because a panel opened. **Page:** when the place changes in the office, 24px and a fade in 0.22s, while the rail's mark travels in 0.3s. A `CategoryBar` that has grown answers a filter in 0.25s, with its rows.
 
 ## Do's and Don'ts
 
