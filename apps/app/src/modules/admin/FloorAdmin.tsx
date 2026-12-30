@@ -497,9 +497,9 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
             return (
               <section key={area.id} className="admin-area" aria-labelledby={headingId}>
                 <div className="admin-area-head">
-                  <h3 id={headingId} className="admin-area-name">
+                  <h2 id={headingId} className="admin-area-name">
                     {area.name}
-                  </h3>
+                  </h2>
                   {editing !== key && asking !== key && (
                     <RowActions
                       idKey={area.id}

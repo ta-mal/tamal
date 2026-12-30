@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Finanzas › Tu resumen (#214), against the mock API. Screenshots go where SHOTS says (not
@@ -18,14 +18,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openFinance(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const more = navigation(page).getByRole('button', { name: 'Más' });
-  if (await more.isVisible()) {
-    await more.click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  } else await navigation(page).getByRole('button', { name: 'Finanzas', exact: true }).click();
+  await openPlace(page, 'Finanzas');
   await expect(page.getByTestId('profit')).toBeVisible();
 }
 

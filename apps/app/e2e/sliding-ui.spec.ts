@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { type Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
-import { animationsEnded, navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, signInDemo, openPlace } from './shell-helpers';
 
 /**
  * TM-2053: the three moving pieces of the redesign (`SlidePanel`, `SlideTabs`, `GrowBar`) on
@@ -9,19 +9,8 @@ import { animationsEnded, navigation, signInDemo } from './shell-helpers';
  */
 async function openExpenses(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
-  const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
-  if ((await sections.count()) > 0)
-    await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
-  else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await openPlace(page, 'Finanzas');
+  await page.getByRole('button', { name: 'Gastos y nómina' }).click();
   await expect(page.getByRole('list', { name: 'Gastos de este mes' })).toBeVisible();
 }
 

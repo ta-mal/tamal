@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
 import { pickPeriod, viewPill } from './finance-helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Finanzas › Resumen (#1111, #1355) against the mock API, which answers profit $79,523, sales
@@ -16,16 +16,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function goFinance(page: Page): Promise<void> {
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-    return;
-  }
-  await navigation(page).getByRole('button', { name: 'Más' }).click();
-  await page
-    .getByRole('dialog', { name: 'Más secciones' })
-    .getByRole('button', { name: /^Finanzas/ })
-    .click();
+  await openPlace(page, 'Finanzas');
 }
 
 async function openSummary(page: Page): Promise<void> {

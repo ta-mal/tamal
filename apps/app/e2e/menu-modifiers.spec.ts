@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
 import { openDish } from './menu-helpers';
-import { navigation, signInDemo, SIZES } from './shell-helpers';
+import { signInDemo, SIZES, openPlace } from './shell-helpers';
 
 /** The menu editor's modifier groups, the groups on a dish and "Agotado" (#158), on the
  * manager's side against the mock. Names are unique per run: the mock is shared by every
@@ -10,16 +10,7 @@ const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 
 
 async function openGroups(page: Page): Promise<void> {
   await signInDemo(page, 'gerente');
-  const direct = navigation(page).getByRole('button', { name: 'Menú' });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-  } else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Menú/ })
-      .click();
-  }
+  await openPlace(page, 'Menú');
   await page.getByRole('button', { name: 'Modificadores', exact: true }).click();
   await expect(page.getByRole('button', { name: /Nuevo grupo/ })).toBeVisible();
 }

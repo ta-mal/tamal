@@ -6,7 +6,8 @@ const erp = () => import('./erp');
 const admin = () => import('./admin');
 
 /**
- * Every module of the app, in the order the navigation shows them.
+ * Every module of the app, in the order the navigation shows them: the office's places, then the
+ * point of sale's. `settings` comes after `printers`, which are in both (`accountDestinations`).
  *
  * To add a module: add its id to `ModuleId` (types.ts), an entry here and its texts in
  * `strings.ts` (`S.modules`). To add a screen to a module: add a section here
@@ -18,17 +19,15 @@ const admin = () => import('./admin');
  */
 export const MODULES: readonly ModuleDefinition[] = [
   {
-    id: 'pos',
-    group: 'pos',
-    icon: 'tables',
-    navigation: 'sections',
+    id: 'finance',
+    group: 'erp',
+    icon: 'cash',
+    navigation: 'module',
     sections: [
-      { id: 'floor', anyOf: ['pos.sell'], icon: 'tables' },
-      { id: 'cash', anyOf: ['pos.shift', 'pos.cash_movement'], icon: 'drawer' },
-      // #1245: a waiter's own shift, read-only: whoever may sell has one.
-      { id: 'mine', anyOf: ['pos.sell'], icon: 'clock' },
+      { id: 'summary', anyOf: ['finance.read'], icon: 'cash' },
+      { id: 'expenses', anyOf: ['finance.read'], icon: 'cash' },
     ],
-    load: pos,
+    load: erp,
   },
   {
     id: 'reports',
@@ -53,15 +52,8 @@ export const MODULES: readonly ModuleDefinition[] = [
       // It reads the counts (`inventory.count`) and their money (`costing.read`): whoever writes
       // the inventory holds both, and a PIN session does not.
       { id: 'counts', anyOf: ['inventory.write'], icon: 'count' },
+      { id: 'purchases', anyOf: ['purchasing.read'], icon: 'cart' },
     ],
-    load: erp,
-  },
-  {
-    id: 'purchasing',
-    group: 'erp',
-    icon: 'cart',
-    navigation: 'module',
-    sections: [{ id: 'purchases', anyOf: ['purchasing.read'], icon: 'cart' }],
     load: erp,
   },
   {
@@ -76,37 +68,14 @@ export const MODULES: readonly ModuleDefinition[] = [
     load: erp,
   },
   {
-    id: 'finance',
-    group: 'erp',
-    icon: 'cash',
-    navigation: 'module',
-    railSections: true,
-    sections: [
-      { id: 'summary', anyOf: ['finance.read'], icon: 'cash' },
-      { id: 'expenses', anyOf: ['finance.read'], icon: 'cash' },
-    ],
-    load: erp,
-  },
-  {
-    id: 'alerts',
-    group: 'erp',
-    icon: 'bell',
-    navigation: 'module',
-    sections: [{ id: 'inbox', anyOf: ['alerts.read'], icon: 'bell' }],
-    load: erp,
-  },
-  {
     id: 'catalog',
     group: 'admin',
     icon: 'book',
     navigation: 'module',
+    more: 'phone',
     // Everyone who sells holds `catalog.read` (the POS reads the menu), so reading alone does
     // not open the editor: changing the menu does.
-    sections: [
-      { id: 'menu', anyOf: ['catalog.write'], icon: 'book' },
-      { id: 'floor', anyOf: ['catalog.write'], icon: 'book' },
-      { id: 'stations', anyOf: ['catalog.write'], icon: 'book' },
-    ],
+    sections: [{ id: 'menu', anyOf: ['catalog.write'], icon: 'book' }],
     load: admin,
   },
   {
@@ -114,7 +83,35 @@ export const MODULES: readonly ModuleDefinition[] = [
     group: 'admin',
     icon: 'users',
     navigation: 'module',
+    more: 'phone',
     sections: [{ id: 'people', anyOf: ['staff.manage'], icon: 'users' }],
+    load: admin,
+  },
+  {
+    id: 'alerts',
+    group: 'erp',
+    icon: 'bell',
+    navigation: 'module',
+    more: true,
+    sections: [{ id: 'inbox', anyOf: ['alerts.read'], icon: 'bell' }],
+    load: erp,
+  },
+  {
+    id: 'floor',
+    group: 'admin',
+    icon: 'tables',
+    navigation: 'module',
+    more: true,
+    sections: [{ id: 'areas', anyOf: ['catalog.write'], icon: 'tables' }],
+    load: admin,
+  },
+  {
+    id: 'stations',
+    group: 'admin',
+    icon: 'flame',
+    navigation: 'module',
+    more: true,
+    sections: [{ id: 'list', anyOf: ['catalog.write'], icon: 'flame' }],
     load: admin,
   },
   {
@@ -122,23 +119,28 @@ export const MODULES: readonly ModuleDefinition[] = [
     group: 'admin',
     icon: 'tablet',
     navigation: 'module',
+    more: true,
     sections: [{ id: 'paired', anyOf: ['devices.manage'], icon: 'tablet' }],
     load: admin,
   },
   {
-    id: 'settings',
-    group: 'admin',
-    icon: 'sliders',
-    navigation: 'module',
-    sections: [{ id: 'restaurant', anyOf: ['settings.manage'], icon: 'sliders' }],
-    load: admin,
+    id: 'pos',
+    group: 'pos',
+    icon: 'tables',
+    navigation: 'sections',
+    sections: [
+      { id: 'floor', anyOf: ['pos.sell'], icon: 'tables' },
+      { id: 'cash', anyOf: ['pos.shift', 'pos.cash_movement'], icon: 'drawer' },
+      // #1245: a waiter's own shift, read-only: whoever may sell has one.
+      { id: 'mine', anyOf: ['pos.sell'], icon: 'clock' },
+    ],
+    load: pos,
   },
   {
     // #1757 (proposed, "ventas-hoy"): a manager's sales of the day so far, a place of the POS
     // family beside Caja on the tablet's rail: for who may reopen (a manager, an owner or an
     // admin; never support, who sells nothing). The screen reads `GET /v1/reports/sales`, which
-    // the server answers only to `reports.read`. After the admin areas, so the phone's bar keeps
-    // its places.
+    // the server answers only to `reports.read`.
     id: 'today',
     group: 'pos',
     icon: 'chart',
@@ -149,18 +151,28 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     // The printers belong to the tablet, and a PIN session never holds `devices.manage`, so they
     // are a place of the POS family for whoever may void (a manager's authority): the contract
-    // has no printer permission. Last in the list so the phone's bar keeps its places (#167).
+    // has no printer permission (#167). An account finds them in "Más" (`accountDestinations`).
     id: 'printers',
     group: 'pos',
     icon: 'printer',
     navigation: 'sections',
+    more: true,
     sections: [{ id: 'list', anyOf: ['pos.void'], icon: 'printer' }],
     load: pos,
   },
   {
+    id: 'settings',
+    group: 'admin',
+    icon: 'sliders',
+    navigation: 'module',
+    more: true,
+    sections: [{ id: 'restaurant', anyOf: ['settings.manage'], icon: 'sliders' }],
+    load: admin,
+  },
+  {
     // TM-1407: the kitchen's own screen, for the web pilot: the tickets sent to a station and a
     // "Listo" tap. Whoever holds `pos.kitchen` (a cook with their own PIN, TM-1441) may clear a
-    // ticket. Last, so the phone's bar keeps its places.
+    // ticket.
     id: 'kitchen',
     group: 'pos',
     icon: 'clock',

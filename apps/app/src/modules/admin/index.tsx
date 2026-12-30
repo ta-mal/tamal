@@ -13,12 +13,10 @@ function builtScreens(
   admin: AdminContextValue,
 ): Record<string, ReactNode> {
   if (moduleId === 'catalog') {
-    return {
-      menu: <MenuScreen api={admin.api} onExpired={admin.onExpired} />,
-      floor: <FloorAdmin admin={admin} />,
-      stations: <StationsAdmin admin={admin} />,
-    };
+    return { menu: <MenuScreen api={admin.api} onExpired={admin.onExpired} /> };
   }
+  if (moduleId === 'floor') return { areas: <FloorAdmin admin={admin} /> };
+  if (moduleId === 'stations') return { list: <StationsAdmin admin={admin} /> };
   if (moduleId === 'staff') {
     return { people: <StaffAdmin admin={admin} /> };
   }

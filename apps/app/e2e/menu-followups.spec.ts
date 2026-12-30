@@ -1,6 +1,6 @@
 import { expect, type Page, test } from './scoped';
 import { openDish } from './menu-helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /** TM-820 follow-ups on the menu editor: a dish in an archived category, where focus lands when
  * a form closes or an option row goes, and the screen-reader text of option errors and of the
@@ -9,16 +9,7 @@ const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 
 
 async function openMenu(page: Page): Promise<void> {
   await signInDemo(page, 'gerente');
-  const direct = navigation(page).getByRole('button', { name: 'Menú' });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-  } else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Menú/ })
-      .click();
-  }
+  await openPlace(page, 'Menú');
   await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
 }
 

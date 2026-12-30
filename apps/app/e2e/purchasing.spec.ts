@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Compras (#202), against the mock API, which really reads the XML and remembers. The invented
@@ -18,20 +18,15 @@ const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exa
 const card = (page: Page, text: string) =>
   page.locator('.buy-cards > li').filter({ hasText: text });
 
-async function go(page: Page, place: string): Promise<void> {
-  const more = navigation(page).getByRole('button', { name: 'Más' });
-  if (await more.isVisible()) {
-    await more.click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: new RegExp(`^${place}`) })
-      .click();
-  } else await navigation(page).getByRole('button', { name: place }).click();
+/** Compras is a tab of Inventario (TM-2054). */
+async function openPurchasesTab(page: Page): Promise<void> {
+  await openPlace(page, 'Inventario');
+  await page.getByRole('button', { name: 'Compras', exact: true }).click();
 }
 async function openPurchases(page: Page, who: 'gerente' | 'dueño' = 'dueño'): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' }); // axe reads a sheet that is still fading in
   await signInDemo(page, who);
-  await go(page, 'Compras');
+  await openPurchasesTab(page);
   await expect(row(page, 'Carnes Selectas')).toBeVisible();
 }
 const upload = (page: Page, buffer: Buffer, name = 'factura.xml') =>
@@ -253,7 +248,7 @@ test('the second invoice remembers; the first one again says it is already there
 
   // the storeroom has what came in the two: 0.7 + 9 + 20 kg
   await page.keyboard.press('Escape');
-  await go(page, 'Inventario');
+  await click(page, 'Insumos');
   const avocado = page
     .getByRole('list', { name: 'Insumos', exact: true })
     .getByRole('button', { name: /^Aguacate/ });
@@ -403,8 +398,8 @@ test('a failure keeps the answers, a double tap saves once, and leaving asks', a
   await expect(page.getByText('Todo aclarado')).toBeVisible();
 
   // another module and back: the answers are still there
-  await go(page, 'Inventario');
-  await go(page, 'Compras');
+  await openPlace(page, 'Reportes');
+  await openPurchasesTab(page);
   await expect(page.getByRole('heading', { name: 'Factura A-1042' })).toBeVisible();
   await expect(page.getByText('Todo aclarado')).toBeVisible();
   await page.locator('.buy-back').click();
@@ -439,7 +434,7 @@ test('no purchases yet, and a list that could not load', async ({ page }) => {
     fail ? route.abort() : route.fulfill({ json: { items: [], next_cursor: null } }),
   );
   await signInDemo(page, 'dueño');
-  await go(page, 'Compras');
+  await openPurchasesTab(page);
   await expect(page.getByText(/^No se pudo cargar\./)).toBeVisible();
   fail = false;
   await click(page, 'Intentar de nuevo');
@@ -620,7 +615,7 @@ test('leaving while it is saved ends the same, and says nothing false', async ({
     await route.continue();
   });
   await click(page, 'Guardar compra');
-  await go(page, 'Inventario');
+  await openPlace(page, 'Reportes');
   release();
   await expect(page.getByText('Compra guardada')).toBeVisible();
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
@@ -671,8 +666,8 @@ test('coming back after a lost answer remembers what was the same', async ({ pag
   await click(page, 'Guardar compra');
   await expect(page.getByRole('alert').getByText(/^No se pudo guardar/)).toBeVisible();
   await page.unrouteAll();
-  await go(page, 'Inventario');
-  await go(page, 'Compras');
+  await openPlace(page, 'Reportes');
+  await openPurchasesTab(page);
   await click(page, 'Guardar compra');
   await expect(page.getByText('Compra guardada')).toBeVisible();
   await expect(page.getByText(/^Vuelve a contar Jitomate/)).toBeVisible();
@@ -696,4 +691,19 @@ test('an answer changed after a failed save asks for no count', async ({ page })
   await click(page, 'Guardar compra');
   await expect(page.getByRole('button', { name: 'Deshacer' })).toBeVisible();
   await expect(page.getByText(/^Vuelve a contar/)).toHaveCount(0);
+});
+
+test('while an invoice is read, no tab of Inventario takes it away (TM-2054)', async ({ page }) => {
+  await openPurchases(page);
+  let release: () => void = () => undefined;
+  const wait = new Promise<void>((done) => (release = done));
+  await page.route('**/v1/purchases/import/cfdi', async (route) => {
+    await wait;
+    await route.abort();
+  });
+  await upload(page, Buffer.from('<x/>'));
+  const tab = page.getByRole('button', { name: 'Insumos', exact: true });
+  await expect(tab).toBeDisabled();
+  release();
+  await expect(tab).toBeEnabled();
 });

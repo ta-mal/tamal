@@ -45,6 +45,8 @@ export interface InventoryAccess {
   canReceive: boolean;
   /** `purchasing.read`: the suggested order. */
   canOrder: boolean;
+  /** `finance.write`: a line of an invoice can be saved as an expense. */
+  canSpend: boolean;
 }
 
 const said = (error: unknown) =>

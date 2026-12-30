@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from './scoped';
-import { animationsEnded, navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, openPlace, signInDemo } from './shell-helpers';
 
 /**
  * Costos (#191, redone in #2064), against the mock. The storeroom (prices, recipes) is this
@@ -11,16 +11,7 @@ import { animationsEnded, navigation, signInDemo } from './shell-helpers';
 
 /** "Costos" is in the bar or rail; on a phone it sits behind "Más". */
 async function goCosting(page: Page): Promise<void> {
-  const direct = navigation(page).getByRole('button', { name: 'Costos' });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-    return;
-  }
-  await navigation(page).getByRole('button', { name: 'Más' }).click();
-  await page
-    .getByRole('dialog', { name: 'Más secciones' })
-    .getByRole('button', { name: 'Costos' })
-    .click();
+  await openPlace(page, 'Costos');
 }
 
 const TABLET = { width: 1180, height: 820 };
