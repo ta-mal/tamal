@@ -75,6 +75,11 @@ export function Counts({ access, place, tabs, picker, asked }: SectionProps) {
   );
   const shown = counts.find((c) => c.id === chosen) ?? counts[0];
   const item = items.find((i) => i.id === open);
+  /** A count made in the panel is a newer one: the page stays on this. */
+  const openHere = (count: string) => (ingredient: string) => {
+    setChosen(count);
+    setOpen(ingredient);
+  };
   return (
     <>
       <header className="inv-top">
@@ -105,7 +110,7 @@ export function Counts({ access, place, tabs, picker, asked }: SectionProps) {
         </div>
       )}
       {shown !== undefined && (
-        <Found access={access} id={shown.id} items={items} onOpen={setOpen}>
+        <Found access={access} id={shown.id} items={items} onOpen={openHere(shown.id)}>
           {picker}
           <div className="field inv-when">
             <label htmlFor={when}>{K.ver}</label>

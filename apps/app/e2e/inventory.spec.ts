@@ -586,6 +586,82 @@ test.describe('the level of each insumo and its panel (#2067)', () => {
     await expect(row(page, 'Aguacate Hass')).toHaveText(/3 kg.*8 kg/);
   });
 
+  test('a save with no answer, then put back with no network, is not taken as nothing to save', async ({
+    page,
+  }) => {
+    await openInventory(page);
+    let down = false;
+    await page.route(/\/v1\/(ingredients|inventory\/stock)(\?|$)/, (route) =>
+      down ? route.abort() : route.fallback(),
+    );
+    // each arrives, its answer does not, and the network goes with it
+    await page.route(/\/v1\/(ingredients\/[^/?]+|inventory\/quick-counts)$/, async (route) => {
+      if (route.request().method() === 'GET' || down) return route.fallback();
+      down = true;
+      await route.fetch();
+      return route.abort();
+    });
+    const box = panelOf(page);
+    const unsure = box.getByText('No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.');
+
+    await row(page, 'Aguacate Hass').click();
+    await box.getByLabel('Máximo (kg)').fill('10');
+    await save(page);
+    await expect(box.getByText(/^No se pudo guardar/)).toBeVisible();
+    await box.getByLabel('Máximo (kg)').fill('8');
+    await save(page);
+    await expect(unsure).toBeVisible();
+    down = false;
+    await save(page); // reads what there is: 10, so the 8 is a change
+    await expect(row(page, 'Aguacate Hass')).toContainText('10 kg');
+    await expect(unsure).toHaveCount(0);
+    await page.unroute(/\/v1\/(ingredients\/[^/?]+|inventory\/quick-counts)$/);
+    await save(page);
+    await expect(box).toHaveCount(0);
+    await expect(row(page, 'Aguacate Hass')).toHaveText(/3 kg.*8 kg/);
+  });
+
+  test('a count with no answer, then erased: the list has it once the panel closes', async ({
+    page,
+  }) => {
+    await openInventory(page);
+    let down = false;
+    await page.route(/\/v1\/(ingredients|inventory\/stock)(\?|$)/, (route) =>
+      down ? route.abort() : route.fallback(),
+    );
+    await page.route('**/v1/inventory/quick-counts', async (route) => {
+      down = true;
+      await route.fetch();
+      return route.abort();
+    });
+    await row(page, 'Aguacate Hass').click();
+    const box = panelOf(page);
+    await box.getByLabel('Cantidad contada (kg)').fill('2');
+    await save(page);
+    await expect(box.getByText(/^No se pudo guardar/)).toBeVisible();
+    await box.getByLabel('Cantidad contada (kg)').fill('');
+    await save(page);
+    await expect(box.getByText(/^No sabemos si se guardó/)).toBeVisible();
+    down = false;
+    await box.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(box).toHaveCount(0);
+    await expect(row(page, 'Aguacate Hass')).toContainText('2 kg');
+  });
+
+  test('a count corrected at once leaves one Deshacer, of the last', async ({ page }) => {
+    await openInventory(page);
+    for (const qty of ['4.5', '5']) {
+      await row(page, 'Aguacate Hass').click();
+      await panelOf(page).getByLabel('Cantidad contada (kg)').fill(qty);
+      await save(page);
+      await expect(page.getByText(`Conteo guardado: ${qty} kg de Aguacate Hass`)).toBeVisible();
+      await expect(panelOf(page)).toHaveCount(0);
+    }
+    await expect(page.getByRole('button', { name: 'Deshacer', exact: true })).toHaveCount(1);
+    await click(page, 'Deshacer');
+    await expect(row(page, 'Aguacate Hass')).toContainText('4.5 kg');
+  });
+
   test('two insumos with the same name can still be counted', async ({ page }) => {
     await page.route(/\/v1\/ingredients(\?|$)/, async (route) => {
       const response = await route.fetch();

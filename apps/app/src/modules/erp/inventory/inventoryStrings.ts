@@ -267,6 +267,7 @@ export const INVENTORY_ES = {
       `${short(name)} ya está en la receta. Cambia su cantidad.`,
     rinde: 'Escribe cuánto rinde, por ejemplo 2 L.',
     guardar: 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.',
+    sinRespuesta: 'No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.',
     revisar: 'No se pudo revisar. Revisa tu conexión e intenta de nuevo.',
     cargar: 'No se pudo cargar. Revisa tu conexión e intenta de nuevo.',
   },

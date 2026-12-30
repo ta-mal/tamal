@@ -23,6 +23,7 @@ import {
   type InventoryAccess,
   Loading,
   Mark,
+  noAnswer,
   Num,
   Qty,
   sayWithUndo,
@@ -205,6 +206,10 @@ export function IngredientPanel({
   const [tried, setTried] = useState(false);
   /** The count that was sent and its key: the same one again is a retry, never a second count. */
   const sent = useRef<{ qty: string; key: string } | null>(null);
+  /** What was sent with no answer, and the list of then: it may be stored until another is read. */
+  const [doubt, setDoubt] = useState<{ fields: (keyof Fields)[]; list: typeof all } | null>(null);
+  const [warned, setWarned] = useState(false);
+  const unread = doubt !== null && doubt.list === all;
   const { saving, failure, save } = useSave(onExpired);
   const put = (change: Partial<Fields>) => {
     setMine((f) => ({ ...f, ...change }));
@@ -260,6 +265,7 @@ export function IngredientPanel({
       T.avisos.conteoDeshecho,
       () => api.call('undoCount', { path: { id: made.id } }),
       onSaved,
+      `count-${item.id}`, // a correction takes the place of what it corrects
     );
   };
   const saveRest = async () => {
@@ -285,14 +291,29 @@ export function IngredientPanel({
       });
       return;
     }
+    // Put back after a save with no answer: `now` may not be what the server has.
+    if (unread && doubt.fields.some((k) => !changed.includes(k))) {
+      setWarned(true);
+      onSaved();
+      return;
+    }
+    setWarned(false);
     if (changed.length === 0) {
       onClose();
       return;
     }
     save(async () => {
+      const rest = changed.filter((k) => k !== 'count');
+      let sending: (keyof Fields)[] = ['count'];
       try {
         if (counted !== null) await saveCount(counted);
-        if (changed.some((k) => k !== 'count')) await saveRest();
+        sending = rest;
+        if (rest.length > 0) await saveRest();
+      } catch (error) {
+        if (noAnswer(error)) {
+          setDoubt({ fields: [...(unread ? doubt.fields : []), ...sending], list: all });
+        }
+        throw error;
       } finally {
         // also after a failure: it may have been saved, and a retry needs the version of now
         onSaved();
@@ -321,13 +342,16 @@ export function IngredientPanel({
       title={was.name}
       dirty={changed.length > 0}
       busy={saving}
-      onClose={onClose}
+      onClose={() => {
+        if (unread) onSaved();
+        onClose();
+      }}
       {...(canWrite && {
         footer: (
           <>
-            {failure !== null && (
+            {(failure !== null || (warned && unread)) && (
               <p className="field-error" role="alert">
-                {failure}
+                {warned && unread ? T.errores.sinRespuesta : failure}
               </p>
             )}
             <button type="submit" form={formId} className="btn btn-primary" disabled={saving}>

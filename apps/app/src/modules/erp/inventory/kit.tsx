@@ -50,6 +50,10 @@ export interface InventoryAccess {
 const said = (error: unknown) =>
   isApiError(error) && !error.unreachable ? error.messageEs : T.errores.guardar;
 
+/** It may be stored: nothing came back, or a proxy answered for the server. */
+export const noAnswer = (error: unknown) =>
+  !isApiError(error) || error.unreachable || error.status >= 500;
+
 /** What a section of the module gets. */
 export interface SectionProps {
   access: InventoryAccess;
