@@ -2,6 +2,7 @@
  * The pure rules of Finanzas › Nómina and El mes (#1118, #2061): what counts in a month and which
  * weeks have no payroll. Amounts are integer centavos.
  */
+import { type ClosedDays, isoWeekday } from '../goals';
 import type { LocationRef, PayrollEntry, RecurringExpense } from '@tamal/api-client';
 import type { DateRange } from '../summary';
 import { addDays } from './payroll';
@@ -56,9 +57,6 @@ export function monthName(start: string, today: string): string {
 export const runsOn = (c: RecurringExpense, day: string): boolean =>
   c.starts_on <= day && (c.ends_on == null || c.ends_on >= day);
 
-/** ISO weekday: 1 = Monday. */
-export const weekday = (day: string): number => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
-
 /** The days of `range`, inside one month, that a monthly cost is charged to (`app.spread_over_days`). */
 export function chargedDays(
   cost: Pick<RecurringExpense, 'proration' | 'starts_on' | 'ends_on'>,
@@ -68,7 +66,7 @@ export function chargedDays(
   let days = 0;
   for (let d = range.start; d <= range.end; d = addDays(d, 1)) {
     if (d < cost.starts_on || (cost.ends_on != null && d > cost.ends_on)) continue;
-    if (cost.proration === 'calendar_days' || !closed.includes(weekday(d))) days += 1;
+    if (cost.proration === 'calendar_days' || !closed.includes(isoWeekday(d))) days += 1;
   }
   return days;
 }
@@ -99,9 +97,6 @@ export function payrollMonths(entries: readonly PayrollEntry[], today: string): 
   return months;
 }
 
-/** The ISO weekdays each branch does not open, by its id (`Location.closed_weekdays`). */
-export type ClosedDays = ReadonlyMap<string, readonly number[]>;
-
 /** Days of a week of a branch with no payroll. */
 export interface Gap extends DateRange {
   place: LocationRef;
@@ -121,7 +116,7 @@ export function missingPayroll(
 ): Gap[] {
   const gaps: Gap[] = [];
   const last = monthEnd(month);
-  for (let end = addDays(month, 7 - weekday(month)); end <= last; end = addDays(end, 7)) {
+  for (let end = addDays(month, 7 - isoWeekday(month)); end <= last; end = addDays(end, 7)) {
     const start = addDays(end, -6);
     for (const place of places) {
       const free = (d: string) =>
@@ -130,9 +125,9 @@ export function missingPayroll(
         !entries.some(
           (e) => e.location_id === place.id && e.period_start <= d && e.period_end >= d,
         );
+      const lacks = (d: string) => free(d) && !closed.get(place.id)?.includes(isoWeekday(d));
       let owed = start;
-      while (owed <= end && !(free(owed) && !(closed.get(place.id) ?? []).includes(weekday(owed))))
-        owed = addDays(owed, 1);
+      while (owed <= end && !lacks(owed)) owed = addDays(owed, 1);
       if (owed > end || owed > today) continue;
       let [from, to] = [owed, owed];
       while (free(addDays(from, -1))) from = addDays(from, -1);
@@ -163,6 +158,8 @@ export interface FixedRow {
  * The fixed costs inside `range` (one month, or its days so far), by category: what the income
  * statement says of the category (`said`) without the expenses recorded in it. The API gives no
  * figure per cost, so two costs of one category are one row.
+ * shortcut: an expense recorded between the two reads counts as fixed until the next read; a figure of
+ * the fixed costs in the API ends that.
  */
 export function fixedOfMonth({
   said,

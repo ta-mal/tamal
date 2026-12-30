@@ -370,7 +370,7 @@ A solid fill on `--bar-track`, 14px tall with 6px corners (26px and 8px when it 
 - **"Más":** a `SlidePanel` with one row per page: icon, name, count.
 
 ### A total and its categories (`ui/CategoryBar`, `ui/CategoryChip`, `ui/MovingRows`)
-- **Bar:** the total large, and beside it one bar that is that total, split by category, with each name, amount and percent under it. Under one percent is "<1%", and its part is still seen. A category picked in a filter leaves the others in the bar, faded.
+- **Bar:** the total large, and beside it one bar that is that total, split by category, with each name, amount and percent under it. Under one percent is "<1%", and its part is still seen. A category picked in a filter leaves the others in the bar, faded. When each row of the list is a part (the weeks of Nómina), the row carries the colour and the percent and there is no legend; those colours go by turns and belong to no concept.
 - **Chip:** the category's name in ink on its colour, 13px, under what the row is about.
 - **Rows:** when a filter changes, what goes fades and the rest moves up, 250ms. The figures change at once.
 - **Filters above it:** in one row and without labels over them: each says what it is of ("Todos los tipos"), and a screen reader hears its name.

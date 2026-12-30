@@ -18,17 +18,15 @@ export function CategoryBar({
   label,
   parts,
   only,
-  legend = true,
 }: {
   title: string;
-  /** What the parts are, for a screen reader. */
-  label: string;
+  /** What the parts are, for a screen reader. Left out: no legend, when the rows under the bar already
+   *  say each part with its colour. */
+  label?: string;
   /** Always in the same order. One worth 0 is not named, and its part shrinks away. */
   parts: readonly CategoryPart[];
   /** The category that was picked: the others stay in the bar, faded. */
   only?: string | undefined;
-  /** False when the rows under the bar already say each part, with its colour. */
-  legend?: boolean;
 }) {
   // it grows calmly the first time and answers a filter quickly
   const [grown, setGrown] = useState(false);
@@ -49,7 +47,7 @@ export function CategoryBar({
           }}
         >
           <GrowBar parts={parts.map((p) => ({ ...p, dim: dim(p.id) }))} max={total} />
-          {legend && (
+          {label !== undefined && (
             <ul aria-label={label}>
               {parts.map(
                 (p, at) =>

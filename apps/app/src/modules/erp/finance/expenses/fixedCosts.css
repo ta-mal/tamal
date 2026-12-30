@@ -160,8 +160,10 @@
   font-weight: 500;
   color: var(--muted-foreground);
 }
-.ledger-line:has(button.expense-what:hover) {
-  background: var(--bar-track);
+@media (hover: hover) {
+  .ledger-line:has(button.expense-what:hover) {
+    background: var(--bar-track);
+  }
 }
 @media (min-width: 720px) {
   /* the column says it to the eye */

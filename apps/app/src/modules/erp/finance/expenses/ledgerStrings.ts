@@ -26,6 +26,7 @@ export const LEDGER_ES = {
     failed: 'No pudimos guardar. Intenta de nuevo.',
     retry: 'Reintentar',
     unknown: 'El servidor no contestó y no sabemos si se guardó. Reintenta.',
+    deleteUnknown: 'El servidor no contestó y no sabemos si se eliminó. Reintenta.',
   },
   fixed: {
     title: 'Costos fijos al mes',
@@ -80,7 +81,6 @@ export const LEDGER_ES = {
     remove: 'Eliminar',
     removeBody: 'Ya no contará en el estado de resultados.',
     deleted: 'Nómina eliminada',
-    deleteUnknown: 'El servidor no contestó y no sabemos si se eliminó. Reintenta.',
   },
   terminals: {
     title: 'Terminales',

@@ -55,7 +55,7 @@ export function useLedgerWrite(onExpired: () => void) {
         setUnanswered(what);
         setFailure({
           kind: 'other',
-          message: what === 'save' ? T.common.unknown : T.payroll.deleteUnknown,
+          message: what === 'save' ? T.common.unknown : T.common.deleteUnknown,
         });
       } else {
         if (isApiError(error) && NOT_STORED.includes(error.code)) {

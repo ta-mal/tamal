@@ -14,7 +14,6 @@ import { AddButton, Columns, ReadFailed, What } from './LedgerParts';
 import { LedgerSheet, PlaceSelect, useLedgerWrite } from './LedgerSheet';
 import { LEDGER_ES as T } from './ledgerStrings';
 import {
-  type ClosedDays,
   type Gap,
   missingPayroll,
   monthLabel,
@@ -24,6 +23,7 @@ import {
   payrollOf,
   shiftMonth,
 } from './month';
+import type { ClosedDays } from '../goals';
 import {
   addDays,
   deleteQuestion,
@@ -68,7 +68,8 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
     const [entries, places] = await Promise.all([
       api.listAll('listPayrollEntries', {
         query: {
-          start: shiftMonth(monthStart(today), -HISTORY_MONTHS),
+          // six days more: a period of the month before can cover the first week
+          start: addDays(shiftMonth(monthStart(today), -HISTORY_MONTHS), -6),
           end: addDays(today, AHEAD_DAYS),
           limit: 200,
         },
@@ -84,7 +85,9 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
     T.payroll.error,
   );
 
-  const months = payrollMonths(data?.entries ?? [], today);
+  const months = payrollMonths(data?.entries ?? [], today).filter(
+    (m) => m >= shiftMonth(monthStart(today), -HISTORY_MONTHS),
+  );
   const month = chosen !== null && months.includes(chosen) ? chosen : monthStart(today);
   const rows = useMemo(() => payrollOf(data?.entries ?? [], month), [data, month]);
   const gaps = useMemo(
@@ -154,8 +157,6 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
         <div className="expenses-sheet">
           <CategoryBar
             title={T.payroll.title(monthName(month, today))}
-            label={T.payroll.list}
-            legend={false}
             parts={periods.map((id) => ({
               id,
               name: id,
@@ -246,7 +247,7 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
             setEditing(null);
             reload();
           }}
-          onSaved={(made) => {
+          onSaved={(made, retried) => {
             change((d) => ({
               ...d,
               entries: [made, ...d.entries.filter((p) => p.id !== made.id)],
@@ -254,6 +255,7 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
             setSaved(made);
             setEditing(null);
             toast.success(T.payroll.saved);
+            if (retried) reload();
           }}
           onDeleted={(gone) => {
             change((d) => ({ ...d, entries: d.entries.filter((p) => p.id !== gone.id) }));
@@ -298,7 +300,8 @@ export function PayrollSheet({
   gap?: Gap | undefined;
   onClose: () => void;
   onReload: () => void;
-  onSaved: (made: PayrollEntry) => void;
+  /** `retried`: the answer can be an old one, so the list is read again. */
+  onSaved: (made: PayrollEntry, retried: boolean) => void;
   /** The entry was archived. Only an existing entry has it. */
   onDeleted?: (gone: PayrollEntry) => void;
 }) {
@@ -328,12 +331,13 @@ export function PayrollSheet({
     cents !== first.cents || place !== first.place || start !== first.start || end !== first.end;
   const ready = cents > 0 && place !== '' && periodOk(start, end) && (row === null || dirty);
 
-  const create = async () => {
+  const create = async (again: boolean) => {
     onSaved(
       await api.call('createPayrollEntry', {
         body: payrollCreateBody({ cents, place, start, end }),
         idempotencyKey: key,
       }),
+      again,
     );
   };
   const update = async (old: PayrollEntry, again: boolean) => {
@@ -344,13 +348,14 @@ export function PayrollSheet({
           path,
           body: payrollUpdateBody(old, { cents, start, end }),
         }),
+        again,
       );
     } catch (error) {
       if (!again || !isApiError(error) || error.code !== 'version_conflict') throw error;
       // the first try may be what changed it; if this read fails too, it is still not known
       const now = await api.call('getPayrollEntry', { path });
       if (now.amount !== cents || now.period_start !== start || now.period_end !== end) throw error;
-      onSaved(now);
+      onSaved(now, again);
     }
   };
   const remove = async (gone: PayrollEntry) => {
@@ -372,7 +377,7 @@ export function PayrollSheet({
       unanswered={unanswered}
       failure={failure}
       onSave={() => {
-        void run('save', (again) => (row === null ? create() : update(row, again)));
+        void run('save', (again) => (row === null ? create(again) : update(row, again)));
       }}
       onClose={() => {
         if (stale.current) onReload();

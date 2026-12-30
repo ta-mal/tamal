@@ -19,7 +19,8 @@ import { fixedCostCreateBody, fixedCostUpdateBody, perDay, storedFixedCost } fro
 import { AddButton, Columns, ReadFailed, What } from './LedgerParts';
 import { LedgerSheet, PlaceSelect, useLedgerWrite } from './LedgerSheet';
 import { LEDGER_ES as T } from './ledgerStrings';
-import { type ClosedDays, runsOn } from './month';
+import type { ClosedDays } from '../goals';
+import { runsOn } from './month';
 import { shortDate } from './payroll';
 import './fixedCosts.css';
 import { toast } from 'sonner';
@@ -148,6 +149,7 @@ export function FixedCosts({ admin }: { admin: AdminContextValue }) {
                 <ul className="expenses-table" aria-label={T.fixed.list}>
                   {running.map((c) => row(c, true))}
                 </ul>
+                {/* the days as they read, added: no statement figure comes from this */}
                 <p className="ledger-line ledger-total is-fixed" data-row="total">
                   <span className="expense-what">{T.fixed.total}</span>
                   <span className="ledger-day">
@@ -184,7 +186,7 @@ export function FixedCosts({ admin }: { admin: AdminContextValue }) {
             setEditing(null);
             reload();
           }}
-          onSaved={(made) => {
+          onSaved={(made, retried) => {
             const old = editing === 'new' ? null : editing;
             // a new amount of one that had started is a new row on the server: it takes the old one's place
             change((d) => ({
@@ -195,7 +197,7 @@ export function FixedCosts({ admin }: { admin: AdminContextValue }) {
             }));
             setEditing(null);
             toast.success(T.fixed.saved);
-            if (old !== null && old.id !== made.id) reload();
+            if (retried || (old !== null && old.id !== made.id)) reload();
           }}
         />
       )}
@@ -218,7 +220,8 @@ export function FixedCostSheet({
   row: RecurringExpense | null;
   onClose: () => void;
   onReload: () => void;
-  onSaved: (made: RecurringExpense) => void;
+  /** `retried`: the answer can be an old one, so the list is read again. */
+  onSaved: (made: RecurringExpense, retried: boolean) => void;
 }) {
   const { api, onExpired, locations } = admin;
   const ids = useId();
@@ -251,12 +254,13 @@ export function FixedCostSheet({
     from !== '' &&
     (row === null || dirty);
 
-  const create = async () => {
+  const create = async (again: boolean) => {
     onSaved(
       await api.call('createRecurringExpense', {
         body: fixedCostCreateBody({ name, cents, categoryId, place, from }),
         idempotencyKey: key,
       }),
+      again,
     );
   };
   const update = async (old: RecurringExpense, again: boolean) => {
@@ -267,6 +271,7 @@ export function FixedCostSheet({
           path: { id: old.id },
           body: fixedCostUpdateBody(old, form),
         }),
+        again,
       );
     } catch (error) {
       if (!again || !isApiError(error) || error.code !== 'version_conflict') throw error;
@@ -276,7 +281,7 @@ export function FixedCostSheet({
       });
       const stored = storedFixedCost(rows, old, form);
       if (stored === undefined) throw error;
-      onSaved(stored);
+      onSaved(stored, again);
     }
   };
 
@@ -289,7 +294,7 @@ export function FixedCostSheet({
       unanswered={unanswered}
       failure={failure}
       onSave={() => {
-        void run('save', (again) => (row === null ? create() : update(row, again)));
+        void run('save', (again) => (row === null ? create(again) : update(row, again)));
       }}
       onClose={() => {
         if (stale.current) onReload();

@@ -287,6 +287,37 @@ for (const lose of ['network', 'proxy'] as const) {
   });
 }
 
+test('a retry that gets its first answer again shows what the server has now', async ({ page }) => {
+  const api = await serveLedger(page, { lose: 'network' });
+  await openTab(page, 'Nómina');
+  await page.getByRole('button', { name: /^Capturar/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Nueva nómina' });
+  await typeAmount(page, '2810000');
+  await panel.getByRole('button', { name: 'Guardar' }).click();
+  await expect(panel.getByRole('alert')).toHaveText(UNKNOWN);
+  api.lose = 'no';
+  const made = api.payroll[3];
+  if (made !== undefined) api.payroll[3] = { ...made, amount: 3_000_000, version: 2 };
+  await panel.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(panel).toBeHidden();
+  await expect(total(page)).toHaveText('$82,200.00');
+});
+
+test('the oldest month knows the period before it', async ({ page }) => {
+  await serveLedger(page, {
+    payroll: [
+      pay(1, '2025-12-16', '2025-12-31', 100),
+      pay(2, '2026-01-01', '2026-01-15', 200),
+      pay(3, '2026-01-16', '2026-01-31', 300),
+    ],
+  });
+  await openTab(page, 'Nómina');
+  await month(page).selectOption('Enero 2026');
+  await expect(total(page)).toHaveText('$5.00');
+  await expect(page.getByText('Sin capturar')).toHaveCount(0);
+  await expect(month(page).getByRole('option').last()).toHaveText('Enero 2026');
+});
+
 test('closed with no answer, the list says what the server has, or that it is old', async ({
   page,
 }) => {
