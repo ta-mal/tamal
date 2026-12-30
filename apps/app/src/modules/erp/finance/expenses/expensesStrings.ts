@@ -77,6 +77,7 @@ export const EXPENSES_ES = {
     saving: 'Guardando…',
     offline: 'Sin conexión',
     newType: 'Nuevo tipo',
+    typeGone: 'Este tipo ya no se ofrece. Elige otro.',
     needAmount: 'Escribe el monto',
     failed: 'No pudimos guardar el gasto. Intenta de nuevo.',
     close: 'Cerrar',

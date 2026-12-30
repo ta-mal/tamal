@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Locator, Route } from '@playwright/test';
-import { expect, type Page, test } from './scoped';
+import { expect, type Page, SCOPE_HEADER, test } from './scoped';
 import { animationsEnded, navigation, openPlace, signInDemo } from './shell-helpers';
 
 /**
@@ -367,6 +367,84 @@ test('two people rename one type: the other name shows before anything goes over
   await save(sheet).click();
   await expect(sheet).toBeHidden();
   await expect(row(page, 'Alquiler')).toBeVisible();
+});
+
+test('a change with no answer that another person put back: theirs shows, and it is not sent again', async ({
+  page,
+}) => {
+  await openTypes(page);
+  let first = true;
+  await page.route(`**${CATEGORIES}/*`, async (route) => {
+    if (route.request().method() !== 'PATCH' || !first) return route.continue();
+    first = false;
+    await route.fetch();
+    await route.fetch({ postData: { name: 'Renta' } });
+    return route.abort();
+  });
+  await row(page, 'Renta').click();
+  const sheet = panel(page, 'Cambiar tipo de gasto');
+  await sheet.getByLabel('Nombre').fill('Local');
+  await save(sheet).click();
+  await expect(sheet.getByRole('alert')).toContainText('No sabemos si se guardó');
+  await save(sheet).click();
+  await expect(sheet.getByRole('alert')).toContainText('cambió desde que la viste');
+  await expect(sheet.getByLabel('Nombre')).toHaveValue('Renta');
+  await expect(sheet.getByLabel('Nombre')).toBeEditable();
+  await expect(save(sheet)).toBeDisabled();
+});
+
+test('"+ Nuevo tipo" waits while the expense is being saved', async ({ page }) => {
+  await signInDemo(page, 'dueño');
+  const expense = await openExpense(page);
+  await expense.getByRole('button', { name: '5', exact: true }).click();
+  await expense.getByRole('button', { name: 'Mantenimiento' }).click();
+  await expense.getByRole('button', { name: 'Tarjeta' }).click();
+  let go: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route('**/v1/finance/expenses', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    return route.continue();
+  });
+  const another = expense.getByRole('button', { name: 'Nuevo tipo' });
+  await expect(another).toBeEnabled();
+  await save(expense).click();
+  await expect(another).toBeDisabled();
+  go();
+  await expect(expense).toBeHidden();
+});
+
+test('a type deactivated by another person while Nuevo gasto is open: it says so, and another is chosen', async ({
+  page,
+}) => {
+  await signInDemo(page, 'dueño');
+  const read = page.waitForResponse((r) => r.url().includes(CATEGORIES));
+  const expense = await openExpense(page);
+  const { items } = (await (await read).json()) as { items: { id: string; name: string }[] };
+  const gone = items.find((c) => c.name === 'Mantenimiento')?.id ?? '';
+  await expense.getByRole('button', { name: '5', exact: true }).click();
+  await expense.getByRole('button', { name: 'Mantenimiento' }).click();
+  await expense.getByRole('button', { name: 'Tarjeta' }).click();
+  await page.evaluate(
+    async ([url, scope]) => {
+      await fetch(url ?? '', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', 'x-mock-scope': scope ?? '' },
+        body: '{"is_active":false}',
+      });
+    },
+    [`${CATEGORIES}/${gone}`, (await (await read).request().allHeaders())[SCOPE_HEADER]],
+  );
+  await save(expense).click();
+  const category = expense.getByRole('group', { name: 'Categoría' });
+  await expect(expense.getByRole('alert')).toHaveText('Este tipo ya no se ofrece. Elige otro.');
+  await expect(category.getByRole('button', { name: 'Mantenimiento' })).toHaveCount(0);
+  await expect(save(expense)).toBeDisabled();
+  await expect(expense.getByTestId('expense-amount')).toHaveText('$0.05');
+  await category.getByRole('button', { name: 'Insumos varios' }).click();
+  await expect(expense.getByRole('alert')).toHaveCount(0);
+  await save(expense).click();
+  await expect(expense).toBeHidden();
+  await expect(page.getByText('Gasto guardado')).toBeVisible();
 });
 
 test('Ajustes still opens when the file of the types does not arrive', async ({ page }) => {

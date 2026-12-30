@@ -111,6 +111,16 @@ export function ExpenseSheet({
   const chosenHidden = categoryId !== null && !shown.some((c) => c.id === categoryId);
   const chosen = chosenHidden ? active.find((c) => c.id === categoryId) : undefined;
 
+  /** Deactivated by somebody else since it was chosen here. */
+  const gone =
+    categoryId !== null &&
+    categoryId !== expense?.category_id &&
+    !active.some((c) => c.id === categoryId);
+  const choose = (id: string) => {
+    if (gone) setFailure(null); // what it said was about the other one
+    setCategoryId(id);
+  };
+
   const dirty =
     cents !== (expense?.amount ?? 0) ||
     categoryId !== (expense?.category_id ?? null) ||
@@ -123,6 +133,7 @@ export function ExpenseSheet({
   const ready =
     cents > 0 &&
     categoryId !== null &&
+    !gone &&
     method !== null &&
     place !== '' &&
     (expense === undefined || (dirty && date !== ''));
@@ -191,7 +202,8 @@ export function ExpenseSheet({
       } else {
         if (noAnswer(error)) unanswered.current = true;
         setFailure(isApiError(error) && !error.unreachable ? error.messageEs : T.sheet.failed);
-        if (isApiError(error) && error.status === 404) onStale(); // deleted elsewhere
+        // deleted elsewhere, or its new type was deactivated
+        if (isApiError(error) && (error.status === 404 || error.status === 422)) onStale();
       }
       setSaving(false);
     }
@@ -229,6 +241,7 @@ export function ExpenseSheet({
       else {
         if (noAnswer(error)) unanswered.current = true;
         setFailure(isApiError(error) && !error.unreachable ? error.messageEs : T.sheet.failed);
+        if (isApiError(error) && error.status === 422) onStale(); // its type may be deactivated
       }
       setSaving(false);
     }
@@ -374,8 +387,13 @@ export function ExpenseSheet({
                 label: c.name,
               }))}
               value={categoryId}
-              onChange={setCategoryId}
+              onChange={choose}
             />
+            {gone && (
+              <p className="field-error" role="alert">
+                {T.sheet.typeGone}
+              </p>
+            )}
             <div className="expense-more-row">
               {active.length > top.length && (
                 <button
@@ -392,6 +410,7 @@ export function ExpenseSheet({
               <button
                 type="button"
                 className="pos-chip expense-more"
+                disabled={saving}
                 onClick={() => {
                   setNaming(true);
                 }}
@@ -471,7 +490,7 @@ export function ExpenseSheet({
               </div>
             </details>
           )}
-          {failure !== null && (
+          {failure !== null && !gone && (
             <p className="notice notice-error" role="alert">
               {failure}
             </p>
@@ -484,7 +503,7 @@ export function ExpenseSheet({
           all={data.categories}
           onSaved={(made) => {
             onCategory(made);
-            setCategoryId(made.id);
+            choose(made.id);
             setNaming(false);
           }}
           onStale={onStale}

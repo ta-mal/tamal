@@ -101,3 +101,31 @@ def test_a_category_is_remembered_with_the_first_free_color() -> None:
     names = [c["name"] for c in mine.get(url).json()["items"]]
     assert "Local" in names and "Publicidad" not in names
     assert off.json() in mine.get(url, params={"include_inactive": True}).json()["items"]
+
+
+def test_an_expense_does_not_take_an_inactive_category() -> None:
+    mine = TestClient(app, headers={"X-Mock-Scope": str(uuid4())})
+    url = "/v1/finance/expenses"
+    kinds = {c["name"]: c["id"] for c in _items(mine, "/v1/finance/expense-categories")}
+    off = kinds["Mantenimiento"]
+    mine.patch(f"/v1/finance/expense-categories/{off}", json={"is_active": False})
+    kept = next(e for e in _items(mine, url) if e["category_id"] == off)
+    other = next(e for e in _items(mine, url) if e["category_id"] != off)
+    new = {k: kept[k] for k in ("location_id", "category_id", "amount", "payment_method")}
+    for refused in (
+        mine.post(url, json=new),
+        mine.patch(f"{url}/{other['id']}", json={"category_id": off}),
+        mine.post(url, json={**new, "category_id": str(uuid4())}),
+    ):
+        error = refused.json()["error"]
+        assert (refused.status_code, error["code"]) == (422, "validation_error")
+        assert error["details"][0]["field"] == "category_id"
+    # the one that has it keeps it
+    same = {"category_id": off, "description": "Fuga"}
+    assert mine.patch(f"{url}/{kept['id']}", json=same).status_code == 200
+    assert mine.post(url, json={**new, "category_id": kinds["Renta"]}).status_code == 201
+
+
+def _items(of: TestClient, url: str) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = of.get(url).json()["items"]
+    return rows

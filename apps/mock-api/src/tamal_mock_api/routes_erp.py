@@ -1020,13 +1020,8 @@ crud(
     write=P.finance_write,
     listed=False,
     what_es="expense",
-    build=lambda b: f.Expense(
-        id=uuid4(),
-        version=1,
-        created_by=demo.MARISOL,
-        created_at=_now(),
-        **{**b.model_dump(), "business_date": b.business_date or demo.TODAY},
-    ),
+    build=lambda b: STATE.inventory.create_expense(b),
+    patch=lambda old, body: STATE.inventory.patch_expense(old, body),
 )
 crud(
     router,

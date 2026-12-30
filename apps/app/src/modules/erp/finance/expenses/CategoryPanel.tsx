@@ -130,9 +130,10 @@ export function CategoryPanel({
       onSaved(now);
       return;
     }
-    // theirs, except in what only this person touched: nothing goes over a change unseen
+    // theirs, except in what only this person touched: nothing goes over a change unseen. In doubt,
+    // all of theirs: a value equal to `start` may be one put back over the save with no answer
     const both = differ(theirs, start);
-    const mine = changed.filter((field) => !both.includes(field));
+    const mine = doubt ? [] : changed.filter((field) => !both.includes(field));
     setTyped({ ...theirs, ...Object.fromEntries(mine.map((field) => [field, typed[field]])) });
     setStart(theirs);
     setCategory(now);

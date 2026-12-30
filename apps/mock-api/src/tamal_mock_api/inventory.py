@@ -17,7 +17,7 @@ from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.catalog import MenuItem
-from tamal_contracts.common import ErrorCode, Model, PaletteColor
+from tamal_contracts.common import ErrorCode, ErrorDetail, Model, PaletteColor
 from tamal_contracts.pos import PaymentMethod
 from tamal_contracts.variance import over_tolerance, variance
 from tamal_mock_api import demo
@@ -650,6 +650,33 @@ class InventoryState:
     def expenses_of(self, id: UUID) -> list[f.Expense]:
         mine = self.purchase_expenses.get(id, set())
         return [e for e in self.expenses if e.id in mine]
+
+    def check_category(self, id: UUID) -> None:
+        """The real API's `app.expense_check`: a category it has, and an active one."""
+        if not any(c.id == id and c.is_active for c in self.categories):
+            raise ApiError(
+                422,
+                ErrorCode.validation_error,
+                "The catalog refuses this expense.",
+                "Revisa los datos e intenta de nuevo.",
+                details=[ErrorDetail(field="category_id", message="refused")],
+            )
+
+    def create_expense(self, body: f.ExpenseCreate) -> f.Expense:
+        self.check_category(body.category_id)
+        day = body.business_date or demo.TODAY
+        return f.Expense(
+            id=uuid4(),
+            version=1,
+            created_by=demo.MARISOL,
+            created_at=_now(),
+            **{**body.model_dump(), "business_date": day},
+        )
+
+    def patch_expense(self, old: f.Expense, body: f.ExpenseUpdate) -> f.Expense:
+        if body.category_id not in (None, old.category_id):
+            self.check_category(body.category_id)
+        return patched(old, body)
 
     def edit_expense(self, row: f.Expense) -> None:
         self.expenses = [row if e.id == row.id else e for e in self.expenses]
