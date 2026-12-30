@@ -177,7 +177,6 @@ export function HomeScreen({
   useEffect(() => {
     noteWhere({ destination: currentKey });
   }, [currentKey]);
-  const mineKey = destinations.find((d) => d.key === 'pos.mine')?.key;
   // What every order the POS writes records: this person, on this tablet.
   // The server's word once it answered; until then what the snapshot gave this person. Keyed by
   // its content: the check repeats every minute and a same list must not rebuild the context
@@ -276,17 +275,10 @@ export function HomeScreen({
       context={{ strong: paired.location.name, rest: paired.name }}
       actions={
         <LeaveButton
-          staffId={person.id}
           onLock={() => {
-            onLock(null);
+            // TM-2046: the same person's PIN returns to the screen they left, as after an idle lock
+            onLock(null, true);
           }}
-          onSeeTables={
-            mineKey === undefined
-              ? null
-              : () => {
-                  go(mineKey);
-                }
-          }
         />
       }
       nav={

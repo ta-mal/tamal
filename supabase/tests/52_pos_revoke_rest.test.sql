@@ -32,7 +32,7 @@ insert into pos_tables values
   ('pos_sales_gap'), ('pos_sales_cutover'), ('pos_sales_hold_clear'),
   -- TM-314 (20261209200000_pos_cutover_batches.sql)
   ('pos_sales_cutover_pending'),
-  -- TM-2105 (20261230100000_pos_dollar_payments.sql)
+  -- TM-2105 (20261230270000_pos_dollar_payments.sql)
   ('pos_dollar_rate');
 grant select on pos_tables to service_role;
 

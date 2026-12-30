@@ -1,4 +1,4 @@
--- TM-2105: US dollar payments (migrations/20261230100000_pos_dollar_payments.sql). A cash payment
+-- TM-2105: US dollar payments (migrations/20261230270000_pos_dollar_payments.sql). A cash payment
 -- may carry the dollars received and the rate the device used (both or neither, fixed once
 -- written); the push stores them and the order's document gives them back as `usd`. Each dollar
 -- rate a manager sets is a new row of pos_dollar_rate (append-only, read with reports.read, a

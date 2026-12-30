@@ -4,7 +4,7 @@ begin;
 
 -- tenant: 1 rows
 insert into public.tenant (id, name, rfc, settings) values
-('03299e41-28bd-5779-bcc6-0e5e76580fad', 'Taquería El Güero', 'TEG190415MX2', '{"card_fee_pct": "3.5", "cash_movement_reasons": [{"code": "supplier_payment", "label_es": "Pago a proveedor"}, {"code": "supplies", "label_es": "Compra de insumos"}, {"code": "tips_payout", "label_es": "Reparto de propinas"}, {"code": "bank_deposit", "label_es": "Depósito al banco"}, {"code": "change_fund", "label_es": "Cambio"}, {"code": "typo", "label_es": "Error de captura"}], "currency": "MXN", "default_tax_rate": "0.16", "discount_reasons": [{"code": "house", "label_es": "Cortesía de la casa"}, {"code": "complaint", "label_es": "Queja del cliente"}, {"code": "staff_meal", "label_es": "Comida de personal"}, {"code": "promo", "label_es": "Promoción"}], "prices_include_tax": true, "target_food_cost_pct": "32", "tip_presets_pct": ["10", "15", "20"], "variance_tolerance_pct": "3", "void_reasons": [{"code": "customer_changed_mind", "label_es": "El cliente cambió de opinión"}, {"code": "wrong_item", "label_es": "Se capturó mal"}, {"code": "out_of_stock", "label_es": "Se acabó"}, {"code": "quality", "label_es": "Problema de calidad"}], "waste_reasons": [{"code": "expired", "label_es": "Caducó"}, {"code": "dropped", "label_es": "Se cayó"}, {"code": "prep_error", "label_es": "Error de preparación"}, {"code": "returned", "label_es": "Lo devolvió el cliente"}]}'::jsonb);
+('03299e41-28bd-5779-bcc6-0e5e76580fad', 'Taquería El Güero', 'TEG190415MX2', '{"card_fee_pct": "3.5", "cash_movement_reasons": [{"code": "supplier_payment", "label_es": "Pago a proveedor"}, {"code": "supplies", "label_es": "Compra de insumos"}, {"code": "tips_payout", "label_es": "Reparto de propinas"}, {"code": "bank_deposit", "label_es": "Depósito al banco"}, {"code": "change_fund", "label_es": "Cambio"}, {"code": "typo", "label_es": "Error de captura"}], "chart_colors": {"commissions": "rosa", "dish_cost": "naranja", "expenses": "celeste", "fixed_costs": "amarillo", "payroll": "lila", "supplies": "naranja"}, "currency": "MXN", "default_tax_rate": "0.16", "discount_reasons": [{"code": "house", "label_es": "Cortesía de la casa"}, {"code": "complaint", "label_es": "Queja del cliente"}, {"code": "staff_meal", "label_es": "Comida de personal"}, {"code": "promo", "label_es": "Promoción"}], "prices_include_tax": true, "target_food_cost_pct": "32", "tip_presets_pct": ["10", "15", "20"], "variance_tolerance_pct": "3", "void_reasons": [{"code": "customer_changed_mind", "label_es": "El cliente cambió de opinión"}, {"code": "wrong_item", "label_es": "Se capturó mal"}, {"code": "out_of_stock", "label_es": "Se acabó"}, {"code": "quality", "label_es": "Problema de calidad"}], "waste_reasons": [{"code": "expired", "label_es": "Caducó"}, {"code": "dropped", "label_es": "Se cayó"}, {"code": "prep_error", "label_es": "Error de preparación"}, {"code": "returned", "label_es": "Lo devolvió el cliente"}]}'::jsonb);
 
 -- location: 2 rows
 insert into public.location (id, tenant_id, name, timezone, address, sr_version, business_day_cutoff, closed_weekdays, receipt) values
@@ -5715,11 +5715,11 @@ insert into public.ingredient_location (id, tenant_id, ingredient_id, location_i
 ('942b721e-2a70-5c10-a65d-bed8c8bc89ab', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '2000.000000', '6000.000000');
 
 -- expense_category: 4 rows
-insert into public.expense_category (id, tenant_id, name, kind) values
-('e74ff595-08d2-500b-b671-bdf509ea412f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Renta', 'fixed'),
-('ac19c6d1-06ba-53f1-bec7-5ca9083a1d65', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Luz, agua y gas', 'fixed'),
-('a76de9e1-26d0-5ade-93a0-37312d0dc591', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Mantenimiento', 'variable'),
-('051c2291-34b4-503c-bd18-64eeedec0145', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Insumos varios', 'variable');
+insert into public.expense_category (id, tenant_id, name, kind, color) values
+('e74ff595-08d2-500b-b671-bdf509ea412f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Renta', 'fixed', 'naranja'),
+('ac19c6d1-06ba-53f1-bec7-5ca9083a1d65', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Luz, agua y gas', 'fixed', 'lila'),
+('a76de9e1-26d0-5ade-93a0-37312d0dc591', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Mantenimiento', 'variable', 'celeste'),
+('051c2291-34b4-503c-bd18-64eeedec0145', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Insumos varios', 'variable', 'rosa');
 
 -- purchase_doc: 2 rows
 insert into public.purchase_doc (id, tenant_id, supplier_id, kind, cfdi_uuid, issued_at, subtotal, total, location_id, status, document_date, received_at, tax, created_by, confirmed_by, confirmed_at) values

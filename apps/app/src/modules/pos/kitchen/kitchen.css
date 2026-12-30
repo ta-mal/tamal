@@ -29,9 +29,9 @@
   font-weight: 700;
 }
 .cocina-station[aria-pressed='true'] {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
 }
 /* #1425: the card is the wall: the full width of the screen, little padding, no title block
    (the screen's name is read by a screen reader and shown by the rail). */

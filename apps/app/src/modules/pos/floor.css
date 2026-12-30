@@ -106,9 +106,9 @@
    `aria-checked`, #1618): one rule, so no radio chip is missed. A sheet may dye it its own way. */
 .pos-chip[aria-pressed='true'],
 .pos-chip[role='radio'][aria-checked='true'] {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
 }
 .pos-chip[aria-pressed='true'] small,
 .pos-chip[role='radio'][aria-checked='true'] small {
@@ -196,7 +196,6 @@
 }
 .pos-table.is-free {
   border-style: dashed;
-  border-color: var(--input);
   background: transparent;
   box-shadow: none;
   color: var(--muted-foreground);
