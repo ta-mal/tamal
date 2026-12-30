@@ -175,6 +175,36 @@ test('C3: an inactive type is not offered, and its expenses keep its name; it ca
   await expect(row(page, 'Insumos varios')).toContainText('Variable');
 });
 
+test('C3: in Costos fijos and El mes, what has an inactive type keeps its name', async ({
+  page,
+}) => {
+  await openTypes(page);
+  for (const name of ['Renta', 'Insumos varios']) {
+    await row(page, name).click();
+    const sheet = panel(page, 'Cambiar tipo de gasto');
+    await sheet.getByRole('button', { name: 'Desactivado' }).click();
+    await save(sheet).click();
+    await expect(sheet).toBeHidden();
+    await expect(row(page, name)).toContainText('Desactivado');
+  }
+
+  await openPlace(page, 'Finanzas');
+  const lines = (list: string) => page.getByRole('list', { name: list }).getByRole('listitem');
+  await page.getByRole('tab', { name: 'Costos fijos', exact: true }).click();
+  const rent = lines('Costos fijos vigentes').filter({ hasText: 'Renta del local' });
+  await expect.soft(rent.locator('.category-chip')).toHaveText('Renta');
+  await page.getByRole('button', { name: /Renta del local/ }).click();
+  const cost = page.getByRole('dialog');
+  await expect.soft(cost.getByLabel('Categoría').locator('option:checked')).toHaveText('Renta');
+  await cost.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(cost).toBeHidden();
+
+  await page.getByRole('tab', { name: 'El mes', exact: true }).click();
+  const spent = lines('Lo que se pagó en el mes');
+  await expect(spent.filter({ hasText: 'Insumos varios' })).toHaveCount(1);
+  await expect(spent.filter({ hasText: 'Sin categoría' })).toHaveCount(0);
+});
+
 test('C4: a type made inside Nuevo gasto is chosen, and the rest stays as it was', async ({
   page,
 }) => {
