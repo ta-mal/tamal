@@ -22,9 +22,9 @@
   height: 20px;
 }
 .pos-pickup-chip.is-set {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
 }
 /* Held from Cocina: the warning colours, and the word "Programado" beside the hour (a phone
    shows the word in place of the hour: words, never the colour alone). */
@@ -231,9 +231,9 @@
 }
 .pos-table-note-chip.is-set {
   border-style: solid;
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
 }
 .pos-table-note-chip:active {
   transform: scale(0.97);

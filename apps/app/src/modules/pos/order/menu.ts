@@ -1,5 +1,6 @@
-import type { MenuItem } from '@tamal/api-client';
+import type { MenuItem, ModifierGroup } from '@tamal/api-client';
 import { infoWords, wordsOf } from './dishInfo';
+import { rulesOf } from './modifiers';
 
 export { TOP_SELLERS_SHOWN } from '../../../local/topSellers';
 
@@ -17,20 +18,65 @@ export interface SearchIndex {
     words: readonly string[];
     /** #1544: the description's words and the allergens' words ("cacahuate", "nuez"). */
     info: readonly string[];
+    /** TM-2090: the name's words joined ("cocacola", "aguadehorchata"), for a spelling typed as one word. */
+    joined: readonly string[];
+    /** TM-2090: the words of the dish's option labels ("chica", "grande"). */
+    options: readonly string[];
   }[];
 }
 
 /** Built once per menu: each dish with the words of its name, its short name and its code, and
  * (#1544) the words of what it has and of its allergens. */
-export function indexMenu(items: readonly MenuItem[]): SearchIndex {
+export function indexMenu(
+  items: readonly MenuItem[],
+  groups: Readonly<Record<string, ModifierGroup>> = {},
+): SearchIndex {
   return {
-    entries: items.map((item) => ({
-      item,
-      words: [...wordsOf(item.name), ...wordsOf(item.short_name ?? ''), ...wordsOf(item.sku ?? '')],
-      info: infoWords(item),
-    })),
+    entries: items.map((item) => {
+      const named = wordsOf(item.name);
+      const pairs = named.slice(1).map((word, i) => `${named[i] ?? ''}${word}`);
+      return {
+        item,
+        words: [...named, ...wordsOf(item.short_name ?? ''), ...wordsOf(item.sku ?? '')],
+        info: infoWords(item),
+        joined: named.length > 1 ? [...pairs, named.join('')] : [],
+        options: rulesOf(item, groups).flatMap((rule) =>
+          rule.options.flatMap((option) => wordsOf(option.name)),
+        ),
+      };
+    }),
   };
 }
+
+/** Shortest word that may carry a slip, typed or on the menu: shorter words stay exact. */
+const SLIP_MIN = 5;
+
+/** One letter added, missing or wrong, or two neighbours swapped. */
+function oneSlip(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (i === a.length && i === b.length) return true;
+  if (a.length === b.length) {
+    return (
+      a.slice(i + 1) === b.slice(i + 1) ||
+      (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+    );
+  }
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : b.slice(i + 1) === a.slice(i);
+}
+
+/** A typed word (5 letters or more) a slip away from a whole word of the dish (5 letters or more). */
+function nearly(typed: string, words: readonly string[]): boolean {
+  return (
+    typed.length >= SLIP_MIN &&
+    words.some((word) => word.length >= SLIP_MIN && oneSlip(typed, word))
+  );
+}
+
+/** A word typed (3 letters or more) that begins an option label ("chi" for "Chica"). */
+const startsOption = (typed: string, options: readonly string[]): boolean =>
+  typed.length >= 3 && options.some((option) => option.startsWith(typed));
 
 /**
  * The dishes that match every word typed, in the menu's order, with the ones where a word of
@@ -55,8 +101,10 @@ export function search(index: SearchIndex, query: string): MenuItem[] {
   const prefixes: MenuItem[] = [];
   const contains: MenuItem[] = [];
   const told: MenuItem[] = [];
+  const optioned: MenuItem[] = [];
+  const slipped: MenuItem[] = [];
   const wanted = new Set(typed.map(singular));
-  for (const { item, words, info } of index.entries) {
+  for (const { item, words, info, joined, options } of index.entries) {
     let every = true;
     let prefix = true;
     for (let i = 0; i < typed.length; i++) {
@@ -78,9 +126,28 @@ export function search(index: SearchIndex, query: string): MenuItem[] {
     } else if (every) contains.push(item);
     else if (info.length > 0 && typed.every((_, i) => starts([...words, ...info], i))) {
       told.push(item);
+    } else {
+      // TM-2090: each word typed is a word of the name, an option label, or one slip from a word of
+      // the name; or the whole is the name's words joined ("cocacola").
+      const asJoined =
+        typed.length === 1 &&
+        forms[0]?.some((f) => f.length >= SLIP_MIN && joined.some((j) => j.startsWith(f)));
+      if (asJoined === true) {
+        contains.push(item);
+        continue;
+      }
+      const how = typed.map((word, i): 'name' | 'option' | 'slip' | 'none' => {
+        if (starts(words, i) || has(words, i)) return 'name';
+        const alternatives = forms[i] ?? [word];
+        if (alternatives.some((f) => startsOption(f, options))) return 'option';
+        return alternatives.some((f) => nearly(f, words)) ? 'slip' : 'none';
+      });
+      if (how.includes('none')) continue;
+      if (how.includes('slip')) slipped.push(item);
+      else optioned.push(item);
     }
   }
-  return [...exacts, ...prefixes, ...contains, ...told];
+  return [...exacts, ...prefixes, ...contains, ...told, ...optioned, ...slipped];
 }
 
 /** A Spanish plural without its ending, for search only: "quesadillas" to "quesadilla",
