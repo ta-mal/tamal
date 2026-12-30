@@ -147,6 +147,7 @@ export function createAuthority(
             ? { kind: 'cantCheck' }
             : { kind: 'blocked', waitMs: soonest };
         }
+        // TODO: #2192 a wrong PIN here charges no `sheet:` count: named sheets add guesses
         const turn = await counter.startTry(ANY_APPROVER_COUNT, at);
         if (turn.blocked) return { kind: 'blocked', waitMs: waitLeft(turn.tries, at) };
         // Every approver is checked, a right one included, so the answer takes the same time
