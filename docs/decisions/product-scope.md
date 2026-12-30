@@ -33,6 +33,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 - 2026-12-29: the redesign's base (colours, buttons, fields, sheets, logo) is in the app for every screen, and its mockup is in `design/rediseno` (#2052, on main once its PR merges); each screen is redone in its own ticket (#2053 to #2074).
 - 2026-12-29: the redesign's moving pieces, `SlidePanel`, `SlideTabs` and `GrowBar` (`apps/app/src/ui`, described in `DESIGN.md`), are in the app and used on Finanzas › Gastos (#2053, on main once its PR merges); the screens that follow build on them.
+- 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
@@ -57,6 +58,19 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-29 · Costos shows cost and profit per dish, with no target (TM-2064)
+
+- Status: active
+- Decided by: Arturo (issue #2064); the readings under "What it means" marked (proposed) are the TM-2064 branch's.
+- Why: not every dish should leave the same, a soft drink is not judged as a cut of meat; the screen shows facts and the assistant interprets them.
+- What it means:
+  1. Each dish has a bar of two parts, cost and profit, in percent of its price without IVA. The cost is the API's `food_cost_pct` to one decimal and the profit is 100 less that, so the two always add up; with a cost above the price they read 180% and -80% and the bar is all cost (proposed).
+  2. The order is by profit in pesos (`margin`); a loss goes after, and a dish with no cost last.
+  3. The target, "Margen bajo", the suggested price and the ways to reach the target leave the list and the dish's panel. The stored target, the alerts and Inventario > Recetas keep theirs.
+  4. "Sin costo" is a dish with no recipe and "Incompleto" one whose recipe has an unpriced ingredient. `DishCost` says `missing` for both, so the screen also reads `GET /v1/recipes` (same permission). The filter "Sin receta" counts only the first (proposed).
+  5. The colour of the cost is `chart_colors.dish_cost`. The ten palette colours are the tokens `--palette-*`.
+- Links: #2064, `design/rediseno/d3.html#costos`, `apps/app/src/modules/erp/costing/`. Supersedes "Dish costing screen: order, marks and wording" (2026-12-14).
 
 ### 2026-12-29 · What is quick opens in a panel over the page (#2053)
 
@@ -167,7 +181,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-14 · Dish costing screen: order, marks and wording (TM-191, proposed)
 
-- Status: proposed
+- Status: superseded by [Costos shows cost and profit per dish, with no target](#2026-12-29--costos-shows-cost-and-profit-per-dish-with-no-target-tm-2064)
 - Recorded by: TM-191 (ERMO's agent); recommended default, not yet seen by either founder.
 - Why: the issue asks for a list "ordered by margin", a highlight above the target food cost %, estimated and missing costs marked clearly, and a spreadsheet-like view.
 - What it means: Costos > "Costo por platillo" lists every dish from `GET /v1/costing/dishes`, the ones that leave the most first and the ones with no cost last; sorting, search, category and "only above the target" are done on the screen over what the API returned, and the screen computes no cost. A dish above its target gets a chip with words, never colour alone. "Lista" (tappable rows, phone first) and "Tabla" (every column, scrolls sideways) are two views of the same rows. A dish opens to the API's detail (`GET /v1/costing/dishes/{id}`), its ingredients with their share, and the price history (`GET /v1/ingredients/{id}/price-history`) of the three that weigh most. The section "Precios de insumos" is still a placeholder.

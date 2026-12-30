@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './scoped';
-import { navigation, openTabletAs, signInDemo } from './shell-helpers';
+import { animationsEnded, navigation, openTabletAs, signInDemo } from './shell-helpers';
 
 /**
  * Alertas (#212), against the mock API, which works them out from its own stock, prices, counts and
@@ -166,6 +166,7 @@ for (const [device, width, height] of [
       await expect(panel(page).getByRole('heading', { name: 'Suadero' })).toBeVisible();
       await expect(panel(page).getByText('Platillos que lo llevan')).toBeVisible();
       await expect(panel(page).getByRole('listitem')).toHaveText(['Tacos de suadero (orden de 3)']);
+      await animationsEnded(page);
       const axe = await new AxeBuilder({ page }).include('dialog[open]').analyze();
       expect(axe.violations).toEqual([]);
       await panel(page).getByRole('button', { name: 'Marcar como vista' }).click();

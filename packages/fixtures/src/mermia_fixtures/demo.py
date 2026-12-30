@@ -1038,8 +1038,8 @@ CAPTURE_USAGE = pu.CaptureUsage(
 # Costing -------------------------------------------------------------------------------------
 
 
-def _net(price: int) -> int:
-    return int((D(price) / (1 + t.TAX_RATE)).quantize(D(1), rounding=ROUND_HALF_UP))
+def _net(price: int, rate: Decimal = t.TAX_RATE) -> int:
+    return int((D(price) / (1 + rate)).quantize(D(1), rounding=ROUND_HALF_UP))
 
 
 def _cost_on(code: str, on: dt.date = TODAY) -> int:
@@ -1075,7 +1075,7 @@ def dish_at_cost(
 ) -> f.DishCost:
     """A dish that costs `cost` centavos a portion; None: no recipe, or a price is missing."""
     target, source = target_of
-    net = _net(item.price)
+    net = _net(item.price, item.tax_rate)
     if cost is None:
         return f.DishCost(
             menu_item_id=item.id,
@@ -1095,7 +1095,9 @@ def dish_at_cost(
         )
     )
     suggested = (
-        int((D(cost) / (target / 100) * (1 + t.TAX_RATE) / 100).quantize(D(1), rounding=ROUND_UP))
+        int(
+            (D(cost) / (target / 100) * (1 + item.tax_rate) / 100).quantize(D(1), rounding=ROUND_UP)
+        )
         * 100
     )
     return f.DishCost(

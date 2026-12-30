@@ -1,11 +1,12 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, type Page, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { randomUUID } from 'node:crypto';
+import { expect, type Page, test } from './scoped';
+import { animationsEnded, navigation, signInDemo } from './shell-helpers';
 
 /**
- * The dish costing screens (#191), against the mock. The mock's costing answers are fixed and
- * read-only, so these tests share them safely: 40 dishes, each against its own food-cost target
- * (dish, else category, else the restaurant's 32 %: #1236), some with no recipe (no cost). "Alambre de res" leaves the most ($63.64).
+ * Costos (#191, redone in #2064), against the mock. The storeroom (prices, recipes) is this
+ * test's own (`./scoped`); the menu is shared, so a dish another test makes may be in the list:
+ * it has no cost and goes last. The demo's own: 40 dishes, "Alambre de res" leaves the most.
  */
 
 /** "Costos" is in the bar or rail; on a phone it sits behind "Más". */
@@ -22,18 +23,17 @@ async function goCosting(page: Page): Promise<void> {
     .click();
 }
 
-const LAPTOP = { width: 1280, height: 900 };
+const TABLET = { width: 1180, height: 820 };
 const PHONE = { width: 390, height: 844 };
+const OWNER = { Authorization: 'Bearer mock-owner' };
 
-async function openCosting(page: Page, size = LAPTOP): Promise<void> {
+async function openCosting(page: Page, size = TABLET): Promise<void> {
   await page.setViewportSize(size);
   await signInDemo(page, 'dueño');
   await goCosting(page);
-  await expect(page.getByText('Calculando los costos…')).toHaveCount(0);
-  await expect(table(page).or(cards(page).first())).toBeVisible();
+  await expect(rows(page).first()).toBeVisible();
 }
 
-/** A laptop shows a table; a phone shows cards (a list). */
 const table = (page: Page) => page.getByRole('region', { name: 'Costo de cada platillo' });
 const rows = (page: Page) =>
   table(page)
@@ -41,30 +41,85 @@ const rows = (page: Page) =>
     .filter({ has: page.locator('td') });
 const rowOf = (page: Page, name: string) =>
   rows(page).filter({ has: page.locator('.costing-name', { hasText: name }) });
-const cards = (page: Page) =>
-  page.getByRole('list', { name: 'Costo de cada platillo' }).getByRole('listitem');
 const search = (page: Page, text: string) =>
   page.getByRole('searchbox', { name: 'Buscar platillo' }).fill(text);
-const strip = (page: Page) => page.locator('.costing-strip');
+const filter = (page: Page, name: RegExp) =>
+  page.getByRole('group', { name: 'Qué platillos ver' }).getByRole('button', { name });
+const countIn = async (page: Page, name: RegExp) =>
+  Number(/\((\d+)\)/.exec(await filter(page, name).innerText())?.[1]);
+const panel = (page: Page) => page.getByRole('dialog');
 
-test.describe('dish costing (#191, #1237)', () => {
-  test('is a full-width screen: pill tabs in the header and no list of sections beside it', async ({
+/** Asks the API as the owner, in this test's storeroom. */
+async function api<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
+  const answer = await page.request.fetch(`/v1${path}`, { method, headers: OWNER, data });
+  expect(answer.ok(), await answer.text()).toBe(true);
+  return (answer.status() === 204 ? undefined : await answer.json()) as T;
+}
+const find = async (page: Page, path: string, name: string) => {
+  const { items } = await api<{ items: { id: string; name: string }[] }>(page, 'GET', path);
+  const id = items.find((each) => each.name === name)?.id;
+  if (id === undefined) throw new Error(`no ${name}`);
+  return id;
+};
+
+const made: string[] = [];
+test.afterEach(async ({ page }) => {
+  for (const id of made.splice(0)) await api(page, 'DELETE', `/menu/items/${id}`);
+});
+
+async function makeDish(page: Page, price: number, taxRate = '0.16') {
+  const name = `Platillo ${randomUUID().slice(0, 8)}`;
+  const body = {
+    name,
+    category_id: await find(page, '/menu/categories', 'Tacos'),
+    price,
+    tax_rate: taxRate,
+  };
+  const { id } = await api<{ id: string }>(page, 'POST', '/menu/items', body);
+  made.push(id);
+  return { id, name };
+}
+const giveRecipe = (page: Page, dish: string, ...lines: [ingredient: string, qty: string][]) =>
+  api(page, 'POST', '/recipes', {
+    target_kind: 'menu_item',
+    target_id: dish,
+    yield_qty: '1',
+    status: 'confirmed',
+    lines: lines.map(([ingredient_id, qty]) => ({ ingredient_id, qty, unit: 'pza' })),
+  });
+
+/** The widths of the two parts of a row's bar, in percent of it. */
+const widths = (page: Page, name: string) =>
+  rowOf(page, name)
+    .locator('.grow-bar-track')
+    .evaluate((bar) =>
+      [...bar.children].map((part) =>
+        Math.round((part.getBoundingClientRect().width / bar.getBoundingClientRect().width) * 100),
+      ),
+    );
+
+test.describe('dish costing (#191, #2064)', () => {
+  test('has two sections and grades nothing: no target, suggested price or sales', async ({
     page,
   }) => {
     await openCosting(page);
+    const screen = page.locator('.costing');
+    await expect(screen).not.toContainText(/meta|objetivo|margen|sugerido|cóbralo|vendid/i);
+    await expect(table(page).getByRole('columnheader')).toHaveText([
+      'Platillo',
+      'Costo y utilidad, en porcentaje',
+      'Precio con IVA',
+      'Costo',
+      'Utilidad',
+    ]);
     const tabs = page.getByRole('tablist', { name: 'Secciones de Costos' });
-    await expect(tabs.getByRole('tab', { name: 'Costo por platillo' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    await expect(page.getByRole('list', { name: 'Secciones de Costos' })).toHaveCount(0);
     await tabs.getByRole('tab', { name: 'Precios de insumos' }).click();
     await expect(page.getByText('Cómo ha cambiado el precio de cada insumo.')).toBeVisible();
     await tabs.getByRole('tab', { name: 'Costo por platillo' }).click();
     await expect(table(page)).toBeVisible();
   });
 
-  test('the toolbar fits on one line on a laptop', async ({ page }) => {
+  test('the toolbar fits on one line on a tablet', async ({ page }) => {
     await openCosting(page);
     const boxes = await Promise.all(
       [
@@ -73,138 +128,210 @@ test.describe('dish costing (#191, #1237)', () => {
         page.getByLabel('Categoría'),
       ].map((l) => l.boundingBox()),
     );
-    const tops = boxes.map((b) => Math.round((b?.y ?? 0) + (b?.height ?? 0) / 2));
-    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(6);
+    const middles = boxes.map((b) => (b?.y ?? 0) + (b?.height ?? 0) / 2);
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(6);
   });
 
-  test('lists the dishes furthest below their margin goal first, with profit and margin', async ({
+  test("C1: the figures are the API's and the two percentages add up to 100", async ({ page }) => {
+    await openCosting(page);
+    const alambre = rowOf(page, 'Alambre de res');
+    await expect(alambre.getByRole('cell')).toHaveText(['49.1%50.9%', '$145', '$61.36', '$63.64']);
+    await expect(alambre.getByRole('img')).toHaveAccessibleName('Costo 49.1%, utilidad 50.9%');
+    await animationsEnded(page);
+    expect(await widths(page, 'Alambre de res')).toEqual([49, 51]);
+    const bars = await rows(page).locator('.costing-bar-words').allInnerTexts();
+    expect(bars.length).toBeGreaterThan(5);
+    for (const bar of bars) {
+      const [cost = NaN, profit = NaN] = [...bar.matchAll(/(-?[\d.]+)%/g)].map((m) => Number(m[1]));
+      expect(Math.round(cost * 10) + Math.round(profit * 10)).toBe(1000);
+    }
+  });
+
+  test('what leaves the most pesos goes first, over every page of the API', async ({ page }) => {
+    // The API answers seven dishes at a time: the order and the counts are still of all of them.
+    await page.route(
+      (url) => url.pathname === '/v1/costing/dishes',
+      async (route) => {
+        const url = new URL(route.request().url());
+        url.searchParams.set('limit', '7');
+        await route.continue({ url: url.toString() });
+      },
+    );
+    await openCosting(page);
+    expect(await countIn(page, /^Todos/)).toBeGreaterThanOrEqual(40);
+    await expect(rows(page).locator('.costing-name')).toHaveText([
+      /^Alambre de res/,
+      /^Tacos campechanos/,
+      /^Gringa de pastor/,
+      /^Tacos de longaniza/,
+      /^Platillo del día/,
+      /^Tacos de bistec/,
+      /^Tacos al pastor/,
+      /^Torta de pastor/,
+      /^Tacos de suadero/,
+      /^Quesadilla de queso/,
+    ]);
+  });
+
+  test('C2: a dish with no recipe says "Sin costo", with no bar and no profit', async ({
     page,
   }) => {
     await openCosting(page);
-    await expect(table(page).getByRole('columnheader')).toHaveText([
-      'Platillo',
-      'Precio (con IVA)',
-      'Costo',
-      'Utilidad bruta',
-      'Margen',
-    ]);
-    const first = rows(page).first();
-    await expect(first.locator('.costing-pill')).toHaveAttribute('data-over', 'true');
-    await expect(first.locator('.costing-pill')).toContainText('▼');
-    const alambre = rowOf(page, 'Alambre de res');
-    await expect(alambre).toContainText('$145');
-    await expect(alambre).toContainText('$61.36');
-    await expect(alambre).toContainText('$63.64');
-    await expect(alambre).toContainText('meta 60%'); // its own target (#1236)
-    await expect(alambre.locator('.costing-pill')).toContainText('50.9%');
-    await expect(alambre.locator('.costing-pill')).toContainText('abajo de su meta');
-    // the ones with no cost come last: words, no figure and no colour
-    const next = page.getByRole('button', { name: 'Siguiente' });
-    while (await next.isEnabled()) await next.click();
-    const last = rows(page).last();
-    await expect(last).toContainText('sin dato');
-    await expect(last.locator('.costing-pill')).toHaveCount(0);
-    await search(page, 'jamaica');
-    const jamaica = rowOf(page, 'Agua de jamaica').locator('.costing-pill');
-    await expect(jamaica).toHaveAttribute('data-over', 'false');
-    await expect(jamaica).toContainText('▲');
-    await expect(jamaica).toContainText('llega a su meta');
-    // the price to charge is told only in the detail
-    await expect(table(page)).not.toContainText('Cóbralo');
-    await expect(page.getByText(/^Utilidad bruta = precio sin IVA/)).toBeVisible();
-    const tint = await first.evaluate(
-      (el) => getComputedStyle(el.querySelectorAll('td')[0] ?? el).backgroundColor,
-    );
-    expect(tint).toBe('rgba(0, 0, 0, 0)');
+    await search(page, 'Guacamole');
+    const row = rowOf(page, 'Guacamole con totopos');
+    await expect(row.getByRole('cell')).toHaveText(['', '$75', 'Sin costo', '—']);
+    await expect(row.locator('.grow-bar')).toHaveCount(0);
   });
 
-  test('shows under each price the price without IVA, and nothing for a dish with no price', async ({
+  test('C3: a recipe with an unpriced ingredient says "Incompleto", not a partial cost', async ({
     page,
   }) => {
-    // The mock prices every dish: one of them is answered with no price.
+    const dish = await makeDish(page, 5000);
+    const unpriced = await api<{ id: string }>(page, 'POST', '/ingredients', {
+      name: 'Epazote',
+      base_unit: 'pza',
+    });
+    const water = await find(page, '/ingredients', 'Agua natural 600 ml');
+    await giveRecipe(page, dish.id, [water, '1'], [unpriced.id, '1']);
+    await openCosting(page);
+    await search(page, dish.name);
+    const row = rowOf(page, dish.name);
+    await expect(row.getByRole('cell')).toHaveText(['', '$50', 'Incompleto', '—']);
+    await expect(row.locator('.grow-bar')).toHaveCount(0);
+    // it has a recipe: it is not one of "Sin receta"
+    await filter(page, /^Sin receta/).click();
+    await expect(page.getByText('Ningún platillo coincide con lo que buscas.')).toBeVisible();
+    await filter(page, /^Todos/).click();
+    await row.getByRole('button').click();
+    await expect(panel(page).getByLabel('Resumen')).toContainText('Incompleto');
+    await expect(panel(page).getByText('Sin precio')).toBeVisible();
+  });
+
+  test('C4: a cost above the price is a loss, and the bar stays in its place', async ({ page }) => {
+    // Three bottles at $6 in a dish of $11.60, $10 without IVA.
+    const dish = await makeDish(page, 1160);
+    const water = await find(page, '/ingredients', 'Agua natural 600 ml');
+    await giveRecipe(page, dish.id, [water, '3']);
+    await openCosting(page);
+    await search(page, dish.name);
+    const row = rowOf(page, dish.name);
+    await expect(row.getByRole('cell')).toHaveText(['180%-80%', '$11.60', '$18.00', '-$8.00']);
+    await animationsEnded(page);
+    expect(await widths(page, dish.name)).toEqual([100, 0]);
+    await page.setViewportSize(PHONE);
+    await expect(row.getByRole('cell')).toHaveText(['$11.60', '$18.00180%', '-$8.00-80%']);
+  });
+
+  test('a cost with no percentage (no price, or ten times it) shows its pesos and no bar', async ({
+    page,
+  }) => {
     await page.route(
       (url) => url.pathname === '/v1/costing/dishes',
       async (route) => {
         const answer = await route.fetch();
-        const body = (await answer.json()) as { items: Record<string, unknown>[] };
-        const items = body.items.map((d) =>
-          d.name === 'Alambre de res' ? { ...d, price: 0, price_net: 0 } : d,
-        );
+        const body = (await answer.json()) as { items: { name: string }[] };
+        const free = { price: 0, price_net: 0, food_cost_pct: null, margin: -6136 };
+        const items = body.items.map((d) => (d.name === 'Alambre de res' ? { ...d, ...free } : d));
         await route.fulfill({ response: answer, json: { ...body, items } });
       },
     );
     await openCosting(page);
-    await search(page, 'pastor');
-    const pastor = rowOf(page, 'Tacos al pastor').getByRole('cell').first();
-    await expect(pastor).toContainText('$65');
-    await expect(pastor).toContainText('$56.03 sin IVA');
-    await search(page, 'alambre');
-    await expect(rowOf(page, 'Alambre de res')).not.toContainText('sin IVA');
-    await search(page, 'pastor');
-    await page.setViewportSize(PHONE);
-    const card = (name: string) => cards(page).filter({ hasText: name });
-    await expect(card('Tacos al pastor')).toContainText('$56.03 sin IVA');
-    await search(page, 'alambre');
-    await expect(card('Alambre de res')).not.toContainText('sin IVA');
+    await search(page, 'Alambre de res');
+    const row = rowOf(page, 'Alambre de res');
+    await expect(row.getByRole('cell')).toHaveText(['', '$0', '$61.36', '-$61.36']);
+    await expect(row.locator('.grow-bar')).toHaveCount(0);
   });
 
-  test('shows percentages with at most one decimal', async ({ page }) => {
-    await openCosting(page);
-    const text = await table(page).innerText();
-    expect(text).not.toMatch(/\d+\.\d{2,}\s?%/);
-  });
-
-  test('the header counts the dishes with a cost that reach their margin goal', async ({
+  test('C5: a new dish with no recipe adds one to Todos and one to Sin receta', async ({
     page,
   }) => {
-    await openCosting(page);
-    await expect(rows(page)).toHaveCount(10);
-    const segment = await page.getByRole('button', { name: /^Sin receta/ }).innerText();
-    const noRecipe = Number(/\d+/.exec(segment)?.[0]);
-    const costed = 40 - noRecipe;
-    await expect(strip(page)).toContainText(`${String(costed - 12)} de ${String(costed)}`);
-    await expect(strip(page)).toContainText('platillos llegan a su meta de margen');
-    await page.getByRole('button', { name: /Margen bajo/ }).click();
-    await expect(rows(page)).toHaveCount(10);
-    await expect(page.getByText('12 de 40 platillos')).toBeVisible();
-    for (const row of await rows(page).all()) {
-      await expect(row.locator('.costing-pill')).toHaveAttribute('data-over', 'true');
-    }
-  });
-
-  test('the segmented filter shows counts and lists the dishes with no recipe', async ({
-    page,
-  }) => {
-    await openCosting(page);
-    const seg = page.getByRole('group', { name: 'Qué platillos ver' });
-    await expect(seg.getByRole('button', { name: /^Todos\s*40$/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+    // The menu is shared: the dishes other tests make meanwhile are left out of the second read.
+    let first: { menu_item_id: string }[] | null = null;
+    await page.route(
+      (url) => url.pathname === '/v1/costing/dishes',
+      async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { items: { menu_item_id: string }[] };
+        const items =
+          first === null
+            ? body.items
+            : [...first, ...body.items.filter((d) => made.includes(d.menu_item_id))];
+        first ??= body.items;
+        await route.fulfill({ response: answer, json: { ...body, items } });
+      },
     );
-    await seg.getByRole('button', { name: /Sin receta/ }).click();
-    await expect(rows(page).first()).toContainText('sin dato');
-    for (const row of await rows(page).all()) await expect(row).toContainText('sin dato');
-    await search(page, 'cabeza');
-    await expect(rowOf(page, 'Tacos de cabeza')).toBeVisible();
-    await search(page, 'alambre');
-    await expect(rowOf(page, 'Alambre de res')).toHaveCount(0);
+    await openCosting(page);
+    const before = [await countIn(page, /^Todos/), await countIn(page, /^Sin receta/)];
+    const dish = await makeDish(page, 5000);
+    // coming back to the list reads it again
+    await page.getByRole('tab', { name: 'Precios de insumos' }).click();
+    await page.getByRole('tab', { name: 'Costo por platillo' }).click();
+    await expect(filter(page, /^Todos/)).toHaveText(`Todos (${String((before[0] ?? 0) + 1)})`);
+    await expect(filter(page, /^Sin receta/)).toHaveText(
+      `Sin receta (${String((before[1] ?? 0) + 1)})`,
+    );
+    await filter(page, /^Sin receta/).click();
+    await search(page, dish.name);
+    await expect(rowOf(page, dish.name)).toContainText('Sin costo');
+    await search(page, 'Alambre de res');
+    await expect(rows(page)).toHaveCount(0);
+  });
+
+  test('C6: with IVA of 0 % or 8 % the percentage is of the right price without IVA', async ({
+    page,
+  }) => {
+    // Both are $20 without IVA and cost $6: 30 %. At 16 % they would say 34.8 % and 32.2 %.
+    const zero = await makeDish(page, 2000, '0');
+    const border = await makeDish(page, 2160, '0.08');
+    const water = await find(page, '/ingredients', 'Agua natural 600 ml');
+    for (const dish of [zero, border]) await giveRecipe(page, dish.id, [water, '1']);
+    await openCosting(page);
+    await search(page, zero.name);
+    await expect(rowOf(page, zero.name).getByRole('cell')).toHaveText([
+      '30%70%',
+      '$20',
+      '$6.00',
+      '$14.00',
+    ]);
+    await search(page, border.name);
+    await expect(rowOf(page, border.name).getByRole('cell')).toHaveText([
+      '30%70%',
+      '$21.60',
+      '$6.00',
+      '$14.00',
+    ]);
+  });
+
+  test('the cost has the colour the restaurant chose', async ({ page }) => {
+    await page.route(
+      (url) => url.pathname === '/v1/settings',
+      async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { chart_colors: object };
+        const chart_colors = { ...body.chart_colors, dish_cost: 'lila' };
+        await route.fulfill({ response: answer, json: { ...body, chart_colors } });
+      },
+    );
+    await openCosting(page);
+    const part = rowOf(page, 'Alambre de res').locator('.grow-bar-part').first();
+    await expect(part).toHaveCSS('background-color', 'rgb(198, 184, 243)');
   });
 
   test('ten dishes per page, and a filter starts again at the first (#1398)', async ({ page }) => {
     await openCosting(page);
     const pages = page.getByRole('navigation', { name: 'Páginas de platillos' });
-    await expect(pages).toContainText('1–10 de 40');
+    await expect(pages).toContainText(/1–10 de \d+/);
     await expect(pages.getByRole('button', { name: 'Anterior' })).toBeDisabled();
-    const first = await rows(page).first().innerText();
     await pages.getByRole('button', { name: 'Siguiente' }).click();
-    await expect(pages).toContainText('11–20 de 40');
-    expect(await rows(page).first().innerText()).not.toBe(first);
-    await page.getByRole('button', { name: /Margen bajo/ }).click();
-    await expect(pages).toContainText('1–10 de 12');
-    await pages.getByRole('button', { name: 'Siguiente' }).click();
-    await expect(rows(page)).toHaveCount(2);
-    await expect(pages.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
-    await search(page, 'alambre');
+    await expect(pages).toContainText(/11–20 de \d+/);
+    await expect(rowOf(page, 'Alambre de res')).toHaveCount(0);
+    await filter(page, /^Sin receta/).click();
+    await expect(pages).toContainText(/1–10 de \d+/);
+    await filter(page, /^Todos/).click();
+    await page.getByLabel('Categoría').selectOption({ label: 'Bebidas' });
+    await expect(rows(page).first()).toContainText('Agua de jamaica');
+    await search(page, 'horchata');
+    await expect(rows(page)).toHaveCount(1);
     await expect(pages).toHaveCount(0);
   });
 
@@ -217,50 +344,31 @@ test.describe('dish costing (#191, #1237)', () => {
     await expect(page.getByText('Ningún platillo coincide con lo que buscas.')).toBeVisible();
   });
 
-  test('a dish opens beside the list on a laptop, with the two ways out and the history', async ({
+  test('a dish opens in a panel over the list, and closing it leaves the page where it was', async ({
     page,
   }) => {
     await openCosting(page);
-    await rowOf(page, 'Gringa de pastor').getByRole('button').click();
-    const side = page.locator('.costing-side');
-    await expect(side.getByRole('heading', { name: 'Gringa de pastor' })).toBeFocused();
-    // neither the list's margin column nor the detail's figures are cut off
-    for (const box of [table(page), side]) {
-      expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-    }
-    // the list is still there beside it
-    await expect(rowOf(page, 'Alambre de res')).toBeVisible();
-    const ways = side.getByRole('region', { name: 'Dos formas de llegar a su meta' });
-    await expect(ways).toContainText('Cóbralo a $122');
-    await expect(ways).toContainText('o baja su costo a $');
-    await expect(side).toContainText('Meta de margen');
-    await expect(side.locator('.costing-pill')).toContainText('▼');
-    const parts = side.getByRole('region', { name: 'Ingredientes del platillo' });
-    await expect(parts.getByRole('row').nth(1)).toContainText('%');
+    const opener = rowOf(page, 'Torta de pastor').getByRole('button');
+    await opener.scrollIntoViewIfNeeded();
+    const y = (await opener.boundingBox())?.y;
+    await opener.click();
+    await expect(panel(page).getByRole('heading', { name: 'Torta de pastor' })).toBeVisible();
+    const summary = panel(page).getByLabel('Resumen');
+    for (const figure of ['$80.00', '$68.97', '$34.49', '$34.48'])
+      await expect(summary).toContainText(figure);
+    await expect(panel(page).getByRole('img')).toHaveAccessibleName('Costo 50%, utilidad 50%');
+    await expect(panel(page)).not.toContainText(/meta|margen|sugerido|cóbralo/i);
+    const parts = panel(page).getByRole('region', { name: 'Ingredientes del platillo' });
     expect(await parts.getByRole('row').count()).toBeGreaterThan(2);
-    await expect(side.getByText(/^Precios de /).first()).toBeVisible();
-    await side.getByRole('button', { name: 'Cerrar detalle' }).click();
-    await expect(side).toHaveCount(0);
-    await expect(rowOf(page, 'Gringa de pastor').getByRole('button')).toBeFocused();
-  });
-
-  test('a dish already at its target is not told to raise its price', async ({ page }) => {
-    // A real API may send a suggested price for any dish: only one above target is offered it.
-    await page.route(
-      (url) => /^\/v1\/costing\/dishes\/[^/]+$/.test(url.pathname),
-      async (route) => {
-        const answer = await route.fetch();
-        const body = (await answer.json()) as Record<string, unknown>;
-        await route.fulfill({
-          response: answer,
-          json: { ...body, over_target: false, suggested_price: 9900 },
-        });
-      },
-    );
-    await openCosting(page);
-    await rowOf(page, 'Gringa de pastor').getByRole('button').click();
-    await expect(page.getByText('Con el precio actual ya llega a su meta.')).toBeVisible();
-    await expect(page.locator('.costing-side').getByText(/Cóbralo a/)).toHaveCount(0);
+    await expect(
+      panel(page)
+        .getByText(/^Precios de /)
+        .first(),
+    ).toBeVisible();
+    await panel(page).getByRole('button', { name: 'Cerrar' }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    expect((await opener.boundingBox())?.y).toBe(y);
   });
 
   test("another place's costs are never shown under the place just picked", async ({ page }) => {
@@ -317,39 +425,34 @@ test.describe('dish costing (#191, #1237)', () => {
     await expect(rows(page).first()).toBeVisible();
   });
 
-  test('works on a phone: two-line cards, no sideways scroll, detail full screen, axe clean', async ({
-    page,
-  }) => {
+  for (const [where, size] of [
+    ['a tablet', TABLET],
+    ['a phone', PHONE],
+    ['a narrow phone', { width: 360, height: 640 }],
+  ] as const) {
+    test(`fits ${where} and is accessible, with a dish open too`, async ({ page }) => {
+      await openCosting(page, size);
+      await animationsEnded(page);
+      for (const box of [page.locator('html'), table(page)])
+        expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      await rows(page).first().getByRole('button').click();
+      await expect(panel(page).getByRole('region').first()).toBeVisible();
+      await animationsEnded(page);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
+  }
+
+  test('on a phone each percentage is under its figure', async ({ page }) => {
     await openCosting(page, PHONE);
-    await expect(cards(page).first()).toBeVisible();
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
-    await expect(cards(page).first()).toContainText('meta 80%'); // a drink: its category's
-    await expect(cards(page).first()).toContainText('▼');
-    await expect(cards(page).first()).toContainText('Utilidad bruta');
-    await expect(cards(page).first()).not.toContainText('Cóbralo');
-    const list = await new AxeBuilder({ page }).analyze();
-    expect(list.violations).toEqual([]);
-    await cards(page).first().getByRole('button').click();
-    await expect(page.getByRole('button', { name: 'Volver a la lista' })).toBeVisible();
-    await expect(
-      page.getByRole('region', { name: 'Dos formas de llegar a su meta' }),
-    ).toBeVisible();
-    const detail = await new AxeBuilder({ page }).analyze();
-    expect(detail.violations).toEqual([]);
-    await page.getByRole('button', { name: 'Volver a la lista' }).click();
-    await expect(cards(page).first()).toBeVisible();
+    const alambre = rowOf(page, 'Alambre de res');
+    await expect(alambre.getByRole('cell')).toHaveText(['$145', '$61.3649.1%', '$63.6450.9%']);
+    await expect(alambre.locator('.grow-bar')).toBeVisible();
   });
 
-  test('is accessible on a laptop, with the detail open too', async ({ page }) => {
+  test('with reduced motion the bars are full from the start', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await openCosting(page);
-    const list = await new AxeBuilder({ page }).analyze();
-    expect(list.violations).toEqual([]);
-    await rows(page).first().getByRole('button').click();
-    await expect(page.locator('.costing-side').getByRole('heading', { level: 2 })).toBeFocused();
-    const open = await new AxeBuilder({ page }).analyze();
-    expect(open.violations).toEqual([]);
+    expect(await widths(page, 'Alambre de res')).toEqual([49, 51]);
   });
 });
