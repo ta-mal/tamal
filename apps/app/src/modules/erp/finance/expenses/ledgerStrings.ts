@@ -31,7 +31,7 @@ export const LEDGER_ES = {
     title: 'Costos fijos al mes',
     list: 'Costos fijos vigentes',
     others: 'Fuera del total',
-    byCategory: 'Costos fijos por categoría',
+    byCategory: 'Por categoría',
     columns: { what: 'Concepto', since: 'Desde', day: 'Por día', month: 'Al mes' },
     perDay: 'por día',
     total: 'Total',

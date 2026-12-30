@@ -49,7 +49,7 @@ for (const [name, size] of [
       await serveLedger(page);
       await openTab(page, 'Costos fijos');
       await expect(total(page)).toHaveText('$35,650.00');
-      await expect(page.getByRole('list', { name: 'Costos fijos por categoría' })).toContainText(
+      await expect(page.getByRole('list', { name: 'Por categoría' })).toContainText(
         'Renta$29,000.0081%',
       );
       const rent = costs(page).getByRole('listitem').first();

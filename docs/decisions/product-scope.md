@@ -39,6 +39,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-30: a new ingredient is added in a panel with the pack it is bought in, its supplier, its storage area and what there is of it (#2068, on main once its PR merges); the real API has no `/v1/suppliers` yet, so the supplier field stays hidden there.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
+- 2026-12-30: Costos fijos, Nómina and El mes have the format of Gastos: a total with its bar and one list; a payroll week counts whole in the month it ends in, and the week with nothing recorded goes first with its button (#2061, on main once its PR merges).
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
 
 ## Open questions
@@ -124,6 +125,19 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: every redesigned screen uses the same panel, tabs and bars; made once, no screen invents its own.
 - What it means: a short task opens in `SlidePanel` over the same page and saving leaves the page where it was; sections and choices use `SlideTabs`; bars use `GrowBar`. CSS and the browser's own animations, no animation library; everything is immediate with `prefers-reduced-motion`. `DESIGN.md` has the times. A panel moves while it comes in, so a tap in its first 0.34 s can be lost: that is why the windows of Finanzas only faded (#1520) and the POS sheets stay still (#1332). The sheets not redone yet keep that.
 - Links: #2053, #1520, #1332, `DESIGN.md` (Components, Motion), `apps/app/src/ui`.
+
+### 2026-12-30 · Costos fijos, Nómina and El mes in the format of Gastos (TM-2061)
+
+- Status: active
+- Decided by: Arturo (issue #2061, "Decisiones que aplican"); the points marked (proposed) are the TM-2061 branch's.
+- Why: the three pages were cards and notes of different kinds; the owner wants the total, what it is made of, and the list.
+- What it means:
+  - Costos fijos: what the costs running today add up to a month, by category; each with its start, what it charges a day and a month. (proposed) One that has not started, or is not monthly, is listed under "Fuera del total".
+  - Nómina: one month at a time, a colour per period. A period counts whole in the month it ends in. The week with nothing recorded is first, and "Capturar" opens the form with its dates.
+  - El mes: payroll, fixed costs and expenses in one list that adds up to the bar. The fixed costs are the income statement's figure for the days so far, less the expenses recorded in the same category: the API gives no figure per cost, so (proposed) two costs of one category are one row with both names.
+  - (proposed) El mes and Resumen can show a different payroll for one month: El mes counts whole weeks, the statement spreads each period over its open days.
+  - (proposed) "Para revisar", "No te falta nada" and "Agregar costo fijo" leave El mes; the branch filter stays only there, because the other two never had one.
+- Links: #2061, #2060, `design/rediseno/d3.html`, `apps/app/src/modules/erp/finance/expenses/`.
 
 ### 2026-12-30 · Gastos: a total split by category, and filters (TM-2060)
 
