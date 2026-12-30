@@ -168,7 +168,7 @@ export function DayChart({
   const signed = (c: number) => (c < 0 ? `−${pesos(-c)}` : pesos(c));
   const tone = (c: number) => (c < 0 ? 'mono is-loss-value' : 'mono');
   return (
-    <section className="finance-chart card card-glass" aria-labelledby={title}>
+    <section className="finance-chart card card-glass" aria-labelledby={title} data-view={view}>
       <ChartHead id={title} title={T.chart.title[view]} view={view} onView={setView} />
       {hasGoals && !lines && progress !== null && (
         <p className="finance-goals-line" data-testid="chart-goals">

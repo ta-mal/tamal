@@ -140,6 +140,8 @@ export type AuthorizedEventKind =
   | 'reopened'
   | 'cancelled'
   | 'event_vouched'
+  // #2001: `merged_in`, a join into a bill with a discount on all of it (`joinNeedsDiscount`).
+  | 'merged_in'
   // TM-2089: a manager takes a table's allergy off after a send.
   | 'table_allergy_cleared';
 

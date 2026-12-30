@@ -4709,6 +4709,41 @@ export interface TableUpdate {
   version?: number | null;
 }
 
+/**
+ * One paired device of the location (an un-paired one is left out).
+ */
+export interface TabletStatus {
+  /** The server heard from it within `connected_within_seconds` of `server_time`, by the server's clock (never the tablet's). */
+  connected: boolean;
+  /** When the server last heard from it (written at most once a minute); null when never since it was paired. */
+  last_seen_at: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** The device the caller's PIN session's token was given through; always false for an account. */
+  this_device: boolean;
+  /** What its latest pull said it had not sent yet (`outbox_count`); null when the server does not know: no pull said it since the pairing or since its last push. */
+  unsent: number | null;
+}
+
+/**
+ * The location's paired devices, by name.
+ */
+export interface TabletStatusList {
+  /**
+   * How recent `last_seen_at` must be for `connected`.
+   * @minimum 1
+   */
+  connected_within_seconds: number;
+  /** @maxItems 100 */
+  items: TabletStatus[];
+  location_id: string;
+  /** The server's clock when it answered. */
+  server_time: string;
+}
+
 export interface TenantSettings {
   /** What the bank keeps of each card payment. */
   card_fee_pct: DecimalString;
