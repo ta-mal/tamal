@@ -1,6 +1,17 @@
 import type { StatementLines, StatementPeriod } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { costDetail, costs, exactPesos, labelStep, marginText, periodLabels, plot } from './board';
+import {
+  compares,
+  costDetail,
+  costs,
+  exactPesos,
+  labelStep,
+  marginText,
+  periodLabels,
+  plot,
+  saidDifference,
+  saidPoints,
+} from './board';
 
 // plain numbers stand for the API's branded centavos
 const lines = (o: Record<string, unknown> = {}): StatementLines =>
@@ -222,5 +233,29 @@ describe('the words of a period', () => {
     expect(marginText('-12.3400')).toBe('−12.3%');
     expect(marginText(null)).toBe('—');
     expect(marginText(undefined)).toBe('—');
+  });
+});
+
+describe('compared with another period', () => {
+  it('says the difference in whole pesos with its sign, and "Igual" when there is none', () => {
+    expect(saidDifference(18_450_000, 17_120_000, null)).toBe('+$13,300');
+    expect(saidDifference(100_000, 150_000, null)).toBe('−$500');
+    expect(saidDifference(100_010, 100_000, null)).toBe('Igual');
+  });
+  it('goes per day between a month of 28 and one of 31', () => {
+    // $2,800 in 28 days is $100 a day; $3,410 in 31 is $110
+    expect(saidDifference(280_000, 341_000, [28, 31])).toBe('−$10');
+  });
+  it('says the margin in points, between the two as they are read', () => {
+    expect(saidPoints('43.1021', '46.1')).toBe('−3.0 puntos');
+    expect(saidPoints('43.1021', '43.1400')).toBe('Igual');
+    expect(saidPoints('43.1', null)).toBeNull();
+  });
+  it('without the costs only the sales have a figure to compare with', () => {
+    const against = (gap: 'no-data' | 'part-costs' | null) => ({ lines: null, gap, days: null });
+    expect(compares(against('part-costs'), true)).toBe(true);
+    expect(compares(against('part-costs'), false)).toBe(false);
+    expect(compares(against('no-data'), true)).toBe(false);
+    expect(compares(against(null), false)).toBe(true);
   });
 });

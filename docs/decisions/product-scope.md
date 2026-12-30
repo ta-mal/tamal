@@ -43,7 +43,8 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
 - 2026-12-30: Ajustes has the restaurant's types of expense (name, fixed or variable, colour, active) and the colour of each concept in the charts; a type can also be made inside Nuevo gasto (#2057, on main once its PR merges). Only Costos draws with `chart_colors` so far; #2058 and #2060 follow.
 - 2026-12-30: Costos fijos, Nómina and El mes have the format of Gastos: a total with its bar and one list; a payroll week counts whole in the month it ends in, and the week with nothing recorded goes first with its button (#2061, on main once its PR merges).
-- 2026-12-30: Finanzas opens on a board (profit, sales, costs, margin, sales and profit over time, where the costs went) with one row of tabs, and the full account is a panel instead of the tab Desglose (#2058, on main once its PR merges); comparing periods is redone in #2059.
+- 2026-12-30: Finanzas opens on a board (profit, sales, costs, margin, sales and profit over time, where the costs went) with one row of tabs, and the full account is a panel instead of the tab Desglose (#2058, on main once its PR merges).
+- 2026-12-30: Resumen of Finanzas compares two periods when "Comparar" is pressed: "Antes", the difference in pesos and a dashed line (#2059, on main once its PR merges); the row of dates is `ui/DateRow`, for Reportes (#2062) too.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
 
 ## Open questions
@@ -176,6 +177,21 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   5. Whoever holds `finance.write` opens an expense from the list to change it, with the rules `PATCH /v1/finance/expenses/{id}` already had: one from the drawer changes only its category and note (proposed).
 - Links: #2060, #2056, `design/rediseno/d3.html#gastos`, `apps/app/src/ui/CategoryBar.tsx`, `apps/app/src/modules/erp/finance/expenses/`.
 
+### 2026-12-30 · Finanzas: comparing two periods (TM-2059)
+
+- Status: active
+- Decided by: Arturo (issue #2059); the points marked (proposed) are the TM-2059 branch's.
+- Why: a comparison is useful when somebody asks for it, and only if both sides are alike.
+- What it means:
+  1. "Comparar" is off on opening. Pressed, it unfolds the other period; "Quitar" folds it and the page is as before.
+  2. Both periods are a shortcut or two dates. A period that starts on the 1st and lasts more than a week goes against the same dates; any other, against the same weekdays. One still running goes against the same days gone by.
+  3. Periods of different length compare by total when both are as many whole months (November against October); otherwise per day, and the page says so. The division is rounded once, at the end.
+  4. Each figure says "Antes" and the difference in pesos. Only the profit has colour. The sales before are a dashed line.
+  5. With nothing recorded in the other period it says "Sin datos" and gives no difference. The API answers zeros both for "no history" and for "closed", so the two read the same (proposed; a date of the first data in the API would tell them apart).
+  6. With costs missing on one side (sales imported from Soft Restaurant) only the sales are compared (proposed).
+  7. The other period sits in a second line under the first: one line does not hold both with the location and "Nuevo gasto" on a tablet (proposed).
+- Links: #2059, #2058, #2062, `apps/app/src/ui/DateRow.tsx`, `apps/app/src/modules/erp/finance/periods.ts`.
+
 ### 2026-12-30 · Finanzas: Resumen is a board (TM-2058)
 
 - Status: active
@@ -184,7 +200,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means:
   1. Every figure of the board, its panels and the full account comes from one read of the income statement. The costs are its sales minus its profit. The dashboard only adds the tickets and the dishes, and its failure does not take the figures away. The blocks round to pesos; the ring and the panels, read as a sum, say the centavos.
   2. `?vista=desglose` opens Resumen with the full account.
-  3. Nothing is compared until it is asked for in "Comparar con". Then the bars of both periods and the effect of each line show, until #2059 redoes it (proposed).
+  3. Nothing is compared until it is asked for in "Comparar con". How it is compared: the entry of TM-2059.
   4. The chart goes by day up to 14 days, by week while it touches at most 14 calendar weeks (Monday to Sunday, as the API cuts them; 98 days can touch 15) and by month beyond, so there are never more than 14 points and each can be tapped on a phone (proposed). A week and a part of a month are named by their dates ("28–30 dic"), so a short one is not read as a fall; today is "Hoy".
   5. The percents of the costs follow the rule of TM-2060 ("<1%", whole, adding up to 100). When one cost is below zero (the counts found more than they lacked) none says a percent and the ring is plain (proposed).
   6. Terminales stays as a sixth tab, because #2058 does not name a place for it (proposed).

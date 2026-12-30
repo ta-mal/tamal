@@ -28,8 +28,8 @@
   color: var(--muted-foreground);
 }
 .date-row-dates input {
-  width: 138px;
-  padding-inline: 10px 8px;
+  width: 140px;
+  padding-inline: 10px 6px;
 }
 .date-row-side .field-error {
   flex: 1 0 100%;
