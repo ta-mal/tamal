@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Route } from '@playwright/test';
 import { expect, type Page, test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Pedido sugerido (TM-204), against the mock API. The mock's suggestion is fixed, so what a case
@@ -24,14 +24,7 @@ const change = (page: Page, how: (answer: Answer) => void) =>
 
 async function openInsumos(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const more = navigation(page).getByRole('button', { name: 'Más' });
-  if (await more.isVisible()) {
-    await more.click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Inventario/ })
-      .click();
-  } else await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+  await openPlace(page, 'Inventario');
   await expect(page.getByRole('list', { name: 'Insumos', exact: true })).toBeVisible();
 }
 

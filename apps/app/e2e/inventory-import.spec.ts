@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /** Importar insumos (#186), against the mock API, which really reads the .xlsx. */
 type Cells = readonly (string | number | null)[];
@@ -56,14 +56,7 @@ async function expectCost(page: Page, name: string, cost: string): Promise<void>
 }
 async function openImport(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const more = navigation(page).getByRole('button', { name: 'Más' });
-  if (await more.isVisible()) {
-    await more.click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Inventario/ })
-      .click();
-  } else await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+  await openPlace(page, 'Inventario');
   await expect(row(page, 'Jitomate')).toBeVisible();
   const dir = process.env.TAMAL_SHOTS;
   if (dir !== undefined) {
@@ -331,7 +324,7 @@ test('the kitchen has no Importar', async ({ page }) => {
     }),
   );
   await signInDemo(page, 'gerente');
-  await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+  await openPlace(page, 'Inventario');
   await expect(list(page).getByRole('listitem').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Importar' })).toHaveCount(0);
 });

@@ -7,7 +7,6 @@ import { AlertsHome } from './alerts/AlertsHome';
 import { DishCosting } from './costing/DishCosting';
 import { ExpensesHome } from './finance/expenses/ExpensesHome';
 import { FinanceSummary } from './finance/FinanceSummary';
-import { PurchasingHome } from './purchasing/PurchasingHome';
 import { ReportsOnTablet } from './ReportsOnTablet';
 import { ShiftList } from './reports/ShiftList';
 import { InventoryHome } from './inventory/InventoryHome';
@@ -18,7 +17,7 @@ import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletE
 const noop = () => undefined;
 
 /**
- * The business family (reports, inventory, purchasing, costs, finance, alerts). The screens
+ * The business family (reports, inventory with its purchases, costs, finance, alerts). The screens
  * that exist are listed by module and section; the rest still show their placeholder.
  *
  * Most screens need the signed-in account's API client (`AdminContext`), so a tablet shows
@@ -39,6 +38,7 @@ export default function ErpModule(props: ModuleScreenProps) {
         canWaste: roleHasPermission(admin.role, 'inventory.waste'),
         canReceive: roleHasPermission(admin.role, 'purchasing.write'),
         canOrder: roleHasPermission(admin.role, 'purchasing.read'),
+        canSpend: roleHasPermission(admin.role, 'finance.write'),
       };
     }
     if (tablet !== null && canOpenStock(tablet.permissions)) {
@@ -53,13 +53,18 @@ export default function ErpModule(props: ModuleScreenProps) {
         canWaste: false,
         canReceive: false,
         canOrder: false,
+        canSpend: false,
       };
     }
     return null;
   }, [admin, tablet]);
   const built: Record<string, ReactNode> = {};
   if (admin !== null && props.moduleId === 'costing') {
-    built.dishes = <DishCosting admin={admin} />;
+    const costing = (
+      <DishCosting admin={admin} section={props.section} onSection={props.onSection} />
+    );
+    built.dishes = costing;
+    built.prices = costing;
   }
   if (admin !== null && props.moduleId === 'finance') {
     const canOpenExpenses = props.sections.some((s) => s.id === 'expenses');
@@ -84,15 +89,18 @@ export default function ErpModule(props: ModuleScreenProps) {
     built.expenses = <ExpensesHome admin={admin} />;
   }
   if (stock !== null && props.moduleId === 'inventory') {
-    const home = <InventoryHome access={stock} sections={props.sections} />;
+    const home = (
+      <InventoryHome
+        access={stock}
+        sections={props.sections}
+        section={props.section}
+        onSection={props.onSection}
+      />
+    );
     built.stock = home;
     built.recipes = home;
     built.counts = home;
-  }
-  if (admin !== null && stock !== null && props.moduleId === 'purchasing') {
-    built.purchases = (
-      <PurchasingHome access={stock} canSpend={roleHasPermission(admin.role, 'finance.write')} />
-    );
+    built.purchases = home;
   }
   if (admin !== null && props.moduleId === 'reports') built.shifts = <ShiftList admin={admin} />;
   // #1859: on a PIN tablet Reportes says where the full reports will be and opens Ventas de hoy
@@ -118,6 +126,7 @@ export default function ErpModule(props: ModuleScreenProps) {
       untitled={[
         'summary',
         'dishes',
+        'prices',
         'stock',
         'recipes',
         'counts',
@@ -125,13 +134,7 @@ export default function ErpModule(props: ModuleScreenProps) {
         'inbox',
         ...(reportsNote ? props.sections.map((s) => s.id) : []),
       ]}
-      bare={[
-        'costing',
-        'inventory',
-        'purchasing',
-        'alerts',
-        ...(reportsNote ? ['reports' as const] : []),
-      ]}
+      bare={['costing', 'inventory', 'alerts', ...(reportsNote ? ['reports' as const] : [])]}
     />
   );
 }

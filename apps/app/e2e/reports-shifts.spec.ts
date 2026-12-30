@@ -4,7 +4,7 @@ import type { Locator } from '@playwright/test';
 import type { CashMovement, ShiftReport } from '@tamal/api-client';
 import { expect, type Page, test } from './base';
 import { enter, pairByLink } from './helpers';
-import { animationsEnded, navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, navigation, openPlace, signInDemo } from './shell-helpers';
 
 /**
  * Reportes › Turnos de caja in the back office (#2063). The first test closes a real drawer on a
@@ -35,15 +35,7 @@ const rows = (page: Page) =>
 const panel = (page: Page) => page.getByRole('dialog', { name: /^Corte, / });
 
 async function openCortes(page: Page): Promise<void> {
-  const direct = navigation(page).getByRole('button', { name: 'Reportes', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Reportes/ })
-      .click();
-  }
+  await openPlace(page, 'Reportes');
   const sections = navigation(page).getByRole('group', { name: 'Secciones de Reportes' });
   if ((await sections.count()) > 0)
     await sections.getByRole('button', { name: 'Turnos de caja' }).click();

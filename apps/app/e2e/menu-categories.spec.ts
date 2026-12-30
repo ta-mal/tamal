@@ -1,6 +1,6 @@
 import { expect, test } from './base';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * TM-1934 (waiter loop r79): Laura, a manager, puts Bebidas first for the night from Menú >
@@ -52,7 +52,7 @@ test('a manager puts Bebidas first and a tablet shows it as its first tab', asyn
   try {
     const mp = await manager.newPage();
     await signInDemo(mp, 'gerente');
-    await navigation(mp).getByRole('button', { name: 'Menú' }).click();
+    await openPlace(mp, 'Menú');
     await mp.getByRole('button', { name: 'Categorías', exact: true }).click();
     const rows = mp.getByRole('list', { name: 'Categorías del menú' });
     await expect(rows).toBeVisible();

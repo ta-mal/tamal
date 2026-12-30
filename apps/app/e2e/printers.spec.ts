@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { enter, keepSalesOnTablet, pairByLink } from './helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { navigation, signInDemo, openPlace } from './shell-helpers';
 import { test } from './scoped';
 
 /**
@@ -184,7 +184,7 @@ test.describe('printers (#167)', () => {
     page,
   }) => {
     await signInDemo(page, 'dueño');
-    await navigation(page).getByRole('button', { name: 'Impresoras' }).click();
+    await openPlace(page, 'Impresoras');
     await expect(page.getByText('Las impresoras se configuran en cada tablet.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Agregar impresora' })).toHaveCount(0);
   });

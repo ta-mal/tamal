@@ -16,6 +16,7 @@ import {
   Download,
   Ellipsis,
   FileUp,
+  Flame,
   Info,
   type LucideIcon,
   Minus,
@@ -35,6 +36,7 @@ import {
   ShoppingCart,
   SlidersHorizontal,
   StickyNote,
+  Store,
   Tablet,
   Trash2,
   TrendingUp,
@@ -97,6 +99,8 @@ const ICONS = {
   allGood: CircleCheck,
   info: Info,
   note: StickyNote,
+  store: Store,
+  flame: Flame,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

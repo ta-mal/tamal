@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
-import { animationsEnded, navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, navigation, openPlace, signInDemo } from './shell-helpers';
 
 /**
  * TM-2060: Gastos with its total by category, chips and filters. The API is the mock's, with a
@@ -16,16 +16,7 @@ async function openExpenses(page: Page): Promise<void> {
   await goToExpenses(page);
 }
 async function goToExpenses(page: Page): Promise<void> {
-  await expect(navigation(page)).toBeVisible();
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
+  await openPlace(page, 'Finanzas');
   const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
   if ((await sections.count()) > 0)
     await sections.getByRole('button', { name: 'Gastos y nómina' }).click();

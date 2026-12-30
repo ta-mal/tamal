@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Conteos (#208), against the mock API, with a storeroom of its own per test (`scoped.ts`): the
@@ -14,14 +14,7 @@ const click = (page: Page, name: string) => page.getByRole('button', { name, exa
 
 async function openCounts(page: Page, who: 'gerente' | 'dueño' = 'dueño'): Promise<void> {
   await signInDemo(page, who);
-  const more = navigation(page).getByRole('button', { name: 'Más' });
-  if (await more.isVisible()) {
-    await more.click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Inventario/ })
-      .click();
-  } else await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+  await openPlace(page, 'Inventario');
   await click(page, 'Conteos');
 }
 

@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './scoped';
-import { animationsEnded, navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, openPlace, signInDemo } from './shell-helpers';
 
 /**
  * "Nuevo insumo" (#2068), against the mock API. One Guardar is up to four requests: the supplier,
@@ -21,14 +21,7 @@ const NO_ANSWER = 'No sabemos si se guardó. Revisa tu conexión e intenta de nu
 
 async function openInventory(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const more = navigation(page).getByRole('button', { name: 'Más' });
-  if (await more.isVisible()) {
-    await more.click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Inventario/ })
-      .click();
-  } else await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+  await openPlace(page, 'Inventario');
   await expect(row(page, 'Aguacate Hass')).toBeVisible();
 }
 async function openNew(page: Page): Promise<void> {

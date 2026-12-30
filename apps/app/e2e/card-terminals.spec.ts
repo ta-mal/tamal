@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { animationsEnded, navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Card fees by terminal (#1400) against the mock API: Desglose's "Comisiones de tarjeta" and
@@ -15,15 +15,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openFinance(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
+  await openPlace(page, 'Finanzas');
   await expect(page.getByTestId('profit')).toBeVisible();
 }
 
@@ -33,10 +25,7 @@ async function openTerminals(page: Page): Promise<void> {
 }
 
 async function toTerminals(page: Page): Promise<void> {
-  const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
-  if ((await sections.count()) > 0)
-    await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
-  else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await page.getByRole('button', { name: 'Gastos y nómina' }).click();
   await page.getByRole('tab', { name: 'Terminales' }).click();
   await animationsEnded(page); // the view slides in, and axe reads colours
 }
