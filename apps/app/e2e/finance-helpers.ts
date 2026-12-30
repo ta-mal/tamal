@@ -57,3 +57,64 @@ export const changeStatement = (page: Page, change: (body: Statement) => void) =
 
 export const pageOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/** What leaves the cards of `selector`. */
+export const outsideOf = (page: Page, selector: string) =>
+  page.locator(selector).evaluateAll((cards) =>
+    cards.flatMap((card) => {
+      const box = card.getBoundingClientRect();
+      return [...card.querySelectorAll('*')]
+        .filter((e) => {
+          const b = e.getBoundingClientRect();
+          if (b.width === 0 || e.closest('.sr-only') !== null) return false;
+          // the row that unfolds has room for the ring of the focus
+          const over = card.matches('.date-row') ? 4.5 : 0.5;
+          return b.left < box.left - over || b.right > box.right + over;
+        })
+        .map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''}: ${e.textContent}`);
+    }),
+  );
+
+/** A select of the row of dates with an option, or a date, that does not fit in it. */
+export const cutFields = (page: Page) =>
+  page.locator('.date-row :is(select, input)').evaluateAll((fields) =>
+    fields.flatMap((f) => {
+      const style = getComputedStyle(f);
+      const pen = document.createElement('canvas').getContext('2d');
+      if (pen === null) return ['no canvas'];
+      pen.font = style.font;
+      // the calendar and the air between day, month and year; at 320 the calendar is not drawn
+      const icon = f instanceof HTMLSelectElement ? 0 : window.innerWidth < 340 ? 10 : 30;
+      const room =
+        f.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      const texts =
+        f instanceof HTMLSelectElement ? [...f.options].map((o) => o.text) : ['30/12/2026'];
+      return texts.flatMap((text) => {
+        const spacing = (Number.parseFloat(style.letterSpacing) || 0) * text.length;
+        return pen.measureText(text).width + spacing + icon > room + 1
+          ? [`${text}: ${pen.measureText(text).width + spacing + icon} in ${room}`]
+          : [];
+      });
+    }),
+  );
+
+/** How many lines the row of dates takes with letters 3 % wider, as Linux draws them. */
+export const wideRowLines = (page: Page) =>
+  page.locator('.date-row').evaluate((row) => {
+    const all = [...row.querySelectorAll<HTMLElement>('select, input, button, span')];
+    const sizes = all.map((e) => Number.parseFloat(getComputedStyle(e).fontSize));
+    all.forEach((e, i) => {
+      e.style.fontSize = `${(sizes[i] ?? 0) * 1.03}px`;
+    });
+    const tops = [
+      ...row.querySelectorAll(
+        ':scope > .date-row-side, .date-row-toggle, .date-row-end, :scope > .date-row-side > *',
+      ),
+    ].map((e) => e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2);
+    all.forEach((e) => {
+      e.style.fontSize = '';
+    });
+    return new Set(tops.map((t) => Math.round(t / 8))).size;
+  });

@@ -119,7 +119,7 @@ test.describe('A manager sees today’s best-selling dishes on the tablet (#1859
 
     // Reportes is no dead end on the tablet: it says where, and opens Ventas de hoy in one tap
     await openPlace(page, 'Reportes');
-    await expect(page.getByText('Reportes completos: en Tamal web (próximamente).')).toBeVisible();
+    await expect(page.getByText('Reportes completos: en Tamal web.')).toBeVisible();
     await expect(page.getByText('Esta pantalla todavía no existe.', { exact: false })).toHaveCount(
       0,
     );

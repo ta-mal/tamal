@@ -6,7 +6,7 @@ import { AlertsHome } from './alerts/AlertsHome';
 import { DishCosting } from './costing/DishCosting';
 import { FinanceHome } from './finance/FinanceHome';
 import { ReportsOnTablet } from './ReportsOnTablet';
-import { ShiftList } from './reports/ShiftList';
+import { ReportsHome } from './reports/ReportsHome';
 import { InventoryHome } from './inventory/InventoryHome';
 import { accessOf, type InventoryAccess } from './inventory/kit';
 import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletErp';
@@ -78,10 +78,13 @@ export default function ErpModule(props: ModuleScreenProps) {
     built.counts = home;
     built.purchases = home;
   }
-  if (admin !== null && props.moduleId === 'reports') built.shifts = <ShiftList admin={admin} />;
+  if (admin !== null && props.moduleId === 'reports') {
+    const home = <ReportsHome admin={admin} section={props.section} onSection={props.onSection} />;
+    built.sales = home;
+    built.shifts = home;
+  }
   // #1859: on a PIN tablet Reportes says where the full reports will be and opens Ventas de hoy
-  const reportsNote = admin === null && tablet !== null && props.moduleId === 'reports';
-  if (reportsNote) {
+  if (admin === null && tablet !== null && props.moduleId === 'reports') {
     const note = <ReportsOnTablet onToday={props.toModule?.('today')} />;
     for (const section of props.sections) built[section.id] = note;
   }
@@ -109,15 +112,10 @@ export default function ErpModule(props: ModuleScreenProps) {
         'counts',
         'purchases',
         'inbox',
-        ...(reportsNote ? props.sections.map((s) => s.id) : []),
+        'sales',
+        'shifts',
       ]}
-      bare={[
-        'costing',
-        'finance',
-        'inventory',
-        'alerts',
-        ...(reportsNote ? ['reports' as const] : []),
-      ]}
+      bare={['costing', 'finance', 'inventory', 'alerts', 'reports']}
     />
   );
 }

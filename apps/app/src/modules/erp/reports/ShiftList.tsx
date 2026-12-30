@@ -1,31 +1,29 @@
 import { useCallback, useState } from 'react';
-import type { ShiftReport } from '@tamal/api-client';
+import type { Shift, ShiftReport } from '@tamal/api-client';
 import { formatClock, paper, shiftReportTicket, type TicketContext } from '@tamal/tickets';
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
-import { useShowBranch } from '../../../shell/branch';
 import { formatCentavos, S } from '../../../strings';
+import { DateRow } from '../../../ui/DateRow';
 import { SlidePanel } from '../../../ui/SlidePanel';
 import { corteReasonWords } from '../../../local/shiftReport';
-import type { AdminContextValue } from '../../admin/AdminContext';
-import { LocationPicker, useServerData } from '../../admin/kit';
+import { useServerData } from '../../admin/kit';
 import { closedByOf } from '../../pos/cash/closedBy';
 import { differenceOf } from '../../pos/cash/count';
 import { owedOf } from '../../pos/cash/owed';
-import { useBusinessDate, ZONE } from '../finance/businessDay';
-import { addDays } from '../finance/periods';
+import { ZONE } from '../finance/businessDay';
 import '../finance/finance.css';
 import { corteAccount, type CorteLine } from './corte';
 import { CORTE_ES as T } from './corteStrings';
+import { inBatches } from './sales';
+import type { ReportProps } from './SalesReport';
 import './corte.css';
 
-/** Days each step of the list reads. */
-const STEP = 7;
 /**
- * Reports asked for at once: each one sums a whole drawer on the server.
+ * Cortes read at a time, the latest first: each report sums a whole drawer on the server.
  * shortcut: a report per row, since a `Shift` has neither the names nor the difference that
  * stands after a recount; read `GET /v1/closed-shifts` for the rows once #2013 is on main.
  */
-const AT_ONCE = 6;
+const STEP = 30;
 
 const DATE = new Intl.DateTimeFormat('es-MX', {
   weekday: 'short',
@@ -36,29 +34,23 @@ const DATE = new Intl.DateTimeFormat('es-MX', {
 const dayOf = (date: string) => DATE.format(new Date(`${date}T00:00:00Z`)).replace(/,| de/g, '');
 const signed = (amount: number) => `${amount > 0 ? '+' : ''}${formatCentavos(amount)}`;
 
-/** Reportes › Turnos de caja in the back office (#2063): the closed cortes, the latest first. */
-export function ShiftList({ admin }: { admin: AdminContextValue }) {
-  const { locations } = admin;
-  const [place, setPlace] = useState(locations[0]?.id ?? '');
-  useShowBranch(locations.find((l) => l.id === place)?.name);
-  return (
-    <div className="cortes">
-      <LocationPicker locations={locations} value={place} disabled={false} onChange={setPlace} />
-      <Cortes key={place} admin={admin} place={place} />
-    </div>
-  );
-}
-
 interface Loaded {
-  days: number;
+  key: string;
+  /** How many were asked for, and how many there are in the dates. */
+  count: number;
+  all: number;
   reports: ShiftReport[];
   context: Omit<TicketContext, 'staff'>;
 }
 
-function Cortes({ admin, place }: { admin: AdminContextValue; place: string }) {
+/** Reportes › Cortes in the back office (#2063): the closed ones of the dates, the latest first. */
+export function ShiftList({ admin, place, dates, picker }: ReportProps) {
   const { api, onExpired } = admin;
-  const today = useBusinessDate();
-  const [days, setDays] = useState(STEP);
+  const { today, range, row } = dates;
+  const { start, end } = range;
+  const key = [start, end, place].join(':');
+  const [more, setMore] = useState({ key, count: STEP });
+  const count = more.key === key ? more.count : STEP;
   const [open, setOpen] = useState<ShiftReport | null>(null);
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
@@ -67,7 +59,8 @@ function Cortes({ admin, place }: { admin: AdminContextValue; place: string }) {
       api.listAll('listShifts', {
         query: {
           status: 'closed',
-          start: addDays(today, 1 - days),
+          start,
+          end,
           limit: 200,
           ...(place === '' ? {} : { location_id: place }),
         },
@@ -75,23 +68,18 @@ function Cortes({ admin, place }: { admin: AdminContextValue; place: string }) {
       api.call('getSettings'),
       place === '' ? null : api.call('getLocation', { path: { id: place } }),
     ]);
-    const reports: ShiftReport[] = [];
-    for (let i = 0; i < shifts.length; i += AT_ONCE) {
-      reports.push(
-        ...(await Promise.all(
-          shifts
-            .slice(i, i + AT_ONCE)
-            .map((s) => api.call('getShiftReport', { path: { id: s.id } })),
-        )),
-      );
-    }
     // by the day it sold, as the API filters it: a drawer closed days late is on its own day
-    const order = ({ shift }: ShiftReport) => `${shift.business_date} ${shift.close?.at ?? ''}`;
+    const order = (s: Shift) => `${s.business_date} ${s.close?.at ?? ''}`;
+    const closed = shifts
+      .filter((s) => s.close != null)
+      .sort((a, b) => order(b).localeCompare(order(a)));
     return {
-      days,
-      reports: reports
-        .filter((r) => r.shift.close != null)
-        .sort((a, b) => order(b).localeCompare(order(a))),
+      key,
+      count,
+      all: closed.length,
+      reports: await inBatches(closed.slice(0, count), (s) =>
+        api.call('getShiftReport', { path: { id: s.id } }),
+      ),
       context: {
         businessName: admin.tenantName,
         location: {
@@ -105,18 +93,19 @@ function Cortes({ admin, place }: { admin: AdminContextValue; place: string }) {
         },
       },
     };
-  }, [api, admin.tenantName, place, today, days]);
-  const { data, failed, reload } = useServerData(
-    fetchIt,
-    `${today}:${String(days)}`,
-    onExpired,
-    T.error,
-  );
-  const loading = failed === null && data?.days !== days;
+  }, [api, admin.tenantName, place, start, end, key, count]);
+  const read = useServerData(fetchIt, `${key}:${String(count)}`, onExpired, T.error);
+  const { failed, reload } = read;
+  // cortes of other dates or of another branch never stay under a new choice
+  const data = read.data?.key === key ? read.data : null;
+  const loading = failed === null && data?.count !== count;
 
   return (
-    <>
-      {data !== null && data.reports.length === 0 && <p className="hint">{T.empty(data.days)}</p>}
+    <div className="cortes">
+      <DateRow today={today} period={row.period}>
+        {picker}
+      </DateRow>
+      {data !== null && data.reports.length === 0 && <p className="hint">{T.empty}</p>}
       {data !== null && data.reports.length > 0 && (
         <table className="finance-table cortes-table" aria-label={T.list}>
           <thead>
@@ -170,17 +159,17 @@ function Cortes({ admin, place }: { admin: AdminContextValue; place: string }) {
           {T.loading}
         </p>
       )}
-      {data !== null && (
+      {data !== null && data.all > data.count && (
         <button
           type="button"
           className="btn btn-outline cortes-older"
           // not `disabled`: the keyboard stays on it while it loads
           aria-disabled={loading || failed !== null}
           onClick={() => {
-            if (!loading && failed === null) setDays(days + STEP);
+            if (!loading && failed === null) setMore({ key, count: count + STEP });
           }}
         >
-          {T.older(STEP)}
+          {T.older}
         </button>
       )}
       {open !== null && data !== null && (
@@ -192,7 +181,7 @@ function Cortes({ admin, place }: { admin: AdminContextValue; place: string }) {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

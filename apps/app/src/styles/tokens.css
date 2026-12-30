@@ -39,17 +39,21 @@
   --rise: #dc2626; /* a cost that went up: brighter than --loss so it is seen at a glance */
   --loss-soft: #fcebe4;
 
-  /* Charts: sales are blue, profit is green. */
+  /* Charts: sales are blue, profit is green, bills are violet and the average ticket is teal. */
   --sales: #2f6bde;
   --sales-foreground: #2458bd; /* the same blue as text */
   --profit: #047857;
   --profit-soft: #7fcba4; /* profit as a wide part of a bar, with ink words on it */
+  --tickets: #7452c8;
+  --average: #0c7787;
   /* The blocks of Finanzas › Resumen, under ink words; only the profit is pressed. */
   --block-profit: #d3eddf;
   --block-profit-edge: #7cc4a0;
   --block-sales: #dee9fc;
   --block-costs: #fce7d2;
   --block-margin: #ffefb8;
+  --block-tickets: #ebe4fa;
+  --block-average: #d9eff2;
   --chart-past: #ddefe5;
   --chart-neutral: #b9c8bf;
   --chart-loss: #e07a68;

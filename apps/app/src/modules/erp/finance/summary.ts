@@ -2,8 +2,9 @@
 import { formatCentavos } from '../../../strings';
 import type { DateRange } from '../../../ui/dates';
 
+export { dayMonth, monthShort, type Period, periodRange, weekdayShort } from '../periods';
+
 export type { DateRange };
-export type Period = 'day' | 'week' | 'last-week' | 'month' | 'last-month' | 'year' | 'custom';
 /** The periods that end today and are named by it. */
 export type ShortPeriod = 'day' | 'week' | 'month';
 /** What the previous window is, so the screen can name it ("vs el sábado pasado"). */
@@ -14,30 +15,6 @@ const utc = (s: string): number => {
   return Date.UTC(y, m - 1, d);
 };
 const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-
-/**
- * Day: the business date. Week: its Monday to it. Month: the 1st to it. Year: 1 January to it.
- * The last week and the last month are whole
- * (chosen dates are in `periods.ts`). `businessDate` is a plain
- * date, "2026-12-19" (see `FinanceSummary`, which works it out in the restaurant's zone).
- */
-export function periodRange(period: Exclude<Period, 'custom'>, businessDate: string): DateRange {
-  const end = utc(businessDate);
-  const date = new Date(end);
-  let start = end;
-  if (period === 'last-week') {
-    const sunday = end - (date.getUTCDay() || 7) * DAY;
-    return { start: iso(sunday - 6 * DAY), end: iso(sunday) };
-  }
-  if (period === 'last-month') {
-    const last = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 0);
-    return { start: `${iso(last).slice(0, 8)}01`, end: iso(last) };
-  }
-  if (period === 'week') start = end - ((date.getUTCDay() + 6) % 7) * DAY;
-  if (period === 'month') start = end - (date.getUTCDate() - 1) * DAY;
-  if (period === 'year') start = Date.UTC(date.getUTCFullYear(), 0, 1);
-  return { start: iso(start), end: iso(end) };
-}
 
 /**
  * The window the figures are compared to. The same rule as the API's `previous_range`, with the
@@ -156,29 +133,6 @@ export function pesos(centavos: number): string {
   return formatCentavos(Math.round(centavos / 100) * 100).replace(/\.00$/, '');
 }
 
-const DAY_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-const MONTH_SHORT = [
-  'ene',
-  'feb',
-  'mar',
-  'abr',
-  'may',
-  'jun',
-  'jul',
-  'ago',
-  'sep',
-  'oct',
-  'nov',
-  'dic',
-];
-/** "lun" */
-export const weekdayShort = (date: string): string =>
-  DAY_SHORT[new Date(utc(date)).getUTCDay()] ?? '';
-/** "dic" */
-export const monthShort = (date: string): string => MONTH_SHORT[Number(date.slice(5, 7)) - 1] ?? '';
-/** "14 dic" */
-export const dayMonth = (date: string): string =>
-  `${String(Number(date.slice(8)))} ${monthShort(date)}`;
 /** The statement's own `net_margin_pct` with one decimal, as `percentOf` writes one. */
 export const marginOf = (pct: string | null | undefined): string | null =>
   pct === null || pct === undefined
