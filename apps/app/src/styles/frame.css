@@ -103,7 +103,10 @@
 .nav-item > .nav-count {
   position: absolute;
   top: 2px;
-  left: calc(50% + 8px);
+  right: 0; /* three digits grow over the icon, not out of the bar */
+}
+.nav-end {
+  display: contents;
 }
 
 .tabbar {
@@ -115,6 +118,9 @@
   padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom))
     max(4px, env(safe-area-inset-left));
   background: var(--sidebar);
+}
+.tabbar .nav-item {
+  padding-inline: 1px; /* "Inventario" whole at 320 px */
 }
 .rail {
   grid-area: rail;
@@ -150,6 +156,21 @@
     font-size: 13px;
     letter-spacing: -0.02em;
   }
+  /* "Más" and the other side stay on screen where the rail is too short (a phone on its side): the
+     places above scroll under them */
+  .rail .nav-end {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: var(--sidebar);
+  }
+  .rail .nav-end:empty {
+    display: none;
+  }
   /* to the other side of the app: at the bottom, under a line */
   .rail .nav-across {
     margin-top: auto;
@@ -164,6 +185,15 @@
   }
   .rail .nav-label {
     white-space: normal;
+  }
+  /* a phone on its side: four places and the edge of the fifth, so it is seen that it goes on */
+  @media (max-height: 480px) {
+    .rail .nav-item {
+      min-height: 48px;
+    }
+    .rail .nav-across {
+      min-height: 58px;
+    }
   }
 }
 

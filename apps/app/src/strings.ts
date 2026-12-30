@@ -723,7 +723,7 @@ export const S = {
       reprintOffline: (folio: string) =>
         `Sin internet: no salió el recibo de ${folio}. Toca Reimprimir recibo cuando vuelva.`,
       noAreasTitle: 'Todavía no hay mesas',
-      noAreasBody: 'Un gerente puede crear las áreas y las mesas en Administración.',
+      noAreasBody: 'Un gerente puede crear las áreas y las mesas en Más, Salón y mesas.',
       noDataTitle: 'Esta tablet aún no tiene las mesas',
       noDataBody: 'Conéctala a internet una vez para descargar las mesas y los pedidos.',
       readFailedTitle: 'No se pudieron abrir las mesas de esta tablet',

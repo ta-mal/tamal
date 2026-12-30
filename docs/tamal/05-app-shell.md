@@ -70,6 +70,9 @@ window gets the right one.
 | under 600 px | phone: a bar at the bottom. In the office: Finanzas, Reportes, Inventario, Costos and "Más", which also holds Menú, Personal and Punto de venta. In the POS: its places, with "Más" when they do not fit, and the way back |
 | 600 and up | a rail of icons with their names, 88 px wide (76 px on a paired tablet, D26) |
 
+Where the rail is too short (a phone on its side) its places scroll, and "Más" and the button to
+the other side stay in view. Turning the phone with "Más" open closes it.
+
 Every icon has one size and one stroke. When the page changes the rail stays still, the mark
 travels to the new place (0.3 s) and the page comes in 24 px with a fade (0.22 s): from below or
 above beside the rail, from the side on a phone. The POS's pages do not move (#1332: a tap on a

@@ -127,8 +127,8 @@ test.describe('edges of who sees what (#139)', () => {
     await page.reload();
     await enter(page, 'Chuy', '4444');
     await expect(page.getByRole('heading', { name: 'Hola, Chuy' })).toBeVisible();
-    // The tablet has no stations to show with no network ever: its own empty state, not a wait.
-    await expect(page.getByRole('region', { name: 'Cocina', exact: true })).toBeVisible();
+    // Its empty state, or the board if the first sync beat the cut; not a wait.
+    await expect(page.getByRole('region', { name: 'Cocina', exact: true }).first()).toBeVisible();
     expect(await places(page)).toEqual(['Cocina']);
   });
 
@@ -333,6 +333,14 @@ test.describe('the two sides (TM-2054)', () => {
     await openPlace(page, 'Mesas');
     await navigation(page).getByRole('button', { name: 'Volver a administración' }).click();
     await expect(page.getByRole('list', { name: 'Compras', exact: true })).toBeVisible();
+    await openPlace(page, 'Costos');
+    await page.getByRole('tab', { name: 'Precios de insumos' }).click();
+    await openPlace(page, 'Mesas');
+    await navigation(page).getByRole('button', { name: 'Volver a administración' }).click();
+    await expect(page.getByRole('tab', { name: 'Precios de insumos' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     // Another page and back is a fresh start, as before.
     await openPlace(page, 'Reportes');
     await openPlace(page, 'Inventario');
@@ -428,9 +436,52 @@ test.describe('the two sides (TM-2054)', () => {
     await openTabletAs(page, 'Marisol', '1111');
     await openPlace(page, 'Inventario');
     await openPlace(page, 'Mesas');
-    await lockTablet(page, { sameUser: true });
-    await typePin(page, '1111');
+    // twice: after a PIN the office is not on offer until `GET /v1/me` answers
+    for (let lock = 0; lock < 2; lock += 1) {
+      await lockTablet(page, { sameUser: true });
+      await typePin(page, '1111');
+      await expect(
+        navigation(page).getByRole('button', { name: 'Volver a administración' }),
+      ).toBeVisible();
+    }
     await navigation(page).getByRole('button', { name: 'Volver a administración' }).click();
     await expect(page.getByRole('list', { name: 'Insumos', exact: true })).toBeVisible();
+  });
+
+  test('"Volver" knows the page the tablet locked on, though they go to Caja first', async ({
+    page,
+  }) => {
+    await openTabletAs(page, 'Marisol', '1111');
+    await openPlace(page, 'Inventario');
+    await lockTablet(page, { sameUser: true });
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((go) => {
+      answer = go;
+    });
+    await page.route('**/v1/me', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await typePin(page, '1111');
+    await navigation(page).getByRole('button', { name: 'Caja', exact: true }).click();
+    answer();
+    await navigation(page).getByRole('button', { name: 'Volver a administración' }).click();
+    await expect(page.getByRole('list', { name: 'Insumos', exact: true })).toBeVisible();
+  });
+
+  test('"Más" closes when the PIN loses the office', async ({ page }) => {
+    test.setTimeout(150_000); // the tablet asks again each minute
+    await openTabletAs(page, 'Marisol', '1111');
+    await openPlace(page, 'Inventario');
+    await navigation(page).getByRole('button', { name: 'Más' }).click();
+    await expect(more(page)).toBeVisible();
+    await page.route('**/v1/me', async (route) => {
+      const response = await route.fetch();
+      const me = (await response.json()) as { permissions: string[] };
+      me.permissions = me.permissions.filter((p) => p.startsWith('pos.'));
+      await route.fulfill({ response, json: me });
+    });
+    await expect(more(page)).toHaveCount(0, { timeout: 80_000 });
+    expect(await places(page)).toContain('Mesas');
   });
 });

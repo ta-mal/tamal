@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useShowBranch } from '../../../shell/branch';
 import { LocationPicker } from '../../admin/kit';
 import type { SectionDefinition } from '../../types';
@@ -50,14 +50,20 @@ export function InventoryHome({
     askInventory(null);
     onSection?.(tab); // one asked for from another page too
   }, []);
-  const nav = useRef<HTMLElement>(null);
+  const nav = useRef<HTMLElement | null>(null);
+  /** Under 360 px the tabs scroll, and each section draws them again: the chosen one in view. */
+  const shown = useCallback((row: HTMLElement | null) => {
+    nav.current = row;
+    const chosen = row?.querySelector('[aria-current]')?.getBoundingClientRect();
+    if (row && chosen) row.scrollLeft += chosen.right - row.getBoundingClientRect().right;
+  }, []);
   const moved = useRef(false);
   useEffect(() => {
     if (moved.current) nav.current?.querySelector<HTMLElement>('[aria-current]')?.focus();
   }, [tab]); // each section draws the tabs again, so the one pressed is gone
   if (place === '') return <p className="notice">{T.shell.sinSucursal}</p>;
   const tabs: ReactNode = (
-    <nav ref={nav} className="inv-tabs" aria-label={T.a11y.secciones}>
+    <nav ref={shown} className="inv-tabs" aria-label={T.a11y.secciones}>
       {open.map((t) => (
         <button
           key={t}

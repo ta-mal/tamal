@@ -157,6 +157,57 @@ test.describe('the two layouts (#139)', () => {
     });
   }
 
+  test('a phone turned with "Más" open closes it: its list is of the other layout', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await signInDemo(page, 'dueño');
+    await navigation(page).getByRole('button', { name: /^Más/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Más' })).toBeVisible();
+    await page.setViewportSize(SIZES.phone);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('a phone on its side: "Más" and Punto de venta stay on screen', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await signInDemo(page, 'dueño');
+    for (const name of [/^Más/, 'Punto de venta'])
+      await expect(navigation(page).getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+    await openPlace(page, 'Personal'); // the ones above scroll under them
+    await expect(page.getByRole('heading', { name: 'Personal', level: 1 })).toBeVisible();
+  });
+
+  test('320 px wide: the bar whole, with three digits of alerts, and the tab chosen in view', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.route(/\/v1\/alerts(\?|$)/, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { items: { id: string }[] };
+      const one = body.items[0];
+      const items = Array.from({ length: 128 }, (_, n) => ({ ...one, id: `a${String(n)}` }));
+      await route.fulfill({ response, json: { items, next_cursor: null } });
+    });
+    await signInDemo(page, 'dueño');
+    const count = navigation(page).locator('.nav-count');
+    await expect(count).toContainText('128');
+    const box = await count.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(320);
+    const cut = await navigation(page)
+      .locator('.nav-label')
+      .evaluateAll((all) =>
+        all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent),
+      );
+    expect(cut).toEqual([]);
+    await openPlace(page, 'Inventario');
+    await page.getByRole('button', { name: 'Compras', exact: true }).click();
+    await expect(page.getByRole('list', { name: 'Compras', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Compras', exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await noSidewaysScroll(page);
+  });
+
   test('360 px wide: no place of the owner is wider than the screen (#2052)', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await signInDemo(page, 'dueño');

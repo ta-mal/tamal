@@ -60,7 +60,11 @@ export default function ErpModule(props: ModuleScreenProps) {
   }, [admin, tablet]);
   const built: Record<string, ReactNode> = {};
   if (admin !== null && props.moduleId === 'costing') {
-    built.dishes = <DishCosting admin={admin} />;
+    const costing = (
+      <DishCosting admin={admin} section={props.section} onSection={props.onSection} />
+    );
+    built.dishes = costing;
+    built.prices = costing;
   }
   if (admin !== null && props.moduleId === 'finance') {
     const canOpenExpenses = props.sections.some((s) => s.id === 'expenses');
@@ -122,6 +126,7 @@ export default function ErpModule(props: ModuleScreenProps) {
       untitled={[
         'summary',
         'dishes',
+        'prices',
         'stock',
         'recipes',
         'counts',

@@ -164,22 +164,22 @@ export function HomeScreen({
   }, [held, person.permissions, clockOff]);
   // D27: after an idle lock the same person's PIN returns to the place they had open.
   const [backTo] = useState(() => heldDestination(person.id) ?? undefined);
-  const [office] = useState(() => heldOffice(person.id));
+  const [officeWas] = useState(() => heldOffice(person.id));
   // TM-1441: a cook with no earlier place lands on Cocina, not on the first stock screen.
   // The place the person held before the lock wins once it is on offer (the list is shorter until
   // `GET /v1/me` answers); until then a cook is on Cocina.
   const preferred = destinations.some((d) => d.key === backTo) ? backTo : landingFor(destinations);
-  const { current, go, moved, section, goSection, left } = useDestination(
+  const { current, go, moved, section, goSection, left, office } = useDestination(
     destinations,
     preferred,
-    office,
+    officeWas,
   );
   // TM-2140: the system Back steps back inside the POS; a second one in a row leaves.
   useBackGuard();
   const currentKey = current?.key ?? null;
   useEffect(() => {
-    noteWhere({ destination: currentKey, office: left ?? null });
-  }, [currentKey]);
+    noteWhere({ destination: currentKey, office });
+  }, [currentKey, office]);
   // What every order the POS writes records: this person, on this tablet.
   // The server's word once it answered; until then what the snapshot gave this person. Keyed by
   // its content: the check repeats every minute and a same list must not rebuild the context

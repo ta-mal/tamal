@@ -9,7 +9,7 @@ import type { OrderTarget } from '../modules/pos/useOrderActions';
 interface Where {
   /** The place of the navigation on screen (`Destination.key`). */
   destination: string | null;
-  /** The office page "Volver" goes back to from the point of sale (TM-2054). */
+  /** The office page they are on, or the one "Volver" goes back to (TM-2054). */
   office: string | null;
   /** The order being taken, when one is open on the floor. */
   order: OrderTarget | null;
@@ -50,7 +50,7 @@ export function heldDestination(staffId: string): string | null {
   return held?.staffId === staffId ? held.destination : null;
 }
 
-/** The office page `staffId` had left when the idle lock fired. */
+/** The office page `staffId` was on, or had left, when the idle lock fired. */
 export function heldOffice(staffId: string): string | null {
   return held?.staffId === staffId ? held.office : null;
 }

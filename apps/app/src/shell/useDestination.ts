@@ -16,6 +16,8 @@ export interface DestinationState {
   goSection: (id: string) => void;
   /** The office page they went to the point of sale from, for "Volver". */
   left: string | undefined;
+  /** The office page to keep through an idle lock: also while it is not on offer yet. */
+  office: string | null;
 }
 
 /**
@@ -65,7 +67,16 @@ export function useDestination(
   );
   const section = picked !== null && picked.key === current?.key ? picked.id : undefined;
   const left = destinations.find((d) => d.key === office)?.key;
-  return { current, go, moved, reset, section, goSection, left };
+  return {
+    current,
+    go,
+    moved,
+    reset,
+    section,
+    goSection,
+    left,
+    office: current !== null && !inPos(current) ? current.key : office,
+  };
 }
 
 /** A place's name in the navigation: a POS entry by its section, any other by its module. */

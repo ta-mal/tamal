@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Destination } from '../modules/access';
 import { S } from '../strings';
 import { Icon, type IconName } from '../ui/Icon';
@@ -36,10 +36,25 @@ export function Navigation({
 }: NavigationProps) {
   const pos = current !== null && inPos(current);
   const side = sideOf(destinations, pos);
-  const [more, setMore] = useState<'rail' | 'bar' | null>(null);
+  const [opened, setMore] = useState<{ from: 'rail' | 'bar'; pos: boolean } | null>(null);
   const way = useWay(side, current, pos);
   const strips = { side, current, pos, left, pendingAlerts, onGo };
-  const listed = more === 'rail' ? side.railMore : side.barMore;
+  const listed = opened?.from === 'rail' ? side.railMore : side.barMore;
+  // a permission that goes can change the side, or empty the list, with the panel open
+  const more = opened?.pos === pos && listed.length > 0 ? opened.from : null;
+  if (more === null && opened !== null) setMore(null);
+  // a phone turned: the button that opened it, and its list, are of the layout that is gone
+  useEffect(() => {
+    if (more === null) return undefined;
+    const onResize = () => {
+      const strip = document.querySelector(more === 'rail' ? 'nav.rail' : 'nav.tabbar');
+      if (strip?.getClientRects().length === 0) setMore(null);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, [more]);
   // On a phone the point of sale is one more row of "Más", after the pages the bar has no room for.
   const withPos = more === 'bar' && !pos ? side.across : undefined;
   const row = (icon: IconName, name: string, d: Destination, key = d.key) => (
@@ -72,7 +87,7 @@ export function Navigation({
         look="rail"
         way={way}
         onMore={() => {
-          setMore('rail');
+          setMore({ from: 'rail', pos });
         }}
       />
       <Strip
@@ -80,7 +95,7 @@ export function Navigation({
         look="tabbar"
         way={way}
         onMore={() => {
-          setMore('bar');
+          setMore({ from: 'bar', pos });
         }}
       />
       {more !== null && (
@@ -150,33 +165,35 @@ function Strip({ look, side, current, pos, left, pendingAlerts, way, onGo, onMor
           <span className="nav-label">{destinationLabel(d)}</span>
         </button>
       ))}
-      {more.length > 0 && (
-        <button
-          type="button"
-          className="nav-item"
-          aria-haspopup="dialog"
-          aria-current={inMore ? 'true' : undefined}
-          onClick={onMore}
-        >
-          <span className="slide-tabs-mark" aria-hidden="true" />
-          <Icon name="more" />
-          <span className="nav-label">{S.shell.more}</span>
-          <Count of={more} pending={pendingAlerts} />
-        </button>
-      )}
-      {crosses && (
-        <button
-          type="button"
-          className="nav-item nav-across"
-          aria-label={pos && back ? S.shell.backLabel : undefined}
-          onClick={() => {
-            onGo(pos ? (left ?? across.key) : across.key);
-          }}
-        >
-          <Icon name={other[0]} />
-          <span className="nav-label">{other[1]}</span>
-        </button>
-      )}
+      <div className="nav-end">
+        {more.length > 0 && (
+          <button
+            type="button"
+            className="nav-item"
+            aria-haspopup="dialog"
+            aria-current={inMore ? 'true' : undefined}
+            onClick={onMore}
+          >
+            <span className="slide-tabs-mark" aria-hidden="true" />
+            <Icon name="more" />
+            <span className="nav-label">{S.shell.more}</span>
+            <Count of={more} pending={pendingAlerts} />
+          </button>
+        )}
+        {crosses && (
+          <button
+            type="button"
+            className="nav-item nav-across"
+            aria-label={pos && back ? S.shell.backLabel : undefined}
+            onClick={() => {
+              onGo(pos ? (left ?? across.key) : across.key);
+            }}
+          >
+            <Icon name={other[0]} />
+            <span className="nav-label">{other[1]}</span>
+          </button>
+        )}
+      </div>
     </nav>
   );
 }
