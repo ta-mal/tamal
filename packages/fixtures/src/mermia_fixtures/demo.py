@@ -27,7 +27,7 @@ from tamal_contracts import identity as i
 from tamal_contracts import inventory as inv
 from tamal_contracts import pos as p
 from tamal_contracts import purchasing as pu
-from tamal_contracts.common import BaseUnit
+from tamal_contracts.common import BaseUnit, PaletteColor
 from tamal_contracts.money import compute_order
 from tamal_contracts.permissions import Role, permissions_of, pin_session_permissions
 from tamal_contracts.sync import PosSettings, PosSnapshot
@@ -70,6 +70,14 @@ SETTINGS = i.TenantSettings(
     discount_reasons=_reasons(t.DISCOUNT_REASONS),
     cash_movement_reasons=_reasons(t.CASH_MOVEMENT_REASONS),
     waste_reasons=_reasons(t.WASTE_REASONS),
+    chart_colors=i.ChartColors(
+        supplies=PaletteColor.naranja,
+        payroll=PaletteColor.lila,
+        expenses=PaletteColor.celeste,
+        fixed_costs=PaletteColor.amarillo,
+        commissions=PaletteColor.rosa,
+        dish_cost=PaletteColor.naranja,
+    ),
     version=1,
 )
 
@@ -1209,9 +1217,9 @@ EXP_RENT, EXP_UTIL, EXP_MAINT, EXP_SUPPLIES = (
 )
 EXPENSE_CATEGORIES = [
     f.ExpenseCategory(
-        id=EXPENSE_CATEGORY[k.key], name=k.name, kind=f.ExpenseKind(k.kind), version=1
+        id=EXPENSE_CATEGORY[k.key], name=k.name, kind=f.ExpenseKind(k.kind), color=color, version=1
     )
-    for k in t.EXPENSE_CATEGORIES
+    for k, color in zip(t.EXPENSE_CATEGORIES, PaletteColor, strict=False)
 ]
 EXPENSES = [
     f.Expense(

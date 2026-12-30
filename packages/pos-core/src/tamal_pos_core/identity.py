@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from tamal_contracts import pin
+from tamal_contracts.money import line_gross
 from tamal_contracts.pos import (
     CashMovement,
     ChangeFixData,
@@ -34,6 +35,7 @@ from tamal_contracts.pos import (
     LineVoid,
     Order,
     OrderEventKind,
+    OrderLine,
     PinSession,
     Shift,
     ShiftClose,
@@ -130,6 +132,54 @@ def _discount(
         )
 
 
+def _same_fact(before: OrderLine, after: OrderLine) -> bool:
+    """The very discount, on the same dish, count and charge (a note, a seat, an extra of the same
+    price changed)."""
+    return (
+        before.discount == after.discount
+        and before.menu_item_id == after.menu_item_id
+        and before.qty == after.qty
+        and line_gross(before) == line_gross(after)
+    )
+
+
+def _carried_as_it_was(
+    line: OrderLine, had: Mapping[UUID, OrderLine], pushed: Mapping[UUID, OrderLine]
+) -> bool:
+    """TM-2117 (proposed, recommended default): a new line that keeps the very discount of the
+    version it replaces (`_same_fact`) carries that fact, not a new one, so it is no new act, but
+    only when the chain of such versions ends at a proven one: a line the server holds (it was
+    checked when it arrived; what the server holds wins over a pushed copy of it), or a new line
+    of this push whose own discount is a new act, checked here. A line that names itself, a loop
+    or a chain that ends nowhere is no carry. Another dish, count or price is a new discount on a
+    new line, and needs a proof for that line (contract 5.7)."""
+    if line.id in had:
+        return False
+    seen = {line.id}
+    current = line
+    while True:
+        named = current.replaces_line_id
+        if named is not None and named in seen:
+            return False  # a loop: nothing in it was proven
+        before = None if named is None else had.get(named) or pushed.get(named)
+        if (
+            before is None
+            or not _same_fact(before, current)
+            # Contract 5.3 rule 2: only a dish nobody sent or voided is changed this way.
+            or before.sent_at is not None
+            or before.void is not None
+        ):
+            # `current` carries nothing, so its own discount is a new act, checked.
+            return current is not line
+        if before.id in had:
+            # The held version must still be the one that counts (or be replaced by this very
+            # line): a newer version may have dropped the discount, and naming the old one
+            # again does not bring it back.
+            return before.superseded_by in (None, current.id)
+        seen.add(before.id)
+        current = before
+
+
 def void_act(line_id: UUID, void: LineVoid) -> Act:
     """Voiding a line: its `by`, and the proof of its `authorized_by` for that line then."""
     return Act(void.by, void.at, void.authorized_by, void.authorization_proof, "void", line_id)
@@ -153,6 +203,10 @@ def new_acts_of_order(
         acts += _discount(pushed.discount, "order_discount", pushed.id, sent.discount)
 
     had_lines = {line.id: line for line in stored.lines} if stored is not None else {}
+    # The first copy of an id, the one the merge keeps (`merge._first_by_id`).
+    pushed_lines: dict[UUID, OrderLine] = {}
+    for line in pushed.lines:
+        pushed_lines.setdefault(line.id, line)
     for line, written in zip(pushed.lines, sent_lines, strict=True):
         had = had_lines.get(line.id)
         if had is None:
@@ -174,7 +228,11 @@ def new_acts_of_order(
         # A void that would replace a held one is asked for in `held_voids` (#620).
         if line.void is not None and (had is None or had.void is None):
             acts.append(void_act(line.id, line.void))
-        if line.discount is not None and (had is None or had.discount != line.discount):
+        if (
+            line.discount is not None
+            and (had is None or had.discount != line.discount)
+            and not _carried_as_it_was(line, had_lines, pushed_lines)  # TM-2117
+        ):
             acts += _discount(line.discount, "line_discount", line.id, written.discount)
 
     had_payments = {p.id: p for p in stored.payments} if stored is not None else {}

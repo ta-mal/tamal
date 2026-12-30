@@ -376,7 +376,14 @@ export function MenuPane({
     if (home !== undefined) setSectionId(home.id);
     setQuery('');
   }
-  const index = useMemo(() => indexMenu(sections.flatMap((section) => section.items)), [sections]);
+  const index = useMemo(
+    () =>
+      indexMenu(
+        sections.flatMap((section) => section.items),
+        catalog.groups,
+      ),
+    [sections, catalog.groups],
+  );
   const hints = useMemo(
     () =>
       new Map(

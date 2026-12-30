@@ -1,5 +1,5 @@
 -- #2049. Layer: push apply. `pos_order_line.sent_received_at`, `pos_order_line.void_quick` and
--- app.pos_push_quick_void_receipts (20261230080000_pos_line_quick_void.sql): the server's own
+-- app.pos_push_quick_void_receipts (20261230260000_pos_line_quick_void.sql): the server's own
 -- receipt of a line's send, never the tablet's `sent_at` nor a writer's value; the quick mark kept
 -- with the void; the receipts read for the paired device's location only.
 begin;
