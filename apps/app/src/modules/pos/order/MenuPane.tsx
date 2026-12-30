@@ -429,8 +429,6 @@ export function MenuPane({
     : (sections.find((section) => section.id === sectionId) ?? sections[0]);
   const catsRow = useRef<HTMLDivElement>(null);
   const chosenTab = searching ? '' : onTop ? TOP_TAB : (current?.id ?? '');
-  const cats = useCatsFade(catsRow, chosenTab, sections.length + (top.length > 0 ? 1 : 0));
-  const [catsSheet, setCatsSheet] = useState(false);
   const allTabs = useMemo(
     () => [
       ...(top.length > 0 ? [{ id: TOP_TAB, name: S.pos.menu.topSellers, count: top.length }] : []),
@@ -442,6 +440,13 @@ export function MenuPane({
     ],
     [top, sections],
   );
+  // The tabs' text: a rename or a swap that keeps their number still re-measures the row.
+  const tabsKey = useMemo(
+    () => allTabs.map((tab) => `${tab.id}:${tab.name}:${String(tab.count)}`).join('|'),
+    [allTabs],
+  );
+  const cats = useCatsFade(catsRow, chosenTab, tabsKey);
+  const [catsSheet, setCatsSheet] = useState(false);
   const slideCats = (way: 1 | -1) => {
     const row = catsRow.current;
     row?.scrollBy({ left: way * Math.max(120, row.clientWidth * 0.7), behavior: 'smooth' });

@@ -16,12 +16,12 @@ const WRAPPED: CatsState = { scrolling: false, before: false, more: false };
  * The category tabs (#1263, #1284, TM-2211). A tablet shows every tab, wrapped into at most two
  * rows. When they need more, or on a phone, the row scrolls: `data-scroll` on the row (orderFit.css)
  * says so, `data-before` / `data-more` fade the edge that has more behind it, and the chosen tab
- * is brought into view, whole, when it changes. `chosen` and `count` rebuild the measure.
+ * is brought into view, whole, when it changes. `chosen` and `tabsKey` rebuild the measure.
  */
 export function useCatsFade(
   row: RefObject<HTMLElement | null>,
   chosen: string,
-  count: number,
+  tabsKey: string,
 ): CatsState {
   const [state, setState] = useState<CatsState>(WRAPPED);
   useLayoutEffect(() => {
@@ -61,13 +61,24 @@ export function useCatsFade(
       show(edges(el.hasAttribute('data-scroll')));
     };
     el.addEventListener('scroll', onScroll, { passive: true });
-    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    watch?.observe(el);
+    // Watches the bar, not the row: an arrow appearing narrows the row, and measuring then would
+    // cut a smooth slide short. Only a change of the bar's own width measures again.
+    const bar = el.parentElement ?? el;
+    let width = bar.clientWidth;
+    const watch =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            if (bar.clientWidth === width) return;
+            width = bar.clientWidth;
+            measure();
+          });
+    watch?.observe(bar);
     return () => {
       el.removeEventListener('scroll', onScroll);
       watch?.disconnect();
     };
-  }, [row, chosen, count]);
+  }, [row, chosen, tabsKey]);
   useLayoutEffect(() => {
     const el = row.current;
     if (!el?.hasAttribute('data-scroll')) return;
