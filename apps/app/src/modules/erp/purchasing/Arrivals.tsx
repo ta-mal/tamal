@@ -13,8 +13,10 @@ import { PURCHASING_ES } from './purchasingStrings';
 const T = PURCHASING_ES.pedidos;
 const G = PURCHASING_ES.agregar;
 
+/** What was typed of a line. `of`: what was still to come of it when its price was typed. */
+type Change = Partial<Arrival> & { of?: string };
 /** What was typed of an order, by line: only what is not as it came written. */
-export type Changes = Readonly<Record<string, Partial<Arrival>>>;
+export type Changes = Readonly<Record<string, Change>>;
 
 /** Each line still to come with what is written of it. */
 export function arrivals(
@@ -29,9 +31,13 @@ export function arrivals(
       const own = ingredients.find((i) => i.id === line.ingredient_id);
       const goods: Bought = own ?? { base_unit: line.base_unit, purchase_units: [] };
       const start = arrivalOf(line, goods, own?.buys_with_iva ?? false);
-      const now = { ...start, ...changes[line.id] };
+      const typed = changes[line.id];
+      // the quantity is the proposed one and it changed: the price was of other goods
+      const repay =
+        (typed?.paid ?? '') !== '' && typed?.qty === undefined && typed?.of !== line.pending_base;
+      const now = { ...start, ...typed, ...(repay && { paid: '' }) };
       const touched = (Object.keys(start) as (keyof Arrival)[]).some((k) => now[k] !== start[k]);
-      return { line, goods, now, touched, bad: badArrival(now, goods) };
+      return { line, goods, now, touched, repay, bad: badArrival(now, goods) };
     });
 }
 
@@ -53,7 +59,7 @@ export function Arrivals({
   tried: boolean;
   /** `purchasing.write`: without it the order is only read. */
   receives: boolean;
-  onChange: (lineId: string, change: Partial<Arrival>) => void;
+  onChange: (lineId: string, change: Change) => void;
   onBack: () => void;
 }) {
   const own = new Set(order.deliveries.map((d) => d.purchase_id));
@@ -99,7 +105,8 @@ export function Arrivals({
                     value={it.now}
                     invalid={tried && it.bad.qty === true}
                     onChange={({ qty, unit }) => {
-                      onChange(line.id, { qty, unit });
+                      // with the price in sight: one left behind does not come back
+                      onChange(line.id, { qty, unit, paid: it.now.paid });
                     }}
                   />
                   <span className="buy-paid">
@@ -111,7 +118,7 @@ export function Arrivals({
                         value={it.now.paid}
                         invalid={tried && it.bad.paid === true}
                         onValue={(paid) => {
-                          onChange(line.id, { paid });
+                          onChange(line.id, { paid, of: line.pending_base });
                         }}
                       />
                     </span>

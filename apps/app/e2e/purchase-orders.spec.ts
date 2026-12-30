@@ -512,19 +512,45 @@ test('a part received elsewhere while the order is open does not come in twice',
   await ask(page);
   await openOrder(page);
   await othersReceive(page);
-  await paid(page, 'Aguacate Hass').fill('445');
+  await paid(page, 'Aguacate Hass').fill('712'); // of the 8 kg it proposed
   await qty(page, 'Piña').fill('4');
   await paid(page, 'Piña').fill('80');
   await click(page, 'Agregar al inventario');
   const box = sheet(page, BODEGA);
-  await expect(box.getByRole('alert')).toHaveText('Mientras tanto llegó: 3 kg de Aguacate Hass.');
+  await expect(box.getByRole('alert').filter({ hasText: 'Mientras tanto' })).toHaveText(
+    'Mientras tanto llegó: 3 kg de Aguacate Hass. Escribe cuánto pagaste por el resto.',
+  );
   expect((await onHand(page))['Aguacate Hass']).toBe('3700');
   await expect(lines(page)).toContainText('Pedido 8 kg, recibido 3 kg');
   await expect(qty(page, 'Aguacate Hass')).toHaveValue('5'); // proposed, and nobody touched it
-  await expect(paid(page, 'Aguacate Hass')).toHaveValue('445');
+  await expect(paid(page, 'Aguacate Hass')).toHaveValue(''); // it was for other goods
+  await expect(paid(page, 'Aguacate Hass')).toBeFocused();
   await expect(qty(page, 'Piña')).toHaveValue('4');
+  await expect(paid(page, 'Piña')).toHaveValue('80');
+  await click(page, 'Agregar al inventario');
+  await expect(box.getByText('Escribe cuánto pagaste. Si fue gratis, escribe 0.')).toBeVisible();
+  expect((await onHand(page))['Aguacate Hass']).toBe('3700');
+  await paid(page, 'Aguacate Hass').fill('445');
   await click(page, 'Agregar al inventario');
   await expect(row(page, 'Aguacate Hass')).toContainText('8.7 kg');
+});
+
+test('the price of a quantity typed by hand stays when a part comes elsewhere', async ({
+  page,
+}) => {
+  await openInventory(page);
+  await ask(page);
+  await openOrder(page);
+  await othersReceive(page);
+  await qty(page, 'Aguacate Hass').fill('2');
+  await paid(page, 'Aguacate Hass').fill('178');
+  await qty(page, 'Piña').fill('');
+  await click(page, 'Agregar al inventario');
+  await expect(sheet(page, BODEGA).getByRole('alert')).toHaveText(
+    'Mientras tanto llegó: 3 kg de Aguacate Hass.',
+  );
+  await expect(qty(page, 'Aguacate Hass')).toHaveValue('2');
+  await expect(paid(page, 'Aguacate Hass')).toHaveValue('178');
 });
 
 test('what somebody else ordered while Pedir is open is not ordered twice', async ({ page }) => {

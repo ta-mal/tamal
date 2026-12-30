@@ -61,6 +61,7 @@ export const PURCHASING_ES = {
     cancelado: 'Pedido cancelado',
     llegoAhora: (what: readonly string[]) => `Mientras tanto llegó: ${what.join(', ')}.`,
     seQuitoAhora: (what: readonly string[]) => `Mientras tanto se quitó: ${what.join(', ')}.`,
+    pagoDelResto: 'Escribe cuánto pagaste por el resto.',
     canceladoAhora: 'Mientras tanto se canceló este pedido.',
   },
   titulo: 'Compras',

@@ -5,7 +5,14 @@ import { useServerData } from '../../admin/kit';
 import { pesos } from '../costing/costing';
 import { useBusinessDate } from '../finance/businessDay';
 import { INVENTORY_ES } from '../inventory/inventoryStrings';
-import { dayText, FormSheet, type InventoryAccess, Loading, useSendOnce } from '../inventory/kit';
+import {
+  dayText,
+  dropUndo,
+  FormSheet,
+  type InventoryAccess,
+  Loading,
+  useSendOnce,
+} from '../inventory/kit';
 import { big, bigCost, micro, netCost, qtyText } from '../inventory/rules';
 import { nameOf, originOf } from './purchases';
 import { PURCHASING_ES as T } from './purchasingStrings';
@@ -91,7 +98,7 @@ export function PurchaseSheet({
                 throw error;
               }),
             () => {
-              toast.dismiss(id); // the Deshacer of saving it would undo it twice
+              dropUndo(id); // the Deshacer of saving it would undo it twice
               toast.success(K.hecha);
               onChanged(fresh);
               onClose();

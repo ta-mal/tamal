@@ -287,6 +287,7 @@ export const INVENTORY_ES = {
     guardar: 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.',
     sinRespuesta: 'No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.',
     cancelarSinRespuesta: 'No sabemos si se canceló. Revisa tu conexión e intenta de nuevo.',
+    yaDeshecho: 'Ya se había deshecho.',
     deshacerSinRespuesta: 'No sabemos si se deshizo. Revisa tu conexión e intenta de nuevo.',
     cantidadSinRespuesta:
       'El insumo se guardó. No sabemos si su cantidad también. Revisa tu conexión e intenta de nuevo.',

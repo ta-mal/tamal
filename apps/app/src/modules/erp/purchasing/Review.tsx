@@ -203,6 +203,10 @@ export function Review({
       to?.focus();
     });
   };
+  // read again, a question may be gone with the focus it had
+  useEffect(() => {
+    if (near.data !== null && document.activeElement === document.body) next();
+  }, [near.data]);
   const submit = () => {
     if (near.data === null && !doubt) return;
     if (open.length > 0 || unpaid) {

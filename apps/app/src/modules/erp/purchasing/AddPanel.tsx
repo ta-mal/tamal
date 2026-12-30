@@ -203,6 +203,13 @@ export function AddPanel({
     });
   };
 
+  // the price that has to be typed again; any other failure leaves nothing to correct
+  useEffect(() => {
+    if (!saving && failure !== null) {
+      form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
+    }
+  }, [saving, failure]);
+
   const receive = (of: PurchaseOrder) => {
     setTold(null);
     if (came.length === 0 || lines.some((l) => l.bad.qty === true || l.bad.paid === true)) {
@@ -247,7 +254,9 @@ export function AddPanel({
         if (says === null) return;
         change((d) => ({ ...d, orders: d.orders.map((o) => (o.id === of.id ? now : o)) }));
         onSaved();
-        throw new Changed(says);
+        const repay = arrivals(now, ingredients, typed[of.id]).some((l) => l.repay);
+        if (repay) setTried(true);
+        throw new Changed(repay ? `${says} ${O.pagoDelResto}` : says);
       },
     );
   };

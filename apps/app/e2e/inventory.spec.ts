@@ -703,6 +703,83 @@ test.describe('the level of each insumo and its panel (#2067)', () => {
     await expect(row(page, 'Aguacate Hass')).toContainText('4.5 kg');
   });
 
+  const countOne = async (page: Page, qty: string) => {
+    await row(page, 'Aguacate Hass').click();
+    await panelOf(page).getByLabel('Cantidad contada (kg)').fill(qty);
+    await save(page);
+    await expect(panelOf(page)).toHaveCount(0);
+    await expect(row(page, 'Aguacate Hass')).toContainText(`${qty} kg`);
+  };
+  const UNKNOWN = /^No sabemos si se deshizo/;
+
+  test('a Deshacer in doubt gives way to a newer count', async ({ page }) => {
+    await openInventory(page);
+    await countOne(page, '5');
+    await page.route('**/v1/inventory/counts/*', (route) => route.abort(), { times: 1 });
+    await click(page, 'Deshacer');
+    await expect(page.getByText(UNKNOWN)).toBeVisible();
+    await countOne(page, '9');
+    // before it would leave by itself
+    await expect(page.getByText(UNKNOWN)).toHaveCount(0, { timeout: 1500 });
+    await expect(page.getByRole('button', { name: 'Deshacer', exact: true })).toHaveCount(1);
+  });
+
+  test('a Deshacer that fails after a newer count offers no other try', async ({ page }) => {
+    await openInventory(page);
+    await countOne(page, '5');
+    let fail: () => void = () => undefined;
+    const held = new Promise<void>((done) => (fail = done));
+    await page.route(
+      '**/v1/inventory/counts/*',
+      async (route) => {
+        await held;
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await click(page, 'Deshacer');
+    await countOne(page, '9');
+    fail();
+    await expect(page.getByText(UNKNOWN)).toBeVisible();
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: UNKNOWN }).getByRole('button'),
+    ).toHaveCount(0);
+  });
+
+  test('a count of one takes away the Deshacer of a whole count that had it', async ({ page }) => {
+    await openInventory(page);
+    await click(page, 'Contar');
+    await page.getByLabel(/^¿Cuánto hay de Aguacate/).fill('5');
+    await click(page, 'Revisar conteo');
+    await click(page, 'Guardar conteo');
+    await expect(row(page, 'Aguacate Hass')).toContainText('5 kg');
+    await countOne(page, '9');
+    // before it would leave by itself
+    await expect(page.getByRole('button', { name: 'Deshacer', exact: true })).toHaveCount(1, {
+      timeout: 1500,
+    });
+    await click(page, 'Deshacer');
+    await expect(row(page, 'Aguacate Hass')).toContainText('5 kg');
+  });
+
+  test('a count undone with its answer lost says so the second time', async ({ page }) => {
+    await openInventory(page);
+    await countOne(page, '5');
+    await page.route(
+      '**/v1/inventory/counts/*',
+      async (route) => {
+        await route.fetch();
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await click(page, 'Deshacer');
+    const unknown = page.locator('[data-sonner-toast]').filter({ hasText: UNKNOWN });
+    await unknown.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Ya se había deshecho.')).toBeVisible();
+    await expect(row(page, 'Aguacate Hass')).toContainText('700 g');
+  });
+
   test('two insumos with the same name can still be counted', async ({ page }) => {
     await page.route(/\/v1\/ingredients(\?|$)/, async (route) => {
       const response = await route.fetch();

@@ -163,22 +163,36 @@ export function useSendOnce(onExpired: () => void, noAnswerText = T.errores.sinR
   return { saving, failure: doubt ? noAnswerText : failure, doubt, send, forget: start };
 }
 
+/** The notice that can undo each thing. */
+const undoing = new Map<string, { shown?: string | number }>();
+/** Nothing undoes these from a notice any more. */
+export function dropUndo(...ids: string[]) {
+  for (const id of ids) {
+    const notice = undoing.get(id);
+    undoing.delete(id);
+    if (notice?.shown !== undefined) toast.dismiss(notice.shown);
+  }
+}
+
 /** "Merma guardada…" with Deshacer. `after` reads the page again, also when it is not known whether
- * it was undone, or it already was. `id`: of what it undoes, to take the notice away. */
+ * it was undone, or it already was. `ids`: of what it undoes; a newer notice of any of them takes
+ * its place, because undoing the older one would now undo it under the newer. */
 export function sayWithUndo(
   text: string,
   done: string,
   undo: () => Promise<unknown>,
   after: () => void,
-  id?: string,
+  ...ids: string[]
 ) {
   const run = async () => {
     try {
       await undo();
       toast.success(done);
     } catch (error) {
-      if (noAnswer(error)) toast.error(T.errores.deshacerSinRespuesta, options);
-      else toast.error(said(error));
+      if (noAnswer(error)) {
+        const last = ids.every((id) => undoing.get(id) === notice);
+        notice.shown = toast.error(T.errores.deshacerSinRespuesta, last ? options : {});
+      } else toast.error(answered(error, 404) ? T.errores.yaDeshecho : said(error));
     }
     after();
   };
@@ -191,7 +205,9 @@ export function sayWithUndo(
       },
     },
   };
-  toast.success(text, { ...options, ...(id !== undefined && { id }) });
+  dropUndo(...ids);
+  const notice: { shown?: string | number } = { shown: toast.success(text, options) };
+  for (const id of ids) undoing.set(id, notice);
 }
 
 /** A window with a form: Enter saves, Escape closes, and closing with something typed asks. */

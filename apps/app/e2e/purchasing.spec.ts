@@ -813,8 +813,14 @@ test('an invoice of a part of a delivery is asked, and cannot come in twice (TM-
 
   await click(page, 'Ver esa compra');
   await click(page, 'Cancelar compra');
+  // as a real server: the question is still there when the window closes
+  await page.route(/\/v1\/purchases\?/, async (route) => {
+    await new Promise((done) => setTimeout(done, 600));
+    await route.continue();
+  });
   await click(page, 'Sí, cancelar compra');
   await expect(page.getByText('Todo aclarado')).toBeVisible();
+  await expect(page.locator('.buy-pay input').first()).toBeFocused(); // what comes next
   await click(page, 'Guardar compra');
   await expect(page.getByText('Compra guardada')).toBeVisible();
   expect(await onHand(page, came)).toBe(had);
