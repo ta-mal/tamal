@@ -472,42 +472,8 @@
   color: var(--muted-foreground);
   font-size: 14px;
 }
-.menu-row-price {
-  flex: none;
-  font: 600 16px var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
 .menu-toolbar .btn {
   white-space: nowrap;
-}
-/* #1967: the "Agotados (N)" chip, and a sold-out row with its own "Volver a disponible". */
-.menu-out-chip {
-  min-height: 44px;
-  justify-self: start;
-  padding: 0 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--foreground);
-  font: 600 15px var(--font-sans, inherit);
-  cursor: pointer;
-}
-.menu-out-chip[aria-pressed='true'] {
-  border-color: var(--selected);
-  background: var(--selected);
-  color: var(--selected-foreground);
-}
-.menu-out-chip:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.menu-out-who {
-  color: var(--muted-foreground);
-  font-size: 14px;
-}
-.menu-out-back {
-  width: calc(100% - 28px);
-  margin: 0 14px 12px;
 }
 /* Inside the section's own card the form needs no second box; beside the list it lifts. */
 .menu-form {
@@ -539,37 +505,6 @@
 .menu-form-actions .menu-archive {
   margin-left: auto;
   color: var(--destructive);
-}
-/* The menu's two screens: dishes and modifier groups. */
-.menu-tabs {
-  display: flex;
-  max-width: 100%;
-  overflow-x: auto; /* a 360 px phone: the tabs scroll, the page does not */
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--muted);
-  justify-self: start;
-}
-.menu-tab {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: calc(var(--radius-md) - 2px);
-  background: transparent;
-  color: var(--muted-foreground);
-  font: 600 15px var(--font-sans, inherit);
-  cursor: pointer;
-}
-.menu-tab[aria-pressed='true'] {
-  background: var(--card);
-  color: var(--foreground);
-  box-shadow: var(--shadow-lift);
-}
-.menu-tab:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .menu-toolbar-end {
   justify-items: start;
@@ -637,14 +572,6 @@
 .menu-option-tools {
   display: inline-flex;
   gap: 2px;
-}
-.menu-soldout {
-  display: grid;
-  gap: 8px;
-}
-.pane-subtitle {
-  margin: 0;
-  font-size: 16px;
 }
 /* A phone shows the list or the form, never both; from a tablet up they sit side by side. */
 .menu-editor[data-editing='true'] .menu-list-side {

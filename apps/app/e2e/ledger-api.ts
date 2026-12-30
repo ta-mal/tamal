@@ -1,6 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { expect } from './base';
-import { animationsEnded, navigation, openPlace, signInDemo } from './shell-helpers';
+import { animationsEnded, openPlace, signInDemo } from './shell-helpers';
 
 /**
  * The finance lists of one month as the real API answers them (the mock keeps no memory, checks no
@@ -9,20 +8,10 @@ import { animationsEnded, navigation, openPlace, signInDemo } from './shell-help
  */
 export const TODAY = new Date('2026-12-20T12:00:00-06:00');
 
-/** The one place that knows how to reach these screens. */
 export async function openTab(page: Page, name: 'Costos fijos' | 'Nómina' | 'El mes') {
   await signInDemo(page, 'dueño');
   await openPlace(page, 'Finanzas');
-  const tab = page.getByRole('tab', {
-    name: name === 'El mes' ? /^(El mes|Resumen mensual)$/ : name,
-  });
-  const expenses = page.getByRole('button', { name: 'Gastos y nómina' });
-  await expect(tab.or(expenses).first()).toBeVisible();
-  if ((await tab.count()) === 0) {
-    const inNav = navigation(page).getByRole('button', { name: 'Gastos y nómina' });
-    await ((await inNav.count()) > 0 ? inNav : expenses).click();
-  }
-  await tab.click();
+  await page.getByRole('tab', { name, exact: true }).click();
   await animationsEnded(page);
 }
 

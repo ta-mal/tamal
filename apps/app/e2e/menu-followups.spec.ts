@@ -1,36 +1,21 @@
 import { expect, type Page, test } from './scoped';
-import { openDish } from './menu-helpers';
-import { signInDemo, openPlace } from './shell-helpers';
+import { carta, dishRow, newDish, openDish, openMenu, openTab, said } from './menu-helpers';
 
 /** TM-820 follow-ups on the menu editor: a dish in an archived category, where focus lands when
  * a form closes or an option row goes, and the screen-reader text of option errors and of the
  * order of ticked groups. Names are unique per run: the mock is shared. */
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 
-async function openMenu(page: Page): Promise<void> {
-  await signInDemo(page, 'gerente');
-  await openPlace(page, 'Menú');
-  await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
-}
-
 async function makeDish(page: Page, name: string): Promise<string> {
-  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await newDish(page);
   await page.getByLabel('Nombre', { exact: true }).fill(name);
   const category = page.getByLabel('Categoría', { exact: true });
   await category.selectOption({ index: 1 });
   const label = (await category.locator('option:checked').textContent()) ?? '';
   await page.getByLabel('Precio con IVA').fill('50');
   await page.getByRole('button', { name: 'Crear platillo' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await said(page, `“${name}” quedó en el menú.`);
   return label;
-}
-
-/** A dish's row in the list, found by its name: the list may hold the whole menu again. */
-function dishRow(page: Page, name: string) {
-  return page
-    .getByRole('list', { name: 'Platillos del menú' })
-    .getByRole('button')
-    .filter({ hasText: name });
 }
 
 test('a dish in an archived category shows it, not "Elige una categoría"', async ({ page }) => {
@@ -51,13 +36,17 @@ test('a dish in an archived category shows it, not "Elige una categoría"', asyn
       }
     },
   );
+  await openTab(page, 'Categorías');
+  await openTab(page, 'Platillos');
+  await expect(carta(page).getByRole('region', { name: `${category} (archivada)` })).toContainText(
+    name,
+  );
   await openDish(page, name);
-  await expect(dishRow(page, name)).toContainText(category);
   const select = page.getByLabel('Categoría', { exact: true });
   await expect(select.locator('option:checked')).toHaveText(`${category} (archivada)`);
   // It is not offered to other dishes: only this dish's own category is kept in its list.
-  await page.getByRole('button', { name: 'Cancelar' }).click();
-  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await page.getByRole('button', { name: 'Cerrar' }).click();
+  await newDish(page);
   await expect(
     page.getByLabel('Categoría', { exact: true }).locator('option', { hasText: '(archivada)' }),
   ).toHaveCount(0);
@@ -70,25 +59,25 @@ test('focus returns to the list when a dish form closes', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Nuevo platillo/ }).first()).toBeFocused();
 
   await openDish(page, name);
-  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('button', { name: 'Cerrar' }).click();
   await expect(dishRow(page, name)).toBeFocused();
 
   await openDish(page, name);
   await page.getByLabel('Precio con IVA').fill('55');
-  await page.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await said(page, `“${name}” se guardó.`);
   await expect(dishRow(page, name)).toBeFocused();
 
   await openDish(page, name);
   await page.getByRole('button', { name: 'Archivar' }).click();
   await page.getByRole('button', { name: 'Sí, archivar' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText('se archivó.');
+  await said(page, `“${name}” se archivó.`);
   await expect(page.getByRole('button', { name: /Nuevo platillo/ }).first()).toBeFocused();
 });
 
 async function openGroups(page: Page): Promise<void> {
   await openMenu(page);
-  await page.getByRole('button', { name: 'Modificadores', exact: true }).click();
+  await openTab(page, 'Modificadores');
   await expect(page.getByRole('button', { name: /Nuevo grupo/ })).toBeVisible();
 }
 
@@ -146,9 +135,9 @@ test('a ticked modifier group tells its order to a screen reader', async ({ page
     await page.getByRole('button', { name: 'Crear grupo' }).click();
     await expect(page.locator('p[role="status"]')).toContainText('quedó creado.');
   }
-  await page.getByRole('button', { name: 'Platillos', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
-  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await openTab(page, 'Platillos');
+  await expect(carta(page)).toBeVisible();
+  await newDish(page);
   await page.getByLabel(new RegExp(second)).check();
   await page.getByLabel(new RegExp(first)).check();
   await expect(page.getByLabel(new RegExp(second))).toHaveAccessibleDescription(

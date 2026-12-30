@@ -163,3 +163,18 @@ test('a month that does not load says so, with no figures of the other', async (
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(total(page)).toHaveText('$63,149.00');
 });
+
+test('the six tabs are one line each at 390', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serveLedger(page);
+  await openTab(page, 'El mes');
+  const tabs = page.getByRole('tab');
+  await expect(tabs).toHaveCount(6);
+  const heights = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  expect(new Set(heights).size).toBe(1);
+  expect(heights[0]).toBeGreaterThanOrEqual(48);
+  expect(heights[0]).toBeLessThanOrEqual(56);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+});

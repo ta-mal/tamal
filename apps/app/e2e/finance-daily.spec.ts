@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './scoped';
-import { signInDemo, openPlace } from './shell-helpers';
+import { openSummary as openFinance } from './finance-helpers';
 
 /**
  * Finanzas › Tu resumen (#214), against the mock API. Screenshots go where SHOTS says (not
@@ -15,12 +15,6 @@ test.beforeEach(async ({ page }) => {
   // a Wednesday: yesterday is Tuesday 1 December
   await page.clock.setFixedTime(new Date('2026-12-02T12:00:00-06:00'));
 });
-
-async function openFinance(page: Page): Promise<void> {
-  await signInDemo(page, 'dueño');
-  await openPlace(page, 'Finanzas');
-  await expect(page.getByTestId('profit')).toBeVisible();
-}
 
 for (const [device, width, height] of [
   ['laptop', 1280, 850],

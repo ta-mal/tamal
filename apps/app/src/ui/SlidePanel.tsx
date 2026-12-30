@@ -167,7 +167,14 @@ export function SlidePanel({
             <p role="alert">
               <b>{S.panel.leaveTitle}</b> {S.panel.leaveText}
             </p>
-            <button type="button" className="btn btn-outline" onClick={onClose}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => {
+                stay(); // the caller may keep it open, to say something first
+                onClose();
+              }}
+            >
               {S.panel.leave}
             </button>
             <button type="button" autoFocus className="btn btn-primary" onClick={stay}>

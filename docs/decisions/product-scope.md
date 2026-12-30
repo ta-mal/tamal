@@ -33,6 +33,8 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 - 2026-12-29: the redesign's base (colours, buttons, fields, sheets, logo) is in the app for every screen, and its mockup is in `design/rediseno` (#2052, on main once its PR merges); each screen is redone in its own ticket (#2053 to #2074).
 - 2026-12-29: the redesign's moving pieces, `SlidePanel`, `SlideTabs` and `GrowBar` (`apps/app/src/ui`, described in `DESIGN.md`), are in the app and used on Finanzas › Gastos (#2053, on main once its PR merges); the screens that follow build on them.
+- 2026-12-30: Menú reads as a printed menu, and a dish opens in a panel over it (`DishPanel`, tab "Datos") where "Agotado" is saved with the rest (#2065, on main once its PR merges); the "Receta" tab is #2066.
+
 - 2026-12-29: the navigation has two sides, the office and the point of sale, with "Más" for what is set up once (#2054, on main once its PR merges).
 - 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
 - 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges); ordering is #2070.
@@ -40,6 +42,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
 - 2026-12-30: Costos fijos, Nómina and El mes have the format of Gastos: a total with its bar and one list; a payroll week counts whole in the month it ends in, and the week with nothing recorded goes first with its button (#2061, on main once its PR merges).
+- 2026-12-30: Finanzas opens on a board (profit, sales, costs, margin, sales and profit over time, where the costs went) with one row of tabs, and the full account is a panel instead of the tab Desglose (#2058, on main once its PR merges); comparing periods is redone in #2059.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
 
 ## Open questions
@@ -62,6 +65,14 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-30 · What a copied dish takes, and how "Agotado" is saved with the dish (#2065)
+
+- Status: active; the list of what a copy takes, and stopping a repeated name, are proposed defaults
+- Decided by: Arturo (#2065: the panel, duplicating, "Agotado" saved with the rest); the details by the implementing agent
+- Why: tablets sell from this menu, so a save must not undo what a tablet did, and a copy must not carry what names one dish only.
+- What it means: "Duplicar" opens a new dish with the data of the first; nothing is made until it is saved. It takes the category, kind, price, minimum and open price, IVA, station, modifiers, position, weight rules, description and allergens. It leaves the SKU, the kitchen name (`short_name`, which the kitchen ticket prints instead of the name; it was copied before), the sold-out mark, the recipe and the dish's own cost target. With several locations the station does not go either: the API refuses one on a dish for all, and the form has no station there yet (#158). A new name equal to another dish's (accents and capitals aside) is refused by the form, not by the API; a dish that already repeats a name can still be saved. `is_available` is sent only when the person changed it, and the mark is read again just before: a tablet's mark does not move the dish's version, so the API would accept a stale one. If it is another, the form says so and writes nothing. A mark made between that read and the save is still lost; closing that needs the server. When the answer to a save, a copy or an archive does not come, the panel reads the server before it saves again or closes, and says what it found.
+- Links: #2065, #772, #1967, `apps/app/src/modules/admin/DishPanel.tsx`, `menuForm.ts`.
 
 ### 2026-12-30 · A new ingredient in one panel, with its pack (TM-2068)
 
@@ -151,6 +162,20 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   4. The parts keep the order of the categories, not of the amounts, so a part never jumps when a filter changes (proposed).
   5. Whoever holds `finance.write` opens an expense from the list to change it, with the rules `PATCH /v1/finance/expenses/{id}` already had: one from the drawer changes only its category and note (proposed).
 - Links: #2060, #2056, `design/rediseno/d3.html#gastos`, `apps/app/src/ui/CategoryBar.tsx`, `apps/app/src/modules/erp/finance/expenses/`.
+
+### 2026-12-30 · Finanzas: Resumen is a board (TM-2058)
+
+- Status: active
+- Decided by: Arturo (issue #2058, "Decisiones que aplican"); the points marked (proposed) are the TM-2058 branch's.
+- Why: the first look has to say what was left, sold and spent, with no advice and no comparison nobody asked for.
+- What it means:
+  1. Every figure of the board, its panels and the full account comes from one read of the income statement. The costs are its sales minus its profit. The dashboard only adds the tickets and the dishes, and its failure does not take the figures away. The blocks round to pesos; the ring and the panels, read as a sum, say the centavos.
+  2. `?vista=desglose` opens Resumen with the full account.
+  3. Nothing is compared until it is asked for in "Comparar con". Then the bars of both periods and the effect of each line show, until #2059 redoes it (proposed).
+  4. The chart goes by day up to 14 days, by week while it touches at most 14 calendar weeks (Monday to Sunday, as the API cuts them; 98 days can touch 15) and by month beyond, so there are never more than 14 points and each can be tapped on a phone (proposed). A week and a part of a month are named by their dates ("28–30 dic"), so a short one is not read as a fall; today is "Hoy".
+  5. The percents of the costs follow the rule of TM-2060 ("<1%", whole, adding up to 100). When one cost is below zero (the counts found more than they lacked) none says a percent and the ring is plain (proposed).
+  6. Terminales stays as a sixth tab, because #2058 does not name a place for it (proposed).
+- Links: #2058, #2056, #2059, `design/rediseno/d3.html#finanzas`, `apps/app/src/modules/erp/finance/`.
 
 ### 2026-12-29 · The POS takes the redesign too (#2052, proposed)
 

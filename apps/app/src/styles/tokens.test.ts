@@ -50,6 +50,11 @@ describe('contrast of the redesign (WCAG AA)', () => {
     ['primary-foreground', 'hero'],
     ['loss-on-green', 'hero'],
     ['foreground', 'profit-soft'],
+    ['muted-foreground', 'block-profit'],
+    ['muted-foreground', 'block-sales'],
+    ['muted-foreground', 'block-costs'],
+    ['muted-foreground', 'block-margin'],
+    ['muted-foreground', 'loss-soft'],
     ['foreground', 'palette-naranja'],
     ['foreground', 'palette-lila'],
     ['foreground', 'palette-celeste'],
@@ -72,7 +77,6 @@ describe('contrast of the redesign (WCAG AA)', () => {
     ['focus-on-dark', 'sidebar-accent'],
     ['sales', 'card'],
     ['profit', 'card'],
-    ['profit-on-green', 'hero'],
   ])('%s is seen on %s (3:1)', (mark, surface) => {
     expect(contrast(token(mark), token(surface))).toBeGreaterThanOrEqual(3);
   });

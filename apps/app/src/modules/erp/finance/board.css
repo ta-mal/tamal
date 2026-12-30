@@ -1,0 +1,437 @@
+/* Finanzas › Resumen as a board (#2058): four blocks, the lines and the ring, and their panels. */
+.board-blocks {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+}
+.board-block {
+  container-type: inline-size;
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  grid-column: span 6;
+  min-width: 0;
+  min-height: 92px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--tint);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+}
+.board-block > span:first-child {
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  line-height: 1.2;
+}
+.board-block small {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.board-block strong {
+  font-size: min(var(--most, 1.7rem), 100cqi / (var(--chars) * 0.6));
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.board-block.is-profit {
+  --tint: var(--block-profit);
+  --edge: var(--block-profit-edge);
+  --most: 2.75rem;
+  grid-column: span 8;
+  padding-right: 44px;
+  border: 2px solid var(--edge);
+  border-bottom-width: 6px;
+  cursor: pointer;
+}
+.board-block.is-profit .icon {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  margin-top: -12px;
+}
+.board-block.is-profit:active {
+  border-bottom-width: 2px;
+  margin-top: 4px;
+}
+.board-block.is-margin {
+  --tint: var(--block-margin);
+  grid-column: span 4;
+  order: 1; /* a phone has it beside the profit; the reading order stays */
+}
+.board-block.is-sales {
+  --tint: var(--block-sales);
+  order: 2;
+}
+.board-block.is-costs {
+  --tint: var(--block-costs);
+  order: 2;
+}
+.board-block.is-loss {
+  --tint: var(--loss-soft);
+  --edge: var(--chart-loss);
+}
+.board-block.is-loss strong {
+  color: var(--loss);
+}
+.board-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 24px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.board-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.board-chart,
+.board-costs {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+}
+.board-chart h2,
+.board-costs h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.board-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.board-chart-head p {
+  display: flex;
+  gap: 14px;
+  font-size: 0.875rem;
+}
+.board-chart .is-sales {
+  --line: var(--sales);
+  --word: var(--sales-foreground);
+}
+.board-chart .is-profit {
+  --line: var(--profit);
+  --word: var(--profit);
+}
+.board-chart .is-loss {
+  --line: var(--loss);
+  --word: var(--loss);
+}
+.board-chart-head p span {
+  color: var(--word);
+  font-weight: 600;
+}
+.board-chart-head p span::before {
+  content: '';
+  display: inline-block;
+  width: 16px;
+  height: 3px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: middle;
+  background: var(--line);
+  forced-color-adjust: none;
+}
+
+/* The lines, and over them a button per day as tall as the chart, with its name under it. */
+.board-plot {
+  --names: 30px;
+  position: relative;
+  height: 240px;
+}
+.board-lines {
+  position: absolute;
+  inset: 0 0 var(--names);
+  border-bottom: 1px solid var(--border);
+  animation: board-draw 1.1s var(--ease-slide);
+}
+@keyframes board-draw {
+  from {
+    clip-path: inset(-20px 100% -20px 0);
+  }
+  to {
+    clip-path: inset(-20px 0 -20px 0);
+  }
+}
+.board-lines svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.board-line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.board-area {
+  fill: var(--line);
+  opacity: 0.08;
+}
+.board-zero {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-bottom: 1.5px solid var(--muted-foreground);
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+.board-lines i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 2.5px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  transform: translate(-50%, 50%);
+}
+.board-lines b {
+  --half: 46px;
+  position: absolute;
+  left: clamp(var(--half), var(--x), calc(100% - var(--half)));
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.88);
+  color: var(--word);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  transform: translate(-50%, -8px);
+}
+.board-lines b.is-under {
+  transform: translate(-50%, calc(100% + 8px));
+}
+/* Two sets of names: the ones that fit on a phone, and the ones that fit from 480 px. */
+@container board-days (max-width: 479px) {
+  .board-days .not-narrow {
+    display: none;
+  }
+}
+@container board-days (min-width: 480px) {
+  .board-days .not-wide {
+    display: none;
+  }
+}
+.board-days {
+  container: board-days / inline-size;
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.board-days button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.8125rem;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+.board-days button:is(:hover, :focus-visible) {
+  background: rgb(4 120 87 / 0.06);
+}
+.board-days button span {
+  position: absolute;
+  bottom: 5px;
+  left: calc(clamp(var(--half), var(--to), 100cqw - var(--half)) - var(--from));
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* The ring of the costs and its list. */
+.board-ring {
+  position: relative;
+  justify-self: center;
+  width: 188px;
+  max-width: 100%;
+}
+.board-ring svg {
+  display: block;
+  width: 100%;
+  transform: rotate(-90deg);
+}
+.board-ring circle {
+  fill: none;
+  stroke: var(--bar-track);
+  stroke-width: 19;
+  forced-color-adjust: none;
+}
+.board-ring p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+}
+.board-ring p span {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.board-ring strong {
+  font-size: 1.375rem;
+  letter-spacing: -0.03em;
+}
+.board-ring strong.is-long {
+  font-size: 1rem;
+}
+.board-ring strong.is-longer {
+  font-size: 0.8125rem;
+}
+.board-costs ul {
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.board-costs li + li {
+  border-top: 1px solid var(--border);
+}
+.board-costs li button {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 2.75rem minmax(5.25rem, auto);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.board-costs li button:hover {
+  background: var(--muted);
+}
+.board-costs li i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  forced-color-adjust: none;
+}
+.board-costs li button > .mono:not(strong) {
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  text-align: right;
+}
+.board-costs li strong {
+  font-weight: 600;
+  text-align: right;
+}
+
+@container (max-width: 265px) {
+  /* no room for the four in a row: the percent goes under the name */
+  .board-costs li button {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    gap: 0 10px;
+    min-height: 56px;
+  }
+  .board-costs li button > .mono:not(strong) {
+    grid-area: 2 / 2;
+    text-align: left;
+  }
+}
+
+/* A panel's lines: a name and its figure. */
+.board-rows {
+  margin: 0;
+}
+.board-rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  padding: 6px 0;
+}
+.board-rows > div + div {
+  border-top: 1px solid var(--border);
+}
+.board-rows dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.board-rows small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+.board-rows dd {
+  flex: none;
+  margin: 0;
+  font-weight: 600;
+}
+.board-rows .is-strong :is(dt, dd) {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+@media (max-width: 379px) {
+  .board-block {
+    padding-inline: 10px;
+  }
+  .board-block.is-profit {
+    grid-column: span 7;
+    padding-right: 34px;
+  }
+  .board-block.is-profit .icon {
+    right: 6px;
+  }
+  .board-block.is-margin {
+    grid-column: span 5;
+  }
+}
+@media (min-width: 1024px) {
+  .board-blocks {
+    grid-template-columns: 1.6fr 1fr 1fr 0.8fr;
+    gap: 14px;
+  }
+  .board-block.board-block {
+    grid-column: auto;
+    order: 0;
+    padding-left: 20px;
+  }
+  .board-charts:has(> .board-chart) {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+  .board-chart,
+  .board-costs {
+    padding: 20px;
+  }
+  .board-plot {
+    height: 380px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-lines {
+    animation: none;
+  }
+}

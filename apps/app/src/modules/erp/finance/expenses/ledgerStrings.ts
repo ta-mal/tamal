@@ -3,11 +3,12 @@ import { EXPENSES_ES } from './expensesStrings';
 /** Mexican Spanish texts of Finanzas › Gastos y nómina › Costos fijos and Nómina (#1117). */
 export const LEDGER_ES = {
   views: {
-    label: 'Vista de gastos y nómina',
+    label: 'Vista de finanzas',
+    summary: 'Resumen',
     expenses: 'Gastos',
     fixed: 'Costos fijos',
     payroll: 'Nómina',
-    month: 'Resumen mensual',
+    month: 'El mes',
     terminals: 'Terminales',
   },
   retry: 'Reintentar',
