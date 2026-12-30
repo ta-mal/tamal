@@ -409,8 +409,11 @@ export function useOrderActions(
   const queue = useCallback(
     (
       change: (cmd: NonNullable<typeof commands>, now: Order | null) => Promise<Order> | null,
-      /** A manager's proof key (#750): zeroed when the change is done, run or not. */
-      keys?: PinKeys,
+      /**
+       * A manager's proof keys (#750; TM-2117 a discount given again): zeroed when the change is
+       * done, run or not.
+       */
+      ...keys: (PinKeys | undefined)[]
     ) => {
       waiting.current += 1;
       setSavingCount((n) => n + 1);
@@ -425,7 +428,7 @@ export function useOrderActions(
         } catch (failure) {
           setError(messageOf(failure));
         } finally {
-          keys?.proofKey.fill(0);
+          for (const key of keys) key?.proofKey.fill(0);
           waiting.current -= 1;
           setSavingCount((n) => n - 1);
           // A change that failed on a bill that was joined meanwhile (#1259) leaves the screen's
@@ -505,14 +508,18 @@ export function useOrderActions(
 
   const replace = useCallback<OrderActions['replace']>(
     (rowKey, input) => {
-      queue((cmd, now) => {
-        const row = rowOf(now, rowKey);
-        if (row === undefined || now === null) return null;
-        return cmd.replaceDish(now.id, row.line.id, {
-          ...input,
-          menuItemId: row.line.menu_item_id,
-        });
-      }, input.priceApproval?.keys);
+      queue(
+        (cmd, now) => {
+          const row = rowOf(now, rowKey);
+          if (row === undefined || now === null) return null;
+          return cmd.replaceDish(now.id, row.line.id, {
+            ...input,
+            menuItemId: row.line.menu_item_id,
+          });
+        },
+        input.priceApproval?.keys,
+        input.discountApproval?.keys,
+      );
     },
     [queue],
   );
@@ -1237,6 +1244,8 @@ export function useOrderActions(
       tail.current = done.catch(() => undefined);
       return done.then((saved) => {
         known.current = { id: saved.id, order: saved };
+        // TM-2117: a refusal's banner goes once a change went through ("Descuento quitado.").
+        setError(null);
         setSaid(said);
       });
     },

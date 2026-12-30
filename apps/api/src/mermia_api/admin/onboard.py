@@ -119,6 +119,14 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         {"code": "prep_error", "label_es": "Error de preparación"},
         {"code": "returned", "label_es": "Lo devolvió el cliente"},
     ],
+    "chart_colors": {
+        "supplies": "naranja",
+        "payroll": "lila",
+        "expenses": "celeste",
+        "fixed_costs": "amarillo",
+        "commissions": "rosa",
+        "dish_cost": "naranja",
+    },
 }
 
 
