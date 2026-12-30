@@ -46,7 +46,7 @@ export interface Seller {
 }
 
 /** The unit it is bought by: its usual pack, or the kilo, the litre or the piece. */
-const usual = ({ ingredient, unit }: Item): string =>
+export const usual = ({ ingredient, unit }: Item): string =>
   shownUnit(ingredient.purchase_units?.find((u) => u.is_default === true)?.name ?? big(unit));
 
 export const blank = (item: Item): Ask => ({ item, start: { qty: '', unit: usual(item) } });

@@ -11,6 +11,7 @@ import {
   toBase,
   typedCents,
 } from '../inventory/rules';
+import { usual } from './orders';
 import { type Came, originOf } from './purchases';
 
 /** Goods with no order, as typed. */
@@ -63,7 +64,8 @@ export function Loose({
         choices={items.map((i) => ({ ...i, detail: haveText(i.have, i.unit) }))}
         chosen={item}
         onPick={(id) => {
-          const unit = big(items.find((i) => i.id === id)?.unit ?? 'pza');
+          const picked = items.find((i) => i.id === id);
+          const unit = picked === undefined ? '' : usual(picked);
           onChange({ ...goods, id, unit, qty: '', iva: null });
         }}
         error={tried && item === null ? T.errores.insumo : undefined}

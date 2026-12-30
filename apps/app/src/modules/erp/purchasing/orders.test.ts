@@ -21,7 +21,7 @@ import {
 
 const item = (
   id: string,
-  base: 'g' | 'pza',
+  base: 'g' | 'ml' | 'pza',
   packs: [string, string][] = [],
   more: Partial<Ingredient> = {},
 ): Item => ({
@@ -94,6 +94,18 @@ describe('what to ask each supplier for', () => {
       ['sal', { qty: '', unit: 'kg' }],
     ]);
     expect(got[2]?.asks[0]?.start).toEqual({ qty: '4', unit: 'pza' }); // no half pieces
+  });
+
+  it('a pack named as the measure is the measure, and the litre reads "L"', () => {
+    const sold = [
+      item('crema', 'g', [['kg', '1000']], { default_supplier_id: 'a' }),
+      item('leche', 'ml', [['l', '1000']], { default_supplier_id: 'a' }),
+    ];
+    const asks = sellersOf({ groups: [] } as unknown as ReorderSuggestions, suppliers, sold)[1]
+      ?.asks;
+    expect(asks?.map((a) => a.start.unit)).toEqual(['kg', 'L']);
+    const rows = sold.map((i, n) => ({ item: i, qty: '8', unit: n === 0 ? 'kg' : 'L' }));
+    expect(shareText('Hola:', rows)).toBe('Hola:\n\n- 8 kg de crema\n- 8 L de leche\n\nGracias.');
   });
 
   it('says what is already on its way', () => {
