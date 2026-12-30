@@ -408,18 +408,23 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const target = memory?.next ?? check?.totals.due ?? 0;
   // The amount the sheet itself filled in: while the cashier leaves it as it is, it follows what
   // the sheet offers when the order changes under it (a payment on another tablet, a dish added,
-  // a read that arrives late), so a share that no longer holds is never charged.
-  const filled = useRef<number | null>(target);
+  // a read that arrives late), so a share that no longer holds is never charged; a share never
+  // grows into the whole due on its own (`followTarget`).
+  const isShare = memory !== null;
+  const filled = useRef<{ amount: number; share: boolean } | null>({
+    amount: target,
+    share: isShare,
+  });
   // #1888: an order named for a delivery app opens on that app, any other on Efectivo
   const [form, setForm] = useState<Form>(() => firstForm(order, target));
   useEffect(() => {
     const was = filled.current;
-    filled.current = target;
+    filled.current = { amount: target, share: isShare };
     setForm((before) => {
       const amountText = followTarget(before.amountText, was, target);
       return amountText === null ? before : { ...before, amountText };
     });
-  }, [target]);
+  }, [target, isShare]);
   const app = appOfOrder(order);
   const appRef = app === null ? null : appReference(order, app);
   // #1888 (security review R1): the order renamed on another tablet while the sheet is open: the
@@ -575,8 +580,9 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
 
   // TODO: #1706 after a check is paid, pick the next unpaid one on its own ("next seat").
   const pick = (each: Check, from: Order = order) => {
-    const offer = memoryOf(each, from)?.next ?? each.totals.due;
-    filled.current = offer;
+    const share = memoryOf(each, from)?.next ?? null;
+    const offer = share ?? each.totals.due;
+    filled.current = { amount: offer, share: share !== null };
     setCheckId(each.id);
     set({
       amountText: pesosText(offer),
@@ -817,7 +823,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
                 data-testid="divide-left"
                 aria-pressed={amount === memory.next}
                 onClick={() => {
-                  filled.current = memory.next;
+                  filled.current = { amount: memory.next, share: true };
                   set({ amountText: pesosText(memory.next) });
                 }}
               >

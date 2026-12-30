@@ -124,14 +124,17 @@ export function rememberedSplit(facts: {
 
 /**
  * #2206: the amount the sheet keeps in step with what it would offer now (`target`: the remembered
- * share, else what is due). `filled` is what the sheet itself put in the amount; an amount the
- * cashier changed is never touched. Gives the new amount text, or null to leave it as it is.
+ * share, else what is due). `filled` is what the sheet itself put in the amount and whether it was
+ * a guest's share; an amount the cashier changed is never touched. A share only ever follows down
+ * (to a smaller share or due): a dish added mid-split leaves $33.33 as a harmless part payment
+ * instead of turning one guest's tap into the whole bill. Gives the new amount text, or null.
  */
 export function followTarget(
   amountText: string,
-  filled: number | null,
+  filled: { amount: number; share: boolean } | null,
   target: number,
 ): string | null {
-  if (filled === null || filled === target) return null;
-  return parsePesos(amountText) === filled ? pesosText(target) : null;
+  if (filled === null || filled.amount === target) return null;
+  if (filled.share && target > filled.amount) return null;
+  return parsePesos(amountText) === filled.amount ? pesosText(target) : null;
 }

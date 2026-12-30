@@ -177,26 +177,34 @@ describe('Dividir el pago remembers its first divisor (#2206)', () => {
 });
 
 describe('the amount follows what the sheet offers while nobody changed it (#2206)', () => {
-  it('a dish added while the sheet is open: the share it filled in becomes the new due', () => {
+  const share = (amount: number) => ({ amount, share: true });
+  const due = (amount: number) => ({ amount, share: false });
+
+  it('a dish added mid-split: the share stays a part payment, never the whole bill', () => {
     // $33.33 filled in for guest 2; a $45.00 flan arrives, the split no longer holds
-    expect(followTarget('33.33', 3333, 11166)).toBe('111.66');
+    expect(followTarget('33.33', share(3333), 11166)).toBeNull();
   });
 
-  it('a payment on another tablet: the filled share follows the new share', () => {
+  it('a dish added to a bill paid whole: the full due follows the new due', () => {
+    expect(followTarget('100.00', due(10000), 14500)).toBe('145.00');
+  });
+
+  it('a payment on another tablet: the filled share follows down, never up', () => {
     // guest 2 paid elsewhere: what this sheet offers is now the last share, still $33.33
-    expect(followTarget('33.33', 3333, 3333)).toBeNull();
+    expect(followTarget('33.33', share(3333), 3333)).toBeNull();
     // guest 2 paid $40.00 typed elsewhere: no split, the filled share becomes the $26.66 due
-    expect(followTarget('33.33', 3333, 2666)).toBe('26.66');
+    expect(followTarget('33.33', share(3333), 2666)).toBe('26.66');
   });
 
   it('a late read: the sheet opened on the old due takes the share once the payment shows', () => {
-    expect(followTarget('100.00', 10000, 3333)).toBe('33.33');
+    expect(followTarget('100.00', due(10000), 3333)).toBe('33.33');
   });
 
   it('an amount the cashier typed or chose with a chip is never touched', () => {
-    expect(followTarget('22.22', 3333, 10000)).toBeNull();
-    expect(followTarget('', 3333, 10000)).toBeNull();
-    expect(followTarget('50', 3333, 10000)).toBeNull();
+    expect(followTarget('22.22', share(3333), 2000)).toBeNull();
+    expect(followTarget('', due(10000), 3333)).toBeNull();
+    expect(followTarget('50', due(10000), 3333)).toBeNull();
+    expect(followTarget('33.33', null, 3333)).toBeNull();
   });
 });
 
