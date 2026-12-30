@@ -958,6 +958,14 @@ class SyncFlag(StrEnum):
     # dish that comes back does not clear it) and holds nothing. Shown to the kitchen (Cocina)
     # and managers, never to the waiter.
     sold_out_sent = "sold_out_sent"
+    # Since #2170 (proposed, recommended default, waiter loop r134): a line held "En espera"
+    # (`OrderLine.held`) was sent (`sent_at`) while the order was closed: at or after a `closed`
+    # event (or `closed_at`) with no `reopened` event between the two. A closed bill never sends
+    # a held dish (Cobrar asks first: "Enviar y cobrar" or "Quitar y cobrar"); an older tablet's
+    # close still does. Stored as sent, never refused; worked out from the document on every push
+    # and holds nothing. The kitchen may have cooked it for a table that already left: a manager
+    # looks.
+    held_sent_after_close = "held_sent_after_close"
 
 
 class OrderChangedAt(Model):

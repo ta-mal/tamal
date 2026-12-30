@@ -413,7 +413,15 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   quantities, never lines ("3 × Taco" is 3 in "sin enviar", "en espera", "listos" and
   "Enviar (N)", #1726, proposed, recommended default "contar-platos"); a dish by weight, or a
   quantity written with decimals such as 0.5 kg, is one plate. The kitchen's "2 de 3 listos" (#1712) counts only dishes already
-  sent, so a held main is in neither of its numbers. "Enviar y cobrar" and closing a paid bill still send everything. A
+  sent, so a held main is in neither of its numbers. "Enviar y cobrar" still sends everything. **Cobrar with held
+  dishes** (#2170, 2026-12-29, proposed, recommended default, waiter loop r134; replaces "closing a paid bill still
+  sends everything" for held dishes): Cobrar and Cuenta first ask "Hay 2 platillos en espera · $110.00" (the held
+  plates and what they add to the bill), with **Enviar y cobrar** (sends them now, then the pay sheet) and **Quitar y
+  cobrar** (takes them off the bill as unsent dishes, then the pay sheet); for Cuenta "Enviar y ver cuenta" / "Quitar
+  y ver cuenta". "Cobrar sin enviar" is not offered for held dishes; other unsent dishes are said under the title
+  ("Y 1 platillo sin enviar: ese no se quita") and still go when the bill closes. Closing a paid bill never sends a
+  held dish; the server flags one a tablet sends anyway (`held_sent_after_close`). Taps stay at 3 (Cobrar, Quitar y
+  cobrar, Exacto). A
   take-out for later (§"¿Para cuándo?", #1649) is another hold: it delays the kitchen tickets of
   dishes already sent ("Programado"); "En espera" keeps dishes from being sent at all.
 - **Leaving with unsent lines** (back, or tapping Mesas in the rail) asks once, in a small sheet:

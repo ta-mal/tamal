@@ -2225,6 +2225,7 @@ Everything else is stored and flagged:
 | `tip_paid_self` | happened | Since v0.123.0 (#1591, proposed): the person who wrote a `tip_payout` (`created_by`) is the waiter it pays, and no manager authorized it (`authorized_by` empty, herself, or someone without `pos.reopen`). Holds nothing: a manager looks at it. |
 | `sold_out_sent` | happened | Since v0.134.0 (#1626, proposed): a line reached the kitchen while its dish was agotado at the order's location: the server first learned it was sent (new with `sent_at`, or held unsent until this push) and its `sent_at` is at or after the instant of the mark the server holds as the push arrives (`menu_item_location.availability_changed_at`; any send when the mark has no instant). A tablet offline, or one whose menu had not caught up. Stored as sent, never refused; a void of the line changes nothing (the kitchen got it). A join's copies are not checked (the line they copy is, on its own order). Holds nothing. The Cocina screen marks the dish while the menu still holds it agotado. Accepted (proposed, #1639): two tablets sending the same line can end differently by arrival order (a later `sent_at` that arrives first flags the order; the earlier one arriving after it does not clear it). |
 | `hand_over_unverified` | describes | Since v0.127.0 (#1602, proposed): the order has a `waiter_changed` the server does not count toward who held it (marked `unproven`: no PIN session of its maker, or a maker who was neither its `from`, its `to` nor a manager with `pos.reopen`, and not vouched for; or its `from` did not hold the order by the hand-overs counted before it, chained from `opened_by`), or its `assigned_to` is not who the counted ones leave holding it (a reassign with no hand-over). Worked out on every push; it goes when a manager's `event_vouched` makes the history whole. Holds and refuses nothing: card tips follow the counted hand-overs only, and a payout of a tip they leave in doubt is flagged `tip_not_theirs` (`CashMovement.covers_payment_ids`). A `waiter_changed` dated later than the server's clock past the clock skew tolerance is marked `unproven` as it arrives. |
+| `held_sent_after_close` | describes | Since #2170 (proposed, recommended default, waiter loop r134): a line held "En espera" (`held: true`) was sent (`sent_at`) while the order was closed: at or after a `closed` event, or `closed_at`, with no `reopened` event between that close and the send. A closed bill never sends a held dish (5.13); an older tablet's close still does. Stored as sent, never refused; a void of the line changes nothing (the kitchen got it). Worked out from the document on every push (the hold, the send, the close and reopen events), so any order of arrival ends the same. Holds nothing: a manager looks, since the kitchen may have cooked a dish for a table that already left. |
 | `table_cash_cleared` | happened | Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect). It tells the device its copy differs (the next pull brings the server's); it holds nothing. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
@@ -4169,13 +4170,18 @@ A waiter keeps a dish back from the send (the mains while the starters go): the 
 3. **What the device does**: Enviar sends the dishes not on hold; "Enviar en espera" sends the
    held ones, worked out from the order as saved when the tap's turn comes (a dish let go or added
    just before goes instead, and the note says the held ones are still waiting; Enviar just after
-   the last dish to go was held sends nothing and says so); "Enviar y cobrar" and closing a paid bill send all. Leaving the order asks about
+   the last dish to go was held sends nothing and says so); "Enviar y cobrar" sends all. Since #2170 (proposed, recommended
+   default, waiter loop r134) closing a paid bill sends only the dishes not on hold: Cobrar and Cuenta on a table with held
+   dishes ask first ("Hay 2 platillos en espera · $110.00"), and either send them ("Enviar y cobrar") or take them off the
+   bill as unsent lines ("Quitar y cobrar"); "Cobrar sin enviar" is not offered for them. Leaving the order asks about
    unsent dishes not on hold only, and that sheet's Enviar sends those. A changed dish (`replaces_line_id`)
    keeps the hold of the line it replaces; a tap of the same dish is a line of its own, never
    joined to a held one. A join's copy keeps `held` and its clock (a hold the other tablet taps
    after the joining tablet took its copy is not carried over yet, #1719).
-4. **The server** stores and merges it, and never refuses or flags a line for it; the hold says
-   nothing about money, the corte or the kitchen.
+4. **The server** stores and merges it, and never refuses a line for it; the hold says nothing
+   about money or the corte. One flag (#2170): a held line sent while its order was closed
+   (`held_sent_after_close`, section 5.2, `tamal_pos_core.line_hold.sent_after_close`) is stored
+   as sent and flagged for a manager.
 5. The tablet reads the same rule (`apps/app/src/local/lineHold.ts`, vectors
    `packages/pos-core/tests/vectors/line_hold.json`).
 

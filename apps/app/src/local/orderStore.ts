@@ -3258,15 +3258,20 @@ export function createOrderCommands(
       };
       // #1714: a plain Enviar never takes a dish "En espera"; "Enviar en espera" takes only those.
       // A combo part still owed (its line was sent: the hold is spent) goes with any Enviar.
-      const picked = (line: OrderLine) =>
-        line.sent_at != null || which === 'all' || (which === 'waiting') === (line.held === true);
+      // #2170: a closed bill never sends a dish "En espera", whatever was asked (the guests paid
+      // and left; the server flags one sent anyway, `held_sent_after_close`).
+      const picked = (order: Order, line: OrderLine) =>
+        line.sent_at != null ||
+        (order.status === 'closed' && line.held === true
+          ? false
+          : which === 'all' || (which === 'waiting') === (line.held === true));
       const unsentOf = (order: Order, stations: readonly Station[]) =>
         ticketRows(order)
           .map((row) => row.line)
           .filter(
             (line) =>
               (line.sent_at == null || unsentAt(order, line, stations).length > 0) &&
-              picked(line) &&
+              picked(order, line) &&
               (only === undefined || only.includes(line.id)),
           );
       const setup = await serially(async () => {

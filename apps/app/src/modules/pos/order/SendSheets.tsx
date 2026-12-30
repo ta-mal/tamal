@@ -1,4 +1,4 @@
-import { S } from '../../../strings';
+import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 
@@ -46,6 +46,8 @@ export function UnsureSheet({
 export function PayUnsentSheet({
   kind = 'pay',
   unsent,
+  held = 0,
+  heldAmount = 0,
   soldOut = 0,
   onSendAndPay,
   onPay,
@@ -54,14 +56,45 @@ export function PayUnsentSheet({
   kind?: 'pay' | 'bill';
   /** The dishes that can be sent (a sold-out one is not counted). */
   unsent: number;
+  /** #2170: of `unsent`, the dishes "En espera" "Quitar y cobrar" takes off, and their amount. */
+  held?: number;
+  heldAmount?: number;
   /** #1626: the unsent dishes that ran out: they come off the bill whatever is tapped. */
   soldOut?: number;
   onSendAndPay: () => void;
+  /** "Cobrar sin enviar"; #2170: with dishes "En espera", "Quitar y cobrar". */
   onPay: () => void;
   onClose: () => void;
 }) {
   const T = S.pos.ticket;
   const bill = kind === 'bill';
+  if (held > 0) {
+    // #2170: dishes held on purpose are named with what they cost; the close never sends them,
+    // so the choice is to send them now or take them off.
+    const others = unsent - held;
+    return (
+      <Sheet onClose={onClose} title={T.heldUnsentTitle(held, formatCentavos(heldAmount))}>
+        <div className="pos-item-form" data-testid={bill ? 'bill-held' : 'pay-held'}>
+          {others > 0 && (
+            <p className="pos-sold-out-hint" data-testid="held-others-unsent">
+              {T.heldOthersUnsent(others)}
+            </p>
+          )}
+          {soldOut > 0 && (
+            <p className="pos-sold-out-hint" data-testid="sold-out-off-bill">
+              {T.soldOutOffBill(soldOut)}
+            </p>
+          )}
+          <button type="button" className="btn btn-primary btn-pos" onClick={onSendAndPay}>
+            {bill ? T.billUnsentSend : T.payUnsentSend}
+          </button>
+          <button type="button" className="btn btn-outline btn-pos" onClick={onPay}>
+            {bill ? T.billHeldDrop : T.payHeldDrop}
+          </button>
+        </div>
+      </Sheet>
+    );
+  }
   return (
     <Sheet
       onClose={onClose}

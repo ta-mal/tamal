@@ -1361,6 +1361,20 @@ export const S = {
       // is `leaveUnsent`.
       payUnsentSend: 'Enviar y cobrar',
       payUnsentKeep: 'Cobrar sin enviar',
+      // DECISION (proposed, recommended default, waiter loop r134, #2170): with dishes "En espera"
+      // Cobrar and Cuenta name them and what they add to the bill, and offer "Enviar y cobrar"
+      // (sends them now) or "Quitar y cobrar" (takes them off); never "Cobrar sin enviar". Other
+      // unsent dishes are said under the title: "Quitar" leaves them on the bill.
+      heldUnsentTitle: (n: number, amount: string) =>
+        n === 1
+          ? `Hay 1 platillo en espera · ${amount}`
+          : `Hay ${n} platillos en espera · ${amount}`,
+      heldOthersUnsent: (n: number) =>
+        n === 1
+          ? 'Y 1 platillo sin enviar: ese no se quita'
+          : `Y ${n} platillos sin enviar: esos no se quitan`,
+      payHeldDrop: 'Quitar y cobrar',
+      billHeldDrop: 'Quitar y ver cuenta',
       // DECISION (proposed, 2026-12-20, #1214): Cuenta with dishes unsent asks the same way, and
       // the bill on screen marks each unsent dish.
       billUnsentSend: 'Enviar y ver cuenta',

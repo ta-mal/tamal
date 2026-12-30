@@ -488,6 +488,25 @@ export function OrderScreen({
     () => pieces(unsentRows(rows).filter((row) => droppableKeys.has(row.key))),
     [rows, droppableKeys],
   );
+  // #2170: the dishes "En espera" Cobrar and Cuenta name, and "Quitar y cobrar" takes off: each
+  // held one (not sold out) whose removal a payment does not refuse, tried after the sold-out
+  // ones as the drop makes them. A held dish that cannot come off is not counted here.
+  // TODO: #2187 a held dish a payment will not let come off is left charged and unsent.
+  const heldDropRows = useMemo(() => {
+    if (order === null || held.size === 0) return [];
+    const unsentNow = unsentRows(rows);
+    const heldRows = unsentNow.filter((row) => held.has(row.key) && !soldOutKeys.has(row.key));
+    const tried = droppableSoldOut(order, [
+      ...unsentNow.filter((row) => droppableKeys.has(row.key)),
+      ...heldRows,
+    ]);
+    return heldRows.filter((row) => tried.has(row.key));
+  }, [order, rows, held, soldOutKeys, droppableKeys]);
+  const heldPayCount = useMemo(() => pieces(heldDropRows), [heldDropRows]);
+  const heldPayAmount = useMemo(
+    () => heldDropRows.reduce((sum, row) => sum + row.line.amounts.net, 0),
+    [heldDropRows],
+  );
   // #1623: the row "Cambiar" was tapped on; the next dish tapped on the menu takes its place.
   const [swapping, setSwapping] = useState<string | null>(null);
   // #1903: the sent dish "Cambiar" was tapped on; the next dish tapped on the menu replaces it.
@@ -667,6 +686,11 @@ export function OrderScreen({
   }, [actions, soldOutKeys]);
   const { drop } = actions;
   const dropSoldOut = useCallback(() => drop(droppableKeys), [drop, droppableKeys]);
+  // #2170: "Quitar y cobrar" takes the held dishes off, after the sold-out ones.
+  const dropHeld = useCallback(
+    () => drop(new Set([...droppableKeys, ...heldDropRows.map((row) => row.key)])),
+    [drop, droppableKeys, heldDropRows],
+  );
   // #1131 and #1214: the bill opens on screen and prints; with dishes unsent, Cuenta asks first.
   const { printBill } = actions;
   const showBill = useCallback(
@@ -681,6 +705,8 @@ export function OrderScreen({
     canSell,
     noTable: !hasTable,
     unsentCount,
+    held: heldPayCount,
+    dropHeld,
     soldOut: droppableCount,
     dropSoldOut,
     sending: actions.sending,
@@ -1665,6 +1691,8 @@ export function OrderScreen({
         <PayUnsentSheet
           kind={payAsk.asking.kind}
           unsent={unsentCount}
+          held={heldPayCount}
+          heldAmount={heldPayAmount}
           soldOut={droppableCount}
           onClose={payAsk.dismiss}
           onPay={payAsk.goAnyway}
