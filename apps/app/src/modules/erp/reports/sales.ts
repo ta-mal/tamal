@@ -78,6 +78,8 @@ export const added = (parts: readonly Sold[]): Sold =>
     tickets: 0,
   });
 
+export const isSame = (a: Sold, b: Sold): boolean => a.sales === b.sales && a.tickets === b.tickets;
+
 /** Sales over bills in whole pesos (as centavos), rounded once; null with no bills. */
 export const averageOf = ({ sales, tickets }: Sold): number | null =>
   tickets === 0 ? null : difference(sales, 0, [tickets, 1]);

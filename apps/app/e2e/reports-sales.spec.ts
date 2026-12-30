@@ -1,4 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright';
+import type { Route } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import { cutFields, outsideOf, pageOverflow, periodSelect, pickPeriod } from './finance-helpers';
 import { animationsEnded, openPlace, signInDemo } from './shell-helpers';
@@ -191,6 +192,105 @@ test('C1: each way of "Ventas por" says the rows and the total of the API', asyn
   expect(seen.refused).toEqual([]);
 });
 
+test('a bill closed meanwhile: the figures, the charts and the table are of the same moment', async ({
+  page,
+}) => {
+  let bills = 3;
+  const seen = await serve(page, (date) =>
+    date === TODAY ? { bills, each: 30_000 } : known(date),
+  );
+  await open(page, 'comparar=anterior');
+  await expect(figure(page, 'sales')).toHaveText('$1,902');
+  await expect(before(page, 'sales')).toHaveText('Antes $1,200 +$702');
+  for (const [name, sales, count] of [
+    ['Mesero', '$2,202', '8'],
+    ['Platillo', '$2,502', '9'],
+    ['Hora', '$2,802', '10'],
+  ] as const) {
+    bills += 1;
+    // the new figures wait: the old ones stay on screen, and no table contradicts them
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    let held = 0;
+    const hold = async (route: Route) => {
+      const q = new URL(route.request().url()).searchParams;
+      if (q.get('start') === q.get('end')) {
+        held += 1;
+        await gate;
+      }
+      await route.fallback();
+    };
+    await page.route(SALES, hold);
+    const old = (await figure(page, 'sales').textContent()) ?? '';
+    await by(page, name).click();
+    await expect.poll(() => held).toBeGreaterThan(0);
+    await expect(figure(page, 'sales')).toHaveText(old);
+    await expect(table(page)).toHaveCount(0);
+    release();
+    await expect(total(page)).toContainText(sales);
+    await expect(figure(page, 'sales')).toHaveText(sales);
+    await expect(figure(page, 'tickets')).toHaveText(count);
+    await expect(chart(page, 'Cuentas por día').getByRole('img')).toHaveAccessibleName(
+      new RegExp(`Hoy: ${String(bills)}, antes`),
+    );
+    await expect(before(page, 'sales')).toHaveText(/^Antes \$1,200 \+/);
+    await page.unroute(SALES, hold);
+  }
+  await by(page, 'Día').click();
+  await expect(total(page)).toHaveText('Total10$2,802');
+  // nothing closed since: the figures are not read again
+  await page.waitForLoadState('networkidle');
+  seen.asked.length = 0;
+  await by(page, 'Mesero').click();
+  await expect(total(page)).toContainText('$2,802');
+  expect(different(seen.asked)).toBe(1);
+});
+
+test('bills that never stop closing end in "Intentar de nuevo", not in a loop nor in two totals', async ({
+  page,
+}) => {
+  let bills = 3;
+  let busy = false;
+  const seen = await serve(page, (date) => {
+    if (date === TODAY && busy) bills += 1;
+    return date === TODAY ? { bills, each: 30_000 } : known(date);
+  });
+  await open(page);
+  await expect(figure(page, 'sales')).toHaveText('$1,902');
+  busy = true;
+  await by(page, 'Mesero').click();
+  await expect(page.getByRole('alert')).toHaveText('No pudimos cargar las ventas.');
+  await expect(figure(page, 'sales')).toHaveText(/^\$\d/);
+  await expect(table(page)).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  const asked = seen.asked.length;
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+  expect(seen.asked).toHaveLength(asked);
+  busy = false;
+  await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+  await expect(table(page)).toBeVisible();
+  await expect(total(page)).toContainText(await figure(page, 'sales').innerText());
+});
+
+test('the keyboard goes over the points of a chart', async ({ page }) => {
+  await serve(page);
+  await open(page);
+  const bills = chart(page, 'Cuentas por día');
+  await expect(bills.locator('.board-lines b')).toHaveText('4'); // the best one
+  await bills.getByRole('img').focus();
+  await page.keyboard.press('ArrowLeft'); // from the end: the last one
+  await expect(bills.locator('.board-lines b')).toHaveText('3');
+  await page.keyboard.press('ArrowLeft');
+  await expect(bills.locator('.board-lines b')).toHaveText('0');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(bills.locator('.board-lines b')).toHaveText('3');
+  await page.keyboard.press('Tab');
+  await expect(bills.locator('.board-lines b')).toHaveText('4');
+});
+
 test('C2: a day with no bills has "—" for average ticket, in the figure and in the chart', async ({
   page,
 }) => {
@@ -321,10 +421,27 @@ test('periods of different days go per day, but not the average ticket', async (
     'periodo=fechas&desde=2026-12-28&hasta=2026-12-30&comparar=otras&contra=2026-12-01&contrahasta=2026-12-10',
   );
   await expect(note(page)).toHaveText('3 contra 10 días');
-  // $1,817 / 3 − $3,000 / 10 = 605.67 − 300; 7 / 3 − 20 / 10 = 0.33 bills
+  // $1,817 / 3 − $3,000 / 10 = 605.67 − 300; 7 / 3 − 20 / 10 = 0.3 bills
   await expect(before(page, 'sales')).toHaveText('Antes $3,000 +$306 por día');
-  await expect(before(page, 'tickets')).toHaveText('Antes 20 Igual');
+  await expect(before(page, 'tickets')).toHaveText('Antes 20 +0.3 por día');
   await expect(before(page, 'average')).toHaveText('Antes $150 +$110');
+  await page.getByLabel('Comparar hasta').fill('2026-12-02');
+  await expect(note(page)).toHaveText('3 contra 2 días');
+  // 7 / 3 − 4 / 2 = 0.3
+  await expect(before(page, 'tickets')).toHaveText('Antes 4 +0.3 por día');
+  await page.getByLabel('Hasta', { exact: true }).fill('2026-12-28');
+  await page.getByLabel('Desde', { exact: true }).fill('2026-12-25');
+  // 3 × 2 + 4 = 10 bills in 4 days against 2 a day
+  await expect(before(page, 'tickets')).toHaveText('Antes 4 +0.5 por día');
+  await page.getByLabel('Hasta', { exact: true }).fill('2026-12-27');
+  await expect(before(page, 'sales')).toHaveText('Antes $600 Igual por día');
+  await expect(before(page, 'tickets')).toHaveText('Antes 4 Igual por día');
+  await expect(before(page, 'average')).toHaveText('Antes $150 Igual');
+  await page.goto(
+    '/gerente?periodo=fechas&desde=2026-12-28&hasta=2026-12-30&comparar=otras&contra=2026-12-01&contrahasta=2026-12-10',
+  );
+  await page.getByRole('button', { name: 'Probar como dueño' }).click();
+  await openPlace(page, 'Reportes');
   // the line has the three days in its place, and says which
   await expect(chart(page, 'Cuentas por día').locator('.is-before').first()).toHaveText(
     '1 – 3 dic 2026',

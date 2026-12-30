@@ -1,4 +1,4 @@
-import { type CSSProperties, useId, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, useId, useState } from 'react';
 import { labelHalf, labelStep, plot } from './finance/board';
 import './finance/board.css';
 
@@ -58,7 +58,7 @@ export function LineChart({
   format: (value: number) => string;
   /** A point in words, for a screen reader. */
   say: (i: number) => string;
-  /** Each point is a button that opens its figures; left out, the chart is one picture. */
+  /** Each point is a button that opens its figures; left out, the chart is one picture, and the arrows go over it. */
   onOpen?: (i: number) => void;
 }) {
   const id = useId();
@@ -110,6 +110,16 @@ export function LineChart({
         data-testid="chart"
         {...(onOpen === undefined && {
           role: 'img',
+          tabIndex: 0,
+          onKeyDown: (e: KeyboardEvent) => {
+            const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+            if (step === undefined) return;
+            e.preventDefault();
+            setFocused(Math.min(count - 1, Math.max(0, (at ?? count) + step)));
+          },
+          onBlur: () => {
+            setFocused(null);
+          },
           'aria-label': names.map((_, i) => say(i)).join('; '),
         })}
       >

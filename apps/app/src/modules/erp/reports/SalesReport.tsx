@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
 import type { SalesReport as Answer } from '@tamal/api-client';
 import { DateRow } from '../../../ui/DateRow';
 import { type DateRange, daysIn } from '../../../ui/dates';
@@ -27,6 +27,7 @@ import {
   countText,
   type Group,
   inBatches,
+  isSame,
   rowsOf,
   type SalesRow,
   SEEN_DAYS,
@@ -173,18 +174,26 @@ export function SalesReport({ admin, place, dates, picker }: ReportProps) {
                 onChange={setBy}
               />
             </div>
-            {by !== '' ? (
-              <Grouped
-                key={by}
-                group={BY[by]}
-                range={range}
-                place={place}
-                ask={ask}
-                onExpired={onExpired}
-              />
+            {by !== '' && daysIn(range) > ASK_DAYS ? (
+              <p className="sales-limit">{T.tooLongBy(BY[by], ASK_DAYS)}</p>
             ) : (
               parts !== null &&
-              sold !== null && (
+              sold !== null &&
+              (by !== '' ? (
+                <Grouped
+                  key={by}
+                  group={BY[by]}
+                  sold={sold}
+                  ask={(group) => ask(range, group)}
+                  askSold={() => totals(asked)}
+                  onSold={(next) => {
+                    main.change((d) => (d.key === key ? { key, parts: next } : d));
+                    // it may share days with the period, or have got the same late bills
+                    if (compares) past.reload();
+                  }}
+                  onExpired={onExpired}
+                />
+              ) : (
                 <SalesTable
                   name={T.units[unit]}
                   count={T.tickets}
@@ -196,7 +205,7 @@ export function SalesReport({ admin, place, dates, picker }: ReportProps) {
                   }))}
                   total={{ count: countText(sold.tickets), sales: sold.sales }}
                 />
-              )
+              ))
             )}
           </section>
         </>
@@ -238,14 +247,13 @@ function Figures({
   days: PageDates['uneven'];
 }) {
   const was = before?.all ?? null;
-  const perDay = (said: string) =>
-    days === null || said === F.before.same ? said : `${said} ${F.before.perDay}`;
+  const perDay = (said: string) => (days === null ? said : `${said} ${F.before.perDay}`);
   const more =
     was === null
       ? null
       : {
-          // `difference` rounds to hundreds of centavos: a bill counts as one
-          tickets: difference(now.tickets * 100, was.tickets * 100, days) / 100,
+          // `difference` rounds to hundreds: a tenth of a bill counts as one
+          tickets: difference(now.tickets * 1000, was.tickets * 1000, days) / 1000,
           average: averageMore(now, was),
         };
   const figures = [
@@ -358,30 +366,67 @@ function Charts({
   );
 }
 
-/** The sales by hour, dish or waiter: the API answers each one for up to a week. */
+/** How many times it is read before giving up, when bills keep closing meanwhile. */
+const TRIES = 3;
+
+/**
+ * The sales by hour, dish or waiter: the API answers each one for up to a week. It is read when it
+ * is chosen, after the figures: if a bill closed since, the figures are read again (`onSold`), so
+ * the page never says two totals. With new dates it is another one: it goes while they load.
+ */
 function Grouped({
   group,
-  range,
-  place,
+  sold,
   ask,
+  askSold,
+  onSold,
   onExpired,
 }: {
   group: Group;
-  range: DateRange;
-  place: string;
-  ask: (r: DateRange, group: Group) => Promise<Answer>;
+  /** The total of the figures on screen. */
+  sold: Sold;
+  ask: (group: Group) => Promise<Answer>;
+  askSold: () => Promise<Sold[]>;
+  onSold: (parts: Sold[]) => void;
   onExpired: () => void;
 }) {
-  const fits = daysIn(range) <= ASK_DAYS;
-  const key = [range.start, range.end, place].join(':');
-  const { data, failed, reload } = useServerData(
-    async () => ({ key, answer: fits ? await ask(range, group) : null }),
-    key,
+  const turn = useRef(0);
+  useEffect(
+    () => () => {
+      turn.current += 1;
+    },
+    [],
+  );
+  const {
+    data: answer,
+    failed,
+    reload,
+  } = useServerData(
+    async () => {
+      const mine = (turn.current += 1);
+      let known = sold;
+      let fresh: Sold[] | null = null;
+      for (let i = 0; i < TRIES; i += 1) {
+        const got = await ask(group);
+        // the dishes count a refund on the day of its bill: the hours say what the figures say
+        const now = group === 'item' ? await ask('hour') : got;
+        const whole = got.total.net_sales === now.total.net_sales;
+        if (whole && !isSame(soldIn(now), known)) {
+          fresh = await askSold();
+          known = added(fresh);
+        }
+        if (whole && isSame(soldIn(now), known)) {
+          // one that was left behind says nothing
+          if (fresh !== null && turn.current === mine) onSold(fresh);
+          return got;
+        }
+      }
+      throw new Error('bills keep closing');
+    },
+    group,
     onExpired,
     T.error,
   );
-  if (!fits) return <p className="sales-limit">{T.tooLongBy(group, ASK_DAYS)}</p>;
-  const answer = data?.key === key ? data.answer : null;
   if (answer === null)
     return failed === null ? <Loading /> : <Failed text={failed} onRetry={reload} />;
   const { total } = answer;

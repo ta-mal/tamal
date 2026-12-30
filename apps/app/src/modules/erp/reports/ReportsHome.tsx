@@ -27,9 +27,10 @@ export function ReportsHome({
   // the reports are of one branch: one nobody chose, or that cannot be seen, is the first
   const place = (locations.find((l) => l.id === asked) ?? locations[0])?.id ?? '';
   useShowBranch(locations.find((l) => l.id === place)?.name);
-  const dates = useDates();
   const id = useId();
   const view = section === 'shifts' ? 'shifts' : 'sales';
+  // last night's corte is there on a Monday morning too
+  const dates = useDates(view === 'shifts' ? 'last-7' : 'week');
   const picker: ReactNode = locations.length > 1 && (
     <div className="field finance-pill finance-place">
       <label htmlFor={id} className="sr-only">

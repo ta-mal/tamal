@@ -13,7 +13,7 @@ import {
   unevenDays,
 } from './periods';
 
-/** The address-bar words (#1122, #1373); anything else is this week, nothing compared. */
+/** The address-bar words (#1122, #1373); anything else is nobody's choice, nothing compared. */
 export const PERIOD_WORDS = {
   day: 'dia',
   week: 'semana',
@@ -67,10 +67,11 @@ export interface PageDates {
  * The dates of a page of the business, one rule for Finanzas and Reportes (#2062): a period, and
  * the one it is compared with. They live in the address bar
  * (`?periodo=fechas&desde=…&hasta=…&comparar=otras&contra=…&contrahasta=…`), so reload,
- * back/forward, a shared link and the other page keep them.
+ * back/forward, a shared link and the other page keep them. With no choice in the address it is
+ * this week, or the last 7 days for a page that opens on them (`atFirst`).
  */
-export function useDates(): PageDates {
-  const [word, setWord] = useUrlParam('periodo', parsePeriod, PERIOD_WORDS.week);
+export function useDates(atFirst: 'week' | 'last-7' = 'week'): PageDates {
+  const [word, setWord] = useUrlParam<Word | ''>('periodo', parsePeriod, '');
   const [fromRaw, setFrom] = useUrlParam('desde', parseDay, '');
   const [toRaw, setTo] = useUrlParam('hasta', parseDay, '');
   const [modeWord, setModeWord] = useUrlParam<ModeWord | ''>('comparar', parseMode, '');
@@ -80,9 +81,11 @@ export function useDates(): PageDates {
   const asked =
     (Object.keys(PERIOD_WORDS) as Period[]).find((p) => PERIOD_WORDS[p] === word) ??
     ('week' as const);
-  const chosen = asked === 'custom' ? customRange(fromRaw, toRaw, today) : null;
+  const lastSeven =
+    word === '' && atFirst === 'last-7' ? { start: addDays(today, -6), end: today } : null;
+  const chosen = asked === 'custom' ? customRange(fromRaw, toRaw, today) : lastSeven;
   // chosen dates that do not hold up are this week
-  const period: Period = asked === 'custom' && chosen === null ? 'week' : asked;
+  const period: Period = chosen !== null ? 'custom' : asked === 'custom' ? 'week' : asked;
   const [start, end] = (() => {
     const r = period === 'custom' ? chosen : periodRange(period, today);
     return [r?.start ?? today, r?.end ?? today];

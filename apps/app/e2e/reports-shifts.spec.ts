@@ -4,7 +4,7 @@ import type { Locator } from '@playwright/test';
 import type { CashMovement, ShiftReport } from '@tamal/api-client';
 import { expect, type Page, test } from './base';
 import { enter, pairByLink } from './helpers';
-import { pickPeriod } from './finance-helpers';
+import { periodSelect, pickPeriod } from './finance-helpers';
 import { animationsEnded, navigation, openPlace, signInDemo } from './shell-helpers';
 
 /**
@@ -304,7 +304,7 @@ test('the list is of the dates chosen, 30 at a time; a failure keeps it and can 
   await openCortes(page);
   await expect(rows(page)).toHaveCount(30);
   const lists = () => asked.filter((u) => u.pathname.endsWith('/v1/shifts'));
-  expect(lists().at(-1)?.searchParams.get('start')).toBe('2026-12-28');
+  expect(lists().at(-1)?.searchParams.get('start')).toBe('2026-12-24');
   expect(lists().at(-1)?.searchParams.get('end')).toBe('2026-12-30');
   expect(reportsAsked(asked)).toBe(30);
   await page.route(/\/v1\/shifts\?/, (route) => route.abort());
@@ -317,6 +317,29 @@ test('the list is of the dates chosen, 30 at a time; a failure keeps it and can 
   await expect(rows(page)).toHaveCount(35);
   await expect(older(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Comparar', exact: true })).toHaveCount(0);
+});
+
+test('on a Monday the corte of last night is there; a period somebody chose stays', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T09:00:00-06:00'));
+  const asked = await serve(page, [reportOf('closed_day')]);
+  const last = () => {
+    const q = asked.filter((u) => u.pathname.endsWith('/v1/shifts')).at(-1)?.searchParams;
+    return [q?.get('start'), q?.get('end')];
+  };
+  await signInDemo(page, 'dueño');
+  await openCortes(page);
+  await expect.poll(last).toEqual(['2026-12-22', '2026-12-28']);
+  await expect(periodSelect(page)).toHaveValue('custom');
+  // nobody chose it: Ventas is still of this week
+  await page.getByRole('tab', { name: 'Ventas' }).click();
+  await expect(periodSelect(page)).toHaveValue('week');
+  await pickPeriod(page, 'Este mes');
+  await pickPeriod(page, 'Esta semana');
+  await page.getByRole('tab', { name: 'Cortes' }).click();
+  await expect(periodSelect(page)).toHaveValue('week');
+  await expect.poll(last).toEqual(['2026-12-28', '2026-12-28']);
 });
 
 test('cortes of other dates never stay under the new ones', async ({ page }) => {

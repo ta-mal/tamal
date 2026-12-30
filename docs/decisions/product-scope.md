@@ -80,9 +80,10 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   3. The API gives no figures by day. The page asks for one `group_by=hour` per day or week drawn and adds up the totals, at most 14 requests, so at most 92 days are seen; longer periods, "Este año" from April included, say so (proposed). So "Mes" does not come up yet.
   4. By hour, dish or waiter the API answers up to 7 days; a longer period says so and nothing is asked for.
   5. "Forma de pago" is not offered: `GET /v1/reports/sales` refuses it, and answering needs a rule for tips, change and refunds (proposed: a server ticket).
-  6. The dish table counts a refund on the day of its bill and the figures on the day it was given back, as the API does. With a refund of an earlier day's bill the two totals differ.
-  7. Cortes shows those of the dates, 30 at a time (proposed). The empty section "Pedidos" is gone.
-  8. With several branches Reportes shows one, the first at the start: the API has no total for all (proposed).
+  6. The figures, the charts and the table on screen are of the same moment: when a table comes with another total, the figures are read again. Periods of different length say the difference in bills per day with one decimal.
+  7. The dish table counts a refund on the day of its bill and the figures on the day it was given back, as the API does. With a refund of an earlier day's bill the two totals differ.
+  8. Cortes shows those of the dates, 30 at a time (proposed); it opens on the last 7 days while nobody has chosen a period, so last night's is there on a Monday. The empty section "Pedidos" is gone.
+  9. With several branches Reportes shows one, the first at the start: the API has no total for all (proposed).
 - Links: #2062, #2063, #2059, `apps/app/src/modules/erp/reports/`, `apps/app/src/modules/erp/periods.ts`, `useDates.ts`.
 
 ### 2026-12-30 · What a copied dish takes, and how "Agotado" is saved with the dish (#2065)
