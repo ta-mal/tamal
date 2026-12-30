@@ -2,6 +2,7 @@
 .expenses {
   display: grid;
   gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 .expenses-head {
@@ -79,12 +80,35 @@
   }
   .expense-filters-dates {
     order: 1;
+    flex-wrap: wrap;
   }
   .expense-filters-dates input {
-    flex: 1;
+    flex: 1 1 120px; /* both in a row at 360 */
+    width: auto;
+    padding-inline: 10px 6px;
   }
   .expense-filters > :is(.btn, p) {
     order: 2;
+  }
+}
+
+@media (max-width: 389px) {
+  /* whole words and dates at 360 */
+  .expense-filters,
+  .expense-filters-dates {
+    gap: 6px;
+  }
+  .expense-filters select {
+    padding: 0 20px 0 8px;
+    letter-spacing: -0.035em;
+    background-position: right 4px center;
+  }
+  .expense-filters-dates input {
+    padding-inline: 8px 4px;
+    letter-spacing: -0.03em;
+  }
+  .expense-filters-dates input::-webkit-calendar-picker-indicator {
+    margin-inline-start: 0;
   }
 }
 

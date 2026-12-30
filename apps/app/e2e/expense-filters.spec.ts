@@ -305,6 +305,21 @@ for (const [name, size] of [
   });
 }
 
+for (const width of [320, 360])
+  test(`nothing leaves the card on a ${String(width)} px phone`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await serve(page, MONTH);
+    await openExpenses(page);
+    await animationsEnded(page);
+    const wide = await page.locator('.expenses').evaluate((card) => {
+      const edge = card.getBoundingClientRect().right;
+      return [...card.querySelectorAll('*')]
+        .filter((e) => e.getBoundingClientRect().right > edge + 0.5)
+        .map((e) => e.getAttribute('class') ?? e.tagName);
+    });
+    expect(wide).toEqual([]);
+  });
+
 test('C5: the total has every page of the period, not only the first', async ({ page }) => {
   // 450 of $1.01 on top of the month: three pages of 200
   const many = Array.from({ length: 450 }, (_, n) =>
