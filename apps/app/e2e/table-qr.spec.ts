@@ -227,8 +227,9 @@ test.describe('table QR codes (#873)', () => {
     const axe = await new AxeBuilder({ page }).include('.qr-sheet').analyze();
     expect(axe.violations).toEqual([]);
 
-    // Making them again is not needed: the codes are in hand. Escape closes the sheet.
+    // Making them again is not needed: the codes are in hand. Escape asks first (#2071).
     await page.keyboard.press('Escape');
+    await sheet.getByRole('button', { name: 'Cerrar códigos' }).click();
     await expect(sheet).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toBeFocused();
     await page.getByRole('button', { name: 'Imprimir códigos' }).click();
