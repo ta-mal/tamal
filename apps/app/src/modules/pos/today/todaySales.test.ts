@@ -8,7 +8,7 @@ const row = (
   key: string,
   label: string,
   net: number,
-  more: { tickets?: number; tips?: number } = {},
+  more: { tickets?: number; tips?: number; refunds?: number } = {},
 ): SalesRow => ({
   key,
   label,
@@ -18,6 +18,7 @@ const row = (
   voids_amount: c(0),
   tickets: more.tickets ?? 1,
   tips: more.tips === undefined ? null : c(more.tips),
+  ...(more.refunds === undefined ? {} : { dish_refunds: c(more.refunds) }),
 });
 
 const report = (rows: SalesRow[], total: SalesRow, group: 'hour' | 'staff'): SalesReport => ({
@@ -104,5 +105,39 @@ describe('#1757 Ventas de hoy', () => {
       count: 0,
       amount: 0,
     });
+  });
+
+  it('TM-2030: takes dish refunds off "Vendido", each hour and each waiter, as the corte does', () => {
+    // round 105: $1,000.00 earlier plus Mesa 1's $260.00, one Gringa ($85.00) refunded at 3 a.m.
+    const total = row('total', 'Total', 126000, { tickets: 2, tips: 10283, refunds: 8500 });
+    const hours = report(
+      [
+        row('2026-12-28T01:00', '01:00', 100000, { refunds: 0 }),
+        row('2026-12-28T02:00', '02:00', 26000, { refunds: 0 }),
+        row('2026-12-28T03:00', '03:00', 0, { tickets: 0, refunds: 8500 }),
+      ],
+      total,
+      'hour',
+    );
+    const staff = report(
+      [row('ana', 'Ana', 126000, { tickets: 2, tips: 10283, refunds: 8500 })],
+      total,
+      'staff',
+    );
+    const view = todayView(hours, staff);
+    expect([view.total, view.refunds]).toEqual([117500, 8500]);
+    expect(view.hours.map((h) => [h.label, h.amount, h.share])).toEqual([
+      ['1 a. m.', 100000, 100],
+      ['2 a. m.', 26000, 26],
+      ['3 a. m.', -8500, 0], // only a refund: no bar
+    ]);
+    expect(view.hours.reduce((sum, h) => sum + h.amount, 0)).toBe(view.total);
+    expect(view.waiters.map((w) => [w.name, w.amount])).toEqual([['Ana', 117500]]);
+  });
+
+  it('TM-2030: an older server with no dish_refunds takes nothing off', () => {
+    const total = row('total', 'Total', 26000, { tickets: 1 });
+    const view = todayView(report([], total, 'hour'), report([], total, 'staff'));
+    expect([view.total, view.refunds]).toEqual([26000, 0]);
   });
 });

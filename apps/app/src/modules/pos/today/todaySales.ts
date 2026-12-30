@@ -43,7 +43,10 @@ export interface WaiterRow {
 export interface TodayView {
   /** The business day the server counted, `YYYY-MM-DD`. */
   day: string;
+  /** "Vendido": the sales less what dish refunds gave back (the corte's "Venta neta"). */
   total: number;
+  /** What the day's dish refunds gave back; 0 when none. */
+  refunds: number;
   bills: number;
   tips: number;
   /**
@@ -55,29 +58,43 @@ export interface TodayView {
   waiters: WaiterRow[];
 }
 
+type Row = SalesReport['rows'][number];
+
+/**
+ * TM-2030 (proposed, recommended default; waiter loop r105): a row's money less what dish
+ * refunds gave back of it, as the corte's "Venta neta (con IVA)" is its sales less its
+ * "Devoluciones". The server keeps the sale in `net_sales` and says the refunds apart
+ * (`dish_refunds`), so the hours and the waiters add up to "Vendido". An older server sends no
+ * `dish_refunds`: nothing is taken off.
+ */
+export function soldOf(row: Row): number {
+  return row.net_sales - (row.dish_refunds ?? 0);
+}
+
 /** What the screen shows, from the server's two answers (the same total in both). */
 export function todayView(byHour: SalesReport, byStaff: SalesReport): TodayView {
-  const busiest = Math.max(0, ...byHour.rows.map((r) => r.net_sales));
+  const busiest = Math.max(0, ...byHour.rows.map(soldOf));
   return {
     day: byHour.start,
-    total: byHour.total.net_sales,
+    total: soldOf(byHour.total),
+    refunds: byHour.total.dish_refunds ?? 0,
     bills: byHour.total.tickets ?? 0,
     tips: byHour.total.tips ?? 0,
     walkouts: {
       count: byHour.total.walkouts_count ?? 0,
       amount: byHour.total.walkouts_amount ?? 0,
     },
-    hours: byHour.rows.map((r) => ({
-      key: r.key,
-      label: hourLabel(r.key),
-      amount: r.net_sales,
-      bills: r.tickets ?? 0,
-      share: busiest === 0 ? 0 : Math.max(2, Math.round((r.net_sales / busiest) * 100)),
-    })),
+    hours: byHour.rows.map((r) => {
+      const amount = soldOf(r);
+      // an hour that only gave back (a refund made later) has no bar
+      const share =
+        busiest === 0 || amount <= 0 ? 0 : Math.max(2, Math.round((amount / busiest) * 100));
+      return { key: r.key, label: hourLabel(r.key), amount, bills: r.tickets ?? 0, share };
+    }),
     waiters: byStaff.rows.map((r) => ({
       id: r.key,
       name: r.label,
-      amount: r.net_sales,
+      amount: soldOf(r),
       bills: r.tickets ?? 0,
       tips: r.tips ?? 0,
     })),

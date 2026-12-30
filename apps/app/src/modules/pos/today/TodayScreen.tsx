@@ -139,6 +139,11 @@ export function TodayScreen() {
               <span data-testid="today-bills">{T.bills(view.bills)}</span>
               <span data-testid="today-tips">{T.tips(formatCentavos(view.tips))}</span>
             </p>
+            {view.refunds > 0 && (
+              <p className="today-meta" data-testid="today-refunds">
+                {T.refunds(formatCentavos(view.refunds))}
+              </p>
+            )}
             {view.walkouts.count > 0 && (
               <p className="today-meta" data-testid="today-walkouts">
                 {T.walkouts(view.walkouts.count, formatCentavos(view.walkouts.amount))}

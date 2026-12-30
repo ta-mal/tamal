@@ -354,7 +354,7 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   their `net` and `tax`, so every sum of tickets or lines leaves the walkout amount out. Nothing
   is charged to the waiter. One the server marked `unproven` counts for nothing until vouched:
   the bill is held with money due. The money is `sales_facts.project`'s; the database adds only
-  the enum value (20261230050000).
+  the enum value (20261230240000).
 - The discount is on the lines (their own plus their share of the order's), and the ticket's
   `discount` is 0: the readers add the two, so a ticket day's line nets add up to its sales.
 - A superseded line is no fact. A voided line is `is_void`, worth its gross less its own
@@ -669,7 +669,8 @@ New enums: `app.storage_area_kind (kitchen, bar, storeroom, other)`,
 `app.stock_movement_kind (opening_balance, purchase, purchase_reversal, sale, sale_return,
 production_in, production_out, waste, count_adjustment, manual_adjustment)`,
 `app.count_status (open, closed)`, `app.purchase_status (draft, confirmed, reversed)`,
-`app.expense_kind (fixed, variable)`, `app.recurring_period (weekly, biweekly, monthly)`. A
+`app.expense_kind (fixed, variable)`, `app.recurring_period (weekly, biweekly, monthly)`,
+`app.palette_color (naranja, lila, celeste, rosa, amarillo, azul, lima, arena, durazno, gris)`. A
 purchase's capture method is the existing `purchase_doc.kind` (`cfdi`, `nota_photo`, `manual`);
 the API calls `nota_photo` `photo`.
 
@@ -702,7 +703,7 @@ the API calls `nota_photo` `photo`.
 | `production_batch` | `location_id`, `recipe_id`, `ingredient_id`, `produced_qty`, `expected_qty`, `produced_at`, `created_by`, `note` | Class L. No new ones since #184 (`409`); the old ones still list. What it cost is in `production_batch_cost`. |
 | `production_batch_cost` | `location_id`, `production_batch_id`, `unit_cost` (pesos per base unit, not negative) | One per batch, when the cost is known; in its batch's location. Read only with `costing.read` (TM-562), as `waste_entry_cost`. |
 | `ingredient_import` | `created_by`, `ingredient_ids uuid[]`, `recipes jsonb` (`[{id, before: {version id: its effective_to}}]`) | #186. What one import of the spreadsheet created, to undo it; its prices carry `source_ref` = `import:<id>`. Undoing deletes the row. Class T, read with `inventory.read`; written by `app.import_ingredients` and `app.undo_ingredient_import` only. |
-| `expense_category` | `name`, `kind`, `is_active` | Class T. Seeded per tenant. |
+| `expense_category` | `name`, `kind`, `is_active`, `color app.palette_color` (TM-2056) | Class T. Seeded per tenant. A row made without a color gets the one its tenant uses least, in the palette's order. |
 | `expense` | `location_id`, `category_id`, `amount`, `business_date`, `payment_method`, `description`, `supplier_id`, `receipt_file_id`, `cash_movement_id` (unique), `purchase_line_id` (unique: the invoice line it was saved from, TM-202), `created_by` | Class L, and only for roles with `finance.read`. |
 | `recurring_expense` | `location_id`, `category_id`, `name`, `amount`, `period`, `proration` (`open_days`, `calendar_days`), `starts_on`, `ends_on` | Same access as `expense`. |
 | `payroll_entry` | `location_id`, `period_start`, `period_end`, `amount`, `area`, `note` | Same access as `expense`. |

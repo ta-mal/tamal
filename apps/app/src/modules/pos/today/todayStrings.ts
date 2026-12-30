@@ -14,6 +14,8 @@ export const TODAY_ES = {
   sold: 'Vendido',
   bills: (n: number) => (n === 1 ? '1 cuenta cobrada' : `${n} cuentas cobradas`),
   tips: (amount: string) => `Propinas ${amount}`,
+  // TM-2030 (proposed, recommended default; waiter loop r105): under "Vendido", only with one
+  refunds: (amount: string) => `Devoluciones −${amount}`,
   // DECISION (proposed, 2026-12-28, #1994): under the total (which already leaves them out), the
   // bills a guest left without paying and what they still owe.
   walkouts: (count: number, amount: string) => `Se fueron sin pagar: ${count} · ${amount}`,

@@ -1,4 +1,4 @@
--- #1994: "Se fue sin pagar" (migrations/20261230050000_pos_walked_out.sql): `walked_out` is a
+-- #1994: "Se fue sin pagar" (migrations/20261230240000_pos_walked_out.sql): `walked_out` is a
 -- value of app.order_event_kind, right after #1817's picked_up, where
 -- tamal_contracts.pos.OrderEventKind has it. The push storing one and its sales facts are
 -- apps/api/tests/pos/test_walkout_db_1994.py. Rolled back.

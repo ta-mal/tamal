@@ -72,6 +72,42 @@ describe('Deshacer', () => {
   });
 });
 
+describe('"Liberar mesa" (#1922)', () => {
+  const ids = (order: Order, canSell = true) =>
+    actionRows(order, floorOf([order]), canSell).map((row) => row.id);
+  const off = (at: string, reason: string) => ({
+    at,
+    by: ANA_ID,
+    reason_code: reason,
+    was_prepared: false,
+  });
+
+  it('comes first on an open table with no dish, nothing sent and no payment', () => {
+    const taken = lineOf(2, 'Corona', 3500, { void: off('2026-12-13T18:01:00Z', 'not_sent') });
+    const empty = openOrderOf(1, { table: T1, lines: [taken], guests: 2 });
+    const rows = actionRows(empty, floorOf([empty]), true);
+    expect(rows[0]).toEqual({ id: 'free', label: S.pos.release.action, reason: null });
+  });
+
+  it('is not offered with a dish on the bill, a sent dish, a payment, or no pos.sell', () => {
+    const withDish = openOrderOf(1, { table: T1, lines: [DISH] });
+    expect(ids(withDish)).not.toContain('free');
+    const sentThenVoided = openOrderOf(2, {
+      table: T1,
+      lines: [
+        lineOf(3, 'Taco', 4000, {
+          sent_at: '2026-12-13T18:01:00Z',
+          void: off('2026-12-13T18:02:00Z', 'wrong_item'),
+        }),
+      ],
+    });
+    expect(ids(sentThenVoided)).not.toContain('free');
+    const paid = { ...openOrderOf(3, { table: T1 }), payments: [{ id: id(1) }] } as Order;
+    expect(ids(paid)).not.toContain('free');
+    expect(ids(openOrderOf(4, { table: T1 }), false)).not.toContain('free');
+  });
+});
+
 describe('the actions of a table', () => {
   it('allows all five on an ordinary order', () => {
     const order = openOrderOf(1, { table: T1, lines: [DISH] });

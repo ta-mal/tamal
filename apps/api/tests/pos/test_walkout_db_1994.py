@@ -9,7 +9,7 @@ owing $81. A manager's PIN closes it as a walkout (a `closed` and a `walked_out`
   1035, and 7500 - 1035 = 6465 without IVA), the $81 is no sale and the 4 dishes stay cooked;
 - the corte and today's sales list it apart, naming the waiter and the manager;
 - one no manager with `pos.void` allowed is stored, marked, and held for a person.
-Fixed clocks (`push_rig.at`); the migration is 20261230050000.
+Fixed clocks (`push_rig.at`); the migration is 20261230240000.
 """
 
 from decimal import Decimal as D
