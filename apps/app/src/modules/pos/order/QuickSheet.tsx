@@ -3,22 +3,25 @@ import { useId, useRef, useState } from 'react';
 import { stillMarking } from './allergy';
 import { AllergyRow, needsOtherNote } from './AllergyRow';
 import { formatCentavos, S } from '../../../strings';
-import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
 import type { Choice, ItemSheetTarget } from './ItemSheet';
 import { wholeQty } from './lines';
 import {
+  countOf,
   type GroupRule,
   isFull,
   isSingleChoice,
-  isTaken,
+  less,
   missing,
   optionsOf,
   type Selection,
   selectionOf,
   toggle,
 } from './modifiers';
-import { NOTE_MAX, normalizeNote, partsOf, toggleNote } from './noteParts';
+import { OptionChoice } from './OptionChoice';
+import { NOTE_MAX, normalizeNote, toggleNote } from './noteParts';
+import { quickPartOf, unitNote, unitsOf } from './unitNote';
+import { UnitRow } from './UnitRow';
 import '../orderSheet.css';
 
 /**
@@ -79,6 +82,22 @@ export function QuickForm({
     allergy: marked,
     seat: editing === undefined ? (target.seats?.current ?? null) : (editing.line.seat ?? null),
   });
+
+  /** #1865: a chip asks "¿A cuántos?" on a dish of more than one unit; this is the chip asked. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const units = unitsOf(item.name, editing === undefined ? 1 : (wholeQty(editing.line.qty) ?? 1));
+
+  /**
+   * A quick note was added or taken off. The chip that is tapped is the one that adds, once the
+   * required group is chosen; before that, or taking a chip off, it only marks the note. So it
+   * does while the waiter marks an allergy (#1572): "Agregar" adds it whole.
+   */
+  const noteChanged = (next: string, adding: boolean) => {
+    setNote(next);
+    if (adding && !stillMarking(item, allergy) && complete(selection) && chosen(selection, next)) {
+      onSubmit(choice(selection, next), target);
+    }
+  };
 
   const submit = () => {
     const [first] = pending;
@@ -160,58 +179,46 @@ export function QuickForm({
                 <em>{S.pos.item.rule(rule.min, rule.max)}</em>
               </div>
               <div className="pos-opts is-chips">
-                {rule.options.map((option) => {
-                  const taken = isTaken(selection, rule, option.id);
-                  const delta = option.price_delta ?? 0;
-                  return (
-                    <label key={option.id} className="pos-opt">
-                      <input
-                        type={single ? 'radio' : 'checkbox'}
-                        name={`${formId}-${rule.group.id}`}
-                        checked={taken}
-                        disabled={!taken && rule.max > 1 && isFull(selection, rule)}
-                        onChange={() => {
-                          setSelection(toggle(selection, rule, option.id));
-                        }}
-                        // A tap or click may add the dish; the arrow keys only move through the
-                        // options (`detail` is 0 for a key), then the button adds it.
-                        onClick={(event) => {
-                          if (event.detail === 0) return;
-                          const next = toggle(selection, rule, option.id);
-                          // Only a tap that adds an option adds the dish; taking one off, or a
-                          // required choice on a line being changed, only marks the sheet.
-                          const adding = !isTaken(selection, rule, option.id);
-                          const counts = editing === undefined || rule.min === 0;
-                          // #1547, #1572: a waiter marking a dish's allergens (two or more to
-                          // choose from, or "Otra") adds it with "Agregar", never half marked by
-                          // an option's tap.
-                          if (
-                            adding &&
-                            counts &&
-                            !stillMarking(item, allergy) &&
-                            complete(next) &&
-                            chosen(next, note)
-                          ) {
-                            onSubmit(choice(next, note), target);
-                          }
-                        }}
-                      />
-                      <span className={single ? 'pos-opt-mark' : 'pos-opt-mark is-box'}>
-                        <Icon name="check" />
-                      </span>
-                      <span className="pos-opt-text">
-                        {option.name}
-                        {delta !== 0 && (
-                          <small>
-                            {delta > 0
-                              ? S.pos.item.extra(formatCentavos(delta))
-                              : formatCentavos(delta)}
-                          </small>
-                        )}
-                      </span>
-                    </label>
-                  );
-                })}
+                {rule.options.map((option) => (
+                  <OptionChoice
+                    key={option.id}
+                    rule={rule}
+                    option={option}
+                    selection={selection}
+                    name={`${formId}-${rule.group.id}`}
+                    showIncluded={false}
+                    onToggle={() => {
+                      setSelection(toggle(selection, rule, option.id));
+                    }}
+                    // A tap or click may add the dish; the arrow keys only move through the
+                    // options (`detail` is 0 for a key), then the button adds it.
+                    onTap={(event) => {
+                      if (event.detail === 0) return;
+                      const next = toggle(selection, rule, option.id);
+                      // Only a tap that adds an option adds the dish (#1905: a second Pastor
+                      // too); taking one off, or a required choice on a line being changed,
+                      // only marks the sheet.
+                      const adding =
+                        countOf(next, rule, option.id) > countOf(selection, rule, option.id);
+                      const counts = editing === undefined || rule.min === 0;
+                      // #1547, #1572: a waiter marking a dish's allergens (two or more to
+                      // choose from, or "Otra") adds it with "Agregar", never half marked by
+                      // an option's tap.
+                      if (
+                        adding &&
+                        counts &&
+                        !stillMarking(item, allergy) &&
+                        complete(next) &&
+                        chosen(next, note)
+                      ) {
+                        onSubmit(choice(next, note), target);
+                      }
+                    }}
+                    onLess={() => {
+                      setSelection(less(selection, rule, option.id));
+                    }}
+                  />
+                ))}
               </div>
             </div>
           );
@@ -261,28 +268,31 @@ export function QuickForm({
                   key={quick}
                   type="button"
                   className="pos-chip"
-                  aria-pressed={partsOf(note).includes(quick)}
+                  aria-pressed={quickPartOf(note, quick) !== undefined}
                   onClick={() => {
-                    const adding = !partsOf(note).includes(quick);
-                    const next = toggleNote(note, quick);
-                    setNote(next);
-                    // The chip that is tapped is the one that adds, once the required group is
-                    // chosen; before that, or taking a chip off, it only marks the note. So it
-                    // does while the waiter marks an allergy (#1572): "Agregar" adds it whole.
-                    if (
-                      adding &&
-                      !stillMarking(item, allergy) &&
-                      complete(selection) &&
-                      chosen(selection, next)
-                    ) {
-                      onSubmit(choice(selection, next), target);
+                    const own = quickPartOf(note, quick);
+                    // #1865: on a dish of more than one unit a chip first asks how many.
+                    if (own === undefined && units > 1) {
+                      setAsking(quick);
+                      return;
                     }
+                    setAsking(null);
+                    noteChanged(toggleNote(note, own ?? quick), own === undefined);
                   }}
                 >
                   {quick}
                 </button>
               ))}
             </div>
+            {asking !== null && (
+              <UnitRow
+                units={units}
+                onPick={(count) => {
+                  setAsking(null);
+                  noteChanged(toggleNote(note, unitNote(asking, count, units)), true);
+                }}
+              />
+            )}
             <input
               id={`${formId}-note`}
               className="pos-input"

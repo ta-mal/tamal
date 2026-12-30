@@ -118,6 +118,46 @@ describe('the waiter chips (#1813)', () => {
     expect(S.pos.floor.waiterChip('Ana', 3, 18)).toBe('Ana · 3 mesas · 18 min máx');
   });
 
+  // TM-1948 ("todos-en-tira", proposed, recommended default, waiter loop r81): a waiter who
+  // signed in today and holds no table is on the strip too, "Pepe · 0", faded, at the end.
+  const PEPE_ID = id(55);
+  const working = [
+    { id: ANA_ID, name: 'Ana' },
+    { id: BETO_ID, name: 'Beto' },
+    { id: PEPE_ID, name: 'Pepe Ramírez' },
+  ];
+
+  it('adds a signed-in waiter with no table at the end, by first name, marked idle', () => {
+    const chips = waiterChips(floorOf(orders), NOW(30), {}, working);
+    expect(chips.map((c) => [c.name, c.tables, c.longest, c.slow, c.idle])).toEqual([
+      ['Ana', 3, 28, true, false],
+      ['Beto', 1, 14, true, false],
+      ['Pepe', 0, null, false, true],
+    ]);
+    expect(S.pos.floor.waiterChip('Pepe', 0, null)).toBe('Pepe · 0');
+    expect(S.pos.floor.waiterChipSpoken('Pepe', 0, null)).toBe('Pepe: sin mesas abiertas');
+  });
+
+  it('puts idle waiters after waiters whose tables wait for nothing, by name', () => {
+    const served = { ...orderOf(3, T3, BETO_ID, 16), lines: [] } as Order;
+    const more = [...working, { id: id(56), name: 'Alma' }];
+    const chips = waiterChips(floorOf([served]), NOW(30), {}, more);
+    expect(chips.map((c) => [c.name, c.idle])).toEqual([
+      ['Beto', false],
+      ['Alma', true],
+      ['Ana', true],
+      ['Pepe', true],
+    ]);
+  });
+
+  it('adds nobody when no one is told to work today, and a waiter with tables once', () => {
+    expect(waiterChips(floorOf(orders), NOW(30), {}, []).map((c) => c.name)).toEqual([
+      'Ana',
+      'Beto',
+    ]);
+    expect(waiterChips(floorOf(orders), NOW(30), {}, working.slice(0, 2))).toHaveLength(2);
+  });
+
   it("shows one waiter's tables, the longest wait first", () => {
     const tables = floorOf(orders).areas.flatMap((a) => a.tables);
     expect(tablesOfWaiter(tables, ANA_ID, NOW(30)).map((t) => t.table.label)).toEqual([

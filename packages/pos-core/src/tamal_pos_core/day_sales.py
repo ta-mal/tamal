@@ -16,9 +16,34 @@ days, by hour or by waiter, from the POS documents (`GET /v1/reports/sales` with
   (`holder_at_close`), and the tip of each standing payment (no reversal, no `qr` in review) of
   the days' orders, closed or not, to who held the table when it was taken
   (`hand_overs.waiter_at`): what each waiter's own "Mi turno" says. `key` is the person's id,
-  `label` their name (`?` for one `names` lacks). Biggest sale first, then name, then id.
+  `label` their name (`?` for one `names` lacks). Biggest sale less its refunds first, then
+  name, then id.
 - **The total**: every sale, the voids of the bills that ended (`kitchen_voids`), and every
-  standing payment's tip. On a day one shift sold, its numbers are that corte's.
+  standing payment's tip. On a day one shift sold, its numbers are that corte's (since TM-2030
+  its `tips` are the corte's `tips - dish_refund_tips`, see below).
+
+- **Dish refunds** (TM-2030, proposed, recommended default (waiter loop r105)): for `hour` and
+  `staff`, the total and each row keep the sale in `net_sales`, as the corte does, and say in
+  `dish_refunds` what dish refunds gave back, so `net_sales - dish_refunds` is the corte's
+  "Venta neta (con IVA)" and the screen's "Vendido", and the rows add up to the total's. A refund
+  is one the corte counts (`dish_refund.standing_refunds`, over the rule or not, whose payment is
+  on its bill; `dish_refund.drawer_refunds`), at its `amount` (a tip given back is no sale; a
+  courtesy's units and a discount's share are already out of the amount). It falls on the
+  business date of its own `at` (the location's time zone and cutoff), never before its bill's
+  (the back office's rule, #1687), and only for a bill of a business date up to
+  `REFUND_REACH_DAYS` before it (as the corte reads them): so a dish refunded today of
+  yesterday's bill comes off today. By hour: the local hour of its `at` (a row with no bill may
+  hold only a refund). By waiter: who held the table when the payment it gives back was taken
+  (`waiter_at` its `created_at`, whom `sales_by_waiter` credits that payment's sale), else who
+  held the bill when it closed. The tip a refund gave back (its `tip`, the corte's
+  `dish_refund_tips`) comes off the day's `tips`, and the same waiter's, on the refund's day,
+  never below 0: so when a tip given back today of an earlier bill is more than that waiter's
+  tips today, the waiters' tips add up to more than the day's. `item` keeps its own rule for
+  `dish_refunds` (#1859).
+
+- **By dish** (#1859, proposed, "mas-vendido"): each dish's units and money on the closed
+  bills, voids, courtesies and refunded units out (`item_sales.by_item`); the total carries what
+  the dish refunds gave back (`dish_refunds`), so the rows plus it make the total's net sales.
 
 Rows carry no voids (`0`): they are counted on the total only. A waiter's row carries no
 discounts either. Every sum is capped (`money_cap.capped`). Pure.
@@ -26,13 +51,17 @@ discounts either. Every sum is capped (`money_cap.capped`). Pure.
 
 import datetime as dt
 from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from tamal_contracts.finance import SalesGroupBy, SalesRow
-from tamal_contracts.pos import Order, OrderStatus, Payment
+from tamal_contracts.pos import Order, OrderEventKind, OrderStatus, Payment
+from tamal_pos_core.context import business_date
 from tamal_pos_core.corte_voids import kitchen_voids
+from tamal_pos_core.dish_refund import REFUND_REACH_DAYS, standing_refunds
 from tamal_pos_core.hand_overs import waiter_at
+from tamal_pos_core.item_sales import by_item
 from tamal_pos_core.money_cap import capped
 from tamal_pos_core.shift_report import _in_review_ids, counts_as_ticket
 from tamal_pos_core.waiter_sales import holder_at_close, sales_by_waiter
@@ -40,12 +69,12 @@ from tamal_pos_core.waiter_sales import holder_at_close, sales_by_waiter
 UNKNOWN_NAME = "?"
 """The `label` of a person `names` does not have."""
 
-GROUPS = frozenset({SalesGroupBy.hour, SalesGroupBy.staff})
-"""The groupings worked out from the POS documents."""
+GROUPS = frozenset({SalesGroupBy.hour, SalesGroupBy.staff, SalesGroupBy.item})
+"""The groupings worked out from the POS documents (`item` since #1859: `item_sales`)."""
 
 
 def _row(key: str, label: str, *, net: int, tickets: int, discounts: int = 0,
-         tips: int | None = None) -> SalesRow:  # fmt: skip
+         tips: int | None = None, refunds: int = 0) -> SalesRow:  # fmt: skip
     return SalesRow(
         key=key,
         label=label,
@@ -55,12 +84,17 @@ def _row(key: str, label: str, *, net: int, tickets: int, discounts: int = 0,
         voids_count=0,
         voids_amount=0,
         tips=tips,
+        dish_refunds=refunds,
     )
+
+
+def _local_hour(instant: dt.datetime, zone: ZoneInfo) -> str:
+    return instant.astimezone(zone).strftime("%Y-%m-%dT%H:00")
 
 
 def _hour(order: Order, zone: ZoneInfo) -> str:
     assert order.closed_at is not None  # a closed order has its instant (contract)
-    return order.closed_at.astimezone(zone).strftime("%Y-%m-%dT%H:00")
+    return _local_hour(order.closed_at, zone)
 
 
 def _standing(orders: Iterable[Order]) -> list[tuple[Order, Payment]]:
@@ -75,6 +109,50 @@ def _standing(orders: Iterable[Order]) -> list[tuple[Order, Payment]]:
     ]
 
 
+@dataclass(frozen=True)
+class DayRefund:
+    """A dish refund the corte counts, as the day's lists place it: its `amount` (centavos, no
+    tip), the tip it gave back, the local hour of its `at` and the waiter it comes off (None:
+    nobody's)."""
+
+    amount: int
+    tip: int
+    hour: str
+    waiter: UUID | None
+
+
+def day_refunds(
+    orders: Iterable[Order],
+    *,
+    start: dt.date,
+    end: dt.date,
+    timezone: str,
+    cutoff: dt.time,
+) -> list[DayRefund]:
+    """The dish refunds among `orders` (one location's, of any business date) that fall on
+    business dates `start` to `end` (see the module)."""
+    zone = ZoneInfo(timezone)
+    reach = start - dt.timedelta(days=REFUND_REACH_DAYS)
+    out: list[DayRefund] = []
+    for o in orders:
+        # review round 2: the rule is worked out only for a bill that may have one on these days
+        if not reach <= o.business_date <= end or not any(
+            e.kind is OrderEventKind.dish_refunded for e in o.events
+        ):
+            continue
+        payments = {pay.id: pay for pay in o.payments}
+        for r in standing_refunds(o):
+            pay = payments.get(r.data.payment_id)
+            if pay is None:  # paid from no drawer: no corte counts it
+                continue
+            day = max(o.business_date, business_date(r.event.at, timezone, cutoff))
+            if not start <= day <= end or (day - o.business_date).days > REFUND_REACH_DAYS:
+                continue
+            who = waiter_at(o, pay.created_at) or holder_at_close(o)
+            out.append(DayRefund(r.data.amount, r.data.tip, _local_hour(r.event.at, zone), who))
+    return out
+
+
 def day_sales(
     orders: Iterable[Order],
     *,
@@ -84,19 +162,24 @@ def day_sales(
     timezone: str,
     names: Mapping[UUID, str] | None = None,
     voids_only: Collection[UUID] = (),
+    cutoff: dt.time = dt.time(0),
 ) -> tuple[list[SalesRow], SalesRow]:
     """The rows and the total of the orders of business dates `start` to `end` among `orders`
-    (one location's; see the module). `voids_only` as `shift_report`'s. Only `hour` and
-    `staff` (`GROUPS`); any other is a `ValueError`."""
+    (one location's; see the module). `voids_only` as `shift_report`'s. `orders` may hold
+    bills of earlier dates: only their dish refunds that fall on these dates count, by the
+    location's `business_day_cutoff` (`cutoff`). Only `hour`, `staff` and `item` (`GROUPS`);
+    any other is a `ValueError`."""
     if group_by not in GROUPS:
-        raise ValueError(f"day_sales groups by hour or staff, not {group_by.value}")
-    ours = [o for o in orders if start <= o.business_date <= end]
+        raise ValueError(f"day_sales groups by hour, staff or item, not {group_by.value}")
+    listed = list(orders)
+    ours = [o for o in listed if start <= o.business_date <= end]
     closed = [
         o
         for o in ours
         if o.status is OrderStatus.closed and counts_as_ticket(o, voids_only=voids_only)
     ]
     standing = _standing(ours)
+    refunds = day_refunds(listed, start=start, end=end, timezone=timezone, cutoff=cutoff)
     ended = [o for o in ours if o.status is not OrderStatus.open]
     voids_count, voids_amount = kitchen_voids(ended, ended)
     total = SalesRow(
@@ -107,17 +190,26 @@ def day_sales(
         discounts=capped(o.totals.discount for o in closed),
         voids_count=voids_count,
         voids_amount=capped([voids_amount]),
-        tips=capped(pay.tip for _, pay in standing),
+        # TM-2030: less the tips the days' refunds gave back (the corte's `dish_refund_tips`)
+        tips=max(0, capped(pay.tip for _, pay in standing) - capped(r.tip for r in refunds)),
     )
+    if group_by is SalesGroupBy.item:
+        rows, refunded = by_item(closed)
+        return rows, total.model_copy(update={"dish_refunds": refunded})
+    total = total.model_copy(update={"dish_refunds": capped(r.amount for r in refunds)})
     if group_by is SalesGroupBy.hour:
-        return _by_hour(closed, ZoneInfo(timezone)), total
-    return _by_staff(closed, standing, names or {}), total
+        return _by_hour(closed, refunds, ZoneInfo(timezone)), total
+    return _by_staff(closed, standing, refunds, names or {}), total
 
 
-def _by_hour(closed: list[Order], zone: ZoneInfo) -> list[SalesRow]:
+def _by_hour(closed: list[Order], refunds: list[DayRefund], zone: ZoneInfo) -> list[SalesRow]:
     hours: dict[str, list[Order]] = {}
+    back: dict[str, int] = {}
     for o in closed:
         hours.setdefault(_hour(o, zone), []).append(o)
+    for r in refunds:
+        hours.setdefault(r.hour, [])
+        back[r.hour] = back.get(r.hour, 0) + r.amount
     return [
         _row(
             key,
@@ -125,17 +217,22 @@ def _by_hour(closed: list[Order], zone: ZoneInfo) -> list[SalesRow]:
             net=capped(o.totals.total for o in bills),
             tickets=len(bills),
             discounts=capped(o.totals.discount for o in bills),
+            refunds=capped([back.get(key, 0)]),
         )
         for key, bills in sorted(hours.items())
     ]
 
 
 def _by_staff(
-    closed: list[Order], standing: list[tuple[Order, Payment]], names: Mapping[UUID, str]
+    closed: list[Order],
+    standing: list[tuple[Order, Payment]],
+    refunds: list[DayRefund],
+    names: Mapping[UUID, str],
 ) -> list[SalesRow]:
     sold: dict[UUID, int] = {}
     bills: dict[UUID, int] = {}
     tips: dict[UUID, int] = {}
+    back: dict[UUID, int] = {}
     for o in closed:
         for who, amount in sales_by_waiter(o).items():
             sold[who] = sold.get(who, 0) + amount
@@ -146,15 +243,21 @@ def _by_staff(
         taker = waiter_at(o, pay.created_at)
         if taker is not None and pay.tip > 0:
             tips[taker] = tips.get(taker, 0) + pay.tip
-    people = set(sold) | set(bills) | set(tips)
+    for r in refunds:
+        if r.waiter is not None:
+            back[r.waiter] = back.get(r.waiter, 0) + r.amount
+            tips[r.waiter] = tips.get(r.waiter, 0) - r.tip
+    people = set(sold) | set(bills) | set(tips) | set(back)
     rows = [
         _row(
             str(who),
             names.get(who, UNKNOWN_NAME),
             net=capped([sold.get(who, 0)]),
             tickets=bills.get(who, 0),
-            tips=capped([tips.get(who, 0)]),
+            tips=capped([max(0, tips.get(who, 0))]),
+            refunds=capped([back.get(who, 0)]),
         )
         for who in people
     ]
-    return sorted(rows, key=lambda r: (-r.net_sales, r.label, r.key))
+    # what is left of each one's sale first (TM-2030), then name, then id
+    return sorted(rows, key=lambda r: (-(r.net_sales - (r.dish_refunds or 0)), r.label, r.key))

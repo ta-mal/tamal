@@ -22,6 +22,28 @@
   flex-wrap: wrap;
   row-gap: 2px;
 }
+/* #1883 "Nota de mesa": one short line with its icon, cut with "…"; the whole note is its tip. */
+.pos-table-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.pos-table-note > span[aria-hidden] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-table-note .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--primary);
+}
 /* #1813: a dish nobody sent: its wait sits on the total's line, after the total, so the tile keeps
    its height at every width. The total comes first and is never cut; the wait takes the rest of
    the line and ends in an ellipsis if it still does not fit. A tile too narrow for "· sin enviar
@@ -69,4 +91,23 @@
 .pos-table-amount {
   margin-inline-start: auto;
   white-space: nowrap;
+}
+/* #1903: a sent dish that ran out: a red band under the foot, "Agotado: Pozole". The dish's
+   name is what the waiter needs, so it wraps to a second row before it is cut. */
+.pos-table-out {
+  display: -webkit-box;
+  min-width: 0;
+  padding: 2px 8px;
+  border-inline-start: 4px solid var(--destructive);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }

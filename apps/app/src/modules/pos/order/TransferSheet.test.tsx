@@ -116,6 +116,142 @@ describe('the join with one other open account (#1432)', () => {
   });
 });
 
+describe('#2001: the join into a bill discounted as a whole asks for a manager', () => {
+  const promo = {
+    kind: 'percent',
+    percent: '10',
+    reason_code: 'promo',
+    note: null,
+    at: '2026-12-13T17:00:00.000Z',
+    by: id(301),
+  } as never;
+  const discounted: Order = {
+    ...addLine(
+      openOrder({ location: LOCATION, folio: 'A-0002', table: null }, ana(10)),
+      { item: GRINGA },
+      ana(11),
+    ),
+    discount: promo,
+  };
+  const markupWith = (canDiscount: boolean, givers = [VOID_MANAGER]) =>
+    renderToStaticMarkup(
+      <TransferSheet
+        order={check(false)}
+        floor={{ ...floor, elsewhere: [discounted] }}
+        authority={{ ...authority, priceApprovers: givers }}
+        canVoid
+        canDiscount={canDiscount}
+        initialMode="merge"
+        onMove={() => Promise.resolve()}
+        onWaiter={() => Promise.resolve()}
+        onMerge={() => Promise.resolve()}
+        onClose={() => undefined}
+      />,
+    );
+
+  it('shows a person who may not discount the PIN, saying the discount covers the dishes', () => {
+    const markup = markupWith(false);
+    expect(markup).toContain(T.mergeManagerBill);
+    expect(markup).toContain(T.mergeSignsBill(S.pos.discount.percentTag('10')));
+    expect(markup).not.toContain('Unir con ');
+  });
+
+  it('joins with no PIN for a person who may discount', () => {
+    const markup = markupWith(true);
+    expect(markup).toContain('Unir con ');
+    expect(markup).not.toContain(T.mergeManagerBill);
+  });
+
+  it('keeps the bill to choose and says why when nobody with a PIN may discount', () => {
+    const markup = markupWith(false, []);
+    expect(markup).toContain('data-order-id');
+    expect(markup).toContain(T.mergeNoGivers);
+    expect(markup).not.toContain('Unir con ');
+  });
+});
+
+describe('a bill with a payment joins the other bill into itself (#1996)', () => {
+  const withPayment = (order: Order, reversed = false): Order =>
+    ({
+      ...order,
+      payments: [{ id: id(901), amount: 10000, reversal: reversed ? { at: 'x' } : null }],
+    }) as unknown as Order;
+  const other = addLine(
+    openOrder({ location: LOCATION, folio: 'A-0002', table: null }, ana(10)),
+    { item: GRINGA },
+    ana(11),
+  );
+  const markupOf = (order: Order, others: Order[], canVoid = true) =>
+    renderToStaticMarkup(
+      <TransferSheet
+        order={order}
+        floor={{ ...floor, elsewhere: others }}
+        authority={authority}
+        canVoid={canVoid}
+        canDiscount
+        initialMode="merge"
+        onMove={() => Promise.resolve()}
+        onWaiter={() => Promise.resolve()}
+        onMerge={() => Promise.resolve()}
+        onClose={() => undefined}
+      />,
+    );
+
+  it('offers the join, says this bill stays, and sends nobody to a manager', () => {
+    const markup = markupOf(withPayment(check(false)), [other]);
+    expect(markup).toContain('Unir con ');
+    expect(markup).toContain(T.mergeHintStays);
+    expect(markup).not.toContain('gerente');
+  });
+
+  it('greys a bill that has a payment too and says why on it', () => {
+    const markup = markupOf(withPayment(check(false)), [withPayment(other)]);
+    expect(markup).toContain(T.otherPaid);
+    expect(markup).toContain(T.noneJoinable);
+    expect(markup).toMatch(/data-order-id="[^"]*" disabled=""/);
+    expect(markup).not.toContain('Unir con ');
+    expect(markup).not.toContain('gerente');
+  });
+
+  // The bill that goes away is the other one: its sent dishes are what a manager allows.
+  const sentOther = (() => {
+    const withDish = addLine(
+      openOrder({ location: LOCATION, folio: 'A-0003', table: null }, ana(20)),
+      { item: GRINGA },
+      ana(21),
+    );
+    return sendLines(withDish, [withDish.lines?.[0]?.id ?? ''], null, ana(22));
+  })();
+
+  it("asks a manager's PIN for the other bill's sent dishes, not for this bill's", () => {
+    const markup = markupOf(withPayment(check(false)), [sentOther], false);
+    expect(markup).toContain(T.mergeManager);
+    expect(markup).toContain('pos-void-pad');
+    // This bill's own sent dishes stay where they are: nothing of it is voided, no PIN.
+    expect(markupOf(withPayment(check(true)), [other], false)).not.toContain(T.mergeManager);
+  });
+
+  it('tells a manager the other bill was reopened when that is why he types his PIN', () => {
+    const markup = markupOf(withPayment(check(false)), [reopened(sentOther)], true);
+    expect(markup).toContain(T.mergeManagerReopenedOther);
+    expect(markup).not.toContain(T.mergeManagerReopened);
+  });
+
+  it('still asks to take a discount on the whole bill off first, also on the bill that stays', () => {
+    const discounted = {
+      ...withPayment(check(false)),
+      discount: { kind: 'percent', value: '10' },
+    } as unknown as Order;
+    expect(markupOf(discounted, [other])).toContain(T.mergeDiscounted);
+  });
+
+  it('a payment taken back blocks nothing: the bill joins into the other as before (#1301)', () => {
+    const markup = markupOf(withPayment(check(false), true), [other]);
+    expect(markup).toContain(T.mergeHint);
+    expect(markup).toContain('Unir con ');
+  });
+});
+
 describe('a bar tab moves to a free table (#1693)', () => {
   const withTables: Floor = {
     ...floor,

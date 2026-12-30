@@ -20,6 +20,8 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
   count in another order, payment or not (#457); the server passes those (`voids_only`), so
   its report counts them as no ticket and no sale, like the day's sales, while their payments
   stay in the money and in `paid_not_in_sales` (#472). A tablet's own sum knows no clearance.
+  Since #1922 (proposed) a table released with nothing on it is no ticket either
+  (`release.released_to_nothing`).
 - **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): those closed tickets' totals.
 - **Voids**: the lines voided after a station got them, of every order whose sale is the shift's.
 - **Money** (`tips`, `by_method`, `expected_cash`): the counted payments in the shift's drawer
@@ -66,6 +68,7 @@ from tamal_contracts.pos import (
     CashMovementKind,
     ChangeFix,
     CourtesyItem,
+    DiscountItem,
     DiscountKind,
     DishRefund,
     HandIn,
@@ -90,6 +93,7 @@ from tamal_contracts.pos import (
 from tamal_pos_core.change_fix import change_fix_rows
 from tamal_pos_core.change_method import change_pairs
 from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
+from tamal_pos_core.corte_discounts import discount_items, reason_totals
 from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
@@ -100,7 +104,7 @@ from tamal_pos_core.open_orders import (
     paid_on_open_orders,
 )
 from tamal_pos_core.recount_pin import recount_people
-from tamal_pos_core.refund_drawer import late_reversals
+from tamal_pos_core.release import released_to_nothing
 from tamal_pos_core.remakes import remake_totals
 from tamal_pos_core.safe_drop import safe_drops_of, safe_drops_over
 from tamal_pos_core.sale_shift import NO_PAYMENT_DAYS as NO_PAYMENT_DAYS
@@ -115,13 +119,18 @@ from tamal_pos_core.shifts import (
     drawer_of,
     expected_cash_of,
     kitchen_voids,
-    refunds_paid_by,
+    late_reversals,
+    reverted_received_here,
     standing_count,
     standing_float,
     table_cash_of,
 )
 from tamal_pos_core.strays import stray_payments
-from tamal_pos_core.table_cash import TableCash, received_after_close, written_off_after_close
+from tamal_pos_core.table_cash import (
+    TableCash,
+    received_after_close,
+    written_off_after_close,
+)
 from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_of
 from tamal_pos_core.voided_qty import voided_gross
 
@@ -133,7 +142,9 @@ def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool
     """False for an order merged into another with no line that counts and no live payment: it
     stays only for its voids (#337); and for a merged-away order in `voids_only`, the server's
     facts for one a person cleared whose lines count in another order (#472). Any other order
-    of a shift is a ticket."""
+    of a shift is a ticket, but a table released with nothing on it (#1922, proposed)."""
+    if released_to_nothing(order):
+        return False
     if order.merged_into_order_id is None:
         return True
     if order.id in voids_only:
@@ -148,13 +159,16 @@ def _hand_ins(
     cash: TableCash,
     later: Mapping[UUID, int],
     off: Mapping[UUID, int],
+    reverted_here: Mapping[UUID, int],
 ) -> list[HandIn]:
     """#1250, #1449 (proposed): one line per person for the cash in the shift's money (the counted
     payments, so a refund that left the money leaves this too, as it leaves `by_method`) that a
     waiter took at the table (`Payment.at_table`). It is in no `expected_cash` until the cashier
     receives it: `received` is what she did (`received_from`), `pending` what she still has to
-    hand over (#1475, #1485: `table_cash`), so a person whose only cash left is a refund the
-    drawer paid has a line too. By person id as text, so any order of payments ends the same.
+    hand over (#1475: `table_cash`), and (#1824) `reverted` what she handed over of payments
+    reversed since (`reverted_here`: of another open shift's cash this drawer received too), so
+    a person whose only cash here was so reversed has a line too. By person id as text, so any
+    order of payments ends the same.
     #1487 (proposed): `later` is what later shifts received from her of what she still had to
     hand over here (`received_after_close`); at most that comes out of `pending`. #1502
     (proposed): `off` is what managers wrote off of it (`written_off_after_close`); at most what
@@ -164,7 +178,11 @@ def _hand_ins(
         if at_table(pay):
             rows.setdefault(pay.created_by, []).append(pay)
     for who, row in cash.by_person.items():
-        if row.pending > 0:
+        # #1824: one who handed over cash of a payment reversed since has a line too
+        if row.pending > 0 or row.reverted > 0:
+            rows.setdefault(who, [])
+    for who, amount in reverted_here.items():
+        if amount > 0:
             rows.setdefault(who, [])
     hands: list[HandIn] = []
     for who, mine in sorted(rows.items(), key=lambda item: str(item[0])):
@@ -184,6 +202,8 @@ def _hand_ins(
                 written_off=min(gone, MAX_CENTS),
                 # #1522: what other open shifts' drawers received of it (`WaiterCash.elsewhere`)
                 received_elsewhere=min(held.elsewhere if held else 0, MAX_CENTS),
+                # #1824: what she handed over here of payments reversed since
+                reverted=min((held.reverted if held else 0) + reverted_here.get(who, 0), MAX_CENTS),
             )
         )
     return hands
@@ -316,36 +336,6 @@ def _after_close(
     return sorted(found, key=lambda c: (c.at, c.order_id, c.kind, str(c.payment_id or c.line_id)))
 
 
-def _with_late_refunds(
-    rows: list[AfterClose],
-    shift: Shift,
-    orders: list[Order],
-    known: Mapping[UUID, Shift],
-    weekdays: Collection[int],
-    late: Collection[UUID],
-) -> list[AfterClose]:
-    """#1560 (proposed): `rows` and a `refunded` row for each waiter's cash of another drawer
-    this closed shift paid back (`refunds_paid_by`) whose reversal the server stored after it
-    stored the close (`late`). The refund stays in the expected cash: its own register made it
-    while the shift was open, and an offline register pushes its close before its orders, as a
-    late payment of the shift's own device still counts (`flags.late_for_its_shift`). Listed so
-    the counted corte never changes silently: its difference changes by the row's amount and
-    the payment's tip. Dated at the reversal's `at` (the device's, so maybe before the close),
-    sorted as `_after_close` sorts."""
-    found = list(rows)
-    for o in orders:
-        paid = refunds_paid_by(shift, [o], shifts=known.values(), closed_weekdays=weekdays)
-        found += [
-            AfterClose(
-                kind=AfterCloseKind.refunded, at=pay.reversal.at, order_id=o.id, folio=o.folio,
-                payment_id=pay.id, amount=pay.amount,
-            )
-            for pay in paid
-            if pay.id in late and pay.reversal is not None
-        ]  # fmt: skip
-    return sorted(found, key=lambda c: (c.at, c.order_id, c.kind, str(c.payment_id or c.line_id)))
-
-
 # TODO: #1613 list the no-PIN `undo_charge` reversals (cash and card) by method and person.
 def shift_report(
     shift: Shift,
@@ -412,12 +402,6 @@ def shift_report(
     voids_count, voids_amount = kitchen_voids(sold, sold_somewhere)
     # #1597 (proposed): the dishes remade on this shift's sales, like its voids
     remakes_count, remakes_cost, remakes_without_cost = remake_totals(sold)
-    # #1560: the reversals the server stored after it stored this shift's close (with receipts)
-    late = (
-        frozenset()
-        if receipts is None
-        else late_reversals(shift, receipts.closes.get(shift.id), receipts.reversals)
-    )
     by_method = [
         MethodTotal(
             method=method,
@@ -428,15 +412,26 @@ def shift_report(
         for method in PaymentMethod
         if (mine := [pay for pay in payments if pay.method is method])
     ]
+    # #1824 (review round 2): reversals the server stored after it stored this close never lower
+    # it, however their device dated them (none in a tablet's own sum)
+    late = (
+        frozenset()
+        if receipts is None
+        else late_reversals(shift, receipts.closes.get(shift.id), receipts.reversals)
+    )
     # #962: a rogue tablet's pushes can sum past the cap; the corte still builds
     expected = max(
         -MAX_CENTS,
         min(
             MAX_CENTS,
-            # #1511: with other shifts' receipts that name this one; #1489: of every order of
-            # the location, so another drawer's waiter's cash this one paid back is in it
+            # #1511: with other shifts' receipts that name this one
             expected_cash_of(
-                shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week
+                shift,
+                ours,
+                listed_movements,
+                shifts=known.values(),
+                closed_weekdays=week,
+                late_reversals=late,
             ),
         ),
     )
@@ -452,8 +447,6 @@ def shift_report(
     people |= recount_people(shift)  # #175: who counted again, and who allowed it
     strays = stray_payments(shift, ours, set(known))
     after = _after_close(shift, sold, taken, known, week, review_ids)
-    if late:
-        after = _with_late_refunds(after, shift, ours, known, week, late)
     into_closed = _paid_into_closed(shift, taken, known, week, review_ids)
     moved = [] if receipts is None else moved_sales(shift, ours, known, receipts)
     moved_kept = _kept(moved, [-m.amount for m in moved])
@@ -474,6 +467,10 @@ def shift_report(
         received_after_close(shift.id, listed_movements),
         # #1502: what managers wrote off of it
         written_off_after_close(shift.id, listed_movements),
+        # #1824: other open shifts' waiters' cash this drawer received, reversed since
+        reverted_received_here(
+            shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week, late=late
+        ),
     )
     hands_kept = _kept(hands, [-(h.amount + h.tips) for h in hands])
     people |= {h.staff_id for h in hands_kept}
@@ -510,6 +507,13 @@ def shift_report(
         people.add(c.by)
         if c.authorized_by is not None:
             people.add(c.authorized_by)
+    # #1800 (proposed, "descuentos-en-corte"): each other discount, one row each, and by reason
+    discounts = discount_items(closed)
+    discounts_kept = _kept(discounts, [-d.amount for d in discounts])
+    for d in discounts_kept:
+        people.add(d.by)
+        if d.authorized_by is not None:
+            people.add(d.authorized_by)
     # #1686 (proposed, "corte-con-detalle"): each void, remake and reversed payment, one row each
     voids = void_items(sold, sold_somewhere)
     voids_kept = _kept(voids, [-v.amount for v in voids])
@@ -546,6 +550,10 @@ def shift_report(
         courtesies=capped(c.amount for c in courtesies),
         courtesy_items=_kept(courtesies, [-c.amount for c in courtesies]),
         courtesy_items_omitted=_omitted(courtesies),
+        discount_items=discounts_kept,
+        discount_items_omitted=_omitted(discounts),
+        discount_reasons=reason_totals(discounts),
+        courtesy_reasons=reason_totals(courtesies),
         voids_count=voids_count,
         voids_amount=min(voids_amount, MAX_CENTS),
         remakes_count=remakes_count,
@@ -761,6 +769,7 @@ def _courtesies(closed: Iterable[Order]) -> list[CourtesyItem]:
         CourtesyItem(
             order_id=o.id,
             folio=o.folio,
+            table_label=o.table_label,
             line_id=line.id,
             name=line.name,
             qty=_courtesy_part(line)[0],
@@ -794,6 +803,7 @@ def _kept[
         RemakeItem,
         ReversedPayment,
         DishRefund,
+        DiscountItem,
         ChangeFix,
     )
 ](rows: list[R], ranks: Sequence[Any]) -> list[R]:
@@ -818,6 +828,7 @@ def _omitted(
     | list[RemakeItem]
     | list[ReversedPayment]
     | list[DishRefund]
+    | list[DiscountItem]
     | list[ChangeFix],
 ) -> int:
     """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""

@@ -1,14 +1,40 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed** (`API_VERSION` is counted from the note files since TM-1931 and shows in
-`GET /v1/health`; #1829, 2026-12-27, contract note `changes/contract/TM-1829.md`, proposed, recommended
-default (waiter loop r51, design addition to 08 section 6.4) "cambiar-forma-de-pago": additive `Payment.replaces_payment_id` (set
-once); on a closed bill a manager's PIN changes how a payment was paid with no reopening: the payment's reversal (`reason_code`
-`change_method`, `authorized_by` holding `pos.void`, always) and a new payment of the same check, amount, tip and drawer naming
-it, dated the replaced payment's `created_at`; such a whole change is no reversal on a closed bill (`sync_conflict`), section
-5.15; shared vectors
-`packages/api-contracts/vectors/change_method.json`; migration `20261230020000_pos_payment_replaces.sql`; minimum app unchanged (no
-min_app note);
+Change log: since TM-2039 this header no longer grows. Each contract PR's one-line note `packages/api-contracts/src/tamal_contracts/changes/contract/TM-<n>.md` is its change log (the lines below are the older ones, kept as written); the decision behind a change is a file in `docs/decisions/entries/`.
+
+Date: 2026-12-02. Status: **proposed** (the version is counted from `changes/`, TM-1931; TM-1883, 2026-12-28, proposed, recommended
+default (waiter loop r62) "nota-de-mesa": version only, a new shared vector `vectors/order_note.json` (two tablets editing a
+table's note, `Order.note`, end alike in any order of arrival: its own clock `changed_at.note`, a clear is a change, a tablet
+whose clock is behind writes 1 ms after the clock it replaces, the same note again changes nothing; section 5.1); no model or
+route change, no migration, minimum app not raised; note `changes/contract/TM-1883.md`;
+TM-1905, #1905, 2026-12-28, proposed,
+recommended default (waiter loop r70): version only, a new shared vector `modifiers_repeated` in `vectors/totals.json` (an option
+taken twice, `LineModifier.qty` 2, charges its `price_delta` twice inside the unit price, rounded once); no field, route or rule
+change; no migration; minimum app unchanged; note `changes/contract/TM-1905.md`;
+TM-1859, #1859, 2026-12-27, proposed,
+recommended default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
+`GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged;
+note `changes/contract/TM-1859.md`;
+TM-1800, 2026-12-28, #1800, proposed,
+recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
+`discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
+on the corte"); no migration; minimum app not raised by this PR (note `changes/contract/TM-1800.md`);
+TM-1824, #1824, 2026-12-27 (contract note `changes/contract/TM-1824.md`), proposed, recommended
+default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the table that was reversed is never cash she owes a drawer,
+whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
+`expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
+`HandIn.reverted` (additive, default 0); one another open shift received (`CashMovement.from_shift_id`, #1511) is given back by that
+receiving drawer and listed on its corte. A drawer gives back only what its receipts that name such a payment, made before its
+reversal, took in from her (their corrections applied; another shift's receipts only when they name her) after the live payments
+they name; the rest went back from her hand. A closed shift keeps what its close counted: a reversal after it, by its `at` or stored by the server after the close
+(`pos_payment.reversal_received_at`, #1560's clock), gives nothing back. Read from the documents alone (no new flag), so any order of
+arrival on any number of devices ends the same; shared vectors `packages/api-contracts/vectors/shift_report.json`
+(`hand_ins_cash_changed_to_card` and nineteen more). What a receipt took in follows its chain of corrections, as the drawer's
+expected cash counts them, and a receiving drawer never gives back more than its expected cash says it took in. It replaces #1485's rule for cash reversed on the drawer's register before a receipt
+(paid from the drawer, still hers), #1489's (paid from another register's open shift) and #1560's listing of such refunds after a close;
+`payment_shifts` no longer carries the reversal's register's shift; no migration. Caja says "Ana entregó
+$230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". It raises the minimum app
+(note `changes/min_app/TM-1824.md`: an older tablet keeps asking the waiter for that cash and counts the drawer short);
 v0.241.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
@@ -1077,6 +1103,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | DELETE | `/v1/staff/{id}` | Archive a staff member | `staff.manage` |
 | PUT | `/v1/staff/{id}/pin` | Set a person's PIN | `staff.manage` |
 | GET | `/v1/locations/{id}/staff-today` | Who works today at a location (v0.169.0, #1736) | `pos.reopen` |
+| GET | `/v1/locations/{id}/tablets` | How the location's tablets are (#1927) | `pos.reopen` |
 
 **Who works today** (v0.169.0, #1736, proposed, recommended default "caja-con-fondo"). A manager's
 Caja says "Hoy trabajan: Ana, Beto, Chuy". `GET /v1/locations/{id}/staff-today` lists every person
@@ -1087,6 +1114,24 @@ Only someone who may reopen (`pos.reopen`: owner, admin, manager) is told, with 
 a PIN session's token (`tamal_pos_core.staff_today.may_see_staff_today`, vectors
 `staff_today.json`); anyone else is `403` before the location is read, a location not the caller's
 is `404`. It names people, never money: an open shift's figures stay `pos.reopen`'s (5.5, #1666).
+
+**How the location's tablets are** (#1927, proposed, recommended default "tablets-al-dia").
+At closing a manager asks "¿todo al día?" of every tablet, not only the one in her hand.
+`GET /v1/locations/{id}/tablets` lists every paired device of the location (an un-paired one is left
+out), by name, at most `TABLETS_MAX` (100): `connected` when the server heard from it within
+`connected_within_seconds` (180) of `server_time`, by the server's clock; `last_seen_at`
+(`pos_device.last_seen_at`, written at most once a minute); `unsent`, what its latest pull said it had
+not sent (`outbox_count`, section 9), null when no pull said it since its pairing or since its last push
+began (the push empties the report); `this_device` for the device of the caller's PIN session. Only
+someone who may reopen is told, with their own account or a PIN session's token
+(`tamal_pos_core.tablets.may_see_tablets`); anyone else is `403` before the location is read, a location
+not the caller's is `404`, a device token is `401`. It names devices, never tokens, salts, ids, folio
+prefixes, people or money; the rows are read as the backend after those checks, since `pos_device`'s
+policy asks `devices.manage`, which a PIN session never holds. The tablet sends `outbox_count` (the
+orders, shifts and cash movements of the location still on their way; a refused one is not) and
+`outbox_oldest_at` (when some wait) on every pull since #1927. The mock keeps every device's
+report for this list, but its guest checkout gate hears only the demo device's (browser tests share one
+mock); the real gate is unchanged.
 
 **Settings**
 
@@ -1113,6 +1158,12 @@ else (`422 validation_error` otherwise): a sold line keeps the rate it was sold 
 1 to 120 characters. Every change
 is audited and reaches the devices in their next pull. Settings are saved when the restaurant's
 document holds the rate, the tips and the four reason lists (`app.tenant_settings_saved`).
+
+`chart_colors` (TM-2056, proposed) is the color of each concept in the charts: `supplies`,
+`payroll`, `expenses`, `fixed_costs`, `commissions` and `dish_cost`, each a `PaletteColor` key
+(`naranja`, `lila`, `celeste`, `rosa`, `amarillo`, `azul`, `lima`, `arena`, `durazno`, `gris`), never
+a hex code: the app decides how each looks. A `PATCH` that changes one sends all six; a restaurant
+that never saved them reads the starters. Profit and sales keep fixed colors and are not here.
 
 **Inventory**
 
@@ -1236,6 +1287,13 @@ only the corrections in the cash out's own shift and location, through correctio
 count: as in the drawer (money rule 14), one filed in another shift changes nothing (migration
 `20261227200000_pos_expense_own_drawer.sql`, which syncs again every expense a correction changed).
 
+An expense category has a `color` (TM-2056, proposed), a `PaletteColor` key. Created without one,
+it gets the first color of the palette no category of the restaurant uses, inactive ones included;
+with the ten used, the least used one. Two categories may share a color; one outside the palette is
+`422`. "Sin categoría", which the server finds by name for a drawer's cash out with no category, is
+neither renamed nor deactivated, and an inactive category cannot take its name (`409 conflict`);
+its color can change.
+
 The income statement (v0.69.0, TM-1356; v0.71.0, TM-1375): `gross_profit` = `net_sales` -
 `cost_of_goods` - `waste_value` - `inventory_shortage`; `net_profit` = `gross_profit` - `expenses` - `payroll` - `card_fees`, and
 `net_margin_pct` is it over `net_sales`. Food thrown away is a cost of sales, on its own line. A
@@ -1287,6 +1345,7 @@ day, else the general `card_fee_pct`).
 |---|---|---|---|
 | GET | `/v1/reports/dashboard` | The owner's home screen in one call | `finance.read` |
 | GET | `/v1/reports/sales` | Sales grouped one way | `reports.read` |
+| GET | `/v1/reports/voids` | The voids of business days, one row each (#1970) | `reports.read` |
 | GET | `/v1/reports/losses` | Money lost: missing in counts, wasted, and paid over the cost before a rise | `finance.read` and `costing.read` |
 
 Today's sales (v0.182.0, #1757, proposed, recommended default "ventas-hoy", waiter loop r36): `GET /v1/reports/sales` takes
@@ -1303,6 +1362,35 @@ biggest sale first. Rows carry no voids, and a person's row no discounts; the to
 the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte's. Needs `reports.read`: a manager's PIN session
 reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers `hour` and `staff` for
 at most 7 days and refuses the other groupings with `422` until they are built.
+Since TM-1859 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
+permission and location rule ("Lo más vendido hoy" on the tablet): one row per dish (`key` the menu item's id, `label` the
+name its latest line was sold under); `units` the units paid for on closed bills that count as tickets (a voided or replaced
+line, the units a courtesy freed, all of a bill a courtesy freed or that was left at $0.00 (#1854's close, a staff meal) and the units a dish refund the rule accepts gave back are
+out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own discount and their share of the bill's out)
+less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
+(the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,
+to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish.
+Since TM-2030 (proposed, recommended default, waiter loop r105), `hour` and `staff` say the dish refunds too, as the corte's
+"Devoluciones": the total and every row carry `dish_refunds`, and `net_sales` keeps the sale (the corte's), so
+`net_sales - dish_refunds` is the corte's "Venta neta (con IVA)" and the screen's "Vendido", and the rows' add up to the total's.
+A refund counts as the corte counts it: each `dish_refunded` the contract reads whose payment is on its bill (over the rule or
+not), at its `amount` (never its tip), on the business date of its own `at` (the location's time zone and cutoff), never before
+its bill's (#1687's rule), for a bill of a business date up to 7 days before it (`REFUND_REACH_DAYS`, as the corte reads them);
+the server reads those older bills only for their refunds. `hour`: the local hour of its `at` (a row may hold only a refund:
+`tickets` 0, `net_sales` 0). `staff`: who held the table when the payment it gives back was taken (whom that payment's sale is
+credited to), else who held the bill when it closed; rows sort by `net_sales - dish_refunds`. The tip a refund gave back comes
+off the total's `tips` and that waiter's on the refund's day (the corte's `dish_refund_tips`), never below 0.
+
+Today's voids (#1970, note `changes/contract/TM-1970.md`, proposed, recommended default "anulaciones-del-dia", waiter loop r90): `GET /v1/reports/voids`
+takes `start` and `end` as `GET /v1/reports/sales` does (together or neither; neither is the location's business day now, by
+the server's clock; at most 7 days), and `location_id` (a caller who sees more than one location names one, else `422`; one it
+does not see is `404`). It answers a `VoidsReport`: every dish taken off after a station got it (the corte's voids,
+`corte_voids.counted_voids`, a carried copy of a joined bill once) on the location's bills whose server-set `business_date` is
+in the days, open, closed or cancelled (`tamal_pos_core.day_voids`). Each item is a `DayVoid`: the corte's `VoidItem` (dish,
+units, gross in centavos, reason, made or not, `by`, `authorized_by`, `at`) plus the bill's `table_label`; oldest first, the
+most recent 200 kept (`items_omitted` the rest); `count` and `amount` cover every one; `staff_names` names each person an item
+names (`?` for one the tenant does not have). Needs `reports.read`: a manager's PIN session reads it ("Cancelaciones" in
+"Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403` and reads nothing. Nothing here writes.
 
 **Alerts**
 
@@ -1554,6 +1642,10 @@ The details:
    carry the instant of their own last change, and so do the check and the discount of every
    line. A device that changes the note cannot undo a change of table it never saw. Removing a
    discount is a change: it moves the clock. `updated_at` decides nothing in a merge.
+   Since TM-1883 ("Nota de mesa"): the shared vector `vectors/order_note.json` holds
+   what a tablet writes when it edits a table's note (`note` and `changed_at.note`) and what the
+   server stores after two tablets' edits arrive in either order; the tablet and `merge_order`
+   both run it.
 2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
    wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
    its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two
@@ -1913,7 +2005,15 @@ The details:
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
    brings its own `closed_at` and `cancelled_at`. At the same step, the earliest `closed_at`
    (or `cancelled_at`) stands. A check's `fiscal_status` moves forward the same way: none,
-   requested, in_global, stamped.
+   requested, in_global, stamped. **A table released** (#1922, proposed, recommended
+   default (waiter loop r74) "liberar-mesa"): when the last unsent dish of a table's bill
+   nothing came of is taken off (no line ever sent, no `sent` event, no payment at all), the
+   tablet frees the table with the bill's ordinary `cancelled` event (no permission, 5.2),
+   marked `data.released: true` (with `data.cycle`, no `authorized_by`, `reason_code`
+   `opened_by_mistake`). Nothing changes in this rule: the release stands. A line another
+   device added or sent meanwhile is kept by id like any line, and the order is stored and
+   flagged `sync_conflict` (5.2), never refused, whichever arrives first (shared vectors
+   `packages/api-contracts/vectors/table_release.json`, `tamal_pos_core.release`).
 4. **The split and the checks.** The checks of an order are one fact, the split. The split
    that was written last gives `split_mode`, the checks that are `in_split` and their `seq`.
    Nothing is ever moved to make a split fit: a line keeps the check its own clock says, and
@@ -2118,7 +2218,7 @@ Everything else is stored and flagged:
 | `totals_mismatch` | happened | The device's amounts differ from the server's. The server's are stored. |
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
 | `device_qr_fact` | happened | Since v0.52.0 (#903): a device made a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment (section 5.10). Server-set, kept with the order; the order is also `permission_missing` while it has it. |
-| `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. Since v0.92.0 (#1474, proposed) also a close that leaves a waiter's cash at the table (`ShiftClose.hand_ins_left`) by someone without `pos.reopen`. Since v0.99.0 (#1524) also a correction of a receipt of another open shift's cash (`from_shift_id` with `covers_payment_ids`) pushed once the server holds that shift closed, or a correction of a movement the server does not hold (sent before it), by someone without `pos.reopen`: it changes nothing in that closed corte while flagged. Since v0.185.0 (#1760, proposed) also a correction of a movement the server holds in another shift than the correction's, by someone without `pos.reopen`: it counts in no drawer nor expense (money rule 14). Since v0.203.0 (#1810, proposed, "corregir-cambio") also an order with a `change_corrected` the server marked `unproven` as it arrived (no manager's PIN with `pos.reopen`, and not written by the payment's taker holding `pos.cash_movement` while the server held the payment's shift open): it counts in no drawer. Since #1527 (a server rule, no wire change) also a correction of a receipt of the cash a closed shift left with a waiter (`from_shift_id` without `covers_payment_ids`) by someone without `pos.reopen`. Such a receipt, or a correction of one, flagged `permission_missing`, `unknown_staff` or `identity_unverified` receives nothing in that closed corte while flagged (`HandIn.received_after_close`, `pending`, `left_shifts`, and what `duplicate_hand_in` counts as received); it stays in its own drawer's expected cash (since v0.185.0, #1760, a correction only while its chain reaches a movement of that drawer: money rule 14). |
+| `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. Since v0.92.0 (#1474, proposed) also a close that leaves a waiter's cash at the table (`ShiftClose.hand_ins_left`) by someone without `pos.reopen`. Since v0.99.0 (#1524) also a correction of a receipt of another open shift's cash (`from_shift_id` with `covers_payment_ids`) pushed once the server holds that shift closed, or a correction of a movement the server does not hold (sent before it), by someone without `pos.reopen`: it changes nothing in that closed corte while flagged. Since v0.185.0 (#1760, proposed) also a correction of a movement the server holds in another shift than the correction's, by someone without `pos.reopen`: it counts in no drawer nor expense (money rule 14). Since v0.203.0 (#1810, proposed, "corregir-cambio") also an order with a `change_corrected` the server marked `unproven` as it arrived (no manager's PIN with `pos.reopen`, and not written by the payment's taker holding `pos.cash_movement` while the server held the payment's shift open): it counts in no drawer. Since #1527 (a server rule, no wire change) also a correction of a receipt of the cash a closed shift left with a waiter (`from_shift_id` without `covers_payment_ids`) by someone without `pos.reopen`. Such a receipt, or a correction of one, flagged `permission_missing`, `unknown_staff` or `identity_unverified` receives nothing in that closed corte while flagged (`HandIn.received_after_close`, `pending`, `left_shifts`, and what `duplicate_hand_in` counts as received); it stays in its own drawer's expected cash (since v0.185.0, #1760, a correction only while its chain reaches a movement of that drawer: money rule 14). Since TM-2001 (#2001, proposed, recommended default "unir-con-descuento") also an order with a percentage or a courtesy on the whole of it (`Order.discount`; an amount never grows) and a `merged_in` event at or after that discount's `at`, not marked `data.automatic` (a tablet's own fold of one table's bills, rule 2d, or rescue of its stranded dishes), with a live line of the order created at its exact `at` (a copy it brought), whose `by` and `authorized_by` both lack `pos.discount`: the dishes that came in fell under a discount nobody gave for them (client rule 17). Read on the merged document: taking the discount off, or giving it again after the join, ends it. |
 | `duplicate_hand_in` | happened | Since v0.95.0 (#1496, proposed): a receipt of the cash a closed shift left with a waiter (`CashMovement.from_shift_id`) took what the receipts of that closed shift and waiter the server held (or earlier ones in the same push) received above what the close left with her (`ShiftClose.hand_ins_left`; nothing for a waiter it does not list, or a closed shift of another location): most often two drawers counting the same cash. Both are stored and stay in their drawer's expected cash; the drawer without the cash corrects its receipt (the tablets show it on each receipt). Set when it arrives; it holds nothing. Since v0.96.0 (#1502, proposed) a manager's write-off of that cash (`write_off`) counts as accounted for beside the receipts, so a write-off of cash already received, or a receipt of cash already written off, is flagged the same way. Since v0.99.0 (#1524) a receipt of another shift's cash flagged `permission_missing`, `unknown_staff` or `identity_unverified` covers no payment, so a redo of it is not flagged. Since v0.100.0 (#1521, proposed) what the close left with her is read as the corte reads it with the standing receipts of other open shifts that name the shift (`HandInLeft.payments`; `amount` for a close without them), and a receipt of another shift's cash, or a correction of one, that arrives once the server holds that shift closed and takes what its close left below what was already received or written off is flagged too (judged as if it stood). Since v0.120.0 (#1576, proposed) a payout of a waiter's card tips (`tip_payout`) that names a payment a stored receipt or payout already names is flagged the same way; its amount still left its drawer. A payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` names no payment, so the cashier's payout after it is not flagged. |
 | `tip_not_theirs` | happened | Since v0.123.0 (#1591, proposed): a `tip_payout` names a payment the server holds as it arrives that is not a card tip of the waiter it pays (`from_staff_id`): another waiter's (who held the order when it was paid), another location's, not a card payment, or with no tip. Stored, never refused (its cash left the drawer); whatever the flag, that tip stays owed to its own waiter on every device. Since v0.133.0 (#1632, proposed) a cash payment taken into a drawer (not `at_table`) on a table (`table_id`) by someone other than that waiter is paid like a card one: a cash payment at the table, one she rang in herself, or one of a sale with no table, is not hers to be paid; and a payout naming a payment the server holds as reversed when it arrives is flagged too (it reads what has arrived, not when each was made). Since v0.136.0 (#1592, proposed): whichever arrived first, a tip a standing payout paid whose payment was reversed stays paid and is listed on the corte (`ShiftReport.tips_paid_reversed_items`); the flag is only the arrival mark. |
 | `tip_amount_mismatch` | happened | Since v0.123.0 (#1591, proposed): as a `tip_payout` arrives, its amount is below the tips of the payments it names that the server holds, or the server holds them all and its amount is not their sum. Holds nothing. Since v0.176.0 (#1758, proposed): also a `correction` whose target, as the server holds it when the correction arrives, is a `tip_payout` or a correction so marked; stored, never refused, and in no drawer's expected cash (money rule 14). Since v0.185.0 (#1760, proposed): also one whose chain of corrections, as the server holds them when it arrives (up to 16 links past its target), reaches a payout or a marked correction, so a correction of a correction that arrived before its payout is marked. One that arrives before its payout is not marked (`permission_missing` without a manager, #1524); it counts in no drawer all the same (money rule 14). |
@@ -2175,7 +2275,13 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   than its latest `reopened` event by more than the clock-skew tolerance (5 minutes), which
   nobody reopened (a `reopen_count` above the
   `reopened` events is `permission_missing`'s case instead). It is worked out again on every
-  push, so a `reopened` event that arrives later, from any device, ends it.
+  push, so a `reopened` event that arrives later, from any device, ends it. Since #1922
+  (proposed) also an order that stands cancelled by releases only (every `cancelled`
+  event of its current cycle, or with no cycle, is marked `data.released: true` with no
+  `authorized_by`; 5.1 rule 3) and holds a line not voided and not replaced: another device
+  added or sent it where the releasing tablet saw no dish. A person's own cancel of the cycle
+  leaves its unsent dishes on purpose and raises nothing. A sent line also needs `pos.void` for
+  the cancel, as before (`permission_missing`).
   Since v0.241.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
   an order stored `closed` with no payment standing that holds a line that counts named by no
   `closed` event's `data.line_ids`: "Cerrar cuenta · $0.00" closes a bill its discounts or
@@ -2403,7 +2509,9 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      rule 10 of section 5.1, so the amounts are right before the push (the client's
      `addLine` with `replacesLineId` does both). Replace the line the person is
      looking at, which is the one of its family that counts. A superseded line is shown as
-     gone, is never sent to a station and is never printed on a bill.
+     gone, is never sent to a station and is never printed on a bill. A line with a discount
+     (TM-2117) keeps it as it was when the dish, count and gross stay the same; at another
+     price it gets the discount again, with a manager's proof for the new line (section 5.7).
    - **of a line a station received**: void it, which needs the permission, and add another
      without `replaces_line_id`.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
@@ -2461,6 +2569,23 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    Once the check owes nothing (the dish charged, or the cobro reversed) it clears. Both clocks
    are the tablets' own: a move stamped before the cobro (a clock running behind) is not seen
    (#1748).
+   A third exception (#2018, waiter loop r103, proposed, recommended default) **"Cambiar
+   división" after a cobro**: a split by dish or by seat may be split again by dish when every
+   check any payment points at (a reversed one included) is in the split, every check a standing
+   payment points at is paid in full (none owes), and, in a
+   split by seat, every counting dish has a seat or a share. The checks a payment points at (a
+   reversed one included) keep their `id` and `seq`; a counting dish on a check paid in full
+   keeps its `check_id` and `share_check_ids`; no other dish goes on such a check. A check with
+   no dish and no payment that is not before one that is kept may be dropped (`in_split:
+   false`). It is written as any split (this rule's first paragraph, `split_mode: by_item`), so
+   the paid checks' totals do not change. Refused on the device otherwise
+   (`tamal_pos_core.regroup`, the tablet's `regroup.ts`, shared vectors
+   `packages/pos-core/tests/vectors/regroup.json`); the server merges it as any split. Equal
+   parts, by seat and back to one check stay fixed once a payment stands. In the same split, a
+   new counting dish with no seat (the waiter's "Mesa" or "Al centro") goes on the checks with no
+   payment standing, shared: `share_check_ids` = those checks in id order, `check_id` the first
+   of them by `seq`, `changed_at.check` its creation time, when there are two or more; with fewer
+   it goes on the picked check as before.
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the
@@ -2509,7 +2634,13 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     an unsent copy would leave the dish out of stock counts), in one local transaction, and
     push both orders in one push (the copies are checked against the lines they came from only
     then, section 5.2 `price_changed`). The server stores a merge's void as not prepared anyway
-    (section 5.1, rule 2b). The ids of the copies (v0.81.0, #1440, proposed): every dish has
+    (section 5.1, rule 2b). Since TM-2001 (#2001, proposed): when the other order has a
+    percentage or a courtesy on the whole of it and the emptied order has a dish standing, the
+    copies fall under it, so the join is a `pos.discount` act:
+    a person without it asks a manager's PIN, whose proof signs the `merged_in` event (an
+    `event` authorization, section 5.7: its id, `merged_in`, the other order's id, `data.cycle`
+    its `reopen_count`, and the event's `at`), with `authorized_by` the manager; otherwise the
+    order is held `permission_missing` (section 5.2). The discount itself is not rewritten. The ids of the copies (v0.81.0, #1440, proposed): every dish has
     an origin, the line it was first rung as; a copy of a version of it (the dish as rung, a
     changed version or the rest of a partial void) on order T has the id made from that
     version's first line and T (a named UUID, the same on every device), whichever orders it
@@ -2568,6 +2699,16 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     its table's check (the bill's own table first, then by join), the shared ones on every check
     in equal parts (#1625: `share_check_ids` naming all of them, the dish on check 1; money rule
     9), and saves it as an ordinary `by_item` split (rule 5).
+18. **Free a table opened by mistake** (#1922, proposed, recommended default (waiter
+    loop r74) "liberar-mesa"). When the waiter takes off the last unsent dish of a table's bill
+    nothing came of (rule 5.1.3) and set nothing else on it (no guests, no note, no table
+    allergy, no discount), cancel the bill as a release in the same save: the `cancelled`
+    event with `data: {cycle, released: true}`. The table's actions also offer "Liberar mesa"
+    for an open table's bill with no dish left, nothing sent and no payment, guests or note
+    set or not. Make a release only then: a release never takes a dish off. "Deshacer" never
+    reopens it: it adds the dishes again as the waiter would, on a new bill of the table (or
+    the one opened there meanwhile). A bill the server holds `sync_conflict` for a release
+    over another device's dish (5.2) stays cancelled; that device tells its waiter.
 
 ### 5.4 After a push
 
@@ -2627,7 +2768,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3); since v0.97.0 (#1507, proposed), also every order no longer open whose `business_date` is the location's business today (`business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day, and a device keeps such an order until its business day is over. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; since v0.106.0 (#1489, proposed), also the closed shift of another register that paid back a waiter's cash at the table of such an order (section 5.5: open on the register the reversal was made on, at its `at`). |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) until #1824 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since #1824 (proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -2639,8 +2780,10 @@ order with no payment into a shift of the location (a courtesy, a cancelled orde
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
 is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
-One known gap (#1489, proposed): an open shift's register that paid back a waiter's cash at the table of an order of an earlier business day,
-whose shifts are all closed, does not get that order, so the device's expected cash leaves that refund out; the server's corte counts it.
+The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since
+#1824 (proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
+shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
+if that payment is reversed the device's expected cash leaves the give-back out; the server's corte counts it.
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
@@ -2696,7 +2839,15 @@ that took it:
    ticket (#337); since v0.21.1 (#472) the server's report also counts as no ticket and no sale
    a merged-away order a manager cleared with no line of its own left (they count in the other
    order, section 5.9), as the day's sales do: its payments stay in the money (rule 3) and in
-   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it.
+   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it. Since #1922
+   (proposed, recommended default (waiter loop r74)) a table released with nothing on it
+   is no ticket either, on the server and the tablet alike: an order cancelled by releases only
+   (section 5.1 rule 3), with no line not voided and not replaced, no line ever sent, no `sent`
+   event and no payment at all (`tamal_pos_core.release.released_to_nothing`; vectors
+   `table_release.json` `expect.ticket`). A dish put on the wrong table and taken back is no
+   cancel for "Cuentas canceladas"; anything another device added, sent or charged makes it a
+   ticket again. The server's sales facts still write it as a cancelled ticket (the back
+   office's daily cancellations count it) until #1940 lets the sales gaps skip it.
 2. **An order with no payment into a shift of its location** (a whole courtesy; a cancelled
    order, with or without voids; an order paid only into another location's shift or an
    unknown one, #379) counts in the shift of its location that was open at its first end: the
@@ -2998,6 +3149,19 @@ its row's `qty` is the units freed and its `amount` the courtesy's own money (wi
 an order discount), and `courtesies` sums those (case `courtesy_units`). A dish refund (`dish_refunded`)
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
 back nothing (`vectors/dish_refund.json`).
+
+**Discounts on the corte** (since TM-1800, #1800, proposed, "descuentos-en-corte"). `discounts` counts
+every discount of the shift's closed tickets, the courtesies included. `ShiftReport.discount_items` lists
+each one that is not a dish's courtesy: a percent or amount off a live line (its own part, money rule 4)
+and the whole bill's discount (what it shared out over the live lines: their `amounts.discount` less their
+own parts), with the folio, the order's `table_label`, the dish or none, the kind and percent, the
+`amount`, the `reason_code`, who gave it and who allowed it (named in `staff_names`) and `at`; by `at` to
+the millisecond, then the order's id, then the line's (the whole bill's first); at most 50, the biggest
+kept, `discount_items_omitted` counting the rest. `discount_reasons` and `courtesy_reasons` sum every
+row, listed or not, by reason, the biggest first, then the code: `discount_reasons` plus `courtesies` add
+up to `discounts`, and `courtesy_reasons` to `courtesies`, to the centavo. `CourtesyItem.table_label` names
+the table too. A tablet works it out by the same rules (case `corte_discounts`). Who reads them is the
+report's own rule (the blind count, #1666).
 
 **A discount taken off** (since v0.50.0, #847, proposed) leaves a trail too: a device that removes a
 line's or the order's discount or courtesy adds an `OrderEvent` of kind `discount_removed`, with `by`
@@ -3398,6 +3562,22 @@ for the line feed that ends a part. The server checks the note as the device sen
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged
 `identity_unverified`; the sale is never refused.
+
+**A changed dish with a discount** (TM-2117, proposed, recommended default; client rule 2 of 5.3).
+The new version (`replaces_line_id`) of an unsent dish whose line discount is exactly the one of the
+version it replaces, for the same `menu_item_id`, the same `qty` and the same gross (`line_gross`: a
+note, a seat, an extra of the same price), carries that same fact: it is no new act, because its proof
+was checked with the version it was made for. That holds only when the chain of such versions ends at
+a line the server holds that still counts or is replaced by that very line (its stored copy wins
+over a pushed copy of it; of an id pushed twice, the first copy, the one the merge keeps), with no
+line of the chain sent or voided, or at a new line of the push
+whose own discount is checked as a new act; a line that names itself, a loop or a chain that ends at
+nothing is checked as a new act. Any other dish, count or gross makes the discount a new
+act of the new line: its `by` needs a PIN session and its `authorized_by` a proof for the new line's id
+and the discount's `at` (the tablet gives the same kind, value, reason and note again, `at` the new
+line's `created_at`, with the manager's PIN). One that kept the old proof is `identity_unverified`, one
+with no authorizer from a person without `pos.discount` is `permission_missing`; stored, never refused.
+No `discount_removed` event is written: the old version keeps its discount, the new one the re-approval.
 
 A discount or courtesy that is gone from the merged order, while the server held it, with no
 `discount_removed` event of that line (of the order, for the order's) whose `at` equals the removal's own
@@ -4043,7 +4223,38 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 Cambiar forma de pago on a closed bill (#1829, proposed, recommended default "cambiar-forma-de-pago")
+### 5.15 A take-out paid before pickup, "Entregar" (#1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
+
+A guest pays a take-out before it is ready (a transfer, say). The bill closes as always; the bag
+has not gone yet.
+
+1. **Waiting** (`tamal_pos_core.handed_out.awaiting_pickup`): an order with `channel: takeout`,
+   `status: closed` and no `picked_up` event. Mesas lists it in "Para llevar" (the tablet: closed in
+   the last 12 hours, as "Cuentas cerradas"). An open take-out, a table's order and a quick sale
+   (`counter`) never wait. Nor does a take-out its dish refunds gave back in full (proposed with
+   the #1857 merge: the bill less every standing refund's `amount` is $0.00 or less,
+   `given_back_in_full`, as "Devolver toda la cuenta" leaves it): nothing is left to hand over, so
+   it shows in "Cuentas cerradas"; one dish given back leaves the rest waiting.
+2. **"Entregar"**: an `OrderEvent` of kind `picked_up` (`data` `{}`), added like any event to the
+   closed order, which is never reopened for it. Set once: the order was handed over at the
+   earliest one (`handed_out_at`); nothing takes it back, a later one changes nothing, and a cook's
+   `kitchen_ready` before or after it changes nothing either, so any devices end the same in any
+   order of arrival. Its `by` needs `pos.sell` (stored and flagged `permission_missing` without it,
+   never refused); no manager's PIN. A marked (`unproven`) or flagged one still counts, like
+   "Mandar ya": it moves a card on the floor and no money.
+3. **"+ Agregar"**: a new take-out (its own id, folio, checks and payments, paid on its own) whose
+   `opened` event carries `data.add_on_of`, the id of the waiting bill it goes out with (`add_on_of`:
+   the earliest `opened` event's, only an id in canonical form that is not the order's own). Stored
+   as sent; the server reads nothing from it. The paid bill is never touched, so no PIN is asked.
+4. **What the device does**: a take-out paid at the counter when the kitchen has nothing left for it
+   (every dish sent to a kitchen station counted "Listo", or none sent there) writes its `picked_up`
+   with the payment, in the same save: the guest is there (so does #1854's close at $0.00, proposed
+   with the #1858 merge; such a bag that waits reads "Cerrada sin cobro"). A "+ Agregar" bill never does; it waits
+   with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
+5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
+   `apps/app/src/local/handedOut.ts`).
+
+### 5.16 Cambiar forma de pago on a closed bill (#1829, proposed, recommended default "cambiar-forma-de-pago")
 
 A guest paid in cash and then wants to pay by card (or the other way round). Before, a manager
 reopened the bill, reversed the payment and charged again: 17 taps and two PINs. Now one manager's

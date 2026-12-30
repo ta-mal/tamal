@@ -244,3 +244,47 @@ def test_ci_gives_its_jobs_a_read_only_token_unless_a_job_asks_for_more() -> Non
     for name, job in ci["jobs"].items():
         for scope, level in job.get("permissions", {}).items():
             assert level == "read", f"{name} asks for write on {scope}"
+
+
+def test_the_firefox_alert_writes_only_issues_and_only_after_main_or_nightly_runs() -> None:
+    """TM-1981: a red Firefox shard on main or nightly files a `ci-firefox` issue; a PR never."""
+    wf = yaml.safe_load((ROOT / ".github/workflows/ci-firefox-alert.yml").read_text())
+    assert wf[True] == {
+        "workflow_run": {"workflows": ["CI"], "types": ["completed"], "branches": ["main"]}
+    }
+    assert wf["permissions"] == {}
+    alert = wf["jobs"]["firefox-alert"]
+    assert alert["permissions"] == {"actions": "read", "issues": "write"}
+    assert "workflow_run.event == 'push'" in alert["if"]
+    assert "workflow_run.event == 'schedule'" in alert["if"]
+    assert "pull_request" not in alert["if"]
+    # A shard stopped by its time limit ends "cancelled", and so does its run.
+    assert """fromJSON('["failure", "timed_out", "cancelled"]')""" in alert["if"]
+    assert all("uses" not in step for step in alert["steps"]), "no third-party code with write"
+    ci_jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    # The alert finds the Firefox shards by CI's matrix job name.
+    assert ci_jobs["app-e2e-browser"]["name"].startswith("App (Playwright, ${{ matrix.project }} ")
+    assert 'startswith("App (Playwright, firefox ")' in alert["steps"][0]["run"]
+    # It counts a cancelled shard as timed out one minute under the shards' limit.
+    limit_s = int(alert["steps"][0]["env"]["TIMED_OUT_AFTER_S"])
+    assert limit_s == ci_jobs["app-e2e-browser"]["timeout-minutes"] * 60 - 60
+    # ...timed from a step that ran: a queued job's started_at includes its hours in the queue.
+    assert '(.runner_name // "") != ""' in alert["steps"][0]["run"]
+    assert "[.steps[]? | select(.started_at != null)] | first" in alert["steps"][0]["run"]
+
+
+def test_pull_requests_run_chromium_only_and_main_and_nightly_add_firefox() -> None:
+    """TM-1981: Firefox left PR CI to cut the runner queue; main and a nightly run keep it."""
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    triggers = ci[True]  # YAML 1.1 reads the `on:` key as True
+    assert triggers["schedule"] and set(triggers) == {"pull_request", "push", "schedule"}
+    project = ci["jobs"]["app-e2e-browser"]["strategy"]["matrix"]["project"]
+    assert project == (
+        "${{ github.event_name == 'pull_request' && fromJSON('[\"chromium\"]')"
+        ' || fromJSON(\'["chromium", "firefox"]\') }}'
+    )
+    assert "app-e2e" not in ci["jobs"], "the rollup waited in the queue (TM-2026)"
+    # The nightly run never replaces a waiting push run, whose commit would then never deploy.
+    assert (
+        "github.event_name == 'schedule' && 'nightly' || github.ref" in ci["concurrency"]["group"]
+    )

@@ -67,7 +67,18 @@ export interface WaiterChip {
   /** The longest wait among them, in whole minutes; null: nobody of theirs waits. */
   longest: number | null;
   slow: boolean;
+  /** TM-1948: signed in today and holding no table: "Pepe · 0", faded, after the others. */
+  idle: boolean;
 }
+
+/** A waiter who signed in today, from the server's "Hoy trabajan" list. */
+export interface WorkingWaiter {
+  id: string;
+  name: string;
+}
+
+/** The chip's name: first name only. */
+const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] ?? name;
 
 /** The waiter a table is read as: who holds its first order (as the tile's name does). */
 export const holderOf = (floorTable: FloorTable): string | undefined =>
@@ -77,11 +88,14 @@ export const holderOf = (floorTable: FloorTable): string | undefined =>
  * One chip per waiter holding a table, the longest wait first (those with none last, by name).
  * Counts every table of the floor, whatever area is chosen.
  * TODO: #1816 count within the chosen area, or say so when the filter shows none.
+ * TM-1948: `working` (who signed in today) adds a chip "Pepe · 0" for each such waiter with no
+ * table, after all the others, by name.
  */
 export function waiterChips(
   floor: Floor,
   nowMs: number,
   options: WaitReadOptions = {},
+  working: readonly WorkingWaiter[] = [],
 ): WaiterChip[] {
   const found = new Map<string, WaiterChip>();
   for (const { tables } of floor.areas) {
@@ -91,10 +105,11 @@ export function waiterChips(
       const wait = tableWaitOf(floorTable.orders, nowMs, options);
       const chip = found.get(staffId) ?? {
         staffId,
-        name: floor.names[staffId] ?? '?',
+        name: firstNameOf(floor.names[staffId] ?? '?'),
         tables: 0,
         longest: null,
         slow: false,
+        idle: false,
       };
       chip.tables += 1;
       if (wait !== null && (chip.longest === null || wait > chip.longest)) chip.longest = wait;
@@ -102,9 +117,21 @@ export function waiterChips(
       found.set(staffId, chip);
     }
   }
-  return [...found.values()].sort(
+  const busy = [...found.values()].sort(
     (a, b) => (b.longest ?? -1) - (a.longest ?? -1) || a.name.localeCompare(b.name, 'es') || 0,
   );
+  const idle: WaiterChip[] = working
+    .filter((person) => !found.has(person.id))
+    .map((person) => ({
+      staffId: person.id,
+      name: firstNameOf(person.name),
+      tables: 0,
+      longest: null,
+      slow: false,
+      idle: true,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  return [...busy, ...idle];
 }
 
 /** The tables one waiter holds, the longest wait first. */

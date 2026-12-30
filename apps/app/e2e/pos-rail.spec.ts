@@ -6,7 +6,7 @@ import { navigation, signInDemo } from './shell-helpers';
 /**
  * D26 (design 3, 7 and question 8): on a paired POS device the rail is icons 76 px wide with the
  * names under them, so the menu gets 4 tile columns at 1280 x 800. A manager's laptop keeps
- * DESIGN.md's 232 px rail.
+ * 232 px rail.
  */
 
 const SIZES = [
@@ -48,6 +48,10 @@ for (const size of SIZES) {
     }
     await openOwnTable(page, label);
     await orderOpened(page);
+    // TM-2036: the menu opens on "Lo más pedido" once the shared mock has sales, and that tab
+    // holds only what other tests sold (one tile, one column). A real category is always full.
+    await page.locator('.pos-cats .pos-chip:not([data-tab="top"])').first().click();
+    await expect.poll(() => page.locator('.pos-order .pos-item').count()).toBeGreaterThan(3);
     await expectNoSideScroll(page);
     await shot(page, `rail-order-${size.name}`);
     const columns = await page.evaluate(() => {

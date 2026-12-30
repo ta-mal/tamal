@@ -211,7 +211,7 @@ def build() -> str:
         )
     out: dict[str, Any] = {
         "about": '#1829 (proposed, recommended default "cambiar-forma-de-pago"): a change of '
-        "how a closed bill was paid (contract section 5.15). `rules`: the payments a whole change "
+        "how a closed bill was paid (contract section 5.16). `rules`: the payments a whole change "
         "replaced (`changed`) and the server's flags; `corte`: the shift `shift_id` must give "
         "`expected` (every field except `moved_sales` and `moved_sales_omitted`).",
         "rules": rules,

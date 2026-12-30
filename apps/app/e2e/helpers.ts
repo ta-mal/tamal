@@ -84,9 +84,11 @@ export async function keepSalesOnTablet(page: Page): Promise<void> {
  * can occupy no one else's. The page's own `fetch` adds it, like `keepSalesOnTablet`, so a
  * closing context cannot skip it (#759). Call it before the page loads the app, once per test.
  * A fresh tablet is already its own: pairing with the demo code makes a new device each time.
+ * A layout check may pass its own `label` so the name it measures is the same width every run
+ * (the table's id is new either way, so it is still this test's alone).
  */
-export async function giveOwnTable(page: Page): Promise<string> {
-  const label = `M${Math.random().toString(36).slice(2, 7)}`;
+export async function giveOwnTable(page: Page, label?: string): Promise<string> {
+  label ??= `M${Math.random().toString(36).slice(2, 7)}`;
   // The id is made here, once: a second snapshot (after a `reset_required` or a `snapshot_due`)
   // must give the same table, or the test's open order would end up on a table the tablet lost.
   const id = randomUUID();
@@ -245,25 +247,80 @@ export async function enter(
  * (#1300), so a takeout other tests left on the shared mock can push this test's card out of
  * sight. Unfolds the strip if the card is not drawn, and leaves the card visible.
  */
-export async function unfold(page: Page, card: Locator): Promise<void> {
+export async function unfold(_page: Page, card: Locator): Promise<void> {
   await card.first().waitFor({ state: 'attached' });
   if (!(await card.first().isVisible())) {
-    await page.getByRole('button', { name: /^Ver todos/ }).click();
+    // The card's own strip's button: "Para llevar" (#1817) folds the same way.
+    await card
+      .first()
+      .locator('xpath=ancestor::section[1]')
+      .getByRole('button', { name: /^Ver todos/ })
+      .click();
   }
   await expect(card.first()).toBeVisible();
 }
 
 /**
- * "Bloquear" and the lock screen. A person with open tables is asked first to hand them over
- * (#1245): this answers "Salir así", so the tablet locks as before.
+ * This test's own card in "Cuentas cerradas", by its folio: the shared mock brings other tests'
+ * closed checks to this floor too, and the list is by closing time.
  */
-export async function lockTablet(page: Page): Promise<void> {
+export function closedCheck(page: Page, folio: string): Locator {
+  return page.getByTestId('closed-checks').locator('.pos-card', {
+    has: page.locator('.pos-folio', { hasText: new RegExp(`^${folio}$`) }),
+  });
+}
+
+/**
+ * #1817 "para-llevar-en-mesas": a take-out paid before pickup waits on Mesas' "Para llevar" row
+ * until "Entregar"; only then is it in "Cuentas cerradas". From Mesas, taps Entregar on the bag
+ * that shows `text` (its name or folio), so the shared mock keeps no bag of this test waiting on
+ * other tests' floors, and waits for the bag to leave the row.
+ */
+export async function handOutPaid(page: Page, text: string | RegExp): Promise<void> {
+  const bag = page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: text });
+  await tapInBag(page, bag, 'pickup-hand-out');
+  await expect(bag).toHaveCount(0);
+}
+
+/**
+ * Taps a button of a bag on "Para llevar" (`pickup-card`, `pickup-add`, `pickup-hand-out`). The
+ * row shows one bag and re-sorts (Listo first, then the newest) as other tests' bags arrive, so a
+ * bag drawn now may be folded a moment later: "Ver todos" is opened whenever it is there, and the
+ * open and the tap are tried again until the tap lands.
+ */
+export async function tapInBag(page: Page, bag: Locator, button: string): Promise<void> {
+  await bag.first().waitFor({ state: 'attached' });
+  await expect(async () => {
+    const all = page.getByTestId('pickup-all');
+    if ((await all.count()) > 0 && (await all.getAttribute('aria-expanded')) !== 'true') {
+      await all.click({ timeout: 2_000 });
+    }
+    await bag.first().getByTestId(button).click({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+}
+
+/**
+ * "Bloquear" and the lock screen: one tap, always (TM-2046). The lock then waits for the same
+ * person's PIN (their place is kept), so by default this taps "Soy otra persona" to get the
+ * name list the callers sign in from; `sameUser` stays on that PIN screen.
+ */
+export async function lockTablet(page: Page, { sameUser = false } = {}): Promise<void> {
   await page.getByRole('button', { name: 'Bloquear' }).click();
-  const leave = page.getByTestId('leave-sheet');
-  const lock = page.getByRole('heading', { name: '¿Quién eres?' });
-  await expect(leave.or(lock)).toBeVisible();
-  if (await leave.isVisible()) await leave.getByRole('button', { name: 'Salir así' }).click();
-  await expect(lock).toBeVisible();
+  const other = page.getByRole('button', { name: 'Soy otra persona' });
+  const heading = page.getByRole('heading', { name: '¿Quién eres?' });
+  if (sameUser) {
+    await expect(other).toBeVisible();
+    return;
+  }
+  await expect(heading).toBeVisible();
+  // The person's own PIN screen has "Soy otra persona"; a tablet whose list no longer holds them
+  // (#1768) shows the names straight away.
+  const waiting = await other.waitFor({ state: 'visible', timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (waiting) await other.click();
+  await expect(heading).toBeVisible();
 }
 
 /**
@@ -381,6 +438,42 @@ export async function addedNoticeGone(page: Page, dish: string): Promise<void> {
  */
 export async function floorDrawn(page: Page): Promise<void> {
   await expect(page.getByRole('group', { name: 'Áreas' })).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * TM-2025: waits until the floor is settled, by the app's own word: `data-settled="true"` on
+ * `.pos-floor` means no sync cycle is running and the floor is a read of the data as it is now
+ * (the next cycle can still start a moment later: `tapTable` covers that).
+ * The chip is no signal for this: it shows "Al día" before the first pull has run and says
+ * "Sincronizando…" only after a second, so a pull that brings another device's table (and moves
+ * every tile) shows nothing. A tap on a tile in that moment presses one tile and releases on the
+ * one that moved under the pointer: no click, and the screen never opens (main CI runs
+ * 52388773811, 52397163357).
+ */
+export async function floorSettled(page: Page): Promise<void> {
+  await expect(page.locator('.pos-floor[data-settled="true"]')).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * Taps a table's tile once the floor has settled, and checks that the tap did what it should:
+ * `opened` is what shows when it did. A pull can still start between the wait and the press (the
+ * tablet polls every 5 s); when the tile moved under the pointer, nothing opened, the floor is
+ * waited for again and the tile pressed again (up to 3 times). Opening a table twice is harmless.
+ * `opened` should be the screen the tap leads to (a heading, a sheet).
+ */
+export async function tapTable(page: Page, tile: Locator, opened: Locator): Promise<void> {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    // A slow screen may have opened after the last wait gave up: the floor is gone, so done.
+    if (await opened.isVisible()) return;
+    await floorSettled(page);
+    await tile.click();
+    const done = await opened.waitFor({ timeout: attempt < 3 ? 4_000 : 30_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (done) return;
+  }
+  await expect(opened).toBeVisible();
 }
 
 /**

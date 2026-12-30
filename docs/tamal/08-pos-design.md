@@ -6,13 +6,14 @@ design and approves it alone), with the 12 answers in section 11. Every POS scre
 Mockups: `docs/tamal/pos-design/index.html` (open it from the file system; no build, no network).
 
 **Look (ERMO, 2026-12-19):** colors, fonts, radii and buttons come from `DESIGN.md` and
-`apps/app/src/styles/tokens.css` (Forest Glaze), the same as the rest of the app. The layout and
+`apps/app/src/styles/tokens.css`, the same as the rest of the app (since #2052, the redesign; its
+use on the POS waits for ERMO's yes, see the decision log, product-scope). The layout and
 tap rules in this file stay as written. The mockups show the earlier cobalt colors and are for
 layout only; do not copy their colors.
 
 This file builds on what exists and does not replace it:
 
-- `DESIGN.md` is the visual system (tokens, the tiled wall, the One Lifted Rule) and its
+- `DESIGN.md` is the visual system (tokens, sheets, buttons) and its
   section "POS Flows (TM-135)" chose **tiles with shortcuts**: a tile face adds the dish,
   **+ Extras** and **Nota** sit under it. This file keeps that choice and goes further on taps.
 - `docs/tamal/05-app-shell.md` is the frame (rail, phone bar, the four layouts).
@@ -61,7 +62,9 @@ Eight rules. A screen that breaks one needs a written reason.
    button says "Imprimiendo en Cocina…" and gives up after 8 seconds (proposed; section 9).
 7. **Words, not colour alone, and nothing smaller than 13 px** (DESIGN.md), except the 12 px
    names under the rail and phone bar icons, which DESIGN.md allows. Every primary action is
-   56 px tall; every target is at least 48 px each way.
+   56 px tall; every target is at least 48 px each way. On a tablet's Mesas tile the key lines
+   (who and guests, "En cocina N min", the wait, the total) are 16 px and the state word 14 px
+   (TM-1965, proposed, recommended default (waiter loop r86); `docs/decisions/pos-sync.md`).
 8. **The same action has the same name everywhere.** "Enviar" sends to the kitchen, "Imprimir
    cuenta" prints the bill, "Cobrar" takes money, "Cambiar de mesa" moves an order. The toast after an action repeats its verb
    ("Enviado a Cocina y Barra").
@@ -130,6 +133,7 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
                          ├─► Acciones de mesa (⋯ o mantener presionada): Imprimir cuenta ·
                          │       Dividir · Cambiar de mesa · Unir · Cambiar mesero
                          ├─► Para llevar · Venta rápida (sin mesa)
+                         ├─► Para llevar pagados (Entregar, + Agregar; #1817)
                          ├─► Cuentas cerradas (reimprimir, reabrir con PIN)
                          └─► Mi turno (mesero)            Caja (cajero): turno, movimientos, corte
 ```
@@ -138,23 +142,34 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   mesas** first (their open tables, oldest first), then the area's map with only the free tables
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
+  **Abiertas** (TM-1890, proposed) lists only the open tables as rows, the one open the longest
+  first, each with the table, who has it, the time open and the total; one tap opens it.
 - **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
-  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per waiter with open
-  tables, the longest wait first: "Ana · 3 mesas · 18 min máx". A chip turns amber at the same
+  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per signed-in waiter
+  (proposed, recommended default "todos-en-tira", waiter loop r81, #1948; it was one chip per
+  waiter with open tables): those with open tables first, the longest wait first, "Ana · 3 mesas
+  · 18 min máx"; those signed in today with none read "Pepe · 0", faded, at the end (a tap says
+  "Pepe no tiene mesas abiertas"), first names only. A chip turns amber at the same
   mark as the tiles' "En cocina" (10 min). One tap on a chip shows only that waiter's tables,
   the longest wait first; the same chip again clears it. Only a person who holds `pos.void` (as
   the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
   table whose dish nobody sent reads "sin enviar · 28 min" in the clock's place, amber at the
   same mark, so the quietest delay is not invisible. A dish held on purpose ("En espera") does
   not count.
+- **The kitchen's pace (manager only; proposed, recommended default, waiter loop r72, #1915).**
+  The first chip of that strip reads "Cocina: 3 atrasadas · prom. 14 min", red while any open
+  ticket of a kitchen station is "atrasada" (sent 10 minutes ago or more, the tiles' mark), "Cocina:
+  al día · prom. 7 min" otherwise; "prom." is the average from Enviar to Listo of the tickets marked
+  Listo in the last hour, left out when there are none. One tap opens Cocina showing only the late
+  tickets; Cocina's header says the same count ("3 atrasadas", a button that shows them or all).
 - **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
   bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
   tile, for those who do not long-press) opens the table's actions. The same actions also sit in
   the order header. Nothing about a table needs the waiter to open it first.
-- **After an idle lock, the same person's PIN returns to the screen that was open** (today it
-  returns to the start). A waiter who was mid-order is back on that order. "Soy otra persona"
-  always lands on Mesas, never on someone else's order.
+- **After an idle lock or Bloquear, the same person's PIN returns to the screen that was open**
+  (Bloquear: TM-2046). A waiter who was mid-order is back on that order. "Soy otra persona" and
+  any other person's PIN always land on Mesas, never on someone else's order.
 - **A PIN typed while the tablet's clock is wrong still opens the POS** (#1798 "seguir-vendiendo",
   2026-12-28, proposed, recommended default). The server will not give the session its
   back-office token (it was stamped on the wrong clock); the person stays in and sells, and only
@@ -169,7 +184,7 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   is a shortcut, never the only way.
 - **POS mode rail.** On a paired POS device the rail shrinks to icons (76 px) so the menu gets
   the width; names show under the icons at 12 px, as the phone bar does. Owner and manager
-  sessions on a laptop keep DESIGN.md's 232 px rail. (Open question 8.)
+  sessions on a laptop keep the 232 px rail. (Open question 8.)
 
 ## 4. Tap counts
 
@@ -239,12 +254,37 @@ agent knows the contract part). "Today" names the file it changes.
 
 - **Free table: one tap opens the order screen.** No sheet. The order document is created at
   the first dish, as today (an opened, untouched table stays free).
+- **A table opened by mistake goes back to free (#1922, proposed, recommended default (waiter
+  loop r74) "liberar-mesa"):** taking off its only unsent dish (nothing sent, nothing paid, no
+  guests, note or allergy set) frees it in the same tap, toast "Mesa 5 liberada" with
+  **Deshacer** for 5 s; the screen stays on the free table. The table's actions offer **Liberar
+  mesa** first for any open table with no dish left, nothing sent and no payment. Rules:
+  `docs/decisions/entries/pos-sync/TM-1922.md` ("liberar-mesa"), contract 5.1 rule 3 and client rule 18.
 - **Guests are asked inside the order, not before it**: a row of chips in the order column
   header, `¿Cuántas personas? 1 2 3 4 5 6 +`, visible until the first send, then folded into the
   title ("Mesa 7 · 4 pers."). Tapping a chip sets `guests` (and its `changed_at`); ignoring it is
   fine. "+" adds one from 7 (up to 99); tapping the chosen chip again clears it. Before the order
   exists the tap is held and goes in with the first dish. ERMO decided 2026-12-19 (#1134): optional,
   like Toast, never a sheet or a keyboard.
+- **Nota de mesa (design addition, #1883, proposed, recommended default "nota-de-mesa"; waiter
+  loop r62):** a table's order bar has one chip, **Nota de mesa** (dashed while empty), for what
+  the whole floor must know and is no dish's business ("Silla para bebé", "Cumpleaños",
+  "Prisa"). One tap opens the sheet "Nota de la mesa" ("La ven los meseros en Mesas y la cocina
+  en la comanda."): quick chips **Silla para bebé**, **Cumpleaños**, **Prisa** first, then a text
+  field "Otra indicación" with **Guardar**, and **Quitar nota** once there is one. **A chip saves
+  at once and closes the sheet (2 taps)**; a second chip is added after the first ("Silla para
+  bebé, Cumpleaños") and a chip already there (shown pressed) comes off. Before the first dish the
+  note is held and goes into the order with it. Once set the chip is solid and reads the note
+  itself (cut with "…") from 1440 px; below that (a tablet beside the ticket, a phone) it is its
+  icon, solid once set, so the table's name is never cut, and the note is its name and tip. It
+  writes `Order.note` (its own clock, `changed_at.note`, contract section 5.1), never blocks a send
+  or a payment, and shows on the Mesas tile as one short line with a note icon, at the top of the
+  kitchen ticket ("NOTA DE MESA: Silla para bebé", under the table) and above the dishes on
+  Cocina. The table's allergy is #1775's own "Alergia" button, right after this chip in the bar,
+  so the note's sheet has no "Alergia" chip: an allergy is marked in one place. Below 1440 px,
+  beside this chip, "Alergia" is its icon too (filled in wine once marked, its words its name and
+  tip), as on a take-out's bar, so the table's name is never cut. Today:
+  `order/TableNoteSheet.tsx`, `order/useTableNote.ts`, `floor/TileNote.tsx`.
 - **Occupied table: one tap opens the order.** The floor tile already shows what the old sheet
   showed (amount, time, unsent count, waiter), so the preview sheet goes. A table with more than
   one open order still asks which (rare).
@@ -274,6 +314,19 @@ agent knows the contract part). "Today" names the file it changes.
   "RECOGE 13:40", the floor card says "Recoge 13:40" ("Programado" while held), and named or
   timed take-outs are never behind "Ver todos". Rules: `docs/decisions/pos-sync.md` entry "A
   take-out for later", contract section 5.12.
+- **Para llevar, paid before pickup (#1817, approved by ERMO 2026-12-27, waiter loop r49,
+  "para-llevar-en-mesas"):** a take-out paid before it is handed over stays in a **Para llevar**
+  row near the top of Mesas ("Pagados, por entregar"), not in Cuentas cerradas: one card per
+  guest with the name and folio, "Pagado · Transferencia", the kitchen's state (**En cocina N
+  min**, then **Listo**) and the amount, and two buttons. **Entregar** (1 tap, no PIN) hands it
+  over and moves it to Cuentas cerradas ("Entregada a las 13:52"). **+ Agregar** opens a new bill
+  under the same name, paid on its own with no PIN; the paid bill is never reopened, and the card
+  then shows both folios, both methods and their sum, and Entregar hands both over. One bag per
+  line: the first (Listo first, then the newest) and "Ver todos (N)" for the rest, as "Sin mesa"
+  (proposed, recommended default). Paid at the
+  counter with nothing left in the kitchen, it is handed over with the payment (proposed,
+  recommended default). An unpaid take-out stays in "Sin mesa" as before. Rules:
+  `docs/decisions/entries/pos-sync/TM-1817.md`, contract section 5.15.
 
 ### 5.2 Add dishes (rows 3 to 8)
 
@@ -295,9 +348,14 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   that line; a second extra replaces the unsent line (contract rule 5.3.2). Two extras: 4 taps,
   as today.
 - **Nota:** the quick notes from the location settings as chips (`Sin cebolla`, `Sin cilantro`,
-  `Sin salsa`, `Bien dorado`, `Empacar`), then a text field. **Tapping a chip adds the dish
+  `Sin salsa`, `Bien dorado`, `Empacar`, and since #1883 `Porción de niño`, a note only: the
+  price does not change; a location's own list still wins), then a text field. **Tapping a chip adds the dish
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
+  **A dish of more than one unit** (a quantity above 1, or "(orden de N)" in its name): the chip
+  first shows a row "¿A cuántos? 1 · 2 · 3 (todos)" with all preselected, and the number tapped
+  adds the dish with the note "2 sin cebolla"; "todos" keeps the plain chip text (#1865, proposed,
+  recommended default). A dish of one unit adds at the chip, as before.
 - **Alergia** (#1547, #1775, proposed, recommended default, waiter loop r39): the Nota sheet's red
   "Alergia" row offers the dish's own allergens, then Cacahuate, Nueces, Mariscos, Trigo/gluten,
   Leche, Huevo, Soya, then what was typed as "Otra" on the table, then "Otra". The kitchen bar
@@ -313,6 +371,11 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
   then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its
   required options.
+- **The same option twice** (design addition, waiter loop r70, #1905; proposed, recommended
+  default): in a required group that takes more than one ("elige 2"), a second tap on a chosen
+  option takes it again, up to the group's max; its mark reads "2" and a "−" beside it takes one
+  off. "Dos de pastor y una horchata": the dish, Pastor, Pastor, Horchata = 4 taps. Optional
+  groups (the extras) keep a tap on a chosen option taking it off.
 - **Weight and open price** still open the full sheet (they must be typed), as today.
 - **One more / one less** of an unsent line: the `−` and `+` on the line (1 tap), as today.
 - **Repeat a round:** each sent group in the order column has a header "Enviado 14:32" with a
@@ -422,6 +485,20 @@ moves ("Ese platillo está en una cuenta que ya tiene un cobro, así que se qued
 by seat or in equal parts has no current check. Nothing new is stored: the current check is the
 tablet's choice for the next dish, and a move is the dish's check fact (`activeCheck.ts`).
 
+Design addition (#2018, waiter loop r103, proposed, recommended default; it relaxes "once any
+payment exists the split is fixed" above): after a check is paid in full, **"Cambiar división"**
+still opens the sheet, on **Por platillo** only, with "Lo ya cobrado se queda como está: reparte
+lo que falta entre las cuentas sin cobro." The paid check keeps its number, dishes and total: its
+dishes read "Cuenta 1 · ya cobrada" with no chips, and its chip is disabled on every other dish.
+The rest regroup as before (a family of three onto one check, a dish shared with "Compartir");
+checks left empty after the last kept one drop by themselves. Equal parts, Por asiento and
+"Volver a una cuenta" stay fixed, and a check paid in part blocks it ("La Cuenta 2 tiene un cobro
+a medias: termina de cobrarla y luego cambia la división."). A dish added with no seat ("Mesa"
+on the seat strip, or **"Al centro"**, first on the Cuentas strip of a split by dish) is shared by
+every check with no cobro, never put whole on one; the notice reads "Entre 4 cuentas · 1 × Flan".
+Leftover centavos of a shared dish go to the first check (T8). Nothing new is stored
+(`regroup.ts`, contract 5.3.5).
+
 ### 5.6 Discount, courtesy, void (rows 14 to 16)
 
 Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), **Nota**,
@@ -454,6 +531,14 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   today's (who, who allowed, why, prepared). Built in #1216: no picker with one approver or with
   approvers whose PINs share a length (the PIN says who); a person who holds `pos.void` asks for
   no PIN, the second answer voids and the trail names only them.
+- **Cambiar on a dish with a discount** (proposed, recommended default, waiter loop r120, TM-2117;
+  revises decision 4 of "Discounts and courtesies"): the sheet opens with "Tiene 20 % de descuento
+  (Promoción)" at the top and keeps what the waiter picks. A note, a seat or an extra of the same
+  price saves with no PIN and the discount as it was. A new price (Maíz instead of Harina, one more)
+  turns Guardar into **Pedir PIN de gerente** and the pad opens in the same sheet: the PIN keeps the
+  same percent and reason on the new price (20 % of $65.00 = $13.00). Cambiar, Maíz, Guardar, PIN =
+  3 taps + PIN, one PIN; Cancelar leaves the dish and its discount as they were. A person who may
+  discount saves on their own name, no PIN.
 - **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet
@@ -495,6 +580,13 @@ From Mesas, long press (or **⋯**) on the table:
   discounted orders cannot be joined) show on each target tile in this mode ("Ya tiene un
   pago"), since they depend on the target. When the order itself cannot be joined, the menu
   line is greyed with the reason.
+  **A target with a percentage or a courtesy on the whole bill** (addition, #2001, proposed,
+  recommended default "unir-con-descuento"): the discount would also cover the dishes that come
+  in, so the join is a discount, as in 5.6 (an amount off the bill never grows: no PIN). A person who may discount joins with no extra tap; anyone else gets the PIN
+  pad in place of "Unir", saying "La cuenta que elegiste tiene un descuento sobre toda la cuenta y
+  también se aplicará a los platillos que pasan: un gerente debe autorizarlo con su PIN.", with
+  "Toda la cuenta: 10 %" in what the manager signs; the last digit joins. Entry in
+  `docs/decisions/pos-sync.md`.
 - **Cambiar mesero:** the list of people on shift as large name buttons; **tapping a name hands
   it over**, with Deshacer.
 - Undo is a new fact (another move or hand-over with its own `changed_at`), so it works offline
@@ -534,6 +626,13 @@ From Mesas, long press (or **⋯**) on the table:
   before it heard of the join is stored and flagged for a manager: its tile adds "Mesa unida a
   Mesa 5 · revisar", and the table's ⋯ moves or joins it. Entry in `docs/decisions/pos-sync.md`.
 
+- **A table with a payment joins too** (design addition, #1996, waiter loop r99, proposed,
+  recommended default "unir-con-cobros"; not in the approved design, ERMO to accept or reject):
+  the paid rule stays (a bill with a payment is never folded away), so when the table on screen
+  has one, the bill picked joins into it instead: same taps, same PIN rules, "Esta cuenta ya tiene
+  cobros y se queda: …" above the list. A bill that has a payment too reads "Ya tiene un pago" on
+  its chip, greyed. No message sends anyone to "un gerente". Entry in `docs/decisions/pos-sync.md`.
+
 ### 5.8 Reprint (rows 24, 25)
 
 - **Receipt of a closed check:** Mesas, Cuentas cerradas, the check's **Reimprimir recibo**
@@ -547,8 +646,18 @@ From Mesas, long press (or **⋯**) on the table:
 **Mi turno** (rail, under the person's name) is read-only (its figures cannot be edited): my open tables (with **Cambiar
 mesero** on each, so a waiter who leaves hands them over in 2 taps each), my sales today, my
 tips by method, and a line saying what is still on this device only. Built from the orders on
-the device; when online it adds what other devices did. A waiter with open tables who taps
-**Salir** is asked to hand them over first. (Open question 12.)
+the device; when online it adds what other devices did. **Bloquear** locks at once, with no
+question, even with open tables (TM-2046, proposed, recommended default, waiter loop r107; it
+revises #1245): the tables stay the person's, and the same person's PIN returns to the screen
+they left (the open order, an unsent draft intact), as after an idle lock; another person lands
+on Mesas. The hand-over reminder (`shift.handOverFirst`) is a one-line note on Mi turno above the
+open tables, never a blocking sheet.
+
+Addition (TM-2100, waiter loop r114, proposed, recommended default "entregaste"). Where waiters
+collect cash, the yellow ENTREGA card goes once the cashier taps **Recibir**, but Mi turno keeps a
+quiet read-only line per receipt of today: "Entregaste $170.00 a Beto a las 12:00 p. m." (amount
+received, the cashier's first name, the time of the receipt). Several hand-ins are several lines.
+No new tap; a receipt the cashier corrects changes the line (a correction to nothing removes it).
 
 ### 5.10 Cocina: Listo, Deshacer and Listas
 
@@ -576,6 +685,16 @@ dish back (2 taps). The table's tile says "2 de 3 listos" (plates) in the ready 
 not all, dishes are done; **Lista para servir** only once all are. A dish marked done counts as
 Listo for that dish in Rehacer's replace-or-separate rule (§5.6). Options, seat and the age read
 18 px in ink.
+
+Change (#1924, waiter loop r76, proposed, recommended default "comanda-grande"). A ticket with
+more than 4 dish rows takes two columns of the wall with its dishes in two columns, so the whole
+ticket and **Listo** fit a 1024x768 tablet; **Listo** sticks to the bottom of the screen. Dish
+names read 26 px (the count 30 px). The same dish is one row with its count ("2 Pastor"); one tap
+marks all its plates.
+
+Addition (#1883, proposed, recommended default "nota-de-mesa"): a ticket of a table with a note
+(§5.1 "Nota de mesa") shows "Nota de mesa: Silla para bebé" in bold on a quiet band under its
+head, above the dishes; the printed ticket has it under the table, before the folio.
 
 ### 5.11 Cocina: Agotar and Agotados
 
@@ -625,6 +744,17 @@ with **Ver agotados** (1 tap, Cocina with the list open), or **Entendido** when 
 agotado. Said once per tablet and business day (the corte's day, on the server's clock);
 waiters and cashiers see nothing.
 
+**A dish already sent** (#1903, waiter loop r68, proposed, recommended default "avisar-meseros";
+design addition: dishes already sent were the kitchen's alone). A dish marked agotado while a
+table's line of it is sent but not done can no longer come, so every tablet says so at its next
+pull, with no tap, from the same sold-out mark (nothing new is synced): on Cocina the dish reads
+**AGOTADO** with **Avisar al mesero** under it, which says whose table it is and that the waiter
+already sees it ("Ana ya ve “Agotado: Pozole” en Mesa 3, en su tablet."); on Mesas the table's
+tile (a take-out's card) gets a red band "Agotado: Pozole"; on the order the line reads
+"Agotado: ofrece otra cosa" with **Cambiar** and **Quitar** (section 9). A dish the cook marked
+done, or the waiter served, or one of an order no longer open, is never marked, on any screen;
+the marks go when the dish is for sale again. "Solo salen 3" is #1913.
+
 ### 5.12 Ventas de hoy (manager)
 
 Design addition (#1757, waiter loop r36, proposed, recommended default "ventas-hoy"; not in the
@@ -639,7 +769,37 @@ with no dates, so the server picks the business day by its corte boundary, never
 clock, and refreshes every minute ("Actualizado 14:05"); the server answers only `reports.read`,
 so a cashier's or a waiter's token gets `403` and no list. Offline it keeps the last answer and
 says so ("No se pudieron leer las ventas; estas son las de las 14:05."). It is not the ERP's Reportes: no
-ranges, no export, no other grouping.
+ranges, no export, no other grouping than the three lists here.
+
+Design addition (#1859, waiter loop r59, proposed, recommended default "mas-vendido"; not in the
+approved design). Under "Por mesero", a third list **Lo más vendido hoy**: the server's first 5
+dishes of the business day, each with its units ("3 vendidos", "0.75 kg") and its money, most units
+first; **"Ver todos (N)"** opens the whole list in 1 tap when there are more (empty day: "Todavía
+no se vende nada hoy."). It reads `GET /v1/reports/sales?group_by=item`, the same day, bills and
+`reports.read` as the rest. Units are the ones paid for, as the corte counts them (voids,
+courtesies and refunded units out); "Vendido" keeps a refunded sale, so the list says what it
+leaves out ("No incluye $30.00 de platillos devueltos.") and the full list ends with "Suma de los
+platillos: $X". Reportes on the tablet is no dead end: it says "Reportes completos: en Tamal web
+(próximamente)." and offers **Ver Ventas de hoy** (1 tap). Cobrar's chips of an equal split say
+"Parte 1 de 3", as the strip does (§5.5).
+
+Design change (TM-2030, waiter loop r105, proposed, recommended default; not in the approved
+design). "Vendido" no longer keeps a refunded sale: it is the corte's "Venta neta (con IVA)", the
+sales less the dish refunds made that business day, so the phone at 23:00 and the paper corte the
+next morning say the same. When there is one, a line under the total says how much went back
+("Devoluciones −$85.00"); each hour takes a refund off in the hour it was made (an hour with only
+a refund shows its amount below zero and no bar), and each waiter's row takes it off the waiter
+whose payment it gave back, so the hours and the waiters still add up to "Vendido". "Lo más vendido
+hoy" keeps its own note ("No incluye $85.00 de platillos devueltos.").
+
+Design addition (#1970, waiter loop r90, proposed, recommended default "anulaciones-del-dia"; it shows
+what the order already records). Under the total, one closed line **Cancelaciones N $X** opens with
+one tap to each void of the day, as the corte's "Cancelaciones" group lists them: "1 Corona · Mesa 2
+$45.00", "19:02 · Anuló Ana · Autorizó Marisol", "Se capturó mal · No se preparó". It reads `GET
+/v1/reports/voids` (the server's voids, `reports.read` only), so it works on a phone with no corte.
+A closed bill (Cuentas cerradas) keeps its voided dishes under "Anulados", struck through, with the
+same two lines, read-only. The corte's top card says "Cerró Marisol a las 19:06", and Caja's button
+to the last closed shift reads "Ver el corte del último turno".
 
 ## 6. Cashier flows
 
@@ -688,6 +848,17 @@ order's name (or the app alone), so it is never cash: it is in no expected cash,
 and no change, and the corte lists it under "Apps de reparto (en Otro)", one row per app
 (`Rappi (1) $170.00`), below the methods. A guest who pays cash after all: one tap on Efectivo,
 counted as cash as always.
+
+Design addition (#1954 "caja-cerrada", waiter loop r83, proposed, recommended default; not in the
+approved design): with **Efectivo** chosen on a tablet whose own drawer is not open, who may open a
+shift reads it in the sheet. With another drawer of the location open, the amber chip "Caja
+cerrada · Abrir turno" sits beside the title "Cobrar" (no extra height, so the sheet still fits a
+phone, #1192); a tap shows above the cash "Caja cerrada. Si cobras así, el efectivo cuenta en la
+caja de Beto.", "Fondo de caja" and **Abrir turno**; untapped, the bills stay and work as before
+(the cash then counts in that drawer, #1250); card and the other methods never see it. With none open anywhere no method
+can be charged, so every method shows "Caja cerrada. Abre el turno para cobrar." with the float
+field at once, and the method's fields and **Cobrar** wait for the opening. Entry in
+`docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
@@ -750,6 +921,19 @@ no PIN (from the tablet's own list, so also offline; hidden when none). "¿No ap
 on "¿Quién eres?" ends with the count, never the names: "Lista al día. 1 persona sin PIN no
 aparece: pide a un gerente que le asigne uno." Entry in `docs/decisions/pos-sync.md`.
 
+Note, proposed (#1990 "pin-cuenta", 2026-12-28, waiter loop r97, recommended default, design
+addition; ERMO did not answer): on the PIN pad of "¿Quién eres?", from the second wrong PIN in a
+row a quiet line reads **¿Olvidaste tu PIN? Pide a un gerente que te asigne uno nuevo.**; during
+the wait, under the countdown, **Espera 1 min o pide a un gerente un PIN nuevo.** (the whole
+wait's minutes). With either line an outline button **Pide a un gerente** opens the manager's own
+account sign-in on the tablet (email and password, never a PIN: a PIN never changes people, T7
+and contract 5.7), then the people that account may change at this location (the locked person
+first), then the new PIN twice. Saving clears the person's wrong-PIN count on this tablet, ends
+the manager's session and returns to the pad with the person picked once the tablet's list with
+the new PIN arrives (if it cannot fetch it, no pad opens and the screen says to tap
+"¿No apareces? Actualizar"). Leaving the page ends the flow too. The tablet's setup turns
+off the browser's password saving (#2002). Entry in `docs/decisions/pos-sync.md`.
+
 Note, proposed (#1770 "caja-de-ayer", 2026-12-27, waiter loop r38, recommended default, design
 addition; ERMO did not answer): a drawer still open from an earlier business day (the corte's
 cutoff, on the server's clock, never the tablet's) shows under Caja's title, in the warning colour,
@@ -758,6 +942,15 @@ días" when older) with **Cerrar caja**, which opens the count above: 0 extra ta
 usual 3 to close. The opening line names the date whenever it is not today ("abrió Beto el sáb 26
 dic, 11:21 a. m."). No amount for a cashier: the float rules above hold. Entry in
 `docs/decisions/pos-sync.md` ("Caja tells yesterday's drawer").
+
+Note, proposed (#1800 "descuentos-en-corte", 2026-12-27, waiter loop r44, recommended default,
+within the corte above): the corte's "Para revisar" lists the discounts and courtesies as two closed
+groups, **Descuentos** and **Cortesías**, each with its count and the total the corte prints (0 taps);
+one tap opens a group to each reason with its subtotal and, under it, each case with the bill and
+table, the value, who gave it and when, and who allowed it (the PIN holder). "Descuentos" counts the
+courtesies too and ends with them as one line, so the subtotals add up. The paper prints the same
+under each total. Who reads it is the report's rule (the blind count above). Entry in
+`docs/decisions/pos-sync.md` ("The corte lists each discount").
 
 Note, proposed (#1822 "mesas-abiertas", 2026-12-27, waiter loop r50, recommended default, a fix within
 this section): with tables still open, **Cerrar turno** asks once before the count "Hay 4 mesas
@@ -773,6 +966,17 @@ a row of another day than today names its date, small, above the time ("sáb 26 
 m."). No tap changes. Entry in `docs/decisions/pos-sync.md` ("Caja reads its times on the server's
 clock").
 
+Note, proposed (#1954 "caja-cerrada", 2026-12-28, waiter loop r83, recommended default, design
+addition; ERMO did not answer): while this tablet has no open shift of its own, who may open one
+(`pos.shift`) sees an amber chip **Caja cerrada · Abrir turno** after "Con internet" and "Al día"
+on every screen but Caja; one tap opens Caja with **Fondo de caja** focused (0 taps to notice, 1
+to get there). Caja's opening text reads "Cuenta el efectivo que dejas en el cajón y ábrelo para
+llevar el corte de hoy." (it no longer says the shift is needed to charge, which was false with
+another drawer open), and Caja lists, before and after the opening, "Efectivo cobrado antes de
+abrir caja · $85.00" with "Lo cuenta el corte de Beto, no el de esta caja." for the cash this
+tablet charged into another register's drawer before its own opened. The pay sheet's inline
+opening is in 6.1. Entry in `docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
+
 ### 6.3 Refund a dish of a closed bill (addition)
 
 Addition, proposed (#1679 "devolver-platillo", 2026-12-26, waiter loop r23, design addition, ERMO
@@ -786,6 +990,14 @@ propina** is on; a tip already paid to the waiter is said before the PIN. Then *
 cajón."; never a drawer figure, 6.2). The bill stays closed and lists "Devuelto $30.00 de Tarjeta";
 the corte prints **Devoluciones**. 5 taps and one PIN, where reopening, reversing, voiding and
 charging again took 24 taps and three PINs. Entry in `docs/decisions/pos-sync.md`.
+
+On a bill split into checks (#2019 "devolver-por-cuenta", proposed, recommended default, waiter
+loop r104): each dish chip has a second line with its seat and check ("Asiento 5 · Cuenta 2") and
+each payment chip its check ("Cuenta 2"); choosing a dish preselects the payment of its own check
+(none with several there), and a payment of another check than any chosen dish's asks first, the
+only payment left included ("Este platillo se cobró en
+la Cuenta 2 (Tarjeta $90.00). ¿Devolver en Tarjeta $140.00 de la Cuenta 3?", **Sí, devolver ahí**
+or **Cambiar**). "Por platillo" in Dividir cuenta names each dish's seat.
 
 **Devolver toda la cuenta** (#1851 "devolver-toda", proposed, recommended default, 2026-12-27,
 waiter loop r57, design addition): beside **Devolver un platillo** while the bill has something
@@ -885,7 +1097,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 
 | State | Where | What it looks like | What the person can do |
 |---|---|---|---|
-| **Al día** | header chip | green dot + "Al día" | nothing to do |
+| **Al día** | header chip | green dot + "Al día" | nothing to do; a manager's tap lists every tablet of the location: "Todas las tablets al día" or "1 tablet sin subir ventas", each "Al día" or "Sin conexión desde 18:40" with "2 sin subir" (#1927, proposed, "tablets-al-dia") |
 | **Sincronizando** | header chip | spinner + "Sincronizando 3" | nothing; it clears by itself |
 | **Sin internet** | header chip, yellow (tablet and phone) | "Sin internet · se guarda aquí" | keep selling; tapping the chip explains: sales are kept on this device and go up when it reconnects; other devices do not see new orders until then |
 | **Sin internet for 10 min+** | a quiet line on Mesas | "3 pedidos esperan internet. Se guardan en este equipo." | tell the manager if it lasts |
@@ -897,10 +1109,11 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 | **Kitchen ticket may have printed** | sheet on the order | "¿Salió la comanda de Cocina? No sabemos si se imprimió." **Sí, salió** / **Reimprimir** | look at the printer; a reprint is marked REIMPRESIÓN |
 | **Print job held** | Impresiones screen (queue) | `07-printing.md` states | Reintentar, Sí salió bien, Reimprimir como copia, Descartar |
 | **Held sale** (flagged by the server) | **never on the waiter's screen** (contract 5.3.13) | the manager sees it in Reportes, "Ventas por revisar" | the manager clears it |
-| **Another device closed the order** | full panel in place of the order | "Otro equipo cerró esta cuenta. Lo que agregaste aquí se guardó y el gerente lo revisa." **Abrir otra cuenta en Mesa 6** / **Volver a Mesas** | open a new, empty check for what is still to come, or go back. The lines this device added stay on the closed check, stored by the server, and the manager decides them (charge them in the new check or write them off), so nothing is charged twice; the waiter never decides a conflict |
+| **Another device closed the order** | full panel in place of the order | "Otro equipo cerró esta cuenta. Lo que agregaste aquí se guardó y el gerente lo revisa." **Abrir otra cuenta en Mesa 6** / **Volver a Mesas** | open a new, empty check for what is still to come, or go back. The lines this device added stay on the closed check, stored by the server, and the manager decides them (charge them in the new check or write them off), so nothing is charged twice; the waiter never decides a conflict. Design addition (waiter loop r96, #1988; proposed, recommended default): when the closed check still owes what the closing device never saw, the panel adds in red "Falta cobrar $85.00: 1 Gringa de pastor. No lo vuelvas a pedir ni a cobrar en otra cuenta.", and the closed check and its card in Cuentas cerradas say "Falta cobrar $85.00" for the manager, who charges it with Reabrir cuenta |
 | **Sold out** | tile | grey, "Agotado · se acabó el aguacate" | tap says why, nothing is added |
-| **Sold out, already on the order, not sent** (design addition, waiter loop r15, #1623; proposed, recommended default) | the unsent line | red chip "Agotado" and a "Cambiar" button on the line the moment the dish runs out; a line under the foot, "1 platillo agotado: quítalo o cámbialo" | "Enviar" leaves that line behind, sends the rest and says "1 platillo agotado no se envió"; "Cambiar" then one tap on the menu swaps the dish, keeping count, note, seat and the options the new dish also offers. Dishes already sent are the kitchen's |
-| **Sold out, not sent, at Cobrar** (#1626; proposed, recommended default) | Cobrar's and Cuenta's question; the leave question; the phone's bar | the question says "1 platillo agotado no se envió: se quita de la cuenta" ("Hay 1 platillo agotado sin enviar" when nothing else is unsent); "N platillos sin enviar" never counts it; the phone's bar says "1 agotado" | any answer takes it off the bill first; with nothing else unsent the one answer is "Quitar y cobrar" / "Quitar y ver cuenta". A dish sent after it ran out (a tablet that did not know) shows "AGOTADO: avisa al mesero" on the Cocina ticket |
+| **Sold out, already on the order, not sent** (design addition, waiter loop r15, #1623; proposed, recommended default) | the unsent line | red chip "Agotado" and a "Cambiar" button on the line the moment the dish runs out; a line under the foot, "1 platillo agotado: quítalo o cámbialo" | "Enviar" leaves that line behind, sends the rest and says "1 platillo agotado no se envió"; "Cambiar" then one tap on the menu swaps the dish, keeping count, note, seat and the options the new dish also offers. Dishes already sent: next row |
+| **Sold out, already sent, not done** (design addition, waiter loop r68, #1903; proposed, recommended default "avisar-meseros") | the sent line; the table's tile (a take-out's card); the Cocina ticket | the line: red "Agotado: ofrece otra cosa" with "Cambiar" and "Quitar"; the tile or card: a red band "Agotado: Pozole" ("Agotado: Pozole y 1 más"); Cocina: "AGOTADO" and "Avisar al mesero" | 0 taps to be told, 1 to the table. "Cambiar" then one tap on the menu opens the old dish's void with "Se acabó" and "No, no se preparó" chosen; once the void stands the new dish goes on (count, note, seat, check and the options it also offers), and closing the void adds nothing, so the bill never holds both; a dish several checks share offers only "Quitar". "Quitar" opens that void. The void's rules stand: a waiter needs a manager's PIN, a person who may void taps "Quitar de la cuenta". A dish done or served is never marked |
+| **Sold out, not sent, at Cobrar** (#1626; proposed, recommended default) | Cobrar's and Cuenta's question; the leave question; the phone's bar | the question says "1 platillo agotado no se envió: se quita de la cuenta" ("Hay 1 platillo agotado sin enviar" when nothing else is unsent); "N platillos sin enviar" never counts it; the phone's bar says "1 agotado" | any answer takes it off the bill first; with nothing else unsent the one answer is "Quitar y cobrar" / "Quitar y ver cuenta". A dish sent after it ran out (a tablet that did not know) shows "AGOTADO" and "Avisar al mesero" on the Cocina ticket (#1903, row above) |
 | **Locked after idle** | lock screen | "Sofía, escribe tu PIN para seguir" | the same person's PIN returns to the same screen; "Soy otra persona" goes to Mesas |
 | **Tablet clock wrong at the PIN** (#1798, proposed, recommended default "seguir-vendiendo") | a yellow note under the greeting, every screen | "La hora de esta tablet está mal (adelantada 30 h). Corrígela en Ajustes > Fecha y hora. Mientras tanto puedes vender, pero algunas pantallas no abren." | keep selling; fix the date in the tablet's settings; then the PIN once ("La hora ya está bien. Escribe tu PIN de nuevo para abrir todas las pantallas.") brings back Ventas de hoy, "Hoy trabajan" and the back office |
 | **A new person not on the picker yet** (#1764; proposed, recommended default) | lock screen, under the names | "¿No apareces? Actualizar" | tap it: "Buscando…", then the name appears and "Lista al día."; offline the saved list keeps working |
@@ -956,7 +1169,7 @@ Mexican Spanish, tú, sentence case, verbs on buttons. New strings (the rest are
 | pay.splitPay | Dividir el pago |
 | pay.paidToast | {mesa} cobrada. |
 | shift.mine | Mi turno |
-| shift.handOverFirst | Tienes {n} mesas abiertas. Pásalas a otro mesero antes de salir. |
+| shift.handOverFirst | Tienes {n} mesas abiertas. Pásalas a otro mesero antes de irte. (a line on Mi turno, TM-2046) |
 | sync.offlineShort | Sin internet · se guarda aquí |
 | sync.offlineExplain | Las ventas se guardan en este equipo y se suben solas cuando vuelva el internet. Los otros equipos no ven los pedidos nuevos hasta entonces. |
 | sync.updateNeeded | Actualiza la app: no se suben ni llegan cambios |

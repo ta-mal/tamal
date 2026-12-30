@@ -17,6 +17,7 @@ import { heldFromKitchen, pickupMs } from './pickup';
 import { waitingSince } from './pickupView';
 import { replacedAgeOf } from './remakeAge';
 import { type Replacements, replacementsOf } from './remakeReplaces';
+import { soldOutSentLines } from './soldOutSent';
 
 /**
  * The Cocina screen (TM-1407): the tickets a station was sent, and the "Listo" that clears one.
@@ -172,8 +173,9 @@ export interface KitchenLineView {
   /** Cancelled since it was sent: the cook sees it struck out and does not make it. */
   voided: boolean;
   /**
-   * #1626: the server flagged the order `sold_out_sent` (a dish went to the kitchen after it ran
-   * out) and this dish is agotado on the menu now: the cook sees "Agotado" and tells the waiter.
+   * #1626, #1903: this dish is agotado on the menu now and the kitchen has not finished it (not
+   * done, not struck): the cook sees "AGOTADO" with "Avisar al mesero", whether it was sent
+   * before the mark or after it (the server's `sold_out_sent`).
    */
   soldOut: boolean;
   /**
@@ -196,7 +198,11 @@ export interface KitchenTicketView {
   /** The order and the `sent` event: unique on the screen. */
   key: string;
   orderId: string;
-  order: Pick<Order, 'channel' | 'table_label' | 'name'>;
+  /**
+   * #1883: `note`, the table's note, shows at the top of the ticket. #1903: `assigned_to`, the
+   * waiter "Avisar al mesero" names.
+   */
+  order: Pick<Order, 'channel' | 'table_label' | 'name' | 'note' | 'assigned_to'>;
   stationId: string;
   /** When "Enviar" was tapped (ISO). */
   sentAt: string;
@@ -319,8 +325,9 @@ export function kitchenLineView(
     id: line.id,
     qty: formatLineQty(line, weightItems),
     name: sold !== undefined && sold !== '' ? sold : line.name,
+    // #1905: an option taken twice reads as a dish does on Cocina, the count first: "2 Pastor".
     modifiers: (line.modifiers ?? []).map((m) =>
-      m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ${m.name}` : m.name,
+      m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} ${m.name}` : m.name,
     ),
     note: allergy?.noteShown === true ? null : note,
     allergy: allergy?.text ?? null,
@@ -358,7 +365,7 @@ function remakeTickets(
   weightItems: ReadonlySet<string>,
   checked: ReadonlyMap<string, string>,
   replaced: Replacements,
-  /** #1626: the dish reached the kitchen while agotado and still is on this tablet's menu. */
+  /** #1626, #1903: the dish is agotado on this tablet's menu now. */
   soldOutOf: (line: OrderLine) => boolean,
 ): KitchenTicketView[] {
   const ready = readyRemakeIds(order, kitchen);
@@ -389,8 +396,10 @@ function remakeTickets(
             ...kitchenLineView(partLine(line, stationId, stations), weightItems, table),
             voided,
             // #1673: a REHACER that replaces carries the "Agotado" of the dish it replaces, which
-            // is no longer what the cook reads.
-            // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
+            // is no longer what the cook reads (#1903: the dish was never done, so the waiter's
+            // tablet marks it too). A REHACER of a dish already done is not marked: the waiter's
+            // tablet reads that dish as done, so both screens agree.
+            // TODO: #1639 a REHACER of a dish done before it ran out cannot be made either.
             soldOut: !voided && replaced.replacing.has(event.id) && soldOutOf(line),
           },
         ],
@@ -448,7 +457,6 @@ export function kitchenTickets(
     // #1649: a take-out for later is listed under "Programados" until it is time.
     if (heldFromKitchen(order, serverNowMs)) continue;
     if (cancelledWhileHeld(order)) continue;
-    const flagged = (order.flags ?? []).includes('sold_out_sent');
     const checked = checkedAllergies(order, kitchen);
     // #1775: the table's allergy goes on every dish of its tickets, sent before it or after.
     const table = tableAllergyOf(order);
@@ -458,7 +466,13 @@ export function kitchenTickets(
     const cover = readyCoverOf(order, kitchen, stationId);
     // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
-    const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
+    // #1903 (proposed, recommended default "avisar-meseros"): a dish agotado on the menu now that
+    // the kitchen has not finished cannot be made, sent before the mark or after it (#1626's
+    // `sold_out_sent`, which managers still see). The one rule the waiter's tablet reads too
+    // (`soldOutSentLines`: an open order, no counted "Listo" or "Lista para servir"), so Cocina
+    // never says "Agotado" of a dish a closed order or a served dish holds.
+    const marked = new Set(soldOutSentLines(order, soldOutItems, kitchen).map((line) => line.id));
+    const soldOutOf = (line: OrderLine) => marked.has(line.id);
     const sentEvents = (order.events ?? [])
       .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
       .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
@@ -468,7 +482,9 @@ export function kitchenTickets(
       const ids = Array.isArray(listed)
         ? listed.filter((id): id is string => typeof id === 'string')
         : [];
-      const open = ids.filter((id) => !replaced.firstTickets.has(id));
+      // TM-1960: a voided dish is not waited for while another dish of the ticket is live.
+      const named = new Set(readyIdsOf(order, ids));
+      const open = ids.filter((id) => !replaced.firstTickets.has(id) && named.has(id));
       if (ids.length === 0 || open.every((id) => cover.has(id))) return;
       const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
       const shown = [...liveLineIds(order, ids)]
@@ -504,8 +520,8 @@ export function kitchenTickets(
             // #1725: a combo shows here with only this station's part ("INFANTIL" + its drink).
             ...kitchenLineView(partLine(line, stationId, stations), weightItems, table),
             voided,
-            // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
-            soldOut: !voided && soldOutOf(line),
+            // #1903: never a dish already done (it was made before it ran out) or struck.
+            soldOut: !voided && !struck && doneBy.length === 0 && soldOutOf(line),
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,
@@ -539,6 +555,26 @@ export function kitchenTickets(
       Number(a.remake !== null) - Number(b.remake !== null) ||
       a.key.localeCompare(b.key),
   );
+}
+
+/** TM-1960: a ticket of voided dishes only: its button reads "Quitar", not "Listo". */
+export function allVoided(lines: readonly { voided: boolean }[]): boolean {
+  return lines.length > 0 && lines.every((line) => line.voided);
+}
+
+/**
+ * TM-1960: of the ids a `sent` event names, the ones a "Listo" must name and wait for: the live
+ * dishes. A dish voided with nothing left of it never holds a ticket back and is never marked
+ * ready; a ticket of nothing else (or of a cancelled order) names them all, so "Quitar" clears it.
+ */
+export function readyIdsOf(order: Order, ids: readonly string[]): string[] {
+  if (order.status === 'cancelled') return [...ids];
+  const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+  const live = ids.filter((id) => {
+    const last = byId.get([...liveLineIds(order, [id])][0] ?? id);
+    return last !== undefined && last.void == null;
+  });
+  return live.length === 0 ? [...ids] : live;
 }
 
 /** Whole minutes since the ticket was sent; never negative (a device clock can be behind). */

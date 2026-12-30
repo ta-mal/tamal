@@ -1,7 +1,8 @@
 """#1757 (v0.182.0, proposed, recommended default "ventas-hoy"; waiter loop r36): `GET
 /v1/reports/sales` by hour and by waiter, for a manager's "Ventas de hoy" on the tablet
-(docs/tamal/03-api-contract.md, "Today's sales"). Signature copied from apps/mock-api
-`routes_erp.py`.
+(docs/tamal/03-api-contract.md, "Today's sales"), and since TM-1859 by dish (#1859, proposed,
+"mas-vendido": "Lo más vendido hoy"), under the same permission and day. Signature copied from
+apps/mock-api `routes_erp.py`.
 
 - **The server decides who is told**: `reports.read` (an owner, an admin, a manager, also in a
   PIN session's token; support); a cashier, a waiter or a cook is `403` before anything is read.
@@ -29,6 +30,7 @@ from tamal_contracts.permissions import Permission as P
 from tamal_contracts.pos import Order, OrderEventKind
 from tamal_pos_core import day_sales
 from tamal_pos_core.context import business_date
+from tamal_pos_core.dish_refund import REFUND_REACH_DAYS
 from tamal_pos_core.hand_overs import canonical_staff
 
 from .core import perm
@@ -45,14 +47,22 @@ RETRY_AFTER = 5
 MAX_DAYS = 7
 """The most business days one answer reads the bills of (each bill is a whole document)."""
 
-_ORDERS = """
+# TM-2030 (proposed): also the location's bills of a business date up to `REFUND_REACH_DAYS`
+# before `start` with a dish refund (`dish_refunded`), as the corte reads them: a dish refunded
+# today of an earlier bill comes off today (`day_sales.day_refunds` decides which fall on these
+# days; their sales stay on their own day).
+_ORDERS = f"""
 select o.id, app.pos_order_document(o.tenant_id, o.id)::text,
        exists (select 1 from public.sale_ticket t
                where t.tenant_id = o.tenant_id and t.voids_only
                  and t.id = app.pos_sales_fact_id(o.tenant_id, 'order', o.id))
 from public.pos_order o
 where o.tenant_id = %(tenant)s and o.location_id = %(location)s
-  and o.business_date between %(start)s and %(end)s
+  and o.business_date between %(start)s::date - {REFUND_REACH_DAYS} and %(end)s
+  and (o.business_date >= %(start)s
+       or exists (select 1 from public.pos_order_event e
+                  where e.tenant_id = o.tenant_id and e.order_id = o.id
+                    and e.kind = 'dish_refunded'))
 order by o.id
 """
 
@@ -102,13 +112,13 @@ def get_sales_report(
             "Send start and end together, or neither.",
             "Indica las dos fechas, o ninguna para hoy.",
         )
-    # TODO: #1757 the other groupings (day, item, category, payment_method, channel) from the
-    # sales facts; until then only the POS bills' hour and staff are answered.
+    # TODO: #1757 the other groupings (day, category, payment_method, channel) from the sales
+    # facts; until then only the POS bills' hour, staff and item (#1859) are answered.
     if group_by not in day_sales.GROUPS:
         raise _refused(
             "group_by",
-            "Only hour and staff are grouped on this server for now.",
-            "Por ahora solo se agrupa por hora o por mesero.",
+            "Only hour, staff and item are grouped on this server for now.",
+            "Por ahora solo se agrupa por hora, por mesero o por platillo.",
         )
     location, zone, cutoff = _location(s, location_id)
     if start is None or end is None:
@@ -140,6 +150,7 @@ def get_sales_report(
         timezone=zone,
         names=names,
         voids_only={r[0] for r in rows if r[2]},
+        cutoff=cutoff,
     )
     return f.SalesReport(
         location_id=location, start=start, end=end, group_by=group_by, rows=lines, total=total

@@ -8,6 +8,16 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* TM-1985: a strip that scrolls sideways holds the chips' `.pos-sr` words. An absolute child
+   escapes the clip of a box that is not positioned and stretches the whole page (six waiter chips
+   made a phone's page 1,511 px wide). Every such strip is its own containing block. */
+.pos-floor-waiters,
+.pos-floor-filters,
+.pos-cats,
+.pos-seat-row,
+.pos-order-strips .pos-checks ul {
+  position: relative;
+}
 
 .pos-floor {
   display: grid;
@@ -88,6 +98,7 @@
 }
 .pos-chip small {
   margin-left: 4px;
+  font-size: 13px;
   color: var(--muted-foreground);
   font-weight: 500;
 }
@@ -95,9 +106,9 @@
    `aria-checked`, #1618): one rule, so no radio chip is missed. A sheet may dye it its own way. */
 .pos-chip[aria-pressed='true'],
 .pos-chip[role='radio'][aria-checked='true'] {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
 }
 .pos-chip[aria-pressed='true'] small,
 .pos-chip[role='radio'][aria-checked='true'] small {
@@ -185,7 +196,6 @@
 }
 .pos-table.is-free {
   border-style: dashed;
-  border-color: var(--input);
   background: transparent;
   box-shadow: none;
   color: var(--muted-foreground);
@@ -232,6 +242,12 @@
 }
 /* "Deshacer cobro" (#1287): bottom centre, over the Cobrado sheet's scrim too (z-index above it). */
 .pos-toasts.is-undo {
+  z-index: 70;
+  inset: auto 16px 16px 16px;
+  justify-items: center;
+}
+/* "Toca Atrás otra vez para salir" (TM-2140): bottom centre, over a sheet's scrim too. */
+.pos-toasts.is-exit {
   z-index: 70;
   inset: auto 16px 16px 16px;
   justify-items: center;
@@ -394,7 +410,7 @@
   border-radius: 999px;
   background: var(--muted);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -486,6 +502,11 @@
 .pos-card-text small {
   color: var(--muted-foreground);
   font-size: 14px;
+}
+/* #1988: a closed check that still owes, on its card in Cuentas cerradas. */
+.pos-card-text small.pos-card-owed {
+  color: var(--destructive);
+  font-weight: 700;
 }
 .pos-folio {
   color: var(--muted-foreground);

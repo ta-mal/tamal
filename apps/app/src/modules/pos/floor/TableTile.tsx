@@ -3,6 +3,7 @@ import { Fragment, memo, type ReactNode } from 'react';
 import { openedAfterJoin } from '../../../local/joinedTables';
 import { waitingLines } from '../../../local/lineHold';
 import type { FloorTable } from '../../../local/queries';
+import { soldOutSentDishes } from '../../../local/soldOutSent';
 import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import type { KitchenStaff } from '../order/allergy';
@@ -11,6 +12,7 @@ import { minutesOpen, unsentLines } from '../orders';
 import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor';
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
 import { initialsOf } from './tableActions';
+import { TileNote } from './TileNote';
 import { useLongPress } from './useLongPress';
 import { unsentWaitOf } from './waiterWaits';
 import '../floor.css';
@@ -89,7 +91,7 @@ export function OrderFacts({
       </span>,
     );
   } else if (minutes !== undefined) {
-    facts.push(<Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />);
+    facts.push(<Said seen={S.pos.openFor(minutes)} spoken={S.pos.openForSpoken(minutes)} />);
   }
   if (unsent > 0) facts.push(<b className="pos-unsent">{S.pos.unsent(unsent)}</b>);
   if (held > 0) {
@@ -129,6 +131,8 @@ interface TableTileProps {
   held?: ReadonlySet<string> | undefined;
   /** #1543: a tap on "Lista para servir" marks those dishes served; left out: a plain chip. */
   onServed?: ((floorTable: FloorTable) => void) | undefined;
+  /** #1903: the dishes agotado on this tablet's menu now; left out: no sold-out mark. */
+  soldOut?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -148,8 +152,11 @@ export const TableTile = memo(function TableTile({
   kitchen,
   held,
   onServed,
+  soldOut,
 }: TableTileProps) {
   const { table, orders } = floorTable;
+  // #1903: the sent dishes that ran out before the kitchen finished them, by name.
+  const outDishes = soldOut === undefined ? [] : soldOutSentDishes(orders, soldOut, kitchen);
   // TM-1830: a table another table's bill took in is occupied, in the style of an open one.
   const joined = floorTable.joinedInto !== undefined && orders.length === 0;
   const stage = joined ? 'open' : tableStage(orders, now);
@@ -201,6 +208,7 @@ export const TableTile = memo(function TableTile({
           who={who}
           dimmedFor={dimmedFor}
           pick={pick}
+          outDishes={outDishes}
         />
       </button>
       {serve && (
@@ -246,8 +254,11 @@ function TileBody({
   who,
   dimmedFor,
   pick,
+  outDishes,
 }: {
   floorTable: FloorTable;
+  /** #1903: the sent dishes that ran out before the kitchen finished them (none: empty). */
+  outDishes: readonly string[];
   stage: TableStage;
   minutes: number;
   /** #1813: how long the oldest dish nobody sent has waited, or null. */
@@ -294,6 +305,7 @@ function TileBody({
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
           </span>
+          <TileNote orders={orders} />
           {joinedInto !== undefined && orders.some((o) => openedAfterJoin(o, joinedInto.since)) && (
             <b className="pos-unsent" data-testid="tile-joined-review">
               {S.pos.floor.joinedReview(joinedInto.table.label)}
@@ -331,7 +343,7 @@ function TileBody({
             ) : unsent !== null ? null : (
               <span className="pos-table-time">
                 <Icon name="clock" />
-                <Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />
+                <Said seen={S.pos.openFor(minutes)} spoken={S.pos.openForSpoken(minutes)} />
               </span>
             )}
             <span className="pos-table-amount">{tableAmountText(orders)}</span>
@@ -353,6 +365,12 @@ function TileBody({
               </span>
             )}
           </span>
+          {outDishes.length > 0 && (
+            // #1903: in red, under the foot: which table has a dish that will not come.
+            <span className="pos-table-out" data-testid="tile-sold-out">
+              {S.pos.floor.soldOut(outDishes)}
+            </span>
+          )}
         </>
       )}
       {dimmedFor != null && (

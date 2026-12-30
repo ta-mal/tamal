@@ -72,6 +72,42 @@ describe('Deshacer', () => {
   });
 });
 
+describe('"Liberar mesa" (#1922)', () => {
+  const ids = (order: Order, canSell = true) =>
+    actionRows(order, floorOf([order]), canSell).map((row) => row.id);
+  const off = (at: string, reason: string) => ({
+    at,
+    by: ANA_ID,
+    reason_code: reason,
+    was_prepared: false,
+  });
+
+  it('comes first on an open table with no dish, nothing sent and no payment', () => {
+    const taken = lineOf(2, 'Corona', 3500, { void: off('2026-12-13T18:01:00Z', 'not_sent') });
+    const empty = openOrderOf(1, { table: T1, lines: [taken], guests: 2 });
+    const rows = actionRows(empty, floorOf([empty]), true);
+    expect(rows[0]).toEqual({ id: 'free', label: S.pos.release.action, reason: null });
+  });
+
+  it('is not offered with a dish on the bill, a sent dish, a payment, or no pos.sell', () => {
+    const withDish = openOrderOf(1, { table: T1, lines: [DISH] });
+    expect(ids(withDish)).not.toContain('free');
+    const sentThenVoided = openOrderOf(2, {
+      table: T1,
+      lines: [
+        lineOf(3, 'Taco', 4000, {
+          sent_at: '2026-12-13T18:01:00Z',
+          void: off('2026-12-13T18:02:00Z', 'wrong_item'),
+        }),
+      ],
+    });
+    expect(ids(sentThenVoided)).not.toContain('free');
+    const paid = { ...openOrderOf(3, { table: T1 }), payments: [{ id: id(1) }] } as Order;
+    expect(ids(paid)).not.toContain('free');
+    expect(ids(openOrderOf(4, { table: T1 }), false)).not.toContain('free');
+  });
+});
+
 describe('the actions of a table', () => {
   it('allows all five on an ordinary order', () => {
     const order = openOrderOf(1, { table: T1, lines: [DISH] });
@@ -98,7 +134,14 @@ describe('the actions of a table', () => {
     } as unknown as Order;
     const rows = reasons(withPayment, floorOf([withPayment]));
     expect(rows.bill).toBe(A.paidAll);
-    expect(rows.merge).toBe(S.pos.transferSheet.mergePaid);
+    // #1996: a paid bill is not greyed for its payment: the other bill joins into it.
+    expect(rows.merge).toBe(A.noMerge);
+    const other = openOrderOf(4, { table: T2, lines: [DISH] });
+    expect(reasons(withPayment, floorOf([withPayment, other])).merge).toBeNull();
+    const otherPaid = { ...other, payments: [{ id: id(2) }] } as unknown as Order;
+    expect(reasons(withPayment, floorOf([withPayment, otherPaid])).merge).toBe(
+      S.pos.transferSheet.mergePaidAll,
+    );
 
     const split = {
       ...openOrderOf(3, { table: T1, lines: [DISH] }),
@@ -113,6 +156,13 @@ describe('the actions of a table', () => {
       discount: { kind: 'percent' },
     } as unknown as Order;
     expect(reasons(discounted, floorOf([discounted])).merge).toBe(
+      S.pos.transferSheet.mergeDiscounted,
+    );
+    // #1996: a bill with a payment and a discount on all of it still takes the discount off first,
+    // even with another bill that could come in.
+    const paidDiscounted = { ...discounted, payments: [{ id: id(3) }] } as unknown as Order;
+    const joinable = openOrderOf(5, { table: T2, lines: [DISH] });
+    expect(reasons(paidDiscounted, floorOf([paidDiscounted, joinable])).merge).toBe(
       S.pos.transferSheet.mergeDiscounted,
     );
   });

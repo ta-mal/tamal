@@ -1,3 +1,5 @@
+import { VoidItems } from '../voids/VoidItems';
+import { voidRow, whereOf } from '../voids/voidRows';
 import { centavos, type ShiftReport } from '@tamal/api-client';
 import {
   formatClock,
@@ -8,8 +10,9 @@ import {
   reversalReason,
   type TicketContext,
 } from '@tamal/tickets';
-import type { ReactNode } from 'react';
 import { formatCentavos, S } from '../../../strings';
+import { CorteDiscounts } from './CorteDiscounts';
+import { Case, Group } from './CorteGroup';
 
 const T = S.pos.cash;
 const P = paper.shift;
@@ -24,7 +27,12 @@ const UNKNOWN = '?';
  * `reversed_payments`), worked out from the documents on the tablet as on the server. Nothing
  * when the shift had none. Shown with the corte, so to whoever the blind count lets see it.
  */
-export function CorteCases(props: { report: ShiftReport; context: TicketContext }) {
+export function CorteCases(props: {
+  report: ShiftReport;
+  context: TicketContext;
+  /** #1970: each void's bill to its table (order id to "Mesa 2"); a bill not here says its folio. */
+  tables?: Readonly<Record<string, string>>;
+}) {
   const { report, context } = props;
   const zone = context.location.timezone;
   const who = (id: string | null | undefined) =>
@@ -36,10 +44,13 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
   const reversedCount = report.reversed_payments_count ?? 0;
   const remakesCount = report.remakes_count ?? 0;
   // TODO: #1691 a fourth group, "Cuentas reabiertas": folio, reason, who and who allowed it
-  if (report.voids_count === 0 && remakesCount === 0 && reversedCount === 0) return null;
+  // #1800: and the discounts and courtesies
+  const given = (report.discount_reasons ?? []).length + (report.courtesy_reasons ?? []).length > 0;
+  if (report.voids_count === 0 && remakesCount === 0 && reversedCount === 0 && !given) return null;
   return (
     <section className="corte-cases" aria-labelledby="corte-cases-title" data-testid="corte-cases">
       <h3 id="corte-cases-title">{T.casesTitle}</h3>
+      <CorteDiscounts report={report} context={context} />
       <Group
         id="voids"
         label={T.casesVoids}
@@ -47,24 +58,27 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
         amount={formatCentavos(report.voids_amount)}
         omitted={report.void_items_omitted ?? 0}
       >
-        {voids.map((v) => (
-          <Case
-            key={v.line_id}
-            title={`${formatQty(v.qty)} ${v.name} · ${v.folio}`}
-            amount={formatCentavos(v.amount)}
-            lines={[
-              [
-                P.courtesyReason(reasonLabel(context, v.reason_code)),
-                oneLine(v.note),
-                v.was_prepared ? P.wasPrepared : null,
-              ],
-              [
-                P.voidedBy(who(v.by), time(v.at)),
-                v.authorized_by == null ? null : P.authorizedBy(who(v.authorized_by)),
-              ],
-            ]}
-          />
-        ))}
+        {/* #1970: in the open order's words, with the table: "Anuló Ana · Autorizó Marisol" */}
+        <VoidItems
+          rows={voids.map((v) =>
+            voidRow(
+              {
+                key: v.line_id,
+                name: v.name,
+                qty: v.qty,
+                amount: v.amount,
+                where: whereOf(props.tables, v.order_id, v.folio),
+                by: who(v.by),
+                allowed: v.authorized_by == null ? '' : who(v.authorized_by),
+                at: v.at,
+                reason: reasonLabel(context, v.reason_code),
+                prepared: v.was_prepared,
+                note: v.note,
+              },
+              zone,
+            ),
+          )}
+        />
       </Group>
       <Group
         id="remakes"
@@ -122,46 +136,5 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
         ))}
       </Group>
     </section>
-  );
-}
-
-/** One kind of case: a native disclosure, closed, its summary the count and the sum. */
-function Group(props: {
-  id: string;
-  label: string;
-  count: number;
-  amount: string;
-  omitted: number;
-  children: ReactNode;
-}) {
-  if (props.count === 0) return null;
-  return (
-    <details className="corte-case-group" data-testid={`corte-cases-${props.id}`}>
-      <summary>
-        <span className="corte-case-label">{props.label}</span>
-        <span className="corte-case-count">{props.count}</span>
-        <span className="corte-case-amount">{props.amount}</span>
-      </summary>
-      <ol>{props.children}</ol>
-      {props.omitted > 0 && <p className="corte-case-more">{P.omitted(props.omitted)}</p>}
-    </details>
-  );
-}
-
-/** One case: what and how much, then its facts, a line per group of them. */
-function Case(props: { title: string; amount: string; lines: (string | null)[][] }) {
-  return (
-    <li className="corte-case" data-testid="corte-case">
-      <div className="corte-case-what">
-        <b>{props.title}</b>
-        <span className="corte-case-amount">{props.amount}</span>
-      </div>
-      {props.lines
-        .map((facts) => facts.filter((f): f is string => f !== null && f !== ''))
-        .filter((facts) => facts.length > 0)
-        .map((facts) => (
-          <p key={facts.join('|')}>{facts.join(' · ')}</p>
-        ))}
-    </li>
   );
 }

@@ -19,6 +19,7 @@ import type { LocalDb } from '../db/types';
 import { changeFixedSum, changeFixRows, keptChangeFixes } from './changeFix';
 import { deliveryAppTotals } from './corteApps';
 import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
+import { discountItems, reasonTotals } from './corteDiscounts';
 import { withKeptOrders } from './corteKept';
 import { keptOpenOrders, openOrdersOf, paidOnOpenOrders } from './corteOpenOrders';
 import { remakeTotals } from './corteRemakes';
@@ -37,6 +38,7 @@ import {
   expectedCashOf,
   readMs,
   ordersTaken,
+  revertedReceivedHere,
   saleShiftId,
   shiftsById,
   standingCount,
@@ -143,8 +145,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const intoClosed = paidIntoClosed(shift, taken, known, weekdays, reviewIds);
   const expected =
     countedAgainst(shift) ??
-    // #1511: with other shifts' receipts that name this one (`tableCash`); #1489: of every
-    // order of the location, so another drawer's waiter's cash this one paid back is in it
+    // #1511: with other shifts' receipts that name this one (`tableCash`); #1824: of every
+    // order of the location, so another drawer's waiter's cash it received and gives back is in it
     expectedCashOf(shift, ours, input.movements, known, weekdays, true);
   // #1656 (proposed, "retiro-fuerte"): the drops to the safe, apart; how far below zero they left
   // the drawer (the same `expected` the corte prints as "Debía haber")
@@ -160,6 +162,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     tableCashOf(shift, taken, input.movements, known, weekdays, payments),
     receivedAfterClose(shift.id, input.movements), // #1487: later shifts' receipts naming it
     writtenOffAfterClose(shift.id, input.movements), // #1502: managers' write-offs naming it
+    // #1824: other open shifts' waiters' cash this drawer received, reversed since
+    revertedReceivedHere(shift, ours, input.movements, known, weekdays),
   );
   const handsKept = keepBiggest(hands, (h) => BigInt(h.amount) + BigInt(h.tips));
   for (const h of handsKept) people.add(h.staff_id);
@@ -206,6 +210,13 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     people.add(c.by);
     if (c.authorized_by != null) people.add(c.authorized_by);
   }
+  // #1800 (proposed, "descuentos-en-corte"): each other discount, one row each, and by reason
+  const discountsAll = discountItems(closed);
+  const discountsKept = keepBiggest(discountsAll, (d) => BigInt(d.amount));
+  for (const d of discountsKept) {
+    people.add(d.by);
+    if (d.authorized_by != null) people.add(d.authorized_by);
+  }
   // #1686 (proposed, "corte-con-detalle"): each void, remake and reversed payment, one row each
   const voidsAll = voidItems(
     sold,
@@ -248,6 +259,10 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     courtesies: cappedSum(courtesies.all.map((c) => c.amount)),
     courtesy_items: courtesies.kept,
     courtesy_items_omitted: courtesies.all.length - courtesies.kept.length,
+    discount_items: discountsKept,
+    discount_items_omitted: discountsAll.length - discountsKept.length,
+    discount_reasons: reasonTotals(discountsAll),
+    courtesy_reasons: reasonTotals(courtesies.all),
     voids_count: voids.count,
     voids_amount: voids.amount,
     remakes_count: remakes.count,
@@ -387,8 +402,9 @@ function qrInReview(
 /**
  * #1250, #1449: one line per person for the cash in the shift's money (the counted payments, as
  * in `by_method`) that a waiter took at the table (`at_table`), by person id as text, with what
- * the cashier has received from her and (#1475, #1485) what she still has to hand over, also for
- * a person whose only cash left is a refund the drawer paid: the server's `_hand_ins`.
+ * the cashier has received from her and (#1475) what she still has to hand over, and (#1824)
+ * what she handed over of payments reversed since, also for a person whose only cash here was
+ * so reversed: the server's `_hand_ins`.
  */
 export function handIns(
   payments: readonly Payment[],
@@ -397,6 +413,8 @@ export function handIns(
   later: ReadonlyMap<string, number> = new Map(),
   /** #1502: what managers wrote off of it; at most what the receipts left leaves `pending`. */
   off: ReadonlyMap<string, number> = new Map(),
+  /** #1824: another open shift's cash of hers this drawer received, reversed since. */
+  revertedHere: ReadonlyMap<string, number> = new Map(),
 ): HandIn[] {
   const rows = new Map<string, Payment[]>();
   for (const p of payments) {
@@ -404,7 +422,10 @@ export function handIns(
     rows.set(p.created_by, [...(rows.get(p.created_by) ?? []), p]);
   }
   const byPerson = new Map(cash.hands.map((h) => [h.staffId, h]));
-  for (const h of cash.hands) if (h.pending > 0 && !rows.has(h.staffId)) rows.set(h.staffId, []);
+  for (const h of cash.hands) {
+    if ((h.pending > 0 || h.reverted > 0) && !rows.has(h.staffId)) rows.set(h.staffId, []);
+  }
+  for (const [who, amount] of revertedHere) if (amount > 0 && !rows.has(who)) rows.set(who, []);
   return [...rows.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([staff_id, mine]) => {
@@ -422,6 +443,11 @@ export function handIns(
         written_off: cappedSum([gone]),
         // #1522: what other open shifts' drawers received of it (`PendingHandIn.elsewhere`)
         received_elsewhere: cappedSum([byPerson.get(staff_id)?.elsewhere ?? ZERO]),
+        // #1824: what she handed over here of payments reversed since
+        reverted: cappedSum([
+          byPerson.get(staff_id)?.reverted ?? ZERO,
+          (revertedHere.get(staff_id) ?? 0) as Centavos,
+        ]),
       };
     });
 }
@@ -460,6 +486,7 @@ export function courtesyItems(closed: readonly Order[]): {
       all.push({
         order_id: o.id,
         folio: o.folio,
+        table_label: o.table_label ?? null,
         line_id: l.id,
         name: l.name,
         qty: units === null ? l.qty : (String(units) as DecimalString),
@@ -521,7 +548,11 @@ export async function readCashReasons(db: LocalDb): Promise<{ code: string; labe
 export async function readShiftReport(
   db: LocalDb,
   shiftId: string,
-): Promise<{ report: ShiftReport; context: TicketContext } | null> {
+): Promise<{
+  report: ShiftReport;
+  context: TicketContext;
+  tables: Record<string, string>;
+} | null> {
   const shiftRow = (await db.query(`SELECT doc FROM pos_shift WHERE id = ?`, [shiftId]))[0];
   const context = await readTicketContext(db);
   if (shiftRow === undefined || context === null) return null;
@@ -567,8 +598,15 @@ export async function readShiftReport(
   const cardsNoReference = cardsWithoutReference(input);
   // #1888: what each delivery app pays, apart in the corte
   const deliveryApps = deliveryAppTotals(input);
+  // #1970: the table of each bill a listed void is on, so the corte says "Mesa 2", not a folio
+  const voided = new Set((report.void_items ?? []).map((v) => v.order_id));
+  const tables: Record<string, string> = {};
+  for (const o of input.orders) {
+    if (voided.has(o.id) && o.table_label != null) tables[o.id] = o.table_label;
+  }
   return {
     report,
+    tables,
     context: {
       ...context,
       reasons: { ...context.reasons, ...reasons },

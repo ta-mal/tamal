@@ -1,11 +1,11 @@
 /*
- * The app's frame (#139): the navigation on the forest shell and the glazed panel beside it.
+ * The app's frame (#139): the navigation on the dark green shell and the pale panel beside it.
  * Four layouts, chosen by the width of the shell (a container query), not of the device:
  *
  *   phone            < 600   bottom bar (five slots, the rest behind "Más"), one pane
  *   tablet portrait  600-959 icon rail, two panes
  *   tablet landscape 960-1279 rail with names and module icons, grouped
- *   desktop          >= 1280 the same rail at DESIGN.md's 232 px, wider panes
+ *   desktop          >= 1280 the same rail at 232 px, wider panes
  */
 
 /* The frame fills the screen and only the panel scrolls: the bar and the rail never cover it. */
@@ -13,30 +13,6 @@
   container: shell / inline-size;
   height: 100vh; /* Chrome 105 to 107 do not know dvh (#1207) */
   height: 100dvh;
-}
-
-/* Which module a thing belongs to, as its colour: small squares and icon tints, never fills. */
-[data-module] {
-  --mod: var(--mod-admin);
-}
-[data-module='pos'],
-[data-module='reports'] {
-  --mod: var(--mod-ventas);
-}
-[data-module='inventory'] {
-  --mod: var(--mod-inventario);
-}
-[data-module='costing'] {
-  --mod: var(--mod-recetas);
-}
-[data-module='purchasing'] {
-  --mod: var(--mod-compras);
-}
-[data-module='finance'] {
-  --mod: var(--mod-gastos);
-}
-[data-module='alerts'] {
-  --mod: var(--mod-alertas);
 }
 
 /* ---- the frame: phone first -------------------------------------------------------------- */
@@ -87,13 +63,12 @@
   transition: background-color 120ms ease;
 }
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--sidebar-hover);
 }
 .nav-item[aria-current='page'],
 .nav-item.is-current {
   background: var(--sidebar-accent);
   color: var(--primary-foreground);
-  box-shadow: var(--highlight);
 }
 .nav-item:focus-visible {
   outline: 3px solid var(--focus-on-dark);
@@ -102,10 +77,6 @@
 .nav-icon {
   display: inline-grid;
   place-items: center;
-  color: var(--mod);
-}
-.nav-more .nav-icon {
-  color: inherit;
 }
 .nav-label {
   max-width: 100%;
@@ -129,13 +100,6 @@
   line-height: 1.5;
   text-align: center;
 }
-.nav-count .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 .nav-item > .nav-count {
   position: absolute;
   top: 2px;
@@ -150,8 +114,7 @@
   gap: 2px;
   padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom))
     max(4px, env(safe-area-inset-left));
-  /* Labels sit at the bottom: dark there, lighter above (The Text Stays On The Dark Side). */
-  background: linear-gradient(0deg, var(--shell-from) 0%, var(--shell-mid) 100%), var(--shell-from);
+  background: var(--sidebar);
 }
 .tab-slot {
   display: flex;
@@ -181,7 +144,9 @@
     grid-template-areas: 'rail panel';
     grid-template-columns: 88px minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
-    column-gap: 10px;
+  }
+  .frame > .panel {
+    --notch-left: 0px;
   }
   .tabbar {
     display: none;
@@ -192,7 +157,7 @@
     gap: 14px;
     min-height: 0;
     overflow-y: auto;
-    padding: 2px 0 2px max(6px, env(safe-area-inset-left));
+    padding: 2px 6px 8px max(6px, env(safe-area-inset-left));
   }
 }
 
@@ -203,7 +168,7 @@
     grid-template-columns: 200px minmax(0, 1fr);
   }
   .rail {
-    padding-left: 0;
+    padding-inline: max(8px, env(safe-area-inset-left)) 8px;
   }
   .rail-group-title {
     display: block;
@@ -236,7 +201,6 @@
     font-size: 16px;
     text-align: left;
   }
-  /* Each item is led by its icon, in its module's colour. */
   .rail .nav-icon {
     flex: none;
   }
@@ -276,7 +240,7 @@
     grid-template-columns: 76px minmax(0, 1fr);
   }
   .shell-pos .rail {
-    padding-left: max(6px, env(safe-area-inset-left));
+    padding-inline: max(3px, env(safe-area-inset-left)) 3px;
   }
   .shell-pos .rail-group-title,
   .shell-pos .rail-sub {
@@ -360,20 +324,19 @@
   color: var(--foreground);
   font: inherit;
   text-align: left;
-  box-shadow: var(--shadow-sm);
   cursor: pointer;
 }
 .sheet-item[aria-current='page'] {
   border-color: var(--ring);
 }
-/* The icon on a small forest tile: the shell's colour, the module's square. */
+/* The icon on a small dark green tile. */
 .sheet-item .nav-icon {
   flex: none;
   width: 40px;
   height: 40px;
   border-radius: var(--radius-sm);
-  background: var(--primary);
-  box-shadow: var(--highlight);
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
 }
 .sheet-text b {
   display: block;
@@ -518,19 +481,38 @@
   .greeting-notes:has(> .conn-link .chip-warn) .sync-note .chip-ok:not([data-testid]) {
     display: none;
   }
-  /* A change more than a day old says what to do, and nothing else would fit beside it. */
+  /* #1954: "Caja cerrada · Abrir turno" takes the place of "Con internet", and gives its own
+     to anything the sync chip or the connection has to say, so the row stays one line. */
+  .greeting-notes:has(> .drawer-closed) > .conn-link:not(:has(.chip-warn)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .greeting-notes:has(
+      > .conn-link .chip-warn,
+      .sync-note .chip:not(.chip-ok),
+      .sync-note [data-testid='uploaded-notice']
+    )
+    > .drawer-closed {
+    display: none;
+  }
+  /* A change more than a day old says what to do, and nothing else would fit beside it.
+     #1927: `.sync-offline` is the offline chip; a manager's status chip is a button too. */
   .greeting-notes
     .sync-note:has([data-testid='outbox-late'])
-    > :not([data-testid='outbox-late'], .chip-button, .sync-explain) {
+    > :not([data-testid='outbox-late'], .sync-offline, .sync-explain) {
     display: none;
   }
   /* But with no internet that is the first thing to say: both stay, each cut to its head
      ("Sin internet", "Más de un día sin subir"), which fits 360 px. */
-  .greeting-notes .sync-note:has([data-testid='outbox-late']):has(.chip-button) .chip-tail {
+  .greeting-notes .sync-note:has([data-testid='outbox-late']):has(.sync-offline) .chip-tail {
     display: none;
   }
   .greeting-notes [data-testid='outbox-late'] {
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 .greeting-notes {
@@ -544,7 +526,7 @@
   padding: 10px 12px;
   border-radius: var(--radius-xs);
   background: var(--card, #fff);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-lift);
 }
 
 .module {
@@ -557,24 +539,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-}
-/* A forest tile holding the module's square: the brand mark's grammar, one tile at a time. */
-.mod-square {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-xs);
-  background: var(--primary);
-  box-shadow: var(--highlight);
-}
-.mod-square::after {
-  content: '';
-  width: 12px;
-  height: 12px;
-  border-radius: 4px;
-  background: var(--mod);
 }
 .module-head .title:focus-visible {
   outline-offset: 4px;
@@ -619,13 +583,14 @@
   background: var(--muted);
 }
 .section-item[aria-pressed='true'] {
-  border-color: var(--ring);
-  background: var(--accent);
-  color: var(--accent-foreground);
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
   font-weight: 600;
 }
 .pane-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* never as wide as its longest row */
   gap: 10px;
   align-content: start;
   max-width: 68ch;

@@ -13,6 +13,7 @@ import type {
 } from '@tamal/api-client';
 import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
 import { newDishCheck } from './activeCheck'; // #1737
+import { centerChecks } from './regroup'; // #2018
 import { allergyOf, sameAllergy } from './allergyDocs'; // #1547
 import { partSent } from './comboParts'; // #1725
 import { type Births, birthsOf, instantUs } from './copyOf'; // #1445
@@ -242,6 +243,13 @@ export interface OpenOrder {
   guests?: number | null;
   /** #1246: the optional name of an order with no table (already cleaned by the caller). */
   name?: string | null;
+  /**
+   * #1817: "+ Agregar" on a paid take-out: the id of the bill this one goes out with, kept on the
+   * `opened` event (`data.add_on_of`). Only for a take-out with no table.
+   */
+  addOnOf?: string | null;
+  /** #1883: the table note said before the first dish (trimmed here; blank is none). */
+  note?: string | null;
 }
 
 /** The longest name of an order with no table (contract `OrderName`). */
@@ -283,7 +291,8 @@ export function openOrder(input: OpenOrder, actor: Actor): Order {
     closed_at: null,
     cancelled_at: null,
     merged_into_order_id: null,
-    note: null,
+    // #1883: a note at the opening has no clock yet: as created, older than any change (5.1).
+    note: input.table === null ? null : textOrNull(input.note),
     name: input.table === null ? cleanName(input.name) : null,
     discount: null,
     changed_at: {
@@ -320,7 +329,13 @@ export function openOrder(input: OpenOrder, actor: Actor): Order {
         device_id: actor.deviceId,
         reason_code: null,
         note: null,
-        data: {},
+        data:
+          input.table === null &&
+          (input.channel ?? 'takeout') === 'takeout' &&
+          input.addOnOf != null &&
+          input.addOnOf !== ''
+            ? { add_on_of: input.addOnOf }
+            : {},
       },
     ],
     totals: noTotals(),
@@ -370,6 +385,21 @@ export interface LineInput {
    * picks both before it asks for the proof. Ignored when the price is not under the floor.
    */
   priceApproval?: { authorizedBy: string; authorizationProof: string; lineId: string };
+  /**
+   * TM-2117: the id the new line takes, picked before a manager's proof is made for it (the
+   * discount of a changed dish given again). `priceApproval.lineId` wins when both are given.
+   */
+  lineId?: string;
+}
+
+/**
+ * TM-2117 (proposed, recommended default): the discount of a dish whose change moves its price,
+ * given again on the new line. `authorizedBy` and its proof (made for the new line's id and
+ * birth) when a manager allowed it; both null when the person may discount themselves.
+ */
+export interface Reapproval {
+  authorizedBy: string | null;
+  authorizationProof: string | null;
 }
 
 export function requireOpen(order: Order): void {
@@ -444,6 +474,13 @@ function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
   return modifiers;
 }
 
+/**
+ * #2018: what the waiter picks to put the next dishes "al centro" (shared by the checks with no
+ * payment, `placeNewDish`) instead of on one check: `LineInput.checkId`, and the Cuentas strip's
+ * current pick.
+ */
+export const CENTER_PICK = 'centro';
+
 /** A new dish goes to the first check of the split that is not paid yet (the first, if all are). */
 export function firstCheck(order: Order): string {
   const inSplit = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
@@ -467,12 +504,26 @@ function seatOrFirstCheck(order: Order, seat: number | null | undefined): string
  * on the unpaid checks: it takes the seat of the first unpaid check's dishes and counts whole
  * there. Before any payment (or with no seat to take) it stays shared. Returns the seat to store
  * and the check it goes on.
+ *
+ * #2018 (proposed, recommended default, waiter loop r103): a dish with no seat "al centro" (the
+ * "Mesa" chip, or "Al centro" on the Cuentas strip: `picked` is `CENTER_PICK`) on a split by dish,
+ * and any dish with no seat on a split by seat after a cobro, is shared by every check of the
+ * split with no payment standing (`centerChecks`), its own check the first of them: never whole on
+ * the check that happened to be lit, never on a paid one. With one such check left it goes there
+ * whole (as before).
  */
 export function placeNewDish(
   order: Order,
   seat: number | null | undefined,
   picked?: string | null,
-): { seat: number | null; check_id: string } {
+): { seat: number | null; check_id: string; share_check_ids?: string[] } {
+  if (seat == null && (order.split_mode === 'by_seat' || picked === CENTER_PICK)) {
+    const center = centerChecks(order);
+    const home = order.checks
+      .filter((c) => center.includes(c.id))
+      .sort((a, b) => a.seq - b.seq)[0]?.id;
+    if (home !== undefined) return { seat: null, check_id: home, share_check_ids: center };
+  }
   // #1737: in a split by dish the dish goes on the check the waiter picked, else on the one the
   // Cuentas strip lights (`activeCheck.ts`).
   const check_id =
@@ -585,7 +636,11 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     ? weightQty(item, input.weightKg)
     : (String(wholeQty(input.qty)) as DecimalString);
   // What is already on the order may be kept or reduced after the dish ran out.
-  if (!alreadyOrdered && (item.is_active === false || item.is_available === false)) {
+  // #2131: a dish the owner archived is gone for good, not sold out (that one may come back).
+  if (!alreadyOrdered && item.is_active === false) {
+    throw new PosError('item_archived', `"${item.name}" is no longer on the menu`);
+  }
+  if (!alreadyOrdered && item.is_available === false) {
     throw new PosError('item_unavailable', `"${item.name}" cannot be sold right now`);
   }
   // #796 (proposed): what the line charges, with its options, is at least 1 peso: the server
@@ -606,8 +661,10 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     item.min_price != null &&
     price >= OPEN_PRICE_FLOOR &&
     (price < item.min_price || price + extras < item.min_price);
+  const placed = placeNewDish(order, input.seat, input.checkId);
+  const createdAt = instantOf(actor.now);
   return {
-    id: approval?.lineId ?? uuidv7(actor.now),
+    id: approval?.lineId ?? input.lineId ?? uuidv7(actor.now),
     menu_item_id: item.id,
     name: item.name,
     short_name: item.short_name ?? null,
@@ -626,9 +683,9 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     modifiers,
     note: textOrNull(input.note),
     ...(input.allergy == null ? {} : { allergy: allergyOf(input.allergy) }),
-    ...placeNewDish(order, input.seat, input.checkId),
+    ...placed,
     station_id: item.station_id ?? null,
-    created_at: instantOf(actor.now),
+    created_at: createdAt,
     created_by: actor.by,
     device_id: actor.deviceId,
     sent_at: null,
@@ -636,7 +693,8 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     discount: null,
     replaces_line_id: null,
     superseded_by: null,
-    changed_at: { check: null, discount: null },
+    // #2018: a dish shared al centro is a share set with the line (contract client rule 5.3.5).
+    changed_at: { check: placed.share_check_ids === undefined ? null : createdAt, discount: null },
     amounts: { gross: ZERO, discount: ZERO, net: ZERO, tax: ZERO },
   };
 }
@@ -670,7 +728,13 @@ function sameThing(a: OrderLine, b: OrderLine): boolean {
   );
 }
 
-function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine | null): Order {
+function put(
+  order: Order,
+  input: LineInput,
+  actor: Actor,
+  replaced: OrderLine | null,
+  reapproval?: Reapproval,
+): Order {
   const added = lineOf(
     input,
     order,
@@ -712,6 +776,11 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     // #1618: a dish some checks share stays shared by them when it is edited.
     if ((replaces.share_check_ids ?? []).length > 0) {
       added.share_check_ids = [...(replaces.share_check_ids ?? [])];
+    } else if (added.share_check_ids !== undefined) {
+      // #2018: an edited dish stays where it was, so the share "al centro" gives a new dish is not
+      // for the dish it replaces.
+      delete added.share_check_ids;
+      added.changed_at = { ...added.changed_at, check: null };
     }
     // #1369: a shared dish that is only edited stays shared (it was placed when it was added).
     if (replaces.seat == null && input.seat == null) added.seat = null;
@@ -720,11 +789,15 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
       added.check_id = seatOrFirstCheck(order, added.seat);
       added.share_check_ids = [];
     }
-    if (replaces.discount != null) added.discount = replaces.discount;
     // The family counts its newest line: the change must be newer than the line it replaces,
     // whatever this clock says (a tablet whose clock ran ahead made that line).
     const before = Date.parse(replaces.created_at);
     if (before >= Date.parse(added.created_at)) added.created_at = instantOf(before + 1);
+    if (replaces.discount != null) {
+      const carried = carriedDiscount(replaces, added, actor.by, reapproval);
+      added.discount = carried.discount;
+      added.changed_at = { ...added.changed_at, discount: carried.at };
+    }
     // #1714: a dish "En espera" that is changed (another count, options, note) stays held; the
     // new line's hold is new, so its clock is its own birth.
     if (replaces.held === true && replaces.sent_at == null) {
@@ -733,8 +806,70 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     }
   }
   const result = saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
-  if (order.split_mode === 'by_seat') refusePaidMoved(order, result, added);
+  // #2018: a dish shared al centro in a split by dish is held to the same rule.
+  if (order.split_mode === 'by_seat' || (added.share_check_ids ?? []).length > 0) {
+    refusePaidMoved(order, result, added);
+  }
   return result;
+}
+
+/**
+ * TM-2117: whether a changed dish charges what the version it replaces did: the same dish, count
+ * and gross (a note, a seat, an extra of the same price). Its discount then goes with it as it
+ * was; the server holds the same rule (`tamal_pos_core.identity`).
+ */
+export function chargesTheSame(
+  before: Pick<OrderLine, 'menu_item_id' | 'qty' | 'price' | 'modifiers'>,
+  after: Pick<OrderLine, 'menu_item_id' | 'qty' | 'price' | 'modifiers'>,
+): boolean {
+  const gross = (line: typeof before) => lineGross({ ...line, tax_rate: '0' } as OrderLine);
+  return (
+    before.menu_item_id === after.menu_item_id &&
+    Number(before.qty) === Number(after.qty) &&
+    gross(before) === gross(after)
+  );
+}
+
+/**
+ * TM-2117 (proposed, recommended default, revising decision 4 of "Discounts and courtesies"): a
+ * changed dish that charges the same keeps the very discount, with its proof and its clock. One
+ * whose price moves gets the same kind, value, reason and note again, given by the person who
+ * changed it at the new line's birth and allowed by `reapproval` (a manager's proof for the new
+ * line, or nobody when the person may discount); without it the change is refused
+ * (`line_discounted`), so no line carries a discount nobody proved for it.
+ */
+function carriedDiscount(
+  replaced: OrderLine,
+  added: OrderLine,
+  by: string,
+  reapproval: Reapproval | undefined,
+): { discount: Discount; at: string | null } {
+  const was = replaced.discount;
+  if (was == null) throw new PosError('invalid', 'no discount to carry');
+  if (chargesTheSame(replaced, added)) {
+    return { discount: was, at: replaced.changed_at?.discount ?? was.at };
+  }
+  if (reapproval === undefined) {
+    throw new PosError('line_discounted', `"${replaced.name}" changes price: its discount again`);
+  }
+  if ((reapproval.authorizedBy ?? '') !== '' && (reapproval.authorizationProof ?? '') === '') {
+    throw new PosError('authorization_needed', 'the manager allowed it without a proof');
+  }
+  if (was.kind === 'amount' && (was.amount ?? 0) > lineGross(added)) {
+    throw new PosError('discount_over_price', 'the amount is more than the new price');
+  }
+  requireFewerUnits(added, was.qty ?? undefined);
+  const at = added.created_at;
+  return {
+    discount: {
+      ...was,
+      at,
+      by,
+      authorized_by: reapproval.authorizedBy,
+      authorization_proof: reapproval.authorizationProof,
+    },
+    at,
+  };
 }
 
 /**
@@ -1042,6 +1177,12 @@ export interface CancelInput {
   note?: string | null;
   authorizedBy: string;
   authorizationProof: string;
+  /**
+   * #1922 (proposed, "liberar-mesa"): the tablet frees the table of a bill nothing came of and no
+   * dish is left on (`release.ts`): the event says so in `data.released`, so the server can tell
+   * a dish another tablet added meanwhile from one a person's cancel left on the bill.
+   */
+  released?: true;
 }
 
 /**
@@ -1084,7 +1225,10 @@ export function cancelOrder(order: Order, input: CancelInput, actor: Actor): Ord
   const at = instantOf(actor.now);
   const event: OrderEvent = {
     // #1090: the cycle this cancel ends; a manager's proof signs it.
-    ...eventOf('cancelled', actor, at, { cycle: cancelCycle(order) }),
+    ...eventOf('cancelled', actor, at, {
+      cycle: cancelCycle(order),
+      ...(input.released === true ? { released: true } : {}),
+    }),
     id: input.eventId,
     ...(needsManager
       ? { authorized_by: input.authorizedBy, authorization_proof: input.authorizationProof }
@@ -1551,16 +1695,22 @@ export function voidWouldOverpay(order: Order, lineId: string): boolean {
   }
 }
 
-/** Another quantity, other options, another note or seat for a line nobody sent. */
-export function replaceLine(order: Order, lineId: string, input: LineInput, actor: Actor): Order {
+/**
+ * Another quantity, other options, another note or seat for a line nobody sent. TM-2117: a dish
+ * with a discount keeps it when it charges the same; when its price moves the discount is given
+ * again (`reapproval`), or the change is refused (`line_discounted`).
+ */
+export function replaceLine(
+  order: Order,
+  lineId: string,
+  input: LineInput,
+  actor: Actor,
+  reapproval?: Reapproval,
+): Order {
   requireOpen(order);
   const line = findLine(order, lineId);
   requireChangeable(line);
-  // The manager's proof is for this line's id: a new version would carry a discount nobody proved.
-  if (line.discount != null) {
-    throw new PosError('line_discounted', `"${line.name}" has a discount: take it off first`);
-  }
-  return covered(order, put(order, input, actor, line));
+  return covered(order, put(order, input, actor, line, reapproval));
 }
 
 /** Takes a line nobody sent off the order. No reason from the list, no manager: nobody made it. */

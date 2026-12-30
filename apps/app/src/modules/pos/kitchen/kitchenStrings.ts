@@ -19,15 +19,39 @@ export const K = {
   // DECISION (proposed, recommended default, 2026-12-23, #1425): "Listo" waits 5 seconds before
   // it is saved; "Deshacer" in that time brings the ticket back.
   readyDone: (title: string) => `${title} lista`,
+  // DECISION (proposed, recommended default, waiter loop r84, TM-1960): on a ticket whose dishes
+  // are all voided the button reads "Quitar" and the notice "Mesa 3: anulada, no se prepara.";
+  // Listas keeps it, struck, reading "anulada" in place of "lista ahora".
+  dismiss: 'Quitar',
+  dismissFor: (title: string) => `Quitar anulada: ${title}`,
+  dismissDone: (title: string) => `${title}: anulada, no se prepara.`,
+  voidedAgo: 'anulada',
   undo: 'Deshacer',
   ago: (minutes: number) => (minutes < 1 ? 'ahora' : `hace ${String(minutes)} min`),
   addition: 'Adición',
+  // DECISION (proposed, recommended default "nota-de-mesa", #1883): the table's note at the top of
+  // its ticket. Text: "Nota de mesa: Silla para bebé".
+  tableNote: (note: string) => `Nota de mesa: ${note}`,
   doNotMake: 'NO PREPARAR',
-  // DECISION (proposed, recommended default, #1626): a dish that went to the kitchen after it ran
-  // out (the server's `sold_out_sent`) and is still agotado: the cook tells the waiter.
-  soldOut: 'AGOTADO: avisa al mesero',
+  // DECISION (proposed, recommended default "avisar-meseros", waiter loop r68, #1903; was #1626's
+  // "AGOTADO: avisa al mesero" for a dish sent after it ran out): any dish sent and not done that
+  // is agotado now reads "AGOTADO" with "Avisar al mesero", which says whose table it is and that
+  // the waiter's tablet already shows it (the mark is derived on every tablet; nothing is sent).
+  soldOut: 'AGOTADO',
+  tell: 'Avisar al mesero',
+  tellFor: (dish: string, title: string) => `Avisar al mesero: ${dish}, ${title}`,
+  told: (waiter: string | null, title: string, dish: string) =>
+    waiter === null
+      ? `Las tablets ya muestran “Agotado: ${dish}” en ${title}.`
+      : `${waiter} ya ve “Agotado: ${dish}” en ${title}, en su tablet.`,
   seat: (n: number) => `Asiento ${String(n)}`,
   count: (n: number) => (n === 1 ? '1 comanda' : `${String(n)} comandas`),
+  // DECISION (proposed, recommended default, waiter loop r72, #1915): the header says how many
+  // tickets are "atrasadas" (10 minutes or more, as the amber on the tickets); a tap shows only
+  // those, a second tap shows them all.
+  late: (n: number) => (n === 1 ? '1 atrasada' : `${String(n)} atrasadas`),
+  lateOnlyHint: 'Mostrando solo las atrasadas',
+  lateNone: 'Ninguna comanda atrasada.',
   failed: 'No se pudo marcar Listo. Intenta otra vez.',
   // DECISION (proposed, recommended default "listo-al-tocar", 2026-12-27, #1762): "Listo" is
   // saved at the tap and "Deshacer" sends it back like "Volver a cocina"; if that fails the

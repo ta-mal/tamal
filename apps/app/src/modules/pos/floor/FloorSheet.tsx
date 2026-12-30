@@ -2,6 +2,7 @@ import { hasPermission, type Order } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { FloorTable } from '../../../local/queries';
+import { SHEET, useBackAnswer } from '../../../shell/backGesture';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { counts } from '../order/lines';
@@ -20,6 +21,8 @@ interface SheetProps {
   children: ReactNode;
   /** Pinned under the scrolling body: the button that finishes what the sheet asks for. */
   footer?: ReactNode;
+  /** #1954: one button beside the title (it takes no room from the body). */
+  action?: ReactNode;
 }
 
 /**
@@ -27,9 +30,11 @@ interface SheetProps {
  * while it is open, focus goes in and comes back on close, and Escape closes it. It is only
  * mounted while something is shown.
  */
-export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps) {
+export function Sheet({ title, subtitle, onClose, children, footer, action }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // TM-2140: the system Back closes the sheet before it leaves the screen under it.
+  useBackAnswer(onClose, SHEET);
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -57,6 +62,7 @@ export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps
             <h2 id={titleId}>{title}</h2>
             {subtitle !== undefined && <p className="pos-sheet-sub">{subtitle}</p>}
           </div>
+          {action}
           <button type="button" className="pos-sheet-close" onClick={onClose}>
             <Icon name="close" />
             <span className="pos-sr">{S.pos.floor.close}</span>

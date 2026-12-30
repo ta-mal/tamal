@@ -64,7 +64,7 @@ export function useJoinNotice(floor: Floor | null) {
     },
     [labelOf, say],
   );
-  return { text, joined, joinedAway, joinedInto, joinedOnFloor };
+  return { text, say, joined, joinedAway, joinedInto, joinedOnFloor };
 }
 
 /**

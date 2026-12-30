@@ -9,7 +9,7 @@ new payment of the same check, amount and tip naming it (`replaces_payment_id`),
   no new payment is still `sync_conflict`; all are stored, never refused;
 - one change pushed again changes nothing; two devices that both changed it offline end the same
   in either order: both new payments kept, the earliest reversal, the bill held.
-Fixed clocks (`push_rig.at`); the migration is 20261230020000.
+Fixed clocks (`push_rig.at`); the migration is 20261230210000.
 """
 
 from uuid import UUID, uuid4
