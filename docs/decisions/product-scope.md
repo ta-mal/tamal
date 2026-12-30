@@ -31,11 +31,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: pay-at-table QR is in launch scope (M2), decided by ERMO after meeting Arturo; epic TM-868, plan `docs/tamal/09-pay-at-table.md` (on main once TM-868's plan PR merges). Its twelve questions have recommended defaults, proposed (entries below). Nothing built; no provider account exists. Waiting on the founder steps of TM-868 (Stripe sales' answer, platform account, lawyer's check of the 2026-12-02 CNBV/Banxico rules).
 - 2026-12-14: the QR codes of the tables ("Salón y mesas": show, print, generate a new one, turn off; #873) are on main once its PR merges. #900 and #901 (tools always shown, a manager reads the flag) are on main once their PR merges.
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
-
+- 2026-12-29: the redesign's base (colours, buttons, fields, sheets, logo) is in the app for every screen, and its mockup is in `design/rediseno` (#2052, on main once its PR merges); each screen is redone in its own ticket (#2053 to #2074).
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
 
 ## Open questions
+
+### 2026-12-29 · The redesign on the POS screens
+
+- ERMO chose Forest Glaze for the POS on 2026-12-19 (entry below). #2052 changes the shared tokens, so the POS changes look too; its layout and tap rules do not. Options: the POS takes the redesign, or it keeps its own values. Decides: ERMO, with Arturo. Not asked yet.
 
 ### 2026-11-30 · Customer CFDI invoicing in the MVP, and its provider
 
@@ -51,6 +55,22 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-29 · The POS takes the redesign too (#2052, proposed)
+
+- Status: proposed
+- Decided by: Arturo (#2052, which asks for the new look on Mesas; on 2026-12-29 he decided to merge it without waiting for ERMO); ERMO has not confirmed it
+- Why: the POS and the ERP share one set of tokens, so a different look on the POS would need its own values.
+- What it means: the POS changes colours, buttons and fields with the rest of the app; the layout and tap rules of `docs/tamal/08-pos-design.md` stay. If confirmed, it supersedes "The POS uses the same Forest Glaze look as the rest of the app" (2026-12-19).
+- Links: #2052, the open question of the same date above, `docs/tamal/08-pos-design.md`.
+
+### 2026-12-29 · The redesign replaces Forest Glaze in the ERP and the brand (#2052)
+
+- Status: active
+- Decided by: Arturo (#2052, "Decisiones que aplican")
+- Why: the green frame weighed more than the content, and gradients, glass, module colours and a second typeface competed with the figures.
+- What it means: a flat dark green rail (#064E3B), white sheets with no shadow on #F3F6F3, one maize accent (#FFD24A), buttons with an edge that sink when pressed, and a field that marks its own border while you type. A chosen option is #064E3B; the primary green is for actions. Sales are blue and profit is green, except in the daily chart on the dark green card of Finanzas, which waits for that screen's own ticket. Figures use Plus Jakarta Sans with digits of one width; Geist Mono leaves the app. The logo is the tamal in three quarters with a coral bow, also as favicon and install icons. The mockup in `design/rediseno` is the reference; `DESIGN.md` has the rules.
+- Links: #2052, `DESIGN.md`, `design/rediseno/d3.html`, `apps/app/src/styles/tokens.css`.
 
 ### 2026-12-19 · After a split, the bar shows every part and Cobrar charges one part (#1164, proposed)
 

@@ -122,9 +122,9 @@ test.describe('what a dish has and its allergens (#1544)', () => {
     await search(a, 'mostaza');
     await expect(menu(a).locator('.pos-empty')).toContainText('Ningún platillo menciona “mostaza”');
     await expect(menu(a).locator('.pos-empty')).toContainText('pregunta en cocina');
-    await expect(menu(a).locator('.pos-empty')).not.toContainText('Revisa cómo está escrito');
+    await expect(menu(a).locator('.pos-empty')).not.toContainText('Prueba con menos letras');
     await search(a, 'zzqx');
-    await expect(menu(a).locator('.pos-empty')).toContainText('Revisa cómo está escrito');
+    await expect(menu(a).locator('.pos-empty')).toContainText('Prueba con menos letras');
   });
 
   // Review of #1548: on a phone the "i" sits over the name's row, never over Nota or "...", and

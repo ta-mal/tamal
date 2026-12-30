@@ -58,6 +58,10 @@ function watchStaffRequests(page: Page) {
   const held = new Map<Request, Route>();
   const sent = () => [...open].filter((r) => !held.has(r)).length;
   return {
+    /** Waits until no staff request is on its way (an aborted one is over). */
+    async idle(): Promise<void> {
+      await expect.poll(() => open.size, { timeout: 15_000 }).toBe(0);
+    },
     async hold(): Promise<() => Promise<void>> {
       const matches = (url: URL) => bringsStaff(url.href);
       const keep = (route: Route) => {
@@ -196,6 +200,9 @@ test.describe('a new person reaches the tablet within seconds (#1764)', () => {
       // The picker last asked when the tablet was paired: over 15 seconds ago now.
       await page.clock.setSystemTime(Date.now() + 60_000);
       await drop();
+      // TM-2046: Bloquear locks at once now, so a sync the drop aborted must be over first, or
+      // the picker's own ask joins it and sends no request of its own.
+      await watch.idle();
       const asked = page.waitForRequest((r) => bringsStaff(r.url()));
       await lockTablet(page);
       await asked; // the picker asked on showing
