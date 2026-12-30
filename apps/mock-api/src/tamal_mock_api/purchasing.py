@@ -1,4 +1,5 @@
-"""TM-202: a supplier's invoice becomes a purchase, over the storeroom of `inventory`.
+"""TM-202: a supplier's invoice becomes a purchase, over the storeroom of `inventory`. TM-2069: what
+was ordered and is still to come, at the end.
 
 Reads a real CFDI 4.0 simply (the API's parser is the strict one), remembers what each supplier's
 words mean, and on confirm brings the goods in and makes the expenses.
@@ -7,6 +8,7 @@ words mean, and on confirm brings the goods in and makes the expenses.
 import datetime as dt
 import re
 import unicodedata
+from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID, uuid4, uuid5
 from xml.etree import ElementTree
@@ -223,6 +225,14 @@ def _decided(
     return blank.model_copy(update={"match": pu.LineMatch.unmatched})
 
 
+def _can_be_replaced(held: InventoryState, x: pu.Purchase, invoice: pu.Purchase) -> bool:
+    """Typed by hand at the same location, undone or not, and no other standing invoice took it."""
+    by = held.purchases.get(held.replaced.get(x.id, x.id))
+    return (x.capture, x.location_id) == (pu.CaptureMethod.manual, invoice.location_id) and (
+        by is None or by.id == x.id or by.status is not pu.PurchaseStatus.confirmed
+    )
+
+
 def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> pu.Purchase:
     draft = find(list(held.purchases.values()), id, "purchase")
     if body is not None and body.location_id not in (None, draft.location_id):
@@ -233,6 +243,7 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
     said = set(body.same_goods if body else [])
     hand = [x for x in held.purchases.values() if x.id in said]
     known = len(hand) == len(said)
+    typed = [x.id for x in hand if _can_be_replaced(held, x, draft)]
     hand = [x for x in hand if x.status is not pu.PurchaseStatus.reversed]
     if draft.status is pu.PurchaseStatus.confirmed:
         if not known:
@@ -312,9 +323,25 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             held.learned.setdefault((held.issuers[id], words), []).append(
                 (id, first if clear else None)
             )
-    for typed in hand:
-        held.reverse(typed.id)
+    for one in hand:
+        held.reverse(one.id)
+    held.replaced |= dict.fromkeys(typed, id)
+    _count_what_nobody_typed(held, made, typed)
     return made
+
+
+def _count_what_nobody_typed(held: InventoryState, made: pu.Purchase, typed: list[UUID]) -> None:
+    """What the invoice brought and its deliveries did not say counts for what ordered it."""
+    said = {x.ingredient_id for id in typed for x in held.purchases[id].lines}
+    theirs = {held.purchases[id].purchase_order_id for id in typed}
+    shown = [order_shown(held, id) for id in held.orders if id in theirs]
+    for x in made.lines:
+        if x.ingredient_id is None or x.ingredient_id in said:
+            continue
+        lines = [y for o in shown for y in o.lines if y.ingredient_id == x.ingredient_id]
+        lines.sort(key=lambda y: y.pending_base <= 0)
+        if lines:
+            held.deliveries.setdefault(lines[0].id, []).append((made.id, x.qty_base or D(0)))
 
 
 def shown(held: InventoryState, id: UUID, spends: bool) -> pu.Purchase:
@@ -342,3 +369,168 @@ def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:
         )
         for p in rows
     ]
+
+
+# Orders -------------------------------------------------------------------------------------------
+
+
+def once[T: (pu.PurchaseOrder, pu.Purchase)](
+    held: InventoryState, key: str | None, said: str, run: Callable[[], T]
+) -> T:
+    """The first answer again for the same `Idempotency-Key`; 409 when it said something else."""
+    if key is None:
+        return run()
+    if key not in held.order_keys:
+        held.order_keys[key] = (said, run())
+    before, answer = held.order_keys[key]
+    if before != said:
+        raise ApiError(
+            409,
+            ErrorCode.idempotency_conflict,
+            "This Idempotency-Key was used for a different request.",
+            "Esta operación ya se envió con otros datos.",
+        )
+    return answer  # type: ignore[return-value]
+
+
+def _stands(held: InventoryState, id: UUID) -> pu.Purchase:
+    """A delivery, or the invoice that stands in its place."""
+    other = held.purchases.get(held.replaced.get(id, id))
+    if other is not None and other.status is pu.PurchaseStatus.confirmed:
+        return other
+    return held.purchases[id]
+
+
+def _brings(purchases: list[pu.Purchase], ingredient_id: UUID) -> Decimal:
+    lines = [x for p in purchases for x in p.lines if x.ingredient_id == ingredient_id]
+    return sum((x.qty_base or D(0) for x in lines), D(0))
+
+
+def _came(held: InventoryState, delivery: UUID, ingredient_id: UUID, typed: Decimal) -> Decimal:
+    """What a delivery brought: as typed, or its share of what the invoice in its place says."""
+    made = _stands(held, delivery)
+    if made.status is not pu.PurchaseStatus.confirmed:
+        return D(0)
+    if made.id == delivery:
+        return typed
+    replaced = [held.purchases[x] for x, by in held.replaced.items() if by == made.id]
+    share = typed / _brings(replaced, ingredient_id)
+    return (share * _brings([made], ingredient_id)).quantize(D("0.000001"), ROUND_HALF_UP)
+
+
+def _gap(ordered: Decimal, received: Decimal) -> Decimal:
+    """What is missing (below 0 = it came over); a trace of rounding is not goods."""
+    left = ordered - received
+    return D(0) if abs(left) <= min(ordered * D("0.00001"), D("0.01")) else left
+
+
+def order_shown(held: InventoryState, id: UUID) -> pu.PurchaseOrder:
+    """With what came of it and what is pending now."""
+    saved = find(list(held.orders.values()), id, "purchase order")
+    lines, came = [], {}
+    for x in saved.lines:
+        got = D(0)
+        for purchase_id, qty in held.deliveries.get(x.id, []):
+            made = _stands(held, purchase_id)
+            came[made.id] = made
+            got += _came(held, purchase_id, x.ingredient_id, qty)
+        gap = _gap(x.qty_base, got)
+        left = D(0) if saved.cancelled_at else max(gap, D(0))
+        now = {"received_base": got, "pending_base": left, "extra_base": max(-gap, D(0))}
+        lines.append(x.model_copy(update=now))
+    status = pu.PurchaseOrderStatus.received
+    if saved.cancelled_at:
+        status = pu.PurchaseOrderStatus.cancelled
+    elif any(x.pending_base for x in lines):
+        status = pu.PurchaseOrderStatus.pending
+    deliveries = [
+        pu.PurchaseOrderDelivery(
+            purchase_id=p.id, status=p.status, received_at=p.received_at, total=p.total
+        )
+        for p in sorted(came.values(), key=lambda p: str(p.received_at))
+        if p.received_at is not None
+    ]
+    return saved.model_copy(update={"lines": lines, "deliveries": deliveries, "status": status})
+
+
+def order(held: InventoryState, body: pu.PurchaseOrderCreate) -> pu.PurchaseOrder:
+    seller = find(demo.SUPPLIERS, body.supplier_id, "supplier") if body.supplier_id else None
+    lines = []
+    for x in body.lines:
+        row, base = held.bought(x.ingredient_id, x.qty, x.unit)
+        lines.append(
+            pu.PurchaseOrderLine(
+                id=uuid4(),
+                ingredient_id=row.id,
+                ingredient_name=row.name,
+                base_unit=row.base_unit,
+                qty=x.qty,
+                unit=x.unit,
+                qty_base=base,
+                received_base=D(0),
+                pending_base=base,
+                extra_base=D(0),
+            )
+        )
+    made = pu.PurchaseOrder(
+        id=uuid4(),
+        location_id=body.location_id,
+        supplier_id=seller.id if seller else None,
+        supplier_name=seller.name if seller else None,
+        status=pu.PurchaseOrderStatus.pending,
+        lines=lines,
+        deliveries=[],
+        created_by=demo.MARISOL,
+        created_at=dt.datetime.now(dt.UTC),
+    )
+    held.orders[made.id] = made
+    return made
+
+
+def deliver(held: InventoryState, id: UUID, body: pu.PurchaseOrderReceipt) -> pu.Purchase:
+    asked = order_shown(held, id)
+    if asked.status is not pu.PurchaseOrderStatus.pending:
+        says = "Este pedido ya se recibió completo."
+        if asked.status is pu.PurchaseOrderStatus.cancelled:
+            says = "Este pedido se canceló: registra la mercancía sin pedido."
+        raise ApiError(409, ErrorCode.conflict, "nothing is pending", says)
+    lines = {x.id: x for x in asked.lines}
+    if not {x.line_id for x in body.lines} <= lines.keys():
+        raise _bad(
+            "not a line of the order",
+            "Esos productos no son los de este pedido. Ábrelo otra vez.",
+        )
+    goods = [
+        inv.ReceiptCreate(
+            location_id=asked.location_id,
+            ingredient_id=lines[x.line_id].ingredient_id,
+            **x.model_dump(exclude={"line_id"}),
+        )
+        for x in body.lines
+    ]
+    made = held.enter_typed(goods, uuid4(), asked)
+    for said, got in zip(body.lines, made.lines, strict=True):
+        held.deliveries.setdefault(said.line_id, []).append((made.id, got.qty_base or D(0)))
+    return made
+
+
+def cancel_order(held: InventoryState, id: UUID) -> pu.PurchaseOrder:
+    now = order_shown(held, id)
+    if now.status is pu.PurchaseOrderStatus.received:
+        says = "Este pedido ya se recibió completo: no queda nada por cancelar."
+        raise ApiError(409, ErrorCode.conflict, "nothing is pending", says)
+    if now.status is pu.PurchaseOrderStatus.pending:
+        gone = {"cancelled_at": dt.datetime.now(dt.UTC), "cancelled_by": demo.MARISOL}
+        held.orders[id] = held.orders[id].model_copy(update=gone)
+    return order_shown(held, id)
+
+
+def on_order(held: InventoryState, location_id: UUID) -> dict[UUID, Decimal]:
+    """Still to come of each ingredient at a location."""
+    coming: dict[UUID, Decimal] = {}
+    for id, saved in held.orders.items():
+        if saved.location_id != location_id:
+            continue
+        for x in order_shown(held, id).lines:
+            coming[x.ingredient_id] = coming.get(x.ingredient_id, D(0)) + x.pending_base
+    return coming

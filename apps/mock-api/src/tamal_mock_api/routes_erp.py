@@ -708,11 +708,93 @@ def get_capture_usage() -> pu.CaptureUsage:
     tags=[PURCHASING],
     summary="What to order, grouped by supplier",
     description="Every ingredient under its minimum, with the quantity that takes it to its "
-    "maximum.",
+    "maximum once what is on order comes; one that needs no more is left out.",
     **perm(P.purchasing_read),
 )
 def get_reorder_suggestions(location_id: LocationId) -> pu.ReorderSuggestions:
-    return demo.reorder()
+    held = STATE.inventory
+    have = {i.id: held.on_hand(i.id) for i in held.raw()}
+    return demo.reorder(have, purchasing.on_order(held, location_id))
+
+
+@router.get(
+    "/purchase-orders",
+    tags=[PURCHASING],
+    summary="List purchase orders",
+    description="The newest first.",
+    **perm(P.purchasing_read),
+)
+def list_purchase_orders(
+    location_id: OptionalLocation = None,
+    status: Annotated[pu.PurchaseOrderStatus | None, Query()] = None,
+    supplier_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 50,
+    cursor: CursorParam = None,
+) -> Page[pu.PurchaseOrder]:
+    held = STATE.inventory
+    rows = [
+        x
+        for x in (purchasing.order_shown(held, id) for id in reversed(held.orders))
+        if status in (None, x.status)
+        and location_id in (None, x.location_id)
+        and supplier_id in (None, x.supplier_id)
+    ]
+    return page(rows, limit, cursor)
+
+
+@router.post(
+    "/purchase-orders",
+    tags=[PURCHASING],
+    status_code=201,
+    summary="Save a purchase order",
+    description="Only saves what was asked for: it is not sent to the supplier, and it moves no "
+    "stock, no cost and no expense.",
+    **perm(P.purchasing_write),
+)
+def create_purchase_order(
+    body: pu.PurchaseOrderCreate, idempotency_key: IdempotencyKey = None
+) -> pu.PurchaseOrder:
+    held, said = STATE.inventory, body.model_dump_json()
+    return purchasing.once(held, idempotency_key, said, lambda: purchasing.order(held, body))
+
+
+@router.get(
+    "/purchase-orders/{id}",
+    tags=[PURCHASING],
+    summary="Read a purchase order",
+    **perm(P.purchasing_read),
+)
+def get_purchase_order(id: UUID) -> pu.PurchaseOrder:
+    return purchasing.order_shown(STATE.inventory, id)
+
+
+@router.post(
+    "/purchase-orders/{id}/receipts",
+    tags=[PURCHASING],
+    status_code=201,
+    summary="Receive a delivery of an order",
+    description="Saved as a confirmed purchase: stock rises and each ingredient's cost becomes "
+    "what was paid, without IVA, over the quantity. More than what was ordered can come. An order "
+    "with nothing pending takes no more (`409`). Undo it with `POST /v1/purchases/{id}/reverse`.",
+    **perm(P.purchasing_write),
+)
+def receive_purchase_order(
+    id: UUID, body: pu.PurchaseOrderReceipt, idempotency_key: IdempotencyKey = None
+) -> pu.Purchase:
+    held, said = STATE.inventory, f"{id} {body.model_dump_json()}"
+    return purchasing.once(held, idempotency_key, said, lambda: purchasing.deliver(held, id, body))
+
+
+@router.post(
+    "/purchase-orders/{id}/cancel",
+    tags=[PURCHASING],
+    summary="Cancel what is pending of an order",
+    description="What came stays, with its purchases. Cancelling twice does nothing; an order that "
+    "came whole has nothing to cancel (`409`).",
+    **perm(P.purchasing_write),
+)
+def cancel_purchase_order(id: UUID) -> pu.PurchaseOrder:
+    return purchasing.cancel_order(STATE.inventory, id)
 
 
 # Costing -------------------------------------------------------------------------------------
