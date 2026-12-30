@@ -274,7 +274,13 @@ def _before() -> Tables:
         for key, stock in t.STOCK.items()
     ]
     out["expense_category"] = [
-        {"id": str(k.id), "tenant_id": tenant, "name": k.name, "kind": k.kind.value}
+        {
+            "id": str(k.id),
+            "tenant_id": tenant,
+            "name": k.name,
+            "kind": k.kind.value,
+            "color": k.color.value,
+        }
         for k in d.EXPENSE_CATEGORIES
     ]
     out["purchase_doc"] = [

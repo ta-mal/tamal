@@ -100,6 +100,7 @@ import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
 import { PriceNotice, usePriceNotice } from './PriceNotice'; // TM-2129
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
 import { useAutoJoin } from '../floor/useJoinBills';
+import { useArrivingOrder } from './useArrivingOrder';
 import { joinMarksOf } from '../floor/otherJoins';
 import { appsFor } from '../../../local/deliveryApps';
 import { NameSheet } from './NameSheet';
@@ -199,6 +200,8 @@ export function OrderScreen({
   onClosedAtZero,
 }: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
+  // TM-2147: the order this screen took from another tablet before any dish of its own.
+  const [adoptedId, setAdoptedId] = useState<string | null>(null);
   const { order, loaded } = useLocalOrder(orderId);
   // #1621: after a join of another table, which table each dish came from.
   const joinedBills = useJoinedBills(order);
@@ -298,7 +301,7 @@ export function OrderScreen({
   const titleRef = useRef('');
   const orderIdRef = useRef<string | null>(null);
   orderIdRef.current = orderId;
-  const guestState = useGuests(target, order);
+  const guestState = useGuests(target, order, adoptedId);
   // #1246: the optional name of an order with no table.
   const nameState = useOrderName(guestState.target, order);
   const [naming, setNaming] = useState(false);
@@ -757,6 +760,27 @@ export function OrderScreen({
       setOrderId((current) => (current === null || current === stays ? current : stays));
     },
   });
+  // TM-2147: a free table another tablet ordered at while this screen was empty: take that order.
+  // Called only while the screen has no order and no dish is saving (`useArrivingOrder`).
+  const adoptArriving = useCallback((arrived: string) => {
+    setAdoptedId(arrived);
+    setOrderId((current) => current ?? arrived);
+  }, []);
+  const sayTakenIn = useCallback(() => {
+    joinedAway(target.tableId);
+  }, [joinedAway, target.tableId]);
+  useArrivingOrder({
+    floor,
+    tableId: target.tableId,
+    orderId,
+    order,
+    saving: actions.saving,
+    deviceId,
+    timeZone: voidInfo.timeZone,
+    adopt: adoptArriving,
+    say: joinNotice.say,
+    sayJoined: sayTakenIn,
+  });
   // The lines this "Enviar" sends: all but the ones "En espera"; with only those left, the button
   // is "Enviar en espera" and sends them (#1714). A plain Enviar ends any "Enviar y cobrar" still
   // waiting (#1194).
@@ -950,7 +974,7 @@ export function OrderScreen({
       const item = row === undefined ? undefined : items.get(row.line.menu_item_id);
       // The dish left the menu after it was ordered: it can be taken off, not changed.
       if (row === undefined || item === undefined) {
-        setSoldOut(S.pos.errors.item_unavailable);
+        setSoldOut(S.pos.errors.item_archived);
         return;
       }
       setSheet({

@@ -23,7 +23,7 @@ export function ModulePlaceholder({
   bare = [],
 }: ModuleScreenProps & {
   built?: Readonly<Record<string, ReactNode>>;
-  /** Frosted-glass pane: ERP and admin only; the POS stays solid (DESIGN.md). */
+  /** The outer sheet without its line: ERP and admin only (DESIGN.md). */
   glass?: boolean;
   /** Sections whose screen carries its own title (tabs): no card heading above it. */
   untitled?: readonly string[];
@@ -51,7 +51,6 @@ export function ModulePlaceholder({
   return (
     <section className="module" aria-labelledby={`${id}-title`} data-module={moduleId}>
       <header className="module-head">
-        <span className="mod-square" aria-hidden="true" />
         <Title id={`${id}-title`} className="title" tabIndex={-1} ref={heading}>
           {title}
         </Title>
