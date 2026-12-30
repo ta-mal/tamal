@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
 import { pickPeriod } from './finance-helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * The sales goals on Resumen's chart and their form (#1357), against the mock API. Its demo week
@@ -19,15 +19,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openSummary(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
+  await openPlace(page, 'Finanzas');
   await expect(page.getByTestId('chart-bars')).toBeVisible();
 }
 

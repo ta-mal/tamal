@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './scoped';
-import { animationsEnded, navigation, openTabletAs, signInDemo } from './shell-helpers';
+import { animationsEnded, navigation, openTabletAs, signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Alertas (#212), against the mock API, which works them out from its own stock, prices, counts and
@@ -17,18 +17,7 @@ const mark = (page: Page, name: string) =>
 const left = (page: Page) => page.locator('.alerts-left');
 
 async function go(page: Page, place: string): Promise<void> {
-  const more = navigation(page).getByRole('button', { name: 'Más' });
-  if (await more.isVisible()) {
-    await more.click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: new RegExp(`^${place}`) })
-      .click();
-  } else {
-    await navigation(page)
-      .getByRole('button', { name: new RegExp(`^${place}`) })
-      .click();
-  }
+  await openPlace(page, place);
 }
 
 /**
@@ -247,11 +236,11 @@ for (const [device, width, height] of [
 test('the navigation says how many wait, and follows what is seen', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 850 });
   await signInDemo(page, 'dueño');
-  const place = navigation(page).getByRole('button', { name: /^Alertas/ });
-  await expect(place).toHaveAccessibleName('Alertas 16 pendientes');
-  await place.click();
+  const place = navigation(page).getByRole('button', { name: /^Más/ });
+  await expect(place).toHaveAccessibleName('Más 16 pendientes');
+  await go(page, 'Alertas');
   await mark(page, 'Suadero').click();
-  await expect(place).toHaveAccessibleName('Alertas 15 pendientes');
+  await expect(place).toHaveAccessibleName('Más 15 pendientes');
 });
 
 test('two marked quickly are both seen', async ({ page }) => {
@@ -269,14 +258,14 @@ test('two marked quickly are both seen', async ({ page }) => {
 test('Deshacer works after leaving, and after coming back', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 850 });
   await openAlerts(page);
-  const place = navigation(page).getByRole('button', { name: /^Alertas/ });
+  const place = navigation(page).getByRole('button', { name: /^Más/ });
   await mark(page, 'Suadero').click();
-  await expect(place).toHaveAccessibleName('Alertas 15 pendientes');
+  await expect(place).toHaveAccessibleName('Más 15 pendientes');
   const counted = page.waitForResponse((r) => r.url().includes('/v1/alerts?'));
   await go(page, 'Inventario');
   await counted;
   await page.getByRole('button', { name: 'Deshacer' }).click();
-  await expect(place).toHaveAccessibleName('Alertas 16 pendientes');
+  await expect(place).toHaveAccessibleName('Más 16 pendientes');
 
   await go(page, 'Alertas');
   await mark(page, 'Suadero').click();
@@ -286,7 +275,7 @@ test('Deshacer works after leaving, and after coming back', async ({ page }) => 
   await expect(left(page)).toHaveText('15 pendientes');
   await page.getByRole('button', { name: 'Deshacer' }).click();
   await expect(left(page)).toHaveText('16 pendientes');
-  await expect(place).toHaveAccessibleName('Alertas 16 pendientes');
+  await expect(place).toHaveAccessibleName('Más 16 pendientes');
 });
 
 test('the list waits for the count of the navigation, or it would miss the last change', async ({
@@ -382,9 +371,7 @@ test('loading, a failure with a retry, and nothing pending', async ({ page }) =>
 test('a PIN sees only what ran low, and marks nothing', async ({ page }) => {
   test.setTimeout(150_000); // the waits can take 30 s each on a loaded runner (#1345)
   await openTabletAs(page, 'Marisol', '1111');
-  await navigation(page)
-    .getByRole('button', { name: /^Alertas/ })
-    .click({ timeout: 30_000 });
+  await go(page, 'Alertas');
   await expect(list(page).getByRole('listitem')).toHaveCount(2);
   await expect(page.getByText('$')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Marcar como vista/ })).toHaveCount(0);

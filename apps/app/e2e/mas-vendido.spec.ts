@@ -1,7 +1,7 @@
 import { expect, type Page, test } from './base';
 import { enter, openPay, pairByLink, tapDish } from './helpers';
 import { closeOwnShift, openOwnShift } from './own-shift';
-import { navigation } from './shell-helpers';
+import { navigation, openPlace } from './shell-helpers';
 
 /**
  * #1859 (proposed, recommended default "mas-vendido"; waiter loop r59): Laura, the manager
@@ -118,7 +118,7 @@ test.describe('A manager sees today’s best-selling dishes on the tablet (#1859
     if (mine >= 5) await page.keyboard.press('Escape');
 
     // Reportes is no dead end on the tablet: it says where, and opens Ventas de hoy in one tap
-    await navigation(page).getByRole('button', { name: 'Reportes' }).click();
+    await openPlace(page, 'Reportes');
     await expect(page.getByText('Reportes completos: en Tamal web (próximamente).')).toBeVisible();
     await expect(page.getByText('Esta pantalla todavía no existe.', { exact: false })).toHaveCount(
       0,
