@@ -167,9 +167,9 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
   tile, for those who do not long-press) opens the table's actions. The same actions also sit in
   the order header. Nothing about a table needs the waiter to open it first.
-- **After an idle lock, the same person's PIN returns to the screen that was open** (today it
-  returns to the start). A waiter who was mid-order is back on that order. "Soy otra persona"
-  always lands on Mesas, never on someone else's order.
+- **After an idle lock or Bloquear, the same person's PIN returns to the screen that was open**
+  (Bloquear: TM-2046). A waiter who was mid-order is back on that order. "Soy otra persona" and
+  any other person's PIN always land on Mesas, never on someone else's order.
 - **A PIN typed while the tablet's clock is wrong still opens the POS** (#1798 "seguir-vendiendo",
   2026-12-28, proposed, recommended default). The server will not give the session its
   back-office token (it was stamped on the wrong clock); the person stays in and sells, and only
@@ -646,8 +646,12 @@ From Mesas, long press (or **⋯**) on the table:
 **Mi turno** (rail, under the person's name) is read-only (its figures cannot be edited): my open tables (with **Cambiar
 mesero** on each, so a waiter who leaves hands them over in 2 taps each), my sales today, my
 tips by method, and a line saying what is still on this device only. Built from the orders on
-the device; when online it adds what other devices did. A waiter with open tables who taps
-**Salir** is asked to hand them over first. (Open question 12.)
+the device; when online it adds what other devices did. **Bloquear** locks at once, with no
+question, even with open tables (TM-2046, proposed, recommended default, waiter loop r107; it
+revises #1245): the tables stay the person's, and the same person's PIN returns to the screen
+they left (the open order, an unsent draft intact), as after an idle lock; another person lands
+on Mesas. The hand-over reminder (`shift.handOverFirst`) is a one-line note on Mi turno above the
+open tables, never a blocking sheet.
 
 Addition (TM-2100, waiter loop r114, proposed, recommended default "entregaste"). Where waiters
 collect cash, the yellow ENTREGA card goes once the cashier taps **Recibir**, but Mi turno keeps a
@@ -1137,7 +1141,7 @@ Mexican Spanish, tú, sentence case, verbs on buttons. New strings (the rest are
 | pay.splitPay | Dividir el pago |
 | pay.paidToast | {mesa} cobrada. |
 | shift.mine | Mi turno |
-| shift.handOverFirst | Tienes {n} mesas abiertas. Pásalas a otro mesero antes de salir. |
+| shift.handOverFirst | Tienes {n} mesas abiertas. Pásalas a otro mesero antes de irte. (a line on Mi turno, TM-2046) |
 | sync.offlineShort | Sin internet · se guarda aquí |
 | sync.offlineExplain | Las ventas se guardan en este equipo y se suben solas cuando vuelva el internet. Los otros equipos no ven los pedidos nuevos hasta entonces. |
 | sync.updateNeeded | Actualiza la app: no se suben ni llegan cambios |
