@@ -18,6 +18,7 @@ export default tseslint.config(
       '**/e2e/.results/**',
       'packages/api-client/src/generated/**',
       '.claude/**',
+      'design/rediseno/**',
     ],
   },
   js.configs.recommended,

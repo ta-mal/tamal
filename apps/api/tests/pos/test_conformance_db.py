@@ -94,6 +94,7 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     w.call("GET", "/v1/locations", 200, who)
     w.call("GET", "/v1/locations/{id}", 200, who, id=loc["id"])
     w.call("GET", "/v1/locations/{id}/staff-today", 200, who, id=loc["id"])  # #1736
+    w.call("GET", "/v1/locations/{id}/tablets", 200, who, id=loc["id"])  # #1927
     w.call(
         "PATCH", "/v1/locations/{id}", 200, who, id=loc["id"],
         body={"name": "Centro 2", "version": loc["version"]},
@@ -404,6 +405,8 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
             "GET", "/v1/reports/sales", 200, who,
             params={"group_by": group_by, "location_id": loc["id"]},
         )  # fmt: skip
+    # #1970: the branch's voids of the business day so far, the server's
+    w.call("GET", "/v1/reports/voids", 200, who, params={"location_id": loc["id"]})
     w.call("DELETE", "/v1/finance/payroll/{id}", 204, who, id=pay["id"])
     w.call(  # TM-1357: the branch's week of sales goals, then read back
         "PUT", "/v1/finance/sales-goals/{location_id}", 200, who, location_id=loc["id"],

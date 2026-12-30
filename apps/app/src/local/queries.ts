@@ -16,6 +16,7 @@ import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { type JoinedInto, joinedTablesOf } from './joinedTables';
 import { readTopSellersOfDay } from './topSellers';
+import { awaitingPickup } from './handedOut';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
 
@@ -181,6 +182,10 @@ async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
 /** The stations of this location in their order: where the kitchen's tickets go. */
 /** How far back the floor lists closed checks to reopen: a shift's worth, not the whole day. */
 export const CLOSED_CHECKS_HOURS = 12;
+/** How many closed checks the floor lists, newest first. */
+const CLOSED_CHECKS_SHOWN = 30;
+/** #1817: rows read past those, for the bags waiting on "Para llevar" that the list leaves out. */
+const CLOSED_CHECKS_READ_AHEAD = 200;
 
 /**
  * The closed checks of this location that closed within the last 12 hours (before `nowMs`),
@@ -190,12 +195,42 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Orde
   const rows = await db.query(
     `SELECT doc FROM pos_order WHERE status = 'closed'
         AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
-      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT 30`,
+      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ?`,
+    // #1817: read past the 30 shown, so the bags waiting on "Para llevar" (dropped below) never
+    // leave "Cuentas cerradas" with fewer than 30 checks.
+    [CLOSED_CHECKS_SHOWN + CLOSED_CHECKS_READ_AHEAD],
   );
   const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
+  return (
+    rows
+      .map((row) => JSON.parse(String(row.doc)) as Order)
+      .filter((order) => Date.parse(order.closed_at ?? '') >= since)
+      // #1817: a paid take-out not handed over yet is on Mesas' "Para llevar" instead.
+      .filter((order) => !awaitingPickup(order))
+      .slice(0, CLOSED_CHECKS_SHOWN)
+  );
+}
+
+/**
+ * #1817 "para-llevar-en-mesas": this location's take-outs paid before pickup and not handed over
+ * yet ("Entregar"), closed within the same 12 hours as the closed checks, oldest first.
+ */
+export async function readAwaitingPickup(db: LocalDb, nowMs: number): Promise<Order[]> {
+  const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
+  const rows = await db.query(
+    `SELECT doc FROM pos_order WHERE status = 'closed'
+        AND json_extract(doc, '$.channel') = 'takeout'
+        AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
+        AND json_extract(doc, '$.closed_at') >= ?
+      ORDER BY json_extract(doc, '$.closed_at'), id`,
+    // Compared as text, so a day earlier: an instant written with another offset is not lost;
+    // the exact window is read below on the instants themselves.
+    [new Date(since - 24 * 3600_000).toISOString()],
+  );
   return rows
     .map((row) => JSON.parse(String(row.doc)) as Order)
-    .filter((order) => Date.parse(order.closed_at ?? '') >= since);
+    .filter((order) => Date.parse(order.closed_at ?? '') >= since && awaitingPickup(order))
+    .sort((a, b) => Date.parse(a.closed_at ?? '') - Date.parse(b.closed_at ?? ''));
 }
 
 /**
@@ -333,6 +368,8 @@ export interface Floor {
    * "Listo" as Cocina does (`marksReady`).
    */
   kitchen?: ReadonlyMap<string, boolean>;
+  /** #1903: the dishes agotado on this tablet's menu now: a tile's "Agotado: Pozole". */
+  soldOut?: ReadonlySet<string>;
 }
 
 /**
@@ -403,6 +440,7 @@ export async function readFloor(db: LocalDb): Promise<Floor> {
     names,
     stations: await readStations(db),
     kitchen: kitchenStaffOf(people),
+    soldOut: await readSoldOutItems(db),
   };
 }
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Browser, type BrowserContext, expect, type Page, test } from './base';
 import { enter, openPay, pairByLink, tapDish } from './helpers';
+import { closeOwnShift, openOwnShift } from './own-shift';
 import { expectNoSideScroll, makeDishes, shot, unique } from './r6-helpers';
 
 /**
@@ -94,6 +95,10 @@ async function charge(cashier: Page, own: Shared): Promise<void> {
   await cashier.getByRole('button', { name: 'Listo' }).click();
 }
 
+/** Closes the cashier's own drawer: $50.00 float + the $45.00 charged (the change is given back). */
+const closeDrawer = (cashier: Page) =>
+  closeOwnShift(cashier, { '$50.00': '1', '$20.00': '2', '$5.00': '1' }, '$95.00');
+
 for (const size of [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
@@ -126,6 +131,7 @@ for (const size of [
         { name: 'Beto', pin: '2222' },
         { width: 1280, height: 800 },
       );
+      await openOwnShift(cashier); // TM-2050: its cash goes into its own drawer
       const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' }, size);
       await tile(waiter, own.label).click();
       await waiter.getByRole('button', { name: '3 personas' }).click();
@@ -144,6 +150,7 @@ for (const size of [
       await expect(menu(waiter)).toBeVisible();
       await expect(waiter.getByTestId('closed-elsewhere')).toHaveCount(0);
       if (size.width > 720) await expect(waiter.getByTestId('order-total')).toHaveText('$0.00');
+      await closeDrawer(cashier);
     });
 
     test('what the waiter added after the close is said to be saved; Volver goes to Mesas', async ({
@@ -169,6 +176,7 @@ for (const size of [
         { name: 'Beto', pin: '2222' },
         { width: 1280, height: 800 },
       );
+      await openOwnShift(cashier);
       const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' }, size);
       await tile(waiter, own.label).click();
       await waiter.getByRole('button', { name: '3 personas' }).click();
@@ -188,6 +196,7 @@ for (const size of [
       await expect(panel).toContainText('Lo que agregaste aquí se guardó y el gerente lo revisa.');
       await panel.getByRole('button', { name: 'Volver a las mesas' }).click();
       await expect(tile(waiter, own.label)).toContainText('Libre', { timeout: 30_000 });
+      await closeDrawer(cashier);
     });
   });
 }

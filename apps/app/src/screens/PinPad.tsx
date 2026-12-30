@@ -17,7 +17,7 @@ interface Props {
 
 const KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
-/** Ten glazed tiles and the dots. A hardware keyboard works too. Digits are never shown. */
+/** Ten keys and the dots. A hardware keyboard works too. Digits are never shown. */
 export function PinPad({ length, typed, disabled, shake, message, wait, onDigit, onErase }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

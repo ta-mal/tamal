@@ -163,7 +163,7 @@ select is((
     ('member_role', 'owner,manager,admin,support,cashier,waiter,kitchen'),
     ('menu_item_kind', 'dish,drink,modifier,combo,other'),
     ('meta_pricing_category', 'marketing,utility,authentication,service'),
-    ('order_event_kind', 'opened,sent,table_changed,waiter_changed,split_changed,merged_in,merged_out,precheck_printed,closed,receipt_printed,print_failed,print_rerouted,reprinted,reopened,cancelled,discount_removed,kitchen_ready,served,allergy_checked,event_vouched,line_remade,kitchen_recalled,dish_refunded,kitchen_fired,change_corrected,table_allergy'),
+    ('order_event_kind', 'opened,sent,table_changed,waiter_changed,split_changed,merged_in,merged_out,precheck_printed,closed,receipt_printed,print_failed,print_rerouted,reprinted,reopened,cancelled,discount_removed,kitchen_ready,served,allergy_checked,event_vouched,line_remade,kitchen_recalled,dish_refunded,kitchen_fired,change_corrected,table_allergy,picked_up'),
     ('order_status', 'open,closed,cancelled'),
     ('payment_method', 'cash,card,transfer,voucher,other'),
     ('pending_change_status', 'pending,approved,rejected,expired,conflict,applied,failed'),
@@ -182,12 +182,14 @@ select is((
     -- TM-122: the ERP enums
     ('count_status', 'open,closed'),
     ('expense_kind', 'fixed,variable'),
+    -- TM-2056
+    ('palette_color', 'naranja,lila,celeste,rosa,amarillo,azul,lima,arena,durazno,gris'),
     ('purchase_status', 'draft,confirmed,reversed'),
     ('recurring_period', 'weekly,biweekly,monthly'),
     ('stock_movement_kind', 'opening_balance,purchase,purchase_reversal,sale,sale_return,production_in,production_out,waste,count_adjustment,manual_adjustment'),
     ('storage_area_kind', 'kitchen,bar,storeroom,other'))
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
-  0::bigint, 'enums in app match spec 5.3 and the Tamal data model (38 types, ordered labels)');
+  0::bigint, 'enums in app match spec 5.3 and the Tamal data model (39 types, ordered labels)');
 
 -- the 92 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);

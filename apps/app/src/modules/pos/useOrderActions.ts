@@ -13,6 +13,7 @@ import {
 import { owedPartsOf } from '../../local/comboParts';
 import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
 import { offlineNow } from '../../local/offlineNow';
+import { standsReleased } from '../../local/release';
 import { printerCutOff } from './printCutOff';
 import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
@@ -49,6 +50,8 @@ export interface OrderTarget {
   guests?: number | null;
   /** #1246: the name an order with no table opens with, when the waiter said (optional). */
   name?: string | null;
+  /** #1817 "+ Agregar": the paid take-out the new bill goes out with (its own bill). */
+  addOnOf?: string | null;
   /** #1883: the table note a table's order opens with, when the waiter said it first (optional). */
   note?: string | null;
   /** Open the order with the pay sheet already up: "Cobrar" from the table's sheet (#1136). */
@@ -399,8 +402,11 @@ export function useOrderActions(
   const queue = useCallback(
     (
       change: (cmd: NonNullable<typeof commands>, now: Order | null) => Promise<Order> | null,
-      /** A manager's proof key (#750): zeroed when the change is done, run or not. */
-      keys?: PinKeys,
+      /**
+       * A manager's proof keys (#750; TM-2117 a discount given again): zeroed when the change is
+       * done, run or not.
+       */
+      ...keys: (PinKeys | undefined)[]
     ) => {
       waiting.current += 1;
       setSavingCount((n) => n + 1);
@@ -415,7 +421,7 @@ export function useOrderActions(
         } catch (failure) {
           setError(messageOf(failure));
         } finally {
-          keys?.proofKey.fill(0);
+          for (const key of keys) key?.proofKey.fill(0);
           waiting.current -= 1;
           setSavingCount((n) => n - 1);
           // A change that failed on a bill that was joined meanwhile (#1259) leaves the screen's
@@ -438,14 +444,17 @@ export function useOrderActions(
 
   const add = useCallback<OrderActions['add']>(
     (item, input = {}, merge = false, onAdded) => {
-      queue(async (cmd) => {
+      queue(async (cmd, now) => {
         const saved = await cmd.addDish(
           {
-            orderId: known.current.id,
+            // #1922: a dish tapped right after the trash freed the table (before the screen shows
+            // it free) opens a new bill on the table, as a tap on the free table would.
+            orderId: now !== null && standsReleased(now) ? null : known.current.id,
             tableId: target.tableId,
             ...(target.channel === undefined ? {} : { channel: target.channel }),
             ...(target.guests === undefined ? {} : { guests: target.guests }),
             ...(target.name === undefined ? {} : { name: target.name }),
+            ...(target.addOnOf == null ? {} : { addOnOf: target.addOnOf }),
             ...(target.note === undefined ? {} : { note: target.note }),
           },
           { ...input, menuItemId: item.id },
@@ -466,7 +475,15 @@ export function useOrderActions(
         return saved;
       }, input.priceApproval?.keys);
     },
-    [queue, target.tableId, target.channel, target.guests, target.name, target.note],
+    [
+      queue,
+      target.tableId,
+      target.channel,
+      target.guests,
+      target.name,
+      target.addOnOf,
+      target.note,
+    ],
   );
 
   const step = useCallback<OrderActions['step']>(
@@ -484,14 +501,18 @@ export function useOrderActions(
 
   const replace = useCallback<OrderActions['replace']>(
     (rowKey, input) => {
-      queue((cmd, now) => {
-        const row = rowOf(now, rowKey);
-        if (row === undefined || now === null) return null;
-        return cmd.replaceDish(now.id, row.line.id, {
-          ...input,
-          menuItemId: row.line.menu_item_id,
-        });
-      }, input.priceApproval?.keys);
+      queue(
+        (cmd, now) => {
+          const row = rowOf(now, rowKey);
+          if (row === undefined || now === null) return null;
+          return cmd.replaceDish(now.id, row.line.id, {
+            ...input,
+            menuItemId: row.line.menu_item_id,
+          });
+        },
+        input.priceApproval?.keys,
+        input.discountApproval?.keys,
+      );
     },
     [queue],
   );
@@ -528,7 +549,8 @@ export function useOrderActions(
         if (count !== null && count > 1) {
           return cmd.replaceDish(now.id, row.line.id, inputOf(row.line, count - 1));
         }
-        return cmd.removeDish(now.id, row.line.id);
+        // #1922: taking back the table's only dish leaves it free, as it was before the tap.
+        return cmd.removeDish(now.id, row.line.id, { free: true });
       });
     },
     [queue],
@@ -606,8 +628,9 @@ export function useOrderActions(
         if (now === null) return Promise.reject(new Error('no order'));
         // A second tap on the same trash button: it is already off.
         if (row === undefined) return now;
-        // One step: every version of a changed dish goes off the order together.
-        return cmd.removeDish(now.id, row.line.id);
+        // One step: every version of a changed dish goes off the order together. #1922: the
+        // last dish of a bill nothing came of frees the table in the same save.
+        return cmd.removeDish(now.id, row.line.id, { free: true });
       });
     },
     [queue],
@@ -1214,6 +1237,8 @@ export function useOrderActions(
       tail.current = done.catch(() => undefined);
       return done.then((saved) => {
         known.current = { id: saved.id, order: saved };
+        // TM-2117: a refusal's banner goes once a change went through ("Descuento quitado.").
+        setError(null);
         setSaid(said);
       });
     },

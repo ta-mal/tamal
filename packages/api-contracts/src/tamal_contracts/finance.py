@@ -18,16 +18,19 @@ from tamal_contracts.common import (
     AlertLevel,
     BaseUnit,
     Cents,
+    CountOrZero,
     Model,
     Name,
     NonNegativeCents,
     Note,
+    PaletteColor,
     Pct,
     PositiveCents,
     Qty,
+    Text,
     UnitPrice,
 )
-from tamal_contracts.pos import PaymentMethod
+from tamal_contracts.pos import PaymentMethod, VoidItem
 
 # Costing -------------------------------------------------------------------------------------
 
@@ -120,18 +123,24 @@ class ExpenseCategory(Model):
     name: Name
     kind: ExpenseKind
     is_active: bool = True
+    color: PaletteColor
     version: int
 
 
 class ExpenseCategoryCreate(Model):
     name: Name
     kind: ExpenseKind = ExpenseKind.variable
+    color: PaletteColor | None = Field(
+        default=None,
+        description="None: the first color no category uses; with the ten used, the least used.",
+    )
 
 
 class ExpenseCategoryUpdate(Model):
     name: Name | None = None
     kind: ExpenseKind | None = None
     is_active: bool | None = None
+    color: PaletteColor | None = None
     version: int | None = None
 
 
@@ -562,12 +571,20 @@ class SalesRow(Model):
     tips: NonNegativeCents | None = None
     dish_refunds: NonNegativeCents | None = Field(
         default=None,
-        description='Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): only '
-        "on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds "
+        description='Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): on '
+        "the `total` of `group_by` `item` worked out from the POS bills: what dish refunds "
         "gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; "
         "`tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its "
         "money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the "
-        "corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere.",
+        "corte's), so the rows' `net_sales` plus this make the total's. Since TM-2030 "
+        "(proposed, recommended default, waiter loop r105) also on the total and every row of "
+        "`group_by` `hour` and `staff` worked out from the POS bills: what the dish refunds made "
+        "on those business days gave back (the corte's `dish_refunds`: each refund whose "
+        "payment is on its bill, at its `amount`, never its tip; a bill up to 7 days older "
+        "included), in the local hour of the refund and off the waiter who held the table when "
+        "the payment it gives back was taken. There `net_sales` keeps the sale, as the corte's "
+        'does, and `net_sales - dish_refunds` is its "Venta neta (con IVA)": the rows\' add up '
+        "to the total's. Null in every other grouping.",
     )
 
 
@@ -578,6 +595,39 @@ class SalesReport(Model):
     group_by: SalesGroupBy
     rows: list[SalesRow]
     total: SalesRow
+
+
+VOIDS_REPORT_LIST_MAX = 200
+"""The most voids one `VoidsReport` lists; the rest are counted in `items_omitted`."""
+
+
+class DayVoid(VoidItem):
+    """One void of a business day (since #1970, proposed, recommended default
+    "anulaciones-del-dia"; waiter loop r90): the corte's row (`VoidItem`) plus where it was."""
+
+    table_label: Text | None = Field(
+        default=None, description="The bill's table when it had one ('Mesa 2'), else null."
+    )
+
+
+class VoidsReport(Model):
+    """`GET /v1/reports/voids` (since #1970, proposed): every dish taken off after a
+    station got it on the bills of business days `start` to `end`, open bills too, with who took
+    it off, who allowed it and why, so a manager answers "who voided what, who approved it" after
+    the bill is paid. Worked out from the bills' set-once voids (`tamal_pos_core.day_voids`)."""
+
+    location_id: UUID
+    start: dt.date
+    end: dt.date
+    count: CountOrZero = Field(description="Every void of the days, listed or not.")
+    amount: NonNegativeCents = Field(description="What they were worth (the gross), capped.")
+    items: list[DayVoid] = Field(
+        description=f"Oldest first, at most {VOIDS_REPORT_LIST_MAX}: the most recent are kept."
+    )
+    items_omitted: CountOrZero = Field(description="The voids left out of `items`.")
+    staff_names: dict[UUID, str] = Field(
+        description="The name of each person `items` names (`by`, `authorized_by`)."
+    )
 
 
 # Alerts ----------------------------------------------------------------------------------------
