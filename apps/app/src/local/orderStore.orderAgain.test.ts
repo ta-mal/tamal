@@ -27,7 +27,7 @@ const COCINA: Station = {
   location_id: LOCATION_ID,
   version: 1,
 };
-const driver: PrintDriver ={ print: () => Promise.resolve({ ok: true }) };
+const driver: PrintDriver = { print: () => Promise.resolve({ ok: true }) };
 
 async function voidedDish() {
   const memory = openTestDb();
