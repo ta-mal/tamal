@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
+  type BaseUnit,
   centavos,
   type Ingredient,
   isApiError,
@@ -17,20 +18,20 @@ import { businessDay, useBusinessDate } from '../finance/businessDay';
 import { INVENTORY_ES } from '../inventory/inventoryStrings';
 import {
   before,
+  Changed,
   dayText,
   FormSheet,
   type InventoryAccess,
   Loading,
   refused,
   sayWithUndo,
-  useSave,
   useSendOnce,
 } from '../inventory/kit';
 import { type Item, micro, qtyText, toBase, typedCents, wire, wireUnit } from '../inventory/rules';
 import { Arrivals, arrivals, type Changes } from './Arrivals';
 import { Bought, ChooseXml, savedOn } from './Bought';
 import { Loose, type LooseGoods, looseSays, NO_GOODS } from './Loose';
-import { orderList } from './orders';
+import { cameMeanwhile, orderList } from './orders';
 import { NEAR_DAYS, nameOf, orderCategories, withInvoice } from './purchases';
 import { PurchaseSheet } from './PurchaseSheet';
 import { PURCHASING_ES as P } from './purchasingStrings';
@@ -61,6 +62,10 @@ export const wasTyped = ({ orders, loose }: Typing): boolean =>
   loose.qty !== '' ||
   loose.paid !== '' ||
   Object.values(orders).some((lines) => Object.keys(lines).length > 0);
+
+/** What the server says came in of its one ingredient: a pack may hold something else by now. */
+const cameIn = (made: Purchase, unit: BaseUnit): string =>
+  qtyText(micro(made.lines[0]?.qty_base) ?? 0n, unit);
 
 type Open =
   | { kind: 'see'; id: string; name: string }
@@ -109,7 +114,7 @@ export function AddPanel({
   /** Said here when the panel stays open: it covers the notices of the page. */
   const [told, setTold] = useState<string | null>(null);
   const { saving, failure, doubt, send, forget } = useSendOnce(onExpired);
-  const cancelling = useSave(onExpired);
+  const cancelling = useSendOnce(onExpired, INVENTORY_ES.errores.cancelarSinRespuesta);
   const { data, failed, reload, change } = useServerData<{
     orders: PurchaseOrder[];
     purchases: PurchaseSummary[];
@@ -141,6 +146,14 @@ export function AddPanel({
   const invoiced = withInvoice((data?.purchases ?? []).filter((p) => p.document_date >= since));
   const looseTyped = loose.qty !== '' || loose.paid !== '';
   const touched = (o: PurchaseOrder) => linesOf(o).some((l) => l.touched);
+  /** Something typed for an order (other than `but`) is not saved, also when they are not read. */
+  const ordersTyped = (but?: string) =>
+    Object.entries(typed).some(([id, changes]) => {
+      const o = orders.find((x) => x.id === id);
+      return id !== but && (o === undefined ? Object.keys(changes).length > 0 : touched(o));
+    });
+  // read again, it says by itself whether it was cancelled
+  const unsure = cancelling.doubt && order?.status === 'pending';
   const came = lines.filter(({ now, goods }) => (toBase(goods, now.qty, now.unit) ?? 0n) > 0n);
   const nothing = came.length === 0 && lines.every((l) => l.bad.qty !== true);
 
@@ -178,6 +191,7 @@ export function AddPanel({
   const go = (id: string | null, to: Tab = tab) => {
     setTried(false);
     forget();
+    cancelling.forget();
     setTold(null);
     setOrderId(id);
     setTab(to);
@@ -194,7 +208,8 @@ export function AddPanel({
       missed();
       return;
     }
-    const others = looseTyped || orders.some((o) => o.id !== of.id && touched(o));
+    setTold(null);
+    const others = looseTyped || ordersTyped(of.id);
     const body = {
       lines: came.map(({ line, now }) => ({
         line_id: line.id,
@@ -205,13 +220,6 @@ export function AddPanel({
       })),
     };
     const one = came.length === 1 ? came[0] : undefined;
-    const says =
-      one === undefined
-        ? T.varios(came.length)
-        : INVENTORY_ES.avisos.llegadaGuardada(
-            qtyText(toBase(one.goods, one.now.qty, one.now.unit) ?? 0n, one.line.base_unit),
-            one.line.ingredient_name,
-          );
     send(
       (idempotencyKey) =>
         api
@@ -221,10 +229,25 @@ export function AddPanel({
             throw error;
           }),
       (made) => {
+        const says =
+          one === undefined
+            ? T.varios(came.length)
+            : INVENTORY_ES.avisos.llegadaGuardada(
+                cameIn(made, one.line.base_unit),
+                one.line.ingredient_name,
+              );
         setTyped((t) => ({ ...t, [of.id]: {} }));
         // what it says is still to come is old: it comes back when it is read again
         change((d) => ({ ...d, orders: d.orders.filter((o) => o.id !== of.id) }));
         return done(others, says, made.id);
+      },
+      async () => {
+        const now = await api.call('getPurchaseOrder', { path: { id: of.id } });
+        const says = cameMeanwhile(of, now);
+        if (says === null) return;
+        change((d) => ({ ...d, orders: d.orders.map((o) => (o.id === of.id ? now : o)) }));
+        onSaved();
+        throw new Changed(says);
       },
     );
   };
@@ -235,6 +258,7 @@ export function AddPanel({
       missed();
       return;
     }
+    setTold(null);
     const body = {
       location_id: place,
       ingredient_id: item.id,
@@ -246,9 +270,9 @@ export function AddPanel({
     send(
       (idempotencyKey) => api.call('createReceipt', { body, idempotencyKey }),
       (made) => {
-        const says = INVENTORY_ES.avisos.llegadaGuardada(qtyText(base, item.unit), item.name);
+        const says = INVENTORY_ES.avisos.llegadaGuardada(cameIn(made, item.unit), item.name);
         setLoose(NO_GOODS);
-        return done(orders.some(touched), says, made.id);
+        return done(ordersTyped(), says, made.id);
       },
     );
   };
@@ -339,18 +363,18 @@ export function AddPanel({
               ? T.titulo
               : P.titulo
         }
-        dirty={looseTyped || orders.some(touched) || doubt}
+        dirty={looseTyped || ordersTyped() || doubt || unsure}
         busy={saving || reading}
         onClose={() => {
-          if (doubt) onSaved();
+          if (doubt || unsure) onSaved();
           onClose();
         }}
         {...((receives || failure !== null) && {
           footer: (
             <>
-              {(failure !== null || (tried && order !== undefined && nothing)) && (
+              {(failure !== null || unsure || (tried && order !== undefined && nothing)) && (
                 <p className="field-error" role="alert">
-                  {failure ?? T.nada}
+                  {failure ?? (unsure ? cancelling.failure : T.nada)}
                 </p>
               )}
               {receives && order !== undefined && (
@@ -359,7 +383,7 @@ export function AddPanel({
                   className="btn btn-outline"
                   disabled={saving || doubt}
                   onClick={() => {
-                    cancelling.forget();
+                    if (!unsure) cancelling.forget();
                     setOpen({ kind: 'cancel', order });
                   }}
                 >
@@ -372,7 +396,7 @@ export function AddPanel({
                   form={formId}
                   className="btn btn-primary"
                   aria-busy={saving}
-                  disabled={saving}
+                  disabled={saving || unsure}
                 >
                   {saving && <Spinner />}
                   {saving ? INVENTORY_ES.shell.guardando : T.guardar}
@@ -395,7 +419,7 @@ export function AddPanel({
             else receiveLoose();
           }}
         >
-          <fieldset className="inv-panel" disabled={saving || doubt || reading}>
+          <fieldset className="inv-panel" disabled={saving || doubt || unsure || reading}>
             {told !== null && <Told says={told} />}
             {order !== undefined ? (
               <Arrivals
@@ -496,7 +520,7 @@ export function AddPanel({
           </div>
         </FormSheet>
       )}
-      {open?.kind === 'cancel' && (
+      {open?.kind === 'cancel' && order?.status === 'pending' && (
         <FormSheet
           title={O.cancelarTitulo}
           main={O.si}
@@ -504,7 +528,7 @@ export function AddPanel({
             <button
               type="button"
               className="btn btn-outline"
-              disabled={cancelling.saving}
+              disabled={cancelling.saving || cancelling.doubt}
               onClick={close}
             >
               {O.no}
@@ -514,20 +538,21 @@ export function AddPanel({
           failure={cancelling.failure}
           onSubmit={() => {
             const { id } = open.order;
-            cancelling.save(async () => {
-              const now = await api
-                .call('cancelPurchaseOrder', { path: { id } })
-                .catch((error: unknown) => {
-                  reload(); // another tablet may have received it
+            cancelling.send(
+              () =>
+                api.call('cancelPurchaseOrder', { path: { id } }).catch((error: unknown) => {
+                  reload(); // it may be cancelled, or another tablet received it
                   throw error;
-                });
-              change((d) => ({ ...d, orders: d.orders.map((o) => (o.id === id ? now : o)) }));
-              setTyped((t) => ({ ...t, [id]: {} }));
-              setTold(O.cancelado);
-              setOrderId(null);
-              close();
-              return 'stay';
-            });
+                }),
+              (now) => {
+                change((d) => ({ ...d, orders: d.orders.map((o) => (o.id === id ? now : o)) }));
+                setTyped((t) => ({ ...t, [id]: {} }));
+                setTold(O.cancelado);
+                setOrderId(null);
+                close();
+                return 'stay';
+              },
+            );
           }}
           onClose={close}
         >

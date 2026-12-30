@@ -15,6 +15,7 @@ const NO_ANSWER = 'No sabemos si se guardó. Revisa tu conexión e intenta de nu
 const INVOICE = fileURLToPath(
   new URL('../../mock-api/tests/cfdi/factura_a_1042.xml', import.meta.url),
 );
+const NOT_CANCELLED = 'No sabemos si se canceló. Revisa tu conexión e intenta de nuevo.';
 const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 const row = (page: Page, name: string) =>
@@ -442,7 +443,12 @@ test('a cancel that failed says nothing on another order', async ({ page }) => {
   await openInventory(page);
   await ask(page);
   await openOrder(page);
-  await page.route('**/v1/purchase-orders/*/cancel', (route) => route.abort());
+  await page.route('**/v1/purchase-orders/*/cancel', (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: { code: 'conflict', message: 'no', message_es: 'No se puede cancelar.' } },
+    }),
+  );
   await click(page, 'Cancelar pedido');
   await click(page, 'Sí, cancelar pedido');
   const box = sheet(page, '¿Cancelar este pedido?');
@@ -475,6 +481,242 @@ test('saving one with another typed says so in the panel, and an invoice brings 
   await click(page, 'Insumos');
   await order(page).click();
   await expect(paid(page, 'Aguacate Hass')).toHaveValue('350');
+});
+
+interface Ordered {
+  id: string;
+  status: string;
+  lines: { id: string; ingredient_id: string; pending_base: string }[];
+}
+async function ordersNow(page: Page): Promise<Ordered[]> {
+  const [place] = await read(page, '/v1/locations');
+  const path = `/v1/purchase-orders?location_id=${place?.id ?? ''}`;
+  return (await read(page, path)) as unknown as Ordered[];
+}
+/** Another tablet receives 3 kg of the avocado that is on order. */
+async function othersReceive(page: Page): Promise<void> {
+  const [made] = await ordersNow(page);
+  const { id } = await find(page, '/v1/ingredients?limit=200', 'Aguacate Hass');
+  const line = made?.lines.find((l) => l.ingredient_id === id);
+  const answer = await page.request.post(`/v1/purchase-orders/${made?.id ?? ''}/receipts`, {
+    headers,
+    data: { lines: [{ line_id: line?.id, qty: '3', unit: 'kg', paid: 27000 }] },
+  });
+  expect(answer.ok(), await answer.text()).toBe(true);
+}
+
+test('a part received elsewhere while the order is open does not come in twice', async ({
+  page,
+}) => {
+  await openInventory(page);
+  await ask(page);
+  await openOrder(page);
+  await othersReceive(page);
+  await paid(page, 'Aguacate Hass').fill('445');
+  await qty(page, 'Piña').fill('4');
+  await paid(page, 'Piña').fill('80');
+  await click(page, 'Agregar al inventario');
+  const box = sheet(page, BODEGA);
+  await expect(box.getByRole('alert')).toHaveText('Mientras tanto llegó: 3 kg de Aguacate Hass.');
+  expect((await onHand(page))['Aguacate Hass']).toBe('3700');
+  await expect(lines(page)).toContainText('Pedido 8 kg, recibido 3 kg');
+  await expect(qty(page, 'Aguacate Hass')).toHaveValue('5'); // proposed, and nobody touched it
+  await expect(paid(page, 'Aguacate Hass')).toHaveValue('445');
+  await expect(qty(page, 'Piña')).toHaveValue('4');
+  await click(page, 'Agregar al inventario');
+  await expect(row(page, 'Aguacate Hass')).toContainText('8.7 kg');
+});
+
+test('what somebody else ordered while Pedir is open is not ordered twice', async ({ page }) => {
+  await openInventory(page);
+  await openAsk(page);
+  await qty(page, 'Piña').fill('4');
+  const [place] = await read(page, '/v1/locations');
+  const other = await page.request.post('/v1/purchase-orders', {
+    headers,
+    data: {
+      location_id: place?.id,
+      supplier_id: (await find(page, '/v1/suppliers', BODEGA)).id,
+      lines: [
+        {
+          ingredient_id: (await find(page, '/v1/ingredients?limit=200', 'Aguacate Hass')).id,
+          qty: '8',
+          unit: 'kg',
+        },
+      ],
+    },
+  });
+  expect(other.ok(), await other.text()).toBe(true);
+  await click(page, 'Hacer pedido');
+  await expect(sheet(page, 'Pedir').getByRole('alert')).toHaveText(
+    'Mientras tanto se pidió: 8 kg de Aguacate Hass.',
+  );
+  expect(await ordersNow(page)).toHaveLength(1);
+  await expect(qty(page, 'Aguacate Hass')).toHaveValue('');
+  await expect(qty(page, 'Piña')).toHaveValue('4');
+  await click(page, 'Hacer pedido');
+  await expect(sheet(page, 'Pedir')).toHaveCount(0);
+  const made = await ordersNow(page);
+  expect(made.map((o) => o.lines.length)).toEqual([1, 1]);
+});
+
+test('what was typed for an order is not lost while the orders load, or cannot', async ({
+  page,
+}) => {
+  await openInventory(page);
+  await ask(page);
+  await openOrder(page);
+  await paid(page, 'Aguacate Hass').fill('350');
+  await click(page, 'Pedidos');
+  await page.getByRole('tab', { name: 'Compras' }).click();
+  await page.getByTestId('invoice-file').setInputFiles(INVOICE);
+  await expect(page.getByRole('heading', { name: /^Factura/ })).toBeVisible();
+  await page.route(/\/v1\/purchase-orders\?/, (route) => route.abort());
+  await click(page, 'Insumos');
+  const box = sheet(page, 'Agregar');
+  await expect(box.getByText(/^No se pudo cargar/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('¿Salir sin guardar?')).toBeVisible();
+  await click(page, 'Seguir aquí');
+  await page.getByRole('tab', { name: 'Sin pedido' }).click();
+  await box.getByRole('searchbox').fill('huevo');
+  await box.getByRole('searchbox').press('Enter');
+  await box.getByLabel('¿Cuánto llegó? pza').fill('30');
+  await box.getByLabel('¿Cuánto pagaste?').fill('90');
+  await click(page, 'Agregar al inventario');
+  await expect(box.getByRole('status').filter({ hasText: 'Llegada guardada' })).toBeVisible();
+  await undone(page);
+  await page.getByRole('tab', { name: 'Pedidos' }).click();
+  await click(page, 'Intentar de nuevo');
+  await order(page).click();
+  await expect(paid(page, 'Aguacate Hass')).toHaveValue('350');
+});
+
+test('what was typed for a supplier archived meanwhile stays', async ({ page }) => {
+  await openInventory(page);
+  await openAsk(page);
+  await qty(page, 'Aguacate Hass').fill('4');
+  const { id } = await find(page, '/v1/suppliers', BODEGA);
+  await page.request.delete(`/v1/suppliers/${id}`, { headers });
+  await click(page, 'Hacer pedido');
+  await expect(sheet(page, 'Pedir').getByRole('alert')).toContainText('está archivado');
+  await expect(qty(page, 'Aguacate Hass')).toHaveValue('4');
+  await click(page, CARNES);
+  await click(page, BODEGA);
+  await expect(qty(page, 'Aguacate Hass')).toHaveValue('4');
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('¿Salir sin guardar?')).toBeVisible();
+});
+
+for (const how of ['cut', 'proxy'] as const) {
+  test(`a cancel with no answer (${how}) is not known, and nothing else can be done`, async ({
+    page,
+  }) => {
+    await openInventory(page);
+    await ask(page);
+    await openOrder(page);
+    await page.route('**/v1/purchase-orders/*/cancel', lost[how]);
+    await page.route(LISTS, (route) => route.abort());
+    await click(page, 'Cancelar pedido');
+    await click(page, 'Sí, cancelar pedido');
+    const box = sheet(page, '¿Cancelar este pedido?');
+    await expect(box.getByRole('alert')).toHaveText(NOT_CANCELLED);
+    await expect(page.getByRole('button', { name: 'Conservar pedido' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(sheet(page, BODEGA).getByText(NOT_CANCELLED)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Agregar al inventario' })).toBeDisabled();
+    await expect(qty(page, 'Aguacate Hass')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('¿Salir sin guardar?')).toBeVisible();
+    await click(page, 'Seguir aquí');
+    await undone(page);
+    await click(page, 'Cancelar pedido');
+    await click(page, 'Sí, cancelar pedido');
+    await expect(sheet(page, 'Agregar').getByText('Pedido cancelado')).toBeVisible();
+    await expect(order(page)).toHaveText(/Cancelado/);
+  });
+}
+
+test('a cancel with no answer shows as cancelled once the orders are read', async ({ page }) => {
+  await openInventory(page);
+  await ask(page);
+  await openOrder(page);
+  await page.route('**/v1/purchase-orders/*/cancel', lost.cut);
+  await click(page, 'Cancelar pedido');
+  await click(page, 'Sí, cancelar pedido');
+  await expect(sheet(page, '¿Cancelar este pedido?')).toHaveCount(0);
+  await expect(sheet(page, BODEGA)).toContainText('Cancelado');
+  await expect(sheet(page, BODEGA).getByText(NOT_CANCELLED)).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a Deshacer with no answer is not known: the stock is read again, and so is the next', async ({
+  page,
+}) => {
+  await openInventory(page);
+  await ask(page);
+  await openOrder(page);
+  await qty(page, 'Aguacate Hass').fill('3');
+  await paid(page, 'Aguacate Hass').fill('270');
+  await qty(page, 'Piña').fill('');
+  await click(page, 'Agregar al inventario');
+  await expect(row(page, 'Aguacate Hass')).toContainText('3.7 kg');
+  await page.route('**/v1/purchases/*/reverse', lost.cut);
+  await page.route(LISTS, (route) => route.abort());
+  await click(page, 'Deshacer');
+  await expect(page.getByText(/^No sabemos si se deshizo/)).toBeVisible();
+  await expect(page.getByText(/^No se pudo cargar/)).toBeVisible();
+  await undone(page);
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: 'No sabemos si se deshizo' })
+    .getByRole('button', { name: 'Deshacer' })
+    .click();
+  await expect(page.getByText('Esa compra ya se canceló.')).toBeVisible();
+  await expect(row(page, 'Aguacate Hass')).toContainText('700 g');
+});
+
+test('the notice says what the server kept when the box changed meanwhile', async ({ page }) => {
+  await openInventory(page);
+  const packs = (qty_base: string) => ({
+    purchase_units: [{ name: 'caja', qty_base, is_default: true }],
+  });
+  await patch(page, 'Aguacate Hass', packs('5000'));
+  await openPlace(page, 'Reportes');
+  await openPlace(page, 'Inventario');
+  await ask(page);
+  await openOrder(page);
+  await qty(page, 'Aguacate Hass', 'caja').fill('1');
+  await paid(page, 'Aguacate Hass').fill('400');
+  await qty(page, 'Piña').fill('');
+  await patch(page, 'Aguacate Hass', packs('4000'));
+  await click(page, 'Agregar al inventario');
+  await expect(page.getByText('Llegada guardada: 4 kg de Aguacate Hass')).toBeVisible();
+  await expect(row(page, 'Aguacate Hass')).toContainText('4.7 kg');
+});
+
+test('what was saved before is not said beside what fails now', async ({ page }) => {
+  await openInventory(page);
+  await ask(page);
+  await openOrder(page);
+  await paid(page, 'Aguacate Hass').fill('350');
+  await click(page, 'Pedidos');
+  await page.getByRole('tab', { name: 'Sin pedido' }).click();
+  const box = sheet(page, 'Agregar');
+  const egg = async () => {
+    await box.getByRole('searchbox').fill('huevo');
+    await box.getByRole('searchbox').press('Enter');
+    await box.getByLabel('¿Cuánto llegó? pza').fill('30');
+    await box.getByLabel('¿Cuánto pagaste?').fill('90');
+    await click(page, 'Agregar al inventario');
+  };
+  await egg();
+  await expect(box.getByText('Llegada guardada')).toBeVisible();
+  await page.route('**/v1/inventory/receipts', lost.cut);
+  await egg();
+  await expect(box.getByText(NO_ANSWER)).toBeVisible();
+  await expect(box.getByText('Llegada guardada')).toHaveCount(0);
 });
 
 test('cancelling an order keeps what came', async ({ page }) => {

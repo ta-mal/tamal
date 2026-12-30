@@ -31,6 +31,9 @@ export const PURCHASING_ES = {
     compartir: 'Compartir',
     compartido: 'Compartido hoy',
     saludo: 'Hola, te hago un pedido:',
+    sePidioAhora: (what: readonly string[]) => `Mientras tanto se pidió: ${what.join(', ')}.`,
+    yaNoVieneAhora: (what: readonly string[]) =>
+      `Mientras tanto llegó o se canceló: ${what.join(', ')}.`,
   },
   agregar: {
     titulo: 'Agregar',
@@ -56,6 +59,9 @@ export const PURCHASING_ES = {
     si: 'Sí, cancelar pedido',
     no: 'Conservar pedido',
     cancelado: 'Pedido cancelado',
+    llegoAhora: (what: readonly string[]) => `Mientras tanto llegó: ${what.join(', ')}.`,
+    seQuitoAhora: (what: readonly string[]) => `Mientras tanto se quitó: ${what.join(', ')}.`,
+    canceladoAhora: 'Mientras tanto se canceló este pedido.',
   },
   titulo: 'Compras',
   subir: 'Subir factura',
@@ -113,6 +119,12 @@ export const PURCHASING_ES = {
     no: 'No, llegó aparte',
     seCancela: 'Se cancela lo que anotaste a mano',
     seSuma: 'Se suma a lo que anotaste a mano',
+    /** The invoice brings `name` and not `missing`: cancelling the purchase would lose them. */
+    parte: (name: string, missing: readonly string[]) => {
+      const rest = new Intl.ListFormat('es-MX').format(missing.map(short));
+      return `Esta factura no trae ${rest}. Si la guardas así, ${short(name)} entra dos veces. Para guardarla, cancela esa compra y después anota otra vez ${rest}.`;
+    },
+    otros: 'los demás insumos',
     nueva: 'Mientras revisabas se anotó a mano uno de estos productos. Contesta para guardar.',
     entendido: 'Entendido',
     contar: (names: readonly string[]) =>

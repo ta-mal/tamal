@@ -739,10 +739,8 @@ test('while an invoice is read, nothing takes it away (TM-2054)', async ({ page 
   await expect(tab).toBeEnabled();
 });
 
-test('a delivery of several goods is asked once, and its invoice takes its place (TM-2070)', async ({
-  page,
-}) => {
-  await openPurchases(page);
+/** Jitomate 20 kg and 10 kg of `other`, ordered and received today with no invoice. */
+async function deliver(page: Page, other: string) {
   const headers = { Authorization: 'Bearer mock-owner' };
   const typed = await typeJitomate(page);
   await page.request.post(`/v1/purchases/${typed.id}/reverse`, { headers });
@@ -751,7 +749,7 @@ test('a delivery of several goods is asked once, and its invoice takes its place
       items: { id: string; name: string }[];
     }
   ).items;
-  const onion = items.find((i) => i.name === 'Cebolla blanca')?.id ?? '';
+  const second = items.find((i) => i.name === other)?.id ?? '';
   const post = async (path: string, data: object) =>
     (await (await page.request.post(path, { headers, data })).json()) as {
       id: string;
@@ -759,7 +757,7 @@ test('a delivery of several goods is asked once, and its invoice takes its place
     };
   const lines = [
     { ingredient_id: typed.ingredient, qty: '20', unit: 'kg' },
-    { ingredient_id: onion, qty: '10', unit: 'kg' },
+    { ingredient_id: second, qty: '10', unit: 'kg' },
   ];
   const order = await post('/v1/purchase-orders', { location_id: typed.place, lines });
   await post(`/v1/purchase-orders/${order.id}/receipts`, {
@@ -770,15 +768,80 @@ test('a delivery of several goods is asked once, and its invoice takes its place
       paid: n === 0 ? 62000 : 24000,
     })),
   });
-  const had = [await onHand(page, typed), await onHand(page, { ...typed, ingredient: onion })];
-  await upload(page, dated(typed.day));
+  const pending = async () => {
+    const answer = await page.request.get(`/v1/purchase-orders/${order.id}`, { headers });
+    const now = (await answer.json()) as { lines: { pending_base: string }[] };
+    return now.lines.map((l) => Number(l.pending_base));
+  };
+  return { ...typed, second: { place: typed.place, ingredient: second }, pending };
+}
+
+test('a delivery of several goods is asked once, and its invoice takes its place (TM-2070)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  const came = await deliver(page, 'Cebolla blanca');
+  const had = [await onHand(page, came), await onHand(page, came.second)];
+  await upload(page, dated(came.day));
   await answerAll(page);
   await expect(page.getByText('Falta aclarar 1 producto')).toBeVisible();
   await expect(page.getByText(/^Hoy anotaste .* y 1 insumo más por \$860\.00\.$/)).toBeVisible();
   await click(page, 'Sí, es lo mismo');
   await click(page, 'Guardar compra');
   await expect(page.getByText('Compra guardada')).toBeVisible();
-  expect([await onHand(page, typed), await onHand(page, { ...typed, ingredient: onion })]).toEqual(
-    had,
+  expect([await onHand(page, came), await onHand(page, came.second)]).toEqual(had);
+});
+
+test('an invoice of a part of a delivery is asked, and cannot come in twice (TM-2070)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPurchases(page);
+  const came = await deliver(page, 'Piña');
+  const had = await onHand(page, came);
+  await upload(page, dated(came.day));
+  await answerAll(page);
+  await expect(page.getByText(/^Hoy anotaste 20 kg de Jitomate y 1 insumo más por/)).toBeVisible();
+  await click(page, 'Sí, es lo mismo');
+  const why = page.getByRole('alert').filter({ hasText: 'Esta factura no trae Piña' });
+  await expect(why).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ver esa compra' })).toBeFocused();
+  await look(page, 'parte-1no-se-puede');
+  await click(page, 'Guardar compra');
+  await expect(why).toBeVisible();
+  expect(await onHand(page, came)).toBe(had);
+
+  await click(page, 'Ver esa compra');
+  await click(page, 'Cancelar compra');
+  await click(page, 'Sí, cancelar compra');
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect(await onHand(page, came)).toBe(had);
+  expect(await came.pending()).toEqual([0, 10000]); // the pineapple can be received again
+});
+
+test('a cancel with no answer is not known, and the stock is read again (TM-2070)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  await saveFirst(page);
+  const bought = list(page).getByRole('button', { name: /^verduras la huerta/i });
+  await bought.click();
+  await click(page, 'Cancelar compra');
+  await page.route('**/v1/purchases/*/reverse', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.route(/\/v1\/purchases\/[^/]+$/, (route) => route.abort());
+  await click(page, 'Sí, cancelar compra');
+  const box = sheet(page, '¿Cancelar esta compra?');
+  await expect(box.getByRole('alert').first()).toHaveText(
+    'No sabemos si se canceló. Revisa tu conexión e intenta de nuevo.',
   );
+  await page.unrouteAll();
+  await click(page, 'Sí, cancelar compra');
+  await expect(page.getByText('Compra cancelada').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(bought).toContainText('Cancelada');
 });

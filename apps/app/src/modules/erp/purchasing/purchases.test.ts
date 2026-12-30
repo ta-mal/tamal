@@ -13,6 +13,7 @@ import {
   type Came,
   comesIn,
   decision,
+  notBrought,
   orderCategories,
   pick,
   split,
@@ -194,9 +195,13 @@ describe('the same goods, typed by hand and in an invoice', () => {
     ]);
   });
 
-  it('a delivery of several is asked once, and only when the invoice brings all of it', () => {
+  it('a delivery of several is asked once, also when the invoice brings a part of it', () => {
     expect(asked([known, soda])).toEqual([['hand', 'several'], []]);
+    expect(asked([known, { ...soda, what: 'other' }])).toEqual([['hand', 'several'], []]);
     expect(asked([soda, known])).toEqual([['several'], ['hand']]);
-    expect(asked([soda, { ...known, done: false }])).toEqual([[], []]);
+    expect(asked([soda, { ...known, done: false }])).toEqual([[], []]); // it may still bring all
+    const several = bought('several', { goods: two });
+    expect(notBrought([known], several)).toEqual(['cola']);
+    expect(notBrought([known, soda], several)).toEqual([]);
   });
 });

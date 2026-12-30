@@ -5,7 +5,7 @@ import { useServerData } from '../../admin/kit';
 import { pesos } from '../costing/costing';
 import { useBusinessDate } from '../finance/businessDay';
 import { INVENTORY_ES } from '../inventory/inventoryStrings';
-import { dayText, FormSheet, type InventoryAccess, Loading, useSave } from '../inventory/kit';
+import { dayText, FormSheet, type InventoryAccess, Loading, useSendOnce } from '../inventory/kit';
 import { big, bigCost, micro, netCost, qtyText } from '../inventory/rules';
 import { nameOf, originOf } from './purchases';
 import { PURCHASING_ES as T } from './purchasingStrings';
@@ -24,7 +24,8 @@ export function PurchaseSheet({
   access: InventoryAccess;
   id: string;
   name: string;
-  onChanged: () => void;
+  /** It was cancelled, or may have been. `was`: what cancelling it would do, read just before. */
+  onChanged: (was: Purchase) => void;
   onClose: () => void;
 }) {
   const { api, onExpired, canReceive } = access;
@@ -48,7 +49,10 @@ export function PurchaseSheet({
       requestAnimationFrame(() => button.current?.focus());
     }
   }, [asking]);
-  const { saving, failure, save } = useSave(onExpired);
+  const { saving, failure, doubt, send } = useSendOnce(
+    onExpired,
+    INVENTORY_ES.errores.cancelarSinRespuesta,
+  );
 
   const p = data?.purchase;
   const off = p?.status === 'reversed';
@@ -65,7 +69,12 @@ export function PurchaseSheet({
         title={K.titulo}
         {...(fresh === null ? {} : { main: K.si })}
         second={
-          <button type="button" className="btn btn-outline" disabled={saving} onClick={back}>
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={saving || doubt}
+            onClick={back}
+          >
             {K.no}
           </button>
         }
@@ -73,13 +82,22 @@ export function PurchaseSheet({
         failure={failure}
         onSubmit={() => {
           if (fresh === null) return;
-          save(async () => {
-            await api.call('reversePurchase', { path: { id } });
-            toast.dismiss(id); // the Deshacer of saving it would undo it twice
-            toast.success(K.hecha);
-            onChanged();
-            onClose();
-          });
+          send(
+            () =>
+              api.call('reversePurchase', { path: { id } }).catch((error: unknown) => {
+                // it may be cancelled, or already was
+                reload();
+                onChanged(fresh);
+                throw error;
+              }),
+            () => {
+              toast.dismiss(id); // the Deshacer of saving it would undo it twice
+              toast.success(K.hecha);
+              onChanged(fresh);
+              onClose();
+              return undefined;
+            },
+          );
         }}
         onClose={back}
       >

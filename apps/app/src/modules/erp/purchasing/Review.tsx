@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import type { Ingredient, PaymentMethod, Purchase, PurchaseLine } from '@tamal/api-client';
+import type {
+  Ingredient,
+  PaymentMethod,
+  Purchase,
+  PurchaseLine,
+  PurchaseSummary,
+} from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
 import { useServerData } from '../../admin/kit';
@@ -33,12 +39,15 @@ import {
   comesIn,
   decision,
   lineQty,
+  nameOf,
   NEAR_DAYS,
+  notBrought,
   pick,
   startAnswer,
   twinsOf,
   typedByHand,
 } from './purchases';
+import { PurchaseSheet } from './PurchaseSheet';
 import { PURCHASING_ES as T } from './purchasingStrings';
 import { Sums } from './Sums';
 
@@ -119,6 +128,8 @@ export function Review({
   const [doubt, setDoubt] = useState(() => draft.saved?.doubt ?? false);
   const [tried, setTried] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** The purchase typed by hand that is open over the page. */
+  const [seen, setSeen] = useState<PurchaseSummary | null>(null);
   /** The line opened with Cambiar: its button is gone, so its question takes the focus. */
   const [reopened, setReopened] = useState<string | null>(null);
   const { saving, failure, save } = useSave(onExpired);
@@ -161,17 +172,18 @@ export function Review({
     const a = answers[n];
     const typed = twins[n] ?? [];
     // a save in doubt goes again as it went: nothing new can be answered
-    const asks = doubt ? undefined : typed.find((t) => same[t.purchase.id] === undefined);
+    const asks = doubt
+      ? undefined
+      : typed.find(
+          (t) =>
+            same[t.purchase.id] === undefined ||
+            // the same goods, and it cannot be cancelled for the invoice: saving adds them twice
+            (same[t.purchase.id] === true && notBrought(answers, t.purchase).length > 0),
+        );
     return a === undefined ? [] : [{ line, a, i: pool.get(a.id ?? ''), typed, asks }];
   });
   const open = rows.filter(({ a, asks }) => !a.done || asks !== undefined);
   const ready = rows.filter(({ a, asks }) => a.done && asks === undefined);
-  /** Typed by hand with other goods the invoice does not bring: it stays, and this adds to it. */
-  const apart = (id: string | null) =>
-    answers.every((a) => a.done) &&
-    (near.data ?? []).some(
-      (t) => t.ingredientId === id && !twins.flat().some((x) => x.purchase.id === t.purchase.id),
-    );
   // Of the answers, not of the list just read: after a save whose answer was lost, what it cancelled
   // is no longer there.
   const repeated = Object.keys(same).filter((id) => same[id] === true);
@@ -297,6 +309,14 @@ export function Review({
                       typed={asks}
                       today={today}
                       tried={tried}
+                      missing={
+                        same[asks.purchase.id] === true
+                          ? notBrought(answers, asks.purchase).map((x) => pool.get(x)?.name)
+                          : null
+                      }
+                      onSee={() => {
+                        setSeen(asks.purchase);
+                      }}
                       onAnswer={(yes) => {
                         keep({ same: { ...same, [asks.purchase.id]: yes } });
                         next();
@@ -335,7 +355,7 @@ export function Review({
                     <b>{a.what === 'other' ? line.description : i?.name}</b>
                     <small>
                       {a.what === 'ingredient'
-                        ? [enters(line, a, i), ...told(typed, same, apart(a.id))].join('. ')
+                        ? [enters(line, a, i), ...told(typed, same)].join('. ')
                         : a.category === null
                           ? G.fuera
                           : G.va(
@@ -417,6 +437,23 @@ export function Review({
           {saving ? INVENTORY_ES.shell.guardando : T.guardar}
         </button>
       </footer>
+      {seen !== null && (
+        <PurchaseSheet
+          access={access}
+          id={seen.id}
+          name={nameOf(seen)}
+          onChanged={(was) => {
+            // what was counted since keeps these goods, and the invoice adds them to it
+            keep({ recount: { ...recount, [seen.id]: was.cancel?.stock_stays ?? [] } });
+            near.reload();
+            onSaved();
+          }}
+          onClose={() => {
+            setSeen(null);
+            next();
+          }}
+        />
+      )}
       {leaving && (
         <FormSheet
           title={INVENTORY_ES.avisos.salirTitulo}
@@ -441,9 +478,9 @@ export function Review({
 }
 
 /** What happens to what was typed by hand. */
-function told(typed: readonly Came[], same: Same, apart: boolean): string[] {
+function told(typed: readonly Came[], same: Same): string[] {
   const says = typed.map((t) => (same[t.purchase.id] === true ? M.seCancela : M.seSuma));
-  return [...new Set([...says, ...(apart ? [M.seSuma] : [])])];
+  return [...new Set(says)];
 }
 
 /** The same goods were typed by hand around this date: are they these? */
@@ -453,6 +490,8 @@ function Twin({
   typed,
   today,
   tried,
+  missing,
+  onSee,
   onAnswer,
 }: {
   line: PurchaseLine;
@@ -460,13 +499,16 @@ function Twin({
   typed: Came;
   today: string;
   tried: boolean;
+  /** "Sí" was said, and these are not in the invoice (one with no name is not listed any more). */
+  missing: readonly (string | undefined)[] | null;
+  onSee: () => void;
   onAnswer: (yes: boolean) => void;
 }) {
   const { document_date, total } = typed.purchase;
   return (
     <div className="buy-ask">
       <Says line={line} />
-      {tried && (
+      {tried && missing === null && (
         <p className="buy-fix" role="alert">
           {T.errorAclara}
         </p>
@@ -481,16 +523,27 @@ function Twin({
           pesos(total),
         )}
       </p>
+      {missing !== null && (
+        <p className="buy-fix" role="alert">
+          {M.parte(i.name, [...new Set(missing.map((name) => name ?? M.otros))])}
+        </p>
+      )}
       <div className="buy-answers">
-        <button
-          type="button"
-          className="btn btn-outline is-yes"
-          onClick={() => {
-            onAnswer(true);
-          }}
-        >
-          {M.si}
-        </button>
+        {missing === null ? (
+          <button
+            type="button"
+            className="btn btn-outline is-yes"
+            onClick={() => {
+              onAnswer(true);
+            }}
+          >
+            {M.si}
+          </button>
+        ) : (
+          <button type="button" className="btn btn-outline is-yes" onClick={onSee}>
+            {T.verCompra}
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-outline"

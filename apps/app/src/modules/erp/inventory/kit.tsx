@@ -51,8 +51,15 @@ export interface InventoryAccess {
   canSpend: boolean;
 }
 
-export const said = (error: unknown) =>
-  isApiError(error) && !error.unreachable ? error.messageEs : T.errores.guardar;
+/** Somebody else changed what is about to be saved: nothing is sent, and the person looks first. */
+export class Changed extends Error {
+  override name = 'Changed';
+}
+
+export const said = (error: unknown) => {
+  if (error instanceof Changed) return error.message;
+  return isApiError(error) && !error.unreachable ? error.messageEs : T.errores.guardar;
+};
 
 /** It may be stored: nothing came back, or a proxy answered for the server. */
 export const noAnswer = (error: unknown) =>
@@ -110,8 +117,12 @@ export function useSave(onExpired: () => void) {
 /**
  * One create that the server stores once. While it has no answer (`doubt`) nothing it says may
  * change: the next `send` repeats that same request with its key, whatever it is given.
+ * `check` reads again what another person can have changed, and throws `Changed`; a request that
+ * may be stored already goes again without it.
  */
-export function useSendOnce(onExpired: () => void) {
+// shortcut: between `check` and the write somebody else can still get in; closing that needs the
+// server to take what the person was looking at (the received or ordered amounts) and refuse.
+export function useSendOnce(onExpired: () => void, unknown = T.errores.sinRespuesta) {
   const { saving, failure, save, forget } = useSave(onExpired);
   const [doubt, setDoubt] = useState(false);
   const sent = useRef<((key: string) => Promise<() => 'stay' | undefined>) | null>(null);
@@ -124,8 +135,10 @@ export function useSendOnce(onExpired: () => void) {
   const send = <R,>(
     request: (key: string) => Promise<R>,
     then: (made: R) => 'stay' | undefined,
+    check?: () => Promise<void>,
   ) => {
     save(async () => {
+      if (sent.current === null) await check?.();
       sent.current ??= async (k) => {
         const made = await request(k);
         return () => then(made);
@@ -142,10 +155,16 @@ export function useSendOnce(onExpired: () => void) {
       return done();
     });
   };
-  return { saving, failure: doubt ? T.errores.sinRespuesta : failure, doubt, send, forget };
+  /** What is on screen is about something else now. */
+  const start = () => {
+    settle();
+    forget();
+  };
+  return { saving, failure: doubt ? unknown : failure, doubt, send, forget: start };
 }
 
-/** "Merma guardada…" with Deshacer. `id`: of what it undoes, to take the notice away. */
+/** "Merma guardada…" with Deshacer. `after` reads the page again, also when it is not known whether
+ * it was undone, or it already was. `id`: of what it undoes, to take the notice away. */
 export function sayWithUndo(
   text: string,
   done: string,
@@ -157,13 +176,13 @@ export function sayWithUndo(
     try {
       await undo();
       toast.success(done);
-      after();
     } catch (error) {
-      toast.error(said(error));
+      if (noAnswer(error)) toast.error(T.errores.deshacerSinRespuesta, options);
+      else toast.error(said(error));
     }
+    after();
   };
-  toast.success(text, {
-    ...(id !== undefined && { id }),
+  const options = {
     duration: 7000,
     action: {
       label: T.shell.deshacer,
@@ -171,7 +190,8 @@ export function sayWithUndo(
         void run();
       },
     },
-  });
+  };
+  toast.success(text, { ...options, ...(id !== undefined && { id }) });
 }
 
 /** A window with a form: Enter saves, Escape closes, and closing with something typed asks. */

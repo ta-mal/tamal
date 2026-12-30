@@ -286,6 +286,8 @@ export const INVENTORY_ES = {
     rinde: 'Escribe cuánto rinde, por ejemplo 2 L.',
     guardar: 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.',
     sinRespuesta: 'No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.',
+    cancelarSinRespuesta: 'No sabemos si se canceló. Revisa tu conexión e intenta de nuevo.',
+    deshacerSinRespuesta: 'No sabemos si se deshizo. Revisa tu conexión e intenta de nuevo.',
     cantidadSinRespuesta:
       'El insumo se guardó. No sabemos si su cantidad también. Revisa tu conexión e intenta de nuevo.',
     sinCantidad: (name: string, why: string) => `${short(name)} se guardó sin su cantidad. ${why}`,

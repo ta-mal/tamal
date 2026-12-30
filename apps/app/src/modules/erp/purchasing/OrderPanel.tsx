@@ -1,6 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { type PurchaseOrder, type ReorderSuggestions, type Supplier } from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
 import { SlidePanel } from '../../../ui/SlidePanel';
@@ -9,12 +8,20 @@ import { useServerData } from '../../admin/kit';
 import { pesos } from '../costing/costing';
 import { useBusinessDate } from '../finance/businessDay';
 import { INVENTORY_ES } from '../inventory/inventoryStrings';
-import { Choose, type InventoryAccess, Loading, refused, useSendOnce } from '../inventory/kit';
+import {
+  Changed,
+  Choose,
+  type InventoryAccess,
+  Loading,
+  refused,
+  useSendOnce,
+} from '../inventory/kit';
 import { haveText, type Item, micro, qtyText, toBase, wire, wireUnit } from '../inventory/rules';
 import { ShareSheet } from '../ShareSheet';
 import { HowMuch } from './HowMuch';
 import {
   type Ask,
+  askedMeanwhile,
   blank,
   comingOf,
   markShared,
@@ -54,35 +61,29 @@ export function OrderPanel({
   const [at, setAt] = useState<string | null>(null);
   /** By supplier and then by ingredient: going to another supplier loses nothing. */
   const [typed, setTyped] = useState<Readonly<Record<string, Readonly<Record<string, Typed>>>>>({});
-  const [added, setAdded] = useState<Readonly<Record<string, readonly string[]>>>({});
   const [told, setTold] = useState<string | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
   const { saving, failure, doubt, send, forget } = useSendOnce(onExpired);
-  const { data, failed, reload, change } = useServerData<{
-    suggestions: ReorderSuggestions;
-    suppliers: Supplier[];
-    orders: PurchaseOrder[];
-  }>(
-    async () => {
-      const query = { location_id: place };
-      const [suggestions, suppliers, orders] = await Promise.all([
-        api.call('getReorderSuggestions', { query }),
-        api.listAll('listSuppliers'),
-        api.listAll('listPurchaseOrders', { query: { ...query, status: 'pending' } }),
-      ]);
-      return { suggestions, suppliers, orders };
-    },
+  const read = async () => {
+    const query = { location_id: place };
+    const [suggestions, suppliers, orders] = await Promise.all([
+      api.call('getReorderSuggestions', { query }),
+      api.listAll('listSuppliers'),
+      api.listAll('listPurchaseOrders', { query: { ...query, status: 'pending' } }),
+    ]);
+    return { suggestions, suppliers, orders };
+  };
+  const { data, failed, reload, change } = useServerData(
+    read,
     place,
     onExpired,
     INVENTORY_ES.errores.cargar,
   );
 
-  const sellers = data === null ? [] : sellersOf(data.suggestions, data.suppliers, items);
   const coming = comingOf(data?.orders ?? []);
-  // one archived meanwhile is gone, and another does not take its place by itself
-  const seller = at === null ? sellers[0] : sellers.find((s) => keyOf(s) === at);
   const rowsOf = (s: Seller) => {
-    const more = (added[keyOf(s)] ?? []).flatMap((id): Ask[] => {
+    // picked here, or typed before somebody else changed what is missing
+    const more = Object.keys(typed[keyOf(s)] ?? {}).flatMap((id): Ask[] => {
       const item = items.find((i) => i.id === id);
       if (item === undefined || s.asks.some((a) => a.item.id === id)) return [];
       return [blank(item)];
@@ -98,6 +99,17 @@ export function OrderPanel({
   };
   const touched = (s: Seller) =>
     rowsOf(s).some(({ start, now }) => now.qty !== start.qty || now.unit !== start.unit);
+  const listed = data === null ? [] : sellersOf(data.suggestions, data.suppliers, items);
+  const names = useRef(new Map<string, string>());
+  for (const s of listed) names.current.set(keyOf(s), s.name);
+  /** Archived meanwhile: they stay while something typed for them is not saved. */
+  const archived = [...names.current]
+    .filter(([key]) => !listed.some((s) => keyOf(s) === key))
+    .map(([id, name]): Seller => ({ id, name, asks: [] }))
+    .filter(touched);
+  const sellers = [...listed, ...archived];
+  // one that is gone does not leave its place to another by itself
+  const seller = at === null ? sellers[0] : sellers.find((s) => keyOf(s) === at);
   const rows = seller === undefined ? [] : rowsOf(seller);
   const chosen = rows
     .filter(({ item, now }) => (toBase(item.ingredient, now.qty, now.unit) ?? 0n) > 0n)
@@ -147,8 +159,18 @@ export function OrderPanel({
           },
         }));
         setTyped((t) => ({ ...t, [mine]: {} }));
-        setAdded((a) => ({ ...a, [mine]: [] }));
         return 'stay';
+      },
+      async () => {
+        const now = await read();
+        const says = askedMeanwhile(
+          coming,
+          comingOf(now.orders),
+          chosen.map((c) => c.item),
+        );
+        if (says === null) return;
+        change(() => now);
+        throw new Changed(says);
       },
     );
   };
@@ -256,9 +278,11 @@ export function OrderPanel({
                     chosen={null}
                     error={undefined}
                     onPick={(id) => {
-                      if (id === null) return;
+                      const item = items.find((i) => i.id === id);
+                      if (item === undefined) return;
                       const mine = keyOf(seller);
-                      setAdded((a) => ({ ...a, [mine]: [...(a[mine] ?? []), id] }));
+                      const { start } = blank(item);
+                      setTyped((t) => ({ ...t, [mine]: { ...t[mine], [item.id]: start } }));
                     }}
                   />
                   {(total !== null || sharedOn(place, seller.id) === today) && (

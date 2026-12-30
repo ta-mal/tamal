@@ -10,7 +10,9 @@ import {
 import type { Item } from '../inventory/rules';
 import {
   arrivalOf,
+  askedMeanwhile,
   badArrival,
+  cameMeanwhile,
   comingOf,
   orderList,
   type Row,
@@ -161,4 +163,31 @@ it('what is still to come goes first', () => {
     status,
   })) as PurchaseOrder[];
   expect(orderList(all).map((o) => o.id)).toEqual(['1', '3', '0', '2']);
+});
+
+describe('what somebody else did meanwhile', () => {
+  const order = (more: Partial<PurchaseOrderLine>, status = 'pending') =>
+    ({ status, lines: [line(more)] }) as PurchaseOrder;
+
+  it('of an order: what came, what was taken back, or that it was cancelled', () => {
+    expect(cameMeanwhile(order({}), order({}))).toBeNull();
+    const some = order({ received_base: decimal('12') });
+    expect(cameMeanwhile(order({}), some)).toBe('Mientras tanto llegó: 12 pza de Limón.');
+    expect(cameMeanwhile(some, order({}))).toBe('Mientras tanto se quitó: 12 pza de Limón.');
+    expect(cameMeanwhile(order({}), order({}, 'cancelled'))).toBe(
+      'Mientras tanto se canceló este pedido.',
+    );
+  });
+
+  it('of what is being ordered: only that counts', () => {
+    const limes = [item('limon', 'pza')];
+    const was = new Map([['limon', 5_000_000n]]);
+    expect(askedMeanwhile(was, new Map([...was, ['sal', 1n]]), limes)).toBeNull();
+    expect(askedMeanwhile(was, new Map([['limon', 8_000_000n]]), limes)).toBe(
+      'Mientras tanto se pidió: 3 pza de limon.',
+    );
+    expect(askedMeanwhile(was, new Map(), limes)).toBe(
+      'Mientras tanto llegó o se canceló: 5 pza de limon.',
+    );
+  });
 });
