@@ -272,6 +272,26 @@
   font-size: 13px;
   color: var(--muted-foreground);
 }
+/* #2206: each chip says what it charges, small, on a second line (no wider chip). */
+.pos-divide .pos-divide-part {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+.pos-divide .pos-chip small {
+  margin-left: 0;
+  font-size: 12px;
+}
+/* The remembered split ("Faltan 2 de 3 personas · $33.33 c/u") takes its own row. */
+.pos-divide .pos-divide-left {
+  flex: 1 1 100%;
+}
+/* The table's guest count, before anyone pays: marked with a ring, never chosen. */
+.pos-divide .pos-chip.is-suggested {
+  border-color: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected);
+}
 /* "Otro monto" is the longest word: it gets the larger share so it never spills. */
 .pos-divide .pos-chip:last-child {
   flex-grow: 1.6;

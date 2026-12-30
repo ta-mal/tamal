@@ -860,6 +860,18 @@ can be charged, so every method shows "Caja cerrada. Abre el turno para cobrar."
 field at once, and the method's fields and **Cobrar** wait for the opening. Entry in
 `docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
 
+Design addition (#2206 "dividir-sigue", waiter loop r142, proposed, recommended default; not in
+the approved design): every **Entre N** chip shows what it charges on a small second line
+(`Entre 3 $33.34`), as the tip chips do. A table of 5 to 9 guests also gets **Entre 5** to
+**Entre 9**, and before anyone pays the guest count's chip is marked with a ring, never chosen.
+Once a guest paid one share, the sheet remembers the divisor: it opens on **Faltan 2 de 3
+personas · $33.33 c/u**, already chosen, on its own row above the chips (the last guest: **Falta
+1 de 3 personas · $33.33**), so "Entre 3" tapped again no longer charges a third of the rest by
+habit ($22.22). The split is read from the check's payments (each one share of the total by the
+same N), so it holds after a reload or a payment on another tablet; a typed amount, a dish added
+or a reversed payment drops it and the sheet is as before. The shares add up exactly to the bill
+($33.34 + $33.33 + $33.33). Entry `docs/decisions/entries/pos-sync/TM-2206.md`.
+
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
 (method, amount, tip, tendered, reference); the change is the order and the quick bills.

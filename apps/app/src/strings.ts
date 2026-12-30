@@ -1623,6 +1623,12 @@ export const S = {
       // Wording proposed (D22), not yet approved.
       divide: 'Dividir el pago',
       divideBy: (parts: number) => `Entre ${parts}`,
+      // DECISION (proposed, recommended default "dividir-sigue", #2206): after a share is paid,
+      // the guests left and what each pays, chosen when the sheet opens.
+      divideLeft: (left: number, parts: number, each: string) =>
+        left === 1
+          ? `Falta 1 de ${parts} personas · ${each}`
+          : `Faltan ${left} de ${parts} personas · ${each} c/u`,
       // DECISION (proposed, recommended default, waiter loop r26, #1695): "Juntar cuentas". Two or
       // more checks that have not paid split what they owe in equal parts, also after other
       // checks paid; the first by number takes the leftover centavo.
