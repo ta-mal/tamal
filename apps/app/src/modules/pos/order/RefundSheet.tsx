@@ -12,6 +12,13 @@ import { PinPad } from '../../../screens/PinPad';
 import { clock, formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
+import {
+  byCheck,
+  dishWhere,
+  otherCheckQuestion,
+  paymentWhere,
+  preselectedPayment,
+} from './refundChecks';
 import { useManagerPin } from './useManagerPin';
 import { useTipPaidOut } from './useTipPaidOut';
 
@@ -40,10 +47,8 @@ function livePayments(order: Order): Payment[] {
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1));
 }
 
-/** The one preselected: the last card payment, else the last one. */
-function preselected(payments: readonly Payment[]): Payment | null {
-  return [...payments].reverse().find((p) => p.method === 'card') ?? payments.at(-1) ?? null;
-}
+const chipText = (payment: Payment): string =>
+  T.paymentChip(methodName(payment), formatCentavos(payment.amount));
 
 /**
  * "Devolver un platillo" on a closed bill (#1679, proposed, recommended default
@@ -51,13 +56,15 @@ function preselected(payments: readonly Payment[]): Payment | null {
  * left), why, the payment the money goes back on (asked only with two or more), and one manager's
  * PIN. The bill stays closed. The tablet only writes it down: the panel after saving says what to
  * do with the card terminal or the drawer. No drawer figure is ever shown (a cashier counts blind).
+ * #2019: on a bill split into checks each dish says its seat and check and each payment its
+ * check; a dish preselects its own check's payment, and another check's payment asks first.
  */
 export function RefundSheet({ order, authority, onConfirm, onClose }: Props) {
   const lines = useMemo(() => {
     const byId = new Map((order.lines ?? []).map((l) => [l.id, l]));
-    return refundableLines(order).flatMap((r) => {
+    return byCheck(order, refundableLines(order)).flatMap((r) => {
       const line = byId.get(r.lineId);
-      return line === undefined ? [] : [{ ...r, name: line.name }];
+      return line === undefined ? [] : [{ ...r, name: line.name, where: dishWhere(order, line) }];
     });
   }, [order]);
   const payments = useMemo(() => livePayments(order), [order]);
@@ -65,9 +72,14 @@ export function RefundSheet({ order, authority, onConfirm, onClose }: Props) {
   const [reason, setReason] = useState<string | null>(null);
   const [paymentId, setPaymentId] = useState<string | null>(null);
   const [withTip, setWithTip] = useState(false);
+  const [agreed, setAgreed] = useState<string | null>(null);
   const [done, setDone] = useState<{ total: number; payment: Payment } | null>(null);
 
-  const payment = payments.find((p) => p.id === paymentId) ?? preselected(payments);
+  const chosenIds = useMemo(() => Object.keys(chosen), [chosen]);
+  const payment =
+    payments.find((p) => p.id === paymentId) ?? preselectedPayment(order, payments, chosenIds);
+  const question = otherCheckQuestion(order, payments, payment, chosenIds, chipText);
+  const asking = question !== null && question.key !== agreed;
   const items = useMemo(
     () =>
       lines.flatMap((l) => {
@@ -87,7 +99,7 @@ export function RefundSheet({ order, authority, onConfirm, onClose }: Props) {
   const over = total !== null && payment !== null && total > paymentLeft(order, payment.id);
   const tipPaidOut = useTipPaidOut(order, tipAvailable ? payment.id : null);
   const formReady =
-    items.length > 0 && reason !== null && payment !== null && total !== null && !over;
+    items.length > 0 && reason !== null && payment !== null && total !== null && !over && !asking;
 
   const confirm = useCallback(
     async (who: { id: string }, keys: RefundDishInput['authorizer']['keys']) => {
@@ -115,6 +127,7 @@ export function RefundSheet({ order, authority, onConfirm, onClose }: Props) {
   };
 
   if (done !== null) {
+    // TODO: #2051 on a split bill, name the card and its check here ("de la Cuenta 2").
     const money = formatCentavos(done.total);
     const how = howOf(done.payment);
     return (
@@ -158,7 +171,7 @@ export function RefundSheet({ order, authority, onConfirm, onClose }: Props) {
                   <button
                     key={l.lineId}
                     type="button"
-                    className="pos-chip"
+                    className={l.where === null ? 'pos-chip' : 'pos-chip pos-chip-two'}
                     aria-pressed={chosen[l.lineId] !== undefined}
                     disabled={pin.busy}
                     data-testid="refund-dish"
@@ -168,6 +181,7 @@ export function RefundSheet({ order, authority, onConfirm, onClose }: Props) {
                   >
                     {l.name}
                     {l.unitsLeft > 1 && !l.whole ? ` ×${String(l.unitsLeft)}` : ''}
+                    {l.where !== null && <small>{l.where}</small>}
                   </button>
                 ))}
               </div>
@@ -231,25 +245,59 @@ export function RefundSheet({ order, authority, onConfirm, onClose }: Props) {
                   {T.payment}
                 </span>
                 <div className="pos-quick">
-                  {payments.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={payment?.id === p.id}
-                      disabled={pin.busy}
-                      className="pos-chip"
-                      onClick={() => {
-                        setPaymentId(p.id);
-                      }}
-                    >
-                      {T.paymentChip(methodName(p), formatCentavos(p.amount))}
-                    </button>
-                  ))}
+                  {payments.map((p) => {
+                    const where = paymentWhere(order, p);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={payment?.id === p.id}
+                        disabled={pin.busy}
+                        className={where === null ? 'pos-chip' : 'pos-chip pos-chip-two'}
+                        onClick={() => {
+                          setPaymentId(p.id);
+                        }}
+                      >
+                        {chipText(p)}
+                        {where !== null && <small>{where}</small>}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
-            {total !== null && payment !== null && !over && (
+            {asking && (
+              <div className="pos-refund-ask" role="alert" data-testid="refund-other-check">
+                <p>{question.text}</p>
+                <div className="pos-quick">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-pos"
+                    disabled={pin.busy}
+                    onClick={() => {
+                      setAgreed(question.key);
+                    }}
+                  >
+                    {T.otherCheckYes}
+                  </button>
+                  {payments.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-pos"
+                      disabled={pin.busy}
+                      onClick={() => {
+                        setPaymentId(null);
+                        setAgreed(null);
+                      }}
+                    >
+                      {T.otherCheckChange}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {total !== null && payment !== null && !over && !asking && (
               <p className="notice" role="status" data-testid="refund-amount">
                 {T.back(formatCentavos(total), howOf(payment), methodName(payment))}
               </p>
@@ -318,7 +366,9 @@ export function RefundSheet({ order, authority, onConfirm, onClose }: Props) {
                     ? S.lock.checking
                     : ready
                       ? (pin.message ?? T.typePin(pin.pickedName))
-                      : T.choose
+                      : asking
+                        ? T.otherCheckFirst
+                        : T.choose
                 }
                 wait={
                   waitMs > 0 && manager !== null

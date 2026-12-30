@@ -72,7 +72,7 @@ export function useJoinNotice(floor: Floor | null) {
     },
     [labelOf, say],
   );
-  return { text, joined, joinedAway, joinedInto, joinedOnFloor, sentTwice };
+  return { text, say, joined, joinedAway, joinedInto, joinedOnFloor, sentTwice };
 }
 
 /** TM-2126: the sends already judged, for the whole session (a floor opened again says none twice). */

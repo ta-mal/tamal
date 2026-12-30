@@ -11,6 +11,8 @@ import { ClockRefused, measuredClockGap, PinAgain, type StaffTokens } from '../p
 import { lockAfterPinAgain } from '../pin/clockNote';
 import { serverClockMoves } from '../local/serverClock';
 import { ClockNote } from '../shell/ClockNote';
+import { useBackGuard } from '../shell/backGesture';
+import { ExitHint } from '../shell/ExitHint';
 import { connectionStatus } from '../connectivity/connectivity';
 import { useConnectivity } from '../connectivity/store';
 import { ConnectionNote } from '../shell/ConnectionNote';
@@ -167,11 +169,12 @@ export function HomeScreen({
   // `GET /v1/me` answers); until then a cook is on Cocina.
   const preferred = destinations.some((d) => d.key === backTo) ? backTo : landingFor(destinations);
   const { current, go, moved } = useDestination(destinations, preferred);
+  // TM-2140: the system Back steps back inside the POS; a second one in a row leaves.
+  useBackGuard();
   const currentKey = current?.key ?? null;
   useEffect(() => {
     noteWhere({ destination: currentKey });
   }, [currentKey]);
-  const mineKey = destinations.find((d) => d.key === 'pos.mine')?.key;
   // What every order the POS writes records: this person, on this tablet.
   // The server's word once it answered; until then what the snapshot gave this person. Keyed by
   // its content: the check repeats every minute and a same list must not rebuild the context
@@ -258,17 +261,10 @@ export function HomeScreen({
       context={{ strong: paired.location.name, rest: paired.name }}
       actions={
         <LeaveButton
-          staffId={person.id}
           onLock={() => {
-            onLock(null);
+            // TM-2046: the same person's PIN returns to the screen they left, as after an idle lock
+            onLock(null, true);
           }}
-          onSeeTables={
-            mineKey === undefined
-              ? null
-              : () => {
-                  go(mineKey);
-                }
-          }
         />
       }
       nav={
@@ -298,6 +294,7 @@ export function HomeScreen({
           />
         </div>
       </header>
+      <ExitHint />
       <ClockNote offsetMs={clockOff} />
       {current === null ? (
         // Nothing of the POS for this person: the rest needs the server's answer first.

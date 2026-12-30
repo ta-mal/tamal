@@ -97,17 +97,20 @@
   position: relative;
   grid-column: 1 / -1;
   height: 14px;
-  border-radius: 4px;
-  background: var(--secondary);
+  border-radius: 6px;
+  background: var(--bar-track);
 }
 .daily-track > span {
   position: absolute;
   inset-block: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--chart-neutral);
 }
-.daily-pieces :is(.is-sales, .is-rest) .daily-track > span {
-  background: var(--primary);
+.daily-pieces .is-sales .daily-track > span {
+  background: var(--sales);
+}
+.daily-pieces .is-rest .daily-track > span {
+  background: var(--profit);
 }
 .daily-pieces .is-rest {
   font-weight: 700;
@@ -151,7 +154,7 @@
   font-weight: 700;
 }
 .daily-week [aria-pressed='true'] .daily-bar {
-  background: var(--primary);
+  background: var(--sales);
 }
 .daily-rows li + li {
   border-top: 1px solid var(--border);
