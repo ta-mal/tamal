@@ -1,6 +1,7 @@
 import { type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import {
   type ApiClient,
+  type Centavos,
   isApiError,
   type Location,
   type MenuCategory,
@@ -139,10 +140,11 @@ const changedNotice = (dish: boolean, mark: boolean) =>
   !mark ? S.menu.changedMeanwhile : dish ? S.menu.bothChanged : S.menu.markChanged;
 
 /** The dish for the list: `saved` as one location sells it, with the price and the mark that the
- * list shows. Its version is the new one, so opening it again does not start from the old one. */
-const asListed = (saved: MenuItem, row: MenuItem): MenuItem => ({
+ * list shows. Its version is the new one, so opening it again does not start from the old one.
+ * `toAll` is the price that was just saved for every location, if one was. */
+const asListed = (saved: MenuItem, row: MenuItem, toAll?: Centavos | null): MenuItem => ({
   ...saved,
-  price: row.price,
+  price: toAll ?? row.price,
   is_available: !isSoldOut(row),
   sold_out: row.sold_out ?? null,
 });
@@ -173,6 +175,8 @@ type Lost =
       marks: Record<string, boolean>;
       /** The price that went out for every location, when it did. */
       everywhere?: number;
+      /** It was archived after that, and that answer did not come either. */
+      archiving?: true;
     }
   | { k: 'archive' };
 
@@ -465,7 +469,15 @@ export function DishPanel({
       // The dish's own price is one location's: only each of them says if it went to all.
       everywhere === undefined
         ? []
-        : Promise.all(locations.map((l) => readAt(view.current.id, l.id))),
+        : Promise.all(
+            locations.map((l) =>
+              readAt(view.current.id, l.id).catch((error: unknown) => {
+                // A dish of one location alone is not there for the others.
+                if (!noAnswer(error) && isApiError(error) && error.status === 404) return null;
+                throw error;
+              }),
+            ),
+          ),
       ...places.map(([at]) => readAt(view.current.id, at)),
     ]);
     if (fresh.is_active === false) return 'archived' as const;
@@ -474,12 +486,15 @@ export function DishPanel({
       dish.stored ||
       (everywhere !== undefined &&
         fresh.version !== view.current.version &&
-        prices.every((d) => d.price === everywhere));
+        prices.every((d) => d === null || d.price === everywhere));
+    /** How many of the changes since are this panel's: each request moves the version by one. */
+    let ours = stored ? 1 : 0;
     let markMoved = false;
     const settled: Record<string, Mark> = {};
     places.forEach(([at, mark], n) => {
       const result = settleMark(mark, change.marks[at], marked[n] ?? fresh);
       settled[at] = result.mark;
+      if (result.stored && (locations.length > 1 || !stored)) ours += 1;
       stored ||= result.stored;
       markMoved ||= result.others;
     });
@@ -490,7 +505,9 @@ export function DishPanel({
     setPriceTyped(toAll);
     adopt(next);
     onChanged();
-    return { view: next, stored, markMoved, dishMoved: dish.others, toAll };
+    // Another location's price does not show here: the version says that somebody changed something.
+    const dishMoved = dish.others || fresh.version - view.current.version > ours;
+    return { view: next, stored, markMoved, dishMoved, toAll };
   }
 
   /** Closing with a write in doubt: the server is asked first, so nobody leaves believing that
@@ -616,6 +633,7 @@ export function DishPanel({
         const fresh = await readAt(view.current.id, '');
         unsettled = false;
         setLost(null);
+        warned.current = false;
         if (fresh.is_active === false) {
           onDone(S.menu.archived(view.current.name), { removed: view.current.id });
           return;
@@ -700,6 +718,10 @@ export function DishPanel({
         priceChoice && priceAt === '' && toAll,
       );
       if (body === null && waiting.length === 0) {
+        if (lost?.k === 'change' && lost.archiving === true) {
+          setProblem(S.menu.notArchived);
+          return;
+        }
         // The save with no answer had gone in, whole.
         if (wasStored) onDone(S.menu.saved(dish.name), dish);
         else setProblem(S.menu.nothingChanged);
@@ -747,7 +769,9 @@ export function DishPanel({
             ? S.menu.backOnSaleDone(saved.name)
             : S.menu.soldOutDone(saved.name),
         // with several locations the answer to a mark is the dish as that place sells it
-        locations.length > 1 && waiting.length > 0 ? asListed(saved, dish) : saved,
+        locations.length > 1 && waiting.length > 0
+          ? asListed(saved, dish, body !== null && !('location_id' in body) ? body.price : null)
+          : saved,
       );
     } catch (error) {
       setProblem(unsettled && noAnswer(error) ? S.menu.unread : words(error, S.menu.noAnswer));
@@ -756,6 +780,7 @@ export function DishPanel({
       } else if (trying !== null && (noAnswer(error) || sent.last !== null)) {
         // Some of it may be stored: the next save, or closing, reads the dish before anything.
         setLost(trying);
+        warned.current = false;
         if (sent.last !== null) setPriceTyped(false);
         onChanged();
       } else if (view !== null && isApiError(error) && error.code === 'version_conflict') {
@@ -787,7 +812,10 @@ export function DishPanel({
       setConfirming(false);
       setProblem(words(error, S.menu.noAnswer));
       if (noAnswer(error)) {
-        setLost((before) => before ?? { k: 'archive' });
+        warned.current = false;
+        setLost((before) =>
+          before?.k === 'change' ? { ...before, archiving: true } : { k: 'archive' },
+        );
         onChanged();
       }
     } finally {

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
-import { dishPanel, fillDish, newDish, openDish, openMenu, said } from './menu-helpers';
+import { dishPanel, dishRow, fillDish, newDish, openDish, openMenu, said } from './menu-helpers';
 import { makeDishes, OWNER, post, unique } from './r6-helpers';
 
 /**
@@ -184,6 +184,85 @@ test("after a lost save, one location's new price does not go to the others", as
   await expect(dishPanel(page)).toHaveCount(0);
   expect((await server.read(id, CENTRO)).price).toBe(6000);
   expect((await server.read(id, POLANCO)).price).toBe(4500);
+});
+
+for (const arrives of [false, true])
+  test(`a price for every location does not undo one location's, after a lost save that ${arrives ? 'went in' : 'did not'}`, async ({
+    page,
+  }) => {
+    const server = await realRules(page, true);
+    const name = unique('Pisado');
+    const [id = ''] = await makeDishes(page, [name]);
+    await openMenu(page);
+    await openDish(page, name);
+    await price(page).fill('52');
+    await loseOnePatch(page, arrives ? (body) => server.patch(id, body) : null);
+    await save(page);
+    await expect(alert(page)).toContainText('No llegó la respuesta');
+    await server.patch(id, { price: 6000, location_id: POLANCO });
+    if (arrives) await price(page).fill('55');
+    await save(page);
+    await expect(alert(page)).toContainText(CHANGED);
+    expect((await server.read(id, POLANCO)).price).toBe(6000);
+  });
+
+test('a lost price of a dish that only one location sells is saved again', async ({ page }) => {
+  const server = await realRules(page, true);
+  const name = unique('Propio');
+  const [id = ''] = await makeDishes(page, [name]);
+  // As `menu_reads.answer_location`: it is not there for another location.
+  await page.route(DISH, (route) =>
+    route.request().method() === 'GET' && route.request().url().includes(POLANCO)
+      ? route.fulfill(failure(404, 'not_found', 'No se encontró.'))
+      : route.fallback(),
+  );
+  await openMenu(page);
+  await openDish(page, name);
+  await price(page).fill('52');
+  await loseOnePatch(page, null);
+  await save(page);
+  await expect(alert(page)).toContainText('No llegó la respuesta');
+  await save(page);
+  await expect(dishPanel(page)).toHaveCount(0);
+  expect((await server.read(id)).price).toBe(5200);
+});
+
+test('a price for every location and a mark saved together: the list has the new price', async ({
+  page,
+}) => {
+  const server = await realRules(page, true);
+  const name = unique('Precio y marca');
+  await makeDishes(page, [name]);
+  await openMenu(page);
+  await openDish(page, name);
+  server.net.slowList = true;
+  await price(page).fill('52');
+  await press(page, 'Marcar como agotado');
+  await save(page);
+  await expect(dishPanel(page)).toHaveCount(0);
+  await expect(dishRow(page, name)).toContainText('$52.00', { timeout: 2000 });
+});
+
+test('a lost save that went in, then an archive that did not: it says it was not archived', async ({
+  page,
+}) => {
+  const server = await realRules(page);
+  const name = unique('Dudoso');
+  const [id = ''] = await makeDishes(page, [name]);
+  await openMenu(page);
+  await openDish(page, name);
+  await price(page).fill('52');
+  await loseOnePatch(page, (body) => server.patch(id, body));
+  await page.route(DISH, (route) =>
+    route.request().method() === 'DELETE' ? route.abort('connectionreset') : route.fallback(),
+  );
+  await save(page);
+  await expect(alert(page)).toContainText('No llegó la respuesta');
+  await press(page, 'Archivar');
+  await press(page, 'Sí, archivar');
+  await expect(alert(page)).toContainText('No llegó la respuesta');
+  await save(page);
+  await expect(alert(page)).toContainText('No se archivó');
 });
 
 test('the same price for every location, its answer lost: closing says it was saved', async ({
