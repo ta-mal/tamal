@@ -19,6 +19,7 @@ import { animationsEnded } from './shell-helpers';
 const SHOTS = process.env.TAMAL_SHOTS_DIR;
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-30T12:00:00-06:00'));
+  await changeBefore(page, '9999', () => undefined);
 });
 // a request still on its way when a test ends must not fail it
 test.afterEach(async ({ page }) => {
@@ -27,7 +28,8 @@ test.afterEach(async ({ page }) => {
 
 const STATEMENT = '**/v1/finance/income-statement?*';
 const startOf = (url: string) => new URL(url).searchParams.get('start') ?? '';
-/** The figures of the statements that start before `date`. */
+/** The figures of the statements that start before `date`; the mock says that every one after
+ *  November has imported days, which would compare only the sales. */
 const changeBefore = (page: Page, date: string, change: (body: Statement) => void) =>
   page.route(STATEMENT, async (route) => {
     if (startOf(route.request().url()) >= date) {
@@ -36,6 +38,7 @@ const changeBefore = (page: Page, date: string, change: (body: Statement) => voi
     }
     const response = await route.fetch();
     const body = (await response.json()) as Statement;
+    body.total.quality.missing_es = [];
     change(body);
     await route.fulfill({ response, json: body });
   });
@@ -116,11 +119,12 @@ const cutFields = (page: Page) =>
     fields.flatMap((f) => {
       const style = getComputedStyle(f);
       const text =
-        f instanceof HTMLSelectElement ? (f.selectedOptions[0]?.text ?? '') : '30/12/2026 ';
+        f instanceof HTMLSelectElement ? (f.selectedOptions[0]?.text ?? '') : '30/12/2026';
       const pen = document.createElement('canvas').getContext('2d');
       if (pen === null) return ['no canvas'];
       pen.font = style.font;
-      const icon = f instanceof HTMLSelectElement ? 0 : 18;
+      // the calendar and the air between day, month and year; at 320 the calendar is not drawn
+      const icon = f instanceof HTMLSelectElement ? 0 : window.innerWidth < 340 ? 10 : 30;
       const spacing = (Number.parseFloat(style.letterSpacing) || 0) * text.length;
       const room =
         f.clientWidth -
@@ -155,6 +159,7 @@ test('C1: nothing is compared, nor asked for, until it is', async ({ page }) => 
 
 test('C2: a whole month against another goes by total', async ({ page }) => {
   // November has 30 days and October 31
+  await changeBefore(page, '2026-11-02', (body) => setTotal(body, 18_450_000, 10_497_662));
   await changeBefore(page, '2026-11-01', (body) => setTotal(body, 17_120_000, 9_120_000));
   await openSummary(page);
   await pickPeriod(page, 'Mes pasado');
@@ -177,6 +182,7 @@ test('C2: a whole month against another goes by total', async ({ page }) => {
 });
 
 test('C3: 28 days against 31 go per day, and it says so', async ({ page }) => {
+  await changeBefore(page, '2026-11-03', (body) => setTotal(body, 18_450_000, 10_497_662));
   await changeBefore(page, '2026-11-02', (body) => setTotal(body, 20_427_140, 10_000_000));
   await openThere(page, 'periodo=fechas&desde=2026-11-02&hasta=2026-11-29');
   await compare(page);
@@ -306,7 +312,8 @@ test('the options take 0.4 s to unfold, and none with reduced motion', async ({ 
   const more = page.locator('.date-row-more');
   await expect(more).toHaveCSS('transition-duration', '0.4s');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(more).toHaveCSS('transition-duration', '0s');
+  // the whole app's rule: a hundredth of a millisecond
+  await expect(more).toHaveCSS('transition-duration', '1e-05s');
   await compare(page);
   await expect(line(page)).toHaveCSS('animation-name', 'none');
 });
@@ -326,6 +333,7 @@ test('the figures stay while the other period is read, and a slow answer never l
     }
     const response = await route.fetch();
     const body = (await response.json()) as Statement;
+    body.total.quality.missing_es = [];
     setTotal(body, 9_900_000, 900_000);
     await gate;
     await route.fulfill({ response, json: body });
@@ -421,6 +429,7 @@ for (const [name, size] of [
         const response = await route.fetch();
         const body = (await response.json()) as Statement;
         const times = startOf(route.request().url()) < '2026-11-02' ? 80 : 100;
+        body.total.quality.missing_es = [];
         for (const { lines } of [body.total, ...body.periods])
           for (const key of Object.keys(lines))
             if (typeof lines[key] === 'number') lines[key] = lines[key] * times;

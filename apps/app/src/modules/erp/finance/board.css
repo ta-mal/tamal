@@ -442,6 +442,16 @@
   font-weight: 700;
 }
 
+@media (max-width: 599px) {
+  /* "Antes 43.1%" in one line beside the profit */
+  .board-block.is-margin {
+    padding-inline: 10px;
+  }
+  .board-block .board-before {
+    font-size: 0.8125rem;
+    letter-spacing: -0.02em;
+  }
+}
 @media (max-width: 379px) {
   .board-block {
     padding-inline: 10px;
