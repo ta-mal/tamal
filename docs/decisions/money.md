@@ -48,13 +48,14 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
 ### 2026-12-30 · Sales by payment method and the day of a dish refund (TM-2237)
 
 - Status: active
-- Decided by: Arturo (issue #2237, "Decisiones que aplican", only the unmarked rules below, and in chat on 2026-12-30 for "Vendidos"). ERMO has not reviewed the contract change.
+- Decided by: Arturo (issue #2237, "Decisiones que aplican", only the unmarked rules below, and in chat on 2026-12-30 for "Vendidos" and the $0 bill). ERMO has not reviewed the contract change.
 - Why: the owner needs to see what sold by method and the same amount in every table when a dish from an earlier bill is refunded.
 - What it means:
   - Only closed bills count as sales. Each payment contributes its `amount` to its own method, excluding change. Tips have a separate column and never count as sales.
   - All four tables deduct dish refunds on the refund's business date within `REFUND_REACH_DAYS`. The payment named by `DishRefundData.payment_id` determines the method. The API and mock use `day_sales` in integer centavos.
   - In dated dish rows, deduct returned paid units only when both the bill and the refund fall within the requested business dates. Refunds of earlier bills still reduce sales in centavos on the refund date.
-  - (proposed) Exclude reversed payments and QR payments in review. Apply payments in time and id order up to the discounted bill total. Show "Sin cobro" only for a shortfall. Count a mixed bill once per method and once overall.
+  - (proposed) Exclude reversed payments and QR payments in review. Apply payments in time and id order up to the discounted bill total. Count a bill once in each method a standing payment names, even when a late discount leaves that payment no sale, and once overall. Show "Sin cobro" for a shortfall.
+  - (Arturo, 2026-12-30) A closed $0 bill (a courtesy) that no standing payment names also goes under "Sin cobro", as one bill and $0. With a standing payment it stays with that method.
   - (proposed) Include tips on open bills. Deduct returned tips from the method and the total independently, each down to zero. The rows' tips can therefore sum to more than the total.
   - (proposed) Reportes requests separate dated refunds with `item_refunds_by_date=true`. The default preserves the installed tablets' ranking. Use "Sin platillo" for refunds over the rule or when only part of a whole-bill refund falls in the period.
 - Links: [#2237](https://github.com/ta-mal/tamal/issues/2237), `docs/tamal/03-api-contract.md` ("Today's sales"), `packages/pos-core/src/tamal_pos_core/day_sales.py`.

@@ -1199,8 +1199,9 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     "the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta "
     "neta (con IVA)\" and the rows add up to the total's. TM-2237 extends this to `item` with "
     "`item_refunds_by_date=true` and to `payment_method` (up to 7 days). The latter groups by "
-    "payment method, with tips separate, each mixed bill counted once per method and once in "
-    "the total, and any unpaid balance under `unpaid`.",
+    "payment method, with tips separate, each bill counted once per method its standing payments "
+    "name and once in the total. `unpaid` has any unpaid balance and the $0 bills that no "
+    "standing payment names.",
     responses={
         404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
         422: {"model": ErrorResponse, "description": "`validation_error`."},

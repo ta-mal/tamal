@@ -1392,8 +1392,10 @@ Both follow the same `day_refunds` rule as hour and waiter above. For every row 
 
 - `payment_method` keys rows by payment method (the corte's Spanish labels). Each standing payment of a closed
   ticket contributes its `amount`, excluding change and tips. Reversals and QR in review contribute nothing.
-  Payments count in time and id order up to the discounted bill total. Only a shortfall creates `unpaid` ("Sin cobro").
-  `tickets` counts each bill once per method used and once in the total. A refund follows its `payment_id`.
+  Payments count in time and id order up to the discounted bill total. `unpaid` ("Sin cobro") appears for a
+  shortfall or for a closed $0 bill (a courtesy) that no standing payment names: one ticket and $0.
+  `tickets` counts each bill once per method that a standing payment names, even when a late discount leaves that
+  payment no sale, and once in the total. A refund follows its `payment_id`.
   `tips` includes standing payments of open bills too, less tips returned, floored at zero per method and independently
   for the total, as for waiters.
 - `item` with the flag counts paid units sold in the requested business dates, less units from those sales returned

@@ -4290,6 +4290,7 @@ export interface SalesRow {
   label: string;
   /** Centavos, >= 0. */
   net_sales: Centavos;
+  /** For payment_method, a closed bill counts once in each method that one of its standing payments names (not reversed, no QR in review), even when a late discount leaves that payment no sale, and once in the total. `unpaid` counts the bills with a balance and the $0 bills (a courtesy) that no standing payment names. */
   tickets?: number | null;
   tips?: Centavos | null;
   /** For item with item_refunds_by_date=true, paid units sold in the requested business dates less returns of those units within the same dates. Returns of earlier sales affect dish_refunds only. By default item keeps the tablet ranking. */

@@ -41,7 +41,9 @@ days, by hour, waiter, dish or payment method, from the POS documents (`GET /v1/
   per payment method.
 
 - **By payment method** (TM-2237): split closed bills over standing payment amounts, with
-  any balance under "Sin cobro". A mixed bill counts once per method and once in the total.
+  any balance under "Sin cobro". A bill counts once in each method a standing payment names,
+  even when a late discount leaves that payment no sale, and once in the total. "Sin cobro"
+  also counts a $0 bill (a courtesy) that no standing payment names: one ticket, no money.
   Each refund comes off its payment's method.
 - **By dish**: by default the tablet ranking (#1859) already excludes refunded units and
   money from each row. Only its total carries `dish_refunds`. The office opts into dated
@@ -297,17 +299,13 @@ def _by_method(
     for order in closed:
         # As in sales_by_waiter, a late discount can leave more paid than sold.
         left = order.totals.total
-        used: set[str] = set()
-        for pay in sorted(
-            by_order.get(order.id, []), key=lambda p: (instant_ms(p.created_at), p.id)
-        ):
-            if not left:
-                break
+        pays = by_order.get(order.id, [])
+        used: set[str] = {pay.method for pay in pays}
+        for pay in sorted(pays, key=lambda p: (instant_ms(p.created_at), p.id)):
             amount = min(left, pay.amount)
             sold[pay.method] += amount
-            used.add(pay.method)
             left -= amount
-        if left:
+        if left or not used:
             sold["unpaid"] += left
             used.add("unpaid")
         bills.update(used)
@@ -325,5 +323,5 @@ def _by_method(
             refunds=capped([back[method]]),
         )
         for method, label in _METHODS.items()
-        if method in sold or method in tips or method in back
+        if method in bills or method in tips or method in back
     ]

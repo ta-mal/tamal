@@ -372,7 +372,8 @@ const TRIES = 3;
 
 /**
  * The API answers each grouping for up to a week. If a bill closed or a refund came in
- * since the figures loaded, read them again (`onSold`) so the page shows one total.
+ * since the figures loaded, read them again (`onSold`) so the page shows one total. When the
+ * figures are the newer ones, the table is read again, once each time they change: never a loop.
  * Changing dates removes the old table while the new figures load.
  */
 function Grouped({
@@ -426,8 +427,12 @@ function Grouped({
     onExpired,
     T.error,
   );
-  if (answer === null)
-    return failed === null ? <Loading /> : <Failed text={failed} onRetry={reload} />;
+  const { sales, tickets } = sold;
+  const matches = answer !== null && isSame(soldIn(answer), { sales, tickets });
+  useEffect(() => {
+    if (answer !== null && !isSame(soldIn(answer), { sales, tickets })) reload();
+  }, [answer, sales, tickets, reload]);
+  if (!matches) return failed === null ? <Loading /> : <Failed text={failed} onRetry={reload} />;
   const { total } = answer;
   return (
     <SalesTable

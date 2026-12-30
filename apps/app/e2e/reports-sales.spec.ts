@@ -305,6 +305,63 @@ test('bills that never stop closing end in "Intentar de nuevo", not in a loop no
   await expect(total(page)).toContainText(await figure(page, 'sales').innerText());
 });
 
+for (const name of ['Mesero', 'Hora', 'Platillo', 'Forma de pago'])
+  test(`TM-2237: away and back while a bill closes, "${name}" follows the newer figures`, async ({
+    page,
+  }) => {
+    let bills = 3;
+    let busy = false;
+    const seen = await serve(page, (date) => {
+      if (date === TODAY && busy) bills += 1;
+      return date === TODAY ? { bills, each: 30_000 } : known(date);
+    });
+    await open(page);
+    await by(page, name).click();
+    await expect(total(page)).toContainText('$1,902');
+    /** To last week and back before it loads: the table answers, and then the figures do. */
+    const awayAndBack = async (meanwhile: () => void) => {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((done) => {
+        release = done;
+      });
+      // the figures ask day by day, the table for the whole period
+      const hold = async (route: Route) => {
+        const q = new URL(route.request().url()).searchParams;
+        if (q.get('start') === q.get('end')) await gate;
+        await route.fallback();
+      };
+      await page.route(SALES, hold);
+      await pickPeriod(page, 'Semana pasada');
+      await expect(page.locator('[data-figure]')).toHaveCount(0);
+      await pickPeriod(page, 'Esta semana');
+      await expect(total(page)).toContainText(await figure(page, 'sales').innerText());
+      meanwhile();
+      release();
+      await page.unroute(SALES, hold);
+    };
+    await awayAndBack(() => {
+      bills += 1;
+    });
+    await expect(figure(page, 'sales')).toHaveText('$2,202');
+    await expect(figure(page, 'tickets')).toHaveText('8');
+    await expect(total(page)).toContainText('$2,202');
+    // bills that never stop closing: it gives up, with no second total and no loop
+    await page.waitForLoadState('networkidle');
+    await awayAndBack(() => {
+      busy = true;
+    });
+    await expect(page.getByRole('alert')).toHaveText('No pudimos cargar las ventas.');
+    await expect(table(page)).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    const asked = seen.asked.length;
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+    expect(seen.asked).toHaveLength(asked);
+    busy = false;
+    await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(table(page)).toBeVisible();
+    await expect(total(page)).toContainText(await figure(page, 'sales').innerText());
+  });
+
 test('the keyboard goes over the points of a chart', async ({ page }) => {
   await serve(page);
   await open(page);
@@ -555,6 +612,58 @@ test('TM-2237: a card refund without a new sale shows up on its own day', async 
     await expect(total(page)).toContainText('−$85');
     await expect(figure(page, 'sales')).toHaveText('−$85');
     if (name === 'Platillo') await expect(rows(page)).toHaveText(['Gringa0−$85']);
+  }
+});
+
+test('TM-2237: beside the side menu no amount of the payment table is cut', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let sales = 0;
+  await page.route(SALES, async (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    const [start, group] = [q.get('start') ?? '', q.get('group_by')];
+    const amounts = {
+      net_sales: sales,
+      tips: Math.round(sales / 10),
+      tickets: 45,
+      dish_refunds: 0,
+    };
+    const none = { tips: 0, tickets: 1, dish_refunds: 0 };
+    const of =
+      group === 'payment_method'
+        ? [
+            row({ ...amounts, key: 'cash', label: 'Efectivo' }),
+            row({ ...none, key: 'transfer', label: 'Transferencia' }),
+          ]
+        : [row({ ...amounts, key: `${start}T14:00`, label: '14:00' })];
+    await route.fulfill({
+      json: {
+        location_id: null,
+        start,
+        end: q.get('end'),
+        group_by: group,
+        rows: of,
+        total: row(amounts),
+      },
+    });
+  });
+  for (sales of [35_845_050, 123_456_750, 1_234_567_850]) {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await open(page, 'periodo=fechas&desde=2026-12-30&hasta=2026-12-30&por=pago');
+    await expect(rows(page)).toHaveCount(2);
+    for (const width of [559, 560, 599, 600, 610, 620, 630, 640, 660, 680, 700, 719, 720, 768]) {
+      await page.setViewportSize({ width, height: 820 });
+      const cut = await page.locator('.sales-by').evaluate((card) => {
+        const edge = card.getBoundingClientRect().right;
+        return Array.from(card.querySelectorAll('.sales-table .num'))
+          .filter((cell) => {
+            const text = document.createRange();
+            text.selectNodeContents(cell);
+            return text.getBoundingClientRect().right > edge;
+          })
+          .map((cell) => cell.textContent);
+      });
+      expect(cut, `${String(sales)} at ${String(width)} px`).toEqual([]);
+    }
   }
 });
 

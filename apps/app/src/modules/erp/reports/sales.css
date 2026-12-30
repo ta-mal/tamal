@@ -30,6 +30,7 @@
   min-width: 0;
   padding: 0;
   overflow: hidden;
+  container: sales-by / inline-size;
 }
 .sales-by-head {
   display: flex;
@@ -81,8 +82,8 @@
   }
 }
 
-/* Give the method its own line so both amounts still have room on a phone. */
-@media (max-width: 559px) {
+/* Give the method its own line so both amounts still have room: on a phone, or beside the menu. */
+@container sales-by (max-width: 559px) {
   .sales-methods {
     display: grid;
     grid-template-columns: minmax(max-content, 26fr) minmax(max-content, 41fr) minmax(

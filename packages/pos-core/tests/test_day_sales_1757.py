@@ -16,7 +16,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from pos_documents import T0, at, event, line, order, payment, reversal, shift, uid
+from pos_documents import T0, at, discount, edit, event, line, order, payment, reversal, shift, uid
 
 from tamal_contracts import pos as p
 from tamal_contracts.finance import SalesGroupBy
@@ -231,3 +231,41 @@ def test_payments_stop_at_the_discounted_bill_total_in_time_order() -> None:
         [bill], group_by=SalesGroupBy.payment_method, start=DAY, end=DAY, timezone=ZONE
     )
     assert [(r.key, r.net_sales) for r in rows] == [("cash", 5000), ("card", 4000)]
+
+
+def _methods(*bills: p.Order) -> tuple[list[tuple[str, int, int, int | None]], int | None]:
+    """(label, sales, tips, tickets) of each row, and the tickets of the total."""
+    rows, total = day_sales(
+        bills, group_by=SalesGroupBy.payment_method, start=DAY, end=DAY, timezone=ZONE
+    )
+    assert sum(r.net_sales for r in rows) == total.net_sales
+    return [(r.label, r.net_sales, r.tips or 0, r.tickets) for r in rows], total.tickets
+
+
+def test_a_late_discount_leaves_the_bill_counted_in_each_method_it_used() -> None:
+    bill = _bill(1, 17000, who=ANA, closed_t=10)
+    pays = [payment(1, 8500, method="cash", t=8), payment(2, 8500, t=9, tip=2000)]
+    bill = edit(bill, 20, payments=pays, discount=discount("50", t=20))
+    assert _methods(bill) == ([("Efectivo", 8500, 0, 1), ("Tarjeta", 0, 2000, 1)], 1)
+    # a reversed payment did not use its method
+    gone = pays[1].model_copy(update={"reversal": reversal(30)})
+    assert _methods(edit(bill, 30, payments=[pays[0], gone])) == ([("Efectivo", 8500, 0, 1)], 1)
+    # nor did a QR in review
+    qr = payment(2, 8500, method="qr", t=9)
+    flagged = edit(bill, 30, payments=[pays[0], qr], flags=[p.SyncFlag.device_qr_fact])
+    assert _methods(flagged) == ([("Efectivo", 8500, 0, 1)], 1)
+
+
+def test_a_zero_bill_is_unpaid_unless_a_standing_payment_names_a_method() -> None:
+    free = p.Discount(kind=p.DiscountKind.courtesy, reason_code="x", at=at(1), by=ANA)
+    bill = edit(_bill(1, 8500, who=ANA, closed_t=10), 20, payments=[], discount=free)
+    assert bill.totals.total == 0
+    assert _methods(bill) == ([("Sin cobro", 0, 0, 1)], 1)
+    # paid first, freed later (the contract has no payment of $0)
+    early = payment(1, 8500, method="cash", t=9, tip=500)
+    assert _methods(edit(bill, 30, payments=[early])) == ([("Efectivo", 0, 500, 1)], 1)
+    gone = early.model_copy(update={"reversal": reversal(30)})
+    assert _methods(edit(bill, 30, payments=[gone])) == ([("Sin cobro", 0, 0, 1)], 1)
+    # a paid bill the same day: the free one adds a ticket and no money
+    paid = _bill(2, 4000, who=BETO, closed_t=12)
+    assert _methods(bill, paid) == ([("Tarjeta", 4000, 0, 1), ("Sin cobro", 0, 0, 1)], 2)
