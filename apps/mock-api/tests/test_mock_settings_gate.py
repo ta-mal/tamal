@@ -79,9 +79,25 @@ def test_chart_colors_are_remembered_and_only_the_palettes_are_taken() -> None:
     client.patch("/v1/settings", json={"chart_colors": before})
 
 
-def test_a_category_without_a_color_gets_the_first_free_one() -> None:
+def test_a_category_is_remembered_with_the_first_free_color() -> None:
+    mine = TestClient(app, headers={"X-Mock-Scope": str(uuid4())})
     url = "/v1/finance/expense-categories"
-    used = [c["color"] for c in client.get(url).json()["items"]]
+    used = [c["color"] for c in mine.get(url).json()["items"]]
     assert used == ["naranja", "lila", "celeste", "rosa"]
-    assert client.post(url, json={"name": "Publicidad"}).json()["color"] == "amarillo"
-    assert client.post(url, json={"name": "Local", "color": "rosa"}).json()["color"] == "rosa"
+    key = {"Idempotency-Key": str(uuid4())}
+    made = mine.post(url, json={"name": "Publicidad"}, headers=key).json()
+    assert made["color"] == "amarillo"
+    assert mine.post(url, json={"name": "Publicidad"}, headers=key).json() == made
+    assert mine.post(url, json={"name": "Local", "color": "rosa"}).json()["color"] == "rosa"
+    again = mine.post(url, json={"name": "Publicidad"})
+    assert (again.status_code, again.json()["error"]["code"]) == (409, "conflict")
+
+    one = f"{url}/{made['id']}"
+    off = mine.patch(one, json={"is_active": False, "version": 1})
+    assert (off.status_code, off.json()["version"]) == (200, 2)
+    stale = mine.patch(one, json={"name": "Anuncios", "version": 1})
+    assert stale.json()["error"]["code"] == "version_conflict"
+    assert mine.patch(one, json={"name": "Local"}).json()["error"]["code"] == "conflict"
+    names = [c["name"] for c in mine.get(url).json()["items"]]
+    assert "Local" in names and "Publicidad" not in names
+    assert off.json() in mine.get(url, params={"include_inactive": True}).json()["items"]

@@ -10,7 +10,7 @@ from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.catalog import MenuItem
-from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page, PaletteColor
+from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import alerts, costs, demo, ingredient_import, losses, purchasing
 from tamal_mock_api.costs import SeesCosts, Spends
@@ -869,11 +869,6 @@ def get_dish_cost(
 FINANCE = "Finance"
 
 
-def _least_used_color() -> PaletteColor:
-    used = [c.color for c in demo.EXPENSE_CATEGORIES]
-    return min(PaletteColor, key=used.count)
-
-
 crud(
     router,
     "/finance/expense-categories",
@@ -883,13 +878,13 @@ crud(
     resource=f.ExpenseCategory,
     create=f.ExpenseCategoryCreate,
     update=f.ExpenseCategoryUpdate,
-    items=lambda: demo.EXPENSE_CATEGORIES,
+    items=lambda: STATE.inventory.categories,
     read=P.finance_read,
     write=P.finance_write,
     what_es="expense category",
-    build=lambda b: f.ExpenseCategory(
-        id=uuid4(), version=1, **{**b.model_dump(), "color": b.color or _least_used_color()}
-    ),
+    build=lambda b: STATE.inventory.create_category(b),
+    patch=lambda old, body: STATE.inventory.edit_category(old, body),
+    once=lambda *a: purchasing.once(STATE.inventory, *a),
 )
 
 
