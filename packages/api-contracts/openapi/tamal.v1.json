@@ -1512,6 +1512,40 @@
         "title": "Changes[Table]",
         "type": "object"
       },
+      "ChartColors": {
+        "additionalProperties": false,
+        "description": "The color of each concept in the charts. Profit and sales keep their own fixed colors.",
+        "properties": {
+          "commissions": {
+            "$ref": "#/components/schemas/PaletteColor"
+          },
+          "dish_cost": {
+            "$ref": "#/components/schemas/PaletteColor"
+          },
+          "expenses": {
+            "$ref": "#/components/schemas/PaletteColor"
+          },
+          "fixed_costs": {
+            "$ref": "#/components/schemas/PaletteColor"
+          },
+          "payroll": {
+            "$ref": "#/components/schemas/PaletteColor"
+          },
+          "supplies": {
+            "$ref": "#/components/schemas/PaletteColor"
+          }
+        },
+        "required": [
+          "supplies",
+          "payroll",
+          "expenses",
+          "fixed_costs",
+          "commissions",
+          "dish_cost"
+        ],
+        "title": "ChartColors",
+        "type": "object"
+      },
       "Check": {
         "additionalProperties": false,
         "description": "One bill. Every order has at least one. The checks of an order and their numbers are\none fact, the split: it changes whole, with the clock `Order.changed_at.split`.",
@@ -3711,6 +3745,9 @@
       "ExpenseCategory": {
         "additionalProperties": false,
         "properties": {
+          "color": {
+            "$ref": "#/components/schemas/PaletteColor"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -3739,6 +3776,7 @@
           "id",
           "name",
           "kind",
+          "color",
           "version"
         ],
         "title": "ExpenseCategory",
@@ -3747,6 +3785,17 @@
       "ExpenseCategoryCreate": {
         "additionalProperties": false,
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaletteColor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: the first color no category uses; with the ten used, the least used."
+          },
           "kind": {
             "$ref": "#/components/schemas/ExpenseKind",
             "default": "variable"
@@ -3767,6 +3816,16 @@
       "ExpenseCategoryUpdate": {
         "additionalProperties": false,
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaletteColor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "is_active": {
             "anyOf": [
               {
@@ -10837,6 +10896,23 @@
           "typed"
         ],
         "title": "PairingWay",
+        "type": "string"
+      },
+      "PaletteColor": {
+        "description": "The closed palette for expense categories and charts (TM-2056). The key travels, never a\nhex code: each app decides how a color looks. The order is the one new categories take.",
+        "enum": [
+          "naranja",
+          "lila",
+          "celeste",
+          "rosa",
+          "amarillo",
+          "azul",
+          "lima",
+          "arena",
+          "durazno",
+          "gris"
+        ],
+        "title": "PaletteColor",
         "type": "string"
       },
       "Payment": {
@@ -18713,6 +18789,9 @@
             "title": "Cash Movement Reasons",
             "type": "array"
           },
+          "chart_colors": {
+            "$ref": "#/components/schemas/ChartColors"
+          },
           "currency": {
             "const": "MXN",
             "default": "MXN",
@@ -18800,6 +18879,7 @@
           "discount_reasons",
           "cash_movement_reasons",
           "waste_reasons",
+          "chart_colors",
           "version"
         ],
         "title": "TenantSettings",
@@ -18837,6 +18917,17 @@
               }
             ],
             "title": "Cash Movement Reasons"
+          },
+          "chart_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChartColors"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All six concepts: it replaces the saved ones."
           },
           "default_tax_rate": {
             "anyOf": [

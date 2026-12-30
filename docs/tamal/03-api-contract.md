@@ -1162,6 +1162,12 @@ else (`422 validation_error` otherwise): a sold line keeps the rate it was sold 
 is audited and reaches the devices in their next pull. Settings are saved when the restaurant's
 document holds the rate, the tips and the four reason lists (`app.tenant_settings_saved`).
 
+`chart_colors` (TM-2056, proposed) is the color of each concept in the charts: `supplies`,
+`payroll`, `expenses`, `fixed_costs`, `commissions` and `dish_cost`, each a `PaletteColor` key
+(`naranja`, `lila`, `celeste`, `rosa`, `amarillo`, `azul`, `lima`, `arena`, `durazno`, `gris`), never
+a hex code: the app decides how each looks. A `PATCH` that changes one sends all six; a restaurant
+that never saved them reads the starters. Profit and sales keep fixed colors and are not here.
+
 **Inventory**
 
 | Method | Path | What it does | Needs |
@@ -1283,6 +1289,13 @@ expense (a later correction can bring it back). Since v0.185.0 (#1760, proposed,
 only the corrections in the cash out's own shift and location, through corrections of that shift,
 count: as in the drawer (money rule 14), one filed in another shift changes nothing (migration
 `20261227200000_pos_expense_own_drawer.sql`, which syncs again every expense a correction changed).
+
+An expense category has a `color` (TM-2056, proposed), a `PaletteColor` key. Created without one,
+it gets the first color of the palette no category of the restaurant uses, inactive ones included;
+with the ten used, the least used one. Two categories may share a color; one outside the palette is
+`422`. "Sin categoría", which the server finds by name for a drawer's cash out with no category, is
+neither renamed nor deactivated, and an inactive category cannot take its name (`409 conflict`);
+its color can change.
 
 The income statement (v0.69.0, TM-1356; v0.71.0, TM-1375): `gross_profit` = `net_sales` -
 `cost_of_goods` - `waste_value` - `inventory_shortage`; `net_profit` = `gross_profit` - `expenses` - `payroll` - `card_fees`, and

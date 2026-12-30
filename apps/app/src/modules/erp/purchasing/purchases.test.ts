@@ -137,6 +137,7 @@ it('categories: what varies first, without the ones put away', () => {
     name: id,
     kind,
     is_active,
+    color: 'gris',
     version: 1,
   });
   const some = [cat('renta', 'fixed'), cat('gas', 'variable'), cat('x', 'variable', false)];
