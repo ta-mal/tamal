@@ -161,6 +161,7 @@ function TablePanel({
   tools,
   reload,
   onSaved,
+  onUnknown,
   onGone,
   onClose,
 }: {
@@ -175,6 +176,7 @@ function TablePanel({
   reload: () => void;
   /** `stay`: its code is on screen, and closing would lose it. */
   onSaved: (saved: Table, text: string, stay: boolean) => void;
+  onUnknown: () => void;
   onGone: (text: string) => void;
   onClose: (unknown: boolean) => void;
 }) {
@@ -184,6 +186,7 @@ function TablePanel({
   const [error, setError] = useState<{ field: 'label' | 'seats'; text: string } | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [archiving, setArchiving] = useState(false);
+  const [sending, setSending] = useState(false);
   /** Its code was made since the panel opened: only then is it shown. */
   const [made, setMade] = useState(false);
   const request = useRef({ key: newIdempotencyKey(), order: nextOrder });
@@ -195,7 +198,7 @@ function TablePanel({
   const dirty = label !== was.label || seats !== was.seats;
   const code = made && table !== undefined ? tools?.qr.codes.get(table.id) : undefined;
   const doubt = problem?.lost === true;
-  const off = busy || doubt || tools?.moving === true || tools?.qr.busy === true;
+  const off = busy || doubt || sending || tools?.moving === true || tools?.qr.busy === true;
   const put = (next: { label?: string; seats?: string }) => {
     setTyped((now) => ({ ...now, ...next }));
     setError(null);
@@ -289,7 +292,7 @@ function TablePanel({
               <TableQrPanel
                 table={table}
                 qr={tools.qr}
-                disabled={busy || doubt || tools.moving}
+                disabled={busy || doubt || sending || tools.moving}
                 shown={code}
                 onMade={() => {
                   setMade(true);
@@ -303,6 +306,8 @@ function TablePanel({
                 call={tools.archive}
                 onExpired={onExpired}
                 reload={reload}
+                onBusy={setSending}
+                onUnknown={onUnknown}
                 onGone={onGone}
                 onCancel={() => {
                   setArchiving(false);
@@ -393,6 +398,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   /** The area that asks to be archived. */
   const [asking, setAsking] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const { data, failed, reload, change } = useServerData<Data>(
     async () => {
@@ -432,11 +438,16 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
     setPanel(null);
     setAsking(null);
   };
-  const closed = (unknown: boolean) => {
-    setPanel(null);
-    setNote(unknown ? { text: S.admin.common.leftUnknown, tone: 'error' } : null);
-    if (unknown) reload();
+  const unknown = () => {
+    setNote({ text: S.admin.common.leftUnknown, tone: 'error' });
+    reload();
   };
+  const closed = (lost: boolean) => {
+    setPanel(null);
+    setNote(null);
+    if (lost) unknown();
+  };
+  const off = busy || archiving || qr.busy;
 
   /** Moves a row: one write per row that changes its number, and the list as the server has it. */
   async function move<T extends Area | Table>(
@@ -540,6 +551,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
             closed(false);
           }
         }}
+        onUnknown={unknown}
         onGone={gone}
         onClose={closed}
       />
@@ -552,7 +564,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
         <LocationPicker
           locations={locations}
           value={place}
-          disabled={busy || qr.busy}
+          disabled={off}
           onChange={(id) => {
             setPlace(id);
             setNote(null);
@@ -561,11 +573,11 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
         />
         {data !== null && (
           <>
-            <PrintCodes qr={qr} areas={areas} tables={tables} disabled={busy} />
+            <PrintCodes qr={qr} areas={areas} tables={tables} disabled={busy || archiving} />
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy || qr.busy}
+              disabled={off}
               onClick={open({ area: null })}
             >
               <Icon name="plus" />
@@ -606,7 +618,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                       what={area.name}
                       canUp={index > 0}
                       canDown={index < areas.length - 1}
-                      disabled={busy || qr.busy}
+                      disabled={off}
                       onUp={() => void moveArea(area, -1)}
                       onDown={() => void moveArea(area, 1)}
                       onEdit={open({ area })}
@@ -624,6 +636,8 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                     call={() => archiveArea(area)}
                     onExpired={onExpired}
                     reload={reload}
+                    onBusy={setArchiving}
+                    onUnknown={unknown}
                     onGone={gone}
                     onCancel={() => {
                       focusBack(`archive-${area.id}`);
@@ -636,7 +650,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                     <li key={table.id} className="table-tile">
                       <button
                         type="button"
-                        disabled={busy || qr.busy}
+                        disabled={off}
                         onClick={open({ table, areaId: area.id })}
                       >
                         <b>
@@ -654,7 +668,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                   <li className="table-tile table-tile-new">
                     <button
                       type="button"
-                      disabled={busy || qr.busy}
+                      disabled={off}
                       onClick={open({ table: null, areaId: area.id })}
                     >
                       <Icon name="plus" />

@@ -631,6 +631,11 @@
     display: none;
   }
 }
+@media (max-width: 360px) {
+  .settings-views .slide-tab {
+    padding: 0 6px; /* both whole at 320: the second one would hide past the edge */
+  }
+}
 /* every button of these pages is 48 px or more (#2071) */
 .settings-page :is(.btn, .slide-tab, .reason-row input) {
   min-height: 48px;
@@ -1016,9 +1021,6 @@
   opacity: 0.5;
   cursor: default;
 }
-.slide-panel-foot > .tablet-confirm .btn {
-  min-height: 48px;
-}
 
 /* ---- the manager's team -------------------------------------------------------------------- */
 
@@ -1029,10 +1031,6 @@
   align-items: center;
   gap: 6px 12px;
   margin-top: 4px;
-}
-.staff-no-pin {
-  color: var(--destructive);
-  font-weight: 600;
 }
 .admin-pin input {
   /* its own width counts the letter spacing in Firefox: 72px past a 360px phone */

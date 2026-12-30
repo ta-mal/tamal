@@ -345,6 +345,83 @@ test.describe('a save whose answer is lost', () => {
   });
 });
 
+test.describe('an archive that is slow or gets no answer', () => {
+  /** Holds the DELETE until `answer` is called with what becomes of it. */
+  async function held(page: Page) {
+    let answer: (how: 'refused' | 'lost') => void = () => undefined;
+    const how = new Promise<'refused' | 'lost'>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(
+      () => true,
+      async (route) => {
+        if (route.request().method() !== 'DELETE') return route.fallback();
+        if ((await how) === 'lost') return route.abort('connectionreset');
+        return route.fulfill({
+          status: 409,
+          json: { error: { code: 'in_use', message: 'x', message_es: 'Tiene mesas activas.' } },
+        });
+      },
+    );
+    return (value: 'refused' | 'lost') => {
+      answer(value);
+    };
+  }
+
+  test('a table: its panel cannot be closed meanwhile, and closed later it says nobody knows', async ({
+    page,
+  }) => {
+    await signInDemo(page, 'gerente');
+    await openPlace(page, 'Salón y mesas');
+    const answer = await held(page);
+    await page.getByRole('button', { name: /^Mesa T1/ }).click();
+    const mesa = panel(page, 'Mesa T1');
+    await mesa.getByRole('button', { name: 'Archivar mesa' }).click();
+    await mesa.getByRole('button', { name: 'Sí, archivar' }).click();
+    await expect(mesa.getByLabel('Lugares (opcional)')).toBeDisabled();
+    await mesa.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await page.mouse.click(20, 400);
+    await expect(mesa).toBeVisible();
+    await expect(mesa.getByRole('alert')).toHaveCount(0);
+    answer('lost');
+    await expect(mesa.getByRole('alert')).toHaveText(UNKNOWN);
+    await mesa.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(mesa).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveText(
+      'No sabemos si se guardó. Revísalo en la lista.',
+    );
+  });
+
+  test('a station: the page waits for the answer, and shows it', async ({ page }) => {
+    await signInDemo(page, 'gerente');
+    await openPlace(page, 'Estaciones');
+    const answer = await held(page);
+    await page.getByRole('button', { name: 'Archivar Barra' }).click();
+    await page.getByRole('button', { name: 'Sí, archivar' }).click();
+    await expect(page.getByRole('button', { name: 'Agregar estación' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Editar Cocina' })).toBeDisabled();
+    answer('refused');
+    await expect(page.getByRole('alert')).toHaveText('Tiene mesas activas.');
+    await expect(page.getByRole('button', { name: 'Agregar estación' })).toBeEnabled();
+  });
+
+  test('a person: changing the tab after a lost answer says nobody knows', async ({ page }) => {
+    await signInDemo(page, 'gerente');
+    await openPlace(page, 'Personal');
+    const answer = await held(page);
+    await page.getByRole('button', { name: 'Dar de baja a Ana' }).click();
+    await page.getByRole('button', { name: 'Sí, dar de baja' }).click();
+    await expect(page.getByRole('button', { name: 'Agregar persona' })).toBeDisabled();
+    answer('lost');
+    await expect(page.getByRole('alert')).toHaveText(UNKNOWN);
+    await page.getByRole('tab', { name: 'Dados de baja' }).click();
+    await expect(page.getByRole('alert')).toHaveText(
+      'No sabemos si se guardó. Revísalo en la lista.',
+    );
+  });
+});
+
 test.describe('Ajustes with something typed (C5)', () => {
   const tips = (page: Page) => page.getByLabel('Propinas sugeridas (%)');
   const question = (page: Page) => panel(page, '¿Salir sin guardar?');
@@ -444,6 +521,29 @@ test.describe('Ajustes with something typed (C5)', () => {
     await expect(tips(page)).toBeDisabled();
     await save.click();
     await expect(page.getByText('Ajustes guardados. Ya puedes crear el QR.')).toBeVisible();
+  });
+
+  test('leaving while it is being saved: it says it went out, and the answer moves nobody', async ({
+    page,
+  }) => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await ownSettings(page, async (route, now) => {
+      await wait;
+      return route.fulfill({ json: now });
+    });
+    await typed(page);
+    await page.getByRole('button', { name: 'Guardar ajustes' }).click();
+    await navigation(page).getByRole('button', { name: 'Personal' }).click();
+    await expect(question(page)).toContainText('ya se envió');
+    await question(page).getByRole('button', { name: 'Salir sin guardar' }).click();
+    await page.getByRole('button', { name: 'Agregar persona' }).click();
+    await panel(page, 'Agregar persona').getByLabel('Nombre').fill('Lupita');
+    release();
+    await expect(page.getByText('Ajustes guardados.', { exact: true })).toBeAttached();
+    await expect(panel(page, 'Agregar persona').getByLabel('Nombre')).toHaveValue('Lupita');
   });
 
   test('someone else saved first: what was typed stays, and it says what they changed too', async ({

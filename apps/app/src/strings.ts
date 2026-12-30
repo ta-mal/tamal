@@ -3098,6 +3098,8 @@ export const S = {
     // No answer came: they may be stored.
     saveUnknown: 'No sabemos si se guardaron los ajustes. Revisa tu conexión e intenta de nuevo.',
     leftUnknown: 'No sabemos si se guardaron los ajustes. Ábrelos para revisarlos.',
+    leaveSent: 'Lo que escribiste ya se envió, pero todavía no sabemos si se guardó.',
+    saved: 'Ajustes guardados.',
     alsoChanged: (what: string) =>
       `También cambió: ${what}. Aquí sigue lo que escribiste; si guardas, se queda lo tuyo.`,
     views: 'Partes de Ajustes',

@@ -13,7 +13,9 @@ export const ADMIN_ES = {
     cancel: 'Cancelar',
     confirmYes: 'Sí, archivar',
     // Only said when no answer came: it may be stored.
-    saveError: 'No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.',
+    saveError: 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.',
+    // No answer came: it may be stored.
+    saveUnknown: 'No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.',
     leftUnknown: 'No sabemos si se guardó. Revísalo en la lista.',
     gone: 'Eso ya no existe o cambió. Estamos actualizando la lista.',
     editWord: 'Editar',

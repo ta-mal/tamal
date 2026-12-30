@@ -32,7 +32,7 @@ export function useWrite(onExpired: () => void, reload: () => void, gone?: strin
     }, options);
     if (text === null) return null;
     const lost = noAnswer(seen.error);
-    return { text: lost ? S.admin.common.saveError : text, lost, error: seen.error };
+    return { text: lost ? S.admin.common.saveUnknown : text, lost, error: seen.error };
   };
   return { busy, write };
 }
@@ -178,7 +178,8 @@ export function FormPanel({
 
 /**
  * "¿Archivar …?" with its own write: what the server refuses is said beside the question, which
- * stays for another try. Closed without knowing if it was done, the list is read again.
+ * stays for another try. It locks what is around it while it is sent (`onBusy`), so its answer is
+ * always seen; taken away without knowing if it was done, `onUnknown` says so.
  */
 export function AskWrite({
   title,
@@ -188,6 +189,8 @@ export function AskWrite({
   call,
   onExpired,
   reload,
+  onBusy,
+  onUnknown,
   onGone,
   onCancel,
 }: {
@@ -199,11 +202,27 @@ export function AskWrite({
   call: () => Promise<void>;
   onExpired: () => void;
   reload: () => void;
+  onBusy: (busy: boolean) => void;
+  onUnknown: () => void;
   onGone: (text: string) => void;
   onCancel: () => void;
 }) {
   const { busy, write } = useWrite(onExpired, reload, gone);
   const [problem, setProblem] = useState<Problem | null>(null);
+  useEffect(() => {
+    onBusy(busy);
+    return () => {
+      onBusy(false);
+    };
+  }, [busy, onBusy]);
+  const left = useRef({ lost: false, onUnknown });
+  left.current = { lost: problem?.lost === true, onUnknown };
+  useEffect(
+    () => () => {
+      if (left.current.lost) left.current.onUnknown();
+    },
+    [],
+  );
   return (
     <div className="stack admin-ask">
       {problem !== null && (
@@ -223,10 +242,7 @@ export function AskWrite({
             else setProblem(failed);
           });
         }}
-        onCancel={() => {
-          if (problem?.lost === true) reload();
-          onCancel();
-        }}
+        onCancel={onCancel}
       />
     </div>
   );

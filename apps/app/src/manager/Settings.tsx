@@ -41,8 +41,11 @@ interface Props {
   /** Leave without saving. */
   onCancel: () => void;
   /** Something is typed and not saved: every other way out asks first. */
-  onDirty: (dirty: boolean) => void;
+  onUnsaved: (now: Unsaved) => void;
 }
+
+/** `sent`: it went to the server, and nobody knows yet if it is stored. */
+export type Unsaved = 'typed' | 'sent' | null;
 
 const FIELD: Record<keyof TypedSettings, string> = {
   rate: S.settings.iva,
@@ -166,6 +169,7 @@ export function Settings(props: Props) {
       {admin !== null && (
         <div className="settings-views">
           <SlideTabs
+            look="line"
             label={S.settings.views}
             options={[
               { value: 'form', label: S.settings.restaurantView },
@@ -195,7 +199,7 @@ function RestaurantForm({
   api,
   onSaved,
   onCancel,
-  onDirty,
+  onUnsaved,
   title,
 }: Props & { title: RefObject<HTMLHeadingElement | null> }) {
   const [load, setLoad] = useState<Load>({ k: 'loading' });
@@ -208,14 +212,34 @@ function RestaurantForm({
   const [problem, setProblem] = useState<{ text: string; lost: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const doubt = problem?.lost === true;
-  const dirty = load.k === 'ready' && (doubt || !sameTyped(form, typedFrom(load.s)));
+  const unsaved: Unsaved =
+    load.k !== 'ready'
+      ? null
+      : busy || doubt
+        ? 'sent'
+        : sameTyped(form, typedFrom(load.s))
+          ? null
+          : 'typed';
 
   useEffect(() => {
-    onDirty(dirty);
+    onUnsaved(unsaved);
     return () => {
-      onDirty(false);
+      onUnsaved(null);
     };
-  }, [dirty, onDirty]);
+  }, [unsaved, onUnsaved]);
+
+  // They left while it was being saved: the answer is told where they are, and moves nobody.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const done = () => {
+    if (here.current) onSaved();
+    else toast.success(S.settings.saved);
+  };
 
   useEffect(() => {
     const run = { stopped: false };
@@ -261,7 +285,7 @@ function RestaurantForm({
     setProblem(null);
     try {
       await api.call('updateSettings', { body: updateFrom(s, sent) });
-      onSaved();
+      done();
     } catch (error) {
       const lost = noAnswer(error);
       if (!lost && isApiError(error) && error.code === 'version_conflict') {
@@ -273,7 +297,7 @@ function RestaurantForm({
         if (now !== null) {
           // The save before this one had no answer, and it is what the server has.
           if (again && isStored(now, sent)) {
-            onSaved();
+            done();
             return;
           }
           if (onlyRecolored(s, now)) {
@@ -285,6 +309,7 @@ function RestaurantForm({
           setForm(merged);
           setLoad({ k: 'ready', s: now });
           const also = both.map((k) => FIELD[k]).join(', ');
+          if (!here.current) toast.error(error.messageEs);
           setProblem({
             text:
               also === '' ? error.messageEs : `${error.messageEs} ${S.settings.alsoChanged(also)}`,
@@ -293,10 +318,9 @@ function RestaurantForm({
           return;
         }
       }
-      setProblem({
-        text: lost ? S.settings.saveUnknown : words(error, S.settings.saveError),
-        lost,
-      });
+      const text = lost ? S.settings.saveUnknown : words(error, S.settings.saveError);
+      if (!here.current) toast.error(lost ? S.settings.leftUnknown : text);
+      setProblem({ text, lost });
     } finally {
       setBusy(false);
     }

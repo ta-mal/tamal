@@ -206,6 +206,11 @@ function PersonPanel({
     });
     setAdding(false);
     if (failed === null) return;
+    // Too many PINs in an hour: refused before it looks at whether the first one is stored.
+    if (again && isApiError(failed.error) && failed.error.status === 429) {
+      setProblem({ ...failed, lost: true });
+      return;
+    }
     if (isGone(failed)) {
       onGone(failed.text);
       return;
@@ -487,6 +492,8 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
     T.loadError,
   );
   const { busy, write } = useWrite(onExpired, reload, T.gone);
+  const [leaving, setLeaving] = useState(false);
+  const off = busy || leaving;
   const focusBack = useFocusReturn(asking, root);
   useFocusKept(panel === null, root);
 
@@ -505,11 +512,13 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
     setAsking(null);
     root.current?.focus();
   };
-  const closed = (text: string) => (unknown: boolean) => {
-    setPanel(null);
-    if (!unknown) return;
+  const unknown = (text: string) => {
     setNote({ text, tone: 'error' });
     reload();
+  };
+  const closed = (text: string) => (lost: boolean) => {
+    setPanel(null);
+    if (lost) unknown(text);
   };
   /** As the list has them now; one who left the list keeps the panel, and the save says so. */
   const now = (person: Staff) => staff?.find((p) => p.id === person.id) ?? person;
@@ -593,7 +602,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                   {!p.is_active ? (
                     <span>{T.inactiveChip}</span>
                   ) : (
-                    <span className={p.has_pin ? undefined : 'staff-no-pin'}>
+                    <span className={p.has_pin ? undefined : 'chip chip-warn'}>
                       {p.has_pin ? T.withPin : T.noPin}
                     </span>
                   )}
@@ -607,7 +616,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                     type="button"
                     className="btn btn-outline"
                     aria-label={T.reactivate(p.display_name)}
-                    disabled={busy}
+                    disabled={off}
                     onClick={() => void reactivate(p)}
                   >
                     {T.reactivateWord}
@@ -620,6 +629,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                     type="button"
                     className={p.has_pin ? 'btn btn-outline' : 'btn btn-primary'}
                     aria-label={p.has_pin ? T.changePin(p.display_name) : T.setPin(p.display_name)}
+                    disabled={off}
                     onClick={open({ what: 'pin', person: p })}
                   >
                     {p.has_pin ? T.changePinWord : T.setPinWord}
@@ -628,6 +638,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                     type="button"
                     className="btn btn-outline"
                     aria-label={T.edit(p.display_name)}
+                    disabled={off}
                     onClick={open({ what: 'person', person: p })}
                   >
                     {S.admin.common.editWord}
@@ -638,6 +649,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                       id={`deactivate-${p.id}`}
                       className="btn btn-outline"
                       aria-label={T.deactivate(p.display_name)}
+                      disabled={off}
                       onClick={() => {
                         setNote(null);
                         setAsking(p.id);
@@ -657,6 +669,10 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                   call={() => deactivate(p)}
                   onExpired={onExpired}
                   reload={reload}
+                  onBusy={setLeaving}
+                  onUnknown={() => {
+                    unknown(S.admin.common.leftUnknown);
+                  }}
                   onGone={gone}
                   onCancel={() => {
                     focusBack(`deactivate-${p.id}`);
@@ -676,7 +692,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
         <LocationPicker
           locations={locations}
           value={place}
-          disabled={busy}
+          disabled={off}
           onChange={(id) => {
             setPlace(id);
             setNote(null);
@@ -687,6 +703,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
           <button
             type="button"
             className="btn btn-primary"
+            disabled={off}
             onClick={open({ what: 'person', person: null })}
           >
             <Icon name="plus" />
@@ -702,8 +719,9 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
         ]}
         value={view}
         onChange={(next) => {
-          if (busy) return;
+          if (off) return;
           setView(next);
+          if (next === 'inactive') reload(); // who was just given up is there
           setNote(null);
           setAsking(null);
         }}

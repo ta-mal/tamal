@@ -1,8 +1,17 @@
 import { S } from '../strings';
 import { SlidePanel } from '../ui/SlidePanel';
 
-/** Asked on every way out of Ajustes with something typed and not saved. */
-export function LeaveSettings({ onLeave, onStay }: { onLeave: () => void; onStay: () => void }) {
+/** Asked on the ways out of Ajustes with something typed (not on "Volver sin guardar": it says so).
+ * `sent`: it went to the server and nobody knows yet if it is stored. */
+export function LeaveSettings({
+  sent,
+  onLeave,
+  onStay,
+}: {
+  sent: boolean;
+  onLeave: () => void;
+  onStay: () => void;
+}) {
   return (
     <SlidePanel
       title={S.panel.leaveTitle}
@@ -18,7 +27,7 @@ export function LeaveSettings({ onLeave, onStay }: { onLeave: () => void; onStay
         </>
       }
     >
-      <p>{S.panel.leaveText}</p>
+      <p>{sent ? S.settings.leaveSent : S.panel.leaveText}</p>
     </SlidePanel>
   );
 }

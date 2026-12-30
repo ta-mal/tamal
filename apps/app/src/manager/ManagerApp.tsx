@@ -20,7 +20,7 @@ import { LeaveSettings } from './LeaveSettings';
 import { PlacePicker } from './PlacePicker';
 import { type EndReason, pageStore, SessionKeeper } from './sessionKeeper';
 import { PairTablet } from './PairTablet';
-import { Settings } from './Settings';
+import { Settings, type Unsaved } from './Settings';
 import { SignIn } from './SignIn';
 import { TabletList } from './TabletList';
 import { pairedFor, type PendingQr } from './tablets';
@@ -107,10 +107,10 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const pendingRef = useRef<PendingQr | null>(null);
   pendingRef.current = pending;
   /** Ajustes has something typed and not saved, and the way out that waits for the answer. */
-  const [unsaved, setUnsaved] = useState(false);
+  const [unsaved, setUnsaved] = useState<Unsaved>(null);
   const [leaving, setLeaving] = useState<{ run: () => void } | null>(null);
   const leave = (run: () => void) => {
-    if (unsaved) setLeaving({ run });
+    if (unsaved !== null) setLeaving({ run });
     else run();
   };
   /** The settings were just saved: the pairing screen says so until the manager leaves it. */
@@ -530,12 +530,13 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
           api={api}
           onSaved={() => {
             setSaved(true);
+            setLeaving(null); // the question was open while it was being saved
             go('devices');
           }}
           onCancel={() => {
             go('devices');
           }}
-          onDirty={setUnsaved}
+          onUnsaved={setUnsaved}
         />
       );
     }
@@ -590,7 +591,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       <ConnectionNote tablet={false} />
       <AdminContext.Provider value={adminContext}>{screen}</AdminContext.Provider>
       {keepDevices && devices}
-      {unsaved && (
+      {unsaved !== null && (
         <SystemBack
           onBack={() => {
             goTo('devices');
@@ -599,6 +600,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       )}
       {leaving !== null && (
         <LeaveSettings
+          sent={unsaved === 'sent'}
           onLeave={() => {
             setLeaving(null);
             leaving.run();

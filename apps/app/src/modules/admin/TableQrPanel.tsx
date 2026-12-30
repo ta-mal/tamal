@@ -37,8 +37,8 @@ export function useTableQr({
   onExpired: () => void;
   report: (note: Note | null) => void;
 }) {
-  // The answer is kept while it is asked again (a reload), so the line, the print button and
-  // the tables' buttons do not vanish and come back under the manager's finger; it is only
+  // The answer is kept while it is asked again (a reload), so the line and the print
+  // button do not vanish and come back under the manager's finger; it is only
   // used for the location it was answered for.
   const [answer, setAnswer] = useState<{
     place: string;

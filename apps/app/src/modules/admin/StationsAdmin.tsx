@@ -149,6 +149,7 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
   const [note, setNote] = useState<Note | null>(null);
   const [panel, setPanel] = useState<Station | 'new' | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const {
     data: stations,
@@ -168,6 +169,10 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
     setNote(null);
     setAsking(null);
     setPanel(what);
+  };
+  const unknown = () => {
+    setNote({ text: S.admin.common.leftUnknown, tone: 'error' });
+    reload();
   };
   const gone = (text: string) => {
     setNote({ text, tone: 'error' });
@@ -189,7 +194,7 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
         <LocationPicker
           locations={locations}
           value={place}
-          disabled={false}
+          disabled={archiving}
           onChange={(id) => {
             setPlace(id);
             setNote(null);
@@ -197,7 +202,12 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
           }}
         />
         {stations !== null && (
-          <button type="button" className="btn btn-primary" onClick={open('new')}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={archiving}
+            onClick={open('new')}
+          >
             <Icon name="plus" />
             {T.add}
           </button>
@@ -229,6 +239,8 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
                   call={() => archive(s)}
                   onExpired={onExpired}
                   reload={reload}
+                  onBusy={setArchiving}
+                  onUnknown={unknown}
                   onGone={gone}
                   onCancel={() => {
                     focusBack(`archive-${s.id}`);
@@ -239,7 +251,7 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
                 <RowActions
                   idKey={s.id}
                   what={s.name}
-                  disabled={false}
+                  disabled={archiving}
                   onEdit={open(s)}
                   onArchive={() => {
                     setNote(null);
@@ -265,11 +277,9 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
             setPanel(null);
           }}
           onGone={gone}
-          onClose={(unknown) => {
+          onClose={(lost) => {
             setPanel(null);
-            if (!unknown) return;
-            setNote({ text: S.admin.common.leftUnknown, tone: 'error' });
-            reload();
+            if (lost) unknown();
           }}
         />
       )}
