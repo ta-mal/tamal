@@ -422,7 +422,8 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   already paid cannot come off: the sheet says "Ya se pagó en parte: no se puede quitar" and offers only Enviar y
   cobrar. "Cobrar sin enviar" is not offered for held dishes; other unsent dishes are said under the title ("Y 1
   platillo sin enviar: ese no se quita") and still go when the bill closes. A part of a split that closes nothing asks
-  as before. Closing a paid bill never sends a held dish; the server flags a held dish sent after the close, or left on
+  as before; paying the last part on the pay sheet ("Cobrar el resto") while a dish is held goes back to the question
+  first. Closing a paid bill never sends a held dish; the server flags a held dish sent after the close, or left on
   a closed bill (`held_on_closed_bill`). Taps stay at 3 (Cobrar, Quitar y cobrar, Exacto). A
   take-out for later (§"¿Para cuándo?", #1649) is another hold: it delays the kitchen tickets of
   dishes already sent ("Programado"); "En espera" keeps dishes from being sent at all.

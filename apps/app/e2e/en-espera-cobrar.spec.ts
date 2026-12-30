@@ -1,5 +1,5 @@
 import { expect, type Page, test } from './base';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { closeSheet, enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 import { makeDishes, OWNER, openOwnTable, ticket, unique } from './r6-helpers';
 import { addDish } from './ticket-helpers';
 
@@ -95,6 +95,40 @@ test.describe('Cobrar with a dish "En espera" (#2170)', () => {
     await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
     // The close sent no ticket for the main taken off.
     expect(await kitchenTickets(page)).toBe(1);
+  });
+
+  test('a split paid to the end on one pay sheet asks before the last part closes the bill', async ({
+    page,
+  }) => {
+    await heldMainThenCobrar(page);
+    // Close the question, split in 2: the first part closes nothing and asks as before.
+    await closeSheet(page.getByRole('dialog', { name: 'Hay 1 platillo en espera · $45.00' }));
+    await page.getByRole('button', { name: 'Dividir cuenta' }).click();
+    await page
+      .getByRole('dialog', { name: 'Dividir cuenta' })
+      .getByRole('button', { name: 'Entre 2' })
+      .click();
+    await page.locator('.pos-pay-button').click();
+    const first = page.getByRole('dialog', { name: 'Hay 1 platillo sin enviar' });
+    await first.getByRole('button', { name: 'Cobrar sin enviar' }).click();
+    await pay(page).getByRole('button', { name: 'Exacto', exact: true }).click();
+    const done = page.getByRole('dialog', { name: 'Cobrado' });
+    await done.getByRole('button', { name: 'Cobrar el resto' }).click();
+    await pay(page).getByRole('button', { name: 'Exacto', exact: true }).click();
+    // The last part would close the bill with the main held: the question comes back. The paid
+    // part keeps the main on its share, so it cannot come off: only "Enviar y cobrar".
+    const last = page.getByRole('dialog', { name: 'Hay 1 platillo en espera · $45.00' });
+    await expect(last).toBeVisible();
+    await expect(last.getByTestId('held-paid')).toHaveText(
+      'Ya se pagó en parte: no se puede quitar',
+    );
+    await expect(last.getByRole('button', { name: 'Quitar y cobrar' })).toHaveCount(0);
+    await last.getByRole('button', { name: 'Enviar y cobrar' }).click();
+    await expect.poll(() => kitchenTickets(page)).toBe(2);
+    await expect(pay(page)).toBeVisible();
+    await pay(page).getByRole('button', { name: 'Exacto', exact: true }).click();
+    await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
+    expect(await kitchenTickets(page)).toBe(2);
   });
 
   test('"Enviar y cobrar" sends the held main now and charges it; the close sends nothing more', async ({

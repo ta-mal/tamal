@@ -710,6 +710,19 @@ export function OrderScreen({
     payAfterSend,
   });
   const { disarm } = payAsk;
+  // #2170 (skeptic round 2): a payment on the last check that owes while a dish is still "En
+  // espera" goes back to the question first. A counter order sends everything at Cobrar (#1594).
+  const askPay = payAsk.ask;
+  const heldBeforeClose = useMemo(
+    () =>
+      hasTable && heldPay.rows.length > 0
+        ? () => {
+            setPaying(false);
+            askPay();
+          }
+        : undefined,
+    [hasTable, heldPay, askPay],
+  );
   // #1259: the other tablet's bill of this table usually arrives while dishes are still being
   // added, before anything is sent: this tablet folds its own bill into the older one now, and
   // the screen follows the dishes. Held while a sheet, a send, a bill or a payment is open, and
@@ -1404,6 +1417,7 @@ export function OrderScreen({
             order={order}
             origins={origins}
             sendNote={payAsk.paySend ? actions.sendNote : null}
+            onHeldBeforeClose={heldBeforeClose}
             onClose={() => {
               // The sheet showed the notice already: the screen must not print it again.
               sawOpen.current = false;
@@ -1668,6 +1682,7 @@ export function OrderScreen({
           order={order}
           origins={origins}
           sendNote={payAsk.paySend ? actions.sendNote : null}
+          onHeldBeforeClose={heldBeforeClose}
           onClose={() => {
             setPaying(false);
           }}
