@@ -66,3 +66,22 @@ def test_the_default_tax_rate_is_16_or_8_only() -> None:
     assert client.patch("/v1/settings", json={"default_tax_rate": "0.08"}).status_code == 200
     assert client.patch("/v1/settings", json={"default_tax_rate": "0.5"}).status_code == 422
     client.patch("/v1/settings", json={"default_tax_rate": "0.16"})
+
+
+def test_chart_colors_are_remembered_and_only_the_palettes_are_taken() -> None:
+    before = client.get("/v1/settings").json()["chart_colors"]
+    mine = {**before, "payroll": "gris"}
+    done = client.patch("/v1/settings", json={"chart_colors": mine})
+    assert (done.status_code, done.json()["chart_colors"]) == (200, mine)
+    assert client.get("/v1/settings").json()["chart_colors"] == mine
+    bad = client.patch("/v1/settings", json={"chart_colors": {**mine, "payroll": "verde"}})
+    assert bad.status_code == 422
+    client.patch("/v1/settings", json={"chart_colors": before})
+
+
+def test_a_category_without_a_color_gets_the_first_free_one() -> None:
+    url = "/v1/finance/expense-categories"
+    used = [c["color"] for c in client.get(url).json()["items"]]
+    assert used == ["naranja", "lila", "celeste", "rosa"]
+    assert client.post(url, json={"name": "Publicidad"}).json()["color"] == "amarillo"
+    assert client.post(url, json={"name": "Local", "color": "rosa"}).json()["color"] == "rosa"

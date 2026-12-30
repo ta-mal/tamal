@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { backIsPressing } from './shell/backGesture';
 
 /**
  * One query parameter of the address bar as state: `parse` turns the raw text into a value or
@@ -19,6 +20,8 @@ export function useUrlParam<T extends string>(
   const [value, setValue] = useState(read);
   useEffect(() => {
     const onPop = () => {
+      // TM-2140: the system Back answered by the app is not a step through this screen's history.
+      if (backIsPressing()) return;
       setValue(read());
     };
     window.addEventListener('popstate', onPop);

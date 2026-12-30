@@ -23,6 +23,7 @@ from tamal_contracts.common import (
     Name,
     NonNegativeCents,
     Note,
+    PaletteColor,
     Pct,
     PositiveCents,
     Qty,
@@ -122,18 +123,24 @@ class ExpenseCategory(Model):
     name: Name
     kind: ExpenseKind
     is_active: bool = True
+    color: PaletteColor
     version: int
 
 
 class ExpenseCategoryCreate(Model):
     name: Name
     kind: ExpenseKind = ExpenseKind.variable
+    color: PaletteColor | None = Field(
+        default=None,
+        description="None: the first color no category uses; with the ten used, the least used.",
+    )
 
 
 class ExpenseCategoryUpdate(Model):
     name: Name | None = None
     kind: ExpenseKind | None = None
     is_active: bool | None = None
+    color: PaletteColor | None = None
     version: int | None = None
 
 
