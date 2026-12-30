@@ -612,6 +612,12 @@ export const S = {
         `Otra tablet unió cuentas de Mesa ${label}: revisa la mesa.`,
       joinedOnFloorMany: 'Otra tablet unió cuentas de varias mesas: revisa las mesas.',
       joinedAwayNoTable: 'Otra tablet unió esta cuenta con otra: sigues en la que quedó.',
+      // DECISION (proposed, recommended default, waiter loop r128, 2026-12-29, TM-2147): a screen
+      // opened on a free table takes the order another tablet made there, and says so. First name
+      // only. New Spanish: "Ana ya abrió esta mesa a las 14:28", "Otra tablet ya abrió esta mesa a
+      // las 14:28" (no name known); "a la 01:05" for one o'clock.
+      openedElsewhere: (name: string | null, time: string) =>
+        `${name ?? 'Otra tablet'} ya abrió esta mesa ${time.startsWith('01:') ? 'a la' : 'a las'} ${time}`,
       joinBills: 'Unir',
       otherJoins: 'La otra tablet las unirá.',
       joinBillsFor: (label: string) => `Unir las cuentas de Mesa ${label}`,
@@ -2080,6 +2086,23 @@ export const S = {
       ] as readonly { code: string; label: string }[],
       payment: 'Devolver en el cobro',
       paymentChip: (method: string, amount: string) => `${method} ${amount}`,
+      // DECISION (proposed, recommended default (waiter loop r104), 2026-12-29, #2019): on a bill
+      // split into checks each dish chip says its seat and check ("Asiento 5 · Cuenta 2"), each
+      // payment chip its check ("Cuenta 2"); a dish preselects its own check's payment, and a
+      // payment of another check asks first.
+      where: (parts: readonly string[]) => parts.join(' · '),
+      otherCheck: (several: boolean, where: string, paidWith: string | null, chosen: string) =>
+        `${several ? 'Estos platillos se cobraron' : 'Este platillo se cobró'} ${where}${
+          paidWith === null ? '' : ` (${paidWith})`
+        }. ¿Devolver en ${chosen}?`,
+      // "Tarjeta $140.00 de la Cuenta 3", "Tarjeta $140.00 de la cuenta de Asiento 3"
+      paymentOf: (payment: string, check: string) =>
+        check.startsWith('Cuenta ')
+          ? `${payment} de la ${check}`
+          : `${payment} de la cuenta de ${check}`,
+      otherCheckYes: 'Sí, devolver ahí',
+      otherCheckChange: 'Cambiar',
+      otherCheckFirst: 'Contesta si se devuelve en ese cobro para escribir el PIN.',
       back: (amount: string, how: 'card' | 'cash' | 'other', method: string) =>
         how === 'card'
           ? `Se devuelven ${amount} a la tarjeta`
@@ -2437,21 +2460,12 @@ export const S = {
         other: 'Otro',
         qr: 'QR',
       } as Readonly<Record<string, string>>,
-      // Salir (Bloquear) with open tables: ask first (design 5.9, text `shift.handOverFirst`).
-      leaveTitle: 'Antes de salir',
-      leaveBody: (n: number) =>
+      // TM-2046 (proposed, recommended default, waiter loop r107, revises #1245): Bloquear locks at
+      // once; the hand-over reminder (design 5.9, text `shift.handOverFirst`) is a line here.
+      handOverNote: (n: number) =>
         n === 1
-          ? 'Tienes 1 mesa abierta. Pásala a otro mesero antes de salir.'
-          : `Tienes ${n} mesas abiertas. Pásalas a otro mesero antes de salir.`,
-      // DECISION (proposed, recommended default, 2026-12-25, #1509): the sheet also says when she
-      // still holds cash to hand over (design 5.9, #1474); it never blocks.
-      // #1576: the same words as Mi turno: her sale cash alone, her cash tips are hers
-      leaveCash: (amount: string) =>
-        `Entrega ${amount} al cajero (tus ventas en efectivo) antes de salir.`,
-      leaveSeeShift: 'Ver mi turno',
-      leaveSeeTables: 'Ver mis mesas',
-      leaveAnyway: 'Salir así',
-      leaveCancel: 'Cancelar',
+          ? 'Tienes 1 mesa abierta. Pásala a otro mesero antes de irte.'
+          : `Tienes ${n} mesas abiertas. Pásalas a otro mesero antes de irte.`,
     },
     cash: {
       title: 'Caja',
