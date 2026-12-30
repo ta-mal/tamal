@@ -86,9 +86,9 @@ describe('what each role sees', () => {
       visibleSections(inventory, ROLE_PERMISSIONS[role]).map((section) => section.id);
     expect(sections('kitchen')).toEqual(['stock']);
     // Recipes carry costs.
-    expect(sections('support')).toEqual(['stock', 'recipes', 'purchases']);
+    expect(sections('support')).toEqual(['stock', 'recipes']);
     // Counts carry what was expected and its money: never the person counting.
-    expect(sections('manager')).toEqual(['stock', 'recipes', 'counts', 'purchases']);
+    expect(sections('manager')).toEqual(['stock', 'recipes', 'counts']);
   });
 
   it('a POS entry carries its one section; a module entry carries the sections it opens', () => {
@@ -169,14 +169,12 @@ describe('a PIN session, once the server answers', () => {
   ];
   const pin = (role: Role) => ROLE_PERMISSIONS[role].filter((p) => !NOT_ON_A_PIN.includes(p));
 
-  it('never shows the admin areas, the finances, the costs or the purchases', () => {
+  it('never shows the admin areas, the finances or the costs', () => {
     for (const role of ROLES) {
       const groups = new Set(destinationsFor(pin(role)).map((d) => d.group));
       expect(groups.has('admin'), role).toBe(false);
       expect(keys(pin(role)), role).not.toContain('finance');
       expect(keys(pin(role)), role).not.toContain('costing');
-      const opened = destinationsFor(pin(role)).flatMap((d) => d.sections.map((x) => x.id));
-      expect(opened, role).not.toContain('purchases'); // #648
     }
   });
 

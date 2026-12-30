@@ -15,7 +15,7 @@ import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletE
 const noop = () => undefined;
 
 /**
- * The business family (reports, inventory with its purchases, costs, finance, alerts). The screens
+ * The business family (reports, inventory, costs, finance, alerts). The screens
  * that exist are listed by module and section; the rest still show their placeholder.
  *
  * Most screens need the signed-in account's API client (`AdminContext`), so a tablet shows
@@ -89,7 +89,6 @@ export default function ErpModule(props: ModuleScreenProps) {
     built.stock = home;
     built.recipes = home;
     built.counts = home;
-    built.purchases = home;
   }
   if (admin !== null && props.moduleId === 'reports') built.shifts = <ShiftList admin={admin} />;
   // #1859: on a PIN tablet Reportes says where the full reports will be and opens Ventas de hoy
@@ -120,7 +119,6 @@ export default function ErpModule(props: ModuleScreenProps) {
         'stock',
         'recipes',
         'counts',
-        'purchases',
         'inbox',
         ...(reportsNote ? props.sections.map((s) => s.id) : []),
       ]}

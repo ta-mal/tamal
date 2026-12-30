@@ -72,11 +72,6 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
         label: 'Conteos',
         description: 'Lo que faltó cada vez que contaste y cuánto dinero es.',
       },
-      purchases: {
-        label: 'Compras recibidas',
-        description:
-          'Las compras del restaurante. Se capturan a mano, con la factura (CFDI) o con una foto de la nota.',
-      },
     },
   },
   costing: {

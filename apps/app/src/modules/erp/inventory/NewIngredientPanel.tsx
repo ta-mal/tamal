@@ -3,7 +3,6 @@ import { toast } from 'sonner';
 import {
   decimal,
   type Ingredient,
-  isApiError,
   newIdempotencyKey,
   type StorageArea,
   type Supplier,
@@ -14,7 +13,17 @@ import { SlidePanel } from '../../../ui/SlidePanel';
 import { useServerData } from '../../admin/kit';
 import { badYield, sameName } from './IngredientSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
-import { Field, type InventoryAccess, Loading, noAnswer, Num, said, useSave } from './kit';
+import {
+  answered,
+  Field,
+  type InventoryAccess,
+  Loading,
+  noAnswer,
+  Num,
+  refused,
+  said,
+  useSave,
+} from './kit';
 import {
   amountOf,
   big,
@@ -73,13 +82,6 @@ const EMPTY: Fields = {
   supplier: '',
   supplierName: '',
 };
-
-/** The API itself answered, not a proxy in front of it while it is away. */
-const answered = (error: unknown, ...statuses: number[]) =>
-  isApiError(error) && error.code !== 'bad_response' && statuses.includes(error.status);
-/** The server read this very request and refused it: an earlier try of it was not stored, or its
- * key would have answered. */
-const refused = (error: unknown) => answered(error, 404, 409, 422);
 
 function UnitSelect({
   label,

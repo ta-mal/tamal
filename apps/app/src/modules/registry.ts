@@ -52,7 +52,6 @@ export const MODULES: readonly ModuleDefinition[] = [
       // It reads the counts (`inventory.count`) and their money (`costing.read`): whoever writes
       // the inventory holds both, and a PIN session does not.
       { id: 'counts', anyOf: ['inventory.write'], icon: 'count' },
-      { id: 'purchases', anyOf: ['purchasing.read'], icon: 'cart' },
     ],
     load: erp,
   },

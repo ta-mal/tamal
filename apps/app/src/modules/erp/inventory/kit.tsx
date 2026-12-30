@@ -13,6 +13,7 @@ import {
   type Ingredient,
   isApiError,
   type LocationRef,
+  newIdempotencyKey,
 } from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
@@ -43,7 +44,7 @@ export interface InventoryAccess {
   canWaste: boolean;
   /** `purchasing.write`: goods in. */
   canReceive: boolean;
-  /** `purchasing.read`: the suggested order. */
+  /** `purchasing.read`: what was ordered and bought. */
   canOrder: boolean;
   /** `finance.write`: a line of an invoice can be saved as an expense. */
   canSpend: boolean;
@@ -54,7 +55,13 @@ export const said = (error: unknown) =>
 
 /** It may be stored: nothing came back, or a proxy answered for the server. */
 export const noAnswer = (error: unknown) =>
-  !isApiError(error) || error.unreachable || error.status >= 500;
+  !isApiError(error) || error.unreachable || error.code === 'bad_response' || error.status >= 500;
+/** The API itself answered this, not a proxy in front of it while it is away. */
+export const answered = (error: unknown, ...statuses: number[]) =>
+  isApiError(error) && error.code !== 'bad_response' && statuses.includes(error.status);
+/** The server read this very request and refused it: an earlier try of it was not stored, or its
+ * key would have answered. */
+export const refused = (error: unknown) => answered(error, 404, 409, 422);
 
 /** What a section of the module gets. */
 export interface SectionProps {
@@ -94,6 +101,44 @@ export function useSave(onExpired: () => void) {
     );
   };
   return { saving, failure, save };
+}
+
+/**
+ * One create that the server stores once. While it has no answer (`doubt`) nothing it says may
+ * change: the next `send` repeats that same request with its key, whatever it is given.
+ */
+export function useSendOnce(onExpired: () => void) {
+  const { saving, failure, save } = useSave(onExpired);
+  const [doubt, setDoubt] = useState(false);
+  const sent = useRef<((key: string) => Promise<() => 'stay' | undefined>) | null>(null);
+  const key = useRef(newIdempotencyKey());
+  const settle = () => {
+    sent.current = null;
+    key.current = newIdempotencyKey();
+    setDoubt(false);
+  };
+  const send = <R,>(
+    request: (key: string) => Promise<R>,
+    then: (made: R) => 'stay' | undefined,
+  ) => {
+    save(async () => {
+      sent.current ??= async (k) => {
+        const made = await request(k);
+        return () => then(made);
+      };
+      let done;
+      try {
+        done = await sent.current(key.current);
+      } catch (error) {
+        if (noAnswer(error)) setDoubt(true);
+        else if (!doubt || refused(error)) settle();
+        throw error;
+      }
+      settle();
+      return done();
+    });
+  };
+  return { saving, failure: doubt ? T.errores.sinRespuesta : failure, doubt, send };
 }
 
 /** "Merma guardada…" with Deshacer. `id`: of what it undoes, to take the notice away. */

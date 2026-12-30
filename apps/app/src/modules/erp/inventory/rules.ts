@@ -54,8 +54,10 @@ export function divide(value: bigint, by: bigint): bigint {
 export const big = (unit: BaseUnit): string => ({ g: 'kg', ml: 'L', pza: 'pza' })[unit];
 export const per = (unit: BaseUnit): bigint => (unit === 'pza' ? 1n : 1000n);
 export const unitsOf = (unit: BaseUnit): string[] => (unit === 'pza' ? ['pza'] : [big(unit), unit]);
+/** What says how much of it there is: its measure and its packs. */
+export type Bought = Pick<Ingredient, 'base_unit' | 'purchase_units'>;
 /** Those, and what it is bought by: "caja". */
-export const boughtBy = (ingredient: Ingredient): string[] => [
+export const boughtBy = (ingredient: Bought): string[] => [
   ...new Set([
     ...unitsOf(ingredient.base_unit),
     ...(ingredient.purchase_units ?? []).map((u) => shownUnit(u.name)),
@@ -66,7 +68,7 @@ export const wireUnit = (unit: string): string => (unit === 'L' ? 'l' : unit);
 export const shownUnit = (unit: string): string => (unit === 'l' ? 'L' : unit);
 
 /** Base units in one `unit` of this ingredient, in millionths; null when it does not have it. */
-function factor(ingredient: Ingredient, unit: string): bigint | null {
+function factor(ingredient: Bought, unit: string): bigint | null {
   const name = shownUnit(unit);
   if (name === ingredient.base_unit) return ONE;
   if (name === big(ingredient.base_unit)) return 1000n * ONE;
@@ -74,10 +76,21 @@ function factor(ingredient: Ingredient, unit: string): bigint | null {
 }
 
 /** A typed quantity in base units, in millionths; null when it is no quantity. */
-export function toBase(ingredient: Ingredient, qty: string, unit: string): bigint | null {
+export function toBase(ingredient: Bought, qty: string, unit: string): bigint | null {
   const typed = micro(qty);
   const each = factor(ingredient, unit);
   return typed === null || each === null ? null : divide(typed * each, ONE);
+}
+
+/** An amount in the first of these units that says it exactly; if none does, in the base unit. */
+export function inUnit(ingredient: Bought, base: bigint, units: readonly string[]) {
+  for (const unit of units) {
+    const each = factor(ingredient, unit);
+    if (each === null || each === 0n) continue;
+    const qty = wire(divide(base * ONE, each));
+    if (toBase(ingredient, qty, unit) === base) return { qty, unit };
+  }
+  return { qty: wire(base), unit: ingredient.base_unit as string };
 }
 
 /** What a new ingredient can be measured in, and the packs it can come in. */

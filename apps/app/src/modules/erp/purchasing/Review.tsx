@@ -17,8 +17,10 @@ import {
   FormSheet,
   type InventoryAccess,
   Loading,
+  noAnswer,
   Num,
   Pick,
+  refused,
   sayWithUndo,
   useSave,
 } from '../inventory/kit';
@@ -63,6 +65,8 @@ export interface Draft {
     method: PaymentMethod | null;
     same: Same;
     recount: Recount;
+    /** It was sent and had no answer: it may be saved. */
+    doubt: boolean;
   } | null;
 }
 
@@ -71,7 +75,7 @@ export interface Draft {
 const unfinished = new Map<string, Draft>();
 export const unfinishedAt = (place: string): Draft | null => unfinished.get(place) ?? null;
 
-/** The invoice takes the place of the list: only what Tamal does not know is asked. */
+/** The invoice takes the place of Insumos: only what Tamal does not know is asked. */
 export function Review({
   access,
   draft,
@@ -111,6 +115,8 @@ export function Review({
   /** Somebody typed the same goods while this was open. */
   const [late, setLate] = useState(false);
   const [recount, setRecount] = useState<Recount>(() => draft.saved?.recount ?? {});
+  /** The invoice had no answer: nothing can change until this very one is answered. */
+  const [doubt, setDoubt] = useState(() => draft.saved?.doubt ?? false);
   const [tried, setTried] = useState(false);
   const [leaving, setLeaving] = useState(false);
   /** The line opened with Cambiar: its button is gone, so its question takes the focus. */
@@ -127,13 +133,15 @@ export function Review({
     method?: PaymentMethod;
     same?: Same;
     recount?: Recount;
+    doubt?: boolean;
   }) => {
-    const saved = { answers, method, same, recount, ...next };
+    const saved = { answers, method, same, recount, doubt, ...next };
     unfinished.set(draft.place, { ...draft, saved });
     setAnswers(saved.answers);
     setMethod(saved.method);
     setSame(saved.same);
     setRecount(saved.recount);
+    setDoubt(saved.doubt);
   };
   const set = (id: string, more: Partial<Answer>) => {
     keep({
@@ -142,6 +150,7 @@ export function Review({
   };
   const leave = () => {
     unfinished.delete(draft.place);
+    if (doubt) onSaved(); // it may be saved
     onClose();
   };
 
@@ -156,6 +165,12 @@ export function Review({
   });
   const open = rows.filter(({ a, asks }) => !a.done || asks !== undefined);
   const ready = rows.filter(({ a, asks }) => a.done && asks === undefined);
+  /** Typed by hand with other goods the invoice does not bring: it stays, and this adds to it. */
+  const apart = (id: string | null) =>
+    answers.every((a) => a.done) &&
+    (near.data ?? []).some(
+      (t) => t.ingredientId === id && !twins.flat().some((x) => x.purchase.id === t.purchase.id),
+    );
   // Of the answers, not of the list just read: after a save whose answer was lost, what it cancelled
   // is no longer there.
   const repeated = Object.keys(same).filter((id) => same[id] === true);
@@ -173,7 +188,7 @@ export function Review({
     });
   };
   const submit = () => {
-    if (near.data === null) return;
+    if (near.data === null && !doubt) return;
     if (open.length > 0 || unpaid) {
       setTried(true);
       requestAnimationFrame(() => {
@@ -184,28 +199,36 @@ export function Review({
     setLate(false);
     save(async () => {
       const { id } = purchase;
-      const now = await readNear();
-      if (twinsOf(answers, now).some((l) => l.some((t) => same[t.purchase.id] === undefined))) {
-        near.change(() => now);
-        setLate(true);
-        throw new Error('the same goods were typed by hand while this was open');
-      }
-      // What was counted since already has these goods, and the invoice adds them to it.
       const counted = { ...recount };
-      for (const typedId of repeated) {
-        const typed = await api.call('getPurchase', { path: { id: typedId } });
-        if (typed.status === 'confirmed') counted[typedId] = typed.cancel?.stock_stays ?? [];
+      if (!doubt) {
+        const now = await readNear();
+        if (twinsOf(answers, now).some((l) => l.some((t) => same[t.purchase.id] === undefined))) {
+          near.change(() => now);
+          setLate(true);
+          throw new Error('the same goods were typed by hand while this was open');
+        }
+        // What was counted since already has these goods, and the invoice adds them to it.
+        for (const typedId of repeated) {
+          const typed = await api.call('getPurchase', { path: { id: typedId } });
+          if (typed.status === 'confirmed') counted[typedId] = typed.cancel?.stock_stays ?? [];
+        }
+        keep({ recount: counted });
       }
-      keep({ recount: counted });
-      await api.call('confirmPurchase', {
-        path: { id },
-        body: {
-          lines: rows.map(({ line, a, i }) => decision(line, a, i)),
-          payment_method: spends ? method : null,
-          location_id: draft.place,
-          same_goods: repeated,
-        },
-      });
+      try {
+        await api.call('confirmPurchase', {
+          path: { id },
+          body: {
+            lines: rows.map(({ line, a, i }) => decision(line, a, i)),
+            payment_method: spends ? method : null,
+            location_id: draft.place,
+            same_goods: repeated,
+          },
+        });
+      } catch (error) {
+        if (noAnswer(error)) keep({ recount: counted, doubt: true });
+        else if (refused(error)) keep({ recount: counted, doubt: false });
+        throw error;
+      }
       if (repeated.length > 0) toast.success(T.guardada);
       else {
         sayWithUndo(
@@ -241,7 +264,7 @@ export function Review({
           }}
         >
           <Icon name="back" />
-          {T.titulo}
+          {INVENTORY_ES.shell.insumos}
         </button>
         <h2 ref={title} tabIndex={-1}>
           {T.factura(purchase.folio)}
@@ -251,7 +274,7 @@ export function Review({
         </p>
       </header>
       {/* what is being saved cannot change under it */}
-      <fieldset className="buy-review" disabled={saving}>
+      <fieldset className="buy-review" disabled={saving || doubt}>
         {draft.warnings.length > 0 && (
           <div className="inv-note buy-note">
             {draft.warnings.map((w) => (
@@ -311,7 +334,7 @@ export function Review({
                     <b>{a.what === 'other' ? line.description : i?.name}</b>
                     <small>
                       {a.what === 'ingredient'
-                        ? [enters(line, a, i), ...told(typed, same)].join('. ')
+                        ? [enters(line, a, i), ...told(typed, same, apart(a.id))].join('. ')
                         : a.category === null
                           ? G.fuera
                           : G.va(
@@ -373,12 +396,12 @@ export function Review({
         />
       </fieldset>
       <footer className="inv-bottom">
-        {failure !== null && (
+        {(failure !== null || doubt) && (
           <p className="field-error" role="alert">
-            {late ? M.nueva : failure}
+            {late ? M.nueva : doubt ? INVENTORY_ES.errores.sinRespuesta : failure}
           </p>
         )}
-        {near.data === null ? (
+        {near.data === null && !doubt ? (
           <Loading failed={near.failed} reload={near.reload} />
         ) : (
           <p role="status">{T.faltan(open.length, unpaid)}</p>
@@ -386,7 +409,7 @@ export function Review({
         <button
           type="button"
           className="btn btn-primary"
-          disabled={saving || near.data === null}
+          disabled={saving || (near.data === null && !doubt)}
           onClick={submit}
         >
           {saving && <Spinner />}
@@ -417,9 +440,9 @@ export function Review({
 }
 
 /** What happens to what was typed by hand. */
-function told(typed: readonly Came[], same: Same): string[] {
+function told(typed: readonly Came[], same: Same, apart: boolean): string[] {
   const says = typed.map((t) => (same[t.purchase.id] === true ? M.seCancela : M.seSuma));
-  return [...new Set(says)];
+  return [...new Set([...says, ...(apart ? [M.seSuma] : [])])];
 }
 
 /** The same goods were typed by hand around this date: are they these? */
@@ -453,6 +476,7 @@ function Twin({
           dayText(document_date, today),
           qtyText(typed.qty, i.base_unit),
           i.name,
+          (typed.purchase.goods?.length ?? 1) - 1,
           pesos(total),
         )}
       </p>

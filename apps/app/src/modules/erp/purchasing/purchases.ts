@@ -173,19 +173,25 @@ const cameIn = (some: readonly PurchaseSummary[]): Came[] =>
         qty: micro(g.qty) ?? 0n,
       })),
     );
-/** Only what holds one ingredient: cancelling more would take out what the invoice does not have. */
 export const typedByHand = (all: readonly PurchaseSummary[]): Came[] =>
-  cameIn(all.filter((p) => p.capture === 'manual' && p.goods?.length === 1));
+  cameIn(all.filter((p) => p.capture === 'manual'));
 export const withInvoice = (all: readonly PurchaseSummary[]): Came[] =>
   cameIn(all.filter((p) => p.capture !== 'manual'));
 
-/** What was typed by hand and each line may be, line by line: asked once per ingredient, at the
- * first line that is already known to be it. */
+/**
+ * What was typed by hand and each line may be, line by line. Asked once per purchase, at the first
+ * line that is of it, and only when the invoice brings all of it: cancelling one that has more
+ * would take out what the invoice does not have.
+ */
 export function twinsOf(answers: readonly Answer[], typed: readonly Came[]): Came[][] {
-  const seen = new Set<string>();
-  return answers.map((a) => {
-    if (!a.done || a.what !== 'ingredient' || a.id === null || seen.has(a.id)) return [];
-    seen.add(a.id);
-    return typed.filter((t) => t.ingredientId === a.id);
-  });
+  const known = answers.map((a) => (a.done && a.what === 'ingredient' ? a.id : null));
+  const asked = new Set<string>();
+  return known.map((id) =>
+    typed.filter(({ purchase, ingredientId }) => {
+      if (ingredientId !== id || asked.has(purchase.id)) return false;
+      if (purchase.goods?.every((g) => known.includes(g.ingredient_id)) !== true) return false;
+      asked.add(purchase.id);
+      return true;
+    }),
+  );
 }
