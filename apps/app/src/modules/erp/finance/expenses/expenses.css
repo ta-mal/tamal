@@ -26,6 +26,48 @@
     box-shadow: var(--shadow-lift);
   }
 }
+/* what the month's expenses are made of: the bar, and its words */
+.expenses-split {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+.expenses-split ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.expenses-split li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 15px;
+}
+.expenses-split i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.expenses-split b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 719px) {
+  .expenses-split ul {
+    display: grid;
+  }
+  .expenses-split b {
+    margin-left: auto;
+  }
+}
 .expenses-list {
   list-style: none;
   margin: 0;
@@ -76,6 +118,7 @@
   font-variant-numeric: tabular-nums;
 }
 @media (min-width: 1024px) {
+  .expenses-split,
   .expenses-list {
     max-width: 720px;
   }
@@ -93,6 +136,10 @@
   display: grid;
   gap: 2px;
   text-align: center;
+}
+/* the redesign's panel is a white sheet */
+.slide-panel .expense-amount {
+  background: var(--card);
 }
 .expense-amount-label {
   color: var(--muted-foreground);
@@ -132,6 +179,7 @@
   padding-top: 4px;
 }
 .expense-more {
+  justify-self: start;
   border-style: dashed;
 }
 

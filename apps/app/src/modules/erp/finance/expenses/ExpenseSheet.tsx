@@ -4,7 +4,6 @@ import {
   type Expense,
   type ExpenseCategory,
   type LocationRef,
-  type PaymentMethod,
   type Supplier,
   isApiError,
   newIdempotencyKey,
@@ -12,7 +11,8 @@ import {
 import { connectionStatus } from '../../../../connectivity/connectivity';
 import { useConnectivity } from '../../../../connectivity/store';
 import type { AdminContextValue } from '../../../admin/AdminContext';
-import { Sheet } from '../../../pos/floor/FloorSheet';
+import { SlidePanel } from '../../../../ui/SlidePanel';
+import { SlideTabs } from '../../../../ui/SlideTabs';
 import '../../../pos/floor.css';
 import '../../../pos/orderSheet.css';
 import './expenses.css';
@@ -55,10 +55,9 @@ export function ExpenseSheet({
   const [cents, setCents] = useState(0);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [allCategories, setAllCategories] = useState(false);
-  const [method, setMethod] = useState<PaymentMethod | null>(null);
-  const [place, setPlace] = useState<string>(
-    locations.length === 1 ? (locations[0]?.id ?? '') : '',
-  );
+  const [method, setMethod] = useState<(typeof METHODS)[number]['value'] | null>(null);
+  const onlyPlace = locations.length === 1 ? (locations[0]?.id ?? '') : '';
+  const [place, setPlace] = useState(onlyPlace);
   const [date, setDate] = useState(today);
   const [note, setNote] = useState('');
   const [supplier, setSupplier] = useState('');
@@ -79,6 +78,15 @@ export function ExpenseSheet({
 
   const ready = cents > 0 && categoryId !== null && method !== null && place !== '';
   const blocked = saving || offline || !ready;
+  const dirty =
+    cents > 0 ||
+    categoryId !== null ||
+    method !== null ||
+    place !== onlyPlace ||
+    date !== today ||
+    note !== '' ||
+    supplier !== '' ||
+    photo.state.status !== 'none';
 
   const save = async () => {
     if (categoryId === null || method === null || cents <= 0 || place === '') return;
@@ -137,17 +145,12 @@ export function ExpenseSheet({
     }
   };
 
-  const chip = (id: string, label: string, pressed: boolean, pick: () => void) => (
-    <button key={id} type="button" className="pos-chip" aria-pressed={pressed} onClick={pick}>
-      {label}
-    </button>
-  );
-
   if (without !== null) {
     return (
-      <Sheet
+      <SlidePanel
         title={T.sheet.title}
         onClose={onClose}
+        busy={saving}
         footer={
           <button type="button" className="btn btn-primary btn-block" onClick={onClose}>
             {T.photo.done}
@@ -169,14 +172,16 @@ export function ExpenseSheet({
             {saving ? T.photo.uploading : T.photo.retry}
           </button>
         </div>
-      </Sheet>
+      </SlidePanel>
     );
   }
 
   return (
-    <Sheet
+    <SlidePanel
       title={T.sheet.title}
       onClose={onClose}
+      dirty={dirty}
+      busy={saving}
       footer={
         <button
           type="button"
@@ -215,42 +220,37 @@ export function ExpenseSheet({
             setCents(eraseDigit);
           }}
         />
-        <div className="pos-group" role="group" aria-labelledby={`${ids}-cat`}>
-          <span className="pos-label" id={`${ids}-cat`}>
+        <div className="pos-group">
+          <span className="pos-label" aria-hidden="true">
             {T.sheet.category}
           </span>
-          <div className="pos-quick">
-            {shown.map((c) =>
-              chip(c.id, c.name, categoryId === c.id, () => {
-                setCategoryId(c.id);
-              }),
-            )}
-            {chosen !== undefined && chip(chosen.id, chosen.name, true, () => undefined)}
-            {active.length > top.length && (
-              <button
-                type="button"
-                className="pos-chip expense-more"
-                aria-expanded={allCategories}
-                onClick={() => {
-                  setAllCategories((v) => !v);
-                }}
-              >
-                {allCategories ? T.sheet.less : T.sheet.more}
-              </button>
-            )}
-          </div>
+          <SlideTabs
+            label={T.sheet.category}
+            options={(chosen === undefined ? shown : [...shown, chosen]).map((c) => ({
+              value: c.id,
+              label: c.name,
+            }))}
+            value={categoryId}
+            onChange={setCategoryId}
+          />
+          {active.length > top.length && (
+            <button
+              type="button"
+              className="pos-chip expense-more"
+              aria-expanded={allCategories}
+              onClick={() => {
+                setAllCategories((v) => !v);
+              }}
+            >
+              {allCategories ? T.sheet.less : T.sheet.more}
+            </button>
+          )}
         </div>
-        <div className="pos-group" role="group" aria-labelledby={`${ids}-method`}>
-          <span className="pos-label" id={`${ids}-method`}>
+        <div className="pos-group">
+          <span className="pos-label" aria-hidden="true">
             {T.sheet.method}
           </span>
-          <div className="pos-quick">
-            {METHODS.map((m) =>
-              chip(m.value, m.label, method === m.value, () => {
-                setMethod(m.value);
-              }),
-            )}
-          </div>
+          <SlideTabs label={T.sheet.method} options={METHODS} value={method} onChange={setMethod} />
         </div>
         {locations.length > 1 && (
           <PlaceSelect
@@ -322,7 +322,7 @@ export function ExpenseSheet({
           </p>
         )}
       </div>
-    </Sheet>
+    </SlidePanel>
   );
 }
 

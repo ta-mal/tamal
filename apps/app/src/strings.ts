@@ -294,6 +294,14 @@ function elapsedSpokenText(minutes: number): string {
 }
 
 export const S = {
+  /** A panel over the page (`ui/SlidePanel`). */
+  panel: {
+    close: 'Cerrar',
+    leaveTitle: '¿Salir sin guardar?',
+    leaveText: 'Se perderá lo que escribiste.',
+    leave: 'Salir sin guardar',
+    stay: 'Seguir aquí',
+  },
   welcome: {
     title: 'Esta tablet todavía no está vinculada',
     body: 'Pide al gerente que abra Tamal en su teléfono y te muestre el QR para vincularla.',
