@@ -8,7 +8,7 @@ words mean, and on confirm brings the goods in and makes the expenses.
 import datetime as dt
 import re
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID, uuid4, uuid5
 from xml.etree import ElementTree
@@ -84,6 +84,20 @@ def read(
         return _draft(held, root, location_id, spends)
     except (KeyError, ValueError, InvalidOperation, ZeroDivisionError, AttributeError) as error:
         raise _not_an_invoice() from error
+
+
+def own_name(suppliers: Sequence[pu.Supplier], row: pu.Supplier) -> pu.Supplier:
+    """As the real API (TM-2223): `409` when another active supplier has its name."""
+    if row.is_active and any(
+        s.is_active and s.id != row.id and _plain(s.name) == _plain(row.name) for s in suppliers
+    ):
+        raise ApiError(
+            409,
+            ErrorCode.conflict,
+            "The supplier already exists.",
+            "Ya hay un proveedor con ese nombre. Elígelo de la lista o usa otro nombre.",
+        )
+    return row
 
 
 def _draft(

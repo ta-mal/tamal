@@ -205,6 +205,14 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         "POST", "/v1/purchase-orders/{id}/receipts", 409, who, id=asked["id"],
         body={"lines": [came]},
     )  # fmt: skip
+    seller = w.call(  # TM-2223: who sells it
+        "POST", "/v1/suppliers", 201, who, body={"name": "Molino TM-2223", "delivery_days": [1, 4]}
+    )
+    w.call("POST", "/v1/suppliers", 409, who, body={"name": "MOLINO  tm-2223"})
+    w.call("GET", "/v1/suppliers", 200, who)
+    w.call("GET", "/v1/suppliers/{id}", 200, who, id=seller["id"])
+    w.call("PATCH", "/v1/suppliers/{id}", 200, who, id=seller["id"], body={"phone": "55 1"})
+    w.call("DELETE", "/v1/suppliers/{id}", 204, who, id=seller["id"])
     read = w.call(  # TM-202: a supplier's invoice, a draft, then a purchase
         "POST", "/v1/purchases/import/cfdi", 201, who,
         files={"file": ("factura.xml", cfdi())}, form={"location_id": loc["id"]},
