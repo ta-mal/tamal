@@ -73,6 +73,8 @@ const PLURAL: Readonly<Record<string, string>> = {
   litro: 'litros',
   pieza: 'piezas',
   paquete: 'paquetes',
+  lata: 'latas',
+  botella: 'botellas',
 };
 
 /** "2 cajas", or "2.5 kg" when it goes loose. */

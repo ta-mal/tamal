@@ -10,6 +10,7 @@ import {
   type VarianceLine,
 } from '@tamal/api-client';
 import {
+  amountOf,
   barOf,
   baseCost,
   bigCost,
@@ -17,6 +18,7 @@ import {
   countChanges,
   countFindings,
   countNames,
+  costPer,
   finePesos,
   haveText,
   isLow,
@@ -24,8 +26,10 @@ import {
   levelOf,
   liveMargin,
   micro,
+  named,
   netCost,
   newLine,
+  newUnit,
   perYield,
   qtyText,
   plainNumber,
@@ -38,6 +42,7 @@ import {
   stockItems,
   typedCents,
   wire,
+  worthFits,
   withLevels,
 } from './rules';
 
@@ -390,5 +395,70 @@ describe('counts (#208)', () => {
         '2026-12-24',
       ),
     ).toEqual(['19 dic, 03:00', '19 dic, 14:05', '12 dic', '12 dic 2025']);
+  });
+});
+
+describe('the unit of a new ingredient', () => {
+  const unit = (...args: Parameters<typeof newUnit>) => {
+    const made = newUnit(...args);
+    if ('bad' in made) throw new Error(`bad ${String(made.bad)}`);
+    return made;
+  };
+  const inBase = (typed: string, size: bigint) => {
+    const value = amountOf(typed, size);
+    return value === null ? null : wire(value);
+  };
+
+  it('two boxes of 12 cans of 355 ml are 8520 ml', () => {
+    const box = unit('caja', [
+      { qty: '12', unit: 'lata' },
+      { qty: '355', unit: 'ml' },
+    ]);
+    expect(box.base).toBe('ml');
+    expect(box.packs.map((p) => [p.name, wire(p.size)])).toEqual([
+      ['caja', '4260'],
+      ['lata', '355'],
+    ]);
+    expect(inBase('2', box.size)).toBe('8520');
+    expect(wire(costPer('213', box.size))).toBe('0.05');
+  });
+
+  it('weights, pieces and decimals stay exact', () => {
+    expect(inBase('3', unit('bolsa', [{ qty: '1.5', unit: 'kg' }]).size)).toBe('4500');
+    expect(inBase('2.5', unit('paquete', [{ qty: '20', unit: 'pza' }]).size)).toBe('50');
+    expect(inBase('0.1', unit('costal', [{ qty: '0.3', unit: 'g' }]).size)).toBe('0.03');
+    expect(inBase('1.25', unit('L', []).size)).toBe('1250');
+    expect(inBase('7', unit('g', []).size)).toBe('7');
+    expect(unit('pza', [])).toEqual({ base: 'pza', size: 1_000_000n, packs: [] });
+    expect(wire(costPer('32.5', unit('kg', []).size))).toBe('0.0325');
+  });
+
+  it('says which pack has no amount', () => {
+    const cans = { qty: '12', unit: 'lata' } as const;
+    expect(newUnit('caja', [{ qty: '', unit: 'pza' }])).toEqual({ bad: 0 });
+    expect(newUnit('caja', [{ qty: '0', unit: 'pza' }])).toEqual({ bad: 0 });
+    expect(newUnit('caja', [cans, { qty: '', unit: 'ml' }])).toEqual({ bad: 1 });
+    expect(newUnit('caja', [cans])).toEqual({ bad: 1 });
+  });
+
+  it('refuses what the database does not keep', () => {
+    // a pack is under 10,000,000,000 base units, and an amount under 1,000,000,000,000
+    expect(unit('caja', [{ qty: '9999999.999999', unit: 'kg' }]).size).toBe(9_999_999_999_999_000n);
+    expect(newUnit('caja', [{ qty: '10000000', unit: 'kg' }])).toEqual({ bad: 0 });
+    const least = { qty: '0.000001', unit: 'g' } as const;
+    expect(unit('caja', [least]).size).toBe(1n);
+    expect(newUnit('caja', [{ qty: '0.000001', unit: 'lata' }, least])).toEqual({ bad: 0 });
+    expect(inBase('999999999.999999', unit('kg', []).size)).toBe('999999999999.999');
+    expect(amountOf('100', 10n ** 16n)).toBeNull();
+    expect(amountOf('0.1', 1n)).toBeNull(); // it would be stored as nothing
+    expect(amountOf('', 1n)).toBe(0n);
+    expect(worthFits(10n ** 18n - 1n, 1_000_000n)).toBe(true); // $1 each: 100 trillion centavos
+    expect(worthFits(10n ** 18n - 1n, 1_000_000_000n)).toBe(false);
+  });
+
+  it('finds a name whatever its capitals, accents and spaces', () => {
+    const all = [{ name: 'Cremería  del Norte' }];
+    expect(named(all, ' CREMERIA DEL norte ')).toBe(all[0]);
+    expect(named(all, 'Cremería')).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ import { animationsEnded, navigation, signInDemo } from './shell-helpers';
  * Inventario (#184), against the mock API. Every test has a storeroom of its own (`scoped.ts`):
  * "Aguacate Hass" is under its minimum (700 g of 3 kg, $89 a kilo) and "Piña" is below zero.
  */
+const LISTS = /\/v1\/(ingredients|inventory\/stock)(\?|$)/;
 const DISH = 'Tacos al pastor (orden de 3)';
 const list = (page: Page) => page.getByRole('list', { name: 'Insumos', exact: true });
 const row = (page: Page, name: string) =>
@@ -47,7 +48,7 @@ async function shelves(page: Page, by: Record<string, Shelf>): Promise<void> {
     min_qty?: string | null;
     max_qty?: string | null;
   }
-  await page.route(/\/v1\/(ingredients|inventory\/stock)(\?|$)/, async (route) => {
+  await page.route(LISTS, async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as {
       items: { name: string; on_hand?: string; levels?: Level[] }[];
@@ -277,20 +278,22 @@ test.describe('Insumos (#184)', () => {
     await expect(row(page, 'Aguacate Hass')).toContainText('700 g');
   });
 
-  test('a new ingredient, then its minimum; an untouched cost is not sent', async ({ page }) => {
+  test('a new ingredient: a name twice is refused, and Escape twice never closes it', async ({
+    page,
+  }) => {
     await openInventory(page);
     await click(page, 'Nuevo insumo');
     const box = sheet(page, 'Nuevo insumo');
     await box.getByLabel('Nombre').fill('aguacate hass');
     await box.getByLabel('Costo por kg, sin IVA').fill('30');
-    await box.getByRole('button', { name: 'Guardar insumo' }).click();
+    await box.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(box.getByText('Ya tienes “Aguacate Hass”. Escribe otro nombre.')).toBeVisible();
     await box.getByLabel('Nombre').fill('Epazote');
     await page.keyboard.press('Escape');
     await expect(box.getByText('¿Salir sin guardar?')).toBeVisible();
     await page.keyboard.press('Escape'); // twice in a row never closes it
     await expect(box.getByLabel('Nombre')).toHaveValue('Epazote');
-    await box.getByRole('button', { name: 'Guardar insumo' }).click();
+    await box.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(row(page, 'Epazote')).toHaveText(/Se acabó.*0 g/);
     await expectCost(page, 'Epazote', '$30.00 por kg');
   });
@@ -591,9 +594,7 @@ test.describe('the level of each insumo and its panel (#2067)', () => {
   }) => {
     await openInventory(page);
     let down = false;
-    await page.route(/\/v1\/(ingredients|inventory\/stock)(\?|$)/, (route) =>
-      down ? route.abort() : route.fallback(),
-    );
+    await page.route(LISTS, (route) => (down ? route.abort() : route.fallback()));
     // each arrives, its answer does not, and the network goes with it
     await page.route(/\/v1\/(ingredients\/[^/?]+|inventory\/quick-counts)$/, async (route) => {
       if (route.request().method() === 'GET' || down) return route.fallback();
@@ -621,14 +622,59 @@ test.describe('the level of each insumo and its panel (#2067)', () => {
     await expect(row(page, 'Aguacate Hass')).toHaveText(/3 kg.*8 kg/);
   });
 
+  test('a slow list that lands during a save with no answer does not settle it', async ({
+    page,
+  }) => {
+    await openInventory(page);
+    let lists: 'up' | 'slow' | 'down' = 'up';
+    let land: () => void = () => undefined;
+    const landing = new Promise<void>((resolve) => (land = resolve));
+    await page.route(LISTS, async (route) => {
+      if (lists === 'down') return route.abort();
+      if (lists === 'slow') {
+        const response = await route.fetch(); // read before the save below
+        await landing;
+        return route.fulfill({ response });
+      }
+      return route.fallback();
+    });
+    let saves = 0;
+    await page.route('**/v1/ingredients/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      saves += 1;
+      if (saves === 1) {
+        lists = 'slow';
+        return route.abort(); // it never arrived; its reload is the slow one
+      }
+      const read = page.waitForResponse((r) => r.url().includes('/v1/inventory/stock'));
+      await route.fetch();
+      land();
+      await read;
+      await page.waitForTimeout(200); // the list is on the page
+      lists = 'down';
+      return route.abort();
+    });
+    await row(page, 'Aguacate Hass').click();
+    const box = panelOf(page);
+    const button = box.getByRole('button', { name: 'Guardar', exact: true });
+    await box.getByLabel('Máximo (kg)').fill('10');
+    await save(page);
+    await expect(box.getByText(/^No se pudo guardar/)).toBeVisible();
+    await save(page);
+    await expect.poll(() => saves).toBe(2);
+    await expect(button).toBeEnabled();
+    await box.getByLabel('Máximo (kg)').fill('8'); // what the old list says
+    await save(page);
+    await expect(box.getByText(/^No sabemos si se guardó/)).toBeVisible();
+    await expect(box).toBeVisible();
+  });
+
   test('a count with no answer, then erased: the list has it once the panel closes', async ({
     page,
   }) => {
     await openInventory(page);
     let down = false;
-    await page.route(/\/v1\/(ingredients|inventory\/stock)(\?|$)/, (route) =>
-      down ? route.abort() : route.fallback(),
-    );
+    await page.route(LISTS, (route) => (down ? route.abort() : route.fallback()));
     await page.route('**/v1/inventory/quick-counts', async (route) => {
       down = true;
       await route.fetch();

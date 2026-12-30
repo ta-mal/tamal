@@ -341,7 +341,7 @@
 }
 .inv-row > .inv-figure {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 2.2em;
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, 2.2em);
   gap: 4px;
   align-items: baseline;
   font-size: 14px;
@@ -631,6 +631,27 @@
 .inv-panel {
   display: grid;
   gap: 22px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.inv-panel :is(input, select):disabled {
+  opacity: 0.6;
+}
+.inv-panel select {
+  padding-right: 8px;
+}
+.inv-panel .inv-pair .inv-unit input {
+  width: 100%;
+}
+.inv-panel :is(input, select) {
+  scroll-margin: 40px; /* its label comes with it */
+}
+.inv-use {
+  justify-self: start;
+  align-self: flex-start;
+  max-width: 100%;
 }
 .inv-panel > .inv-pair {
   display: grid;

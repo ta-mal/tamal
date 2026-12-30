@@ -209,7 +209,7 @@ test.describe('the four layouts (#139)', () => {
     await navigation(page).getByRole('button', { name: 'Inventario' }).click();
     await page.getByRole('button', { name: 'Nuevo insumo' }).click();
     const sheet = page.getByRole('dialog');
-    await sheet.getByRole('button', { name: 'Guardar insumo' }).click();
+    await sheet.getByRole('button', { name: 'Guardar', exact: true }).click();
     const field = sheet.locator('.inv-text[aria-invalid=true]').first();
     await field.focus();
     // At rest the error is 2 px of wine (border and inset line): the focus must go past it.

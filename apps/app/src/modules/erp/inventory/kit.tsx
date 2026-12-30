@@ -47,7 +47,7 @@ export interface InventoryAccess {
   canOrder: boolean;
 }
 
-const said = (error: unknown) =>
+export const said = (error: unknown) =>
   isApiError(error) && !error.unreachable ? error.messageEs : T.errores.guardar;
 
 /** It may be stored: nothing came back, or a proxy answered for the server. */
@@ -66,22 +66,30 @@ export interface SectionProps {
 }
 
 /** One save at a time: a double tap saves once, and a failure keeps what was typed. `run` closes
- * the window itself, so after it works no other save starts. */
+ * the window itself, so after it works no other save starts; 'stay' is something to correct. */
 export function useSave(onExpired: () => void) {
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const busy = useRef(false);
-  const save = (run: () => Promise<void>) => {
+  const save = (run: () => Promise<unknown>) => {
     if (busy.current) return;
     busy.current = true;
     setSaving(true);
     setFailure(null);
-    run().catch((error: unknown) => {
+    const end = () => {
       busy.current = false;
       setSaving(false);
-      if (isApiError(error) && error.status === 401) onExpired();
-      else setFailure(said(error));
-    });
+    };
+    run().then(
+      (left) => {
+        if (left === 'stay') end();
+      },
+      (error: unknown) => {
+        end();
+        if (isApiError(error) && error.status === 401) onExpired();
+        else setFailure(said(error));
+      },
+    );
   };
   return { saving, failure, save };
 }
