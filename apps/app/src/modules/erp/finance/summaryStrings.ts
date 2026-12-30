@@ -1,4 +1,4 @@
-import type { CompareChoice } from './periods';
+import type { CompareMode, Gap } from './periods';
 import type { Period } from './summary';
 
 /** Mexican Spanish texts of Finanzas › Resumen (#1111). */
@@ -15,62 +15,45 @@ export const SUMMARY_ES = {
   costs: { supplies: 'Insumos', payroll: 'Nómina', expenses: 'Gastos', fees: 'Comisiones' },
   total: 'Total',
   periods: {
-    day: 'Día',
-    week: 'Semana',
-    month: 'Mes',
-    year: 'Año',
-    custom: 'Elegir fechas',
-  } satisfies Record<Period, string>,
+    day: 'Hoy',
+    week: 'Esta semana',
+    'last-week': 'Semana pasada',
+    month: 'Este mes',
+    'last-month': 'Mes pasado',
+    year: 'Este año',
+  } satisfies Record<Exclude<Period, 'custom'>, string>,
   compare: {
-    none: 'Nada',
     previous: 'Periodo anterior',
     year: 'Año pasado',
-    other: 'Otras fechas',
-  } satisfies Record<CompareChoice, string>,
-  panel: {
-    title: 'Periodo',
-    view: 'Ver',
-    from: 'Desde',
-    to: 'Hasta',
-    compare: 'Comparar con',
-    none: 'Nada',
-    previous: 'Periodo anterior',
-    year: 'Mismo periodo del año pasado',
-    other: 'Otras fechas',
-    otherHint: 'Las que tú elijas',
-    start: 'Empieza el',
-    ends: (date: string, days: number) =>
-      days === 1
-        ? { lead: 'Termina el ', date, tail: ': el mismo día.' }
-        : { lead: 'Termina el ', date, tail: `: los mismos ${days} días.` },
-    apply: 'Aplicar',
-    errors: {
-      missing: 'Escribe las dos fechas.',
-      order: 'El inicio no puede ser después del fin.',
-      future: 'No se pueden elegir fechas futuras.',
-      long: 'Elige 366 días como máximo.',
-    },
-    otherError: (latest: string) =>
-      `Para terminar antes de hoy, empieza a más tardar el ${latest}.`,
-    otherMissing: 'Escribe en qué fecha empieza.',
+  } satisfies Record<Exclude<CompareMode, 'custom'>, string>,
+  /** A figure of the compared period and its difference (#2059). */
+  before: {
+    was: (value: string) => `Antes ${value}`,
+    noData: 'Sin datos',
+    same: 'Igual',
+    perDay: 'por día',
+    points: 'puntos',
+    sales: 'Ventas antes',
+    line: (dates: string) => `Ventas, ${dates}`,
+    point: (dates: string, sales: string) => `Antes, ${dates}: ventas ${sales}`,
+    days: (now: number, before: number) => `${now} contra ${before} días`,
   },
   placeLabel: 'Sucursal',
   allPlaces: 'Todas las sucursales',
   newExpense: '+ Nuevo gasto',
-  moved: { up: 'subió', down: 'bajó' },
   // a compared period that cannot be compared in full (#1374)
   gap: {
-    hasNoCosts: (name: string) => `${name} no tiene costos`,
-    partHasNoCosts: (name: string) => `Parte de ${name} no tiene costos`,
-    noCostsWhy: 'Esas ventas vienen de Soft Restaurant, así que solo comparamos ventas.',
-    partWhy: 'Algunas ventas vienen de Soft Restaurant, así que solo comparamos ventas.',
-    noSalesTitle: (name: string) => `${name}: sin ventas en ese periodo`,
-    noSalesWhy: 'No hay con qué comparar.',
-  },
+    'no-data': (dates: string) => `Sin datos: ${dates}`,
+    'no-sales': (dates: string) => `Sin ventas: ${dates}`,
+    'no-costs': (dates: string) => `Sin costos: ${dates}`,
+    'part-costs': (dates: string) => `Con costos incompletos: ${dates}`,
+  } satisfies Record<Gap, (dates: string) => string>,
   empty: {
     day: 'Aún no hay ventas hoy',
     week: 'Aún no hay ventas esta semana',
+    'last-week': 'No hubo ventas la semana pasada',
     month: 'Aún no hay ventas este mes',
+    'last-month': 'No hubo ventas el mes pasado',
     year: 'Aún no hay ventas este año',
     custom: 'No hay ventas en esas fechas',
   } satisfies Record<Period, string>,
@@ -80,10 +63,7 @@ export const SUMMARY_ES = {
     open: 'Capturar',
   },
   chart: {
-    switch: 'Qué muestra la gráfica',
-    views: { sales: 'Ventas', profit: 'Utilidad' },
     by: { day: 'día', week: 'semana', month: 'mes' },
-    what: { sales: 'Ventas netas', profit: 'Utilidad' },
     both: 'Ventas y utilidad',
     best: 'Mejor',
     worst: 'Peor',

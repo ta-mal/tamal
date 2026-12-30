@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addDays,
   chartUnit,
+  comparedPoints,
   comparedRange,
-  comparison,
   comparisonGap,
-  compareBars,
-  customRange,
   customError,
+  customRange,
   datesText,
-  latestOtherStart,
+  difference,
   parseDay,
+  unevenDays,
 } from './periods';
 import type { StatementPeriod } from '@tamal/api-client';
 import { periodRange } from './summary';
@@ -31,6 +32,8 @@ describe('dates from the address bar', () => {
     expect(customError('2026-12-10', '2026-12-09', today)).toBe('order');
     expect(customError('2026-12-10', '2026-12-23', today)).toBe('future');
     expect(customError('', '2026-12-09', today)).toBe('missing');
+    // the year still being typed
+    expect(customError('0202-12-01', '2026-12-09', today)).toBe('missing');
     expect(customRange('2025-12-21', '2026-12-22', today)).toBeNull();
     expect(customRange('2025-12-01', '2026-01-15', today)).toEqual(r('2025-12-01', '2026-01-15'));
   });
@@ -43,42 +46,89 @@ describe('the periods', () => {
   });
 });
 
+describe('the shortcuts', () => {
+  it('the week and the month before are whole ones, also across a year', () => {
+    expect(periodRange('last-week', '2026-12-30')).toEqual(r('2026-12-21', '2026-12-27'));
+    expect(periodRange('last-week', '2027-01-03')).toEqual(r('2026-12-21', '2026-12-27'));
+    expect(periodRange('last-week', '2027-01-04')).toEqual(r('2026-12-28', '2027-01-03'));
+    expect(periodRange('last-month', '2026-12-30')).toEqual(r('2026-11-01', '2026-11-30'));
+    expect(periodRange('last-month', '2027-01-01')).toEqual(r('2026-12-01', '2026-12-31'));
+    expect(periodRange('last-month', '2028-03-31')).toEqual(r('2028-02-01', '2028-02-29'));
+  });
+});
+
 describe('the compared period', () => {
-  it('the previous period keeps the rule of the API', () => {
-    expect(comparedRange('week', r('2026-12-21', '2026-12-22'), 'previous')).toEqual(
-      r('2026-12-14', '2026-12-15'),
-    );
+  const previous = (start: string, end: string) => comparedRange(r(start, end), 'previous');
+  const year = (start: string, end: string) => comparedRange(r(start, end), 'year');
+  it('from the 1st and longer than a week goes by date', () => {
+    // running: the same days gone by
+    expect(previous('2026-12-01', '2026-12-30')).toEqual(r('2026-11-01', '2026-11-30'));
+    expect(previous('2026-12-01', '2026-12-08')).toEqual(r('2026-11-01', '2026-11-08'));
+    expect(previous('2027-03-01', '2027-03-30')).toEqual(r('2027-02-01', '2027-02-28'));
+    // several months: as many before
+    expect(previous('2026-10-01', '2026-12-30')).toEqual(r('2026-07-01', '2026-09-30'));
+    expect(previous('2026-01-01', '2026-12-30')).toEqual(r('2025-01-01', '2025-12-30'));
+    expect(previous('2027-01-01', '2027-01-20')).toEqual(r('2026-12-01', '2026-12-20'));
   });
-  it('last year: a day and a week go back 364 days, to the same weekday', () => {
-    expect(comparedRange('day', r('2026-12-22', '2026-12-22'), 'year')).toEqual(
-      r('2025-12-23', '2025-12-23'),
-    );
-    expect(comparedRange('week', r('2026-12-21', '2026-12-22'), 'year')).toEqual(
-      r('2025-12-22', '2025-12-23'),
-    );
+  it('a whole month goes against a whole month', () => {
+    expect(previous('2026-11-01', '2026-11-30')).toEqual(r('2026-10-01', '2026-10-31'));
+    expect(previous('2026-12-01', '2026-12-31')).toEqual(r('2026-11-01', '2026-11-30'));
+    expect(previous('2028-03-01', '2028-03-31')).toEqual(r('2028-02-01', '2028-02-29'));
+    expect(year('2029-02-01', '2029-02-28')).toEqual(r('2028-02-01', '2028-02-29'));
+    expect(year('2028-02-01', '2028-02-29')).toEqual(r('2027-02-01', '2027-02-28'));
   });
-  it('last year: month, year and chosen dates use the same dates, 29 February the 28th', () => {
-    expect(comparedRange('month', r('2028-02-01', '2028-02-29'), 'year')).toEqual(
-      r('2027-02-01', '2027-02-28'),
-    );
-    expect(comparedRange('year', r('2026-01-01', '2026-12-22'), 'year')).toEqual(
-      r('2025-01-01', '2025-12-22'),
-    );
-    expect(comparedRange('custom', r('2025-12-01', '2026-01-15'), 'year')).toEqual(
-      r('2024-12-01', '2025-01-15'),
-    );
+  it('the rest goes by whole weeks, to the same weekdays', () => {
+    expect(previous('2026-12-30', '2026-12-30')).toEqual(r('2026-12-23', '2026-12-23'));
+    expect(previous('2026-12-28', '2026-12-30')).toEqual(r('2026-12-21', '2026-12-23'));
+    // from the 1st, but a week or less
+    expect(previous('2026-12-01', '2026-12-07')).toEqual(r('2026-11-24', '2026-11-30'));
+    // ten days: two weeks back, so they do not touch
+    expect(previous('2026-12-10', '2026-12-19')).toEqual(r('2026-11-26', '2026-12-05'));
+    expect(year('2026-12-28', '2026-12-30')).toEqual(r('2025-12-29', '2025-12-31'));
+    // week 53 of 2026 against week 53 weekdays before, across the year
+    expect(year('2026-12-28', '2027-01-03')).toEqual(r('2025-12-29', '2026-01-04'));
   });
-  it('last year never asks for more than 366 days', () => {
-    // 1 Jan 2025 - 1 Jan 2026 is 366 days; the same dates a year before hold a 29 February: 367
-    expect(comparedRange('custom', r('2025-01-01', '2026-01-01'), 'year')).toEqual(
-      r('2024-01-01', '2024-12-31'),
-    );
+  it('last year never touches the period, nor asks for more than 366 days', () => {
+    // 365 days from a day 2: 52 weeks back would share a day
+    expect(year('2025-01-02', '2026-01-01')).toEqual(r('2023-12-28', '2024-12-26'));
+    // from 1 January to the next one, the year before holds a 29 February: 367
+    expect(year('2025-01-01', '2026-01-01')).toEqual(r('2024-01-01', '2024-12-31'));
+    expect(previous('2025-01-01', '2026-01-01')).toEqual(r('2023-12-01', '2024-11-30'));
   });
-  it('other dates: the chosen start and the same number of days', () => {
-    expect(comparedRange('custom', r('2026-12-01', '2026-12-15'), 'other', '2024-12-01')).toEqual(
-      r('2024-12-01', '2024-12-15'),
-    );
-    expect(latestOtherStart(r('2026-12-01', '2026-12-15'), '2026-12-22')).toBe('2026-12-08');
+});
+
+describe('the difference', () => {
+  it('is by total for the same days, or for whole months against as many', () => {
+    expect(unevenDays(r('2026-12-28', '2026-12-30'), r('2026-12-21', '2026-12-23'))).toBeNull();
+    expect(unevenDays(r('2027-03-01', '2027-03-31'), r('2027-02-01', '2027-02-28'))).toBeNull();
+    expect(unevenDays(r('2028-01-01', '2028-12-31'), r('2027-01-01', '2027-12-31'))).toBeNull();
+  });
+  it('is per day for the rest', () => {
+    // 28 days that are no month against a whole one
+    expect(unevenDays(r('2026-11-02', '2026-11-29'), r('2026-10-01', '2026-10-31'))).toEqual([
+      28, 31,
+    ]);
+    // March so far against all of February
+    expect(unevenDays(r('2027-03-01', '2027-03-30'), r('2027-02-01', '2027-02-28'))).toEqual([
+      30, 28,
+    ]);
+    // one month against two
+    expect(unevenDays(r('2026-12-01', '2026-12-31'), r('2026-10-01', '2026-11-30'))).toEqual([
+      31, 61,
+    ]);
+  });
+  it('is said in whole pesos, rounded once and the same way up and down', () => {
+    expect(difference(18_450_000, 17_120_000, null)).toBe(1_330_000);
+    expect(difference(149, 0, null)).toBe(100);
+    expect(difference(150, 0, null)).toBe(200);
+    expect(difference(0, 150, null)).toBe(-200);
+    // $2,800 in 28 days and $3,100 in 31 are both $100 a day
+    expect(difference(280_000, 310_000, [28, 31])).toBe(0);
+    // $1.4950 a day: rounded to centavos first it would be $1.50, and then $2
+    expect(difference(299, 0, [2, 3])).toBe(100);
+    expect(difference(-299, 0, [2, 3])).toBe(-100);
+    // the same total in fewer days is more a day
+    expect(difference(310_000, 310_000, [28, 31])).toBe(1_100);
   });
 });
 
@@ -88,30 +138,6 @@ describe('how the dates and the comparison are said', () => {
     expect(datesText(r('2026-01-01', '2026-12-20'))).toBe('1 ene – 20 dic 2026');
     expect(datesText(r('2025-12-01', '2026-01-15'))).toBe('1 dic 2025 – 15 ene 2026');
     expect(datesText(r('2026-12-20', '2026-12-20'))).toBe('20 dic 2026');
-  });
-  it('names the real thing', () => {
-    const week = r('2026-12-21', '2026-12-22');
-    expect(comparison('week', week, 'previous')).toMatchObject({
-      name: 'la semana pasada',
-      tag: null,
-      head: { current: 'Esta semana', previous: 'Semana pasada' },
-    });
-    expect(comparison('week', week, 'year')).toMatchObject({
-      name: '2025',
-      tag: '2025',
-      head: { current: '2026', previous: '2025' },
-    });
-    // a chosen week of the past is not "la semana pasada"
-    expect(comparison('custom', r('2026-11-02', '2026-11-08'), 'previous').name).toBe(
-      '26 oct – 1 nov 2026',
-    );
-    expect(
-      comparison('custom', r('2026-12-01', '2026-12-15'), 'other', '2024-12-01'),
-    ).toMatchObject({ name: '1 – 15 dic 2024', tag: '1 – 15 dic 2024' });
-    // dates across two years cannot be called by one year
-    expect(comparison('custom', r('2025-12-01', '2026-01-15'), 'year').name).toBe(
-      '1 dic 2024 – 15 ene 2025',
-    );
   });
 });
 
@@ -124,58 +150,67 @@ describe('the chart', () => {
     // 98 days too, but from a Tuesday they touch 15
     expect(chartUnit(r('2026-09-01', '2026-12-07'))).toBe('month');
   });
-  const day = (start: string, net_sales: number) => ({
-    start,
-    lines: { net_sales, net_profit: net_sales / 10 },
-  });
-  it('adds the days of each month, last year by its calendar month', () => {
-    const bars = compareBars({
-      range: r('2028-02-01', '2028-03-01'),
-      now: [day('2028-02-28', 10), day('2028-02-29', 20), day('2028-03-01', 30)],
-      compared: r('2027-02-01', '2027-03-01'),
-      before: [day('2027-02-28', 1), day('2027-03-01', 2)],
-      mode: 'year',
-      period: 'custom',
-      unit: 'month',
-    });
-    expect(bars.map((b) => [b.label, b.sales, b.pastSales])).toEqual([
-      ['Feb', 30, 1],
-      ['Mar', 30, 2],
+  const days = (from: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      start: addDays(from, i),
+      lines: { net_sales: 1, net_profit: 0 },
+    }));
+  it('puts each compared day on its day of the period, and says which ones', () => {
+    // December by week against November: 30 days, so the 31st has none
+    const weeks = [
+      r('2026-12-01', '2026-12-06'),
+      r('2026-12-07', '2026-12-13'),
+      r('2026-12-14', '2026-12-20'),
+      r('2026-12-21', '2026-12-27'),
+      r('2026-12-28', '2026-12-31'),
+    ];
+    expect(comparedPoints(weeks, 'week', days('2026-11-01', 30))).toEqual([
+      { ...r('2026-11-01', '2026-11-06'), sales: 6 },
+      { ...r('2026-11-07', '2026-11-13'), sales: 7 },
+      { ...r('2026-11-14', '2026-11-20'), sales: 7 },
+      { ...r('2026-11-21', '2026-11-27'), sales: 7 },
+      { ...r('2026-11-28', '2026-11-30'), sales: 3 },
     ]);
   });
-  it('other dates go by their place in the period', () => {
-    const bars = compareBars({
-      range: r('2026-12-07', '2026-12-20'),
-      now: [day('2026-12-07', 5), day('2026-12-14', 7)],
-      compared: r('2024-03-01', '2024-03-14'),
-      before: [day('2024-03-01', 1), day('2024-03-08', 2), day('2024-03-09', 3)],
-      mode: 'other',
-      period: 'custom',
-      unit: 'week',
-    });
-    expect(bars.map((b) => [b.label, b.sales, b.pastSales, b.profit, b.pastProfit])).toEqual([
-      ['7 dic', 5, 1, 0.5, 0.1],
-      ['14 dic', 7, 5, 0.7, 0.5],
+  it('a point with no compared day is null, never zero; the days left over are not drawn', () => {
+    const now = days('2026-12-28', 3).map((d) => r(d.start, d.start));
+    expect(comparedPoints(now, 'day', days('2026-12-01', 2)).map((p) => p?.sales)).toEqual([
+      1,
+      1,
+      undefined,
     ]);
+    expect(comparedPoints(now, 'day', days('2026-12-01', 9))).toHaveLength(3);
   });
-  it('has no past figures without a compared period', () => {
-    const [bar] = compareBars({
-      range: r('2026-01-01', '2026-01-31'),
-      now: [day('2026-01-05', 5)],
-      unit: 'month',
-      period: 'year',
-      mode: 'previous',
-    });
-    expect(bar).toMatchObject({ label: 'Ene', sales: 5, pastSales: null });
+  it('from the 1st, a month goes on a month, whatever they last', () => {
+    const months = [
+      r('2028-01-01', '2028-01-31'),
+      r('2028-02-01', '2028-02-29'),
+      r('2028-03-01', '2028-03-20'),
+    ];
+    expect(comparedPoints(months, 'month', days('2027-01-01', 79))).toEqual([
+      { ...r('2027-01-01', '2027-01-31'), sales: 31 },
+      { ...r('2027-02-01', '2027-02-28'), sales: 28 },
+      { ...r('2027-03-01', '2027-03-20'), sales: 20 },
+    ]);
   });
 });
 
+const NOTHING = {
+  net_sales: 0,
+  cost_of_goods: 0,
+  waste_value: 0,
+  inventory_shortage: 0,
+  expenses: 0,
+  payroll: 0,
+  card_fees: 0,
+  net_profit: 0,
+};
 describe('a compared period without costs', () => {
   const imported =
     'Sin costo de lo vendido ni comisiones del 1 al 15 de diciembre (ventas importadas de Soft Restaurant)';
   const total = (net_sales: number, cost_of_goods: number, card_fees: number, ...says: string[]) =>
     ({
-      lines: { net_sales, cost_of_goods, card_fees },
+      lines: { ...NOTHING, net_sales, cost_of_goods, card_fees },
       quality: { missing_es: says },
     }) as unknown as StatementPeriod;
   it('is recognised by the sentence of its imported days', () => {
@@ -195,8 +230,14 @@ describe('a compared period without costs', () => {
     // no costs but nothing imported: recipes are missing, which the screen says elsewhere
     expect(comparisonGap(total(1000, 0, 0))).toBeNull();
   });
-  it('says when nothing was sold, and when it could not be asked', () => {
-    expect(comparisonGap(total(0, 0, 0))).toBe('no-sales');
-    expect(comparisonGap(null)).toBe('unknown');
+  it('tells a period with nothing recorded from one that only sold nothing', () => {
+    expect(comparisonGap(total(0, 0, 0))).toBe('no-data');
+    // the API asks for the payroll of days before the restaurant used Tamal too
+    expect(comparisonGap(total(0, 0, 0, 'Falta la nómina del 1 al 7 de diciembre'))).toBe(
+      'no-data',
+    );
+    const rent = total(0, 0, 0);
+    Object.assign(rent.lines, { expenses: 900, net_profit: -900 });
+    expect(comparisonGap(rent)).toBe('no-sales');
   });
 });

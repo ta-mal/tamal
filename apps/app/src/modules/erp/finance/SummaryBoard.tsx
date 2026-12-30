@@ -3,17 +3,22 @@ import type { StatementPeriod } from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { SlidePanel } from '../../../ui/SlidePanel';
 import {
+  type Against,
+  compares,
   type CostColors,
   type CostKey,
   type Costs,
   costDetail,
   costs,
+  datesShort,
   exactPesos,
   marginText,
   labelHalf,
   labelStep,
   periodLabels,
   plot,
+  saidDifference,
+  saidPoints,
   signedPesos,
 } from './board';
 import type { AdminContextValue } from '../../admin/AdminContext';
@@ -21,7 +26,7 @@ import { useServerData } from '../../admin/kit';
 import { B } from './breakdownStrings';
 import { longDay, upper } from './daily';
 import { monthLabel } from './expenses/month';
-import { type ChartUnit, datesText } from './periods';
+import { type ChartUnit, type ComparedPoint, datesText, difference, wholeMonths } from './periods';
 import { Missing } from './SummaryBlocks';
 import { isLoss, missingItems } from './summary';
 import { SUMMARY_ES as T } from './summaryStrings';
@@ -29,9 +34,52 @@ import './board.css';
 
 const profitName = (profit: number): string => (isLoss(profit) ? T.result.loss : T.board.profit);
 
+/** What a figure was in the compared period, and the difference. Only the profit has a colour. */
+function Before({
+  against,
+  isSales = false,
+  was,
+  more,
+  tone,
+}: {
+  against: Against;
+  isSales?: boolean;
+  was: string;
+  /** Null when there is no difference to say. */
+  more: string | null;
+  tone?: 'good' | 'bad' | undefined;
+}) {
+  if (against.lines === null) return <span className="board-before">{T.before.was('…')}</span>;
+  if (!compares(against, isSales)) return <span className="board-before">{T.before.noData}</span>;
+  return (
+    <span className="board-before">
+      <span>{T.before.was(was)}</span>{' '}
+      {more !== null && <b className={tone && `tone-${tone}`}>{more}</b>}
+    </span>
+  );
+}
+/** "+$450 por día": the difference of an amount, per day when the periods last different days. */
+const amountMore = (now: number, before: number, days: Against['days']): string => {
+  const said = saidDifference(now, before, days);
+  return days === null || said === T.before.same ? said : `${said} ${T.before.perDay}`;
+};
+
 /** Utilidad (it opens the full account), Ventas, Costos y gastos and Margen: the statement's own. */
-export function Blocks({ total, onAccount }: { total: StatementPeriod; onAccount: () => void }) {
+export function Blocks({
+  total,
+  against,
+  onAccount,
+}: {
+  total: StatementPeriod;
+  /** Null when nothing is compared. */
+  against: Against | null;
+  onAccount: () => void;
+}) {
   const l = total.lines;
+  const was = against?.lines ?? null;
+  const more = (now: number, before: number | undefined) =>
+    before === undefined || against === null ? '' : amountMore(now, before, against.days);
+  const moved = was === null ? 0 : difference(l.net_profit, was.net_profit, against?.days ?? null);
   const loss = isLoss(l.net_profit) ? ' is-loss' : '';
   return (
     <div className="board-blocks">
@@ -43,16 +91,42 @@ export function Blocks({ total, onAccount }: { total: StatementPeriod; onAccount
       >
         <span>{profitName(l.net_profit)}</span>
         <Amount text={signedPesos(l.net_profit)} testId="profit" />
+        {against !== null && (
+          <Before
+            against={against}
+            was={signedPesos(was?.net_profit ?? 0)}
+            more={more(l.net_profit, was?.net_profit)}
+            tone={moved > 0 ? 'good' : moved < 0 ? 'bad' : undefined}
+          />
+        )}
         <Icon name="open" />
         <span className="sr-only">{T.board.account}</span>
       </button>
       {(
         [
-          ['sales', T.board.sales, signedPesos(l.net_sales)],
-          ['costs', T.board.costs, signedPesos(costs(l).total)],
-          ['margin', T.board.margin, marginText(l.net_margin_pct)],
+          [
+            'sales',
+            T.board.sales,
+            signedPesos(l.net_sales),
+            signedPesos(was?.net_sales ?? 0),
+            more(l.net_sales, was?.net_sales),
+          ],
+          [
+            'costs',
+            T.board.costs,
+            signedPesos(costs(l).total),
+            signedPesos(was === null ? 0 : costs(was).total),
+            more(costs(l).total, was === null ? undefined : costs(was).total),
+          ],
+          [
+            'margin',
+            T.board.margin,
+            marginText(l.net_margin_pct),
+            marginText(was?.net_margin_pct),
+            saidPoints(l.net_margin_pct, was?.net_margin_pct),
+          ],
         ] as const
-      ).map(([key, label, value]) => (
+      ).map(([key, label, value, before, change]) => (
         <p
           key={key}
           className={`board-block is-${key}${key === 'margin' ? loss : ''}`}
@@ -63,6 +137,9 @@ export function Blocks({ total, onAccount }: { total: StatementPeriod; onAccount
             {key === 'sales' && <small> {T.board.noTax}</small>}
           </span>
           <Amount text={value} />
+          {against !== null && (
+            <Before against={against} isSales={key === 'sales'} was={before} more={change} />
+          )}
         </p>
       ))}
     </div>
@@ -106,11 +183,14 @@ export function LinesChart({
   periods,
   unit,
   today,
+  before,
   onOpen,
 }: {
   periods: readonly StatementPeriod[];
   unit: ChartUnit;
   today: string;
+  /** The compared sales, a dashed line; null without them. */
+  before: { dates: string; points: readonly (ComparedPoint | null)[] } | null;
   onOpen: (period: StatementPeriod) => void;
 }) {
   const id = useId();
@@ -119,7 +199,8 @@ export function LinesChart({
   const [focused, setFocused] = useState<number | null>(null);
   const at = focused ?? over;
   const figures = periods.map((p) => [p.lines.net_sales, p.lines.net_profit] as const);
-  const scale = plot(figures);
+  const past = (before?.points ?? []).flatMap((p, i) => (p === null ? [] : [{ i, ...p }]));
+  const scale = plot([...figures, ...past.map((p) => [p.sales, 0] as const)]);
   const x = (i: number) => ((i + 0.5) / periods.length) * 100;
   const line = (which: 0 | 1) => curve(figures.map((f, i) => [x(i), 100 - scale.at(f[which])]));
   const sales = figures.map(([sold]): number => sold);
@@ -149,6 +230,7 @@ export function LinesChart({
         <p aria-hidden="true">
           <span className="is-sales">{T.board.sales}</span>
           <span className="is-profit">{T.board.profit}</span>
+          {before !== null && <span className="is-before">{T.before.line(before.dates)}</span>}
         </p>
       </div>
       <div className="board-plot" data-testid="chart">
@@ -160,6 +242,18 @@ export function LinesChart({
                 <path className="board-line" d={line(which)} />
               </g>
             ))}
+            {past.length > 0 && (
+              <path
+                className="board-line is-before"
+                data-testid="before-line"
+                d={
+                  // one point alone is a short dash
+                  past.length === 1
+                    ? past.map((p) => `M${x(p.i) - 3} ${100 - scale.at(p.sales)}h6`).join('')
+                    : curve(past.map((p) => [x(p.i), 100 - scale.at(p.sales)]))
+                }
+              />
+            )}
           </svg>
           {scale.zero > 0 && (
             <span className="board-zero" style={{ bottom: `${scale.zero}%` }}>
@@ -202,17 +296,18 @@ export function LinesChart({
           {periods.map((p, i) => {
             const name = names[i] ?? '';
             const [sales, profit] = [p.lines.net_sales, p.lines.net_profit];
+            const then = before?.points[i] ?? null;
             return (
               <button
                 key={p.start}
                 type="button"
                 aria-haspopup="dialog"
-                aria-label={T.chart.point(
-                  name,
-                  signedPesos(sales),
-                  signedPesos(profit),
-                  isLoss(profit),
-                )}
+                aria-label={[
+                  T.chart.point(name, signedPesos(sales), signedPesos(profit), isLoss(profit)),
+                  ...(then === null
+                    ? []
+                    : [T.before.point(datesShort(then), signedPesos(then.sales))]),
+                ].join('. ')}
                 onPointerEnter={() => {
                   setOver(i);
                 }}
@@ -254,14 +349,19 @@ export function LinesChart({
 export function CostsRing({
   costs: { total, parts, divides },
   colors,
+  against,
   onOpen,
 }: {
   costs: Costs;
   colors: CostColors;
+  /** Null when nothing is compared, or the costs cannot be. */
+  against: Against | null;
   onOpen: (key: CostKey) => void;
 }) {
   const id = useId();
   const amount = exactPesos(total);
+  const was =
+    against?.lines != null && compares(against, false) ? costs(against.lines).parts : null;
   let from = 0;
   return (
     <section className="board-costs card card-glass" aria-labelledby={id}>
@@ -320,6 +420,17 @@ export function CostsRing({
               <span>{T.costs[p.key]}</span>
               <span className="mono">{p.share}</span>
               <strong className="mono">{exactPesos(p.value)}</strong>
+              {against !== null && was !== null && (
+                <Before
+                  against={against}
+                  was={signedPesos(was.find((b) => b.key === p.key)?.value ?? 0)}
+                  more={amountMore(
+                    p.value,
+                    was.find((b) => b.key === p.key)?.value ?? 0,
+                    against.days,
+                  )}
+                />
+              )}
             </button>
           </li>
         ))}
@@ -361,6 +472,7 @@ export function PeriodPanel({
   admin: { api, onExpired },
   place,
   period,
+  before,
   unit,
   onClose,
   onOpenExpenses,
@@ -369,6 +481,8 @@ export function PeriodPanel({
   /** The branch on screen; empty is every one. */
   place: string;
   period: StatementPeriod;
+  /** The compared sales of its place in the period. */
+  before: ComparedPoint | null;
   unit: ChartUnit;
   onClose: () => void;
   onOpenExpenses: (() => void) | undefined;
@@ -392,9 +506,9 @@ export function PeriodPanel({
   const title =
     unit === 'day'
       ? upper(longDay(period.start))
-      : unit === 'week'
-        ? datesText(period)
-        : monthLabel(period.start);
+      : unit === 'month' && wholeMonths(period) === 1
+        ? monthLabel(period.start)
+        : datesText(period);
   return (
     <SlidePanel title={title} onClose={onClose}>
       <div className="finance-stack">
@@ -406,6 +520,16 @@ export function PeriodPanel({
               value: exactPesos(l.net_sales),
               note: [T.board.noTax],
             },
+            ...(before === null
+              ? []
+              : [
+                  {
+                    key: 'before',
+                    label: T.before.sales,
+                    value: exactPesos(before.sales),
+                    note: [datesShort(before)],
+                  },
+                ]),
             ...costs(l).parts.map((p) => ({
               key: p.key,
               label: T.costs[p.key],

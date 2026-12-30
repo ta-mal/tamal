@@ -1,0 +1,158 @@
+/* The dates of a page (DateRow): a period, the button to compare it, and the other period. */
+.date-row {
+  --gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--gap);
+}
+.date-row-side {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.date-row-side :is(input, select) {
+  min-width: 0;
+  height: 44px;
+}
+.date-row-side select {
+  width: 180px;
+}
+.date-row-dates {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+}
+.date-row-dates input {
+  width: 146px;
+}
+.date-row-side .field-error {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.date-row-toggle {
+  min-height: 44px;
+  white-space: nowrap;
+}
+.date-row-toggle .icon {
+  width: 18px;
+  height: 18px;
+}
+.date-row-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  margin-left: auto;
+}
+
+/* It unfolds from the button, and folds back; closed, nobody finds it. */
+.date-row-more {
+  order: 1;
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-rows: 0fr;
+  min-width: 0;
+  margin-top: calc(var(--gap) * -1);
+  opacity: 0;
+  visibility: hidden;
+  transition: 0.4s var(--ease-slide);
+  transition-property: grid-template-rows, margin-top, opacity, visibility;
+}
+.date-row-more.is-open {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+  opacity: 1;
+  visibility: visible;
+}
+.date-row-more > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  min-height: 0;
+  /* clipped only downwards, so the ring of the focus is whole at the sides */
+  overflow: hidden;
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+.date-row-against {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-block: 4px;
+  transform: translateY(-16px);
+  transition: transform 0.4s var(--ease-slide);
+}
+.is-open .date-row-against {
+  transform: none;
+}
+.date-row-against > span {
+  color: var(--muted-foreground);
+}
+.date-row-more p[role='status'] {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+.date-row-more p[role='status']:empty {
+  display: none;
+}
+
+@media (max-width: 719px) {
+  .date-row > .date-row-side {
+    display: contents;
+  }
+  .date-row > .date-row-side select {
+    flex: 1 1 0;
+  }
+  .date-row-dates {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .date-row-dates input {
+    flex: 1 1 0;
+    width: auto;
+    padding-inline: 10px 6px;
+  }
+  .date-row-side .field-error {
+    order: 1;
+  }
+  .date-row-against {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+  }
+  .date-row-against .date-row-side {
+    flex: 1 1 0;
+    min-width: 100%;
+  }
+  .date-row-against .date-row-side select {
+    flex: 1 0 100%;
+  }
+  .date-row-end {
+    order: 2;
+    flex: 1 0 100%;
+    margin: 0;
+  }
+}
+@media (max-width: 389px) {
+  /* whole dates at 320 */
+  .date-row-dates {
+    gap: 6px;
+  }
+  .date-row-dates input {
+    padding-inline: 8px 4px;
+    letter-spacing: -0.03em;
+  }
+  .date-row-dates input::-webkit-calendar-picker-indicator {
+    margin-inline-start: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .date-row-more,
+  .date-row-against {
+    transition: none;
+  }
+}

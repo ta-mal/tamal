@@ -5,6 +5,7 @@ import {
   goFinance,
   openAccount,
   openSummary,
+  periodSelect,
   pageOverflow,
 } from './finance-helpers';
 import { animationsEnded } from './shell-helpers';
@@ -77,7 +78,7 @@ test('an old link to Desglose opens Resumen with the full account', async ({ pag
   await animationsEnded(page);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('button', { name: 'Ver Mes' })).toBeVisible();
+  await expect(periodSelect(page)).toHaveValue('month');
 });
 
 test('fixed and variable expenses open into their categories', async ({ page }) => {

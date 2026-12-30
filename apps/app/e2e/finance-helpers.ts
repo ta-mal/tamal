@@ -23,16 +23,12 @@ export async function openAccount(page: Page): Promise<void> {
   await animationsEnded(page);
 }
 
-/** The "Ver" pill of Finanzas (#1373); its name says the period on screen ("Ver Semana"). */
-export const viewPill = (page: Page) => page.getByRole('button', { name: /^Ver / });
+/** The shortcut of the period on screen (#2059). */
+export const periodSelect = (page: Page) =>
+  page.getByRole('combobox', { name: 'Periodo', exact: true });
 
-/** Opens the panel from "Ver", picks the period and applies it. */
 export async function pickPeriod(page: Page, name: string): Promise<void> {
-  await viewPill(page).click();
-  const panel = page.getByRole('dialog', { name: 'Periodo' });
-  await panel.getByRole('button', { name, exact: true }).click();
-  await panel.getByRole('button', { name: 'Aplicar' }).click();
-  await expect(panel).toHaveCount(0);
+  await periodSelect(page).selectOption({ label: name });
 }
 
 interface Lines {

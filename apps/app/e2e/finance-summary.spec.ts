@@ -291,15 +291,18 @@ test.describe('the chart', () => {
     await points(page).first().click();
     await expect(page.getByRole('dialog', { name: '18 – 22 nov 2026' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await pickPeriod(page, 'Año');
+    await pickPeriod(page, 'Este año');
     await expect(chart(page).getByRole('heading')).toHaveText('Ventas y utilidad por mes');
     await points(page).last().click();
-    await expect(page.getByRole('dialog', { name: 'Diciembre 2026' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '1 dic 2026' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await points(page).first().click();
+    await expect(page.getByRole('dialog', { name: 'Enero 2026' })).toBeVisible();
   });
 
   test('one day alone has no chart', async ({ page }) => {
     await openSummary(page);
-    await pickPeriod(page, 'Día');
+    await pickPeriod(page, 'Hoy');
     await expect(ring(page)).toBeVisible();
     await expect(chart(page)).toHaveCount(0);
   });
@@ -346,7 +349,7 @@ test.describe('the costs', () => {
     await expect(swatch).toHaveAttribute('style', /--palette-lima/);
     await page.unroute('**/v1/settings');
     await page.route('**/v1/settings', (route) => route.fulfill(SERVER_ERROR));
-    await pickPeriod(page, 'Mes');
+    await pickPeriod(page, 'Este mes');
     await expect(swatch).toHaveAttribute('style', /--palette-naranja/);
   });
 
@@ -394,7 +397,7 @@ test('in Mes too the four figures are the income statement’s own', async ({ pa
   const answer = page.waitForResponse(
     (r) => r.url().includes('income-statement') && r.url().includes('start=2026-12-01'),
   );
-  await pickPeriod(page, 'Mes');
+  await pickPeriod(page, 'Este mes');
   const { lines } = ((await (await answer).json()) as Statement).total;
   await expect(figure(page, 'sales')).toHaveText('$738,000');
   expect(pesos(await figure(page, 'sales').innerText())).toBe(whole(lines.net_sales));
