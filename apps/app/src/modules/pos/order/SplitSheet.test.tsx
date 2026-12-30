@@ -103,6 +103,14 @@ describe('"Por asiento" (#1201)', () => {
     expect(markup).toContain('Cuenta 3');
   });
 
+  it('names the seat under each dish row of "Por platillo", none for a dish with no seat (#2019)', () => {
+    const shared = addLine(two, { item: item(217, 'Agua', 3000) }, actor(4));
+    const markup = html(splitBySeat(shared, actor(5)), true);
+    expect(markup).toMatch(/Sopa<\/span><small[^>]*data-testid="split-dish-seat"[^>]*>Asiento 1</);
+    expect(markup).toMatch(/Taco<\/span><small[^>]*data-testid="split-dish-seat"[^>]*>Asiento 2</);
+    expect(markup.match(/data-testid="split-dish-seat"/g)).toHaveLength(2);
+  });
+
   it('previews a saved split by seat with its saved check totals, shared dishes divided', () => {
     const shared = addLine(two, { item: item(216, 'Agua', 3000) }, actor(4));
     const markup = html(splitBySeat(shared, actor(5)), true);
