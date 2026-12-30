@@ -19,11 +19,13 @@ import '../../../pos/orderSheet.css';
 import './expenses.css';
 import { datesText } from '../periods';
 import { EXPENSES_ES as T } from './expensesStrings';
+import { CategoryPanel } from './CategoryPanel';
 import {
   amountText,
   eraseDigit,
   METHOD_NAMES,
   METHODS,
+  noAnswer,
   pushDigits,
   topCategories,
 } from './expenses';
@@ -53,6 +55,7 @@ export function ExpenseSheet({
   onSaved,
   onDuplicate,
   onStale,
+  onCategory,
   onClose,
 }: {
   admin: AdminContextValue;
@@ -66,6 +69,8 @@ export function ExpenseSheet({
   onDuplicate: () => void;
   /** Somebody else changed the expense meanwhile: the list is old. */
   onStale: () => void;
+  /** A type of expense was made here. */
+  onCategory: (category: ExpenseCategory) => void;
   onClose: () => void;
 }) {
   const { api, onExpired, locations } = admin;
@@ -75,6 +80,8 @@ export function ExpenseSheet({
   const [cents, setCents] = useState<number>(expense?.amount ?? 0);
   const [categoryId, setCategoryId] = useState<string | null>(expense?.category_id ?? null);
   const [allCategories, setAllCategories] = useState(false);
+  /** "+ Nuevo tipo" is open over this panel. */
+  const [naming, setNaming] = useState(false);
   const [method, setMethod] = useState<PaymentMethod | null>(expense?.payment_method ?? null);
   const onlyPlace = locations.length === 1 ? (locations[0]?.id ?? '') : '';
   const [place, setPlace] = useState(expense?.location_id ?? onlyPlace);
@@ -306,159 +313,187 @@ export function ExpenseSheet({
   );
 
   return (
-    <SlidePanel
-      title={expense === undefined ? T.sheet.title : T.sheet.editTitle}
-      onClose={close}
-      dirty={dirty}
-      busy={saving}
-      footer={
-        <button
-          type="button"
-          className="btn btn-primary btn-block"
-          disabled={blocked}
-          onClick={() => {
-            void (expense === undefined ? save() : update());
-          }}
-        >
-          {saving ? T.sheet.saving : offline ? T.sheet.offline : T.sheet.save}
-        </button>
-      }
-    >
-      <div className="pos-item-form expense-form">
-        {fromDrawer ? (
-          <DrawerFacts expense={expense} />
-        ) : (
-          <>
-            <div className="expense-amount">
-              <span className="expense-amount-label" id={`${ids}-amount`}>
-                {T.sheet.amount}
-              </span>
-              <output
-                aria-labelledby={`${ids}-amount`}
-                aria-describedby={`${ids}-amount-hint`}
-                data-testid="expense-amount"
-                data-centavos={cents}
-              >
-                {amountText(cents)}
-              </output>
-            </div>
-            <p className="hint" id={`${ids}-amount-hint`}>
-              {T.sheet.amountHint}
-            </p>
-            <Keypad
-              onDigits={(d) => {
-                setCents((c) => pushDigits(c, d));
-              }}
-              onErase={() => {
-                setCents(eraseDigit);
-              }}
-            />
-          </>
-        )}
-        <div className="pos-group">
-          <span className="pos-label" aria-hidden="true">
-            {T.sheet.category}
-          </span>
-          <SlideTabs
-            label={T.sheet.category}
-            options={(chosen === undefined ? shown : [...shown, chosen]).map((c) => ({
-              value: c.id,
-              label: c.name,
-            }))}
-            value={categoryId}
-            onChange={setCategoryId}
-          />
-          {active.length > top.length && (
-            <button
-              type="button"
-              className="pos-chip expense-more"
-              aria-expanded={allCategories}
-              onClick={() => {
-                setAllCategories((v) => !v);
-              }}
-            >
-              {allCategories ? T.sheet.less : T.sheet.more}
-            </button>
+    <>
+      <SlidePanel
+        title={expense === undefined ? T.sheet.title : T.sheet.editTitle}
+        onClose={close}
+        dirty={dirty}
+        busy={saving}
+        footer={
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            disabled={blocked}
+            onClick={() => {
+              void (expense === undefined ? save() : update());
+            }}
+          >
+            {saving ? T.sheet.saving : offline ? T.sheet.offline : T.sheet.save}
+          </button>
+        }
+      >
+        <div className="pos-item-form expense-form">
+          {fromDrawer ? (
+            <DrawerFacts expense={expense} />
+          ) : (
+            <>
+              <div className="expense-amount">
+                <span className="expense-amount-label" id={`${ids}-amount`}>
+                  {T.sheet.amount}
+                </span>
+                <output
+                  aria-labelledby={`${ids}-amount`}
+                  aria-describedby={`${ids}-amount-hint`}
+                  data-testid="expense-amount"
+                  data-centavos={cents}
+                >
+                  {amountText(cents)}
+                </output>
+              </div>
+              <p className="hint" id={`${ids}-amount-hint`}>
+                {T.sheet.amountHint}
+              </p>
+              <Keypad
+                onDigits={(d) => {
+                  if (!naming) setCents((c) => pushDigits(c, d)); // the keyboard is the other panel's
+                }}
+                onErase={() => {
+                  if (!naming) setCents(eraseDigit);
+                }}
+              />
+            </>
           )}
-        </div>
-        {!fromDrawer && (
           <div className="pos-group">
             <span className="pos-label" aria-hidden="true">
-              {T.sheet.method}
+              {T.sheet.category}
             </span>
             <SlideTabs
-              label={T.sheet.method}
-              options={methods}
-              value={method}
-              onChange={setMethod}
+              label={T.sheet.category}
+              options={(chosen === undefined ? shown : [...shown, chosen]).map((c) => ({
+                value: c.id,
+                label: c.name,
+              }))}
+              value={categoryId}
+              onChange={setCategoryId}
             />
-          </div>
-        )}
-        {expense === undefined && locations.length > 1 && (
-          <PlaceSelect
-            id={`${ids}-place`}
-            locations={locations}
-            value={place}
-            onChange={setPlace}
-          />
-        )}
-        {fromDrawer ? (
-          noteField
-        ) : (
-          <details className="expense-details">
-            <summary>{T.sheet.details}</summary>
-            <div className="stack">
-              <div className="field">
-                <label htmlFor={`${ids}-date`}>{T.sheet.date}</label>
-                <input
-                  id={`${ids}-date`}
-                  type="date"
-                  value={date}
-                  onChange={(e) => {
-                    setDate(e.target.value);
+            <div className="expense-more-row">
+              {active.length > top.length && (
+                <button
+                  type="button"
+                  className="pos-chip expense-more"
+                  aria-expanded={allCategories}
+                  onClick={() => {
+                    setAllCategories((v) => !v);
                   }}
-                />
-              </div>
-              {noteField}
-              {suppliers.length > 0 && (
-                <div className="field">
-                  <label htmlFor={`${ids}-supplier`}>{T.sheet.supplier}</label>
-                  <select
-                    id={`${ids}-supplier`}
-                    value={supplier}
-                    onChange={(e) => {
-                      setSupplier(e.target.value);
-                    }}
-                  >
-                    <option value="">{T.sheet.noSupplier}</option>
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                >
+                  {allCategories ? T.sheet.less : T.sheet.more}
+                </button>
               )}
-              {expense === undefined && (
-                <ReceiptPicker
-                  state={photo.state}
-                  onPick={photo.pick}
-                  onRetry={() => {
-                    void photo.retry();
-                  }}
-                  onRemove={photo.remove}
-                />
-              )}
+              <button
+                type="button"
+                className="pos-chip expense-more"
+                onClick={() => {
+                  setNaming(true);
+                }}
+              >
+                + {T.sheet.newType}
+              </button>
             </div>
-          </details>
-        )}
-        {failure !== null && (
-          <p className="notice notice-error" role="alert">
-            {failure}
-          </p>
-        )}
-      </div>
-    </SlidePanel>
+          </div>
+          {!fromDrawer && (
+            <div className="pos-group">
+              <span className="pos-label" aria-hidden="true">
+                {T.sheet.method}
+              </span>
+              <SlideTabs
+                label={T.sheet.method}
+                options={methods}
+                value={method}
+                onChange={setMethod}
+              />
+            </div>
+          )}
+          {expense === undefined && locations.length > 1 && (
+            <PlaceSelect
+              id={`${ids}-place`}
+              locations={locations}
+              value={place}
+              onChange={setPlace}
+            />
+          )}
+          {fromDrawer ? (
+            noteField
+          ) : (
+            <details className="expense-details">
+              <summary>{T.sheet.details}</summary>
+              <div className="stack">
+                <div className="field">
+                  <label htmlFor={`${ids}-date`}>{T.sheet.date}</label>
+                  <input
+                    id={`${ids}-date`}
+                    type="date"
+                    value={date}
+                    onChange={(e) => {
+                      setDate(e.target.value);
+                    }}
+                  />
+                </div>
+                {noteField}
+                {suppliers.length > 0 && (
+                  <div className="field">
+                    <label htmlFor={`${ids}-supplier`}>{T.sheet.supplier}</label>
+                    <select
+                      id={`${ids}-supplier`}
+                      value={supplier}
+                      onChange={(e) => {
+                        setSupplier(e.target.value);
+                      }}
+                    >
+                      <option value="">{T.sheet.noSupplier}</option>
+                      {suppliers.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {expense === undefined && (
+                  <ReceiptPicker
+                    state={photo.state}
+                    onPick={photo.pick}
+                    onRetry={() => {
+                      void photo.retry();
+                    }}
+                    onRemove={photo.remove}
+                  />
+                )}
+              </div>
+            </details>
+          )}
+          {failure !== null && (
+            <p className="notice notice-error" role="alert">
+              {failure}
+            </p>
+          )}
+        </div>
+      </SlidePanel>
+      {naming && (
+        <CategoryPanel
+          admin={admin}
+          all={data.categories}
+          onSaved={(made) => {
+            onCategory(made);
+            setCategoryId(made.id);
+            setNaming(false);
+          }}
+          onStale={onStale}
+          onClose={() => {
+            setNaming(false);
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -502,9 +537,6 @@ function holds(now: Expense, form: Partial<Expense>): boolean {
     (field) => (now[field] ?? '') === (form[field] ?? ''),
   );
 }
-
-/** It may be stored: nothing came back, or a proxy answered for the server. */
-const noAnswer = (error: unknown) => !isApiError(error) || error.unreachable || error.status >= 500;
 
 function DrawerFacts({ expense }: { expense: Expense }) {
   return (

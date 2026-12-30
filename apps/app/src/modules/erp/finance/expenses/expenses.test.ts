@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { PaletteColor } from '@tamal/api-client';
+import { COLORS } from '../../../../ui/ColorPicker';
 import {
   type ExpenseLike,
   canRecordExpense,
@@ -6,6 +8,7 @@ import {
   eraseDigit,
   filterDay,
   filterRange,
+  leastUsedColor,
   newestFirst,
   pushDigits,
   topCategories,
@@ -149,5 +152,16 @@ describe('the dates of the filter', () => {
     expect(filterDay('2026-02-30')).toBeNull();
     expect(filterDay('')).toBeNull();
     expect(filterDay('2026-12-01')).toBe('2026-12-01');
+  });
+});
+
+describe('leastUsedColor', () => {
+  const used = (...colors: PaletteColor[]) => leastUsedColor(colors.map((color) => ({ color })));
+  it('is the first one nobody uses, in the order of the palette', () => {
+    expect(used()).toBe('naranja');
+    expect(used('naranja', 'celeste')).toBe('lila');
+  });
+  it('is the one used least when the ten are used', () => {
+    expect(used(...COLORS, 'naranja', 'lila')).toBe('celeste');
   });
 });

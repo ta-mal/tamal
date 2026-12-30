@@ -274,7 +274,7 @@
 /* ---- a page comes in from the side its place is on (`useWay`) -------------------------------- */
 
 @media (prefers-reduced-motion: no-preference) {
-  .rail[data-way] ~ .panel :is(.module, .manager, .settings-form) {
+  .rail[data-way] ~ .panel :is(.module, .manager, .settings-page) {
     animation: page-in 220ms var(--ease-slide);
   }
   .rail[data-way] ~ .panel {

@@ -355,6 +355,9 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
             reload();
           }}
           onStale={reload}
+          onCategory={(made) => {
+            change((d) => ({ ...d, categories: [...d.categories, made] }));
+          }}
         />
       )}
       {viewing !== null && (
