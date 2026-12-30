@@ -155,7 +155,8 @@ const RECORDED = [
 ] as const;
 
 /**
- * From the compared period's total. The contract has no flag for imported days, so their sentence says it, and zero cost and fees tell all from part.
+ * From a period's total. The contract has no flag for imported days, so their sentence says it,
+ * and zero cost and fees tell all from part.
  * shortcut: the sentence's wording is the rule; upgrade when `quality` carries a flag.
  * shortcut: nothing recorded reads as no history: the API answers zeros for both, so a branch
  * closed for the whole period is "no-data" too; upgrade when it says since when there is data.
@@ -166,4 +167,16 @@ export function comparisonGap(total: StatementPeriod): Gap | null {
   if (net_sales === 0) return 'no-sales';
   if (!(total.quality.missing_es ?? []).some((s) => s.startsWith(IMPORTED))) return null;
   return cost_of_goods === 0 && card_fees === 0 ? 'no-costs' : 'part-costs';
+}
+
+/** The gap of a comparison and whose it is: with costs missing on either side only the sales can
+ *  be compared. A current period that has not sold yet is no gap. */
+export function gapOf(
+  now: StatementPeriod,
+  before: StatementPeriod,
+): { gap: Gap; side: 'now' | 'before' } | null {
+  const theirs = comparisonGap(before);
+  if (theirs !== null) return { gap: theirs, side: 'before' };
+  const ours = comparisonGap(now);
+  return ours === 'no-costs' || ours === 'part-costs' ? { gap: ours, side: 'now' } : null;
 }

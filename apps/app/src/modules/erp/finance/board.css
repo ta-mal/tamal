@@ -95,7 +95,7 @@
   font-weight: 600;
 }
 .board-before b.tone-good {
-  color: #126b33; /* on the tinted block, as the account's bands */
+  color: var(--success-strong); /* on the tinted block, as the account's bands */
 }
 .board-before b.tone-bad {
   color: var(--loss);

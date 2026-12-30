@@ -38,6 +38,7 @@ describe('contrast of the redesign (WCAG AA)', () => {
     ['accent-foreground', 'accent'],
     ['primary', 'accent'],
     ['success', 'success-soft'],
+    ['success-strong', 'success-soft'],
     ['maize-foreground', 'maize'],
     ['warning-foreground', 'warning-soft'],
     ['loss', 'loss-soft'],

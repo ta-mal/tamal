@@ -28,8 +28,7 @@ test.afterEach(async ({ page }) => {
 
 const STATEMENT = '**/v1/finance/income-statement?*';
 const startOf = (url: string) => new URL(url).searchParams.get('start') ?? '';
-/** The figures of the statements that start before `date`; the mock says that every one after
- *  November has imported days, which would compare only the sales. */
+/** The figures of the statements that start before `date`, with nothing missing. */
 const changeBefore = (page: Page, date: string, change: (body: Statement) => void) =>
   page.route(STATEMENT, async (route) => {
     if (startOf(route.request().url()) >= date) {
@@ -252,6 +251,24 @@ test('sales without costs compare only the sales (#1374)', async ({ page }) => {
   await expect(page.locator('[data-row="payroll"] td').last()).toHaveText('—');
 });
 
+test('sales without costs on this side compare only the sales too', async ({ page }) => {
+  await page.route(STATEMENT, async (route) => {
+    if (startOf(route.request().url()) < '2026-12-28') return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as Statement;
+    Object.assign(body.total.lines, { cost_of_goods: 0, card_fees: 0 });
+    body.total.quality.missing_es = [
+      'Sin costo de lo vendido ni comisiones del 28 al 30 de diciembre (ventas importadas de Soft Restaurant)',
+    ];
+    return route.fulfill({ response, json: body });
+  });
+  await openSummary(page);
+  await compare(page);
+  await expect(note(page)).toHaveText('Sin costos: 28 – 30 dic 2026');
+  await expect(block(page, 'sales')).toHaveText(/^Antes \$/);
+  await expect(profit(page)).toHaveText('Sin datos');
+});
+
 test('C5: an end before the start is not asked for, and its field says so', async ({ page }) => {
   await openThere(page, 'periodo=fechas&desde=2026-12-10&hasta=2026-12-20');
   const asked: string[] = [];
@@ -383,6 +400,16 @@ test('"Elegir fechas" goes to the first date with the ones on screen', async ({ 
   await expect(from(page)).toHaveValue('2026-12-01');
   await from(page).fill('2026-12-02');
   await expect(periodSelect(page)).toHaveValue('custom');
+});
+
+test('the dashed line names only the days it draws', async ({ page }) => {
+  // 10 days against 14: the last four are in "Antes", per day, but have no place in the chart
+  await openThere(
+    page,
+    'periodo=fechas&desde=2026-12-10&hasta=2026-12-19&comparar=otras&contra=2026-11-01&contrahasta=2026-11-14',
+  );
+  await expect(page.locator('.board-chart-head .is-before')).toHaveText('Ventas, 1 – 10 nov 2026');
+  await expect(note(page)).toContainText('10');
 });
 
 test('the dashed line says the dates of each week, and its panel too', async ({ page }) => {

@@ -26,7 +26,7 @@ import {
   comparedPoints,
   comparedRange,
   type CompareMode,
-  comparisonGap,
+  gapOf,
   customRange,
   datesText,
   daysIn,
@@ -240,7 +240,9 @@ function PeriodSummary({
   });
   const past = useServerData(fetchBefore, beforeKey, onExpired, T.error);
   const before = past.data?.key === beforeKey ? past.data.statement : null;
-  const gap = before === null ? null : comparisonGap(before.total);
+  const found =
+    before === null || current === null ? null : gapOf(current.statement.total, before.total);
+  const gap = found?.gap ?? null;
   const days = unevenDays(range, compared);
   const against: Against | null =
     mode === null || (before === null && past.failed !== null)
@@ -250,7 +252,9 @@ function PeriodSummary({
     before === null
       ? null
       : [
-          ...(gap === null ? [] : [T.gap[gap](datesText(compared))]),
+          ...(gap === null
+            ? []
+            : [T.gap[gap](datesText(found?.side === 'now' ? range : compared))]),
           ...(days === null || gap === 'no-data' || gap === 'no-sales'
             ? []
             : [T.before.days(...days)]),
@@ -290,6 +294,12 @@ function PeriodSummary({
       before !== null && against !== null && compares(against, true)
         ? comparedPoints(periods, unit, before.periods)
         : null;
+    // the days past the chart's length are in "Antes" but have no place in the line
+    const drawn = points?.filter((p) => p !== null) ?? [];
+    const lineDates = {
+      start: drawn[0]?.start ?? compared.start,
+      end: drawn.at(-1)?.end ?? compared.end,
+    };
     // goals only in Semana and Mes (#1373)
     const goalPeriod = period === 'month' ? 'month' : 'week';
     const goalBars =
@@ -319,7 +329,7 @@ function PeriodSummary({
             {periods.length > 1 && (
               <LinesChart
                 key={key}
-                before={points && { dates: datesText(compared), points }}
+                before={points && { dates: datesText(lineDates), points }}
                 periods={periods}
                 unit={unit}
                 today={today}

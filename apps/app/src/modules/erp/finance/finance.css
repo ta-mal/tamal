@@ -570,15 +570,12 @@
   margin-left: 4px;
 }
 /* the profit's difference: the sign says it, the colour repeats it */
-.finance-table .tone-good {
-  color: var(--success);
-}
 .finance-table .tone-bad {
   color: var(--loss);
 }
 .finance-table .is-total td.tone-good {
   /* on the tinted bands a darker green keeps 4.5:1 */
-  color: #126b33;
+  color: var(--success-strong);
 }
 @media (max-width: 599px) {
   .finance-table th,
@@ -674,7 +671,6 @@
   font-weight: 700;
 }
 
-/* "Ver" and "Comparar con" (#1373): two pills that open the panel, with the branch at the right. */
 /* what a card terminal charged and keeps, under its name */
 .finance-note,
 .finance-note > span {

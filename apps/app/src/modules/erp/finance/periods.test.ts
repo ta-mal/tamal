@@ -5,6 +5,7 @@ import {
   comparedPoints,
   comparedRange,
   comparisonGap,
+  gapOf,
   customError,
   customRange,
   datesText,
@@ -239,5 +240,13 @@ describe('a compared period without costs', () => {
     const rent = total(0, 0, 0);
     Object.assign(rent.lines, { expenses: 900, net_profit: -900 });
     expect(comparisonGap(rent)).toBe('no-sales');
+  });
+  it('costs missing on this side stop the comparison too, and it says which side', () => {
+    const [whole, sr] = [total(1000, 300, 20), total(1000, 0, 0, imported)];
+    expect(gapOf(sr, whole)).toEqual({ gap: 'no-costs', side: 'now' });
+    expect(gapOf(whole, sr)).toEqual({ gap: 'no-costs', side: 'before' });
+    expect(gapOf(whole, whole)).toBeNull();
+    // nothing sold yet is a figure, not a gap
+    expect(gapOf(total(0, 0, 0), whole)).toBeNull();
   });
 });

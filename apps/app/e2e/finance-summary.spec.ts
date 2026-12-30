@@ -490,9 +490,9 @@ test('says what is missing to trust the figures, and opens where it is recorded'
 }) => {
   await openSummary(page);
   const missing = page.getByRole('region', { name: 'Para revisar' });
-  await expect(missing).toContainText('3 pendientes');
+  await expect(missing).toContainText('2 pendientes');
   await expect(missing).toContainText('12 % de las ventas no tiene receta');
-  // only the missing payroll is recorded in Finanzas: one "Capturar" of three
+  // only the missing payroll is recorded in Finanzas: one "Capturar" of two
   await expect(missing.getByRole('button')).toHaveCount(1);
   await missing.getByRole('button', { name: /nómina/ }).click();
   await expect(page.getByRole('tab', { name: 'Gastos', exact: true })).toHaveAttribute(

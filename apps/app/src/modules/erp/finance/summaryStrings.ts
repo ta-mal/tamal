@@ -65,8 +65,6 @@ export const SUMMARY_ES = {
   chart: {
     by: { day: 'día', week: 'semana', month: 'mes' },
     both: 'Ventas y utilidad',
-    best: 'Mejor',
-    worst: 'Peor',
     point: (day: string, sales: string, profit: string, loss: boolean) =>
       `${day}: ventas ${sales}, ${loss ? 'pérdida' : 'utilidad'} ${profit}`,
     met: '✓ Meta',
