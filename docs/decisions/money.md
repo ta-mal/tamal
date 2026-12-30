@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-27): the back office's sales are net of dish refunds, on the day of the refund (TM-1687); card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-29: on main once TM-2063's PR merges (no contract change, no migration): Reportes > Turnos de caja in the back office lists the closed cortes and opens each with the account its expected cash is summed from (entry below, proposed).
 - 2026-12-29: on main: #2096 (TM-2055, no contract change, no migration): the app and the assistant say "utilidad", never "ganancia" (entry below, proposed).
 - 2026-12-27: #1687 (in progress, branch `TM-1687-refunds-in-sales`, no contract change, migration `20261229050100_sales_dish_refunds.sql`): daily sales, product mix, the income statement and the dashboard subtract dish refunds on the day they were refunded (entry below, proposed). Waits on the open question "A period that refunded more than it sold".
 - 2026-12-27: #1605: a remade dish's ingredients are in the statement's waste and in "Dinero perdido", once, and never in the sales cost (`data-model.md`, "A remake takes its ingredients from stock as waste", proposed).
@@ -42,6 +43,17 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-29 · A corte in the office shows every line its expected cash is summed from: TM-2063
+
+- Status: proposed (Arturo decided the account and its words; ERMO has not confirmed; "Sin detalle" was filled in by his agent)
+- Decided by: Arturo (ticket #2063, "Decisiones que aplican").
+- Why: the difference of a corte did not say where it came from.
+- What it means:
+  - It reads float + cash sales + what came in - what went out - withdrawals = "Debía haber", then "Se contó" and "Faltó", "Sobró" or "Cuadra" with the amount. Every line is a figure of `GET /v1/shifts/{id}` or the sum of its rows of one kind (the waiters' cash at the table, the cash refunds); "Debía haber", "Se contó" and the result are the API's own.
+  - The lines add up to the API's `expected_cash` in every case of `vectors/shift_report.json` below the money cap (a test proves it). What the report has no figure for (rows past its 50, a waiter's receipt from before v0.93) is its own line, "Sin detalle", never hidden in another.
+  - Only closed shifts are asked for, so an open drawer's expected cash is never on this screen (the blind count, #1666).
+- Links: #2063, #2022, `apps/app/src/modules/erp/reports/corte.ts`.
 
 ### 2026-12-29 · The owner's word is "utilidad": TM-2055
 
