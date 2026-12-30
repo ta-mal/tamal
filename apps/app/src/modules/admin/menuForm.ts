@@ -7,6 +7,8 @@ import {
   type MenuItemCreate,
   type MenuItemUpdate,
 } from '@tamal/api-client';
+import { fold } from '../pos/order/dishInfo';
+import { isSoldOut } from './soldOutView';
 
 /**
  * The menu editor's rules, with no screen in them: pesos to centavos (never through a float),
@@ -125,6 +127,8 @@ export function taxChoices(current: string | null): TaxChoice[] {
 
 export interface ItemErrors {
   name?: true;
+  /** Another dish of the menu has this name. */
+  nameTaken?: true;
   category?: true;
   price?: true;
   minPrice?: true;
@@ -145,10 +149,43 @@ export function validateItem(form: ItemForm): ItemErrors {
   return errors;
 }
 
-/** What `POST /v1/menu/items` needs: a name, a category and a price. Call after `validateItem`. */
-export function createBody(form: ItemForm, locationId: string | null = null): MenuItemCreate {
+/** Another dish already has this name, whatever its accents and capitals. A dish that keeps its
+ * own name is never stopped by a repeat that was there before. */
+export function nameTaken(
+  name: string,
+  dish: MenuItem | null,
+  menu: readonly Pick<MenuItem, 'id' | 'name'>[],
+): boolean {
+  const plain = fold(name).trim();
+  if (dish !== null && fold(dish.name).trim() === plain) return false;
+  return menu.some((m) => m.id !== dish?.id && fold(m.name).trim() === plain);
+}
+
+/**
+ * What `POST /v1/menu/items` needs: a name, a category and a price. Call after `validateItem`.
+ * `source` is the dish it is a copy of: what the form does not show comes from there. The SKU,
+ * the kitchen's short name (tickets print it instead of the name), the sold-out mark and the
+ * recipe stay behind: they are that one dish's.
+ */
+export function createBody(
+  form: ItemForm,
+  locationId: string | null = null,
+  source: MenuItem | null = null,
+): MenuItemCreate {
   const said = (form.description ?? '').trim();
+  const floor = pesosToCents(form.minPrice ?? '');
   return {
+    ...(source === null
+      ? {}
+      : {
+          kind: source.kind,
+          sort_order: source.sort_order ?? 0,
+          open_price: source.open_price ?? false,
+          sold_by_weight: source.sold_by_weight ?? false,
+          ...(source.min_weight_kg != null ? { min_weight_kg: source.min_weight_kg } : {}),
+          // the form shows the rate only with one location in sight
+          ...(form.taxRate === undefined ? { tax_rate: source.tax_rate } : {}),
+        }),
     // Only for an account limited to one location: the dish is that location's own.
     ...(locationId === null ? {} : { location_id: locationId }),
     name: form.name.trim(),
@@ -169,6 +206,7 @@ export function createBody(form: ItemForm, locationId: string | null = null): Me
     ...(form.allergens !== undefined && form.allergens.length > 0
       ? { allergens: inOrder(form.allergens) }
       : {}),
+    ...(floor === null ? {} : { min_price: floor }),
   };
 }
 
@@ -300,14 +338,31 @@ export function availabilityBody(
   };
 }
 
-/**
- * The form's copy of the dish after a sold-out save. The answer shows the dish as one location
- * sees it (its own price and tax), so only the new version is taken: the form's price and tax
- * stay the dish's own.
- */
-export function afterAvailability(current: MenuItem, saved: MenuItem): MenuItem {
-  return { ...current, version: saved.version };
+/** What a person sees of a dish's sold-out mark at a location, and what they want it to be. */
+export interface Mark {
+  /** The dish as that location had it when it was read. */
+  seen: MenuItem;
+  available: boolean;
 }
+
+export const markOf = (seen: MenuItem): Mark => ({ seen, available: !isSoldOut(seen) });
+
+/** The person changed it and it is not saved yet. */
+export const markPending = (mark: Mark): boolean => mark.available === isSoldOut(mark.seen);
+
+/** The same mark, not only the same answer: put back and sold out again is another one. */
+export function sameMark(a: MenuItem, b: MenuItem): boolean {
+  return (
+    isSoldOut(a) === isSoldOut(b) &&
+    (a.sold_out?.since ?? null) === (b.sold_out?.since ?? null) &&
+    (a.sold_out?.ends_at ?? null) === (b.sold_out?.ends_at ?? null) &&
+    (a.sold_out?.by ?? null) === (b.sold_out?.by ?? null)
+  );
+}
+
+/** Read again: a mark someone else made meanwhile stands over the one not saved yet. */
+export const mergeMark = (mark: Mark, fresh: MenuItem): Mark =>
+  sameMark(mark.seen, fresh) ? { seen: fresh, available: mark.available } : markOf(fresh);
 
 /** What to do after the server refused a dish for every location (403): nothing for an account
  * that sees every location, a retry for its one location, or ask which of several (`POST
@@ -324,30 +379,6 @@ export function afterDishRefusal(
   return rest.length === 0 ? { k: 'retry', place: only } : { k: 'choose' };
 }
 
-/** A new dish like this one: same category, price, tax, station, groups and weight rules. The
- * SKU stays behind (it is unique to one dish). */
-export function duplicateBody(
-  item: MenuItem,
-  locationId: string | null = null,
-): MenuItemCreate & { name: string } {
-  const room = MAX_NAME - COPY_SUFFIX.length;
-  return {
-    ...(locationId === null ? {} : { location_id: locationId }),
-    name: `${item.name.slice(0, room)}${COPY_SUFFIX}`,
-    ...(item.short_name != null ? { short_name: item.short_name } : {}),
-    category_id: item.category_id,
-    kind: item.kind,
-    price: item.price,
-    tax_rate: item.tax_rate,
-    ...(item.station_id != null ? { station_id: item.station_id } : {}),
-    modifier_group_ids: item.modifier_group_ids ?? [],
-    sort_order: item.sort_order ?? 0,
-    open_price: item.open_price ?? false,
-    sold_by_weight: item.sold_by_weight ?? false,
-    ...(item.min_weight_kg != null ? { min_weight_kg: item.min_weight_kg } : {}),
-    ...(item.min_price != null ? { min_price: item.min_price } : {}),
-    // #1544: the copy has what the dish has until the owner changes it.
-    ...(item.description != null ? { description: item.description } : {}),
-    ...((item.allergens ?? []).length > 0 ? { allergens: inOrder(item.allergens ?? []) } : {}),
-  };
-}
+/** The name a copy starts with, within the limit. */
+export const copyName = (name: string): string =>
+  `${name.slice(0, MAX_NAME - COPY_SUFFIX.length)}${COPY_SUFFIX}`;

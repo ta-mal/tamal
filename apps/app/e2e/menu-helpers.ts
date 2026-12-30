@@ -1,46 +1,76 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { animationsEnded, navigation, signInDemo } from './shell-helpers';
 
-/**
- * Opens a saved dish from the menu list. The list is the whole shared mock menu (about 90 rows)
- * and other tests add dishes to it, so a reload can put a new dish above ours and slide our row
- * between the click's press and release: the click then does nothing (#865, #884). Search for the
- * dish first and wait for exactly one row, so the click has one place to land. The search is
- * cleared once the form is open, so the test goes on to see the whole list as before.
- *
- * A copy ("<name> (copia)") also matches the search, so it is left out unless the name asked for
- * is the copy's own.
- */
+/** The dishes of the menu, as the back office shows them. */
+export const carta = (page: Page): Locator =>
+  page.getByRole('group', { name: 'Platillos del menú' });
+
+/** Goes to Menú from wherever the back office is. The one place that knows the way. */
+export async function goToMenu(page: Page): Promise<void> {
+  const direct = navigation(page).getByRole('button', { name: 'Menú' });
+  if ((await direct.count()) > 0) {
+    await direct.click();
+  } else {
+    // A phone keeps it under "Más".
+    await navigation(page).getByRole('button', { name: 'Más' }).click();
+    await page
+      .getByRole('dialog', { name: 'Más secciones' })
+      .getByRole('button', { name: /^Menú/ })
+      .click();
+  }
+  await expect(carta(page)).toBeVisible();
+}
+
+export async function openMenu(page: Page, who: 'gerente' | 'dueño' = 'gerente'): Promise<void> {
+  await signInDemo(page, who);
+  await goToMenu(page);
+}
+
+/** A tab of Menú: "Platillos", "Modificadores" or "Categorías". */
+export async function openTab(page: Page, name: string): Promise<void> {
+  await page.getByRole('tab', { name, exact: true }).click();
+  await animationsEnded(page);
+}
+
+/** A dish's row. "Sope 1a2b" also names "Sope 1a2b (copia)": a copy is asked for by its own name. */
+export function dishRow(page: Page, name: string): Locator {
+  const rows = carta(page).getByRole('button', { name: new RegExp(`^${escaped(name)}`) });
+  return name.includes('(copia)') ? rows : rows.filter({ hasNotText: '(copia)' });
+}
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The panel over the menu, with a dish or a new one in it. */
+export const dishPanel = (page: Page): Locator => page.getByRole('dialog');
+
+/** Opens a dish's panel and waits until it is still. */
 export async function openDish(page: Page, name: string): Promise<void> {
-  const search = page.getByLabel('Buscar platillo');
-  await search.fill(name);
-  const buttons = page.getByRole('list', { name: 'Platillos del menú' }).getByRole('button');
-  const rows = name.includes('(copia)') ? buttons : buttons.filter({ hasNotText: '(copia)' });
-  // The whole step is retried: the list can still show the last search, or the cleared list of
-  // the call before, for a moment (the one row left must be ours, and a slow answer can bring the
-  // whole menu back after the count was one), and a reload that replaces the row between press
-  // and release drops the click even when it is the only row. A click on a form that is already
-  // open does nothing, so trying again is safe.
-  await expect(async () => {
-    await expect(rows).toHaveCount(1, { timeout: 2000 });
-    await expect(rows).toContainText(name, { timeout: 2000 });
-    await rows.click({ timeout: 3000 });
-    await expect(page.getByRole('button', { name: 'Guardar' })).toBeVisible({ timeout: 4000 });
-  }).toPass({ timeout: 30_000 });
-  await search.fill('');
-  // Clearing the search starts a reload (250 ms debounce, five requests) that puts the whole menu
-  // back. Left in flight it lands in the middle of the test's next click or focus check, on a
-  // loaded runner, and that click or focus is lost (#909: menu-late and menu-location-price,
-  // Firefox CI). Wait for the whole menu to be back and painted, so nothing is in flight when
-  // the test goes on.
-  await expect.poll(() => buttons.count(), { timeout: 15_000 }).toBeGreaterThan(1);
-  await page.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            done();
-          });
-        });
-      }),
-  );
+  await expect(dishPanel(page)).toHaveCount(0);
+  await dishRow(page, name).click();
+  await expect(dishPanel(page).getByRole('heading', { name, exact: true })).toBeVisible();
+  await animationsEnded(page);
+}
+
+export async function newDish(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await expect(page.getByLabel('Nombre', { exact: true })).toBeFocused();
+  await animationsEnded(page);
+}
+
+export async function fillDish(page: Page, name: string, price: string): Promise<void> {
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Precio con IVA').fill(price);
+}
+
+/** What the app says after a save, in the corner. */
+export async function said(page: Page, text: string): Promise<void> {
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: text }).first()).toBeVisible();
+}
+
+export async function createDish(page: Page, name: string, price: string): Promise<void> {
+  await newDish(page);
+  await fillDish(page, name, price);
+  await page.getByRole('button', { name: 'Crear platillo' }).click();
+  await said(page, `“${name}” quedó en el menú.`);
+  await expect(dishPanel(page)).toHaveCount(0);
 }

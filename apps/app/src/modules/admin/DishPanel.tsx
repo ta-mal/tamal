@@ -6,28 +6,37 @@ import {
   type MenuCategory,
   type MenuItem,
   type MenuItemCreate,
+  type MenuItemUpdate,
   type ModifierGroup,
   type Station,
 } from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
+import { SlidePanel } from '../../ui/SlidePanel';
+import { SlideTabs } from '../../ui/SlideTabs';
 import { DishInfoFields } from './DishInfoFields';
 import { GroupPicker } from './GroupPicker';
 import { SoldOut } from './SoldOut';
 import {
-  centsToPesos,
-  inOrder,
-  afterAvailability,
   afterDishRefusal,
+  availabilityBody,
+  centsToPesos,
+  copyName,
   createBody,
-  duplicateBody,
   formatCents,
+  inOrder,
   type ItemErrors,
   type ItemForm as Form,
+  type Mark,
+  markOf,
+  markPending,
   MAX_NAME,
   mergeFresh,
+  mergeMark,
+  nameTaken,
   normRate,
   ratePercent,
+  sameMark,
   taxChoices,
   updateBody,
   validateItem,
@@ -35,10 +44,17 @@ import {
 
 const NEW_CATEGORY = '__new__';
 
+/** The panel's sections. TODO: #2066 "Receta". */
+const TABS = [{ value: 'info', label: S.menu.tabInfo }] as const;
+
 interface Props {
   api: ApiClient;
   /** The dish being edited; none for a new one. */
   item: MenuItem | null;
+  /** The dish a new one starts as a copy of; nothing is made until it is saved. */
+  source: MenuItem | null;
+  /** The whole menu: a name is not used twice. */
+  menu: readonly MenuItem[];
   /** Every category, archived ones too: an archived one is offered only to the dish still in it. */
   categories: readonly MenuCategory[];
   /** The active modifier groups a dish can ask. */
@@ -48,15 +64,17 @@ interface Props {
   limited: boolean;
   /** The active stations of the restaurant's one location. */
   stations: readonly Station[];
-  /** Saved, duplicated or archived: the list reloads and says so. `open` is the dish to edit next. */
   /**
-   * `listed`: what the list shows before it reloads: the dish as the server now has it (saved,
-   * made or copied), or `{ removed }` for an archived one (#782).
+   * Saved or archived: the panel closes, the list reloads and says so. `listed` is what the list
+   * shows before it reloads: the dish as the server now has it, or `{ removed }` for an archived
+   * one (#782).
    */
-  onDone: (notice: string, open?: MenuItem, listed?: MenuItem | { removed: string }) => void;
-  onCancel: () => void;
-  /** The dish's sold-out mark changed: the list reloads, the form stays open. */
-  onChanged: (notice: string) => void;
+  onDone: (notice: string, listed?: MenuItem | { removed: string }) => void;
+  onClose: () => void;
+  /** Open a new dish that starts as a copy of this one. */
+  onDuplicate: (source: MenuItem) => void;
+  /** Part of a save went in (the dish, not its sold-out mark): the list reloads, the panel stays. */
+  onChanged: () => void;
   /** A category was made inside this form: the list of categories grows. */
   onCategory: (made: MenuCategory) => void;
 }
@@ -92,20 +110,41 @@ function start(item: MenuItem | null, perLocation: boolean): Form {
       };
 }
 
+/** A copy starts as the dish it comes from, with another name. */
+function startCopy(source: MenuItem, perLocation: boolean, categories: Props['categories']): Form {
+  const form = start(source, perLocation);
+  const offered = categories.some((c) => c.id === source.category_id && c.is_active !== false);
+  return {
+    ...form,
+    name: copyName(source.name),
+    categoryId: offered ? source.category_id : '',
+  };
+}
+
+/** Field by field: a form read again after a conflict has its keys in another order. */
+const same = (a: Form, b: Form) =>
+  (Object.keys({ ...a, ...b }) as (keyof Form)[]).every(
+    (key) => JSON.stringify(a[key]) === JSON.stringify(b[key]),
+  );
+
 /**
- * Create or edit one dish. Only a name, a category and a price are asked for (#158): the
- * rest of the contract's fields keep their defaults, or what the dish already has.
+ * One dish in a panel over the menu: create it, edit it, archive it or start a copy of it. Only
+ * a name, a category and a price are asked for (#158): the rest of the contract's fields keep
+ * their defaults, or what the dish already has.
  */
-export function ItemForm({
+export function DishPanel({
   api,
   item,
+  source,
+  menu,
   categories,
   groups,
   locations,
   limited,
   stations,
   onDone,
-  onCancel,
+  onClose,
+  onDuplicate,
   onChanged,
   onCategory,
 }: Props) {
@@ -114,13 +153,19 @@ export function ItemForm({
   // and what they write is for that location.
   // TODO: #158 tax and station per location when the restaurant has several.
   const place = locations.length === 1 ? (locations[0]?.id ?? null) : null;
-  const [form, setForm] = useState<Form>(() => start(item, place !== null));
+  const [opened] = useState<Form>(() =>
+    source === null ? start(item, place !== null) : startCopy(source, place !== null, categories),
+  );
+  const [form, setForm] = useState<Form>(opened);
   const [newCategory, setNewCategory] = useState('');
   const [errors, setErrors] = useState<ItemErrors & { newCategory?: true }>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [tab, setTab] = useState<(typeof TABS)[number]['value']>('info');
   const name = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const archiveButton = useRef<HTMLButtonElement>(null);
   const creatingCategory = form.categoryId === NEW_CATEGORY;
   // The item the form last read: a conflict reloads it and keeps working from the new version.
   const [current, setCurrent] = useState(item);
@@ -140,6 +185,43 @@ export function ItemForm({
   // The dish with the price the form shows: what a save compares against.
   const priced = (c: MenuItem): MenuItem =>
     priceAt !== '' && priceSeen !== null ? { ...c, price: priceSeen.price } : c;
+
+  // The sold-out mark at each location read so far. It is saved with the rest.
+  const [marks, setMarks] = useState<Record<string, Mark>>(() =>
+    item !== null && locations.length < 2 ? { [place ?? '']: markOf(item) } : {},
+  );
+  const pending = Object.entries(marks).filter(([, mark]) => markPending(mark));
+  const readAt = async (dishId: string, locationId: string): Promise<MenuItem> =>
+    api.call('getMenuItem', {
+      path: { id: dishId },
+      ...(locationId === '' ? {} : { query: { location_id: locationId } }),
+    });
+
+  /** Reads those marks again; true when someone else changed one meanwhile. */
+  async function rereadMarks(dishId: string, places: readonly string[]): Promise<boolean> {
+    const fresh = await Promise.all(
+      places.map(async (at) => [at, await readAt(dishId, at)] as const),
+    );
+    setMarks((all) => {
+      const next = { ...all };
+      for (const [at, dish] of fresh) {
+        const mark = next[at];
+        if (mark !== undefined) next[at] = mergeMark(mark, dish);
+      }
+      return next;
+    });
+    return fresh.some(([at, dish]) => {
+      const mark = marks[at];
+      return mark !== undefined && !sameMark(mark.seen, dish);
+    });
+  }
+
+  // What the fields show with nothing typed: the dish as read, with the price of the place picked.
+  const untouched =
+    current === null
+      ? opened
+      : { ...start(current, place !== null), price: centsToPesos(priced(current).price) };
+  const dirty = !same(form, untouched) || pending.length > 0;
 
   async function pickPriceLocation(next: string) {
     if (current === null) return;
@@ -177,25 +259,26 @@ export function ItemForm({
     }
   }
 
+  // Only a new dish starts by typing: on a phone the keyboard would cover a dish opened to be read.
   useEffect(() => {
-    name.current?.focus();
-  }, []);
+    if (item === null) name.current?.focus();
+  }, [item]);
+
+  // The button that saves is always in view and the field that stops it may not be.
+  useEffect(() => {
+    if (Object.keys(errors).length > 0) {
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    }
+  }, [errors]);
 
   // One key per attempt at a create, kept while it is retried with the same data, so an answer
   // lost on the way cannot make two dishes; any edit of the form makes a new attempt.
-  const keys = useRef<{
-    item?: string;
-    category?: string;
-    copy?: string;
-    itemHere?: string;
-    copyHere?: string;
-  }>({});
-  const keyOf = (kind: 'item' | 'category' | 'copy' | 'itemHere' | 'copyHere'): string =>
+  const keys = useRef<{ item?: string; category?: string; itemHere?: string }>({});
+  const keyOf = (kind: 'item' | 'category' | 'itemHere'): string =>
     (keys.current[kind] ??= crypto.randomUUID());
 
   // A limited account that sees several locations is asked which one the dish is for (TM-765).
-  // `choose` says which action was refused: "Duplicar" must be pressed again, not "Guardar".
-  const [choose, setChoose] = useState<'item' | 'copy' | null>(null);
+  const [choose, setChoose] = useState(false);
   const [chosen, setChosen] = useState('');
   // The picker shows the refusal as an error until a location is picked.
   const [placeMissing, setPlaceMissing] = useState(false);
@@ -203,12 +286,13 @@ export function ItemForm({
   // Counts the refusals: each one returns focus to the picker, also a repeat with it already shown.
   const [asked, setAsked] = useState(0);
   useEffect(() => {
-    if (choose !== null) picker.current?.focus();
+    if (choose) picker.current?.focus();
   }, [choose, asked]);
-  const placeNeeded = (kind: 'item' | 'copy') => {
+  const placeNeeded = () => {
     setAsked((n) => n + 1);
     setPlaceMissing(true);
-    setProblem(kind === 'copy' ? S.menu.placeNeededCopy : S.menu.placeNeeded);
+    setProblem(S.menu.placeNeeded);
+    setBusy(false); // with the rest: the picker takes no focus while the form is inert
   };
 
   /**
@@ -217,28 +301,36 @@ export function ItemForm({
    * (the API takes one `location_id`, not a list) and returns null. The server decides, so a
    * one-location restaurant's manager keeps making dishes for every location (TM-743, TM-765).
    */
-  async function makeDish(
-    plain: () => MenuItemCreate,
-    here: (locationId: string) => MenuItemCreate,
-    kind: 'item' | 'copy',
-  ): Promise<{ made: MenuItem; place: string | null } | null> {
-    const hereKey = kind === 'item' ? 'itemHere' : 'copyHere';
+  async function makeDish(ready: Form): Promise<{ made: MenuItem; place: string | null } | null> {
+    // A copy keeps its station where that station is; with several in sight the form has none.
+    const here = (locationId: string): MenuItemCreate => {
+      const station = stations.find(
+        (s) => s.id === source?.station_id && s.location_id === locationId,
+      );
+      return createBody(
+        ready.stationId === undefined && station !== undefined
+          ? { ...ready, stationId: station.id }
+          : ready,
+        locationId,
+        source,
+      );
+    };
     const pick = locations.find((l) => l.id === chosen);
-    if (choose !== null && pick === undefined) {
-      placeNeeded(kind);
+    if (choose && pick === undefined) {
+      placeNeeded();
       return null;
     }
     if (pick !== undefined) {
       const made = await api.call('createMenuItem', {
         body: here(pick.id),
-        idempotencyKey: keyOf(hereKey),
+        idempotencyKey: keyOf('itemHere'),
       });
       return { made, place: pick.name };
     }
     try {
       const made = await api.call('createMenuItem', {
-        body: plain(),
-        idempotencyKey: keyOf(kind),
+        body: createBody(ready, null, source),
+        idempotencyKey: keyOf('item'),
       });
       return { made, place: null };
     } catch (error) {
@@ -246,13 +338,13 @@ export function ItemForm({
       const next = afterDishRefusal(!limited, locations);
       if (next.k === 'none') throw error;
       if (next.k === 'choose') {
-        setChoose(kind);
-        placeNeeded(kind);
+        setChoose(true);
+        placeNeeded();
         return null;
       }
       const made = await api.call('createMenuItem', {
         body: here(next.place.id),
-        idempotencyKey: keyOf(hereKey),
+        idempotencyKey: keyOf('itemHere'),
       });
       return { made, place: next.place.name };
     }
@@ -298,13 +390,32 @@ export function ItemForm({
       creatingCategory ? { ...form, categoryId: 'x' } : form,
     );
     if (creatingCategory && newCategory.trim() === '') found.newCategory = true;
+    if (nameTaken(form.name, current, menu)) found.nameTaken = true;
     if (Object.keys(found).length > 0) {
       setErrors(found);
       return;
     }
     setBusy(true);
     setProblem(null);
+    /** The answer to the last change that went in: a save may need more than one. */
+    const sent: { last: MenuItem | null } = { last: null };
     try {
+      // A tablet's mark does not move the dish's version, so the server would not refuse a stale
+      // one: read it again first, and write nothing when it is another.
+      // shortcut: a mark made between this read and the save is still lost, until the API takes
+      // the clock of the mark it replaces.
+      if (
+        current !== null &&
+        pending.length > 0 &&
+        (await rereadMarks(
+          current.id,
+          pending.map(([at]) => at),
+        ))
+      ) {
+        await rereadDish(current);
+        setProblem(S.menu.markChanged);
+        return;
+      }
       let categoryId = form.categoryId;
       if (creatingCategory) {
         let made: MenuCategory;
@@ -328,16 +439,11 @@ export function ItemForm({
       }
       const ready = { ...form, categoryId };
       if (current === null) {
-        const result = await makeDish(
-          () => createBody(ready),
-          (locationId) => createBody(ready, locationId),
-          'item',
-        );
+        const result = await makeDish(ready);
         if (result === null) return;
-        const { made, place: only } = result;
+        const { made, place: placeName } = result;
         onDone(
-          only === null ? S.menu.created(made.name) : S.menu.createdHere(made.name, only),
-          undefined,
+          placeName === null ? S.menu.created(made.name) : S.menu.createdHere(made.name, placeName),
           made,
         );
         return;
@@ -349,52 +455,62 @@ export function ItemForm({
         priceChoice && priceAt !== '' ? priceAt : null,
         priceChoice && priceAt === '' && priceTyped,
       );
-      if (body === null) {
-        const copyHint = chosen === '' ? S.menu.pressDuplicate : S.menu.pressDuplicatePicked;
-        setProblem(choose === 'copy' ? copyHint : S.menu.nothingChanged);
+      if (body === null && pending.length === 0) {
+        setProblem(S.menu.nothingChanged);
         return;
       }
-      const saved = await api.call('updateMenuItem', { path: { id: current.id }, body });
-      if ('location_id' in body && 'price' in body && priceName !== null) {
+      // One location: everything goes in one request. Several: the price may be for one place and
+      // the mark for another, and a request is for one place, so each mark goes on its own.
+      const send = async (change: MenuItemUpdate) =>
+        (sent.last = await api.call('updateMenuItem', {
+          path: { id: current.id },
+          body: change,
+        }));
+      const [only] = pending;
+      if (locations.length < 2 && only !== undefined) {
+        await send({ ...body, ...availabilityBody(current, only[1].available, place) });
+      } else {
+        if (body !== null) await send(body);
+        for (const [at, mark] of pending) {
+          await send(availabilityBody(sent.last ?? current, mark.available, at));
+        }
+      }
+      const saved = sent.last ?? current;
+      if (body !== null && 'location_id' in body && 'price' in body && priceName !== null) {
         // The row's price is the list's, not this location's: the list reloads to show its own.
         onDone(S.menu.savedPriceAt(saved.name, priceName, formatCents(body.price ?? 0)));
         return;
       }
-      onDone(S.menu.saved(saved.name), undefined, saved);
+      const marked = body === null ? pending.at(-1)?.[1] : undefined;
+      onDone(
+        marked === undefined
+          ? S.menu.saved(saved.name)
+          : marked.available
+            ? S.menu.backOnSaleDone(saved.name)
+            : S.menu.soldOutDone(saved.name),
+        // with several locations the answer to a mark is the dish as that place sells it
+        locations.length > 1 && pending.length > 0 ? undefined : saved,
+      );
     } catch (error) {
       setProblem(words(error, S.menu.saveError));
-      if (current !== null && isApiError(error) && error.code === 'version_conflict') {
+      const stale = isApiError(error) && error.code === 'version_conflict';
+      if (current !== null && (stale || sent.last !== null)) {
         try {
           await rereadDish(current);
-          setProblem(S.menu.changedMeanwhile);
+          const marksMoved = await rereadMarks(current.id, Object.keys(marks));
+          if (stale) {
+            setProblem(
+              marksMoved && pending.length > 0 ? S.menu.markChanged : S.menu.changedMeanwhile,
+            );
+          }
         } catch {
           // The first message stands.
         }
       }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function duplicate() {
-    if (current === null) return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      const result = await makeDish(
-        () => duplicateBody(current),
-        (locationId) => duplicateBody(current, locationId),
-        'copy',
-      );
-      if (result === null) return;
-      const { made: copy, place: only } = result;
-      onDone(
-        only === null ? S.menu.duplicated(copy.name) : S.menu.duplicatedHere(copy.name, only),
-        copy,
-        copy,
-      );
-    } catch (error) {
-      setProblem(words(error, S.menu.saveError));
+      if (sent.last !== null) {
+        setPriceTyped(false);
+        onChanged();
+      }
     } finally {
       setBusy(false);
     }
@@ -406,7 +522,7 @@ export function ItemForm({
     setProblem(null);
     try {
       await api.call('archiveMenuItem', { path: { id: current.id } });
-      onDone(S.menu.archived(current.name), undefined, { removed: current.id });
+      onDone(S.menu.archived(current.name), { removed: current.id });
     } catch (error) {
       setConfirming(false);
       setProblem(words(error, S.menu.saveError));
@@ -415,19 +531,71 @@ export function ItemForm({
     }
   }
 
-  const title = current === null ? S.menu.createTitle : S.menu.editTitle;
-  return (
+  const badName = errors.name === true || errors.nameTaken === true;
+  const formId = `${id}-form`;
+  const footer = confirming ? (
+    <>
+      <p role="alert">
+        <b>{S.menu.archiveTitle(current?.name ?? '')}</b> {S.menu.archiveBody}
+      </p>
+      <button
+        key="cancel"
+        type="button"
+        autoFocus
+        className="btn btn-outline"
+        disabled={busy}
+        onClick={() => {
+          setConfirming(false);
+          archiveButton.current?.focus();
+        }}
+      >
+        {S.menu.cancel}
+      </button>
+      <button
+        type="button"
+        className="btn btn-destructive"
+        disabled={busy}
+        aria-busy={busy}
+        onClick={() => {
+          void archive();
+        }}
+      >
+        {busy && <Spinner />}
+        {S.menu.archiveYes}
+      </button>
+    </>
+  ) : (
+    <>
+      {problem !== null && (
+        <p id={`${id}-problem`} className="notice notice-error" role="alert">
+          {problem}
+        </p>
+      )}
+      <button
+        key="save"
+        type="submit"
+        form={formId}
+        className="btn btn-primary"
+        disabled={busy || priceBusy || rereading}
+        aria-busy={busy}
+      >
+        {busy && <Spinner />}
+        {current === null ? S.menu.create : S.menu.save}
+      </button>
+    </>
+  );
+
+  const info = (
     <form
-      className="card card-glass stack menu-form"
-      aria-labelledby={`${id}-title`}
+      id={formId}
+      ref={formRef}
+      className="stack"
+      inert={busy} // what is typed while it saves would be lost
       onSubmit={(e) => {
         void save(e);
       }}
       noValidate
     >
-      <h3 id={`${id}-title`} className="pane-title">
-        {title}
-      </h3>
       <div className="field">
         <label htmlFor={`${id}-name`}>{S.menu.name}</label>
         <input
@@ -436,15 +604,15 @@ export function ItemForm({
           value={form.name}
           maxLength={MAX_NAME}
           autoComplete="off"
-          aria-invalid={errors.name === true}
-          aria-describedby={errors.name === true ? `${id}-name-error` : undefined}
+          aria-invalid={badName}
+          aria-describedby={badName ? `${id}-name-error` : undefined}
           onChange={(e) => {
             set({ name: e.target.value });
           }}
         />
-        {errors.name === true && (
+        {badName && (
           <span id={`${id}-name-error`} className="field-error">
-            {S.menu.nameError}
+            {errors.name === true ? S.menu.nameError : S.menu.nameTaken}
           </span>
         )}
       </div>
@@ -517,18 +685,63 @@ export function ItemForm({
               disabled={priceBusy}
               value={form.price}
               aria-invalid={errors.price === true}
-              aria-describedby={`${id}-price-hint`}
+              aria-describedby={errors.price === true ? `${id}-price-error` : undefined}
               onChange={(e) => {
                 setPriceTyped(true);
                 set({ price: e.target.value });
               }}
             />
           </div>
-          <span id={`${id}-price-hint`} className={errors.price === true ? 'field-error' : 'hint'}>
-            {errors.price === true ? S.menu.priceError : S.menu.priceHint}
-          </span>
+          {errors.price === true && (
+            <span id={`${id}-price-error`} className="field-error">
+              {S.menu.priceError}
+            </span>
+          )}
         </div>
       </div>
+      {creatingCategory && (
+        <div className="field">
+          <label htmlFor={`${id}-newcat`}>{S.menu.newCategoryName}</label>
+          <input
+            id={`${id}-newcat`}
+            value={newCategory}
+            maxLength={MAX_NAME}
+            autoComplete="off"
+            aria-invalid={errors.newCategory === true}
+            onChange={(e) => {
+              keys.current = {};
+              setNewCategory(e.target.value);
+              setErrors({});
+            }}
+          />
+          {errors.newCategory === true && <span className="field-error">{S.menu.nameError}</span>}
+        </div>
+      )}
+      {choose && (
+        <div className="field">
+          <label htmlFor={`${id}-place`}>{S.menu.placeLabel}</label>
+          <select
+            id={`${id}-place`}
+            ref={picker}
+            value={chosen}
+            aria-invalid={placeMissing && chosen === ''}
+            aria-describedby={placeMissing && problem !== null ? `${id}-problem` : undefined}
+            onChange={(e) => {
+              keys.current = {};
+              setChosen(e.target.value);
+              setPlaceMissing(false);
+              setProblem(null);
+            }}
+          >
+            <option value="">{S.menu.placePick}</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {form.minPrice !== undefined && (
         <div className="field">
           <label htmlFor={`${id}-minprice`}>{S.menu.minPrice}</label>
@@ -554,56 +767,6 @@ export function ItemForm({
           </span>
         </div>
       )}
-      <DishInfoFields
-        description={form.description ?? ''}
-        allergens={form.allergens ?? []}
-        invalid={errors.description === true}
-        onChange={set}
-      />
-
-      {choose !== null && (
-        <div className="field">
-          <label htmlFor={`${id}-place`}>{S.menu.placeLabel}</label>
-          <select
-            id={`${id}-place`}
-            ref={picker}
-            value={chosen}
-            aria-invalid={placeMissing && chosen === ''}
-            aria-describedby={placeMissing && problem !== null ? `${id}-problem` : undefined}
-            onChange={(e) => {
-              keys.current = {};
-              setChosen(e.target.value);
-              setPlaceMissing(false);
-              setProblem(null);
-            }}
-          >
-            <option value="">{S.menu.placePick}</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {creatingCategory && (
-        <div className="field">
-          <label htmlFor={`${id}-newcat`}>{S.menu.newCategoryName}</label>
-          <input
-            id={`${id}-newcat`}
-            value={newCategory}
-            maxLength={MAX_NAME}
-            autoComplete="off"
-            aria-invalid={errors.newCategory === true}
-            onChange={(e) => {
-              keys.current = {};
-              setNewCategory(e.target.value);
-              setErrors({});
-            }}
-          />
-          {errors.newCategory === true && <span className="field-error">{S.menu.nameError}</span>}
-        </div>
-      )}
       {place !== null && (
         <div className="menu-form-row">
           <div className="field">
@@ -611,12 +774,11 @@ export function ItemForm({
             <select
               id={`${id}-tax`}
               value={form.taxRate ?? ''}
-              aria-describedby={`${id}-tax-hint`}
               onChange={(e) => {
                 set({ taxRate: e.target.value });
               }}
             >
-              {taxChoices(current === null ? null : current.tax_rate).map((c) => (
+              {taxChoices((current ?? source)?.tax_rate ?? null).map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.value === ''
                     ? S.menu.taxDefault
@@ -624,16 +786,12 @@ export function ItemForm({
                 </option>
               ))}
             </select>
-            <span id={`${id}-tax-hint`} className="hint">
-              {S.menu.taxHint}
-            </span>
           </div>
           <div className="field">
             <label htmlFor={`${id}-station`}>{S.menu.station}</label>
             <select
               id={`${id}-station`}
               value={form.stationId ?? ''}
-              aria-describedby={`${id}-station-hint`}
               onChange={(e) => {
                 set({ stationId: e.target.value });
               }}
@@ -650,9 +808,6 @@ export function ItemForm({
                   <option value={form.stationId}>{S.menu.stationArchived}</option>
                 )}
             </select>
-            <span id={`${id}-station-hint`} className="hint">
-              {S.menu.stationHint}
-            </span>
           </div>
         </div>
       )}
@@ -665,87 +820,77 @@ export function ItemForm({
       />
       {current !== null && (
         <SoldOut
-          api={api}
-          item={current}
           locations={locations}
-          onStale={async () => {
-            await rereadDish(current);
+          marks={marks}
+          disabled={busy || rereading}
+          onRead={async (at) => {
+            const dish = await readAt(current.id, at);
+            setMarks((all) => ({ ...all, [at]: markOf(dish) }));
           }}
-          onSaved={(saved, notice) => {
-            setCurrent((c) => (c === null ? c : afterAvailability(c, saved)));
-            onChanged(notice);
+          onChange={(at, available) => {
+            setProblem(null);
+            setMarks((all) => {
+              const mark = all[at];
+              return mark === undefined ? all : { ...all, [at]: { ...mark, available } };
+            });
           }}
         />
       )}
-      {problem !== null && (
-        <p id={`${id}-problem`} className="notice notice-error" role="alert">
-          {problem}
-        </p>
-      )}
-      {confirming && current !== null ? (
-        <div className="tablet-confirm" role="alertdialog" aria-labelledby={`${id}-ask`}>
-          <strong id={`${id}-ask`} className="tablet-confirm-title">
-            {S.menu.archiveTitle(current.name)}
-          </strong>
-          <p className="tablet-confirm-body">{S.menu.archiveBody}</p>
-          <div className="row">
-            <button
-              type="button"
-              className="btn btn-destructive btn-pos"
-              disabled={busy}
-              onClick={() => {
-                void archive();
-              }}
-            >
-              {busy && <Spinner />}
-              {S.menu.archiveYes}
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-pos"
-              onClick={() => {
-                setConfirming(false);
-              }}
-            >
-              {S.menu.cancel}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="row menu-form-actions">
-          <button type="submit" className="btn btn-primary btn-pos" disabled={busy || priceBusy}>
-            {busy && <Spinner />}
-            {current === null ? S.menu.create : S.menu.save}
+      <DishInfoFields
+        description={form.description ?? ''}
+        allergens={form.allergens ?? []}
+        invalid={errors.description === true}
+        onChange={set}
+      />
+      {current !== null && (
+        <div className="row">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={busy}
+            onClick={() => {
+              if (dirty) setProblem(S.menu.duplicateUnsaved);
+              else onDuplicate(current);
+            }}
+          >
+            {S.menu.duplicate}
           </button>
-          <button type="button" className="btn btn-outline btn-pos" onClick={onCancel}>
-            {S.menu.cancel}
+          <button
+            type="button"
+            ref={archiveButton}
+            className="btn btn-ghost dish-archive"
+            disabled={busy}
+            onClick={() => {
+              setProblem(null);
+              setConfirming(true);
+            }}
+          >
+            {S.menu.archive}
           </button>
-          {current !== null && (
-            <>
-              <button
-                type="button"
-                className="btn btn-outline btn-pos"
-                disabled={busy}
-                onClick={() => {
-                  void duplicate();
-                }}
-              >
-                {S.menu.duplicate}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-pos menu-archive"
-                disabled={busy}
-                onClick={() => {
-                  setConfirming(true);
-                }}
-              >
-                {S.menu.archive}
-              </button>
-            </>
-          )}
         </div>
       )}
     </form>
+  );
+
+  return (
+    <SlidePanel
+      title={current?.name ?? S.menu.createTitle}
+      onClose={onClose}
+      dirty={dirty}
+      busy={busy || rereading}
+      footer={footer}
+    >
+      <div className="stack">
+        <SlideTabs
+          look="line"
+          label={S.menu.panelTabs}
+          options={TABS}
+          value={tab}
+          onChange={setTab}
+        >
+          {info}
+        </SlideTabs>
+      </div>
+    </SlidePanel>
   );
 }
