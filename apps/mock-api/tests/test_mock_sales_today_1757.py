@@ -156,7 +156,7 @@ def test_one_date_without_the_other_is_refused() -> None:
     manager = _bearer(_pin_token(demo.MARISOL))
     answer = client.get(PATH, params={"group_by": "hour", "start": "2026-03-10"}, headers=manager)
     assert answer.status_code == 422, answer.text
-    assert answer.json()["error"]["details"][0]["field"] == "end"
+    assert answer.json()["error"]["details"] == [{"field": "end", "message": "refused"}]
 
 
 def test_refund_of_an_earlier_card_sale_in_reports_and_on_an_installed_tablet() -> None:
@@ -200,7 +200,7 @@ def test_refund_of_an_earlier_card_sale_in_reports_and_on_an_installed_tablet() 
             assert now.rows[0].label == "Tarjeta"
 
 
-def test_payment_method_enforces_access_and_seven_days() -> None:
+def test_payment_method_enforces_access() -> None:
     query = {"group_by": "payment_method"}
     manager = _bearer(_pin_token(demo.MARISOL))
     assert client.get(PATH, params=query, headers=_bearer(_pin_token(demo.ANA))).status_code == 403
@@ -208,5 +208,28 @@ def test_payment_method_enforces_access_and_seven_days() -> None:
         client.get(PATH, params={**query, "location_id": str(uuid4())}, headers=manager).status_code
         == 404
     )
-    dates = {"start": "2026-03-01", "end": "2026-03-08"}
-    assert client.get(PATH, params=query | dates, headers=manager).status_code == 422
+
+
+@pytest.mark.parametrize("group", ["hour", "staff", "item", "payment_method"])
+def test_sales_accepts_one_to_seven_business_days_in_order(group: str) -> None:
+    manager = _bearer(_pin_token(demo.MARISOL))
+    query = {"group_by": group, "start": "2026-03-02"}
+    for end in ("2026-03-02", "2026-03-08"):
+        answer = client.get(PATH, params=query | {"end": end}, headers=manager)
+        assert answer.status_code == 200, answer.text
+    for end in ("2026-03-01", "2026-03-09"):
+        answer = client.get(PATH, params=query | {"end": end}, headers=manager)
+        assert answer.status_code == 422, answer.text
+        error = answer.json()["error"]
+        assert error["code"] == "validation_error"
+        assert error["message"] == "The days must be in order and at most 7."
+        assert error["message_es"] == "Pide de 1 a 7 días, la fecha final después de la inicial."
+        assert error["details"] == [{"field": "end", "message": "refused"}]
+
+
+@pytest.mark.parametrize("group", ["day", "category", "channel"])
+def test_sales_refuses_unsupported_groupings(group: str) -> None:
+    manager = _bearer(_pin_token(demo.MARISOL))
+    answer = client.get(PATH, params={"group_by": group}, headers=manager)
+    assert answer.status_code == 422, answer.text
+    assert answer.json()["error"]["details"] == [{"field": "group_by", "message": "refused"}]

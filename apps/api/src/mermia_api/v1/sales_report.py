@@ -109,7 +109,7 @@ def get_sales_report(
         bool,
         Query(
             description="For item, report refunds on their business date separately "
-            "from sales. Default keeps the tablet ranking."
+            "from sales. Default keeps the tablet ranking. Other groupings ignore this flag."
         ),
     ] = False,
 ) -> f.SalesReport:

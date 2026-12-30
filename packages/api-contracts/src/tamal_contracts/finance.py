@@ -574,8 +574,10 @@ class SalesRow(Model):
         description="Dish refunds in centavos, excluding returned tips. For hour, staff, "
         "payment_method and item with item_refunds_by_date=true, each row and the total "
         "keep sales in net_sales and refunds on their own business date here (bills up to "
-        "7 days older). Subtract once. By default item keeps the tablet ranking: only "
-        "the total carries accepted refunds of those bills and rows already exclude them.",
+        "7 days older). Here `net_sales - dish_refunds` is the corte's "
+        '"Venta neta (con IVA)". By default item keeps the tablet ranking. Only the total '
+        "carries accepted refunds of those bills and rows already exclude them. "
+        "Null in every other grouping.",
     )
 
 

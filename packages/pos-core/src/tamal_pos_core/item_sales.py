@@ -6,7 +6,7 @@ TM-2237: Reportes passes the refunds selected by `day_refunds`. Each row keeps s
 refunds separately. Units left stop at zero, and a refund alone still gets a row. A refund
 over the rule has no reliable dish and goes under "Sin platillo".
 
-Without that list the installed tablet keeps the original ranking below.
+The installed tablet keeps the original ranking below.
 
 - **Units**: of each line that counts (not voided, not replaced), the units paid for: none when a
   courtesy freed the whole line or the whole bill or the bill was left at $0.00, `qty` less the
@@ -24,21 +24,16 @@ A row per dish (`menu_item_id`, labelled with the name its latest line was sold 
 units or money left. Most units first, then the most money, then the name and the id. Pure.
 """
 
-import datetime as dt
-from collections import Counter
 from collections.abc import Iterable
+from dataclasses import dataclass
 from decimal import Decimal
-from typing import TYPE_CHECKING
 from uuid import UUID
 
 from tamal_contracts.finance import SalesRow
 from tamal_contracts.money import counts, courtesy_units
 from tamal_contracts.pos import DiscountKind, Order, OrderLine
-from tamal_pos_core.dish_refund import LineFact, ledger, unit_share
+from tamal_pos_core.dish_refund import DayRefund, LineFact, ledger, unit_share
 from tamal_pos_core.money_cap import capped
-
-if TYPE_CHECKING:
-    from tamal_pos_core.day_sales import DayRefund
 
 MAX_UNITS = Decimal("999999999999.999999")
 """The most a `Qty` holds: a row's units stop there (a rogue tablet's lines can sum past it)."""
@@ -79,77 +74,97 @@ def _refunded(order: Order) -> dict[UUID, tuple[Decimal, int]]:
     return back
 
 
-def by_item(
-    closed: Iterable[Order], refunds: "list[DayRefund] | None" = None
-) -> tuple[list[SalesRow], int]:
-    """Rows and refunds in centavos. None selects the tablet's original bill-based list."""
-    units: dict[UUID, Decimal] = {}
-    money: dict[UUID, list[int]] = {}
-    names: dict[UUID, tuple[dt.datetime, str, str]] = {}
+@dataclass
+class _Item:
+    latest: OrderLine
+    units: Decimal = Decimal(0)
+    money: int = 0
+    refunds: int | None = None
+
+    def add(self, line: OrderLine, units: Decimal, money: int) -> None:
+        self.units += units
+        self.money += money
+        if (line.created_at, line.id) > (self.latest.created_at, self.latest.id):
+            self.latest = line
+
+
+def _rows(items: dict[UUID, _Item]) -> list[SalesRow]:
+    rows = [
+        SalesRow(
+            key=str(key),
+            label=item.latest.name,
+            units=min(item.units, MAX_UNITS),
+            net_sales=capped([item.money]),
+            dish_refunds=None if item.refunds is None else capped([item.refunds]),
+            discounts=0,
+            voids_count=0,
+            voids_amount=0,
+        )
+        for key, item in items.items()
+        if item.units > 0 or item.money > 0 or item.refunds
+    ]
+    rows.sort(key=lambda r: (-(r.units or 0), -r.net_sales, r.label, r.key))
+    return rows
+
+
+def tablet_items(closed: Iterable[Order]) -> tuple[list[SalesRow], int]:
+    """Rank what remains on these bills after their accepted refunds, regardless of date."""
+    items: dict[UUID, _Item] = {}
     refunded: list[int] = []
     for order in closed:
-        back = _refunded(order) if refunds is None else {}
+        back = _refunded(order)
         refunded.extend(m for _, m in back.values())
         for line in order.lines:
             if not counts(line):
                 continue
             gone, gave = back.get(line.id, (Decimal(0), 0))
-            item = line.menu_item_id
-            units[item] = units.get(item, Decimal(0)) + max(
-                Decimal(0), _paid_units(order, line) - gone
+            item = items.setdefault(line.menu_item_id, _Item(line))
+            item.add(
+                line,
+                max(Decimal(0), _paid_units(order, line) - gone),
+                max(0, line.amounts.net - gave),
             )
-            money.setdefault(item, []).append(max(0, line.amounts.net - gave))
-            latest = (line.created_at, str(line.id), line.name)
-            if item not in names or latest[:2] > names[item][:2]:
-                names[item] = latest
-    returned: Counter[UUID] = Counter()
+    return _rows(items), capped(refunded)
+
+
+def items_by_refund_date(closed: Iterable[Order], refunds: Iterable[DayRefund]) -> list[SalesRow]:
+    """Report the period's sales and refunds separately, including returns of older sales."""
+    items: dict[UUID, _Item] = {}
+    for order in closed:
+        for line in order.lines:
+            if counts(line):
+                item = items.setdefault(line.menu_item_id, _Item(line, refunds=0))
+                item.add(line, _paid_units(order, line), line.amounts.net)
+
     unassigned = 0
-    if refunds is not None:
-        # Each payment of a whole-bill refund repeats the same list of dishes.
-        groups: dict[tuple[UUID, UUID], list[DayRefund]] = {}
-        for r in refunds:
-            key = (r.order.id, r.refund.data.whole_bill_id or r.refund.event.id)
-            groups.setdefault(key, []).append(r)
-        paid_left: dict[tuple[UUID, UUID], Decimal] = {}
-        for parts in groups.values():
-            r = parts[0]
-            given = sum(part.amount for part in parts)
-            refunded.append(given)
-            # No reliable attribution if over the rule or only some parts fall in the range.
-            if r.refund.over or given != r.refund.computed:
-                unassigned += given
-                continue
-            lines = {str(line.id): line for line in r.order.lines}
-            for line_id, qty, amount in r.refund.shares:
-                line = lines[line_id]
-                item = line.menu_item_id
-                names.setdefault(item, (line.created_at, str(line.id), line.name))
-                money.setdefault(item, [])
-                # A refund can name courtesy units too. Only paid units leave the count.
-                key = (r.order.id, line.id)
-                if key not in paid_left:
-                    before = r.prior_units.get(line_id, Decimal(0))
-                    paid_left[key] = max(Decimal(0), _paid_units(r.order, line) - before)
-                paid = paid_left[key]
-                gone = min(paid, qty)
-                paid_left[key] = paid - gone
-                units[item] = max(Decimal(0), units.get(item, Decimal(0)) - gone)
-                returned[item] += amount
-    rows = [
-        SalesRow(
-            key=str(item),
-            label=names[item][2],
-            units=min(units[item], MAX_UNITS),
-            net_sales=capped(money[item]),
-            dish_refunds=None if refunds is None else capped([returned[item]]),
-            discounts=0,
-            voids_count=0,
-            voids_amount=0,
-        )
-        for item in units
-        if units[item] > 0 or sum(money[item]) > 0 or returned[item]
-    ]
-    rows.sort(key=lambda r: (-(r.units or 0), -r.net_sales, r.label, r.key))
+    # Each payment of a whole-bill refund repeats the same list of dishes.
+    groups: dict[tuple[UUID, UUID], list[DayRefund]] = {}
+    for r in refunds:
+        key = (r.order.id, r.refund.data.whole_bill_id or r.refund.event.id)
+        groups.setdefault(key, []).append(r)
+    paid_left: dict[tuple[UUID, UUID], Decimal] = {}
+    for parts in groups.values():
+        r = parts[0]
+        given = sum(part.amount for part in parts)
+        # No reliable attribution if over the rule or only some parts fall in the range.
+        if r.refund.over or given != r.refund.computed:
+            unassigned += given
+            continue
+        lines = {str(line.id): line for line in r.order.lines}
+        for line_id, qty, amount in r.refund.shares:
+            line = lines[line_id]
+            item = items.setdefault(line.menu_item_id, _Item(line, refunds=0))
+            # A refund can name courtesy units too. Only paid units leave the count.
+            key = (r.order.id, line.id)
+            if key not in paid_left:
+                before = r.prior_units.get(line_id, Decimal(0))
+                paid_left[key] = max(Decimal(0), _paid_units(r.order, line) - before)
+            paid = paid_left[key]
+            gone = min(paid, qty)
+            paid_left[key] = paid - gone
+            item.units = max(Decimal(0), item.units - gone)
+            item.refunds = (item.refunds or 0) + amount
+    rows = _rows(items)
     if unassigned:
         rows.append(
             SalesRow(
@@ -163,4 +178,4 @@ def by_item(
                 voids_amount=0,
             )
         )
-    return rows, capped(refunded)
+    return rows

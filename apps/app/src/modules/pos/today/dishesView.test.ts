@@ -65,7 +65,7 @@ describe('#1859 Lo más vendido hoy', () => {
     expect(T.refundsOut('$30.00')).toBe('No incluye $30.00 de platillos devueltos.');
   });
 
-  it('keeps only today’s remaining unit when a dish from yesterday was also returned', () => {
+  it('shows the remaining unit and its amount without deducting the refund twice', () => {
     const view = dishesView(byItem([dish('a', 'Agua', '1', 3000)], 6000, 3000));
     expect(view.top).toEqual([{ id: 'a', name: 'Agua', units: '1 vendido', amount: 3000 }]);
     expect([view.sum, view.refunds]).toEqual([3000, 3000]);

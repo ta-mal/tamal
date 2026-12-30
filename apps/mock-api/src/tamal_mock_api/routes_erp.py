@@ -1223,7 +1223,7 @@ def get_sales_report(
         bool,
         Query(
             description="For item, report refunds on their business date separately "
-            "from sales. Default keeps the tablet ranking."
+            "from sales. Default keeps the tablet ranking. Other groupings ignore this flag."
         ),
     ] = False,
 ) -> f.SalesReport:
@@ -1234,23 +1234,28 @@ def get_sales_report(
         raise ApiError(
             422, ErrorCode.validation_error, "Send start and end together, or neither.",
             "Indica las dos fechas, o ninguna para hoy.",
-            details=[ErrorDetail(field="start" if start is None else "end", message="missing")],
+            details=[ErrorDetail(field="start" if start is None else "end", message="refused")],
         )  # fmt: skip
+    if group_by not in day_sales.GROUPS:
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "Only hour, staff, item and payment_method are grouped on this server for now.",
+            "Por ahora solo se agrupa por hora, por mesero, por platillo o por forma de pago.",
+            details=[ErrorDetail(field="group_by", message="refused")],
+        )
     if location_id is not None and location_id != demo.LOC:
         raise not_found("location")
     location = STATE.location[1]
     if start is None or end is None:
         start = end = business_date(_now(), location.timezone, location.business_day_cutoff)
-    if group_by not in day_sales.GROUPS:
-        stub = demo.sales_report(group_by)
-        return stub.model_copy(update={"start": start, "end": end})
-    if group_by is f.SalesGroupBy.payment_method and not 0 <= (end - start).days < 7:
+    if end < start or (end - start).days >= 7:
         raise ApiError(
             422,
             ErrorCode.validation_error,
             "The days must be in order and at most 7.",
             "Pide de 1 a 7 días, la fecha final después de la inicial.",
-            details=[ErrorDetail(field="end", message="out of range")],
+            details=[ErrorDetail(field="end", message="refused")],
         )
     rows, total = day_sales.day_sales(
         (order for _, order in STATE.orders.values() if order.location_id == demo.LOC),

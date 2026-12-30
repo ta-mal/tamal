@@ -79,7 +79,14 @@ def _refund(doc: p.Order, n: int, items: list[tuple[UUID, str]], *, t: float = 6
 def _sales(orders: list[p.Order], group_by: SalesGroupBy, day: dt.date = DAY,
            **kw: Any) -> tuple[list[SalesRow], SalesRow]:  # fmt: skip
     return day_sales(
-        orders, group_by=group_by, start=day, end=day, timezone=ZONE, names=NAMES, **kw
+        orders,
+        group_by=group_by,
+        start=day,
+        end=day,
+        timezone=ZONE,
+        names=NAMES,
+        item_refunds_by_date=group_by is SalesGroupBy.item,
+        **kw,
     )
 
 
@@ -146,6 +153,19 @@ def test_a_tip_given_back_today_of_yesterday_s_bill_comes_off_today_s_tips() -> 
     rows, now = _sales([old, today], SalesGroupBy.staff)
     assert (now.tips, now.dish_refunds) == (500, GRINGA)
     assert [(r.label, r.tips) for r in rows] == [("Ana", 500)]
+
+
+def test_method_tips_and_total_stop_at_zero_independently() -> None:
+    yesterday = DAY - dt.timedelta(days=1)
+    old = _bill(1, [line(1, GRINGA)], [(GRINGA, 1500, ANA)], day=yesterday, closed_t=-86400)
+    old = _refund(old, 1, [(old.lines[0].id, "1")], tip=True)
+    today = _bill(2, [line(2, 18000)], [(18000, 2000, ANA)])
+    cash = today.payments[0].model_copy(update={"method": p.PaymentMethod.cash})
+    today = today.model_copy(update={"payments": [cash]})
+
+    rows, total = _sales([old, today], SalesGroupBy.payment_method)
+    assert {r.key: r.tips for r in rows} == {"cash": 2000, "card": 0}
+    assert total.tips == 500
 
 
 def test_a_waiter_s_tips_stop_at_zero_when_an_earlier_tip_given_back_is_more() -> None:

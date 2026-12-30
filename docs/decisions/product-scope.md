@@ -6,7 +6,7 @@ Owner: both founders.
 
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
-- 2026-12-30: TM-2237 adds Forma de pago and aligns the dish table with the other sales totals (notes on TM-2062 below).
+- 2026-12-30: #2237 (in progress, branch `TM-2237`): Reportes adds Forma de pago and aligns Platillo with the sales total.
 - 2026-12-30: Reportes in the office has Ventas (sales, bills, average ticket) and Cortes under the same dates as Finanzas (TM-2062, on main once its PR merges); no "Forma de pago" and at most 92 days until the API answers by payment and by day.
 - 2026-12-25: Cuenta and Cobrado tell the waiter what to do when a guest asks for a factura (#1558, on main once PR #1561 merges); the real flow is the CFDI epic #215.
 - 2026-12-26: the daily summary (#214) is a screen inside Finanzas: the last day with sales, two charts (where the sales went, the last seven days), what to review and a text to share; its phone notice waits for #213.
@@ -70,6 +70,16 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ## Decisions
 
+### 2026-12-30 · Reportes by payment method and dish (TM-2237)
+
+- Status: active
+- Decided by: Arturo (issue #2237, "Decisiones que aplican", separate tips and the refund date). The tablet behavior is proposed.
+- Why: owners need sales by payment method and the same sales total in every table.
+- What it means:
+  - Point 5 of [TM-2062](#2026-12-30--reportes-ventas-and-cortes-by-dates-tm-2062) changes. Reportes offers "Forma de pago" for up to seven days with a separate "Propina" column.
+  - Point 7 changes. "Platillo" now counts refunds on their own business date, like the sales total. (proposed) Installed tablets keep the original "Lo más vendido hoy" ranking.
+- Links: [#2237](https://github.com/ta-mal/tamal/issues/2237), [money rules](money.md#2026-12-30--sales-by-payment-method-and-the-day-of-a-dish-refund-tm-2237).
+
 ### 2026-12-30 · A dish's recipe and its cost in the dish's panel (#2066)
 
 - Status: active; the order of the save and the read before it are proposed defaults
@@ -89,10 +99,8 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   3. The API gives no figures by day. The page asks for one `group_by=hour` per day or week drawn and adds up the totals, at most 14 requests, so at most 92 days are seen; longer periods, "Este año" from April included, say so (proposed). So "Mes" does not come up yet.
   4. By hour, dish or waiter the API answers up to 7 days; a longer period says so and nothing is asked for.
   5. "Forma de pago" is not offered: `GET /v1/reports/sales` refuses it, and answering needs a rule for tips, change and refunds (proposed: a server ticket).
-     - TM-2237 update to point 5. Reportes now offers Forma de pago for up to seven days with Propina separate. See [#2237](https://github.com/ta-mal/tamal/issues/2237).
   6. The figures, the charts and the table on screen are of the same moment: when a table comes with another total, the figures are read again. Periods of different length say the difference in bills per day with one decimal.
   7. The dish table counts a refund on the day of its bill and the figures on the day it was given back, as the API does. With a refund of an earlier day's bill the two totals differ.
-     - TM-2237 update to point 7. Platillo now uses the refund’s business day like the figures. The tablet keeps its ranking. See [#2237](https://github.com/ta-mal/tamal/issues/2237).
   8. Cortes shows those of the dates, 30 at a time (proposed); it opens on the last 7 days while nobody has chosen a period, so last night's is there on a Monday. The empty section "Pedidos" is gone.
   9. With several branches Reportes shows one, the first at the start: the API has no total for all (proposed).
 - Links: #2062, #2063, #2059, `apps/app/src/modules/erp/reports/`, `apps/app/src/modules/erp/periods.ts`, `useDates.ts`.

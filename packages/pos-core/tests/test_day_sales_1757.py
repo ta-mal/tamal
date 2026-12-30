@@ -159,6 +159,16 @@ def test_an_empty_day_is_zero() -> None:
     assert (total.net_sales, total.tickets, total.tips, total.voids_count) == (0, 0, 0, 0)
 
 
+@pytest.mark.parametrize("method", list(p.PaymentMethod))
+def test_every_payment_method_has_a_labelled_sales_row(method: p.PaymentMethod) -> None:
+    bill = _bill(1, 18000, who=ANA, closed_t=10, method=method.value)
+    rows, total = day_sales(
+        [bill], group_by=SalesGroupBy.payment_method, start=DAY, end=DAY, timezone=ZONE
+    )
+    assert [(r.key, r.net_sales) for r in rows] == [(method.value, total.net_sales)]
+    assert rows[0].label.strip()
+
+
 def test_payment_methods_count_each_bill_once_per_method_and_exclude_tip_and_change() -> None:
     cash = _bill(1, 18000, who=ANA, closed_t=10, method="cash", tip=2000)
     handed = cash.payments[0].model_copy(update={"tendered": 50000, "change": 30000})

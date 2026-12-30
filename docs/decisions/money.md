@@ -6,7 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-27): the back office's sales are net of dish refunds, on the day of the refund (TM-1687); card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
-- 2026-12-30: TM-2237 adds Forma de pago in Reportes. All four tables date dish refunds by the same business day.
+- 2026-12-30: #2237 (in progress, branch `TM-2237`): Reportes adds Forma de pago. All four tables date dish refunds by the same business day.
 - 2026-12-29: on main once #2216 (TM-2063) merges (no contract change, no migration): Reportes > Cortes in the back office ("Turnos de caja" until TM-2062) lists the closed cortes and opens each with the account its expected cash is summed from (entry below, proposed).
 - 2026-12-29: on main: #2096 (TM-2055, no contract change, no migration): the app and the assistant say "utilidad", never "ganancia" (entry below, proposed).
 - 2026-12-27: #1687 (in progress, branch `TM-1687-refunds-in-sales`, no contract change, migration `20261229050100_sales_dish_refunds.sql`): daily sales, product mix, the income statement and the dashboard subtract dish refunds on the day they were refunded (entry below, proposed). Waits on the open question "A period that refunded more than it sold".
@@ -48,12 +48,14 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
 ### 2026-12-30 · Sales by payment method and the day of a dish refund (TM-2237)
 
 - Status: active
-- Decided by: Arturo (issue #2237, "Decisiones que aplican"). ERMO has not reviewed it. The shortfall, ticket counts and open tips follow the ticket's assumptions.
+- Decided by: Arturo (issue #2237, "Decisiones que aplican", only the unmarked rules below). ERMO has not reviewed the contract change.
 - Why: the owner needs to see what sold by method and the same amount in every table when a dish from an earlier bill is refunded.
 - What it means:
-  - Each closed ticket contributes its discounted total once. Its standing payments contribute their applied centavos in time and id order up to that total. Change, reversed payments and QR in review do not count. Only a shortfall appears as "Sin cobro". Mixed bills count once per method and once overall.
-  - Tips are separate, including standing payments on open bills. A returned tip reduces the method's tips and the total independently, each down to zero as for waiters. A method can therefore have more tips than the day's total.
-  - The payment named by a dish refund determines the method. All four tables use the refund's own business date and the corte's reach (`day_refunds`). Sales and refunds stay separate in centavos. The office opts into dated dish rows so installed tablets keep their ranking.
+  - Only closed bills count as sales. Each payment contributes its `amount` to its own method, excluding change. Tips have a separate column and never count as sales.
+  - All four tables deduct dish refunds on the refund's business date within `REFUND_REACH_DAYS`. The payment named by `DishRefundData.payment_id` determines the method. The API and mock use `day_sales` in integer centavos.
+  - (proposed) Exclude reversed payments and QR payments in review. Apply payments in time and id order up to the discounted bill total. Show "Sin cobro" only for a shortfall. Count a mixed bill once per method and once overall.
+  - (proposed) Include tips on open bills. Deduct returned tips from the method and the total independently, each down to zero. The rows' tips can therefore sum to more than the total.
+  - (proposed) Reportes requests separate dated refunds with `item_refunds_by_date=true`. The default preserves the installed tablets' ranking. Use "Sin platillo" for refunds over the rule or when only part of a whole-bill refund falls in the period.
 - Links: [#2237](https://github.com/ta-mal/tamal/issues/2237), `docs/tamal/03-api-contract.md` ("Today's sales"), `packages/pos-core/src/tamal_pos_core/day_sales.py`.
 
 ### 2026-12-30 · Costos follows the menu's price the same day, and leaves the extras out: TM-2064
