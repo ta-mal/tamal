@@ -8,6 +8,7 @@ import {
   leaveOrder,
   pairByLink,
   tapDish,
+  tapTable,
   typePin,
 } from './helpers';
 
@@ -106,7 +107,8 @@ test.describe('the kitchen is behind: a manager sees it on Mesas (#1915)', () =>
       await expect(refused).toBeVisible({ timeout: 30_000 });
     }
     await floorDrawn(page);
-    await tile(page, label).click();
+    // waits for the first pull to settle the floor: a tile that moves loses the tap
+    await tapTable(page, tile(page, label), menu(page));
     for (const dish of [first, second]) {
       await sendDish(page, dish);
       await expect(page.getByText(/^Enviado \d/).last()).toBeVisible();
