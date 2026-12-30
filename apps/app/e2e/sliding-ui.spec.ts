@@ -261,16 +261,35 @@ test('C2: a panel the browser closes by force comes back and asks', async ({ pag
   await openExpenses(page);
   const panel = await openPanel(page);
   await fill(panel);
+  await panel.getByText('Más detalles').click();
+  await panel.getByLabel('Nota').fill('hielo');
   await panel.evaluate((dialog) => {
     (dialog as HTMLDialogElement).close();
   });
   await expect(panel.getByRole('alert')).toBeVisible();
   await panel.getByRole('button', { name: 'Seguir aquí' }).click();
+  await expect(panel.getByLabel('Nota')).toBeFocused();
   await expect(panel.getByTestId('expense-amount')).toHaveText('$0.05');
   await page.keyboard.press('Escape');
   await panel.getByRole('button', { name: 'Salir sin guardar' }).click();
   await expect(panel).toHaveCount(0);
   await expect(opener(page)).toBeFocused();
+});
+
+test('Escape in a window opened from inside the panel closes only that one', async ({ page }) => {
+  await openExpenses(page);
+  const panel = await openPanel(page);
+  await panel.locator('.slide-panel-body').evaluate((body) => {
+    const inner = document.createElement('dialog');
+    inner.id = 'inner';
+    inner.innerHTML = '<button>Dentro</button>';
+    body.append(inner);
+    inner.showModal();
+  });
+  await expect(page.getByRole('button', { name: 'Dentro' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#inner')).toBeHidden();
+  await expect(panel).toBeVisible();
 });
 
 test('C2: Seguir aquí goes back to Guardar, and the keypad waits for the answer', async ({

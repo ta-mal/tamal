@@ -121,6 +121,8 @@ export function SlidePanel({
         if (event.target === event.currentTarget && pressedOutside.current) close();
       }}
       onKeyDown={(event) => {
+        // another window opened from inside it: that one answers
+        if ((event.target as Element).closest('dialog') !== event.currentTarget) return;
         // the page's own keys (a keypad) wait for the answer
         if (asking) event.stopPropagation();
         // A second Escape in a row closes a <dialog> without asking the page: never let it.
@@ -139,7 +141,9 @@ export function SlidePanel({
         if (event.target !== dialog || dialog.open || !dialog.isConnected) return;
         // The browser may still close it by force (Android's Back twice). Nothing is lost for it.
         if (busy || dirty) {
-          dialog.showModal();
+          const was = focused.current;
+          dialog.showModal(); // puts the focus on its first button
+          focused.current = was;
           if (!busy && !asking) ask();
         } else onClose(); // the caller must know, or it could not open it again
       }}
