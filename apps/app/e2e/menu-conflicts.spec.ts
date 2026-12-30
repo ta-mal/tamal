@@ -315,7 +315,7 @@ test('“Agotado” cannot be read before saving: it says that nothing was saved
 
 test('an archive that never arrived is not told as saved', async ({ page }) => {
   await realRules(page);
-  const name = unique('Sin archivar');
+  const name = unique('Se queda');
   await makeDishes(page, [name]);
   await openMenu(page);
   await openDish(page, name);
