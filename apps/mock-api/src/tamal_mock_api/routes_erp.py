@@ -5,12 +5,13 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials
 
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.catalog import MenuItem
-from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page, PaletteColor
+from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import alerts, costs, demo, ingredient_import, losses, purchasing
 from tamal_mock_api.costs import SeesCosts, Spends
@@ -556,6 +557,19 @@ def get_count_variance(id: UUID) -> inv.Variance:
 
 PURCHASING = "Purchasing"
 
+
+def _new_supplier(body: pu.SupplierCreate) -> pu.Supplier:
+    row = pu.Supplier(id=uuid4(), version=1, **body.model_dump())
+    purchasing.own_name(STATE.inventory.suppliers, row)
+    return STATE.inventory.create_supplier(body)
+
+
+def _may_write_suppliers(auth: HTTPAuthorizationCredentials | None) -> None:
+    """TM-2223, as the real API: a supplier is written only with `purchasing.write`."""
+    if P.purchasing_write not in me_of(auth.credentials if auth else "").permissions:
+        raise forbidden()
+
+
 crud(
     router,
     "/suppliers",
@@ -568,8 +582,10 @@ crud(
     items=lambda: STATE.inventory.suppliers,
     read=P.purchasing_read,
     write=P.purchasing_write,
+    guard=_may_write_suppliers,
+    settle=lambda _, row: purchasing.own_name(STATE.inventory.suppliers, row),
     what_es="supplier",
-    build=lambda b: STATE.inventory.create_supplier(b),
+    build=_new_supplier,
     once=lambda *a: purchasing.once(STATE.inventory, *a),
 )
 
@@ -869,11 +885,6 @@ def get_dish_cost(
 FINANCE = "Finance"
 
 
-def _least_used_color() -> PaletteColor:
-    used = [c.color for c in demo.EXPENSE_CATEGORIES]
-    return min(PaletteColor, key=used.count)
-
-
 crud(
     router,
     "/finance/expense-categories",
@@ -883,13 +894,13 @@ crud(
     resource=f.ExpenseCategory,
     create=f.ExpenseCategoryCreate,
     update=f.ExpenseCategoryUpdate,
-    items=lambda: demo.EXPENSE_CATEGORIES,
+    items=lambda: STATE.inventory.categories,
     read=P.finance_read,
     write=P.finance_write,
     what_es="expense category",
-    build=lambda b: f.ExpenseCategory(
-        id=uuid4(), version=1, **{**b.model_dump(), "color": b.color or _least_used_color()}
-    ),
+    build=lambda b: STATE.inventory.create_category(b),
+    patch=lambda old, body: STATE.inventory.edit_category(old, body),
+    once=lambda *a: purchasing.once(STATE.inventory, *a),
 )
 
 
@@ -1025,13 +1036,8 @@ crud(
     write=P.finance_write,
     listed=False,
     what_es="expense",
-    build=lambda b: f.Expense(
-        id=uuid4(),
-        version=1,
-        created_by=demo.MARISOL,
-        created_at=_now(),
-        **{**b.model_dump(), "business_date": b.business_date or demo.TODAY},
-    ),
+    build=lambda b: STATE.inventory.create_expense(b),
+    patch=lambda old, body: STATE.inventory.patch_expense(old, body),
 )
 crud(
     router,

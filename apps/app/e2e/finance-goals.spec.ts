@@ -210,18 +210,25 @@ test('the goals window fades as it opens and never moves, and stays still with r
   const expense = page.getByRole('dialog', { name: 'Nuevo gasto' });
   await expect(expense).toHaveCSS('animation-name', 'slide-panel-in');
   await expense.getByRole('button', { name: 'Cerrar' }).click();
-  // every other window of Finanzas opens the same way (#1398)
   await page.getByRole('tab', { name: 'Costos fijos' }).click();
   await page.getByRole('button', { name: /Nuevo costo fijo/ }).click();
-  const cost = page.locator('dialog.pos-sheet');
-  await expect(cost).toBeVisible();
-  const name = () => cost.evaluate((el) => getComputedStyle(el).animationName);
-  expect(await name()).toBe('goals-in');
-  // the same sheet outside Finanzas (the POS) stays still, so no tap is lost (#1332)
-  await page.locator('.ledger-home').evaluate((el) => {
-    el.classList.remove('ledger-home');
+  await expect(page.getByRole('dialog', { name: 'Nuevo costo fijo' })).toHaveCSS(
+    'animation-name',
+    'slide-panel-in',
+  );
+});
+
+test('the same sheet outside Finanzas (the POS) stays still, so no tap is lost (#1332)', async ({
+  page,
+}) => {
+  await openSummary(page);
+  await page.getByRole('button', { name: 'Metas', exact: true }).click();
+  const goals = page.locator('dialog.pos-sheet');
+  await expect(goals).toHaveCSS('animation-name', 'goals-in');
+  await page.locator('.finance').evaluate((el) => {
+    el.classList.remove('finance');
   });
-  expect(await name()).toBe('none');
+  await expect(goals).toHaveCSS('animation-name', 'none');
 });
 
 test('the goals failing leaves the rest of Resumen', async ({ page }) => {

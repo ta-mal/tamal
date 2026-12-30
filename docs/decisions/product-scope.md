@@ -38,9 +38,11 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-29: the navigation has two sides, the office and the point of sale, with "Más" for what is set up once (#2054, on main once its PR merges).
 - 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
 - 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges); ordering is #2070.
-- 2026-12-30: a new ingredient is added in a panel with the pack it is bought in, its supplier, its storage area and what there is of it (#2068, on main once its PR merges); the real API has no `/v1/suppliers` yet, so the supplier field stays hidden there.
+- 2026-12-30: a new ingredient is added in a panel with the pack it is bought in, its supplier, its storage area and what there is of it (#2068, on main once its PR merges); its supplier field shows where the API answers `/v1/suppliers`, which the real one does since #2223.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
+- 2026-12-30: Ajustes has the restaurant's types of expense (name, fixed or variable, colour, active) and the colour of each concept in the charts; a type can also be made inside Nuevo gasto (#2057, on main once its PR merges). Only Costos draws with `chart_colors` so far; #2058 and #2060 follow.
+- 2026-12-30: Costos fijos, Nómina and El mes have the format of Gastos: a total with its bar and one list; a payroll week counts whole in the month it ends in, and the week with nothing recorded goes first with its button (#2061, on main once its PR merges).
 - 2026-12-30: Finanzas opens on a board (profit, sales, costs, margin, sales and profit over time, where the costs went) with one row of tabs, and the full account is a panel instead of the tab Desglose (#2058, on main once its PR merges); comparing periods is redone in #2059.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
 
@@ -136,6 +138,18 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   5. The colour of the cost is `chart_colors.dish_cost`. The ten palette colours are the tokens `--palette-*`.
 - Links: #2064, `design/rediseno/d3.html#costos`, `apps/app/src/modules/erp/costing/`. Supersedes "Dish costing screen: order, marks and wording" (2026-12-14).
 
+### 2026-12-30 · Types of expense and colours in Ajustes (TM-2057)
+
+- Status: active
+- Decided by: Arturo (issue #2057); the readings under "What it means" marked (proposed) are the TM-2057 branch's.
+- Why: what one business calls rent another calls "local"; each restaurant names its expenses and gives them a colour without asking for help.
+- What it means:
+  1. A colour is one of the palette's ten, by name; there is no free picker. A new type starts on the colour used least, the same rule as the API's (proposed).
+  2. A type is deactivated, never deleted: its expenses keep its name and colour. "Sin categoría" keeps its name and stays active; its colour and kind can change.
+  3. Capitals and accents do not make another name: "renta" is refused when there is "Renta". Only the app says so; the API compares the exact text (proposed).
+  4. It is beside the settings form, not inside it, and each panel saves by itself (proposed).
+- Links: #2057, `apps/app/src/manager/ExpenseColors.tsx`, `apps/app/src/modules/erp/finance/expenses/CategoryPanel.tsx`.
+
 ### 2026-12-29 · What is quick opens in a panel over the page (#2053)
 
 - Status: active
@@ -143,6 +157,19 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: every redesigned screen uses the same panel, tabs and bars; made once, no screen invents its own.
 - What it means: a short task opens in `SlidePanel` over the same page and saving leaves the page where it was; sections and choices use `SlideTabs`; bars use `GrowBar`. CSS and the browser's own animations, no animation library; everything is immediate with `prefers-reduced-motion`. `DESIGN.md` has the times. A panel moves while it comes in, so a tap in its first 0.34 s can be lost: that is why the windows of Finanzas only faded (#1520) and the POS sheets stay still (#1332). The sheets not redone yet keep that.
 - Links: #2053, #1520, #1332, `DESIGN.md` (Components, Motion), `apps/app/src/ui`.
+
+### 2026-12-30 · Costos fijos, Nómina and El mes in the format of Gastos (TM-2061)
+
+- Status: active
+- Decided by: Arturo (issue #2061, "Decisiones que aplican"); the points marked (proposed) are the TM-2061 branch's.
+- Why: the three pages were cards and notes of different kinds; the owner wants the total, what it is made of, and the list.
+- What it means:
+  - Costos fijos: what the costs running today add up to a month, by category; each with its start, what it charges a day and a month. (proposed) One that has not started, or is not monthly, is listed under "Fuera del total".
+  - Nómina: one month at a time, a colour per period. A period counts whole in the month it ends in. The week with nothing recorded is first, and "Capturar" opens the form with its dates.
+  - El mes: payroll, fixed costs and expenses in one list that adds up to the bar. The fixed costs are the income statement's figure for the days so far, less the expenses recorded in the same category: the API gives no figure per cost, so (proposed) two costs of one category are one row with both names.
+  - (proposed) El mes and Resumen can show a different payroll for one month: El mes counts whole weeks, the statement spreads each period over its open days.
+  - (proposed) "Para revisar", "No te falta nada" and "Agregar costo fijo" leave El mes; the branch filter stays only there, because the other two never had one.
+- Links: #2061, #2060, `design/rediseno/d3.html`, `apps/app/src/modules/erp/finance/expenses/`.
 
 ### 2026-12-30 · Gastos: a total split by category, and filters (TM-2060)
 

@@ -8,7 +8,7 @@ words mean, and on confirm brings the goods in and makes the expenses.
 import datetime as dt
 import re
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID, uuid4, uuid5
 from xml.etree import ElementTree
@@ -86,6 +86,20 @@ def read(
         raise _not_an_invoice() from error
 
 
+def own_name(suppliers: Sequence[pu.Supplier], row: pu.Supplier) -> pu.Supplier:
+    """As the real API (TM-2223): `409` when another active supplier has its name."""
+    if row.is_active and any(
+        s.is_active and s.id != row.id and _plain(s.name) == _plain(row.name) for s in suppliers
+    ):
+        raise ApiError(
+            409,
+            ErrorCode.conflict,
+            "The supplier already exists.",
+            "Ya hay un proveedor con ese nombre. Elígelo de la lista o usa otro nombre.",
+        )
+    return row
+
+
 def _draft(
     held: InventoryState, root: ElementTree.Element, location_id: UUID, spends: bool
 ) -> pu.PurchaseImportResult:
@@ -161,7 +175,7 @@ def _line(
     )  # fmt: skip
     if alike is None:
         category = next((n for n, says in _EXPENSES.items() if says.search(words)), None)
-        found = next((c for c in demo.EXPENSE_CATEGORIES if c.name == category), None)
+        found = next((c for c in held.categories if c.name == category), None)
         return line.model_copy(update=_category(found))
     kilos = _KILOS.search(text)
     per = _per_unit(held, alike, unit)
@@ -220,7 +234,7 @@ def _decided(
         per = says.qty_per_unit or _per_unit(held, row, line.unit)
         return blank.model_copy(update=_ingredient(line, row, per))
     if says.expense_category_id is not None:
-        found = find(demo.EXPENSE_CATEGORIES, says.expense_category_id, "expense category")
+        found = find(held.categories, says.expense_category_id, "expense category")
         return blank.model_copy(update=_category(found))
     return blank.model_copy(update={"match": pu.LineMatch.unmatched})
 

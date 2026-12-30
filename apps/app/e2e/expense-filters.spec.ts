@@ -399,6 +399,8 @@ test('what goes fades, the rest moves up in 250 ms, and nothing is left behind',
   await serve(page, MONTH);
   await openExpenses(page);
   await animationsEnded(page);
+  // the bar's first growth is slower (700 ms) than its answer to a filter
+  await expect(page.locator('.category-bar .is-grown')).toBeVisible();
   const seen = await filmFilter(page, 'Insumos varios');
   expect(seen.ghosts).toBe(4);
   expect(seen.slides).toBeGreaterThan(3);
