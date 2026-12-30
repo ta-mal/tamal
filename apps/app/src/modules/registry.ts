@@ -36,7 +36,6 @@ export const MODULES: readonly ModuleDefinition[] = [
     navigation: 'module',
     sections: [
       { id: 'sales', anyOf: ['reports.read'], icon: 'chart' },
-      { id: 'orders', anyOf: ['reports.read'], icon: 'chart' },
       { id: 'shifts', anyOf: ['reports.read'], icon: 'drawer' },
     ],
     load: erp,

@@ -1,5 +1,5 @@
 import { useShowBranch } from '../../../shell/branch';
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { DateRow } from '../../../ui/DateRow';
 import {
   type Dashboard,
@@ -13,55 +13,22 @@ import { useConnectivity } from '../../../connectivity/store';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
 import { useUrlParam } from '../../../useUrlParam';
+import { PERIOD_WORDS, useDates } from '../useDates';
 import { BestWorstDishes } from './BestWorstDishes';
 import { type Against, compares, type CostColors, COST_KEYS, costs, STARTER_COLORS } from './board';
 import { AccountPanel } from './Breakdown';
-import { useBusinessDate } from './businessDay';
 import { DailyEntry, DailySummary } from './DailySummary';
 import { type ClosedDays, dayGoal } from './goals';
 import { LostMoney, useLostMoney } from './LostMoney';
-import {
-  addDays,
-  chartUnit,
-  comparedPoints,
-  comparedRange,
-  type CompareMode,
-  gapOf,
-  customRange,
-  datesText,
-  daysIn,
-  parseDay,
-  unevenDays,
-} from './periods';
+import { chartUnit, comparedPoints, gapOf, datesText } from './periods';
 import { SalesGoalsSheet } from './SalesGoalsSheet';
-import { dayBars, type DateRange, missingItems, type Period, periodRange } from './summary';
+import { dayBars, type DateRange, missingItems } from './summary';
 import { GoalsCard, Missing } from './SummaryBlocks';
 import { Blocks, CostPanel, CostsRing, LinesChart, PeriodPanel } from './SummaryBoard';
 import { SUMMARY_ES as T } from './summaryStrings';
 import './finance.css';
 
 const ALL = '';
-// The address-bar words (#1122, #1373); anything else is this week, nothing compared, every branch.
-const WORDS = {
-  day: 'dia',
-  week: 'semana',
-  'last-week': 'semana-pasada',
-  month: 'mes',
-  'last-month': 'mes-pasado',
-  year: 'anio',
-  custom: 'fechas',
-} as const;
-type Word = (typeof WORDS)[Period];
-const parsePeriod = (raw: string): Word | null =>
-  Object.values(WORDS).find((w) => w === raw) ?? null;
-const MODE_WORDS = { previous: 'anterior', year: 'anio', custom: 'otras' } as const;
-type ModeWord = (typeof MODE_WORDS)[CompareMode];
-const parseMode = (raw: string): ModeWord | '' =>
-  Object.values(MODE_WORDS).find((w) => w === raw) ?? '';
-const options = <V extends string>(labels: Record<V, string>) =>
-  (Object.keys(labels) as V[]).map((value) => ({ value, label: labels[value] }));
-const PERIODS = options(T.periods);
-const MODES = options(T.compare);
 // `vista=desglose` was the tab Desglose: it opens the full account, so the old links still work
 const parseView = (raw: string): 'desglose' | null => (raw === 'desglose' ? raw : null);
 const parseDaily = (raw: string): 'resumen' | null => (raw === 'resumen' ? raw : null);
@@ -116,7 +83,7 @@ export function FinanceSummary({
         // every branch, that day alone: the same figures the summary said
         const url = new URL(window.location.href);
         url.search = new URLSearchParams({
-          periodo: WORDS.custom,
+          periodo: PERIOD_WORDS.custom,
           desde: day,
           hasta: day,
         }).toString();
@@ -144,50 +111,14 @@ function PeriodSummary({
 }: FinanceProps & { onDaily: () => void }) {
   const { api, onExpired, locations } = admin;
   const [account, setAccount] = useUrlParam<'desglose' | ''>('vista', parseView, '');
-  const [word, setWord] = useUrlParam('periodo', parsePeriod, WORDS.week);
-  const [fromRaw, setFrom] = useUrlParam('desde', parseDay, '');
-  const [toRaw, setTo] = useUrlParam('hasta', parseDay, '');
-  const [modeWord, setModeWord] = useUrlParam<ModeWord | ''>('comparar', parseMode, '');
-  const [otherFrom, setOtherFrom] = useUrlParam('contra', parseDay, '');
-  const [otherTo, setOtherTo] = useUrlParam('contrahasta', parseDay, '');
   const [rawPlace, setPlace] = useUrlParam('sucursal', parseText, ALL);
   // a branch the person cannot see (or one that no longer exists) is Todas, silently
   const place = locations.some((l) => l.id === rawPlace) ? rawPlace : ALL;
   useShowBranch(locations.find((l) => l.id === place)?.name ?? null);
-  const today = useBusinessDate();
-  const asked =
-    (Object.keys(WORDS) as Period[]).find((p) => WORDS[p] === word) ?? ('week' as const);
-  const chosen = asked === 'custom' ? customRange(fromRaw, toRaw, today) : null;
-  // chosen dates that do not hold up are this week
-  const period: Period = asked === 'custom' && chosen === null ? 'week' : asked;
-  const [start, end] = (() => {
-    const r = period === 'custom' ? chosen : periodRange(period, today);
-    return [r?.start ?? today, r?.end ?? today];
-  })();
-  const range = useMemo(() => ({ start, end }), [start, end]);
-  const askedMode =
-    (Object.keys(MODE_WORDS) as CompareMode[]).find((m) => MODE_WORDS[m] === modeWord) ?? null;
-  // an old link says only where the other dates start: they last the same
-  const other =
-    askedMode === 'custom' && otherFrom !== ''
-      ? customRange(otherFrom, otherTo || addDays(otherFrom, daysIn(range) - 1), today)
-      : null;
-  /** What it is compared with; null while nothing was asked for. */
-  const mode = askedMode === 'custom' && other === null ? null : askedMode;
-  /** Its dates; with nothing compared, the ones "Comparar" starts with. */
-  const compared = other ?? comparedRange(range, mode === 'year' ? 'year' : 'previous');
+  const { today, period, range, mode, compared, uneven: days, row } = useDates();
+  const { start, end } = range;
   const unit = chartUnit(range);
   const key = [start, end, period, place].join(':');
-  const pickPeriod = (next: Period, r: DateRange | null = null) => {
-    setWord(WORDS[next]);
-    setFrom(r?.start ?? '');
-    setTo(r?.end ?? '');
-  };
-  const compareWith = (next: CompareMode | null, r: DateRange | null = null) => {
-    setModeWord(next === null ? '' : MODE_WORDS[next]);
-    setOtherFrom(r?.start ?? '');
-    setOtherTo(r?.end ?? '');
-  };
   const ids = useId();
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
@@ -243,7 +174,6 @@ function PeriodSummary({
   const found =
     before === null || current === null ? null : gapOf(current.statement.total, before.total);
   const gap = found?.gap ?? null;
-  const days = unevenDays(range, compared);
   const against: Against | null =
     mode === null || (before === null && past.failed !== null)
       ? null
@@ -411,36 +341,7 @@ function PeriodSummary({
 
   return (
     <div className="finance">
-      <DateRow
-        today={today}
-        period={{
-          value: period,
-          shortcuts: PERIODS,
-          range,
-          onPick: (next) => {
-            pickPeriod(next, next === 'custom' ? range : null);
-          },
-          onRange: (r) => {
-            pickPeriod('custom', r);
-          },
-        }}
-        compare={{
-          on: mode !== null,
-          onToggle: (on) => {
-            compareWith(on ? 'previous' : null);
-          },
-          note,
-          value: mode ?? 'previous',
-          shortcuts: MODES,
-          range: compared,
-          onPick: (next) => {
-            compareWith(next, next === 'custom' ? compared : null);
-          },
-          onRange: (r) => {
-            compareWith('custom', r);
-          },
-        }}
-      >
+      <DateRow today={today} period={row.period} compare={{ ...row.compare, note }}>
         {status !== 'online' && <span className="chip chip-warn">{T.offline}</span>}
         <div className="field finance-pill finance-place">
           <label htmlFor={`${ids}-place`} className="sr-only">

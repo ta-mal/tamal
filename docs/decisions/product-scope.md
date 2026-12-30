@@ -6,6 +6,7 @@ Owner: both founders.
 
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
+- 2026-12-30: Reportes in the office has Ventas (sales, bills, average ticket) and Cortes under the same dates as Finanzas (TM-2062, on main once its PR merges); no "Forma de pago" and at most 92 days until the API answers by payment and by day.
 - 2026-12-25: Cuenta and Cobrado tell the waiter what to do when a guest asks for a factura (#1558, on main once PR #1561 merges); the real flow is the CFDI epic #215.
 - 2026-12-26: the daily summary (#214) is a screen inside Finanzas: the last day with sales, two charts (where the sales went, the last seven days), what to review and a text to share; its phone notice waits for #213.
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
@@ -67,6 +68,23 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-30 · Reportes: Ventas and Cortes by dates (TM-2062)
+
+- Status: active
+- Decided by: Arturo (issue #2062, "Decisiones que aplican"); the points marked (proposed) are the TM-2062 branch's.
+- Why: Finanzas says what was left; Reportes says what was sold, to whoever holds `reports.read`, with no profit.
+- What it means:
+  1. Two tabs, Ventas and Cortes, under one row of dates, the one of Finanzas: a choice made in one page is there in the other. "Comparar" is only in Ventas and reaches the figures and the charts, never the table.
+  2. Sales are with IVA and less dish refunds, as the corte says them ("con IVA" is written beside them). Finanzas says them without IVA, so the two pages do not match by design.
+  3. The API gives no figures by day. The page asks for one `group_by=hour` per day or week drawn and adds up the totals, at most 14 requests, so at most 92 days are seen; longer periods, "Este año" from April included, say so (proposed). So "Mes" does not come up yet.
+  4. By hour, dish or waiter the API answers up to 7 days; a longer period says so and nothing is asked for.
+  5. "Forma de pago" is not offered: `GET /v1/reports/sales` refuses it, and answering needs a rule for tips, change and refunds (proposed: a server ticket).
+  6. The figures, the charts and the table on screen are of the same moment: when a table comes with another total, the figures are read again. Periods of different length say the difference in bills per day with one decimal.
+  7. The dish table counts a refund on the day of its bill and the figures on the day it was given back, as the API does. With a refund of an earlier day's bill the two totals differ.
+  8. Cortes shows those of the dates, 30 at a time (proposed); it opens on the last 7 days while nobody has chosen a period, so last night's is there on a Monday. The empty section "Pedidos" is gone.
+  9. With several branches Reportes shows one, the first at the start: the API has no total for all (proposed).
+- Links: #2062, #2063, #2059, `apps/app/src/modules/erp/reports/`, `apps/app/src/modules/erp/periods.ts`, `useDates.ts`.
 
 ### 2026-12-30 · What a copied dish takes, and how "Agotado" is saved with the dish (#2065)
 

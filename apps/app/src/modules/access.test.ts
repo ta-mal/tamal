@@ -98,7 +98,7 @@ describe('what each role sees', () => {
     expect(sections('pos.floor')).toEqual(['floor']);
     expect(sections('pos.cash')).toEqual(['cash']);
     expect(sections('pos.mine')).toEqual(['mine']);
-    expect(sections('reports')).toEqual(['sales', 'orders', 'shifts']);
+    expect(sections('reports')).toEqual(['sales', 'shifts']);
   });
 });
 
