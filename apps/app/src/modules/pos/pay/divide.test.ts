@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DIVIDE_PARTS,
   divideChips,
+  type Filled,
   firstShare,
+  followStep,
   followTarget,
   livePaid,
   rememberedSplit,
@@ -198,6 +200,21 @@ describe('the amount follows what the sheet offers while nobody changed it (#220
 
   it('a late read: the sheet opened on the old due takes the share once the payment shows', () => {
     expect(followTarget('100.00', due(10000), 3333)).toBe('33.33');
+  });
+
+  it('a dish added, then another tablet pays: the held share still follows down to the due', () => {
+    // $100.00, guest 1 paid $33.34; the sheet filled $33.33 for guest 2
+    let amountText = '33.33';
+    let filled: Filled | null = share(3333);
+    const offer = (target: number, isShare: boolean) => {
+      const step = followStep(amountText, filled, target, isShare);
+      amountText = step.amountText ?? amountText;
+      filled = step.filled;
+    };
+    offer(11166, false); // a $45.00 flan: the share is held, never the whole $111.66
+    expect(amountText).toBe('33.33');
+    offer(2166, false); // another tablet took $90.00: $21.66 left, below the share
+    expect(amountText).toBe('21.66');
   });
 
   it('an amount the cashier typed or chose with a chip is never touched', () => {

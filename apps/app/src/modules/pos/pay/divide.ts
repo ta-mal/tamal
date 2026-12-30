@@ -138,3 +138,32 @@ export function followTarget(
   if (filled.share && target > filled.amount) return null;
   return parsePesos(amountText) === filled.amount ? pesosText(target) : null;
 }
+
+/** What the sheet filled in and whether it was a guest's share (`followTarget`). */
+export interface Filled {
+  amount: number;
+  share: boolean;
+}
+
+/**
+ * #2206: what the sheet counts as filled in once its offer changes to `target`. A share held back
+ * from growing stays the filled amount, so a later drop below it (another tablet's payment) still
+ * follows down.
+ */
+export function nextFilled(filled: Filled | null, target: number, isShare: boolean): Filled {
+  const held = filled !== null && filled.share && target > filled.amount;
+  return held ? filled : { amount: target, share: isShare };
+}
+
+/** One step of the amount when the offer changes: the new amount text (null: leave it) and filled. */
+export function followStep(
+  amountText: string,
+  filled: Filled | null,
+  target: number,
+  isShare: boolean,
+): { amountText: string | null; filled: Filled } {
+  return {
+    amountText: followTarget(amountText, filled, target),
+    filled: nextFilled(filled, target, isShare),
+  };
+}

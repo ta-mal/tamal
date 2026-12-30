@@ -40,9 +40,11 @@ import {
 import { terminalsInUse } from './terminals';
 import {
   divideChips,
+  type Filled,
   firstShare,
   followTarget,
   livePaid,
+  nextFilled,
   rememberedSplit,
   suggestedParts,
 } from './divide';
@@ -411,15 +413,13 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   // a read that arrives late), so a share that no longer holds is never charged; a share never
   // grows into the whole due on its own (`followTarget`).
   const isShare = memory !== null;
-  const filled = useRef<{ amount: number; share: boolean } | null>({
-    amount: target,
-    share: isShare,
-  });
+  const filled = useRef<Filled | null>({ amount: target, share: isShare });
   // #1888: an order named for a delivery app opens on that app, any other on Efectivo
   const [form, setForm] = useState<Form>(() => firstForm(order, target));
+  // TODO: #2209 test this wiring in the sheet (another tablet pays, a dish is added while open).
   useEffect(() => {
     const was = filled.current;
-    filled.current = { amount: target, share: isShare };
+    filled.current = nextFilled(was, target, isShare);
     setForm((before) => {
       const amountText = followTarget(before.amountText, was, target);
       return amountText === null ? before : { ...before, amountText };
