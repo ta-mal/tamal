@@ -1,0 +1,146 @@
+/* The menu as a printed one (#2065), and what only its dish panel uses. */
+
+.pane-main:has(.carta-page) {
+  max-width: none;
+}
+.carta-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.carta-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+.carta-tools .btn {
+  white-space: nowrap;
+}
+/* #1967: "Agotados (N)" */
+.carta-out-chip {
+  min-height: 44px;
+  justify-self: start;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  font: 600 15px var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.carta-out-chip[aria-pressed='true'] {
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
+}
+@container shell (min-width: 600px) {
+  .carta-tools {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .carta-tools > .btn {
+    justify-self: end;
+  }
+}
+@container shell (min-width: 900px) {
+  .carta-tools {
+    grid-template-columns: minmax(140px, 1fr) minmax(140px, 220px) auto auto;
+  }
+}
+
+.carta {
+  columns: 3 250px;
+  column-gap: 52px;
+}
+.carta section {
+  margin-bottom: 26px;
+}
+.carta h3 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  break-after: avoid;
+}
+.carta ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.carta li {
+  break-inside: avoid;
+}
+.carta-dish {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 0 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--foreground);
+  font: 400 16px/1.35 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.carta-dish:hover .carta-name {
+  color: var(--primary);
+}
+.carta-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.carta-name[data-out='true'] {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+.carta-dots {
+  flex: 1;
+  min-width: 12px;
+  border-bottom: 1.5px dotted var(--input);
+}
+.carta-dish em {
+  flex: none;
+  color: var(--warning-foreground);
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 600;
+}
+.carta-price {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.carta-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 14px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+
+.dish-soldout {
+  display: grid;
+  gap: 8px;
+}
+.dish-soldout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dish-soldout-row b {
+  font-weight: 600;
+}
+.dish-soldout-row b[data-out='true'] {
+  color: var(--warning-foreground);
+}
+.dish-archive {
+  color: var(--destructive);
+}

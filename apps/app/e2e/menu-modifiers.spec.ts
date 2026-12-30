@@ -1,7 +1,18 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { openDish } from './menu-helpers';
-import { signInDemo, SIZES, openPlace } from './shell-helpers';
+import {
+  carta,
+  createDish,
+  dishPanel,
+  dishRow,
+  newDish,
+  openDish,
+  openMenu,
+  openTab,
+  said,
+} from './menu-helpers';
+import { makeDishes, OWNER } from './r6-helpers';
+import { SIZES } from './shell-helpers';
 
 /** The menu editor's modifier groups, the groups on a dish and "Agotado" (#158), on the
  * manager's side against the mock. Names are unique per run: the mock is shared by every
@@ -9,9 +20,8 @@ import { signInDemo, SIZES, openPlace } from './shell-helpers';
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 
 async function openGroups(page: Page): Promise<void> {
-  await signInDemo(page, 'gerente');
-  await openPlace(page, 'Menú');
-  await page.getByRole('button', { name: 'Modificadores', exact: true }).click();
+  await openMenu(page);
+  await openTab(page, 'Modificadores');
   await expect(page.getByRole('button', { name: /Nuevo grupo/ })).toBeVisible();
 }
 
@@ -25,8 +35,8 @@ async function fillNewGroup(page: Page, name: string): Promise<void> {
 
 /** The dishes tab, once its list (and so the categories) has loaded. */
 async function openDishes(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Platillos', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
+  await openTab(page, 'Platillos');
+  await expect(carta(page)).toBeVisible();
 }
 
 function row(page: Page, name: string) {
@@ -180,7 +190,7 @@ test.describe('modifier groups', () => {
     await makeGroup(page, first);
     await makeGroup(page, second);
     await openDishes(page);
-    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await newDish(page);
     const dish = unique('Taco con grupos');
     await page.getByLabel('Nombre', { exact: true }).fill(dish);
     await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
@@ -207,65 +217,132 @@ test.describe('modifier groups', () => {
     expect(left).toEqual([groups[1]]);
   });
 
-  test('marks a dish sold out and puts it back on sale', async ({ page }) => {
-    await openGroups(page);
-    await openDishes(page);
-    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  test('"Agotado" is saved with the rest, in one request', async ({ page }) => {
+    await openMenu(page);
     const dish = unique('Pozole agotable');
-    await page.getByLabel('Nombre', { exact: true }).fill(dish);
-    await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
-    await page.getByLabel('Precio con IVA').fill('90');
-    await page.getByRole('button', { name: 'Crear platillo' }).click();
-    await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+    await createDish(page, dish, '90');
     await openDish(page, dish);
-    const item = page.getByRole('button', { name: new RegExp(dish) });
-    const sent = page.waitForRequest(
-      (r) => r.method() === 'PATCH' && r.url().includes('/v1/menu/items/'),
-    );
+    const sent: Record<string, unknown>[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') sent.push(r.postDataJSON() as Record<string, unknown>);
+    });
+    await page.getByLabel('Precio con IVA').fill('95');
     await page.getByRole('button', { name: 'Marcar como agotado' }).click();
-    expect((await sent).postDataJSON()).toMatchObject({ is_available: false, version: 1 });
-    await expect(page.locator('p[role="status"]')).toContainText(`“${dish}” quedó agotado.`);
-    await expect(item).toContainText('Agotado');
-    // The form stays open on the new version: putting it back goes out with version 2.
-    const back = page.waitForRequest(
-      (r) => r.method() === 'PATCH' && r.url().includes('/v1/menu/items/'),
-    );
+    await expect(page.getByRole('button', { name: 'Volver a vender' })).toBeVisible();
+    expect(sent).toHaveLength(0);
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await said(page, `“${dish}” se guardó.`);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ is_available: false, price: 9500, version: 1 });
+    await expect(dishRow(page, dish)).toContainText('Agotado');
+    await expect(dishRow(page, dish)).toContainText('$95.00');
+    // Only the mark: put back on sale.
+    await openDish(page, dish);
     await page.getByRole('button', { name: 'Volver a vender' }).click();
-    expect((await back).postDataJSON()).toMatchObject({ is_available: true, version: 2 });
-    await expect(page.locator('p[role="status"]').first()).toContainText('se vende otra vez.');
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await said(page, `“${dish}” se vende otra vez.`);
+    expect(sent[1]).toEqual({
+      is_available: true,
+      location_id: expect.any(String) as unknown,
+      version: 2,
+    });
+    await expect(dishRow(page, dish)).not.toContainText('Agotado');
   });
 
-  test('a sold-out mark refused for a stale version reads the dish again and works on the next try', async ({
+  test('a mark not saved is asked about on closing', async ({ page }) => {
+    await openMenu(page);
+    const dish = unique('Menudo');
+    await createDish(page, dish, '90');
+    await openDish(page, dish);
+    await page.getByRole('button', { name: 'Marcar como agotado' }).click();
+    await page.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('alert')).toContainText('¿Salir sin guardar?');
+    await page.getByRole('button', { name: 'Salir sin guardar' }).click();
+    await expect(dishPanel(page)).toHaveCount(0);
+    await expect(dishRow(page, dish)).not.toContainText('Agotado');
+  });
+
+  /** Someone else marks the dish. On the real API a tablet's mark does not move the dish's
+   * version, so the server would take the stale save (`app.pos_set_item_availability`). */
+  async function mark(page: Page, id: string, available: boolean): Promise<void> {
+    const headers = OWNER;
+    await page.request.patch(`/v1/menu/items/${id}`, {
+      headers,
+      data: { is_available: available },
+    });
+  }
+  const onSale = async (page: Page, id: string) =>
+    (
+      (await (await page.request.get(`/v1/menu/items/${id}`, { headers: OWNER })).json()) as {
+        is_available: boolean;
+      }
+    ).is_available;
+
+  test('a save that does not touch "Agotado" leaves a mark made meanwhile (C4)', async ({
     page,
   }) => {
-    await openGroups(page);
-    await openDishes(page);
-    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
     const dish = unique('Caldo');
-    await page.getByLabel('Nombre', { exact: true }).fill(dish);
-    await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
-    await page.getByLabel('Precio con IVA').fill('70');
-    await page.getByRole('button', { name: 'Crear platillo' }).click();
-    await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+    const [id = ''] = await makeDishes(page, [dish]);
+    await openMenu(page);
     await openDish(page, dish);
-    let patches = 0;
-    await page.route('**/v1/menu/items/*', async (route) => {
-      if (route.request().method() !== 'PATCH') return route.continue();
-      patches += 1;
-      if (patches > 1) return route.continue();
-      return route.fulfill({
-        status: 409,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          error: { code: 'version_conflict', message: 'x', message_es: 'Cambió.' },
-        }),
-      });
+    await page.getByLabel('Precio con IVA').fill('71');
+    await mark(page, id, false);
+    const sent = page.waitForRequest((r) => r.method() === 'PATCH');
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    expect((await sent).postDataJSON()).not.toHaveProperty('is_available');
+    await said(page, `“${dish}” se guardó.`);
+    expect(await onSale(page, id)).toBe(false);
+    await expect(dishRow(page, dish)).toContainText('Agotado');
+  });
+
+  test('after a mark gave way to another, nothing is left to save (C4)', async ({ page }) => {
+    const dish = unique('Pancita');
+    const [id = ''] = await makeDishes(page, [dish]);
+    await openMenu(page);
+    await openDish(page, dish);
+    await page.getByRole('button', { name: 'Marcar como agotado' }).click();
+    await mark(page, id, false);
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByRole('alert')).toContainText(
+      '“Agotado” cambió desde que abriste el platillo',
+    );
+    await expect(page.getByRole('button', { name: 'Volver a vender' })).toBeVisible();
+    // Closes without asking: the panel holds nothing of its own.
+    await page.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(dishPanel(page)).toHaveCount(0);
+  });
+
+  test('a mark changed meanwhile is not undone: nothing is written and what was typed stays (C4)', async ({
+    page,
+  }) => {
+    const dish = unique('Birria');
+    const [id = ''] = await makeDishes(page, [dish]);
+    await mark(page, id, false);
+    await openMenu(page);
+    await openDish(page, dish);
+    await page.getByLabel('Precio con IVA').fill('88');
+    await page.getByRole('button', { name: 'Volver a vender' }).click();
+    // Put back and sold out again since this panel was opened: it reads the same, and is not.
+    await mark(page, id, true);
+    await mark(page, id, false);
+    const sent: Record<string, unknown>[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') sent.push(r.postDataJSON() as Record<string, unknown>);
     });
-    await page.getByRole('button', { name: 'Marcar como agotado' }).click();
-    await expect(page.getByRole('alert')).toContainText('Ya está al día');
-    await page.getByRole('button', { name: 'Marcar como agotado' }).click();
-    await expect(page.locator('p[role="status"]').first()).toContainText('quedó agotado.');
-    expect(patches).toBe(2);
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByRole('alert')).toContainText(
+      '“Agotado” cambió desde que abriste el platillo',
+    );
+    expect(sent).toHaveLength(0);
+    expect(await onSale(page, id)).toBe(false);
+    await expect(page.getByLabel('Precio con IVA')).toHaveValue('88');
+    await expect(page.getByRole('button', { name: 'Volver a vender' })).toBeVisible();
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await said(page, `“${dish}” se guardó.`);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ price: 8800 });
+    expect(sent[0]).not.toHaveProperty('is_available');
+    expect(await onSale(page, id)).toBe(false);
   });
 
   for (const size of ['phone', 'desktop'] as const) {

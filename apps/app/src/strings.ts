@@ -3146,11 +3146,12 @@ export const S = {
     empty: 'Todavía no hay platillos. Crea el primero.',
     emptySearch: 'Ningún platillo coincide con lo que buscas.',
     listLabel: 'Platillos del menú',
+    noCategory: 'Sin categoría',
     soldOut: 'Agotado',
-    editTitle: 'Editar platillo',
     createTitle: 'Nuevo platillo',
     name: 'Nombre',
     nameError: 'Escribe un nombre de hasta 120 letras.',
+    nameTaken: 'Ya existe un platillo con ese nombre.',
     category: 'Categoría',
     pickCategory: 'Elige una categoría',
     categoryArchived: (name: string) => `${name} (archivada)`,
@@ -3158,7 +3159,6 @@ export const S = {
     newCategory: 'Nueva categoría',
     newCategoryName: 'Nombre de la categoría nueva',
     price: 'Precio con IVA',
-    priceHint: 'En pesos, por ejemplo 85 u 85.50.',
     // DECISION (proposed, 2026-12-14, TM-820): with several locations, an existing dish's price
     // is edited for "Todas las sucursales" (the default, as before) or for one location. Picking
     // another replaces the price shown with the one that place sells at; the label and the hint
@@ -3191,11 +3191,9 @@ export const S = {
     tax: 'IVA',
     taxDefault: 'Como el restaurante',
     taxOption: (percent: string) => (percent === '0' ? 'Sin IVA (0 %)' : `IVA ${percent} %`),
-    taxHint: 'El precio de arriba ya lleva el IVA incluido.',
     station: 'Estación',
     stationNone: 'Ninguna: no se imprime',
     stationArchived: 'Estación archivada',
-    stationHint: 'Dónde se imprime el ticket de este platillo.',
     // DECISION (proposed, 2026-12-14, TM-743): when the server refuses a dish for every location
     // (a manager limited to one of several), the dish is made for that location and the notice
     // says so.
@@ -3204,39 +3202,42 @@ export const S = {
     // every location's, so it is refused too and the text says who can make it.
     placeNeeded:
       'Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál se venderá.',
-    // DECISION (proposed, 2026-12-14, TM-772): after a refused copy the text says to press
-    // "Duplicar" again (also when "Guardar cambios" is pressed with nothing changed), and the
-    // category text names owners and admins: "Pídele a un dueño o administrador que la cree."
-    placeNeededCopy:
-      'Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál va la copia y presiona “Duplicar” otra vez.',
-    pressDuplicate: 'Para hacer la copia, elige la sucursal y presiona “Duplicar” otra vez.',
-    // DECISION (proposed, 2026-12-14, TM-799): once the location is picked, "Guardar cambios" with
-    // nothing changed says only to press "Duplicar": "Ya elegiste la sucursal. Presiona “Duplicar”
-    // para hacer la copia."
-    pressDuplicatePicked: 'Ya elegiste la sucursal. Presiona “Duplicar” para hacer la copia.',
     placeLabel: 'Sucursal del platillo',
     placePick: 'Elige una sucursal',
     categoryLimited:
       'Una categoría nueva es de todo el restaurante y tu cuenta solo ve algunas sucursales. Pídele a un dueño o administrador que la cree.',
     createdHere: (name: string, place: string) => `“${name}” quedó en el menú, solo en ${place}.`,
-    duplicatedHere: (name: string, place: string) =>
-      `Se creó “${name}”, solo en ${place}. Cámbiale lo que haga falta.`,
     create: 'Crear platillo',
     save: 'Guardar cambios',
     cancel: 'Cancelar',
     nothingChanged: 'No cambiaste nada.',
     duplicate: 'Duplicar',
+    duplicateUnsaved: 'Guarda tus cambios antes de duplicar.',
     archive: 'Archivar',
     archiveTitle: (name: string) => `¿Archivar “${name}”?`,
     archiveBody: 'Ya no se podrá vender, pero sigue en los reportes de lo que ya se vendió.',
     archiveYes: 'Sí, archivar',
     created: (name: string) => `“${name}” quedó en el menú.`,
     saved: (name: string) => `“${name}” se guardó.`,
-    duplicated: (name: string) => `Se creó “${name}”. Cámbiale lo que haga falta.`,
     archived: (name: string) => `“${name}” se archivó.`,
     saveError: 'No se pudo guardar. Intenta de nuevo.',
     changedMeanwhile:
       'Este platillo cambió desde que lo viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
+    noAnswer: 'No llegó la respuesta: puede que sí se haya guardado. Intenta de nuevo.',
+    stored:
+      'Lo que mandaste antes sí se guardó. Guarda otra vez para dejarlo como lo ves aquí, o cierra.',
+    unread:
+      'Sigue sin saberse si se guardó lo que mandaste. Intenta de nuevo, o cierra y revísalo en la lista.',
+    markChanged:
+      '“Agotado” cambió desde que abriste el platillo y quedó como está ahora. Revisa y guarda otra vez.',
+    bothChanged:
+      'El platillo y su “Agotado” cambiaron desde que lo viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
+    archivedMeanwhile: (name: string) =>
+      `“${name}” ya no está en el menú: se archivó mientras lo editabas. Tus cambios no se guardaron.`,
+    notArchived: 'No se archivó: el platillo sigue en el menú. Intenta de nuevo.',
+    notReread: 'No se pudo leer cómo está el platillo y no se guardó nada. Intenta de nuevo.',
+    panelTabs: 'Secciones del platillo',
+    tabInfo: 'Datos',
     tabsLabel: 'Qué quieres editar',
     tabDishes: 'Platillos',
     tabGroups: 'Modificadores',
@@ -3283,12 +3284,11 @@ export const S = {
     groupArchived: 'archivado',
     groupOrder: (n: number) => `Se pregunta en el lugar ${String(n)}`,
     soldOutTitle: 'Agotado',
-    soldOutNow: 'Agotado hoy: no se puede vender.',
-    onSale: 'A la venta.',
+    onSale: 'A la venta',
     markSoldOut: 'Marcar como agotado',
     backOnSale: 'Volver a vender',
     soldOutLocation: 'Sucursal',
-    soldOutChanged: 'Este platillo cambió desde que lo viste. Ya está al día: intenta de nuevo.',
+    soldOutReadError: 'No se pudo leer si está agotado en esa sucursal.',
     soldOutDone: (name: string) => `“${name}” quedó agotado.`,
     backOnSaleDone: (name: string) => `“${name}” se vende otra vez.`,
     // #1967 (proposed, recommended default "agotados", waiter loop r88)
