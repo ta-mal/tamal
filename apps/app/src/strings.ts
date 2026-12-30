@@ -799,6 +799,9 @@ export const S = {
         move: 'Cambiar de mesa',
         merge: 'Unir',
         waiter: 'Cambiar mesero',
+        // DECISION (proposed, recommended default, waiter loop r135, TM-2172): the count of
+        // people can be changed from the table's actions too.
+        guests: 'Personas',
         noLines: 'Todavía no tiene platillos.',
         paidAll: 'Ya está pagada.',
         noSell: 'Tu rol no puede mover ni dividir cuentas.',
@@ -2271,6 +2274,15 @@ export const S = {
       // two rows of numbers are told apart: "Personas" and "Asiento".
       guestsAskShort: 'Personas',
       guestsMore: 'Más personas',
+      // DECISION (proposed, recommended default, waiter loop r135, TM-2172): after the first
+      // send the folded title "Mesa 2 · 4 pers." reopens the count as a sheet; with no count a
+      // dashed "+ Personas" chip takes its place.
+      guestsSheet: {
+        title: 'Personas',
+        add: '+ Personas',
+        change: 'Cambiar personas',
+        done: 'Listo',
+      },
       guestsChip: (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`,
       // DECISION (proposed, recommended default, #1246, D5): an order with no table takes an
       // optional name (up to 40 characters, free text), never required. Text: "Nombre
