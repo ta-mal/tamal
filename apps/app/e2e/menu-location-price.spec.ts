@@ -1,6 +1,5 @@
 import { expect, type Page, test } from './scoped';
-import { openDish } from './menu-helpers';
-import { signInDemo, openPlace } from './shell-helpers';
+import { createDish, newDish, openDish, openMenu, said } from './menu-helpers';
 
 /** TM-820: a dish's price can differ per location. The demo restaurant has one location and the
  * mock keeps one price per dish, so the test gives the app two locations and answers the dish's
@@ -11,12 +10,6 @@ const PLACES = [
   { id: '00000000-0000-4000-8000-0000000000f1', name: 'Centro' },
   { id: '00000000-0000-4000-8000-0000000000f2', name: 'Polanco' },
 ];
-
-async function openMenu(page: Page): Promise<void> {
-  await signInDemo(page, 'gerente');
-  await openPlace(page, 'Menú');
-  await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
-}
 
 /** Two locations, and a dish whose price at a location is whatever was last written for it. */
 async function twoLocations(page: Page) {
@@ -71,14 +64,14 @@ test('a dish gets its own price at one location, and the form says which', async
   const { patches } = await twoLocations(page);
   await openMenu(page);
   const name = unique('Taco');
-  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await newDish(page);
   // A new dish has no location to pick: its price is for every location.
   await expect(page.getByLabel('Precio para')).toHaveCount(0);
   await page.getByLabel('Nombre', { exact: true }).fill(name);
   await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
   await page.getByLabel('Precio con IVA').fill('40');
   await page.getByRole('button', { name: 'Crear platillo' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await said(page, 'quedó en el menú.');
 
   const open = () => openDish(page, name);
   const price = page.getByLabel(/^Precio con IVA/);
@@ -93,10 +86,8 @@ test('a dish gets its own price at one location, and the form says which', async
     page.getByText('Solo cambia el precio en Polanco. Las demás sucursales no cambian.'),
   ).toBeVisible();
   await price.fill('45');
-  await page.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText(
-    `“${name}” se guardó: $45.00 en Polanco.`,
-  );
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await said(page, `“${name}” se guardó: $45.00 en Polanco.`);
   expect(patches).toHaveLength(1);
   expect(patches[0]).toMatchObject({ price: 4500, location_id: PLACES[1]?.id });
 
@@ -110,8 +101,8 @@ test('a dish gets its own price at one location, and the form says which', async
   // "Todas las sucursales" writes the price with no location, as before.
   await page.getByLabel('Precio para').selectOption({ label: 'Todas las sucursales' });
   await page.getByLabel('Precio con IVA', { exact: true }).fill('42');
-  await page.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await said(page, `“${name}” se guardó.`);
   expect(patches).toHaveLength(2);
   expect(patches[1]).toMatchObject({ price: 4200 });
   expect(Object.keys(patches[1] ?? {})).not.toContain('location_id');
@@ -123,12 +114,12 @@ test('a price that cannot be read for a location falls back to every location', 
   await twoLocations(page);
   await openMenu(page);
   const name = unique('Sope');
-  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await newDish(page);
   await page.getByLabel('Nombre', { exact: true }).fill(name);
   await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
   await page.getByLabel('Precio con IVA').fill('30');
   await page.getByRole('button', { name: 'Crear platillo' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await said(page, 'quedó en el menú.');
   await openDish(page, name);
   await page.route(/\/v1\/menu\/items\/[0-9a-f-]{36}\?location_id=/, (route) =>
     route.fulfill({
@@ -143,16 +134,69 @@ test('a price that cannot be read for a location falls back to every location', 
   await expect(page.getByLabel('Precio con IVA', { exact: true })).toHaveValue(/^30(\.00)?$/);
 });
 
+test('the price of one place and the mark of another go in two requests, in order', async ({
+  page,
+}) => {
+  const { patches } = await twoLocations(page);
+  await openMenu(page);
+  const name = unique('Tlacoyo');
+  await createDish(page, name, '25');
+  await openDish(page, name);
+  await page.getByLabel('Precio para').selectOption({ label: 'Polanco' });
+  await page.getByLabel('Precio con IVA en Polanco').fill('27');
+  await page.getByLabel('Sucursal', { exact: true }).selectOption({ label: 'Centro' });
+  await page.getByRole('button', { name: 'Marcar como agotado' }).click();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await said(page, `“${name}” se guardó: $27.00 en Polanco.`);
+  expect(patches).toHaveLength(2);
+  expect(patches[0]).toMatchObject({ price: 2700, location_id: PLACES[1]?.id });
+  expect(patches[0]).not.toHaveProperty('is_available');
+  expect(patches[1]).toMatchObject({ is_available: false, location_id: PLACES[0]?.id });
+  expect(patches[1]).not.toHaveProperty('price');
+});
+
+test('a mark that does not go in leaves the panel open, and only it is sent again', async ({
+  page,
+}) => {
+  const { patches } = await twoLocations(page);
+  await openMenu(page);
+  const name = unique('Molote');
+  await createDish(page, name, '25');
+  await openDish(page, name);
+  let failures = 1;
+  await page.route(/\/v1\/menu\/items\/[0-9a-f-]{36}$/, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown> | null;
+    if (body === null || !('is_available' in body) || failures === 0) return route.fallback();
+    failures -= 1;
+    return route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'internal', message: 'x', message_es: 'Falló.' } }),
+    });
+  });
+  await page.getByLabel('Precio con IVA', { exact: true }).fill('26');
+  await page.getByRole('button', { name: 'Marcar como agotado' }).click();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByRole('alert')).toContainText('Falló.');
+  await expect(page.getByRole('button', { name: 'Volver a vender' })).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await said(page, `“${name}” quedó agotado.`);
+  expect(patches.map((p) => Object.keys(p).filter((k) => /price|is_available/.test(k)))).toEqual([
+    ['price'],
+    ['is_available'],
+  ]);
+});
+
 test('a sold-out conflict keeps the price of the picked location', async ({ page }) => {
   await twoLocations(page);
   await openMenu(page);
   const name = unique('Gordita');
-  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await newDish(page);
   await page.getByLabel('Nombre', { exact: true }).fill(name);
   await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
   await page.getByLabel('Precio con IVA').fill('28');
   await page.getByRole('button', { name: 'Crear platillo' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await said(page, 'quedó en el menú.');
   await openDish(page, name);
   await page.getByLabel('Precio para').selectOption({ label: 'Polanco' });
   await expect(page.getByLabel('Precio con IVA en Polanco')).toHaveValue(/^28(\.00)?$/);
@@ -181,6 +225,7 @@ test('a sold-out conflict keeps the price of the picked location', async ({ page
     await route.fulfill({ response: answer, json: { ...item, price: 3000 } });
   });
   await page.getByRole('button', { name: 'Marcar como agotado' }).click();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
   // While the form reads the dish again, the place cannot be changed under it.
   await expect(page.getByLabel('Precio para')).toBeDisabled();
   open();
@@ -193,20 +238,20 @@ test('typing the price shown for every location again still writes it to all', a
   const { patches } = await twoLocations(page);
   await openMenu(page);
   const name = unique('Quesadilla');
-  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await newDish(page);
   await page.getByLabel('Nombre', { exact: true }).fill(name);
   await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
   await page.getByLabel('Precio con IVA').fill('35');
   await page.getByRole('button', { name: 'Crear platillo' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await said(page, 'quedó en el menú.');
   await openDish(page, name);
   // Saved as it is, nothing is written; typed again, it goes to every location.
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   expect(patches).toHaveLength(0);
   await page.getByLabel('Precio con IVA', { exact: true }).fill('35');
-  await page.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await said(page, `“${name}” se guardó.`);
   expect(patches).toHaveLength(1);
   expect(patches[0]).toMatchObject({ price: 3500 });
   expect(Object.keys(patches[0] ?? {})).not.toContain('location_id');
@@ -218,12 +263,12 @@ test('after a conflict, the re-read price is not written to every location by it
   await twoLocations(page);
   await openMenu(page);
   const name = unique('Huarache');
-  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await newDish(page);
   await page.getByLabel('Nombre', { exact: true }).fill(name);
   await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
   await page.getByLabel('Precio con IVA').fill('35');
   await page.getByRole('button', { name: 'Crear platillo' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await said(page, 'quedó en el menú.');
   await openDish(page, name);
   // Someone raised the price to 30 for everyone: the first save is refused as stale, and
   // the dish read again has the new price.
@@ -250,12 +295,12 @@ test('after a conflict, the re-read price is not written to every location by it
   const shown = await field.inputValue();
   await field.fill('1');
   await field.fill(shown);
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByText('Este platillo cambió desde que lo viste.')).toBeVisible();
   expect(sent).toHaveLength(1);
   await expect(field).toHaveValue(/^30(\.00)?$/);
   // Saved again with nothing typed since: it writes nothing, not the re-read 30 to all.
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByRole('alert')).toContainText('No cambiaste nada.');
   expect(sent).toHaveLength(1);
 });
@@ -266,12 +311,12 @@ test('after a conflict, a price typed that differs from the one read is still wr
   await twoLocations(page);
   await openMenu(page);
   const name = unique('Pambazo');
-  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await newDish(page);
   await page.getByLabel('Nombre', { exact: true }).fill(name);
   await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
   await page.getByLabel('Precio con IVA').fill('35');
   await page.getByRole('button', { name: 'Crear platillo' }).click();
-  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await said(page, 'quedó en el menú.');
   await openDish(page, name);
   // The person types 40 for every location; meanwhile someone else made it 40 too, so the first
   // save is refused as stale and the dish read again already costs 40.
@@ -304,10 +349,10 @@ test('after a conflict, a price typed that differs from the one read is still wr
     await route.fulfill({ response: answer, json: { ...item, price: 4000 } });
   });
   await page.getByLabel('Precio con IVA', { exact: true }).fill('40');
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByText('Este platillo cambió desde que lo viste.')).toBeVisible();
   // Saved again: the 40 typed still goes to every location, as the second location may differ.
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1]).toMatchObject({ price: 4000 });
   expect(Object.keys(sent[1] ?? {})).not.toContain('location_id');

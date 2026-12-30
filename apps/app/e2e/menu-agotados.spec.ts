@@ -2,7 +2,8 @@ import type { Locator } from '@playwright/test';
 import { type BrowserContext, expect, type Page, test } from './base';
 import { enter, pairByLink } from './helpers';
 import { makeDishes, OWNER, unique } from './r6-helpers';
-import { signInDemo, openPlace } from './shell-helpers';
+import { carta } from './menu-helpers';
+import { openPlace, signInDemo } from './shell-helpers';
 
 /**
  * #1967 (proposed, recommended default "agotados", waiter loop r88): on a phone (390x844) the
@@ -78,7 +79,7 @@ test.describe('the owner finds what is agotado (#1967)', () => {
     // The owner, on a phone: Más > Menú.
     await signInDemo(page, 'dueño');
     await openSection(page, 'Menú');
-    const list = page.getByRole('list', { name: 'Platillos del menú' });
+    const list = carta(page);
     await expect(list).toBeVisible();
     const chip = page.getByRole('button', { name: /^Agotados \(\d+\)$/ });
     // Other specs of the run may mark dishes on the shared mock: the count is read, not assumed.
