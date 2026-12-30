@@ -1229,6 +1229,11 @@ tenant at a location they can see: the count list answers
 | PATCH | `/v1/purchases/{id}` | Edit a draft purchase | `purchasing.write` |
 | POST | `/v1/purchases/{id}/confirm` | Confirm a purchase | `purchasing.write` |
 | POST | `/v1/purchases/{id}/reverse` | Reverse a confirmed purchase | `purchasing.write` |
+| GET | `/v1/purchase-orders` | List purchase orders | `purchasing.read` |
+| POST | `/v1/purchase-orders` | Save a purchase order | `purchasing.write` |
+| GET | `/v1/purchase-orders/{id}` | Read a purchase order | `purchasing.read` |
+| POST | `/v1/purchase-orders/{id}/cancel` | Cancel what is pending of an order | `purchasing.write` |
+| POST | `/v1/purchase-orders/{id}/receipts` | Receive a delivery of an order | `purchasing.write` |
 | GET | `/v1/purchasing/capture-usage` | Photo captures used this month | `purchasing.read` |
 | GET | `/v1/purchasing/reorder-suggestions` | What to order, grouped by supplier | `purchasing.read` |
 | GET | `/v1/suppliers` | List suppliers | `purchasing.read` |

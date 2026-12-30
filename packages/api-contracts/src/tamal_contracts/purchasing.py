@@ -3,10 +3,14 @@
 A purchase starts as a draft (typed, read from a CFDI XML, or read from a photo) and a person
 confirms it. Only a confirmed purchase moves stock and prices.
 
+A purchase order is what was asked of a supplier and has not come: it moves nothing. Each delivery
+of it is a confirmed purchase.
+
 Draft: Arturo owns this half of the contract.
 """
 
 import datetime as dt
+from decimal import Decimal
 from enum import StrEnum
 from typing import Self
 from uuid import UUID
@@ -14,6 +18,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field, model_validator
 
 from tamal_contracts.common import (
+    MAX_CENTS,
     BaseUnit,
     Cents,
     Model,
@@ -186,6 +191,11 @@ class Purchase(Model):
     cancel: CancelPreview | None = Field(
         default=None, description="Only `GET /v1/purchases/{id}` of a confirmed purchase."
     )
+    purchase_order_id: UUID | None = Field(
+        default=None,
+        description="The order this purchase is a delivery of. Null on the invoice saved over one: "
+        "the order's `deliveries` name it.",
+    )
 
 
 class PurchasedGood(Model):
@@ -275,7 +285,9 @@ class PurchaseConfirm(Model):
         default=[],
         max_length=100,
         description="Purchases typed by hand that brought these same goods: cancelled in the same "
-        "step, or nothing is saved. 409 when the invoice was already saved and one still stands.",
+        "step, or nothing is saved. 409 when the invoice was already saved and one still stands. "
+        "What this invoice brings counts for the orders they were deliveries of, "
+        "also an ingredient of the order that nobody typed.",
     )
 
 
@@ -305,13 +317,121 @@ class PurchaseUnitQty(Model):
     unit_name: str
 
 
+class PurchaseOrderStatus(StrEnum):
+    pending = "pending"  # something is still to come
+    received = "received"  # every line came whole
+    cancelled = "cancelled"  # what had not come will not; what came stays
+
+
+class PurchaseOrderLine(Model):
+    id: UUID
+    ingredient_id: UUID
+    ingredient_name: str
+    base_unit: BaseUnit
+    qty: Qty = Field(description="As it was ordered, in `unit`.")
+    unit: UnitName
+    qty_base: Qty = Field(description="What was ordered, in the ingredient's base unit.")
+    received_base: Qty = Field(
+        description="Of the deliveries that stand, in the base unit. Once an invoice was saved "
+        "over one (`same_goods`), what that invoice brought."
+    )
+    pending_base: Qty = Field(description="Still to come, in the base unit. 0 once cancelled.")
+    extra_base: Qty = Field(description="What came over what was ordered, in the base unit.")
+
+
+class PurchaseOrderDelivery(Model):
+    purchase_id: UUID = Field(
+        description="`POST /v1/purchases/{id}/reverse` undoes it: what it brought is pending again."
+    )
+    status: PurchaseStatus
+    received_at: AwareDatetime
+    total: NonNegativeCents
+
+
+class PurchaseOrder(Model):
+    """What was asked of a supplier. It moves no stock, no price and no money: its deliveries do."""
+
+    id: UUID
+    location_id: UUID
+    supplier_id: UUID | None = None
+    supplier_name: str | None = None
+    status: PurchaseOrderStatus
+    lines: list[PurchaseOrderLine]
+    deliveries: list[PurchaseOrderDelivery] = Field(
+        description="The oldest first, the reversed ones too. One whose invoice was saved over it "
+        "(`same_goods`) is that invoice."
+    )
+    created_by: UUID
+    created_at: AwareDatetime
+    cancelled_by: UUID | None = None
+    cancelled_at: AwareDatetime | None = None
+
+
+class PurchaseOrderLineInput(Model):
+    ingredient_id: UUID = Field(description="A bought ingredient, not a prepared one.")
+    qty: Qty = Field(description="Above 0.")
+    unit: UnitName
+
+
+class PurchaseOrderCreate(Model):
+    location_id: UUID
+    supplier_id: UUID | None = Field(default=None, description="None = nobody said who sells it.")
+    lines: list[PurchaseOrderLineInput] = Field(
+        min_length=1, max_length=500, description="Each ingredient once."
+    )
+
+    @model_validator(mode="after")
+    def _each_once(self) -> Self:
+        if len({x.ingredient_id for x in self.lines}) != len(self.lines):
+            raise ValueError("an ingredient goes in one line")
+        return self
+
+
+class PurchaseOrderReceiptLine(Model):
+    line_id: UUID = Field(description="The order's line.")
+    qty: Qty = Field(description="What came, above 0. It can be more than what is pending.")
+    unit: UnitName = Field(description="Any unit of the ingredient, not only the one ordered.")
+    paid: NonNegativeCents = Field(
+        description="The total paid for it. 0 = a gift: stock rises and the cost stays as it was."
+    )
+    includes_iva: bool = Field(
+        default=False,
+        description="True: `paid` includes 16 % IVA, which is taken out of the cost.",
+    )
+
+
+class PurchaseOrderReceipt(Model):
+    """One delivery. A line that did not come is left out."""
+
+    lines: list[PurchaseOrderReceiptLine] = Field(
+        min_length=1, max_length=500, description="Each line of the order at most once."
+    )
+
+    @model_validator(mode="after")
+    def _each_once(self) -> Self:
+        if len({x.line_id for x in self.lines}) != len(self.lines):
+            raise ValueError("a line of the order goes once")
+        return self
+
+    @model_validator(mode="after")
+    def _a_total_that_fits(self) -> Self:
+        if sum(x.paid for x in self.lines) > MAX_CENTS:
+            raise ValueError("what was paid adds up to more than an amount can hold")
+        return self
+
+
 class ReorderLine(Model):
     ingredient_id: UUID
     name: str
     on_hand: Qty
+    on_order: Qty = Field(
+        default=Decimal(0), description="Still to come of the location's orders, in the base unit."
+    )
     min_qty: Qty
     max_qty: Qty | None = None
-    suggested_qty: Qty = Field(description="In the base unit: up to the maximum.")
+    suggested_qty: Qty = Field(
+        description="In the base unit: up to the maximum, less what is on order."
+    )
     suggested_purchase: PurchaseUnitQty | None = Field(
         default=None, description="Rounded up to whole units."
     )
