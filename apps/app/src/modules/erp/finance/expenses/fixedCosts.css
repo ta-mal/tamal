@@ -175,6 +175,10 @@
   }
 }
 @media (max-width: 719px) {
+  /* its button floats */
+  .ledger-head {
+    display: none;
+  }
   .ledger-month {
     flex: 1 1 100%;
   }

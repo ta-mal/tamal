@@ -1,263 +1,165 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, type Page, type Route, test } from './base';
-import { signInDemo, openPlace } from './shell-helpers';
+import { expect, type Page, test } from './base';
+import { cost, NORTE, openTab, pay, serveLedger, TODAY, typeAmount } from './ledger-api';
+import { animationsEnded } from './shell-helpers';
 
 /**
- * Finanzas › Gastos y nómina › Resumen mensual (#1118) against the mock API. The mock has one branch
- * (Centro, payroll of 23-29 Nov only), so the Norte / Plaza case routes the lists through the
- * browser. The mock keeps no memory of a create: the screen shows the API's own answer.
- * Screenshots go where SHOTS says (not committed).
+ * Finanzas › El mes (#1118, #2061): what was paid in a month, in one list, with the lists answered
+ * as the real API does (`ledger-api.ts`). Screenshots go where SHOTS says (not committed).
  */
 const SHOTS = process.env.TAMAL_SHOTS_DIR;
 
-// The clock is the file's: the same business day for every test (the mock's demo day, 2026-12-01).
+const total = (page: Page) => page.locator('.category-bar strong');
+const rows = (page: Page) =>
+  page.getByRole('list', { name: 'Lo que se pagó en el mes' }).getByRole('listitem');
+const previous = (page: Page) => page.getByRole('button', { name: 'Mes anterior' });
+const next = (page: Page) => page.getByRole('button', { name: 'Mes siguiente' });
+const centavos = (text: string) => Number(text.replace(/[^\d]/g, ''));
+
+/** What the rows add up to, read from the screen. */
+const added = async (page: Page) =>
+  (await rows(page).locator('.expense-money').allInnerTexts())
+    .map(centavos)
+    .reduce((sum, each) => sum + each, 0);
+
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00-06:00'));
+  await page.clock.setFixedTime(TODAY);
 });
-
-async function openMonth(page: Page): Promise<void> {
-  await signInDemo(page, 'dueño');
-  await openPlace(page, 'Finanzas');
-  await page.getByRole('button', { name: 'Gastos y nómina' }).click();
-  await page.getByRole('tab', { name: 'Resumen mensual' }).click();
-  await expect(page.getByRole('heading', { name: 'Diciembre 2026' })).toBeVisible();
-}
-
-const settled = (sheet: ReturnType<Page['getByRole']>) =>
-  sheet.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)));
-
-/** The whole month in one picture: the app scrolls inside its frame, so give it the height. */
-async function tall(page: Page, path: string): Promise<void> {
-  const size = page.viewportSize();
-  if (size === null) return;
-  await page.setViewportSize({ width: size.width, height: 1900 });
-  await page.screenshot({ path });
-  await page.setViewportSize(size);
-}
-
-const noPageScroll = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-
-interface Items {
-  items: Record<string, unknown>[];
-}
-type Rewrite = (items: Record<string, unknown>[]) => Record<string, unknown>[];
-/** Null when the test is already over (the page may still ask once more as it closes). */
-const json = async (route: Route): Promise<Items | null> => {
-  try {
-    const body = (await (await route.fetch()).json()) as Items;
-    return Array.isArray(body.items) ? body : null;
-  } catch {
-    return null;
-  }
-};
-
-/**
- * The mock keeps no memory of a create, and the screen reads the lists again after a save: what was
- * created is remembered here and added to the lists that come back (after `rewrite`, if given).
- */
-async function remember(page: Page, rewrite: { payroll?: Rewrite; costs?: Rewrite } = {}) {
-  for (const [url, key] of [
-    ['**/v1/finance/payroll', 'payroll'],
-    ['**/v1/finance/recurring-expenses', 'costs'],
-  ] as const) {
-    const created: unknown[] = [];
-    await page.route(url, async (route) => {
-      if (route.request().method() !== 'POST') return route.fallback();
-      const res = await route.fetch().catch(() => null);
-      if (res === null) return;
-      created.push(await res.json());
-      return route.fulfill({ response: res });
-    });
-    await page.route(`${url}?*`, async (route) => {
-      const body = await json(route);
-      if (body === null) return;
-      const base = rewrite[key]?.(body.items) ?? body.items;
-      return route.fulfill({ json: { ...body, items: [...base, ...created] } });
-    });
-  }
-}
-
-/** Centro, Norte and Plaza; Centro and Plaza run Renta; Norte has paid only its first week. */
-async function threeBranches(page: Page): Promise<void> {
-  const norte = '00000000-0000-4000-8000-0000000000a1';
-  const plaza = '00000000-0000-4000-8000-0000000000a2';
-  let centro = '';
-  await page.route('**/v1/locations*', async (route) => {
-    const body = await json(route);
-    const first = body?.items[0];
-    if (body === null || first === undefined) return;
-    centro = String(first.id);
-    const more = (id: string, name: string) => ({ ...first, id, name });
-    await route.fulfill({
-      json: { ...body, items: [first, more(norte, 'Norte'), more(plaza, 'Plaza')] },
-    });
-  });
-  const week = (n: number, loc: string, start: string, end: string) => ({
-    id: `00000000-0000-4000-8000-00000000b00${String(n)}`,
-    location_id: loc,
-    period_start: start,
-    period_end: end,
-    amount: 2500000,
-    version: 1,
-  });
-  await remember(page, {
-    payroll: () => [
-      week(1, centro, '2026-11-30', '2026-12-06'),
-      week(2, centro, '2026-12-07', '2026-12-13'),
-      week(3, centro, '2026-12-14', '2026-12-20'),
-      week(4, norte, '2026-11-30', '2026-12-06'),
-      week(5, plaza, '2026-11-30', '2026-12-06'),
-      week(6, plaza, '2026-12-07', '2026-12-13'),
-      week(7, plaza, '2026-12-14', '2026-12-20'),
-    ],
-    costs: (items) => {
-      const rent = items.find((c) => c.name === 'Renta del local');
-      return [
-        ...items,
-        { ...rent, id: '00000000-0000-4000-8000-00000000c001', location_id: plaza },
-      ];
-    },
-  });
-}
 
 for (const [name, size] of [
   ['phone', { width: 390, height: 844 }],
-  ['laptop', { width: 1280, height: 800 }],
+  ['tablet', { width: 1180, height: 820 }],
 ] as const) {
   test.describe(`el mes at ${name}`, () => {
     test.use({ viewport: size });
 
-    test('says what is missing and a payroll Falta opens the prefilled form; saving clears it', async ({
+    test('C1, C2: one list that adds up to the bar; the fixed costs are the API’s', async ({
       page,
     }) => {
-      await remember(page);
-      await openMonth(page);
-      // the Resumen's payroll phrases for the same month: the mock's statement has one (30 nov - 6 dic)
-      const review = page.getByRole('region', { name: 'Para revisar' });
-      await expect(review).toContainText('1 pendiente');
-      // the eye gets "1" once and a screen reader "1 pendiente" once, never "11 pendiente" (#2075)
-      const spoken = await review.getByText('1 pendiente', { exact: true }).boundingBox();
-      expect(spoken?.width).toBeLessThanOrEqual(1);
-      expect(spoken?.height).toBeLessThanOrEqual(1);
-      expect((await review.ariaSnapshot()).match(/1 pendiente/g)).toHaveLength(1);
-      expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
-      await expect(page.getByTestId('month-total')).toHaveText(/^\$[\d,]+\.\d\d$/);
-      const group = page
-        .getByRole('region', { name: 'Nómina' })
-        .getByRole('group', { name: 'Centro' });
-      const falta = group.getByRole('listitem').filter({ hasText: '30 nov – 6 dic 2026' });
-      await expect(falta).toContainText('Falta');
-      if (SHOTS !== undefined) await tall(page, `${SHOTS}/mes-${name}.png`);
-      await falta.getByRole('button', { name: /Capturar la nómina de Centro/ }).click();
-      const sheet = page.getByRole('dialog', { name: 'Nueva nómina' });
-      await settled(sheet);
-      await expect(sheet.getByLabel('Del')).toHaveValue('2026-11-30');
-      await expect(sheet.getByLabel('Al')).toHaveValue('2026-12-06');
-      for (const d of ['3', '1', '0', '0', '0', '0', '0'])
-        await sheet.getByRole('button', { name: d, exact: true }).click();
-      if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/mes-sheet-${name}.png` });
-      const posted = page.waitForRequest(
-        (r) => r.url().includes('/v1/finance/payroll') && r.method() === 'POST',
-      );
-      await sheet.getByRole('button', { name: 'Guardar' }).click();
-      expect((await posted).postDataJSON()).toMatchObject({
-        amount: 3100000,
-        period_start: '2026-11-30',
-        period_end: '2026-12-06',
-      });
-      await expect(sheet).toBeHidden();
-      await expect(falta).toContainText('$31,000.00');
-      await expect(falta).not.toContainText('Falta');
-    });
+      await serveLedger(page);
+      await openTab(page, 'El mes');
+      await expect(page.locator('.category-bar h3')).toHaveText('Total de diciembre');
+      await expect(total(page)).toHaveText('$75,943.25');
+      expect(await added(page)).toBe(7_594_325);
+      await expect(page.locator('.ledger-total')).toContainText('$75,943.25');
+      const parts = page.getByRole('list', { name: 'Nómina, costos fijos y gastos' });
+      await expect(parts).toContainText('Nómina$52,200.00');
+      await expect(parts).toContainText('Costos fijos$22,999.80');
+      await expect(parts).toContainText('Gastos$743.45');
 
-    test('Norte lacks two payroll weeks; a branch with no fixed costs offers to add one', async ({
-      page,
-    }) => {
-      await page.clock.setFixedTime(new Date('2026-12-19T12:00:00-06:00'));
-      await threeBranches(page);
-      await openMonth(page);
-      const payroll0 = page.getByRole('region', { name: 'Nómina' });
-      const norte = payroll0.getByRole('group', { name: 'Norte' });
-      await expect(norte.getByText('Falta', { exact: true })).toHaveCount(2);
+      // 20 days of 31, as the statement charges them, without the expense of the same category
+      const rent = rows(page).filter({ hasText: 'Renta del local' });
+      await expect(rent).toContainText('20 de 31 días, $29,000.00 al mes');
+      await expect(rent.locator('.expense-money')).toHaveText('$18,709.60');
       await expect(
-        page
-          .getByRole('region', { name: 'Nómina' })
-          .getByRole('group', { name: 'Centro' })
-          .getByText('Falta'),
-      ).toHaveCount(0);
-      await expect(
-        page
-          .getByRole('region', { name: 'Nómina' })
-          .getByRole('group', { name: 'Plaza' })
-          .getByText('Falta'),
-      ).toHaveCount(0);
-      const fixed = page.getByRole('region', { name: 'Costos fijos' });
-      // fixed costs are automatic: no Falta, only the list per branch
-      await expect(fixed.getByText('Falta', { exact: true })).toHaveCount(0);
-      expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
-      if (SHOTS !== undefined) await tall(page, `${SHOTS}/mes-tres-${name}.png`);
-      await expect(fixed.getByRole('group', { name: 'Norte' })).toContainText('Sin costos fijos');
-      await fixed.getByRole('button', { name: 'Agregar un costo fijo de Norte' }).click();
-      const sheet = page.getByRole('dialog', { name: 'Nuevo costo fijo' });
-      await settled(sheet);
-      await expect(sheet.getByLabel('Sucursal')).toHaveText(/Norte/);
-      await expect(sheet.getByLabel('Desde')).toHaveValue('2026-12-01');
-      await sheet.getByLabel('Nombre').fill('Renta');
-      for (const d of ['3', '0', '0', '0', '0', '0', '0'])
-        await sheet.getByRole('button', { name: d, exact: true }).click();
-      await sheet.getByLabel('Categoría').selectOption({ index: 1 });
-      const posted = page.waitForRequest(
-        (r) => r.url().includes('/v1/finance/recurring-expenses') && r.method() === 'POST',
-      );
-      await sheet.getByRole('button', { name: 'Guardar' }).click();
-      expect((await posted).postDataJSON()).toMatchObject({
-        name: 'Renta',
-        amount: 3000000,
-        starts_on: '2026-12-01',
-        location_id: '00000000-0000-4000-8000-0000000000a1',
-      });
-      await expect(sheet).toBeHidden();
-      await expect(fixed.getByRole('group', { name: 'Norte' })).toContainText('Renta');
-
-      await norte.getByRole('button', { name: /Capturar la nómina de Norte, 7 dic/ }).click();
-      const payroll = page.getByRole('dialog', { name: 'Nueva nómina' });
-      await settled(payroll);
-      await expect(payroll.getByLabel('Del', { exact: true })).toHaveValue('2026-12-07');
-      await expect(payroll.getByLabel('Al', { exact: true })).toHaveValue('2026-12-13');
-      for (const d of ['1', '2', '0', '0', '0', '0', '0'])
-        await payroll.getByRole('button', { name: d, exact: true }).click();
-      await expect(payroll.getByLabel('Sucursal')).toHaveText(/Norte/);
-      await payroll.getByRole('button', { name: 'Guardar' }).click();
-      await expect(payroll).toBeHidden();
-      await expect(norte.getByText('Falta', { exact: true })).toHaveCount(1);
-    });
-
-    test('is axe clean', async ({ page }) => {
-      await openMonth(page);
+        rows(page)
+          .filter({ hasText: /^LuzCostos fijos/ })
+          .locator('.expense-money'),
+      ).toHaveText('$4,290.20');
+      await expect(rows(page).filter({ hasText: 'Limpieza' })).toContainText('2 gastos$620.00');
+      await animationsEnded(page);
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/mes-${name}.png` });
+    });
+
+    test('the week with nothing recorded is first, and saving it changes the total', async ({
+      page,
+    }) => {
+      await serveLedger(page);
+      await openTab(page, 'El mes');
+      const first = rows(page).first();
+      await expect(first).toContainText('14 dic – 20 dic 2026');
+      await first.getByRole('button', { name: /^Capturar/ }).click();
+      const panel = page.getByRole('dialog', { name: 'Nueva nómina' });
+      await expect(panel.getByLabel('Del', { exact: true })).toHaveValue('2026-12-14');
+      await typeAmount(page, '100000');
+      await panel.getByRole('button', { name: 'Guardar' }).click();
+      await expect(panel).toBeHidden();
+      await expect(total(page)).toHaveText('$76,943.25');
+      await expect(page.getByText('Sin capturar')).toHaveCount(0);
+      expect(await added(page)).toBe(7_694_325);
     });
   });
 }
 
-test('the five tabs are one line each at 390', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openMonth(page);
-  const tabs = page.getByRole('tab');
-  await expect(tabs).toHaveCount(5);
-  const heights = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-  expect(new Set(heights).size).toBe(1);
-  expect(heights[0]).toBeGreaterThanOrEqual(48);
-  expect(heights[0]).toBeLessThanOrEqual(56);
-  expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
+test('C5, C6: the arrows change the figures, not past this month; an ended cost stays behind', async ({
+  page,
+}) => {
+  await serveLedger(page);
+  await openTab(page, 'El mes');
+  await expect(total(page)).toHaveText('$75,943.25');
+  await expect(next(page)).toBeDisabled();
+  await expect(rows(page).filter({ hasText: 'Fumigación' })).toHaveCount(0);
+
+  await previous(page).click();
+  await expect(page.getByRole('heading', { name: 'Noviembre 2026' })).toBeVisible();
+  await expect(total(page)).toHaveText('$63,149.00');
+  expect(await added(page)).toBe(6_314_900);
+  const ended = rows(page).filter({ hasText: 'Fumigación' });
+  await expect(ended).toContainText('15 de 30 días');
+  await expect(ended.locator('.expense-money')).toHaveText('$1,500.00');
+
+  await next(page).click();
+  await expect(total(page)).toHaveText('$75,943.25');
+  await expect(next(page)).toBeDisabled();
 });
 
-test('the month steps back and cannot go past this one', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openMonth(page);
-  await expect(page.getByRole('button', { name: 'Mes siguiente' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Mes anterior' }).click();
-  await expect(page.getByRole('heading', { name: 'Noviembre 2026' })).toBeVisible();
-  await page.getByRole('button', { name: 'Mes siguiente' }).click();
-  await expect(page.getByRole('heading', { name: 'Diciembre 2026' })).toBeVisible();
+test('the colours are the ones the restaurant chose', async ({ page }) => {
+  await serveLedger(page);
+  await page.route('**/v1/settings', async (route) => {
+    const response = await route.fetch();
+    const settings = (await response.json()) as { chart_colors: Record<string, string> };
+    settings.chart_colors.payroll = 'rosa';
+    return route.fulfill({ json: settings });
+  });
+  await openTab(page, 'El mes');
+  await expect(rows(page).first().locator('.category-chip')).toHaveCSS(
+    'background-color',
+    'rgb(243, 182, 208)',
+  );
+  await expect(page.locator('.category-bar li i').first()).toHaveCSS(
+    'background-color',
+    'rgb(243, 182, 208)',
+  );
+});
+
+test('a branch has its own month', async ({ page }) => {
+  await serveLedger(page, {
+    branches: 2,
+    payroll: [
+      pay(1, '2026-11-30', '2026-12-20', 100_000),
+      pay(2, '2026-11-30', '2026-12-13', 70_000, { location_id: NORTE }),
+    ],
+  });
+  await openTab(page, 'El mes');
+  await expect(rows(page).first()).toContainText('Norte');
+  await expect(rows(page).first()).toContainText('Sin capturar');
+  await page.getByLabel('Sucursal').selectOption('Norte');
+  await expect(total(page)).toHaveText('$700.00');
+  await page.getByLabel('Sucursal').selectOption('Centro');
+  await expect(page.getByText('Sin capturar')).toHaveCount(0);
+  await expect(total(page)).toHaveText('$24,743.25');
+});
+
+test('two costs of one category are one row, with the figure the API gives', async ({ page }) => {
+  await serveLedger(page, {
+    costs: [cost(1, 'Renta del local', 1, 2_000_000), cost(2, 'Bodega', 1, 900_000)],
+  });
+  await openTab(page, 'El mes');
+  const row = rows(page).filter({ hasText: 'Renta del local, Bodega' });
+  await expect(row).toContainText('$29,000.00 al mes');
+  await expect(row.locator('.expense-money')).toHaveText('$18,709.60');
+});
+
+test('a month that does not load says so, with no figures of the other', async ({ page }) => {
+  const api = await serveLedger(page);
+  await openTab(page, 'El mes');
+  await expect(total(page)).toBeVisible();
+  api.deaf = true;
+  await previous(page).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(total(page)).toHaveCount(0);
+  api.deaf = false;
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(total(page)).toHaveText('$63,149.00');
 });

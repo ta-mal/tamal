@@ -187,9 +187,9 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
           </button>
         </div>
         {locations.length > 1 && (
-          <label className="ledger-month field">
-            <span className="sr-only">{T.common.place}</span>
+          <div className="ledger-month field">
             <select
+              aria-label={T.common.place}
               value={place}
               onChange={(e) => {
                 setPlace(e.target.value);
@@ -202,7 +202,7 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         )}
       </div>
       {failed !== null && (

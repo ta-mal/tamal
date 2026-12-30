@@ -108,9 +108,9 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
   return (
     <div className="expenses">
       <div className="expenses-head">
-        <label className="ledger-month field">
-          <span className="sr-only">{T.payroll.month}</span>
+        <div className="ledger-month field">
           <select
+            aria-label={T.payroll.month}
             value={month}
             disabled={data === null}
             onChange={(e) => {
@@ -124,7 +124,7 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
               </option>
             ))}
           </select>
-        </label>
+        </div>
         {canWrite && (
           <AddButton
             label={T.payroll.add}
