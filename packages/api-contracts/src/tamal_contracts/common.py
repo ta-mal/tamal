@@ -138,6 +138,22 @@ class BaseUnit(StrEnum):
     pza = "pza"
 
 
+class PaletteColor(StrEnum):
+    """The closed palette for expense categories and charts (TM-2056). The key travels, never a
+    hex code: each app decides how a color looks. The order is the one new categories take."""
+
+    naranja = "naranja"
+    lila = "lila"
+    celeste = "celeste"
+    rosa = "rosa"
+    amarillo = "amarillo"
+    azul = "azul"
+    lima = "lima"
+    arena = "arena"
+    durazno = "durazno"
+    gris = "gris"
+
+
 class Page[T](Model):
     """One page of a list. Pass `next_cursor` back as `cursor` to get the next one."""
 
