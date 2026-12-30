@@ -1,6 +1,6 @@
 import { expect, type Page, test } from './base';
 import { pickPeriod, viewPill } from './finance-helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { navigation, signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Finanzas keeps the period, the branch and the tab in the address bar (#1122), against the
@@ -14,16 +14,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function goTo(page: Page, name: string): Promise<void> {
-  const direct = navigation(page).getByRole('button', { name, exact: true });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-    return;
-  }
-  await navigation(page).getByRole('button', { name: 'Más' }).click();
-  await page
-    .getByRole('dialog', { name: 'Más secciones' })
-    .getByRole('button', { name: new RegExp(`^${name}`) })
-    .click();
+  await openPlace(page, name);
 }
 
 async function expectView(page: Page, p: string, branch: string): Promise<void> {

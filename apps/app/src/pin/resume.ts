@@ -9,6 +9,8 @@ import type { OrderTarget } from '../modules/pos/useOrderActions';
 interface Where {
   /** The place of the navigation on screen (`Destination.key`). */
   destination: string | null;
+  /** The office page "Volver" goes back to from the point of sale (TM-2054). */
+  office: string | null;
   /** The order being taken, when one is open on the floor. */
   order: OrderTarget | null;
 }
@@ -17,7 +19,7 @@ interface Held extends Where {
   staffId: string;
 }
 
-let where: Where = { destination: null, order: null };
+let where: Where = { destination: null, office: null, order: null };
 let held: Held | null = null;
 
 /** The screens tell where the person is now. */
@@ -46,6 +48,11 @@ export function dropHeld(): void {
 /** The place `staffId` left on an idle lock, or null when it is not them or nothing is held. */
 export function heldDestination(staffId: string): string | null {
   return held?.staffId === staffId ? held.destination : null;
+}
+
+/** The office page `staffId` had left when the idle lock fired. */
+export function heldOffice(staffId: string): string | null {
+  return held?.staffId === staffId ? held.office : null;
 }
 
 /** The open order held for the person who just came back, handed over once. */

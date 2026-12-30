@@ -1,11 +1,19 @@
 import { expect, type Page, test } from './base';
 import { pairByLink } from './helpers';
-import { navigation, places, signInDemo, SIZE_NAMES, SIZES } from './shell-helpers';
+import {
+  animationsEnded,
+  navigation,
+  OFFICE,
+  openPlace,
+  places,
+  signInDemo,
+  SIZE_NAMES,
+  SIZES,
+} from './shell-helpers';
 
 /**
- * The frame's four layouts (#139), chosen by the width of the app, not the device: a phone has
- * a bar at the bottom with "Más"; a tablet in portrait an icon rail; a tablet in landscape and a
- * computer a rail with names, grouped.
+ * The frame's two layouts (#139, TM-2054), chosen by the width of the app, not the device: a phone
+ * has a bar at the bottom; from a tablet up, a rail of icons with their names.
  */
 
 async function noSidewaysScroll(page: Page): Promise<void> {
@@ -35,83 +43,103 @@ async function railWidth(page: Page): Promise<number> {
   return box?.width ?? 0;
 }
 
-test.describe('the four layouts (#139)', () => {
+test.describe('the two layouts (#139)', () => {
   test('phone: a bar at the bottom, and the rest behind "Más"', async ({ page }) => {
     await page.setViewportSize(SIZES.phone);
     await signInDemo(page, 'dueño');
-    expect(await places(page)).toEqual(['Mesas', 'Caja', 'Mi turno', 'Reportes']);
+    expect(await places(page)).toEqual(['Finanzas', 'Reportes', 'Inventario', 'Costos', 'Más']);
     const bar = await navigation(page).boundingBox();
     expect(bar).not.toBeNull();
     // At the bottom of the screen, across it.
     expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBeGreaterThan(SIZES.phone.height - 4);
     expect(bar?.width ?? 0).toBeGreaterThan(SIZES.phone.width - 4);
 
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Más secciones' });
-    await expect(sheet).toBeVisible();
-    await expect(sheet.getByRole('button')).toHaveText([
-      /^Inventario/,
-      /^Compras/,
-      /^Costos/,
-      /^Finanzas/,
-      /^Alertas/,
-      /^Menú/,
-      /^Personal/,
-      /^Dispositivos/,
-      /^Ajustes/,
-      /^Ventas de hoy/,
-      /^Impresoras/,
-      /^Cocina/,
-      'Cerrar',
-    ]);
-    await sheet.getByRole('button', { name: /^Ajustes/ }).click();
-    await expect(sheet).toBeHidden();
+    await openPlace(page, 'Ajustes');
     await expect(page.getByRole('heading', { name: 'Ajustes del restaurante' })).toBeVisible();
     // "Más" shows that the current place is one of its own.
-    await expect(navigation(page).getByRole('button', { name: 'Más' })).toHaveClass(/is-current/);
+    await expect(navigation(page).getByRole('button', { name: /^Más/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
   });
 
   test('"Más" closes with Escape and gives the focus back', async ({ page }) => {
     await page.setViewportSize(SIZES.phone);
     await signInDemo(page, 'dueño');
-    const more = navigation(page).getByRole('button', { name: 'Más' });
+    const more = navigation(page).getByRole('button', { name: /^Más/ });
     await more.click();
-    await expect(page.getByRole('dialog', { name: 'Más secciones' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Más' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(more).toBeFocused();
   });
 
-  test('tablet portrait: a narrow rail of icons, every place in it', async ({ page }) => {
-    await page.setViewportSize(SIZES.tabletPortrait);
+  test('from a tablet up: one rail, every icon the same size and stroke (TM-2054)', async ({
+    page,
+  }) => {
     await signInDemo(page, 'dueño');
-    expect(await places(page)).toHaveLength(16);
-    const width = await railWidth(page);
-    expect(width).toBeGreaterThan(60);
-    expect(width).toBeLessThan(120);
-    await expect(navigation(page).getByText('Negocio', { exact: true })).toBeHidden();
+    for (const size of ['tabletPortrait', 'tabletLandscape', 'desktop'] as const) {
+      await page.setViewportSize(SIZES[size]);
+      await expect.poll(() => railWidth(page)).toBe(88);
+      expect(await places(page)).toEqual(OFFICE);
+    }
+    const drawn = await navigation(page)
+      .locator('.icon')
+      .evaluateAll((icons) =>
+        icons.map((icon) => {
+          const { width, height, strokeWidth } = getComputedStyle(icon);
+          return `${width} ${height} ${strokeWidth}`;
+        }),
+      );
+    expect(drawn).toHaveLength(OFFICE.length);
+    expect(new Set(drawn).size).toBe(1);
   });
 
-  test('tablet landscape and computer: a rail with names, in groups', async ({ page }) => {
-    await page.setViewportSize(SIZES.tabletLandscape);
+  test('the mark travels in 0.3 s and the page comes in 24 px in 0.22 s (TM-2054)', async ({
+    page,
+  }) => {
     await signInDemo(page, 'dueño');
-    await expect(navigation(page).getByText('Negocio', { exact: true })).toBeVisible();
-    const landscape = await railWidth(page);
-    expect(landscape).toBeGreaterThanOrEqual(180);
+    await expect(page.getByRole('heading', { name: 'Finanzas', level: 1 })).toBeVisible();
+    await animationsEnded(page);
+    const nav = navigation(page);
+    const before = await nav.boundingBox();
+    const going = async (name: string) => {
+      await nav.getByRole('button', { name }).click();
+      return page.evaluate(() =>
+        document.getAnimations().map((each) => {
+          const effect = each.effect as KeyframeEffect;
+          const first = effect.getKeyframes()[0];
+          return {
+            what: effect.target?.className,
+            ms: effect.getTiming().duration,
+            from: [first?.opacity, first?.translate],
+          };
+        }),
+      );
+    };
+    const moves = await going('Reportes');
+    expect(moves).toContainEqual(expect.objectContaining({ what: 'slide-tabs-mark', ms: 300 }));
+    expect(moves).toContainEqual({ what: 'module', ms: 220, from: ['0', expect.anything()] });
+    expect(await nav.boundingBox()).toEqual(before);
+    await animationsEnded(page);
 
-    await page.setViewportSize(SIZES.desktop);
-    await expect.poll(() => railWidth(page)).toBeGreaterThan(landscape);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const calm = await going('Inventario');
+    expect(calm.filter((m) => Number(m.ms) > 1)).toEqual([]);
   });
 
   test('turning the tablet changes the layout at once, and keeps the place', async ({ page }) => {
     await page.setViewportSize(SIZES.tabletLandscape);
     await signInDemo(page, 'dueño');
-    await navigation(page).getByRole('button', { name: 'Compras' }).click();
+    await openPlace(page, 'Personal');
     await page.setViewportSize(SIZES.phone);
-    await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible();
-    await expect(navigation(page).getByRole('button', { name: 'Más' })).toHaveClass(/is-current/);
+    await expect(page.getByRole('heading', { name: 'Personal', level: 1 })).toBeVisible();
+    await expect(navigation(page).getByRole('button', { name: /^Más/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
     await page.setViewportSize(SIZES.tabletPortrait);
-    await expect(navigation(page).getByRole('button', { name: 'Compras' })).toHaveAttribute(
+    await expect(navigation(page).getByRole('button', { name: 'Personal' })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -132,23 +160,24 @@ test.describe('the four layouts (#139)', () => {
   test('360 px wide: no place of the owner is wider than the screen (#2052)', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await signInDemo(page, 'dueño');
-    const more = navigation(page).getByRole('button', { name: 'Más' });
-    const sheet = page.getByRole('dialog', { name: 'Más secciones' });
     for (const place of [
+      'Reportes',
       'Inventario',
-      'Compras',
       'Costos',
       'Finanzas',
       'Alertas',
       'Menú',
       'Personal',
+      'Salón y mesas',
+      'Estaciones',
+      'Dispositivos',
+      'Impresoras',
       'Ajustes',
     ]) {
-      await more.click();
-      await sheet.getByRole('button', { name: new RegExp(`^${place}`) }).click();
-      await expect(sheet).toBeHidden();
+      await openPlace(page, place);
       await expect(page.locator('main .module-loading, main [aria-busy="true"]')).toHaveCount(0);
       await noSidewaysScroll(page);
+      await animationsEnded(page);
       const panel = await page
         .locator('main')
         .evaluate((main) => main.scrollWidth - main.clientWidth);
@@ -158,6 +187,8 @@ test.describe('the four layouts (#139)', () => {
 
   test('a main button sinks when pressed and shows its focus (#2052)', async ({ page }) => {
     await signInDemo(page, 'dueño');
+    await openPlace(page, 'Dispositivos');
+    await animationsEnded(page);
     const button = page.getByRole('button', { name: 'Crear QR' });
     const look = () =>
       button.evaluate((el) => {
@@ -183,6 +214,8 @@ test.describe('the four layouts (#139)', () => {
     page,
   }) => {
     await signInDemo(page, 'dueño');
+    await openPlace(page, 'Dispositivos');
+    await animationsEnded(page);
     const button = page.getByRole('button', { name: 'Crear QR' });
     await button.evaluate((el) => {
       el.addEventListener(
@@ -206,7 +239,7 @@ test.describe('the four layouts (#139)', () => {
 
   test('a field in error looks different with the focus on it (#2052)', async ({ page }) => {
     await signInDemo(page, 'dueño');
-    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+    await openPlace(page, 'Inventario');
     await page.getByRole('button', { name: 'Nuevo insumo' }).click();
     const sheet = page.getByRole('dialog');
     await sheet.getByRole('button', { name: 'Guardar insumo' }).click();

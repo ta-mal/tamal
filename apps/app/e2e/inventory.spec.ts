@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Route } from '@playwright/test';
 import { expect, type Page, test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Inventario (#184), against the mock API. Every test has a storeroom of its own (`scoped.ts`):
@@ -18,19 +18,9 @@ const recipe = (page: Page, name: string) =>
 const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 
-async function openPlace(page: Page): Promise<void> {
-  const more = navigation(page).getByRole('button', { name: 'Más' });
-  if (await more.isVisible()) {
-    await more.click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Inventario/ })
-      .click();
-  } else await navigation(page).getByRole('button', { name: 'Inventario' }).click();
-}
 async function openInventory(page: Page, who: 'gerente' | 'dueño' = 'dueño'): Promise<void> {
   await signInDemo(page, who);
-  await openPlace(page);
+  await openPlace(page, 'Inventario');
   await expect(row(page, 'Aguacate Hass')).toBeVisible();
 }
 async function openRecipes(page: Page): Promise<void> {
@@ -204,8 +194,8 @@ test.describe('Insumos (#184)', () => {
     await click(page, 'Cancelar');
     await expect(page.getByText('Se perderán las 2 cantidades que escribiste.')).toBeVisible();
     await click(page, 'Seguir aquí');
-    await navigation(page).getByRole('button', { name: 'Costos' }).click();
-    await openPlace(page);
+    await openPlace(page, 'Costos');
+    await openPlace(page, 'Inventario');
     await expect(hay('Aguacate')).toHaveValue('1.5');
 
     await click(page, 'Revisar conteo');
@@ -235,7 +225,7 @@ test.describe('Insumos (#184)', () => {
     await page.unroute('**/v1/**', cut);
     await page.reload();
     await signInDemo(page, 'dueño');
-    await openPlace(page);
+    await openPlace(page, 'Inventario');
     await expect(hay('Aguacate')).toHaveValue('1.5');
     await expect(hay('Aceite vegetal')).toHaveValue('3');
     await click(page, 'Cancelar');
@@ -414,7 +404,7 @@ test('the kitchen sees no costs, throws away and neither counts nor buys', async
     }),
   );
   await signInDemo(page, 'gerente');
-  await openPlace(page);
+  await openPlace(page, 'Inventario');
   const rows = list(page).getByRole('listitem');
   await expect(rows.first()).toBeVisible();
   await expect(list(page)).not.toContainText('$');

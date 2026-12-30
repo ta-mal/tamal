@@ -2,7 +2,7 @@ import type { Locator } from '@playwright/test';
 import { expect, test } from './base';
 import { enter, lockTablet, pairByLink } from './helpers';
 import { pinLeaks } from './pin-leak';
-import { navigation, signInDemo } from './shell-helpers';
+import { navigation, signInDemo, openPlace } from './shell-helpers';
 import { giveUp, ownTeam, person } from './team';
 
 /**
@@ -63,8 +63,7 @@ test.describe('a person with no PIN is visible to a manager (#1884)', () => {
       // Laura, on her own phone: Personal, Equipo, "Agregar persona" with no PIN.
       const laura = await context.newPage();
       await signInDemo(laura, 'gerente');
-      await navigation(laura).getByRole('button', { name: 'Personal' }).click();
-      await laura.getByRole('button', { name: 'Equipo', exact: true }).click();
+      await openPlace(laura, 'Personal');
       await expect(laura.getByText('Cargando el equipo…')).toHaveCount(0);
       const form = laura.getByRole('form', { name: 'Agregar persona' });
       await form.getByLabel('Nombre').fill('Pepe');

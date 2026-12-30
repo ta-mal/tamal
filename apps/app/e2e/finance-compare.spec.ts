@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
 import { viewPill } from './finance-helpers';
-import { animationsEnded, navigation } from './shell-helpers';
+import { animationsEnded, navigation, openPlace } from './shell-helpers';
 
 /**
  * Finanzas: any period against any other (#1373), with the mock API. Read only. The demo day is
@@ -15,15 +15,7 @@ test.beforeEach(async ({ page }) => {
 async function goFinance(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Probar como dueño' }).click();
   await expect(navigation(page)).toBeVisible();
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
+  await openPlace(page, 'Finanzas');
   await expect(page.getByTestId('profit')).toBeVisible();
 }
 

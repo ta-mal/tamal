@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * The dish costing screens (#191), against the mock. The mock's costing answers are fixed and
@@ -10,16 +10,7 @@ import { navigation, signInDemo } from './shell-helpers';
 
 /** "Costos" is in the bar or rail; on a phone it sits behind "Más". */
 async function goCosting(page: Page): Promise<void> {
-  const direct = navigation(page).getByRole('button', { name: 'Costos' });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-    return;
-  }
-  await navigation(page).getByRole('button', { name: 'Más' }).click();
-  await page
-    .getByRole('dialog', { name: 'Más secciones' })
-    .getByRole('button', { name: 'Costos' })
-    .click();
+  await openPlace(page, 'Costos');
 }
 
 const LAPTOP = { width: 1280, height: 900 };
