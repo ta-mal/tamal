@@ -105,6 +105,8 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/v1/locations"): {"name": "Prueba", "timezone": "Not/AZone"},
     # A parent that does not exist: a holder gets 422 and writes nothing.
     ("POST", "/v1/menu/categories"): {"name": "Postres", "parent_id": str(uuid4())},
+    # A blank name (the contract only asks for one character): a holder gets 422 and writes nothing.
+    ("POST", "/v1/suppliers"): {"name": " "},
     # An ingredient that does not exist: a holder gets 422 and writes nothing.
     ("POST", "/v1/menu/modifier-groups"): {
         "name": "Extras",

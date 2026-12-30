@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials
 
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
@@ -556,6 +557,19 @@ def get_count_variance(id: UUID) -> inv.Variance:
 
 PURCHASING = "Purchasing"
 
+
+def _new_supplier(body: pu.SupplierCreate) -> pu.Supplier:
+    row = pu.Supplier(id=uuid4(), version=1, **body.model_dump())
+    purchasing.own_name(STATE.inventory.suppliers, row)
+    return STATE.inventory.create_supplier(body)
+
+
+def _may_write_suppliers(auth: HTTPAuthorizationCredentials | None) -> None:
+    """TM-2223, as the real API: a supplier is written only with `purchasing.write`."""
+    if P.purchasing_write not in me_of(auth.credentials if auth else "").permissions:
+        raise forbidden()
+
+
 crud(
     router,
     "/suppliers",
@@ -568,8 +582,10 @@ crud(
     items=lambda: STATE.inventory.suppliers,
     read=P.purchasing_read,
     write=P.purchasing_write,
+    guard=_may_write_suppliers,
+    settle=lambda _, row: purchasing.own_name(STATE.inventory.suppliers, row),
     what_es="supplier",
-    build=lambda b: STATE.inventory.create_supplier(b),
+    build=_new_supplier,
     once=lambda *a: purchasing.once(STATE.inventory, *a),
 )
 

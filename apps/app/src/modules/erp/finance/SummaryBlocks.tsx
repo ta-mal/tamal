@@ -72,7 +72,6 @@ export function Missing({
   return (
     <section className="finance-missing card card-glass" aria-labelledby={id}>
       <div className="finance-missing-head">
-        {/* not a heading: El mes shows this card under its own h3/h4 */}
         <p id={id} className="finance-missing-title">
           {T.missing.title}
         </p>

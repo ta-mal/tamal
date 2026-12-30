@@ -88,6 +88,8 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     -- TM-2069: an account orders, receives and cancels; what came and the status are read as the caller
                     'create_purchase_order', 'receive_purchase_order', 'cancel_purchase_order', 'replace_deliveries',
                     'order_gap', 'purchase_order_status',
+                    -- TM-2223: an account creates, changes and archives suppliers
+                    'create_supplier', 'update_supplier', 'archive_supplier',
                     -- TM-212: a member's read makes the alerts match what is wrong now; an account marks one as seen
                     'refresh_alerts', 'set_alert_seen',
                     -- TM-188: what a dish costs and the price that hits the target, read as the caller
