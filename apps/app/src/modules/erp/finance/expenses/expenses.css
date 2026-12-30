@@ -129,7 +129,7 @@
 }
 .expense-amount {
   position: sticky;
-  top: 0;
+  top: calc(-1 * var(--panel-body-top, 0px));
   z-index: 1;
   padding-block: 4px;
   background: var(--background);

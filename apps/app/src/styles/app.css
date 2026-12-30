@@ -466,7 +466,8 @@ p {
   height: 20px;
 }
 .slide-panel-body {
-  padding: 20px 24px;
+  --panel-body-top: 20px; /* what sticks to its top goes up by this, or the rest shows above it */
+  padding: var(--panel-body-top) 24px 20px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -495,6 +496,7 @@ p {
     padding: 10px 4px 10px 16px;
   }
   .slide-panel-body {
+    --panel-body-top: 16px;
     padding: 16px;
   }
   .slide-panel-foot {

@@ -475,6 +475,22 @@ test('C5: with less motion everything is there at once', async ({ page }) => {
   expect(different((await bar.widths())[SUPPLIES])).toBe(1);
 });
 
+test('on a short phone the amount stays right under the title, with no key above it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openExpenses(page);
+  const panel = await openPanel(page);
+  await panel.locator('.slide-panel-body').evaluate((body) => {
+    body.scrollTop = 200;
+  });
+  const gap = await panel.evaluate((dialog) => {
+    const box = (what: string) => dialog.querySelector(what)?.getBoundingClientRect();
+    return (box('.expense-amount')?.top ?? NaN) - (box('.slide-panel-head')?.bottom ?? NaN);
+  });
+  expect(Math.abs(gap)).toBeLessThan(1);
+});
+
 test('axe finds nothing on the question, the tabs or the bar', async ({ page }) => {
   await openExpenses(page);
   await tab(page, 'Nómina').click();
