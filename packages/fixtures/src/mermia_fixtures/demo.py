@@ -12,7 +12,7 @@ Demo PINs (mock and local seed only): Marisol 1111 (manager), Beto 2222 (cashier
 """
 
 import datetime as dt
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from uuid import UUID, uuid5
 
@@ -989,14 +989,15 @@ def _in_purchase_unit(key: str, qty: Decimal) -> str:
     return f"{shown.normalize():f} {unit}"
 
 
-def reorder() -> pu.ReorderSuggestions:
+def reorder(have: Mapping[UUID, Decimal], coming: Mapping[UUID, Decimal]) -> pu.ReorderSuggestions:
+    """What to order with this stock (what is not in `have` has none) and this much on order."""
     by_supplier: dict[str, list[pu.ReorderLine]] = {}
     text: dict[str, list[str]] = {}
     for key, stock in t.STOCK.items():
-        now = t.on_hand(key)
-        if key == r.SALSA_VERDE or now >= stock.min_qty:
+        now, ordered = have.get(ING[key], D(0)), coming.get(ING[key], D(0))
+        need = stock.max_qty - max(now, D(0)) - ordered
+        if key == r.SALSA_VERDE or now >= stock.min_qty or need <= 0:
             continue
-        need = stock.max_qty - now
         cost = unit_cost(key)
         supplier = t.INGREDIENTS[key].supplier
         by_supplier.setdefault(supplier, []).append(
@@ -1004,6 +1005,7 @@ def reorder() -> pu.ReorderSuggestions:
                 ingredient_id=ING[key],
                 name=_name(key),
                 on_hand=now,
+                on_order=ordered,
                 min_qty=stock.min_qty,
                 max_qty=stock.max_qty,
                 suggested_qty=need,
@@ -1036,8 +1038,8 @@ CAPTURE_USAGE = pu.CaptureUsage(
 # Costing -------------------------------------------------------------------------------------
 
 
-def _net(price: int) -> int:
-    return int((D(price) / (1 + t.TAX_RATE)).quantize(D(1), rounding=ROUND_HALF_UP))
+def _net(price: int, rate: Decimal = t.TAX_RATE) -> int:
+    return int((D(price) / (1 + rate)).quantize(D(1), rounding=ROUND_HALF_UP))
 
 
 def _cost_on(code: str, on: dt.date = TODAY) -> int:
@@ -1073,7 +1075,7 @@ def dish_at_cost(
 ) -> f.DishCost:
     """A dish that costs `cost` centavos a portion; None: no recipe, or a price is missing."""
     target, source = target_of
-    net = _net(item.price)
+    net = _net(item.price, item.tax_rate)
     if cost is None:
         return f.DishCost(
             menu_item_id=item.id,
@@ -1093,7 +1095,9 @@ def dish_at_cost(
         )
     )
     suggested = (
-        int((D(cost) / (target / 100) * (1 + t.TAX_RATE) / 100).quantize(D(1), rounding=ROUND_UP))
+        int(
+            (D(cost) / (target / 100) * (1 + item.tax_rate) / 100).quantize(D(1), rounding=ROUND_UP)
+        )
         * 100
     )
     return f.DishCost(

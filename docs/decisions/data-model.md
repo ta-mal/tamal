@@ -6,7 +6,8 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `20261222160000_card_terminals.sql`; class L, `finance.read`, written with `settings.manage`, never deleted) waits on ERMO's approval; `sales_goal` (TM-1357, contract v0.70.0) waits on ERMO's approval; migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315; POS orders into the sales facts with TM-291 (#291), counting from each location's cut-over date (decided 2026-12-07). Contract v0.6 defines the routes that set the date and clear a hold; no real route serves them yet (#312).
 
-- 2026-12-29: with TM-2056 (proposed, both founders approve): migration `20261230102056_expense_category_colors.sql` adds the enum `app.palette_color`, `expense_category.color` (not null; the trigger `fill_color` picks the least used one when a row comes without it) and the key `chart_colors` of `tenant.settings`. Entry in `contracts-api.md`.
+- 2026-12-29: TM-2069 (in progress, branch `TM-2069`, migration `20261230102059_purchase_orders.sql`): `purchase_order` and `purchase_order_line` (94 tables now), four columns on `purchase_doc` and `purchase_line`; Arturo merges it without waiting for Guillermo, who has not reviewed it. Entry below.
+- 2026-12-29: with TM-2056 (Arturo merged it in #2145 without waiting for ERMO, who has not reviewed it): migration `20261230102056_expense_category_colors.sql` adds the enum `app.palette_color`, `expense_category.color` (not null; the trigger `fill_color` picks the least used one when a row comes without it) and the key `chart_colors` of `tenant.settings`. Entry in `contracts-api.md`.
 - 2026-12-27: #1687 (in progress, branch `TM-1687-refunds-in-sales`, no contract change, migration `20261229050100_sales_dish_refunds.sql`): a dish refund is a `sale_ticket` of its own with negative amounts; the new column `sale_ticket.refund_of` names the ticket it refunds, and a refund never counts as a ticket. `app.v_item_sales_daily` gains `refunded_units` and `refunded_net` (positive; `units` and `net` are already net of them). Rules in `money.md`, entry "A dish refund is subtracted from the sales on the day it was refunded".
 - 2026-12-27: in the TM-1605 PR (migration `20261227180000_remake_uses_stock.sql`, no contract change): a remade dish ("Rehacer") takes its ingredients from stock again as waste, once per event (entry below, proposed). Part 2 of #1605, the floor tile, is not in it.
 - 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
@@ -47,6 +48,28 @@ Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `2026
 - 2026-12-08: DECIDED by ERMO, in chat (option `warn`, "Wait for date"): a branch with no cut-over date keeps tablet sales out of reports until the date is set, with a notice. `mermia_api.pos.sales_rules.NO_DATE = warn` is now his decision; "Decides: ERMO" above and the "proposed" and "Still open" lines are superseded.
 
 ## Decisions
+
+### 2026-12-29 · A purchase order is its own table and each delivery is a purchase: TM-2069
+
+- Status: proposed (Guillermo has not confirmed)
+- Recorded by: the TM-2069 ticket (its assumptions) and its branch, author Arturo; the points marked * are his agent's choice.
+- Why: ordering is not receiving. A purchase was only a draft, confirmed or reversed, so nobody could see what was still to come.
+- What it means:
+  - `purchase_order` and `purchase_order_line` move nothing. A delivery is a confirmed `purchase_doc`, entered by the same code as a receipt (`app.enter_goods`), whose lines name the order's lines.
+  - What came, what is pending and the status are never stored*: they are read from the deliveries that stand, so reversing one needs no second write.
+  - More than what was ordered can come and is said (`extra_base`). An order with nothing pending takes no more (`409`)*, so one delivery typed by two people enters once.
+  - Cancelling is only for what is pending; an order that came whole answers `409`*.
+  - An invoice saved over a delivery (`same_goods`) stands for it (`purchase_doc.replaced_by_purchase_id`), and its quantity wins over the one typed by hand, both ways: when it
+    brings less, the rest is pending again; when it brings more, that counts. Decided by Arturo (in chat, 2026-12-29). It holds too for a delivery that was
+    reversed before the invoice was saved*. When one invoice replaces several deliveries, its quantity of each ingredient is shared among them in the
+    proportion they were typed (`purchase_line.invoiced_qty_base`)*.
+    An ingredient of the order that nobody typed and the invoice brings counts too, for the first line still pending*.
+    Known limits: that ingredient is not split when the invoice replaces deliveries of several orders that wait for it, so the first takes all of it and the others stay pending;
+    a standing delivery with an ingredient the invoice does not bring is not the same goods (`422`, the rule from before), so one delivery split over two
+    invoices cannot be replaced; `same_goods` sent again for an invoice already saved without it changes nothing when the delivery is reversed; and an invoice reversed and imported again is a new document, so the order stays pending unless `same_goods` names the delivery again.
+  - A difference of up to a hundred-thousandth of what was ordered, and never more than 0.01 of the base unit, is rounding and not something pending or extra*.
+  - The IVA box is per line (`purchase_line.includes_iva`)*, as one delivery can mix both.
+- Links: #2069, #2070, `supabase/migrations/20261230102059_purchase_orders.sql`, `apps/api/tests/pos/test_purchase_orders_route_db.py`.
 
 ### 2026-12-27 · A remake takes its ingredients from stock as waste: TM-1605
 

@@ -8,6 +8,7 @@ import { DishCosting } from './costing/DishCosting';
 import { ExpensesHome } from './finance/expenses/ExpensesHome';
 import { FinanceSummary } from './finance/FinanceSummary';
 import { ReportsOnTablet } from './ReportsOnTablet';
+import { ShiftList } from './reports/ShiftList';
 import { InventoryHome } from './inventory/InventoryHome';
 import type { InventoryAccess } from './inventory/kit';
 import { askNewExpense, canRecordExpense } from './finance/expenses/expenses';
@@ -97,6 +98,7 @@ export default function ErpModule(props: ModuleScreenProps) {
     built.counts = home;
     built.purchases = home;
   }
+  if (admin !== null && props.moduleId === 'reports') built.shifts = <ShiftList admin={admin} />;
   // #1859: on a PIN tablet Reportes says where the full reports will be and opens Ventas de hoy
   const reportsNote = admin === null && tablet !== null && props.moduleId === 'reports';
   if (reportsNote) {

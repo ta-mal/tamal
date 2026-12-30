@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
+from tamal_contracts.catalog import MenuItem
 from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page, PaletteColor
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import alerts, costs, demo, ingredient_import, losses, purchasing
@@ -707,21 +708,112 @@ def get_capture_usage() -> pu.CaptureUsage:
     tags=[PURCHASING],
     summary="What to order, grouped by supplier",
     description="Every ingredient under its minimum, with the quantity that takes it to its "
-    "maximum.",
+    "maximum once what is on order comes; one that needs no more is left out.",
     **perm(P.purchasing_read),
 )
 def get_reorder_suggestions(location_id: LocationId) -> pu.ReorderSuggestions:
-    return demo.reorder()
+    held = STATE.inventory
+    have = {i.id: held.on_hand(i.id) for i in held.raw()}
+    return demo.reorder(have, purchasing.on_order(held, location_id))
+
+
+@router.get(
+    "/purchase-orders",
+    tags=[PURCHASING],
+    summary="List purchase orders",
+    description="The newest first.",
+    **perm(P.purchasing_read),
+)
+def list_purchase_orders(
+    location_id: OptionalLocation = None,
+    status: Annotated[pu.PurchaseOrderStatus | None, Query()] = None,
+    supplier_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 50,
+    cursor: CursorParam = None,
+) -> Page[pu.PurchaseOrder]:
+    held = STATE.inventory
+    rows = [
+        x
+        for x in (purchasing.order_shown(held, id) for id in reversed(held.orders))
+        if status in (None, x.status)
+        and location_id in (None, x.location_id)
+        and supplier_id in (None, x.supplier_id)
+    ]
+    return page(rows, limit, cursor)
+
+
+@router.post(
+    "/purchase-orders",
+    tags=[PURCHASING],
+    status_code=201,
+    summary="Save a purchase order",
+    description="Only saves what was asked for: it is not sent to the supplier, and it moves no "
+    "stock, no cost and no expense.",
+    **perm(P.purchasing_write),
+)
+def create_purchase_order(
+    body: pu.PurchaseOrderCreate, idempotency_key: IdempotencyKey = None
+) -> pu.PurchaseOrder:
+    held, said = STATE.inventory, body.model_dump_json()
+    return purchasing.once(held, idempotency_key, said, lambda: purchasing.order(held, body))
+
+
+@router.get(
+    "/purchase-orders/{id}",
+    tags=[PURCHASING],
+    summary="Read a purchase order",
+    **perm(P.purchasing_read),
+)
+def get_purchase_order(id: UUID) -> pu.PurchaseOrder:
+    return purchasing.order_shown(STATE.inventory, id)
+
+
+@router.post(
+    "/purchase-orders/{id}/receipts",
+    tags=[PURCHASING],
+    status_code=201,
+    summary="Receive a delivery of an order",
+    description="Saved as a confirmed purchase: stock rises and each ingredient's cost becomes "
+    "what was paid, without IVA, over the quantity. More than what was ordered can come. An order "
+    "with nothing pending takes no more (`409`). Undo it with `POST /v1/purchases/{id}/reverse`.",
+    **perm(P.purchasing_write),
+)
+def receive_purchase_order(
+    id: UUID, body: pu.PurchaseOrderReceipt, idempotency_key: IdempotencyKey = None
+) -> pu.Purchase:
+    held, said = STATE.inventory, f"{id} {body.model_dump_json()}"
+    return purchasing.once(held, idempotency_key, said, lambda: purchasing.deliver(held, id, body))
+
+
+@router.post(
+    "/purchase-orders/{id}/cancel",
+    tags=[PURCHASING],
+    summary="Cancel what is pending of an order",
+    description="What came stays, with its purchases. Cancelling twice does nothing; an order that "
+    "came whole has nothing to cancel (`409`).",
+    **perm(P.purchasing_write),
+)
+def cancel_purchase_order(id: UUID) -> pu.PurchaseOrder:
+    return purchasing.cancel_order(STATE.inventory, id)
 
 
 # Costing -------------------------------------------------------------------------------------
 
 
+def _made_dishes() -> dict[UUID, MenuItem]:
+    """The dishes created since the mock started that are on the menu."""
+    return {m.id: m for m in STATE.full_menu() if m.id not in demo.ITEM and m.is_active}
+
+
 def _dish_costs(category_id: UUID | None = None) -> list[f.DishCost]:
-    return [
-        STATE.inventory.dish_cost(r.menu_item_id, r, demo.ITEM.get(r.menu_item_id))
-        for r in demo.dish_costs(category_id, lambda m: STATE.target_of(m.id))
+    made = _made_dishes()
+    rows = demo.dish_costs(category_id, lambda m: STATE.target_of(m.id)) + [
+        demo.dish_at_cost(m, None, STATE.target_of(m.id))
+        for m in made.values()
+        if category_id is None or m.category_id == category_id
     ]
+    items = demo.ITEM | made
+    return [STATE.inventory.dish_cost(r.menu_item_id, r, items.get(r.menu_item_id)) for r in rows]
 
 
 @router.get(
@@ -756,10 +848,15 @@ def get_dish_cost(
     location_id: LocationId,
     as_of: Annotated[dt.date | None, Query(description="None = today.")] = None,
 ) -> f.DishCostDetail:
-    detail = demo.dish_cost_detail_of(menu_item_id, lambda m: STATE.target_of(m.id))
-    if detail is None:
+    made = _made_dishes().get(menu_item_id)
+    if made is not None:
+        bare = demo.dish_at_cost(made, None, STATE.target_of(made.id))
+        detail = f.DishCostDetail(**bare.model_dump(), as_of=demo.TODAY, components=[])
+        return STATE.inventory.dish_detail(detail, made)
+    found = demo.dish_cost_detail_of(menu_item_id, lambda m: STATE.target_of(m.id))
+    if found is None:
         raise not_found("menu item")
-    return STATE.inventory.dish_detail(detail)
+    return STATE.inventory.dish_detail(found, demo.ITEM.get(menu_item_id))
 
 
 # Finance -------------------------------------------------------------------------------------

@@ -176,6 +176,12 @@ class InventoryState:
         self.last_payment_method: PaymentMethod | None = None
         self.expenses: list[f.Expense] = list(demo.EXPENSES)
         self.purchase_expenses: dict[UUID, set[UUID]] = {}
+        # What was ordered (`purchasing`), as it was saved; the deliveries by the order's line: the
+        # purchase and what it brought. And the invoice that was saved over a delivery.
+        self.orders: dict[UUID, pu.PurchaseOrder] = {}
+        self.deliveries: dict[UUID, list[tuple[UUID, Decimal]]] = {}
+        self.replaced: dict[UUID, UUID] = {}
+        self.order_keys: dict[str, tuple[str, pu.PurchaseOrder | pu.Purchase]] = {}
         self.counts: dict[UUID, inv.Count] = {c.id: c for c in (before, demo.count())}
         # What each import (`ingredient_import`) changed, by id: before and after. And its answer
         # by `Idempotency-Key`: a retry is the same import.
@@ -277,9 +283,9 @@ class InventoryState:
             update={"menu_item_id": item_id, "name": row.name, "category_id": row.category_id}
         )
 
-    def dish_detail(self, detail: f.DishCostDetail) -> f.DishCostDetail:
+    def dish_detail(self, detail: f.DishCostDetail, item: MenuItem | None) -> f.DishCostDetail:
         id = detail.menu_item_id
-        now = self.dish_cost(id, detail, demo.ITEM.get(id))
+        now = self.dish_cost(id, detail, item)
         recipe = self.recipes.get(id)
         if now is detail and (recipe is None or recipe.id == detail.recipe_id):
             return detail
@@ -456,17 +462,36 @@ class InventoryState:
     def receive(self, body: inv.ReceiptCreate) -> pu.Purchase:
         if body.id is not None and body.id in self.purchases:
             return self.purchases[body.id]
-        row = self.ingredient(body.ingredient_id)
+        return self.enter_typed([body], body.id or uuid4())
+
+    def bought(self, id: UUID, qty: Decimal, unit: str) -> tuple[inv.Ingredient, Decimal]:
+        """An ingredient that can be bought now, and the quantity in its base unit."""
+        row = self.ingredient(id)
         if row.is_prepared:
             raise _refused("a preparation is not bought", "Una preparación no se compra.")
-        qty = self.base(row, body.qty, body.unit)
-        if qty <= 0:
+        if not row.is_active:
+            raise _refused("archived", f"«{row.name}» está archivado: actívalo primero.")
+        base = self.base(row, qty, unit)
+        if base <= 0:
             raise _refused("qty must be above 0", "Escribe una cantidad mayor que 0.")
-        net = D(body.paid) / 100 / (D("1.16") if body.includes_iva else 1)
-        now, id = _now(), body.id or uuid4()
+        return row, base
+
+    def enter_typed(
+        self, goods: list[inv.ReceiptCreate], id: UUID, order: pu.PurchaseOrder | None = None
+    ) -> pu.Purchase:
+        """What came in, typed by hand, as one purchase."""
+        came = []
+        for x in goods:
+            net = D(x.paid) / 100 / (D("1.16") if x.includes_iva else 1)
+            came.append((x, *self.bought(x.ingredient_id, x.qty, x.unit), net))
+        now = _now()
+        subtotal, paid = sum(_cents(net) for *_, net in came), sum(x.paid for x in goods)
         made = pu.Purchase(
             id=id,
-            location_id=body.location_id,
+            location_id=goods[0].location_id,
+            supplier_id=order.supplier_id if order else None,
+            supplier_name=order.supplier_name if order else None,
+            purchase_order_id=order.id if order else None,
             status=pu.PurchaseStatus.confirmed,
             capture=pu.CaptureMethod.manual,
             document_date=_today(),
@@ -477,27 +502,29 @@ class InventoryState:
                     description=row.name,
                     ingredient_id=row.id,
                     match=pu.LineMatch.matched,
-                    qty=body.qty,
-                    unit=body.unit,
-                    unit_price=_six(net / body.qty),
+                    qty=x.qty,
+                    unit=x.unit,
+                    unit_price=_six(net / x.qty),
                     line_total=_cents(net),
                     qty_base=qty,
                     ingredient_name=row.name,
                     base_unit=row.base_unit,
                 )
+                for x, row, qty, net in came
             ],
-            subtotal=_cents(net),
-            tax=body.paid - _cents(net),
-            total=body.paid,
+            subtotal=subtotal,
+            tax=paid - subtotal,
+            total=paid,
             created_by=demo.MARISOL,
             confirmed_by=demo.MARISOL,
             confirmed_at=now,
             version=1,
         )
         self.purchases[id] = made
-        price = _six(net / qty) if body.paid else row.current_cost
-        self._set_price(id, row.id, price, body.includes_iva)
-        self._move(inv.MovementKind.purchase, inv.MovementSource.purchase, id, row.id, qty)
+        for x, row, qty, net in came:
+            price = _six(net / qty) if x.paid else row.current_cost
+            self._set_price(id, row.id, price, x.includes_iva)
+            self._move(inv.MovementKind.purchase, inv.MovementSource.purchase, id, row.id, qty)
         return made
 
     def _named(self, purchase: pu.Purchase) -> pu.Purchase:

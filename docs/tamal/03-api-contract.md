@@ -1229,6 +1229,11 @@ tenant at a location they can see: the count list answers
 | PATCH | `/v1/purchases/{id}` | Edit a draft purchase | `purchasing.write` |
 | POST | `/v1/purchases/{id}/confirm` | Confirm a purchase | `purchasing.write` |
 | POST | `/v1/purchases/{id}/reverse` | Reverse a confirmed purchase | `purchasing.write` |
+| GET | `/v1/purchase-orders` | List purchase orders | `purchasing.read` |
+| POST | `/v1/purchase-orders` | Save a purchase order | `purchasing.write` |
+| GET | `/v1/purchase-orders/{id}` | Read a purchase order | `purchasing.read` |
+| POST | `/v1/purchase-orders/{id}/cancel` | Cancel what is pending of an order | `purchasing.write` |
+| POST | `/v1/purchase-orders/{id}/receipts` | Receive a delivery of an order | `purchasing.write` |
 | GET | `/v1/purchasing/capture-usage` | Photo captures used this month | `purchasing.read` |
 | GET | `/v1/purchasing/reorder-suggestions` | What to order, grouped by supplier | `purchasing.read` |
 | GET | `/v1/suppliers` | List suppliers | `purchasing.read` |
@@ -2778,7 +2783,9 @@ does (`tamal_pos_core.payment_shifts` is the same list). What a snapshot does no
 order with no payment into a shift of the location (a courtesy, a cancelled order, an order
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
-is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
+is carried (`shift_orders`), and since TM-1844 (proposed) those of the 6 business days before it too (a device keeps
+them 7 business days, so "Cuentas cerradas" finds a regular's last order; the read is the same location-scoped one by the device's
+token, so no one reads more than before, only more days); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
 The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since
 #1824 (proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
 shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
@@ -4323,7 +4330,8 @@ with `location_id` it keeps the prices, which are every location's.
   their payments name (`payment_shifts`), not the orders with no payment into a shift of the
   location that other devices closed or cancelled before it arrived (a courtesy, a cancelled
   order, an order paid only into another location's shift; since v0.97.0, #1507, only those of
-  an earlier business day: the day's closed orders are in `shift_orders`). Its own printed sum can lack their
+  an earlier business day: the day's closed orders are in `shift_orders`, and since TM-1844
+  (proposed), those of the 6 days before it too: only those older than 7 business days). Its own printed sum can lack their
   sales, courtesies, voids and cancellations, and their stray payments; the server's report
   (section 5.5) has them. Nor does it carry the shift open where an order first ended unpaid
   and was later reopened and paid (rule 1 sends it there by rule 2) when no payment names that
