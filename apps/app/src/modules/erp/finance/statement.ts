@@ -1,8 +1,9 @@
-/** The pure rules of Finanzas › Desglose (#1354): the income statement and the figures on it. */
+/** The pure rules of the full account of Finanzas (#1354): the income statement and the figures on it. */
 import type { ExpenseCategory, StatementLines } from '@tamal/api-client';
 import {
   type DateRange,
   isLoss,
+  marginOf,
   percentOf,
   pesos,
   previousName,
@@ -59,7 +60,7 @@ function categoryRows(now: StatementLines, before: StatementLines): DetailRow[] 
 }
 
 /** One row per card terminal of either period, the largest first; none without a named one. */
-function terminalRows(now: StatementLines, before: StatementLines): DetailRow[] {
+export function terminalRows(now: StatementLines, before: StatementLines): DetailRow[] {
   const [is, was] = [now.card_fees_by_terminal, before.card_fees_by_terminal];
   const all = new Map([...was, ...is].map((t) => [t.terminal_id, t]));
   if ([...all.keys()].every((id) => id === null)) return [];
@@ -95,7 +96,8 @@ export function statementRows(
 ): Row[] {
   const row = (r: DetailRow, detail: DetailRow[] = []): Row => ({
     ...r,
-    pct: percentOf(r.value, now.net_sales),
+    // the margin is the server's own, so it says the same as the board
+    pct: r.key === 'net_profit' ? marginOf(now.net_margin_pct) : percentOf(r.value, now.net_sales),
     loss: r.key === 'net_profit' && r.value < 0,
     total: r.key === 'gross_profit' || r.key === 'net_profit',
     detail,
@@ -174,32 +176,13 @@ export function breakEven(l: StatementLines, kinds: Kinds | null): number | null
   return Math.round(((l.payroll + fixed) * l.net_sales) / left);
 }
 
-export interface PrimeCost {
-  /** Supplies, waste, inventory shortage and payroll as % of sales, one decimal. */
-  pct: number;
-  previous: number | null;
-  /** Points moved against the previous period. */
-  moved: number | null;
-  /** Above the normal range (55–65 %). */
-  high: boolean;
-}
-const primePct = (l: StatementLines): number | null =>
+/** Supplies, waste, inventory shortage and payroll as % of sales, one decimal; null without sales. */
+export const primeCost = (l: StatementLines): number | null =>
   l.net_sales > 0
     ? Math.round(
         ((l.cost_of_goods + l.waste_value + l.inventory_shortage + l.payroll) * 1000) / l.net_sales,
       ) / 10
     : null;
-export function primeCost(now: StatementLines, before: StatementLines | null): PrimeCost | null {
-  const pct = primePct(now);
-  if (pct === null) return null;
-  const previous = before === null ? null : primePct(before);
-  return {
-    pct,
-    previous,
-    moved: previous === null ? null : Math.round((pct - previous) * 10) / 10,
-    high: pct > 65,
-  };
-}
 
 /** "Esta semana" / "Semana pasada": the column heads, from the same names Resumen says. */
 export function headers(

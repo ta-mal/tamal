@@ -5,7 +5,7 @@ import '../../pos/orderSheet.css';
 import {
   addDays,
   comparedRange,
-  type CompareMode,
+  type CompareChoice,
   customError,
   customRange,
   datesText,
@@ -19,11 +19,11 @@ import { SUMMARY_ES } from './summaryStrings';
 
 const T = SUMMARY_ES.panel;
 const PERIODS: readonly Period[] = ['day', 'week', 'month', 'year', 'custom'];
-const MODES: readonly CompareMode[] = ['previous', 'year', 'other'];
+const MODES: readonly CompareChoice[] = ['none', 'previous', 'year', 'other'];
 
 export interface Choice {
   period: Period;
-  mode: CompareMode;
+  mode: CompareChoice;
   /** Chosen dates (`custom`) and the start of "Otras fechas" (`other`). */
   from: string;
   to: string;
@@ -161,11 +161,13 @@ export function PeriodSheet({
               />
               <span>
                 <strong>{T[m]}</strong>
-                <span>
-                  {m === 'other'
-                    ? T.otherHint
-                    : range !== null && datesText(comparedRange(period, range, m))}
-                </span>
+                {m !== 'none' && (
+                  <span>
+                    {m === 'other'
+                      ? T.otherHint
+                      : range !== null && datesText(comparedRange(period, range, m))}
+                  </span>
+                )}
               </span>
             </label>
           ))}

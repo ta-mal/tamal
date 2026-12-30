@@ -24,7 +24,7 @@ async function openTypes(page: Page): Promise<void> {
 }
 async function openExpense(page: Page): Promise<Locator> {
   await openPlace(page, 'Finanzas');
-  await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await page.getByRole('button', { name: /Nuevo gasto/ }).click();
   const sheet = panel(page, 'Nuevo gasto');
   await expect(sheet).toBeVisible();

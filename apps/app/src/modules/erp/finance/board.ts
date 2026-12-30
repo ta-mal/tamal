@@ -1,0 +1,177 @@
+/** The pure rules of Finanzas › Resumen as a board (#2058): the costs, their detail and the chart. */
+import type { PaletteColor, StatementLines, StatementPeriod } from '@tamal/api-client';
+import { shares } from '../../../ui/shares';
+import { upper } from './daily';
+import { addDays, type ChartUnit } from './periods';
+import { terminalRows } from './statement';
+import { formatCentavos } from '../../../strings';
+import { type DateRange, dayMonth, marginOf, monthShort, pesos, weekdayShort } from './summary';
+
+export type CostKey = 'supplies' | 'payroll' | 'expenses' | 'fees';
+export const COST_KEYS: readonly CostKey[] = ['supplies', 'payroll', 'expenses', 'fees'];
+export type CostColors = Record<CostKey, PaletteColor>;
+/** The colours a restaurant starts with (`chart_colors`), for when they cannot be read. */
+export const STARTER_COLORS: CostColors = {
+  supplies: 'naranja',
+  payroll: 'lila',
+  expenses: 'celeste',
+  fees: 'rosa',
+};
+
+const COST_OF: Record<CostKey, (l: StatementLines) => number> = {
+  supplies: (l) => l.cost_of_goods + l.waste_value + l.inventory_shortage,
+  payroll: (l) => l.payroll,
+  expenses: (l) => l.expenses,
+  fees: (l) => l.card_fees,
+};
+
+export interface Costs {
+  /** The sum of the parts: exactly what the statement takes from the sales. */
+  total: number;
+  /** `share`: whole percents that add up to 100 (`shares`), or null when `divides` is false. */
+  parts: { key: CostKey; value: number; share: string | null }[];
+  /**
+   * False without costs, and when one is below zero (the counts found more than they lacked): the
+   * parts are not slices of the total then, so none says a percent.
+   */
+  divides: boolean;
+}
+export function costs(l: StatementLines): Costs {
+  const values = COST_KEYS.map((key) => COST_OF[key](l));
+  const total = values.reduce((sum, v) => sum + v, 0);
+  const divides = total > 0 && values.every((v) => v >= 0);
+  const percents = shares(values);
+  return {
+    total,
+    divides,
+    parts: COST_KEYS.map((key, i) => ({
+      key,
+      value: values[i] ?? 0,
+      share: divides ? (percents[i] ?? null) : null,
+    })),
+  };
+}
+
+export interface DetailLine {
+  key: string;
+  label: string;
+  value: number;
+  note?: [string, string];
+}
+/**
+ * What a cost is made of, as far as the statement says. It gives payroll as one amount, and the
+ * card fees too when no terminal has a name: those go by the periods of the chart.
+ */
+export function costDetail(
+  key: CostKey,
+  total: StatementPeriod,
+  periods: readonly StatementPeriod[],
+  unit: ChartUnit,
+  today: string,
+): DetailLine[] {
+  const l = total.lines;
+  if (key === 'supplies') {
+    const count = l.inventory_shortage;
+    return [
+      { key: 'cost_of_goods', label: 'Costo de insumos', value: l.cost_of_goods },
+      { key: 'waste_value', label: 'Merma', value: l.waste_value },
+      ...(count === 0
+        ? []
+        : [
+            {
+              key: 'inventory_shortage',
+              label: count < 0 ? 'Sobrante de inventario' : 'Faltantes de inventario',
+              value: count,
+            },
+          ]),
+    ];
+  }
+  if (key === 'expenses') {
+    return l.expenses_by_category.map((c) => ({
+      key: c.category_id,
+      label: c.name,
+      value: c.amount,
+    }));
+  }
+  const named = key === 'fees' ? terminalRows(l, l) : [];
+  if (named.length > 0) return named;
+  if (periods.length < 2) return []; // it would only repeat the total
+  const labels = periodLabels(periods, unit, today);
+  return periods.map((p, i) => ({
+    key: p.start,
+    label: labels[i] ?? '',
+    value: COST_OF[key](p.lines),
+  }));
+}
+
+/** Room for a figure over the highest point and under the lowest, in percent of the plot. */
+const OVER = 14;
+const UNDER = 12;
+/** Where an amount goes in the chart, in percent from the bottom, and where zero is. */
+export function plot(points: readonly (readonly [sales: number, profit: number])[]): {
+  at: (value: number) => number;
+  zero: number;
+} {
+  const all = points.flat();
+  const top = Math.max(0, ...all);
+  const low = Math.min(0, ...all);
+  const under = low < 0 ? UNDER : 0;
+  const at = (value: number) => under + ((value - low) / (top - low || 1)) * (100 - OVER - under);
+  return { at, zero: at(0) };
+}
+
+const dayOf = (date: string): string => String(Number(date.slice(8)));
+const lastOfMonth = (date: string): boolean => addDays(date, 1).endsWith('-01');
+/** "28–30 dic", "30 nov–6 dic"; one day alone "1 dic". */
+const datesShort = ({ start, end }: DateRange): string =>
+  start === end
+    ? dayMonth(end)
+    : `${start.slice(0, 7) === end.slice(0, 7) ? dayOf(start) : dayMonth(start)}–${dayMonth(end)}`;
+
+/**
+ * The name of each point of the chart: "Lun 28" and today "Hoy"; "21–27 dic"; "Nov", or "1–20 dic"
+ * for a part of a month. A week and a part of a month say their dates, so a short one is not read
+ * as a fall. Months of two years say the year.
+ */
+export function periodLabels(
+  periods: readonly DateRange[],
+  unit: ChartUnit,
+  today: string,
+): string[] {
+  const years = new Set(periods.flatMap((p) => [p.start.slice(0, 4), p.end.slice(0, 4)]));
+  return periods.map((p) => {
+    if (unit === 'day') {
+      return p.start === today ? 'Hoy' : upper(`${weekdayShort(p.start)} ${dayOf(p.start)}`);
+    }
+    if (unit === 'week') return datesShort(p);
+    const whole = p.start.endsWith('-01') && lastOfMonth(p.end);
+    const name = whole ? upper(monthShort(p.start)) : datesShort(p);
+    return years.size > 1 ? `${name} ${p.end.slice(0, 4)}` : name;
+  });
+}
+
+/** A letter of a name under the chart, in pixels, and the room between two names. */
+const LETTER = 7;
+const GAP = 6;
+/** Half the width of a name: the first and the last stay that far from the sides of the chart. */
+export const labelHalf = (label: string): number => (label.length * LETTER) / 2;
+/** One of every how many points says its name in a chart this wide, so no two touch. */
+export function labelStep(labels: readonly string[], width: number): number {
+  const each = width / labels.length;
+  const half = Math.max(...labels.map(labelHalf));
+  // the name at a side is pushed in, towards the next one
+  return Math.max(1, Math.ceil((2 * half + GAP + Math.max(0, half - each / 2)) / each));
+}
+
+/** Whole pesos, with the minus the screen uses. */
+export const signedPesos = (c: number): string => (c < 0 ? `−${pesos(-c)}` : pesos(c));
+
+/** To the centavo, for the amounts that are read as a sum: whole pesos would miss it by one. */
+export const exactPesos = (c: number): string =>
+  `${c < 0 ? '−' : ''}${formatCentavos(Math.abs(c)).replace(/\.00$/, '')}`;
+
+/** The statement's own `net_margin_pct`, with one decimal; a dash when it has none. */
+export const marginText = (pct: string | null | undefined): string => {
+  const margin = marginOf(pct);
+  return margin === null ? '—' : `${margin}%`;
+};

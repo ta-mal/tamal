@@ -1,9 +1,8 @@
 import type { Dashboard } from '@tamal/api-client';
 import { worstOnly } from './dishes';
+import { signedPesos } from './board';
 import { pesos } from './summary';
 import { DISHES_ES as T } from './summaryStrings';
-
-const signedPesos = (c: number) => (c < 0 ? `−${pesos(-c)}` : pesos(c));
 
 /**
  * "Mayor utilidad" and "Menor utilidad" (#1112, option B): two small cards, the dish that leaves the most

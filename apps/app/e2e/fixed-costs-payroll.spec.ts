@@ -3,7 +3,7 @@ import { expect, type Page, test } from './base';
 import { animationsEnded, signInDemo, openPlace } from './shell-helpers';
 
 /**
- * Finanzas › Gastos y nómina › Costos fijos and Nómina (#1117) against the mock API (it answers
+ * Finanzas › Gastos › Costos fijos and Nómina (#1117) against the mock API (it answers
  * a create with the stored row but keeps no memory; the screen shows the API's own answer).
  * Screenshots go where SHOTS says (not committed).
  */
@@ -12,7 +12,7 @@ const SHOTS = process.env.TAMAL_SHOTS_DIR;
 async function openView(page: Page, view: 'Costos fijos' | 'Nómina'): Promise<void> {
   await signInDemo(page, 'dueño');
   await openPlace(page, 'Finanzas');
-  await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   // Gastos stays the default view
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
   await page.getByRole('tab', { name: view }).click();

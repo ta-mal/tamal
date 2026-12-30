@@ -10,24 +10,6 @@ export interface DateRange {
 }
 /** What the previous window is, so the screen can name it ("vs el sábado pasado"). */
 export type PreviousKind = 'weekday' | 'week' | 'month' | 'before';
-export type Direction = 'up' | 'down' | 'same';
-/** good: better for the business; watch: look at it (amber, never the loss red); neutral. */
-export type Tone = 'good' | 'watch' | 'neutral';
-export interface MoneyChange {
-  direction: Direction;
-  tone: Tone;
-  sign: '+' | '−' | '';
-  /** Centavos, always >= 0. */
-  amount: number;
-}
-export interface PointsChange {
-  direction: Direction;
-  tone: Tone;
-  sign: '+' | '−' | '';
-  /** Percent points with one decimal, as text. */
-  points: string;
-}
-
 const DAY = 86_400_000;
 const utc = (s: string): number => {
   const [y = 0, m = 1, d = 1] = s.split('-').map(Number);
@@ -102,43 +84,6 @@ export function previousName(range: DateRange): string {
   return 'el periodo anterior';
 }
 
-function toneOf(direction: Direction, upIsGood: boolean): Tone {
-  if (direction === 'same') return 'neutral';
-  return (direction === 'up') === upIsGood ? 'good' : 'watch';
-}
-
-/** Income lines (sales, profit): up is good. Cost lines (insumos): up is not. */
-export function compareMoney(
-  value: number,
-  previous: number | null,
-  kind: 'income' | 'cost',
-): MoneyChange {
-  if (previous === null) return { direction: 'same', tone: 'neutral', sign: '', amount: 0 };
-  const diff = value - previous;
-  const direction: Direction = diff > 0 ? 'up' : diff < 0 ? 'down' : 'same';
-  return {
-    direction,
-    tone: toneOf(direction, kind === 'income'),
-    sign: direction === 'up' ? '+' : direction === 'down' ? '−' : '',
-    amount: Math.abs(diff),
-  };
-}
-
-/** Margin in percent points (decimal strings of the API): the difference of the values as shown, at 1 decimal. */
-export function comparePoints(value: string | null, previous: string | null): PointsChange {
-  if (value === null || previous === null) {
-    return { direction: 'same', tone: 'neutral', sign: '', points: '0.0' };
-  }
-  const tenths = Math.round(Number(value) * 10) - Math.round(Number(previous) * 10);
-  const direction: Direction = tenths > 0 ? 'up' : tenths < 0 ? 'down' : 'same';
-  return {
-    direction,
-    tone: toneOf(direction, true),
-    sign: direction === 'up' ? '+' : direction === 'down' ? '−' : '',
-    points: (Math.abs(tenths) / 10).toFixed(1),
-  };
-}
-
 /** The hero has a loss's own words when the profit is below zero. */
 export const isLoss = (netProfit: number): boolean => netProfit < 0;
 
@@ -152,17 +97,6 @@ export interface MissingItem {
 const RECORDED_IN_EXPENSES = /^Falta la nómina\b|de compras sin insumo no se restan/;
 export function missingItems(missing: readonly string[]): MissingItem[] {
   return missing.map((text) => ({ text, to: RECORDED_IN_EXPENSES.test(text) ? 'expenses' : null }));
-}
-
-/** The statement lines the split of the sales reads (centavos). */
-export interface SplitLines {
-  net_sales: number;
-  cost_of_goods: number;
-  waste_value: number;
-  inventory_shortage: number;
-  payroll: number;
-  expenses: number;
-  card_fees: number;
 }
 
 export interface DayBar {
@@ -230,11 +164,16 @@ const MONTH_SHORT = [
   'nov',
   'dic',
 ];
-const dayText = (iso: string, withMonth: boolean): string => {
-  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number);
-  const wd = DAY_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? '';
-  return `${wd} ${String(d)}${withMonth ? ` ${MONTH_SHORT[m - 1] ?? ''}` : ''}`;
-};
+/** "lun" */
+export const weekdayShort = (date: string): string =>
+  DAY_SHORT[new Date(utc(date)).getUTCDay()] ?? '';
+/** "dic" */
+export const monthShort = (date: string): string => MONTH_SHORT[Number(date.slice(5, 7)) - 1] ?? '';
+/** "14 dic" */
+export const dayMonth = (date: string): string =>
+  `${String(Number(date.slice(8)))} ${monthShort(date)}`;
+const dayText = (date: string, withMonth: boolean): string =>
+  `${weekdayShort(date)} ${withMonth ? dayMonth(date) : String(Number(date.slice(8)))}`;
 /** "lun 14 – dom 20 dic"; one day alone "dom 20 dic"; across months each day says its month. */
 export function rangeText(range: DateRange): string {
   if (range.start === range.end) return dayText(range.end, true);
@@ -242,38 +181,14 @@ export function rangeText(range: DateRange): string {
   return `${dayText(range.start, !sameMonth)} – ${dayText(range.end, true)}`;
 }
 
+/** The statement's own `net_margin_pct` with one decimal, as `percentOf` writes one. */
+export const marginOf = (pct: string | null | undefined): string | null =>
+  pct === null || pct === undefined
+    ? null
+    : (Math.round(Number(pct) * 10) / 10).toFixed(1).replace('-', '−');
+
 /** A part of the sales as a percent with one decimal ("35.5", "−12.3"); null without sales. */
 export function percentOf(centavos: number, sales: number): string | null {
   if (sales <= 0) return null;
   return (Math.round((centavos * 1000) / sales) / 10).toFixed(1).replace('-', '−');
-}
-
-export type SalesPartKey = 'supplies' | 'payroll' | 'expenses' | 'fees' | 'profit' | 'loss';
-export interface SalesSplit {
-  loss: boolean;
-  /** Where the sales went; a loss ends in what was lost instead of a profit. */
-  parts: { key: SalesPartKey; centavos: number; pct: string }[];
-}
-
-/** "Cómo se reparten tus ventas" (#1354). Each part rounds on its own. Null without sales. */
-export function salesSplit(l: SplitLines): SalesSplit | null {
-  if (l.net_sales <= 0) return null;
-  const supplies = l.cost_of_goods + l.waste_value + l.inventory_shortage;
-  const left = l.net_sales - supplies - l.payroll - l.expenses - l.card_fees;
-  const loss = left < 0;
-  const parts: [SalesPartKey, number][] = [
-    ['supplies', supplies],
-    ['payroll', l.payroll],
-    ['expenses', l.expenses],
-    ['fees', l.card_fees],
-    [loss ? 'loss' : 'profit', Math.abs(left)],
-  ];
-  return {
-    loss,
-    parts: parts.map(([key, centavos]) => ({
-      key,
-      centavos,
-      pct: percentOf(centavos, l.net_sales) ?? '',
-    })),
-  };
 }

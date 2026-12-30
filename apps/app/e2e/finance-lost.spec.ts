@@ -24,12 +24,12 @@ async function openFinance(page: Page): Promise<void> {
 }
 
 async function pickDates(page: Page, from: string, to: string): Promise<void> {
-  await page.getByRole('button', { name: /^Ver (?!comparación)/ }).click();
+  await page.getByRole('button', { name: /^Ver / }).click();
   const panel = page.getByRole('dialog', { name: 'Periodo' });
   await panel.getByRole('button', { name: 'Elegir fechas' }).click();
   await panel.getByLabel('Desde').fill(from);
   await panel.getByLabel('Hasta').fill(to);
-  await panel.getByRole('button', { name: 'Ver comparación' }).click();
+  await panel.getByRole('button', { name: 'Aplicar' }).click();
   await expect(panel).toHaveCount(0);
 }
 

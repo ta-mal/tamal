@@ -395,10 +395,8 @@ test.describe('the two sides (TM-2054)', () => {
   test('an address kept from Finanzas still opens it as it was (C6)', async ({ page }) => {
     await page.goto('/gerente?vista=desglose&periodo=mes');
     await page.getByRole('button', { name: 'Probar como dueño' }).click();
-    await expect(page.getByRole('tab', { name: 'Desglose' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(page.getByRole('button', { name: 'Ver Mes' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Cuenta completa' })).toBeVisible();
   });
 
   test('the alerts that wait are counted on "Más" and beside Alertas (C7)', async ({ page }) => {

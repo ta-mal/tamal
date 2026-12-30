@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  compareMoney,
-  comparePoints,
-  dayBars,
-  isLoss,
-  missingItems,
-  periodRange,
-  previousName,
-  previousRange,
-  salesSplit,
-} from './summary';
+import { dayBars, isLoss, missingItems, periodRange, previousName, previousRange } from './summary';
 
 describe('periodRange', () => {
   it('day is the business date', () => {
@@ -59,74 +49,6 @@ describe('previousName', () => {
   });
 });
 
-describe('compareMoney', () => {
-  it('income that grew is good, with a plus sign and an up arrow', () => {
-    expect(compareMoney(5_065_000, 4_165_000, 'income')).toEqual({
-      direction: 'up',
-      tone: 'good',
-      sign: '+',
-      amount: 900_000,
-    });
-  });
-  it('income that fell asks for a look, never loss red', () => {
-    expect(compareMoney(4_000_000, 5_000_000, 'income')).toEqual({
-      direction: 'down',
-      tone: 'watch',
-      sign: '−',
-      amount: 1_000_000,
-    });
-  });
-  it('a cost that went up asks for a look; one that went down is good', () => {
-    expect(compareMoney(5_593_000, 5_295_000, 'cost').tone).toBe('watch');
-    expect(compareMoney(5_000_000, 5_295_000, 'cost').tone).toBe('good');
-    expect(compareMoney(5_000_000, 5_295_000, 'cost').direction).toBe('down');
-  });
-  it('no change is neutral with no sign', () => {
-    expect(compareMoney(100, 100, 'income')).toEqual({
-      direction: 'same',
-      tone: 'neutral',
-      sign: '',
-      amount: 0,
-    });
-  });
-  it('a loss that shrank is up', () => {
-    expect(compareMoney(-1_000, -5_000, 'income')).toMatchObject({
-      direction: 'up',
-      amount: 4_000,
-    });
-  });
-  it('no previous figure is neutral', () => {
-    expect(compareMoney(100, null, 'income').tone).toBe('neutral');
-  });
-});
-
-describe('comparePoints', () => {
-  it('margin up is good, in points with one decimal', () => {
-    expect(comparePoints('70.0', '69.1')).toEqual({
-      direction: 'up',
-      tone: 'good',
-      sign: '+',
-      points: '0.9',
-    });
-  });
-  it('margin down asks for a look', () => {
-    expect(comparePoints('66', '67')).toMatchObject({
-      direction: 'down',
-      tone: 'watch',
-      points: '1.0',
-    });
-  });
-  it('subtracts the values as shown, at one decimal', () => {
-    // 70.04 shows 70.0 and 69.96 shows 70.0: no change, not +0.1
-    expect(comparePoints('70.04', '69.96').direction).toBe('same');
-    expect(comparePoints('70.05', '69.94').points).toBe('0.2');
-  });
-  it('missing values compare to nothing', () => {
-    expect(comparePoints(null, '67').tone).toBe('neutral');
-    expect(comparePoints('70', null).tone).toBe('neutral');
-  });
-});
-
 describe('isLoss', () => {
   it('is a profit below zero', () => {
     expect(isLoss(-1)).toBe(true);
@@ -155,25 +77,6 @@ describe('missingItems', () => {
       ]).map((m) => m.to),
     ).toEqual(['expenses', 'expenses', null, null]);
   });
-});
-
-const lines = (
-  net_sales: number,
-  cost: number,
-  pay: number,
-  exp: number,
-  fees: number,
-  waste = 0,
-  shortage = 0,
-) => ({
-  net_sales,
-  cost_of_goods: cost,
-  waste_value: waste,
-  inventory_shortage: shortage,
-  payroll: pay,
-  expenses: exp,
-  card_fees: fees,
-  net_profit: net_sales - cost - waste - shortage - pay - exp - fees,
 });
 
 describe('dayBars', () => {
@@ -217,38 +120,5 @@ describe('dayBars', () => {
     expect(bars.map((b) => b.label).join('|')).toBe(
       ['1', '', '', '', '5', '', '', '', '', '10', '', ''].join('|'),
     );
-  });
-});
-
-describe('salesSplit', () => {
-  it('says each part as % of sales with one decimal', () => {
-    const s = salesSplit(lines(1_000_000, 355_000, 179_000, 100_000, 28_000));
-    expect(s?.loss).toBe(false);
-    expect(s?.parts.map((p) => [p.key, p.pct])).toEqual([
-      ['supplies', '35.5'],
-      ['payroll', '17.9'],
-      ['expenses', '10.0'],
-      ['fees', '2.8'],
-      ['profit', '33.8'],
-    ]);
-  });
-  it('counts waste with the supplies, so the parts still add up', () => {
-    const s = salesSplit(lines(1_000_000, 350_000, 180_000, 100_000, 20_000, 10_000));
-    expect(s?.parts[0]).toEqual({ key: 'supplies', centavos: 360_000, pct: '36.0' });
-    expect(s?.parts.reduce((a, p) => a + p.centavos, 0)).toBe(1_000_000);
-  });
-  it('counts the inventory shortage with the supplies too', () => {
-    const s = salesSplit(lines(1_000_000, 350_000, 180_000, 100_000, 20_000, 10_000, 8_000));
-    expect(s?.parts[0]).toEqual({ key: 'supplies', centavos: 368_000, pct: '36.8' });
-    expect(s?.parts.reduce((a, p) => a + p.centavos, 0)).toBe(1_000_000);
-  });
-  it('a loss is its own part with what was lost, and no profit', () => {
-    const s = salesSplit(lines(1000, 600, 300, 200, 0));
-    expect(s?.loss).toBe(true);
-    expect(s?.parts.at(-1)).toEqual({ key: 'loss', centavos: 100, pct: '10.0' });
-    expect(s?.parts.map((p) => p.key)).not.toContain('profit');
-  });
-  it('is null without sales', () => {
-    expect(salesSplit(lines(0, 0, 0, 0, 0))).toBeNull();
   });
 });

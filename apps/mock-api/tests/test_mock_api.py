@@ -334,6 +334,21 @@ def test_the_day_periods_of_the_statement_add_up_to_the_total() -> None:
     assert len(body["total"]["quality"]["missing_es"]) == 3
 
 
+def test_the_statement_by_week_and_by_month_is_cut_by_the_range_and_adds_up() -> None:
+    for granularity, starts in (
+        ("week", ["2026-11-18", "2026-11-23", "2026-11-30"]),
+        ("month", ["2026-11-18", "2026-12-01"]),
+    ):
+        body = client.get(
+            "/v1/finance/income-statement",
+            params={"start": "2026-11-18", "end": "2026-12-03", "granularity": granularity},
+        ).json()
+        assert [p["start"] for p in body["periods"]] == starts
+        assert body["periods"][-1]["end"] == "2026-12-03"
+        for line in ("net_sales", "net_profit", "payroll", "expenses", "card_fees"):
+            assert sum(p["lines"][line] for p in body["periods"]) == body["total"]["lines"][line]
+
+
 def test_the_previous_window_differs_and_matches_the_dashboards_previous() -> None:
     def total(start: str, end: str) -> dict[str, int]:
         params = {"start": start, "end": end}

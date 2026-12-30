@@ -1,5 +1,5 @@
 import { type CSSProperties, useId, useState } from 'react';
-import { compactPesos, goalProgress, shortfall } from './goals';
+import { compactPesos } from './goals';
 import type { ChartUnit, CompareBar } from './periods';
 import { ChartHead } from './SummaryBlocks';
 import { pesos } from './summary';
@@ -23,8 +23,8 @@ function changeOf(now: number, past: number | null) {
 }
 
 /**
- * The chart of a year, of chosen dates, or of any comparison but the previous period (#1373): one
- * bar per day, week or month, with the compared one beside it. Up to 13 bars each says its figure
+ * The period against another one, when it is asked for (#1373, #2058): one bar per day, week or
+ * month, with the compared one beside it. Up to 13 bars each says its figure
  * and change under it; with more, only every few is named, and the best and worst are said below.
  */
 export function CompareChart({
@@ -32,8 +32,6 @@ export function CompareChart({
   unit,
   heads,
   profitCompares = true,
-  goals,
-  today,
 }: {
   bars: readonly CompareBar[];
   unit: ChartUnit;
@@ -41,10 +39,6 @@ export function CompareChart({
   heads: { current: string; previous: string } | null;
   /** False when the compared period has no profit to draw (no costs). */
   profitCompares?: boolean;
-  /** Each bar's sales goal (by day, Semana and Mes only). */
-  goals?: readonly (number | null)[] | undefined;
-  /** The business day still open. */
-  today: string;
 }) {
   const id = useId();
   const [view, setView] = useState<'sales' | 'profit'>('sales');
@@ -54,17 +48,9 @@ export function CompareChart({
     value: b[view],
     past: compares ? (view === 'sales' ? b.pastSales : b.pastProfit) : null,
   }));
-  const goalAt = view === 'sales' ? bars.map((_, i) => goals?.[i] ?? null) : [];
-  const progress = goalProgress(
-    bars.map((b, i) => ({ sales: b.sales, goal: goalAt[i] ?? null, today: b.date === today })),
-  );
-  // a month's thin columns get the summary line only, as in the plain chart
-  const lines = bars.length <= 7;
   const all = columns.flatMap((c) => [c.value, c.past ?? 0]);
-  // the goal fits the scale even when it is above every bar
-  const goalTop = lines ? Math.max(0, ...goalAt.map((g) => g ?? 0)) : 0;
   // every bar grows up from the same line; a loss has its own colour and its minus sign
-  const span = Math.max(1, goalTop, ...all.map(Math.abs));
+  const span = Math.max(1, ...all.map(Math.abs));
   const dense = columns.length > 13;
   const every = dense ? Math.ceil(columns.length / 7) : 1;
   const [first] = columns;
@@ -89,11 +75,6 @@ export function CompareChart({
         view={view}
         onView={setView}
       />
-      {!lines && progress !== null && (
-        <p className="finance-goals-line" data-testid="chart-goals">
-          {T.goals.progress(progress.reached, progress.days, progress.pct)}
-        </p>
-      )}
       {compares && (
         <p className="finance-cmp-key" data-testid="chart-key">
           <span>
@@ -104,12 +85,6 @@ export function CompareChart({
             <i className="is-now" aria-hidden="true" />
             {heads.current}
           </span>
-          {goalTop > 0 && (
-            <span>
-              <i className="is-goal" aria-hidden="true" />
-              {T.goals.dayLine}
-            </span>
-          )}
         </p>
       )}
       <ul className="finance-sr" data-testid="chart-days">
@@ -126,7 +101,6 @@ export function CompareChart({
       >
         {columns.map((c, i) => {
           const change = changeOf(c.value, c.past);
-          const goal = lines ? (goalAt[i] ?? null) : null;
           const bar = (value: number, kind: 'past' | 'now') => (
             <span
               className={`finance-cmp-fill is-${kind}${value < 0 ? ' is-neg' : ''}`}
@@ -138,12 +112,6 @@ export function CompareChart({
               <span className="finance-cmp-plot">
                 {c.past !== null && bar(c.past, 'past')}
                 {bar(c.value, 'now')}
-                {goal !== null && (
-                  <span
-                    className={`finance-cmp-goal${shortfall(c.value, goal) === 0 ? ' is-met' : ''}`}
-                    style={{ '--g': goal / span } as CSSProperties}
-                  />
-                )}
               </span>
               <span className="finance-cmp-label">{i % every === 0 ? c.label : ''}</span>
               {!dense && (
