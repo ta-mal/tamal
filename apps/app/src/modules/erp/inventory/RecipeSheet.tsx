@@ -40,7 +40,6 @@ const picture = (lines: readonly Line[], makes: string) =>
 /** The recipe of a dish or of a preparation; with no `row`, a new preparation. */
 export function RecipeSheet({
   access,
-  place,
   row,
   ingredients,
   recipes,
@@ -48,7 +47,6 @@ export function RecipeSheet({
   onClose,
 }: {
   access: InventoryAccess;
-  place: string;
   row: RecipeRow | null;
   ingredients: readonly Ingredient[];
   recipes: readonly Recipe[];
@@ -405,7 +403,6 @@ export function RecipeSheet({
       {creating && (
         <IngredientSheet
           access={access}
-          place={place}
           start={{
             name: read.name.charAt(0).toUpperCase() + read.name.slice(1),
             unit:

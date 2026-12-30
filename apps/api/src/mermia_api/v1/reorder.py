@@ -64,6 +64,7 @@ order by lower(i.name), i.id
 _PLURAL = {
     "caja": "cajas", "costal": "costales", "bolsa": "bolsas", "bola": "bolas",
     "litro": "litros", "pieza": "piezas", "paquete": "paquetes",
+    "lata": "latas", "botella": "botellas",
 }  # fmt: skip
 
 

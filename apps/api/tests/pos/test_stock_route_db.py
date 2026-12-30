@@ -16,7 +16,7 @@ from uuid import UUID
 import pytest
 from menu_rig import Menu, error, menu_rig
 from pairing_rig import CENTRO, MANAGER, OWNER, POLANCO
-from test_ingredients_route_db import INGREDIENTS, Inv
+from test_ingredients_route_db import AREAS, INGREDIENTS, Inv
 
 pytestmark = pytest.mark.db
 STOCK, MOVEMENTS, ADJUSTMENTS = (
@@ -219,3 +219,39 @@ def test_an_archived_ingredient_with_stock_is_corrected_and_lines_do_not_repeat(
     answer = i.m.qr.api.post(ADJUSTMENTS, json=twice, headers=i.m.qr.bearer(OWNER))
     assert error(answer) == (422, "validation_error", ["lines[1].ingredient_id"])
     assert len(ledger(i, other)) == 1  # the twice request wrote nothing
+
+
+def test_a_new_ingredient_starts_with_what_its_boxes_hold(i: Inv) -> None:
+    """TM-2068: 2 boxes of 12 cans of 355 ml are 8520 ml at today's cost, in the ledger once."""
+    packs = [
+        {"name": "caja", "qty_base": "4260", "is_default": True},
+        {"name": "lata", "qty_base": "355"},
+    ]
+    body = {"name": i.name("Refresco"), "base_unit": "ml", "purchase_units": packs}
+    key = f"new-{i.run}"
+    made = i.create(INGREDIENTS, {**body, "unit_cost": "0.05"}, key=key).json()
+    assert i.create(INGREDIENTS, {**body, "unit_cost": "0.05"}, key=key).json() == made
+    assert [u["name"] for u in made["purchase_units"]] == ["caja", "lata"]
+    first = adjust(i, "opening_balance", "2", "caja", made["id"], key=f"open-{i.run}")
+    assert first.status_code == 201, first.text
+    assert adjust(i, "opening_balance", "2", "caja", made["id"], key=f"open-{i.run}").json() == (
+        first.json()
+    )
+    rows = [(m["kind"], m["qty_delta"], m["unit_cost"], m["value"]) for m in ledger(i, made["id"])]
+    assert rows == [("opening_balance", "8520", "0.05", 42600)]
+    # the largest pack the app lets through, and the first it does not
+    for size, status in (("9999999999.999999", 201), ("10000000000", 422)):
+        pack = [{"name": "caja", "qty_base": size}]
+        got = i.create(INGREDIENTS, {**body, "name": i.name(size), "purchase_units": pack})
+        assert got.status_code == status, got.text
+
+
+def test_the_name_of_a_storage_area_is_taken_only_as_it_is_written(i: Inv) -> None:
+    """TM-2068: the server compares it letter by letter (archived ones too), so the app is who
+    says that "ALMACÉN" is there already."""
+    area = i.area()
+    same = {"location_id": str(CENTRO), "name": area["name"]}
+    assert error(i.create(AREAS, same))[:2] == (409, "conflict")
+    assert i.call("DELETE", f"{AREAS}/{area['id']}").status_code == 204
+    assert error(i.create(AREAS, same))[:2] == (409, "conflict")
+    assert i.create(AREAS, {**same, "name": area["name"].upper()}).status_code == 201

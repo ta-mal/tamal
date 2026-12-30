@@ -61,11 +61,12 @@ crud(
     resource=inv.StorageArea,
     create=inv.StorageAreaCreate,
     update=inv.StorageAreaUpdate,
-    items=lambda: demo.STORAGE_AREAS,
+    items=lambda: STATE.inventory.areas,
     read=P.inventory_read,
     write=P.inventory_write,
     what_es="storage area",
-    build=lambda b: inv.StorageArea(id=uuid4(), version=1, **b.model_dump()),
+    build=lambda b: STATE.inventory.create_area(b),
+    once=lambda *a: purchasing.once(STATE.inventory, *a),
 )
 IMPORT = "/ingredients/import"
 _FILE_REFUSED: dict[int | str, dict[str, Any]] = {
@@ -157,6 +158,7 @@ crud(
     write=P.inventory_write,
     what_es="ingredient",
     build=lambda b: STATE.inventory.create(b),
+    once=lambda *a: purchasing.once(STATE.inventory, *a),
     patch=lambda old, b: STATE.inventory.update(old, b),
     archive=lambda row: STATE.inventory.archive(row),
     shown=costs.ingredient,
@@ -304,7 +306,9 @@ def list_stock_movements(
 def create_stock_adjustment(
     body: inv.AdjustmentCreate, idempotency_key: IdempotencyKey = None
 ) -> inv.AdjustmentResult:
-    return inv.AdjustmentResult(movements=demo.MOVEMENTS[:1])
+    held = STATE.inventory
+    said = f"adjustment {body.model_dump_json()}"
+    return purchasing.once(held, idempotency_key, said, lambda: held.adjust(body))
 
 
 @router.get(
@@ -554,6 +558,12 @@ def get_count_variance(id: UUID) -> inv.Variance:
 PURCHASING = "Purchasing"
 
 
+def _new_supplier(body: pu.SupplierCreate) -> pu.Supplier:
+    row = pu.Supplier(id=uuid4(), version=1, **body.model_dump())
+    purchasing.own_name(STATE.inventory.suppliers, row)
+    return STATE.inventory.create_supplier(body)
+
+
 def _may_write_suppliers(auth: HTTPAuthorizationCredentials | None) -> None:
     """TM-2223, as the real API: a supplier is written only with `purchasing.write`."""
     if P.purchasing_write not in me_of(auth.credentials if auth else "").permissions:
@@ -569,15 +579,14 @@ crud(
     resource=pu.Supplier,
     create=pu.SupplierCreate,
     update=pu.SupplierUpdate,
-    items=lambda: demo.SUPPLIERS,
+    items=lambda: STATE.inventory.suppliers,
     read=P.purchasing_read,
     write=P.purchasing_write,
     guard=_may_write_suppliers,
-    settle=lambda _, row: purchasing.own_name(demo.SUPPLIERS, row),
+    settle=lambda _, row: purchasing.own_name(STATE.inventory.suppliers, row),
     what_es="supplier",
-    build=lambda b: purchasing.own_name(
-        demo.SUPPLIERS, pu.Supplier(id=uuid4(), version=1, **b.model_dump())
-    ),
+    build=_new_supplier,
+    once=lambda *a: purchasing.once(STATE.inventory, *a),
 )
 
 
