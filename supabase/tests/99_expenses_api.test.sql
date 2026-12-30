@@ -16,6 +16,17 @@ select app.seed_expense_categories(:TA);
 select is((select count(*) from public.expense_category where tenant_id = :TA), 10::bigint, 'seeding gives the ten, and again gives no more');
 select is((select string_agg(name, ',' order by name) from public.expense_category where tenant_id = :TA and kind = 'fixed'),
           'Agua,Gas,Luz,Renta', 'four are fixed');
+-- TM-2056: a color each, by the database (a tenant of its own)
+\set TC '''cccccccc-0000-7000-8000-000000002056'''
+insert into public.tenant (id, name) values (:TC, 'Taquería de los colores');
+select app.seed_expense_categories(:TC);
+select is((select count(distinct color) from public.expense_category where tenant_id = :TC), 10::bigint, 'the ten starters have ten colors');
+delete from public.expense_category where tenant_id = :TC and color in ('lima', 'rosa');
+insert into public.expense_category (tenant_id, name, kind) values (:TC, 'A', 'variable'), (:TC, 'B', 'variable'), (:TC, 'C', 'variable');
+select is((select string_agg(color::text, ',' order by name) from public.expense_category where tenant_id = :TC and name in ('A', 'B', 'C')),
+          'rosa,lima,naranja', 'the free ones first, in the palette''s order, then a repeated one, also within one insert');
+select throws_ok(format('insert into public.expense_category (tenant_id, name, kind, color) values (%L, ''X'', ''fixed'', ''#F7BF8A'')', :TC),
+                 '22P02', null, 'only a color of the palette is stored');
 
 -- #1760: every movement in one drawer, as a tablet writes a correction in its cash out's shift (a
 -- correction filed in another shift changes no expense)

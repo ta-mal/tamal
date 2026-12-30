@@ -94,6 +94,7 @@ import { OrderHeader } from './OrderHeader';
 import { typedAllergies } from './allergy';
 import { TableAllergyButton, tableAllergyText } from './TableAllergy';
 import { useOnReselect } from '../../../shell/reselect';
+import { SCREEN, useBackAnswer } from '../../../shell/backGesture';
 import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
@@ -947,7 +948,7 @@ export function OrderScreen({
       const item = row === undefined ? undefined : items.get(row.line.menu_item_id);
       // The dish left the menu after it was ordered: it can be taken off, not changed.
       if (row === undefined || item === undefined) {
-        setSoldOut(S.pos.errors.item_unavailable);
+        setSoldOut(S.pos.errors.item_archived);
         return;
       }
       setSheet({
@@ -1053,6 +1054,8 @@ export function OrderScreen({
   // Waiter loop r45 nit (#1806): the rail's "Mesas" (the place already on screen) goes back as
   // "Volver a las mesas" does; the dishes stay on the order either way.
   useOnReselect(goBack);
+  // TM-2140: the system Back goes back as "Volver a las mesas" does.
+  useBackAnswer(goBack, SCREEN);
   const header = (
     <OrderHeader
       order={shown}
@@ -1892,6 +1895,8 @@ export function OrderScreen({
         }
         quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
         authority={pos?.authority ?? null}
+        canDiscount={pos !== null && hasPermission(pos.permissions, 'pos.discount')}
+        discountReasons={discountLabels}
         onClose={() => {
           setSheet(null);
         }}
