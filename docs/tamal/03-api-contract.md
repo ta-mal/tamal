@@ -1383,6 +1383,16 @@ out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own 
 less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
 (the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,
 to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish.
+Since TM-2030 (proposed, recommended default, waiter loop r105), `hour` and `staff` say the dish refunds too, as the corte's
+"Devoluciones": the total and every row carry `dish_refunds`, and `net_sales` keeps the sale (the corte's), so
+`net_sales - dish_refunds` is the corte's "Venta neta (con IVA)" and the screen's "Vendido", and the rows' add up to the total's.
+A refund counts as the corte counts it: each `dish_refunded` the contract reads whose payment is on its bill (over the rule or
+not), at its `amount` (never its tip), on the business date of its own `at` (the location's time zone and cutoff), never before
+its bill's (#1687's rule), for a bill of a business date up to 7 days before it (`REFUND_REACH_DAYS`, as the corte reads them);
+the server reads those older bills only for their refunds. `hour`: the local hour of its `at` (a row may hold only a refund:
+`tickets` 0, `net_sales` 0). `staff`: who held the table when the payment it gives back was taken (whom that payment's sale is
+credited to), else who held the bill when it closed; rows sort by `net_sales - dish_refunds`. The tip a refund gave back comes
+off the total's `tips` and that waiter's on the refund's day (the corte's `dish_refund_tips`), never below 0.
 
 Today's voids (#1970, note `changes/contract/TM-1970.md`, proposed, recommended default "anulaciones-del-dia", waiter loop r90): `GET /v1/reports/voids`
 takes `start` and `end` as `GET /v1/reports/sales` does (together or neither; neither is the location's business day now, by
