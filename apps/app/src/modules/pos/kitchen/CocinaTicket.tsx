@@ -128,12 +128,25 @@ export function CocinaTicket({
           {K.remakeReplaces}
         </p>
       )}
+      {ticket.remake?.cancelled === true && (
+        // TM-2195: a REHACER of a voided dish says why it is cancelled; nothing on it is to cook.
+        <p className="cocina-remake-cancelled" data-testid="cocina-remake-cancelled">
+          {K.remakeCancelled}
+        </p>
+      )}
       <ul className="cocina-lines">
         {rows.map((row) => {
           const { line } = row;
           const done = tappable(line) && row.lines.every(doneOf);
           const dish = `${row.qty} ${line.name}`;
-          const body = <LineBody line={line} qty={row.qty} done={done} />;
+          const body = (
+            <LineBody
+              line={line}
+              qty={row.qty}
+              done={done}
+              cancelled={ticket.remake?.cancelled === true}
+            />
+          );
           return (
             <li
               key={line.id}
@@ -242,8 +255,16 @@ export function CocinaTicket({
   );
 }
 
+interface LineBodyProps {
+  line: KitchenLineView;
+  qty: string;
+  done: boolean;
+  /** TM-2195: a cancelled REHACER's dish: struck, its ticket says why, no "NO PREPARAR". */
+  cancelled: boolean;
+}
+
 /** What a dish line says: quantity, name, its marks, options, allergy, note and seat. */
-function LineBody({ line, qty, done }: { line: KitchenLineView; qty: string; done: boolean }) {
+function LineBody({ line, qty, done, cancelled }: LineBodyProps) {
   return (
     <>
       <span className="cocina-dish">
@@ -255,7 +276,7 @@ function LineBody({ line, qty, done }: { line: KitchenLineView; qty: string; don
         <b>{qty}</b> {line.voided || line.replaced || done ? <s>{line.name}</s> : line.name}
         {done && <span className="cocina-dish-undo">{K.undo}</span>}
       </span>
-      {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
+      {line.voided && !cancelled && <span className="cocina-void">{K.doNotMake}</span>}
       {line.replaced && !line.voided && (
         <span className="cocina-replaced" data-testid="cocina-replaced">
           {K.replacedTag}

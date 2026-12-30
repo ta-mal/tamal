@@ -60,7 +60,7 @@ import {
   voidLine,
   recordRemake,
 } from './orderDocs';
-import { repeatLines, type RepeatResult } from './orderRepeat';
+import { repeatLines, type RepeatOptions, type RepeatResult } from './orderRepeat';
 import {
   type PinKeys,
   proveAuthorization,
@@ -232,11 +232,13 @@ export interface OrderCommands {
    * #1241 "Repetir": the sent lines named come back as new unsent lines with the same options,
    * note and seat, at today's menu price; a dish sold out or gone is skipped and named. #1737:
    * after a split by dish they go on `checkId`, the current check, like any dish added.
+   * TM-2195: `options.voided`, "Volver a pedir" copies a voided dish too.
    */
   repeatRound(
     orderId: string,
     lineIds: readonly string[],
     checkId?: string | null,
+    options?: RepeatOptions,
   ): Promise<RepeatResult>;
   /**
    * #169 (proposed): a discount (percent or amount) or a courtesy on one dish, sent or not, with
@@ -1968,7 +1970,7 @@ export function createOrderCommands(
       });
     },
 
-    repeatRound: (orderId, lineIds, checkId) =>
+    repeatRound: (orderId, lineIds, checkId, options) =>
       selling(async () => {
         const held: { result?: RepeatResult } = {};
         const order = await onOrder(orderId, async (current, actor, db) => {
@@ -1978,6 +1980,7 @@ export function createOrderCommands(
             actor,
             (input, at) => lineInput(db, input, at),
             checkId,
+            options,
           );
           held.result = made;
           return made.order;

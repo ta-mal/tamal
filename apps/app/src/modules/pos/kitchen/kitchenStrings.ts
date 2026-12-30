@@ -111,6 +111,10 @@ export const K = {
   // "REEMPLAZA al anterior", as its paper does.
   replacedTag: 'REEMPLAZADO · ver REHACER',
   remakeReplaces: 'REEMPLAZA al anterior',
+  // DECISION (proposed, recommended default, waiter loop r140, 2026-12-29, TM-2195): a REHACER of
+  // a dish that was voided (another tablet's void its tablet had not seen) reads as cancelled,
+  // never as work to do: "Rehacer cancelado · platillo anulado", the dish struck, only "Quitar".
+  remakeCancelled: 'Rehacer cancelado · platillo anulado',
   allergyTag: 'ALERGIA',
   allergy: (what: string) => `ALERGIA: ${what}`,
   check: 'Revisado',

@@ -41,9 +41,15 @@ function copiable(line: OrderLine): boolean {
   return /^\d+$/.test(line.qty) && line.price_approval == null;
 }
 
+/** TM-2195: `voided`, "Volver a pedir" a voided dish whose Rehacer the void cancelled. */
+export interface RepeatOptions {
+  voided?: boolean;
+}
+
 /**
  * `checkId` (#1737 "cuenta-activa"): after a split by dish, the check the waiter has current; the
  * copies go there like any dish he adds (`placeNewDish`, which falls back when it has a payment).
+ * A voided line is copied only when `options.voided` asks for it (TM-2195); "Repetir" never does.
  */
 export async function repeatLines(
   order: Order,
@@ -51,13 +57,14 @@ export async function repeatLines(
   actor: Actor,
   build: BuildLine,
   checkId?: string | null,
+  options?: RepeatOptions,
 ): Promise<RepeatResult> {
   requireOpen(order);
   const wanted = new Set(lineIds);
   const sources = (order.lines ?? []).filter(
     (line) =>
       wanted.has(line.id) &&
-      line.void == null &&
+      (line.void == null || options?.voided === true) &&
       line.superseded_by == null &&
       line.sent_at != null,
   );

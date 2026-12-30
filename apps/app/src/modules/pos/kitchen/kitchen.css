@@ -252,6 +252,19 @@
   font-size: 15px;
   font-weight: 800;
 }
+/* TM-2195: a cancelled REHACER says why in the red of a void, under its header, before the
+   struck dish: the cook reads it before anything else on the card. */
+.cocina-remake-cancelled {
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 8px;
+  border: 2px solid var(--destructive-line);
+  border-radius: 4px;
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  font-size: 15px;
+  font-weight: 800;
+}
 /* #1903: "Avisar al mesero" under a dish that ran out: a pill in the red of AGOTADO, beside the
    dish's own tap (a button holds no button), then one quiet line saying who already sees it. */
 .cocina-tell {

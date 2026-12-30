@@ -1,0 +1,76 @@
+{
+  "about": "TM-2195 (proposed, recommended default, waiter loop r140): a \"Rehacer\" (a `line_remade` event) made after its dish was voided on another tablet. It names a sent line of its order (`data.line_id`, a UUID in its canonical form, any case) whose void is stamped at or before the remake's `at` (to the millisecond): the tablet that remade it had not seen the void. The remake is stored like any event; the order is flagged `remake_after_void` (holds nothing), Cocina shows its REHACER cancelled and the tablet that made it tells its waiter. A void stamped after the remake (a manager voiding a remade dish) is no such case. Each case: the lines (`sent`: it has a `sent_at`; `void_at`: seconds after the case's start, none when absent), the remakes (`at`: seconds after the start; `line`: a line's name, `!upper` for its upper-case spelling, `!bare` for its 32 hex digits with no hyphens), and `expect`, the remakes made after the void. Read by packages/pos-core/tests/test_remake_after_void_2195.py (tamal_pos_core.remake_after_void) and apps/app/src/local/remakeAfterVoid.test.ts (the tablet), in every order of the events.",
+  "lines": {
+    "L1": "00000000-0000-7000-8000-000000002195",
+    "L2": "00000000-0000-7000-8000-000000002196"
+  },
+  "ids": {
+    "R1": "00000000-0000-7000-8000-000000003195",
+    "R2": "00000000-0000-7000-8000-000000003196"
+  },
+  "cases": [
+    {
+      "name": "a remake made after another tablet voided the dish",
+      "lines": [{ "line": "L1", "sent": true, "void_at": 100 }],
+      "remakes": [{ "id": "R1", "line": "L1", "at": 200 }],
+      "expect": ["R1"]
+    },
+    {
+      "name": "a remake at the very instant of the void counts as after it",
+      "lines": [{ "line": "L1", "sent": true, "void_at": 200 }],
+      "remakes": [{ "id": "R1", "line": "L1", "at": 200 }],
+      "expect": ["R1"]
+    },
+    {
+      "name": "a void made after the remake is a manager voiding a remade dish",
+      "lines": [{ "line": "L1", "sent": true, "void_at": 300 }],
+      "remakes": [{ "id": "R1", "line": "L1", "at": 200 }],
+      "expect": []
+    },
+    {
+      "name": "a remake of a dish still on the bill",
+      "lines": [{ "line": "L1", "sent": true }],
+      "remakes": [{ "id": "R1", "line": "L1", "at": 200 }],
+      "expect": []
+    },
+    {
+      "name": "the upper-case spelling of the line still names it",
+      "lines": [{ "line": "L1", "sent": true, "void_at": 100 }],
+      "remakes": [{ "id": "R1", "line": "L1!upper", "at": 200 }],
+      "expect": ["R1"]
+    },
+    {
+      "name": "an id with no hyphens names no line",
+      "lines": [{ "line": "L1", "sent": true, "void_at": 100 }],
+      "remakes": [{ "id": "R1", "line": "L1!bare", "at": 200 }],
+      "expect": []
+    },
+    {
+      "name": "a dish nobody sent has nothing to remake",
+      "lines": [{ "line": "L1", "sent": false, "void_at": 100 }],
+      "remakes": [{ "id": "R1", "line": "L1", "at": 200 }],
+      "expect": []
+    },
+    {
+      "name": "only the remake of the voided dish, of two remade",
+      "lines": [
+        { "line": "L1", "sent": true, "void_at": 100 },
+        { "line": "L2", "sent": true }
+      ],
+      "remakes": [
+        { "id": "R1", "line": "L1", "at": 200 },
+        { "id": "R2", "line": "L2", "at": 210 }
+      ],
+      "expect": ["R1"]
+    },
+    {
+      "name": "two remakes of the voided dish, one before and one after",
+      "lines": [{ "line": "L1", "sent": true, "void_at": 100 }],
+      "remakes": [
+        { "id": "R1", "line": "L1", "at": 50 },
+        { "id": "R2", "line": "L1", "at": 150 }
+      ],
+      "expect": ["R2"]
+    }
+  ]
+}

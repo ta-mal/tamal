@@ -564,6 +564,12 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   a tablet's clock. The table's tile reads the replaced dish ready once its REHACER has its Listo.
   A REHACER of its own (after the Listo, or once served) brings **En cocina** back on the tile,
   counting from the Rehacer, until its Listo; then "Lista para servir" serves it (#1605, proposed).
+  **After a void it had not seen** (design addition, proposed, recommended default, waiter loop
+  r140, TM-2195): a Rehacer made on a tablet that had not seen another tablet's void of the dish
+  (offline, a slow link) is kept, the void stands and the bill stays as it left it. Cocina shows
+  that REHACER as "Rehacer cancelado · platillo anulado", the dish struck, only "Quitar"; the
+  tablet that made it shows on the table "Tu Rehacer de Gringa no se hizo: lo anularon." with
+  **Volver a pedir** (1 tap: the dish as a new line, ready to send) and **Entendido**.
 
 ### 5.7 Move, join, hand over (rows 17 to 19)
 

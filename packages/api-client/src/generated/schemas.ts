@@ -344,7 +344,8 @@ export type SyncFlag =
   | 'tip_amount_mismatch'
   | 'tip_paid_self'
   | 'hand_over_unverified'
-  | 'sold_out_sent';
+  | 'sold_out_sent'
+  | 'remake_after_void';
 export type CashMovementKind =
   'cash_in' | 'cash_out' | 'withdrawal' | 'correction' | 'write_off' | 'tip_payout';
 /**
