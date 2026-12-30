@@ -6,13 +6,14 @@ design and approves it alone), with the 12 answers in section 11. Every POS scre
 Mockups: `docs/tamal/pos-design/index.html` (open it from the file system; no build, no network).
 
 **Look (ERMO, 2026-12-19):** colors, fonts, radii and buttons come from `DESIGN.md` and
-`apps/app/src/styles/tokens.css` (Forest Glaze), the same as the rest of the app. The layout and
+`apps/app/src/styles/tokens.css`, the same as the rest of the app (since #2052, the redesign; its
+use on the POS waits for ERMO's yes, see the decision log, product-scope). The layout and
 tap rules in this file stay as written. The mockups show the earlier cobalt colors and are for
 layout only; do not copy their colors.
 
 This file builds on what exists and does not replace it:
 
-- `DESIGN.md` is the visual system (tokens, the tiled wall, the One Lifted Rule) and its
+- `DESIGN.md` is the visual system (tokens, sheets, buttons) and its
   section "POS Flows (TM-135)" chose **tiles with shortcuts**: a tile face adds the dish,
   **+ Extras** and **Nota** sit under it. This file keeps that choice and goes further on taps.
 - `docs/tamal/05-app-shell.md` is the frame (rail, phone bar, the four layouts).
@@ -188,7 +189,7 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   is a shortcut, never the only way.
 - **POS mode rail.** On a paired POS device the rail shrinks to icons (76 px) so the menu gets
   the width; names show under the icons at 12 px, as the phone bar does. Owner and manager
-  sessions on a laptop keep DESIGN.md's 232 px rail. (Open question 8.)
+  sessions on a laptop keep the 232 px rail. (Open question 8.)
 
 ## 4. Tap counts
 
@@ -535,6 +536,14 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   today's (who, who allowed, why, prepared). Built in #1216: no picker with one approver or with
   approvers whose PINs share a length (the PIN says who); a person who holds `pos.void` asks for
   no PIN, the second answer voids and the trail names only them.
+- **Cambiar on a dish with a discount** (proposed, recommended default, waiter loop r120, TM-2117;
+  revises decision 4 of "Discounts and courtesies"): the sheet opens with "Tiene 20 % de descuento
+  (Promoción)" at the top and keeps what the waiter picks. A note, a seat or an extra of the same
+  price saves with no PIN and the discount as it was. A new price (Maíz instead of Harina, one more)
+  turns Guardar into **Pedir PIN de gerente** and the pad opens in the same sheet: the PIN keeps the
+  same percent and reason on the new price (20 % of $65.00 = $13.00). Cambiar, Maíz, Guardar, PIN =
+  3 taps + PIN, one PIN; Cancelar leaves the dish and its discount as they were. A person who may
+  discount saves on their own name, no PIN.
 - **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet
@@ -1078,7 +1087,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 
 | State | Where | What it looks like | What the person can do |
 |---|---|---|---|
-| **Al día** | header chip | green dot + "Al día" | nothing to do |
+| **Al día** | header chip | green dot + "Al día" | nothing to do; a manager's tap lists every tablet of the location: "Todas las tablets al día" or "1 tablet sin subir ventas", each "Al día" or "Sin conexión desde 18:40" with "2 sin subir" (#1927, proposed, "tablets-al-dia") |
 | **Sincronizando** | header chip | spinner + "Sincronizando 3" | nothing; it clears by itself |
 | **Sin internet** | header chip, yellow (tablet and phone) | "Sin internet · se guarda aquí" | keep selling; tapping the chip explains: sales are kept on this device and go up when it reconnects; other devices do not see new orders until then |
 | **Sin internet for 10 min+** | a quiet line on Mesas | "3 pedidos esperan internet. Se guardan en este equipo." | tell the manager if it lasts |
