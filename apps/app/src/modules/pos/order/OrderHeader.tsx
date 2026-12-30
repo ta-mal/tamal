@@ -97,7 +97,8 @@ export function OrderHeader({
           title={S.pos.orderScreen.guestsSheet.add}
           onClick={onGuests}
         >
-          {S.pos.orderScreen.guestsSheet.add}
+          <Icon name="users" />
+          <span>{S.pos.orderScreen.guestsSheet.add}</span>
         </button>
       )}
       {nameChip !== undefined && (
