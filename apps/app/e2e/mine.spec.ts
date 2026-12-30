@@ -5,6 +5,7 @@ import {
   giveOwnTable,
   keepSalesOnTablet,
   leaveOrder,
+  lockTablet,
   openPay,
   pairByLink,
   tapDish,
@@ -121,12 +122,8 @@ test.describe('Mi turno (#1245)', () => {
     await expect(rowOf(page, first)).toHaveCount(0);
     await expect(rowOf(page, second)).toContainText('$100.00');
 
-    // Leaving with an open table asks first, and "Ver mis mesas" brings the person back here.
-    await page.getByRole('button', { name: 'Bloquear' }).click();
-    const leave = page.getByTestId('leave-sheet');
-    await expect(leave).toContainText('abierta');
-    await leave.getByRole('button', { name: 'Ver mis mesas' }).click();
-    await expect(leave).not.toBeVisible();
+    // TM-2046: the hand-over reminder is a line here, not a sheet on Bloquear.
+    await expect(page.getByTestId('mine-hand-over-note')).toContainText('Pásala a otro mesero');
     await expect(rowOf(page, second)).toBeVisible();
 
     // Cambiar mesero: 2 taps, and the table leaves my list.
@@ -136,9 +133,7 @@ test.describe('Mi turno (#1245)', () => {
     await expect(rowOf(page, second)).toHaveCount(0);
 
     // Ana finds it in her own shift.
-    await page.getByRole('button', { name: 'Bloquear' }).click();
-    const again = page.getByTestId('leave-sheet');
-    if (await again.isVisible()) await again.getByRole('button', { name: 'Salir así' }).click();
+    await lockTablet(page);
     await enter(page, 'Ana', '3333');
     await mineTab(page).click();
     await expect(rowOf(page, second)).toBeVisible();
@@ -169,9 +164,7 @@ test.describe('Mi turno (#1245)', () => {
       PHONE.width,
     );
 
-    await page.getByRole('button', { name: 'Bloquear' }).click();
-    await expect(page.getByTestId('leave-sheet')).toContainText('abierta');
-    await page.getByTestId('leave-sheet').getByRole('button', { name: 'Salir así' }).click();
-    await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+    await expect(page.getByTestId('mine-hand-over-note')).toContainText('abierta');
+    await lockTablet(page);
   });
 });

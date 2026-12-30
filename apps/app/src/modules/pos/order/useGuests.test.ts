@@ -20,6 +20,12 @@ describe('heldGuestsToSave (#1134)', () => {
     expect(heldGuestsToSave(4, { status: 'closed', table_id: 'T1', guests: null })).toBeUndefined();
     expect(heldGuestsToSave(4, { status: 'open', table_id: null, guests: null })).toBeUndefined();
   });
+
+  it('TM-2147: on an order another tablet made, fills only a count it does not have', () => {
+    expect(heldGuestsToSave(4, { ...open, guests: 2 }, true)).toBeUndefined();
+    expect(heldGuestsToSave(null, { ...open, guests: 2 }, true)).toBeUndefined();
+    expect(heldGuestsToSave(4, { ...open, guests: null }, true)).toBe(4);
+  });
 });
 
 describe('shownGuests (#1134)', () => {
