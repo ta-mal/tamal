@@ -4,10 +4,11 @@ import type { Locator } from '@playwright/test';
 import type { CashMovement, ShiftReport } from '@tamal/api-client';
 import { expect, type Page, test } from './base';
 import { enter, pairByLink } from './helpers';
+import { pickPeriod } from './finance-helpers';
 import { animationsEnded, navigation, openPlace, signInDemo } from './shell-helpers';
 
 /**
- * Reportes › Turnos de caja in the back office (#2063). The first test closes a real drawer on a
+ * Reportes › Cortes in the back office (#2063), by the dates of the row (#2062). The first test closes a real drawer on a
  * tablet and reads it from the office, both against the mock; the rest answer the list and the
  * reports with the server's own (`vectors/shift_report.json`), one per odd case. Screenshots go
  * where SHOTS says (not committed).
@@ -36,10 +37,8 @@ const panel = (page: Page) => page.getByRole('dialog', { name: /^Corte, / });
 
 async function openCortes(page: Page): Promise<void> {
   await openPlace(page, 'Reportes');
-  const sections = navigation(page).getByRole('group', { name: 'Secciones de Reportes' });
-  if ((await sections.count()) > 0)
-    await sections.getByRole('button', { name: 'Turnos de caja' }).click();
-  else await page.getByRole('button', { name: 'Turnos de caja' }).click();
+  await page.getByRole('tab', { name: 'Cortes' }).click();
+  await animationsEnded(page);
 }
 
 /** Answers the list and the reports; an open shift is answered too when the app asks for it. */
@@ -266,7 +265,17 @@ test('a corte held for a manager says so, on a phone too', async ({ page }) => {
   await expect(rows(page).getByText('En revisión')).toBeVisible();
 });
 
-test('a recount is read again with "Ver 7 días más", and the cash a waiter still holds is said', async ({
+/** The same corte as `many` shifts, so the list is longer than what is read at a time. */
+const many = (report: ShiftReport, count: number): ShiftReport[] =>
+  Array.from({ length: count }, (_, n) => ({
+    ...report,
+    shift: { ...report.shift, id: `00000000-0000-0000-0000-${String(n + 1).padStart(12, '0')}` },
+  }));
+const older = (page: Page) => page.getByRole('button', { name: 'Ver más cortes' });
+const reportsAsked = (asked: URL[]) =>
+  new Set(asked.filter((u) => /\/v1\/shifts\/./.test(u.pathname)).map((u) => u.pathname)).size;
+
+test('a recount is read again with other dates, and the cash a waiter still holds is said', async ({
   page,
 }) => {
   const report = structuredClone(reportOf('hand_ins_flood'));
@@ -278,7 +287,7 @@ test('a recount is read again with "Ver 7 días más", and the cash a waiter sti
   await openCortes(page);
   await expect(rows(page)).toContainText('Faltó $95.00');
   served[0] = { ...shown, difference: 0 as typeof report.expected_cash };
-  await page.getByRole('button', { name: 'Ver 7 días más' }).click();
+  await pickPeriod(page, 'Este mes');
   await expect(rows(page)).toContainText('Cuadra');
   await rows(page).getByRole('button').click();
   await expect(panel(page).locator('.corte-head')).toContainText('por entregar');
@@ -286,20 +295,40 @@ test('a recount is read again with "Ver 7 días más", and the cash a waiter sti
   expect(sum(await linesOf(panel(page)))).toBe(report.expected_cash);
 });
 
-test('"Ver 7 días más" keeps the list and asks further back; a failure can be retried', async ({
+test('the list is of the dates chosen, 30 at a time; a failure keeps it and can be retried', async ({
   page,
 }) => {
-  const asked = await serve(page, [reportOf('closed_day')]);
+  await page.clock.setFixedTime(new Date('2026-12-30T12:00:00-06:00'));
+  const asked = await serve(page, many(reportOf('closed_day'), 35));
+  await signInDemo(page, 'dueño');
+  await openCortes(page);
+  await expect(rows(page)).toHaveCount(30);
+  const lists = () => asked.filter((u) => u.pathname.endsWith('/v1/shifts'));
+  expect(lists().at(-1)?.searchParams.get('start')).toBe('2026-12-28');
+  expect(lists().at(-1)?.searchParams.get('end')).toBe('2026-12-30');
+  expect(reportsAsked(asked)).toBe(30);
+  await page.route(/\/v1\/shifts\?/, (route) => route.abort());
+  await older(page).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(rows(page)).toHaveCount(30);
+  await page.unroute(/\/v1\/shifts\?/);
+  await serve(page, many(reportOf('closed_day'), 35));
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(rows(page)).toHaveCount(35);
+  await expect(older(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Comparar', exact: true })).toHaveCount(0);
+});
+
+test('cortes of other dates never stay under the new ones', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-30T12:00:00-06:00'));
+  await serve(page, [reportOf('closed_day')]);
   await signInDemo(page, 'dueño');
   await openCortes(page);
   await expect(rows(page)).toHaveCount(1);
-  await page.route(/\/v1\/shifts\?/, (route) => route.abort());
-  await page.getByRole('button', { name: 'Ver 7 días más' }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
-  await expect(rows(page)).toHaveCount(1);
-  await page.unroute(/\/v1\/shifts\?/);
-  await page.getByRole('button', { name: 'Reintentar' }).click();
-  await expect(page.getByRole('button', { name: 'Ver 7 días más' })).toBeEnabled();
-  const starts = asked.flatMap((u) => u.searchParams.get('start') ?? []);
-  expect(Date.parse(starts[0] ?? '') - Date.parse(starts.at(-1) ?? '')).toBe(7 * 86_400_000);
+  await page.route(/\/v1\/shifts\?/, (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  );
+  await pickPeriod(page, 'Mes pasado');
+  await expect(page.getByText('Sin cortes en estas fechas')).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
 });

@@ -169,6 +169,19 @@
   }
 }
 @media (max-width: 339px) {
+  /* "Semana pasada" whole beside "Quitar" */
+  .date-row {
+    --gap: 6px;
+  }
+  .date-row-toggle {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .date-row-side select {
+    padding: 0 20px 0 8px;
+    background-position: right 3px center;
+    letter-spacing: -0.04em;
+  }
   /* no room for the calendar beside the date: the whole field opens it */
   .date-row-dates input {
     position: relative;
