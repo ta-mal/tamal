@@ -477,6 +477,40 @@ test('a type deactivated by another person while Nuevo gasto is open: it says so
   await expect(page.getByText('Gasto guardado')).toBeVisible();
 });
 
+test('a supplier archived by another person while Nuevo gasto is open: it stays in sight', async ({
+  page,
+}) => {
+  let archived = false;
+  await page.route(/\/v1\/suppliers/, async (route) => {
+    const answer = await route.fetch();
+    const list = (await answer.json()) as { items: { name: string; is_active: boolean }[] };
+    const items = list.items.map((s) => ({ ...s, is_active: !(archived && s === list.items[0]) }));
+    await route.fulfill({ response: answer, json: { ...list, items } });
+  });
+  await page.route(/\/v1\/finance\/expenses$/, (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    archived = true;
+    const message_es = 'Revisa los datos e intenta de nuevo.';
+    const error = { code: 'validation_error', message: 'supplier_id', message_es };
+    return route.fulfill({ status: 422, json: { error } });
+  });
+  await signInDemo(page, 'dueño');
+  const expense = await openExpense(page);
+  await expense.getByRole('button', { name: '5', exact: true }).click();
+  await expense.getByRole('button', { name: 'Mantenimiento' }).click();
+  await expense.getByRole('button', { name: 'Tarjeta' }).click();
+  await expense.getByText('Más detalles').click();
+  const supplier = expense.getByLabel('Proveedor');
+  await supplier.selectOption({ index: 1 });
+  const id = await supplier.inputValue();
+  const again = page.waitForResponse((r) => r.url().includes('/v1/suppliers'));
+  await save(expense).click();
+  await again;
+  await expect(expense.getByRole('alert')).toBeVisible();
+  await animationsEnded(page);
+  await expect(supplier).toHaveValue(id);
+});
+
 test('Ajustes still opens when the file of the types does not arrive', async ({ page }) => {
   await page.route(/ExpenseColors/, (route) => route.abort());
   await signInDemo(page, 'dueño');

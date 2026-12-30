@@ -138,7 +138,8 @@ export function ExpenseSheet({
     place !== '' &&
     (expense === undefined || (dirty && date !== ''));
   const suppliers = data.suppliers.filter(
-    (s) => s.is_active !== false || s.id === expense?.supplier_id,
+    // the chosen one stays in sight when somebody archives it meanwhile: it is what would be sent
+    (s) => s.is_active !== false || s.id === expense?.supplier_id || s.id === supplier,
   );
   const blocked = saving || offline || !ready;
 
