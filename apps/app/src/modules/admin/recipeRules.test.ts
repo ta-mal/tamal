@@ -194,6 +194,31 @@ describe('a recipe someone else saved meanwhile', () => {
       picture(draft([[salt, '1']])),
     );
   });
+  it('is the same with two lines of one ingredient given in the other order', () => {
+    expect(
+      picture(
+        draft([
+          [meat, '10'],
+          [meat, '5'],
+        ]),
+      ),
+    ).toBe(
+      picture(
+        draft([
+          [meat, '5'],
+          [meat, '10'],
+        ]),
+      ),
+    );
+    expect(picture(draft([[meat, '10']]))).not.toBe(
+      picture(
+        draft([
+          [meat, '10'],
+          [meat, '10'],
+        ]),
+      ),
+    );
+  });
   it('is the same recipe in another order or written "10.0"', () => {
     expect(
       picture(

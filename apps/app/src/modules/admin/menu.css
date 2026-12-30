@@ -204,7 +204,7 @@
   height: 44px;
   padding: 0 10px;
   border: 1px solid var(--input);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--muted-foreground);
 }
@@ -229,7 +229,7 @@
 }
 .inventory .dish-qty select {
   max-width: 110px;
-  font-size: 15px;
+  font-size: 16px;
 }
 .dish-qty:has([aria-invalid='true']) {
   border-color: var(--destructive);
@@ -248,7 +248,7 @@
   height: 48px;
   padding: 0 12px;
   border: 1px solid var(--input);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--foreground);
   font-size: 18px;

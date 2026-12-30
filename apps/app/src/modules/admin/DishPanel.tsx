@@ -551,6 +551,8 @@ export function DishPanel({
     try {
       /** The recipe that had no answer is there. */
       let kept = false;
+      /** The ingredient whose price is there, when its answer did not come. */
+      let keptPrice: string | null = null;
       if (recipe.unsure && current !== null) {
         const read = await recipe.reread(current.id);
         if (read.told !== null) {
@@ -559,14 +561,16 @@ export function DishPanel({
           setTab('recipe');
           return;
         }
-        kept = read.stored;
+        kept = read.recipe || read.price !== null;
+        keptPrice = read.recipe ? null : read.price;
       }
       const recipeLeft = recipe.left();
+      /** Something of what was sent is there, and what shows is not all of it. */
+      const partly = keptPrice === null ? S.menu.stored : S.menu.recipe.onlyPrice(keptPrice);
       if (lost === null) {
         onChanged();
         if (!kept || current === null) onClose();
-        else if (recipeLeft || !sameForm(form, untouched) || pending.length > 0)
-          setProblem(S.menu.stored);
+        else if (recipeLeft || !sameForm(form, untouched) || pending.length > 0) setProblem(partly);
         else onDone(S.menu.saved(current.name), current);
         return;
       }
@@ -609,7 +613,7 @@ export function DishPanel({
         !sameForm(view.form, shown(view.current, view.there)) ||
         Object.values(view.marks).some(markPending);
       if (!result.stored && !kept) onClose();
-      else if (dishLeft || (recipeLeft && kept)) setProblem(S.menu.stored);
+      else if (dishLeft || (recipeLeft && kept)) setProblem(result.stored ? S.menu.stored : partly);
       else
         onDone(
           recipeLeft ? S.menu.recipe.dishOnly(view.current.name) : S.menu.saved(view.current.name),
@@ -694,7 +698,7 @@ export function DishPanel({
             setTab('recipe');
             return;
           }
-          wasStored = read.stored;
+          wasStored = read.recipe || read.price !== null;
         } catch {
           if (unsettled || recipe.unsure) onChanged();
           setProblem(unsettled || recipe.unsure ? S.menu.unread : S.menu.recipe.notRead);

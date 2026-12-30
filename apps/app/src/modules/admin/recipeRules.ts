@@ -65,9 +65,8 @@ export const picture = (d: Draft): string =>
   d.lines.length === 0
     ? ''
     : JSON.stringify([
-        [...keyed(d.lines)]
-          .map(([key, l]) => [key, lineText(l)])
-          .sort(([a = ''], [b = '']) => (a < b ? -1 : 1)),
+        // by what they say: the API may give two lines of one ingredient in the other order
+        d.lines.map((l) => `${l.ingredient.id} ${lineText(l)}`).sort(),
         String(micro(d.portions)),
       ]);
 

@@ -54,6 +54,12 @@ export interface RecipeErrors {
   /** What to say under the search. */
   search: string | null;
 }
+interface Reread {
+  recipe: boolean;
+  price: string | null;
+  told: string | null;
+}
+
 const FINE_AS_IS: RecipeErrors = { qty: [], price: [], portions: false, search: null };
 
 const byId = (all: readonly Ingredient[]) => new Map(all.map((i) => [i.id, i]));
@@ -91,8 +97,8 @@ export function useDishRecipe(
   const [ask, setAsk] = useState<string | null>(null);
   /** What went out with no answer: it may be stored. */
   const [sent, setSent] = useState<{ recipe: string | null; prices: Prices } | null>(null);
-  /** The last price this panel sent for each ingredient: finding it there is not somebody else's. */
-  const mine = useRef<Record<string, string>>({});
+  /** Every price this panel sent for each ingredient: finding one there is not somebody else's. */
+  const mine = useRef<Record<string, string[]>>({});
   const [opened] = useState({ dishId, place });
   const [attempt, setAttempt] = useState(0);
   const api = access?.api;
@@ -147,20 +153,21 @@ export function useDishRecipe(
   };
 
   /**
-   * Reads the recipe and the prices again. `stored`: what went out with no answer is there.
+   * Reads the recipe and the prices again. `recipe` and `price`: what went out with no answer is
+   * there (`price`, of which ingredient).
    * `told`: what to say when someone else changed something this would write over; what is typed
    * stays and the rest is up to date. Throws when it cannot read.
    */
-  async function reread(id: string | null): Promise<{ stored: boolean; told: string | null }> {
+  async function reread(id: string | null): Promise<Reread> {
     const lists = await read();
     const was = latest.current;
-    if (was === null) return { stored: false, told: null };
+    if (was === null) return { recipe: false, price: null, told: null };
     const all = byId(lists.ingredients);
     const now = draftOf(recipeOf(lists.recipes, id), all);
     const [nowText, baseText, mineText] = [picture(now), picture(was.base), picture(was.draft)];
     const moved = nowText !== baseText;
     const isSent = moved && sent !== null && nowText === sent.recipe;
-    let stored = isSent;
+    let price: string | null = null;
     let told: string | null = null;
     let { draft } = was;
     if (moved && !isSent && nowText !== mineText) {
@@ -172,16 +179,22 @@ export function useDishRecipe(
     for (const id of new Set([...typed.keys(), ...Object.keys(sent?.prices ?? {})])) {
       const fresh = all.get(id);
       if (fresh?.current_cost == null) continue;
-      const own = micro(fresh.current_cost) === micro(mine.current[id]);
-      if (own && sent?.prices[id] !== undefined) stored = true;
+      const now = bigCost(fresh.current_cost, fresh.base_unit);
+      const own = (mine.current[id] ?? []).some((c) => micro(c) === micro(fresh.current_cost));
+      if (own && sent?.prices[id] !== undefined) price = fresh.name;
       const cost = typed.get(id);
       if (own && cost !== undefined && micro(cost) !== micro(fresh.current_cost)) {
         // corrected after it went out: here it is still to be priced, from the new version
         all.set(id, { ...fresh, current_cost: null });
         continue;
       }
-      if (micro(cost) !== micro(fresh.current_cost))
-        told = S.menu.recipe.priced(fresh.name, bigCost(fresh.current_cost, fresh.base_unit));
+      if (cost === undefined && own) {
+        // cleared after it went out: a price cannot be taken away, so it is said
+        if (draft.lines.some((l) => l.ingredient.id === id))
+          told = S.menu.recipe.kept(fresh.name, now);
+      } else if (micro(cost) !== micro(fresh.current_cost)) {
+        told = S.menu.recipe.priced(fresh.name, now);
+      }
       Reflect.deleteProperty(prices, id);
     }
     const lines = draft.lines.map((l) => ({
@@ -199,7 +212,7 @@ export function useDishRecipe(
       prices,
     });
     setSent(null);
-    return { stored, told };
+    return { recipe: isSent, price, told };
   }
 
   /** Saves the prices typed and then the recipe. Null when all of it went in; else what to say. */
@@ -208,13 +221,19 @@ export function useDishRecipe(
     const R = S.menu.recipe;
     const why = (error: unknown) =>
       isApiError(error) && !error.unreachable ? error.messageEs : S.menu.saveError;
+    /** What had already gone in when something failed. */
+    const priced: string[] = [];
+    const but = (failed: string) => [...priced.map(R.priceSaved), failed].join(' ');
+    // shortcut: a price put by someone else between the read before this and here is replaced: the
+    // API does not move an ingredient's version for a change of price alone.
     for (const { ingredient, cost } of latest.current === null ? [] : pricesOf(latest.current)) {
-      mine.current[ingredient.id] = cost;
+      mine.current[ingredient.id] = [...(mine.current[ingredient.id] ?? []), cost];
       try {
         const saved = await api.call('updateIngredient', {
           path: { id: ingredient.id },
           body: { unit_cost: cost, version: ingredient.version },
         });
+        priced.push(ingredient.name);
         const was = latest.current;
         if (was === null) return null;
         const own = (i: Ingredient) => (i.id === saved.id ? saved : i);
@@ -228,9 +247,9 @@ export function useDishRecipe(
           },
         });
       } catch (error) {
-        if (!noAnswer(error)) return R.priceFailed(ingredient.name, why(error));
+        if (!noAnswer(error)) return but(R.priceFailed(ingredient.name, why(error)));
         setSent({ recipe: null, prices: { [ingredient.id]: cost } });
-        return R.noAnswer;
+        return but(R.priceNoAnswer(ingredient.name));
       }
     }
     const was = latest.current;
@@ -255,9 +274,9 @@ export function useDishRecipe(
       put({ ...was, served: null, base: was.draft });
       return null;
     } catch (error) {
-      if (!noAnswer(error)) return R.failed(why(error));
+      if (!noAnswer(error)) return but(R.failed(why(error)));
       setSent({ recipe: picture(was.draft), prices: {} });
-      return R.noAnswer;
+      return but(R.noAnswer);
     }
   }
 

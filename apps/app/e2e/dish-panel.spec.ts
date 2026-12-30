@@ -328,22 +328,59 @@ test('a recipe with no answer and no way to read it: it does not say saved, and 
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
 });
 
-test('a price whose answer is lost, corrected and saved: the server ends with the last one', async ({
-  page,
-}) => {
+/** A dish open with an ingredient that has no price, its price typed and its answer lost. */
+async function losePrice(page: Page) {
   const herb = await stock(page, 'Hoja santa de prueba', null);
-  const { name } = await openWithRecipe(page);
+  const opened = await openWithRecipe(page);
   await search(page).fill('10 g hoja santa de prueba');
   await search(page).press('Enter');
   const field = dishPanel(page).getByLabel('Precio de Hoja santa de prueba por kg');
   await field.fill('200');
   await once(page, 'PATCH', INGREDIENT, storedButLost);
   await saveButton(page).click();
-  await expect(alert(page)).toContainText(LOST);
+  await expect(alert(page)).toContainText(
+    'No llegó la respuesta del precio de Hoja santa de prueba',
+  );
+  const now = async () => (await api(page, 'GET', `/ingredients/${herb.id}`)).current_cost;
+  return { ...opened, field, now };
+}
+
+test('a price whose answer is lost, corrected and refused once: nobody is blamed and the last one stays', async ({
+  page,
+}) => {
+  const { name, field, now } = await losePrice(page);
   await field.fill('250');
+  await once(page, 'PATCH', INGREDIENT, (route) => route.abort());
+  await saveButton(page).click();
+  await expect(alert(page)).toContainText('No llegó la respuesta del precio');
+  expect(await now()).toBe('0.2');
   await saveButton(page).click();
   await said(page, `“${name}” se guardó.`);
-  expect((await api(page, 'GET', `/ingredients/${herb.id}`)).current_cost).toBe('0.25');
+  expect(await now()).toBe('0.25');
+});
+
+test('a price whose answer is lost, then cleared: it says that it was saved, and at how much', async ({
+  page,
+}) => {
+  const { name, field, now } = await losePrice(page);
+  await field.fill('');
+  await saveButton(page).click();
+  await expect(alert(page)).toContainText(
+    'El precio de Hoja santa de prueba sí se guardó: $200.00.',
+  );
+  await saveButton(page).click();
+  await said(page, `“${name}” se guardó.`);
+  expect(await now()).toBe('0.2');
+});
+
+test('closing after a price whose answer is lost says that the recipe was not saved', async ({
+  page,
+}) => {
+  const { dish } = await losePrice(page);
+  await dishPanel(page).getByRole('button', { name: 'Cerrar' }).click();
+  await dishPanel(page).getByRole('button', { name: 'Salir sin guardar' }).click();
+  await expect(alert(page)).toContainText('sí se guardó. Lo demás no');
+  expect((await recipeOf(page, dish))?.lines).toHaveLength(1);
 });
 
 test('an ingredient that someone else priced meanwhile keeps that price, and it is told', async ({

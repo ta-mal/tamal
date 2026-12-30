@@ -3261,6 +3261,13 @@ export const S = {
         `El precio de ${name} y la receta no se guardaron. ${why}`,
       noAnswer:
         'No llegó la respuesta de la receta: puede que sí se haya guardado. Intenta de nuevo.',
+      priceNoAnswer: (name: string) =>
+        `No llegó la respuesta del precio de ${name}: puede que sí se haya guardado. La receta todavía no se guarda. Intenta de nuevo.`,
+      priceSaved: (name: string) => `El precio de ${name} se guardó.`,
+      onlyPrice: (name: string) =>
+        `El precio de ${name} sí se guardó. Lo demás no: guarda otra vez, o cierra.`,
+      kept: (name: string, price: string) =>
+        `El precio de ${name} sí se guardó: ${price}. Revisa y guarda otra vez.`,
       notRead: 'No se pudo leer cómo está la receta y no se guardó nada. Intenta de nuevo.',
       changed:
         'Esta receta cambió desde que la viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
