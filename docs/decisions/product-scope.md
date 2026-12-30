@@ -35,6 +35,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-29: the redesign's moving pieces, `SlidePanel`, `SlideTabs` and `GrowBar` (`apps/app/src/ui`, described in `DESIGN.md`), are in the app and used on Finanzas › Gastos (#2053, on main once its PR merges); the screens that follow build on them.
 - 2026-12-29: the navigation has two sides, the office and the point of sale, with "Más" for what is set up once (#2054, on main once its PR merges).
 - 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
+- 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges); ordering is #2070 and a new ingredient #2068.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
@@ -75,6 +76,19 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: selling and running the business are different jobs, and one list of sixteen places served neither.
 - What it means: an owner starts on Finanzas (before, the manager's side opened on Dispositivos: `architecture.md`, "App shell on main's client", 2026-12-13) and finds Punto de venta at the bottom of the rail; there, "Volver" goes back to the page they left. What is set up once is in "Más"; Compras is a tab of Inventario. Permissions do not change: whoever saw a screen still sees it. A PIN still starts in the POS. The rail is 88 px at every width, without the groups and sub-sections of #1110.
 - Links: #2054, #1110, `docs/tamal/05-app-shell.md` sections 2 and 3.
+
+### 2026-12-30 · Inventario shows the level of each ingredient (TM-2067)
+
+- Status: active
+- Decided by: Arturo (issue #2067); the readings marked (proposed) are the TM-2067 branch's.
+- Why: what matters of the storeroom is how far each ingredient is from running out, not what it is worth.
+- What it means:
+  1. The bar is full at the maximum and has a line at the minimum: green, yellow up to 40 % over the minimum, red under it. With no maximum there is no bar. Costs leave the list and stay in the panel.
+  2. A stock below zero reads "Por contar" and "—" on the Inventario screens and in "Pedido sugerido". The API, the ledger and the panel's last movements keep the real numbers.
+  3. A full shelf is never yellow, so with the minimum equal to the maximum it is green or red; a minimum of 0 warns of nothing (proposed).
+  4. The count in the panel starts empty and empty is no count, so opening it to change a level never counts (proposed). It is the same quick count as "Contar".
+  5. A minimum over the maximum is refused in its field; before, saving took the maximum out.
+- Links: #2067, `design/rediseno/d3.html#inventario`, `apps/app/src/modules/erp/inventory/`.
 
 ### 2026-12-29 · Costos shows cost and profit per dish, with no target (TM-2064)
 

@@ -1,25 +1,51 @@
 import { useState } from 'react';
 import type { Ingredient, ReorderSuggestions, StockItem } from '@tamal/api-client';
+import { GrowBar } from '../../../ui/GrowBar';
 import { Icon } from '../../../ui/Icon';
+import { SlideTabs } from '../../../ui/SlideTabs';
 import { useServerData } from '../../admin/kit';
 import { Order } from '../purchasing/Order';
 import { PURCHASING_ES } from '../purchasing/purchasingStrings';
 import { Count } from './Count';
 import { hasDraft } from './countDraft';
 import { ImportSheet } from './ImportSheet';
+import { IngredientPanel } from './IngredientPanel';
 import { IngredientSheet } from './IngredientSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
-import { costText, Find, Loading, Mark, type SectionProps } from './kit';
+import { Find, Loading, Mark, Qty, type SectionProps } from './kit';
 import { ReceiptSheet } from './ReceiptSheet';
-import { type Item, matches, qtyText, stockItems } from './rules';
+import { barOf, type Item, type Level, levelOf, matches, stockItems } from './rules';
 import { WasteSheet } from './WasteSheet';
+
+const FILTERS = ['all', 'low', 'under', 'count'] as const;
+type Filter = (typeof FILTERS)[number];
+
+const COLORS: Record<Level, string> = {
+  ok: 'var(--level-ok)',
+  low: 'var(--level-low)',
+  under: 'var(--level-out)',
+  count: 'var(--level-out)',
+};
+
+/** Full is the maximum and the line is the minimum; nothing for one with no maximum. */
+function LevelBar({ item }: { item: Item }) {
+  const bar = barOf(item);
+  if (bar === null) return null;
+  const { value, ...rest } = bar;
+  return (
+    <span className="inv-level">
+      <GrowBar parts={[{ id: 'have', value, color: COLORS[levelOf(item)] }]} {...rest} />
+    </span>
+  );
+}
 
 type Open = { kind: 'receipt' | 'waste' | 'new' | 'import' } | { kind: 'item'; id: string };
 
-/** Insumos: how much is left of what is bought, low ones first. */
+/** Insumos: how much is left of what is bought against its minimum and maximum, low ones first. */
 export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
   const { api, onExpired, canSeeCosts, canWrite, canWaste, canReceive, canOrder } = access;
   const [text, setText] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState<Open | null>(
     asked === null ? null : { kind: 'item', id: asked },
   );
@@ -74,7 +100,8 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
       />
     );
   }
-  const list = items.filter((i) => matches(i.name, text));
+  const inFilter = (f: Filter) => (f === 'all' ? items : items.filter((i) => levelOf(i) === f));
+  const list = inFilter(filter).filter((i) => matches(i.name, text));
   const close = () => {
     setOpen(null);
   };
@@ -82,9 +109,13 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
   const opens = canWrite || canSeeCosts;
   const cells = (i: Item) => (
     <>
-      <b>{i.name}</b> <Mark item={i} />{' '}
-      <span className="mono inv-qty">{qtyText(i.have, i.unit)}</span>{' '}
-      {canSeeCosts && <span className="inv-cost">{costText(i.ingredient)}</span>}
+      <span className="inv-name">
+        <b>{i.name}</b> <Mark item={i} />
+      </span>{' '}
+      <LevelBar item={i} />
+      <Qty main value={i.have} unit={i.unit} />{' '}
+      <span className="sr-only">{T.insumos.colMinimo}</span> <Qty value={i.min} unit={i.unit} />{' '}
+      <span className="sr-only">{T.insumos.colMaximo}</span> <Qty value={i.max} unit={i.unit} />
     </>
   );
   return (
@@ -190,11 +221,23 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
         </div>
       )}
       {items.length > 0 && (
-        <div className="inv-list">
+        <SlideTabs
+          label={T.a11y.filtros}
+          options={FILTERS.map((value) => ({
+            value,
+            label: T.insumos.filtro(T.insumos.filtros[value], inFilter(value).length),
+          }))}
+          value={filter}
+          onChange={setFilter}
+        />
+      )}
+      {items.length > 0 && (
+        <div className="inv-list is-stock">
           <p className="inv-cols" aria-hidden="true">
             <span>{T.insumos.colNombre}</span>
-            <span>{T.insumos.colQueda}</span>
-            {canSeeCosts && <span>{T.insumos.colCosto}</span>}
+            <span>{T.insumos.colExistencia}</span>
+            <span>{T.insumos.colMinimo}</span>
+            <span>{T.insumos.colMaximo}</span>
           </p>
           <ul aria-label={T.a11y.listaInsumos}>
             {list.map((i) => (
@@ -215,7 +258,11 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
               </li>
             ))}
           </ul>
-          {list.length === 0 && <p className="inv-empty">{T.vacios.sinResultados(text)}</p>}
+          {list.length === 0 && (
+            <p className="inv-empty">
+              {text === '' ? T.vacios.filtro : T.vacios.sinResultados(text)}
+            </p>
+          )}
         </div>
       )}
       {open?.kind === 'receipt' && (
@@ -246,11 +293,20 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
           onClose={close}
         />
       )}
-      {data !== null && (open?.kind === 'new' || chosen !== undefined) && (
+      {data !== null && chosen !== undefined && (
+        <IngredientPanel
+          access={access}
+          place={place}
+          item={chosen}
+          all={data.ingredients}
+          onSaved={reload}
+          onClose={close}
+        />
+      )}
+      {data !== null && open?.kind === 'new' && (
         <IngredientSheet
           access={access}
           place={place}
-          item={chosen ?? null}
           all={data.ingredients}
           onSaved={reload}
           onClose={close}

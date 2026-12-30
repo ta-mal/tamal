@@ -26,12 +26,22 @@ for (const [name, pin] of [
     });
     await openTabletAs(page, name, pin);
     await openPlace(page, 'Inventario');
-    await expect(row(page, 'Aguacate Hass')).toHaveText(/Queda poco.*700 g/);
-    await expect(row(page, 'Piña')).toContainText('Para revisar');
+    await expect(row(page, 'Aguacate Hass')).toHaveText(/Bajo mínimo.*700 g.*3 kg.*8 kg/);
+    await expect(row(page, 'Piña')).toHaveText(/Por contar.*—/);
     const list = page.getByRole('list', { name: 'Insumos', exact: true });
     await expect(list).not.toContainText('$');
     await expect(list.getByRole('button')).toHaveCount(0);
-    for (const action of ['Llegó mercancía', 'Merma', 'Contar', 'Nuevo insumo', 'Recetas']) {
+    // it reads with the same filters
+    await page.getByRole('button', { name: /^Bajo mínimo/ }).click();
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    for (const action of [
+      'Llegó mercancía',
+      'Merma',
+      'Contar',
+      'Nuevo insumo',
+      'Importar',
+      'Recetas',
+    ]) {
       await expect(page.getByRole('button', { name: action, exact: true })).toHaveCount(0);
     }
     expect(movements).toEqual([]);

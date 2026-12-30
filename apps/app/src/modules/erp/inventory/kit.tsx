@@ -7,12 +7,27 @@ import {
   useState,
 } from 'react';
 import { toast } from 'sonner';
-import { type ApiClient, type Ingredient, isApiError, type LocationRef } from '@tamal/api-client';
+import {
+  type ApiClient,
+  type BaseUnit,
+  type Ingredient,
+  isApiError,
+  type LocationRef,
+} from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
 import { Sheet } from '../../pos/floor/FloorSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
-import { big, bigCost, isLow, type Item, type Margin, matches, plainNumber } from './rules';
+import {
+  big,
+  bigCost,
+  haveText,
+  type Item,
+  levelOf,
+  type Margin,
+  matches,
+  plainNumber,
+} from './rules';
 
 /** What Inventario needs, whoever opens it: the manager's account or a PIN tablet. */
 export interface InventoryAccess {
@@ -36,6 +51,10 @@ export interface InventoryAccess {
 
 const said = (error: unknown) =>
   isApiError(error) && !error.unreachable ? error.messageEs : T.errores.guardar;
+
+/** It may be stored: nothing came back, or a proxy answered for the server. */
+export const noAnswer = (error: unknown) =>
+  !isApiError(error) || error.unreachable || error.status >= 500;
 
 /** What a section of the module gets. */
 export interface SectionProps {
@@ -476,12 +495,30 @@ export function Choose({
   );
 }
 
+/** The word of what needs attention; nothing when there is enough. */
 export function Mark({ item }: { item: Item }) {
-  if (!isLow(item)) return null;
-  const { have } = item;
+  const level = levelOf(item);
+  const gone = item.have === 0n;
+  if (level === 'ok' && !gone) return null;
+  const word = gone || level === 'ok' ? T.insumos.seAcabo : T.insumos.filtros[level];
+  return <span className={`inv-badge is-${gone ? 'under' : level}`}>{word}</span>;
+}
+
+/** A figure with its unit in grey, each in its own column. Null is none. */
+export function Qty({
+  value,
+  unit,
+  main = false,
+}: {
+  value: bigint | null;
+  unit: BaseUnit;
+  /** The figure that matters of its row. */
+  main?: boolean;
+}) {
+  const [figure, name] = (value === null ? '—' : haveText(value, unit)).split(' ');
   return (
-    <span className="inv-badge">
-      {have < 0n ? T.insumos.negativo : have === 0n ? T.insumos.seAcabo : T.insumos.quedaPoco}
+    <span className={`inv-figure mono${main ? ' is-main' : ''}`}>
+      <b>{figure}</b> <i>{name}</i>
     </span>
   );
 }

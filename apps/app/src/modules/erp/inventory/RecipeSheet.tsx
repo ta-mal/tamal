@@ -406,7 +406,6 @@ export function RecipeSheet({
         <IngredientSheet
           access={access}
           place={place}
-          item={null}
           start={{
             name: read.name.charAt(0).toUpperCase() + read.name.slice(1),
             unit:
