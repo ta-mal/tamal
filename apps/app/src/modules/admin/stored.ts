@@ -1,5 +1,5 @@
 import { S } from '../../strings';
-import { type ItemForm, type Mark, sameForm } from './menuForm';
+import { type ItemForm, type Mark, pesosToCents, sameForm } from './menuForm';
 import { isSoldOut } from './soldOutView';
 
 /**
@@ -8,8 +8,15 @@ import { isSoldOut } from './soldOutView';
  */
 export interface Stored {
   /** Null until some of it went in. The rest is what the server has, as last answered or read:
-   * `form` as the panel shows it, `marks` where they are not the ones the panel read. */
-  dish: { name: string; form: ItemForm; marks: Readonly<Record<string, boolean>> } | null;
+   * `form` as the panel shows it, `marks` where they are not the ones the panel read.
+   * `inAll`: with several locations `form` has one location's price. This is the price known to
+   * be in every one of them; false when the one that was sent is not; left out, nobody looked. */
+  dish: {
+    name: string;
+    form: ItemForm;
+    marks: Readonly<Record<string, boolean>>;
+    inAll?: number | false | undefined;
+  } | null;
   /** By ingredient; `price` as it is shown. */
   prices: Record<string, { name: string; price: string }>;
   recipe: boolean;
@@ -19,14 +26,17 @@ export const NOTHING: Stored = { dish: null, prices: {}, recipe: false };
 export const anyStored = (s: Stored): boolean =>
   s.dish !== null || s.recipe || Object.keys(s.prices).length > 0;
 
-/** Something was stored, and what the panel says is what the server has. */
+/** Something was stored, and what the panel says is what the server has. `toAll`: the price typed
+ * is for every location, so the same price in the one that shows is not enough. */
 export const dishStored = (
   { dish }: Stored,
   form: ItemForm,
   marks: Readonly<Record<string, Mark>>,
+  toAll = false,
 ): boolean =>
   dish !== null &&
   sameForm(dish.form, form) &&
+  (!toAll || pesosToCents(form.price) === dish.inAll) &&
   Object.entries(marks).every(([at, m]) => m.available === (dish.marks[at] ?? !isSoldOut(m.seen)));
 
 const pricesSaid = (s: Stored) =>

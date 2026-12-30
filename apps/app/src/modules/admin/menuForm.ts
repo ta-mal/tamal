@@ -287,6 +287,11 @@ function kept(form: ItemForm, field: keyof ItemForm): string {
 export const sameForm = (a: ItemForm, b: ItemForm): boolean =>
   (Object.keys({ ...a, ...b }) as (keyof ItemForm)[]).every((f) => kept(a, f) === kept(b, f));
 
+/** "Como el restaurante" goes out as "" and is answered as that rate. Once `sent` is known to be
+ * in, a form that still says it takes the rate, or it would never equal what the server has. */
+export const answered = <F extends ItemForm>(typed: F, sent: ItemForm, now: ItemForm): F =>
+  typed.taxRate === '' && sent.taxRate === '' ? { ...typed, taxRate: now.taxRate } : typed;
+
 /**
  * A save got no answer and the dish was read again. `was` is what the form started from, `sent`
  * what went out, `now` what the server has and `typed` what the form says since. A field that was
