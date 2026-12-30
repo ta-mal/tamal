@@ -103,15 +103,15 @@
 .today-bar {
   display: block;
   block-size: 14px;
-  border-radius: 7px;
-  background: var(--muted);
+  border-radius: 6px;
+  background: var(--bar-track);
   overflow: hidden;
 }
 .today-bar > span {
   display: block;
   block-size: 100%;
   border-radius: inherit;
-  background: var(--primary);
+  background: var(--sales);
 }
 .today-amount {
   font-size: 17px;

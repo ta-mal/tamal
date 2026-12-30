@@ -106,9 +106,9 @@
    `aria-checked`, #1618): one rule, so no radio chip is missed. A sheet may dye it its own way. */
 .pos-chip[aria-pressed='true'],
 .pos-chip[role='radio'][aria-checked='true'] {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
 }
 .pos-chip[aria-pressed='true'] small,
 .pos-chip[role='radio'][aria-checked='true'] small {
@@ -196,7 +196,6 @@
 }
 .pos-table.is-free {
   border-style: dashed;
-  border-color: var(--input);
   background: transparent;
   box-shadow: none;
   color: var(--muted-foreground);
@@ -243,6 +242,12 @@
 }
 /* "Deshacer cobro" (#1287): bottom centre, over the Cobrado sheet's scrim too (z-index above it). */
 .pos-toasts.is-undo {
+  z-index: 70;
+  inset: auto 16px 16px 16px;
+  justify-items: center;
+}
+/* "Toca Atrás otra vez para salir" (TM-2140): bottom centre, over a sheet's scrim too. */
+.pos-toasts.is-exit {
   z-index: 70;
   inset: auto 16px 16px 16px;
   justify-items: center;

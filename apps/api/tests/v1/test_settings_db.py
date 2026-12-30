@@ -4,6 +4,7 @@ Two tenants of their own that never saved settings (`settings = {}`), removed af
 rows go too, with triggers off, as test_locations_db does).
 """
 
+import json
 import os
 from collections.abc import Iterator
 from typing import Any
@@ -13,6 +14,7 @@ import psycopg
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 from v1_rig import VERIFIER, token
 
 from mermia_api import v1
@@ -233,6 +235,48 @@ def test_a_stale_version_answers_409_and_changes_nothing(client: TestClient, rig
 def test_a_manager_reads_but_may_not_save(client: TestClient, rig: Rig) -> None:
     r = client.patch("/v1/settings", json={}, headers=rig.as_("manager"))
     assert (r.status_code, r.json()["error"]["code"]) == (403, "forbidden")
+    assert rig.saved() == {}
+
+
+def test_chart_colors_are_read_saved_and_never_shared(
+    client: TestClient, rig: Rig, admin: Conn
+) -> None:
+    """TM-2056. Settings saved before the colors existed read the starters, and stay as they are."""
+    starter = DEFAULT_SETTINGS["chart_colors"]
+    old = {k: v for k, v in DEFAULT_SETTINGS.items() if k != "chart_colors"}
+    for t in (rig.tenant, rig.other):
+        admin.execute("update public.tenant set settings = %s where id = %s", (Jsonb(old), t))
+    first = client.get("/v1/settings", headers=rig.as_("manager")).json()
+    assert first["chart_colors"] == starter and rig.saved() == old
+    mine = {**starter, "payroll": "gris"}
+    body = {"chart_colors": mine, "version": first["version"]}
+    r = client.patch("/v1/settings", json=body, headers=rig.as_("owner"))
+    assert r.status_code == 200 and r.json()["chart_colors"] == mine
+    assert client.get("/v1/settings", headers=rig.as_("manager")).json() == r.json()
+    ((action, before, after),) = _audit(admin, rig.tenant)
+    assert action == "settings.updated" and set(json.loads(after)) == {"chart_colors"}
+    assert json.loads(before)["chart_colors"] == starter
+    # the second person, with the version they had read
+    body["chart_colors"] = {**starter, "payroll": "azul"}
+    late = client.patch("/v1/settings", json=body, headers=rig.as_("owner"))
+    assert (late.status_code, late.json()["error"]["code"]) == (409, "version_conflict")
+    assert rig.saved()["chart_colors"] == mine
+    assert rig.saved(rig.other) == old, "the other restaurant's are untouched"
+
+
+@pytest.mark.parametrize(
+    "change", [{"payroll": "#C6B8F3"}, {"payroll": "verde"}, {"profit": "gris"}]
+)
+def test_a_chart_color_outside_the_list_is_422(
+    client: TestClient, rig: Rig, change: dict[str, str]
+) -> None:
+    body = {"chart_colors": {**DEFAULT_SETTINGS["chart_colors"], **change}}
+    r = client.patch("/v1/settings", json=body, headers=rig.as_("owner"))
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "validation_error")
+    one = client.patch(
+        "/v1/settings", json={"chart_colors": {"payroll": "gris"}}, headers=rig.as_("owner")
+    )
+    assert one.status_code == 422, "all six concepts"
     assert rig.saved() == {}
 
 

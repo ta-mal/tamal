@@ -245,6 +245,11 @@ export function MineScreen() {
             </span>
           )}
         </h3>
+        {shift.open.length > 0 && (
+          <p className="mine-hint" data-testid="mine-hand-over-note">
+            {T.handOverNote(shift.open.length)}
+          </p>
+        )}
         {done !== null && (
           <p className="mine-done" role="status" data-testid="mine-done">
             {done}

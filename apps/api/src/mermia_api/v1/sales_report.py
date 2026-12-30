@@ -30,6 +30,7 @@ from tamal_contracts.permissions import Permission as P
 from tamal_contracts.pos import Order, OrderEventKind
 from tamal_pos_core import day_sales
 from tamal_pos_core.context import business_date
+from tamal_pos_core.dish_refund import REFUND_REACH_DAYS
 from tamal_pos_core.hand_overs import canonical_staff
 
 from .core import perm
@@ -46,14 +47,22 @@ RETRY_AFTER = 5
 MAX_DAYS = 7
 """The most business days one answer reads the bills of (each bill is a whole document)."""
 
-_ORDERS = """
+# TM-2030 (proposed): also the location's bills of a business date up to `REFUND_REACH_DAYS`
+# before `start` with a dish refund (`dish_refunded`), as the corte reads them: a dish refunded
+# today of an earlier bill comes off today (`day_sales.day_refunds` decides which fall on these
+# days; their sales stay on their own day).
+_ORDERS = f"""
 select o.id, app.pos_order_document(o.tenant_id, o.id)::text,
        exists (select 1 from public.sale_ticket t
                where t.tenant_id = o.tenant_id and t.voids_only
                  and t.id = app.pos_sales_fact_id(o.tenant_id, 'order', o.id))
 from public.pos_order o
 where o.tenant_id = %(tenant)s and o.location_id = %(location)s
-  and o.business_date between %(start)s and %(end)s
+  and o.business_date between %(start)s::date - {REFUND_REACH_DAYS} and %(end)s
+  and (o.business_date >= %(start)s
+       or exists (select 1 from public.pos_order_event e
+                  where e.tenant_id = o.tenant_id and e.order_id = o.id
+                    and e.kind = 'dish_refunded'))
 order by o.id
 """
 
@@ -141,6 +150,7 @@ def get_sales_report(
         timezone=zone,
         names=names,
         voids_only={r[0] for r in rows if r[2]},
+        cutoff=cutoff,
     )
     return f.SalesReport(
         location_id=location, start=start, end=end, group_by=group_by, rows=lines, total=total
