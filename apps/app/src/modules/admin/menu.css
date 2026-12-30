@@ -144,3 +144,151 @@
 .dish-archive {
   color: var(--destructive);
 }
+
+/* ---- the recipe of a dish and its cost (#2066) ---- */
+.slide-panel-body form[hidden] {
+  display: none; /* `.stack` lays it out */
+}
+.slide-panel-body:has(.dish-recipe) {
+  scroll-padding: 40px; /* a field that takes the focus brings its name */
+}
+.dish-recipe {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dish-recipe .inv-options :is(span, small) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dish-recipe .inv-options small {
+  text-align: right;
+}
+.dish-lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.dish-lines b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dish-recipe .dish-lines .inv-x {
+  justify-self: end;
+  margin-right: -12px;
+  color: var(--muted-foreground);
+}
+.dish-lines li > :is(.dish-qty, small) {
+  grid-column: 1;
+}
+.dish-lines strong {
+  grid-column: 2;
+  grid-row: 2;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dish-lines .field-error {
+  grid-column: 1 / -1;
+}
+.dish-qty {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+.dish-qty:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+.inventory .dish-qty :is(input, select) {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--foreground);
+  font: 600 17px/1 var(--font-sans);
+}
+.inventory .dish-qty input {
+  width: 72px;
+}
+.inventory .dish-qty select {
+  max-width: 110px;
+  font-size: 15px;
+}
+.dish-qty:has([aria-invalid='true']) {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 1px var(--destructive);
+}
+.dish-portions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-weight: 600;
+}
+.inventory .dish-portions input {
+  width: 92px;
+  height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 18px;
+  font-weight: 600;
+  text-align: right;
+}
+.dish-portions .field-error {
+  flex: 1 0 100%;
+}
+.dish-price div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.dish-price dd,
+.dish-sum dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.dish-price dd {
+  font-weight: 600;
+}
+.dish-sum {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.dish-sum dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 8px 0 4px;
+}
+.dish-sum dt {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.dish-sum dd {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}

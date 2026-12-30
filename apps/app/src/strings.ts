@@ -3238,6 +3238,36 @@ export const S = {
     notReread: 'No se pudo leer cómo está el platillo y no se guardó nada. Intenta de nuevo.',
     panelTabs: 'Secciones del platillo',
     tabInfo: 'Datos',
+    tabRecipe: 'Receta',
+    // #2066: the recipe and the cost of a dish, in its panel. Facts only: no target, no advice.
+    recipe: {
+      loading: 'Cargando la receta…',
+      loadError: 'No se pudo cargar la receta.',
+      search: 'Agregar insumo',
+      already: 'Ya está en la receta',
+      unpriced: 'Sin precio',
+      usable: (pct: string) => `se aprovecha ${pct} %`,
+      qtyOf: (name: string) => `Cantidad de ${name}`,
+      unitOf: (name: string) => `Unidad de ${name}`,
+      priceOf: (name: string, unit: string) => `Precio de ${name} por ${unit}`,
+      price: 'Precio',
+      portions: 'Porciones que salen',
+      portionsError: 'Escribe cuántas porciones salen.',
+      perPortion: 'por porción',
+      none: 'Sin receta',
+      withCard: 'Utilidad con tarjeta',
+      failed: (why: string) => `La receta no se guardó. ${why}`,
+      priceFailed: (name: string, why: string) =>
+        `El precio de ${name} y la receta no se guardaron. ${why}`,
+      noAnswer:
+        'No llegó la respuesta de la receta: puede que sí se haya guardado. Intenta de nuevo.',
+      notRead: 'No se pudo leer cómo está la receta y no se guardó nada. Intenta de nuevo.',
+      changed:
+        'Esta receta cambió desde que la viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
+      priced: (name: string, price: string) =>
+        `${name} ya tiene otro precio: ${price}. Revisa y guarda otra vez.`,
+      dishOnly: (name: string) => `“${name}” se guardó, pero su receta no.`,
+    },
     tabsLabel: 'Qué quieres editar',
     tabDishes: 'Platillos',
     tabGroups: 'Modificadores',

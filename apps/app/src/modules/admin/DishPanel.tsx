@@ -15,7 +15,10 @@ import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
 import { SlidePanel } from '../../ui/SlidePanel';
 import { SlideTabs } from '../../ui/SlideTabs';
+import type { InventoryAccess } from '../erp/inventory/kit';
+import { NewIngredientPanel } from '../erp/inventory/NewIngredientPanel';
 import { DishInfoFields } from './DishInfoFields';
+import { DishSummary, RecipeTab } from './RecipeTab';
 import { GroupPicker } from './GroupPicker';
 import { SoldOut } from './SoldOut';
 import {
@@ -35,6 +38,7 @@ import {
   mergeFresh,
   mergeMark,
   nameTaken,
+  noAnswer,
   normRate,
   pesosToCents,
   ratePercent,
@@ -47,14 +51,23 @@ import {
   validateItem,
 } from './menuForm';
 import { isSoldOut } from './soldOutView';
+import { useDishRecipe } from './useDishRecipe';
 
 const NEW_CATEGORY = '__new__';
 
-/** The panel's sections. TODO: #2066 "Receta". */
-const TABS = [{ value: 'info', label: S.menu.tabInfo }] as const;
+/** The panel's sections. */
+export type DishTab = 'info' | 'recipe';
+const INFO = { value: 'info', label: S.menu.tabInfo } as const;
+const TABS = [INFO, { value: 'recipe', label: S.menu.tabRecipe }] as const;
 
 interface Props {
   api: ApiClient;
+  /** What the account can do with recipes and costs; null when it is not known. */
+  access: InventoryAccess | null;
+  /** The tab to open on. */
+  first?: DishTab;
+  /** The location whose price to open with, when the account sees several. */
+  at?: string;
   /** The dish being edited; none for a new one. */
   item: MenuItem | null;
   /** The dish a new one starts as a copy of; nothing is made until it is saved. */
@@ -127,10 +140,6 @@ function startCopy(source: MenuItem, perLocation: boolean, categories: Props['ca
   };
 }
 
-/** It may be stored: nothing came back, it cannot be read, or a proxy answered for the server. */
-const noAnswer = (error: unknown) =>
-  !isApiError(error) || error.unreachable || error.status >= 500 || error.code === 'bad_response';
-
 /** An answer to a retry that says nothing of the try before it: a session to renew, a wait. */
 const notYet = (error: unknown) =>
   noAnswer(error) || (isApiError(error) && [401, 408, 429].includes(error.status));
@@ -187,6 +196,9 @@ type Lost =
  */
 export function DishPanel({
   api,
+  access,
+  first = 'info',
+  at = '',
   item,
   source,
   menu,
@@ -215,7 +227,7 @@ export function DishPanel({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [tab, setTab] = useState<(typeof TABS)[number]['value']>('info');
+  const [tab, setTab] = useState<DishTab>(first);
   const name = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const archiveButton = useRef<HTMLButtonElement>(null);
@@ -278,7 +290,16 @@ export function DishPanel({
     ...(there === null ? {} : { price: centsToPesos(there.price) }),
   });
   const untouched = current === null ? opened : shown(current, priceSeen);
-  const dirty = !sameForm(form, untouched) || pending.length > 0;
+  const recipe = useDishRecipe(access, current?.id ?? null, at || (locations[0]?.id ?? ''));
+  const [making, setMaking] = useState<{ name: string; unit: 'kg' | 'L' | 'pza' } | null>(null);
+  const dirty = !sameForm(form, untouched) || pending.length > 0 || recipe.dirty;
+  const rate =
+    form.taxRate === undefined
+      ? ((priceSeen ?? current ?? source)?.tax_rate ?? null)
+      : form.taxRate === ''
+        ? null
+        : form.taxRate;
+  const price = { gross: pesosToCents(form.price), rate };
 
   async function pickPriceLocation(next: string) {
     if (current === null) return;
@@ -315,6 +336,12 @@ export function DishPanel({
       if (run === priceRun.current) setPriceBusy(false);
     }
   }
+
+  // Costos shows one location's price: the panel opens with that one.
+  useEffect(() => {
+    if (priceChoice && at !== '') void pickPriceLocation(at);
+    // only on opening
+  }, []);
 
   // Only a new dish starts by typing: on a phone the keyboard would cover a dish opened to be read.
   useEffect(() => {
@@ -513,14 +540,36 @@ export function DishPanel({
   /** Closing with a write in doubt: the server is asked first, so nobody leaves believing that
    * nothing changed when it did. If it cannot be asked it says so, and the next time it closes. */
   async function leave() {
-    if (lost === null || warned.current) {
-      if (lost !== null) onChanged();
+    const unsure = lost !== null || recipe.unsure;
+    if (!unsure || warned.current) {
+      if (unsure) onChanged();
       onClose();
       return;
     }
     setBusy(true);
     setProblem(null);
     try {
+      /** The recipe that had no answer is there. */
+      let kept = false;
+      if (recipe.unsure && current !== null) {
+        const read = await recipe.reread(current.id);
+        if (read.told !== null) {
+          onChanged();
+          setProblem(read.told);
+          setTab('recipe');
+          return;
+        }
+        kept = read.stored;
+      }
+      const recipeLeft = recipe.left();
+      if (lost === null) {
+        onChanged();
+        if (!kept || current === null) onClose();
+        else if (recipeLeft || !sameForm(form, untouched) || pending.length > 0)
+          setProblem(S.menu.stored);
+        else onDone(S.menu.saved(current.name), current);
+        return;
+      }
       if (lost.k === 'create') {
         const { name: sentName, location_id: at } = lost.body;
         const listed = await api.listAll('listMenuItems', {
@@ -533,7 +582,7 @@ export function DishPanel({
           onClose();
           return;
         }
-        if (sameForm(form, lost.form)) {
+        if (sameForm(form, lost.form) && !recipeLeft) {
           onDone(S.menu.created(made.name), made);
           return;
         }
@@ -556,13 +605,16 @@ export function DishPanel({
         return;
       }
       const { view } = result;
-      if (!result.stored) onClose();
-      else if (
-        sameForm(view.form, shown(view.current, view.there)) &&
-        !Object.values(view.marks).some(markPending)
-      ) {
-        onDone(S.menu.saved(view.current.name), view.current);
-      } else setProblem(S.menu.stored);
+      const dishLeft =
+        !sameForm(view.form, shown(view.current, view.there)) ||
+        Object.values(view.marks).some(markPending);
+      if (!result.stored && !kept) onClose();
+      else if (dishLeft || (recipeLeft && kept)) setProblem(S.menu.stored);
+      else
+        onDone(
+          recipeLeft ? S.menu.recipe.dishOnly(view.current.name) : S.menu.saved(view.current.name),
+          view.current,
+        );
     } catch {
       warned.current = true;
       setProblem(S.menu.unread);
@@ -587,7 +639,12 @@ export function DishPanel({
     if (nameTaken(form.name, current, lost?.k === 'create' ? lost.menu : menu))
       found.nameTaken = true;
     if (Object.keys(found).length > 0) {
+      setTab('info');
       setErrors(found);
+      return;
+    }
+    if (!recipe.check()) {
+      setTab('recipe');
       return;
     }
     setBusy(true);
@@ -600,10 +657,50 @@ export function DishPanel({
     let view: View | null = current === null ? null : { current, form, marks, there: priceSeen };
     let toAll = priceTyped;
     let wasStored = false;
+    /** The dish is stored: its recipe goes after it. If that fails the panel stays, with what was
+     * typed, and `keep` leaves it working on the dish that is there. `keep` null: the dish had
+     * nothing to save. */
+    const finish = async (
+      dish: MenuItem,
+      notice: string,
+      listed: MenuItem,
+      keep: (() => void) | null,
+    ) => {
+      const failed = recipe.left() ? await recipe.write(dish.id) : null;
+      if (failed === null) {
+        onDone(notice, listed);
+        return;
+      }
+      keep?.();
+      warned.current = false;
+      setProblem(keep === null ? failed : `${S.menu.saved(dish.name)} ${failed}`);
+      setTab('recipe');
+      onChanged();
+    };
+    /** A dish just made: from here on it is changed, never made again. */
+    const keepMade = (made: MenuItem) => () => {
+      adopt(viewOf(made, shown(made, null)));
+    };
     const gone = (dish: MenuItem) => {
       onDone(S.menu.archivedMeanwhile(dish.name), { removed: dish.id });
     };
     try {
+      // Nothing is written over a recipe or a price that someone else changed meanwhile.
+      if (recipe.pending || recipe.unsure) {
+        try {
+          const read = await recipe.reread(current?.id ?? null);
+          if (read.told !== null) {
+            setProblem(read.told);
+            setTab('recipe');
+            return;
+          }
+          wasStored = read.stored;
+        } catch {
+          if (unsettled || recipe.unsure) onChanged();
+          setProblem(unsettled || recipe.unsure ? S.menu.unread : S.menu.recipe.notRead);
+          return;
+        }
+      }
       if (lost?.k === 'create') {
         // The same request with the same key answers with the dish it made, or makes it now.
         let made: MenuItem;
@@ -619,9 +716,11 @@ export function DishPanel({
         unsettled = false;
         if (sameForm(form, lost.form)) {
           const only = locations.find((l) => l.id === lost.body.location_id)?.name;
-          onDone(
+          await finish(
+            made,
             only === undefined ? S.menu.created(made.name) : S.menu.createdHere(made.name, only),
             made,
+            keepMade(made),
           );
           return;
         }
@@ -651,7 +750,7 @@ export function DishPanel({
           return;
         }
         ({ view, toAll } = result);
-        wasStored = result.stored;
+        wasStored ||= result.stored;
         if (result.dishMoved || result.markMoved) {
           setProblem(changedNotice(result.dishMoved, result.markMoved));
           return;
@@ -703,9 +802,11 @@ export function DishPanel({
         const result = await makeDish(ready);
         if (result === null) return;
         const { made, place: placeName } = result;
-        onDone(
+        await finish(
+          made,
           placeName === null ? S.menu.created(made.name) : S.menu.createdHere(made.name, placeName),
           made,
+          keepMade(made),
         );
         return;
       }
@@ -718,6 +819,10 @@ export function DishPanel({
         priceChoice && priceAt === '' && toAll,
       );
       if (body === null && waiting.length === 0) {
+        if (recipe.left()) {
+          await finish(dish, S.menu.saved(dish.name), dish, null);
+          return;
+        }
         if (lost?.k === 'change' && lost.archiving === true) {
           setProblem(S.menu.notArchived);
           return;
@@ -753,16 +858,25 @@ export function DishPanel({
         }
       }
       const saved = sent.last ?? dish;
+      const change = trying;
+      const keepChange = () => {
+        // the next save, or closing, reads the dish as it is now
+        setLost(change);
+        setPriceTyped(false);
+      };
       if (body !== null && 'location_id' in body && 'price' in body && priceName !== null) {
         // The row's price is the list's, not this location's: the list reloads to show its own.
-        onDone(
+        await finish(
+          saved,
           S.menu.savedPriceAt(saved.name, priceName, formatCents(body.price ?? 0)),
           asListed(saved, dish),
+          keepChange,
         );
         return;
       }
       const marked = body === null ? waiting.at(-1)?.[1] : undefined;
-      onDone(
+      await finish(
+        saved,
         marked === undefined
           ? S.menu.saved(saved.name)
           : marked.available
@@ -772,6 +886,7 @@ export function DishPanel({
         locations.length > 1 && waiting.length > 0
           ? asListed(saved, dish, body !== null && !('location_id' in body) ? body.price : null)
           : saved,
+        keepChange,
       );
     } catch (error) {
       setProblem(unsettled && noAnswer(error) ? S.menu.unread : words(error, S.menu.noAnswer));
@@ -858,6 +973,7 @@ export function DishPanel({
     </>
   ) : (
     <>
+      <DishSummary recipe={recipe} price={price} />
       {problem !== null && (
         <p id={`${id}-problem`} className="notice notice-error" role="alert">
           {problem}
@@ -883,6 +999,7 @@ export function DishPanel({
       ref={formRef}
       className="stack"
       inert={busy} // what is typed while it saves would be lost
+      hidden={tab !== 'info'} // still there: the button that saves is this form's
       onSubmit={(e) => {
         void save(e);
       }}
@@ -1166,26 +1283,51 @@ export function DishPanel({
   );
 
   return (
-    <SlidePanel
-      title={current?.name ?? S.menu.createTitle}
-      onClose={() => {
-        void leave();
-      }}
-      dirty={dirty}
-      busy={busy || rereading}
-      footer={footer}
-    >
-      <div className="stack">
-        <SlideTabs
-          look="line"
-          label={S.menu.panelTabs}
-          options={TABS}
-          value={tab}
-          onChange={setTab}
-        >
-          {info}
-        </SlideTabs>
-      </div>
-    </SlidePanel>
+    <>
+      <SlidePanel
+        title={current?.name ?? S.menu.createTitle}
+        onClose={() => {
+          void leave();
+        }}
+        dirty={dirty}
+        busy={busy || rereading}
+        footer={footer}
+      >
+        <div className="stack">
+          <SlideTabs
+            look="line"
+            label={S.menu.panelTabs}
+            options={recipe.sees ? TABS : [INFO]}
+            value={tab}
+            onChange={setTab}
+          >
+            {info}
+            {recipe.sees && (
+              <div inert={busy} hidden={tab !== 'recipe'}>
+                <RecipeTab
+                  recipe={recipe}
+                  price={price}
+                  shown={tab === 'recipe'}
+                  onCreate={setMaking}
+                />
+              </div>
+            )}
+          </SlideTabs>
+        </div>
+      </SlidePanel>
+      {making !== null && access !== null && (
+        <NewIngredientPanel
+          access={access}
+          place={priceAt || at || (locations[0]?.id ?? '')}
+          all={recipe.live?.ingredients ?? []}
+          start={making}
+          onMade={recipe.add}
+          onSaved={recipe.refresh}
+          onClose={() => {
+            setMaking(null);
+          }}
+        />
+      )}
+    </>
   );
 }

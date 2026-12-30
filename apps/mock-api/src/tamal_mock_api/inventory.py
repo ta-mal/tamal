@@ -282,15 +282,22 @@ class InventoryState:
 
     def cost(self, id: UUID) -> Decimal | None:
         """Pesos per base unit; None when a price is missing."""
+        cost = self._each(id)
+        return None if cost is None else _six(cost)
+
+    def _each(self, id: UUID) -> Decimal | None:
+        """The same, unrounded: a recipe is rounded once, at the end."""
         row = self.ingredients[id]
         recipe = self.recipes.get(id)
         if not row.is_prepared or recipe is None:
             return row.current_cost
         batch = self.batch(recipe)
-        return None if batch is None else _six(batch / recipe.yield_qty)
+        return None if batch is None else batch / recipe.yield_qty
 
     def _line(self, line: inv.RecipeLine) -> Decimal | None:
-        cost = self.cost(line.ingredient_id)
+        cost = self._each(line.ingredient_id)
+        if cost is not None and self.ingredients[line.ingredient_id].is_prepared:
+            return line.qty_base * cost  # its loss is in what its recipe makes
         pct = line.yield_override_pct or self.ingredients[line.ingredient_id].yield_pct
         return None if cost is None else line.qty_base * 100 / pct * cost
 
