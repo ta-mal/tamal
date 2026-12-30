@@ -270,6 +270,7 @@ Tokens use shadcn CSS variable names (`--background`, `--primary`, `--card`, `--
 - **Sales** (#2F6BDE; as text #2458BD) and **Profit** (#047857), in charts on a white sheet. On the dark green card profit is #7FDCB0 in the split bar, and the daily chart of Finanzas keeps white bars until that screen is redone.
 - **Levels**, the fill of a stock bar on `--bar-track`: enough #BCE3CF, low #FFDE7D, below the minimum #F5C0B7. The words say it too.
 - **Kinds of cost**: supplies orange, payroll lilac, expenses sky, fees pink (`--split-*`). Fills only, never text.
+- **Categories of expense**, only inside Gastos: lilac, orange, sky, sales blue, the pale maize of a low level and pink, by the category's place in the list, then grey. There they tell categories apart and mean nothing else; the words beside the bar name them.
 - **Success** (#047857 on #E1F1E8): "Bien" badges, positive changes.
 - **Loss Red** (#B5340E): pesos being lost. **Wine** (destructive #9F1F3A): destructive actions and form errors.
 
@@ -340,8 +341,16 @@ White, 20px corners, 24px padding, no shadow. `.card-glass` (the name is from th
 - **Typing:** the field's own border turns green and 2px thick. No halo and no second box around it.
 - **Error:** the border turns Wine, 2px (4px while you type in it), with a 13px Wine message that says what to do.
 
-### Bars
-A solid fill on `--bar-track`, 14px tall with 6px corners (26px and 8px when it is split in parts). Its colour is a level, a kind of cost, sales or profit.
+### Panels (`ui/SlidePanel`)
+What is quick to do opens over the page, never on another page. White, 540px wide and as tall as the screen, from the right; on a phone from below, 92% of the height. The title and "Cerrar" stay on top, the button that saves stays at the bottom. Saving closes it and the page is where it was. With something typed, closing asks "¿Salir sin guardar?" in its foot.
+
+### Tabs and choices (`ui/SlideTabs`)
+- **Line:** the sections of a page: 48px, 600 15px, a 3px primary line under the chosen one. The title and the tabs stay; the view slides to the side of the chosen tab.
+- **Pill:** a filter or a choice in a form, with the look of the filter chip.
+- The mark travels from one option to the other.
+
+### Bars (`ui/GrowBar`)
+A solid fill on `--bar-track`, 14px tall with 6px corners (26px and 8px when it is split in parts). Its colour is a level, a kind of cost, sales or profit. An optional 2px Ink line marks a value, such as a minimum. The words beside it say the figures.
 
 ### Navigation
 - **Rail:** items with a lucide icon and a name in Rail Text; the active place is #0E6B53 with white text. Counts are pale maize pills.
@@ -359,7 +368,8 @@ The tamal standing, in three quarters and looking right, with a coral bow, on it
 The AI assistant's hint card: Ink background, light text, a 40px maize face tile, its name in maize. It explains a number and suggests an action; it never produces the number.
 
 ### Motion
-Short and only where it says something. Everything stops with `prefers-reduced-motion`.
+Short and only where it says something. Everything stops with `prefers-reduced-motion`. No animation library: CSS and the browser's own animations, with `--ease-slide` for what travels.
+- **Panel:** in 0.34s, out 0.28s. **Tab:** 0.46s. **Bar:** 0.7s, 0.03s after the one before; from zero when it appears, from the old value when it changes, never again because a panel opened.
 
 ## Do's and Don'ts
 

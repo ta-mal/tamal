@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type ExpenseLike,
   canRecordExpense,
+  categoryParts,
   eraseDigit,
   newestFirst,
   pushDigits,
@@ -93,5 +94,33 @@ describe('newest first', () => {
       exp('c', '2026-12-05', '2026-12-05T11:00:00Z'),
     ];
     expect(newestFirst(rows).map((r) => r.category_id)).toEqual(['c', 'b', 'a']);
+  });
+});
+
+describe('categoryParts', () => {
+  const categories = ['gas', 'luz', 'c', 'd', 'e', 'f', 'g'].map((id) => ({ id }));
+
+  it('adds up the centavos of each category, in the order of the categories whatever the amounts', () => {
+    const parts = categoryParts(
+      [
+        { category_id: 'gas', amount: 10_050 },
+        { category_id: 'luz', amount: 40_000 },
+        { category_id: 'gas', amount: 5 },
+      ],
+      categories,
+    );
+    expect(parts.map((p) => [p.id, p.value])).toEqual([
+      ['gas', 10_055],
+      ['luz', 40_000],
+    ]);
+  });
+
+  it('keeps the colour of a category whatever its amount, and past six it is grey', () => {
+    const color = (id: string, amount: number) =>
+      categoryParts([{ category_id: id, amount }], categories)[0]?.color;
+    expect(color('gas', 1)).toBe(color('gas', 900));
+    expect(color('gas', 1)).not.toBe(color('luz', 1));
+    expect(color('g', 1)).toBe('var(--chart-neutral)');
+    expect(color('unknown', 1)).toBe('var(--chart-neutral)');
   });
 });

@@ -32,6 +32,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: the QR codes of the tables ("Salón y mesas": show, print, generate a new one, turn off; #873) are on main once its PR merges. #900 and #901 (tools always shown, a manager reads the flag) are on main once their PR merges.
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 - 2026-12-29: the redesign's base (colours, buttons, fields, sheets, logo) is in the app for every screen, and its mockup is in `design/rediseno` (#2052, on main once its PR merges); each screen is redone in its own ticket (#2053 to #2074).
+- 2026-12-29: the redesign's moving pieces, `SlidePanel`, `SlideTabs` and `GrowBar` (`apps/app/src/ui`, described in `DESIGN.md`), are in the app and used on Finanzas › Gastos (#2053, on main once its PR merges); the screens that follow build on them.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
 
@@ -55,6 +56,14 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-29 · What is quick opens in a panel over the page (#2053)
+
+- Status: active
+- Decided by: Arturo (#2053, "Decisiones que aplican")
+- Why: every redesigned screen uses the same panel, tabs and bars; made once, no screen invents its own.
+- What it means: a short task opens in `SlidePanel` over the same page and saving leaves the page where it was; sections and choices use `SlideTabs`; bars use `GrowBar`. CSS and the browser's own animations, no animation library; everything is immediate with `prefers-reduced-motion`. `DESIGN.md` has the times. A panel moves while it comes in, so a tap in its first 0.34 s can be lost: that is why the windows of Finanzas only faded (#1520) and the POS sheets stay still (#1332). The sheets not redone yet keep that.
+- Links: #2053, #1520, #1332, `DESIGN.md` (Components, Motion), `apps/app/src/ui`.
 
 ### 2026-12-29 · The POS takes the redesign too (#2052, proposed)
 

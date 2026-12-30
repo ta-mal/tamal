@@ -3,6 +3,7 @@
 One group per supplier of what is under its minimum at the location. An ingredient's supplier is
 the one of its last confirmed purchase (this location's before another's); a cancelled purchase and
 the document that reverses it are not `confirmed`, and cancelling already takes their price back.
+What is on order (`purchase_orders.py`) is taken off what to order.
 """
 
 import datetime as dt
@@ -22,10 +23,18 @@ from .stock import LocationId, _needs, _see_location
 
 router = APIRouter()
 
-# The price is what one base unit costs today, without IVA, as Insumos shows it.
+# The price is what one base unit costs today, without IVA, as Insumos shows it. What is on order is
+# added up once (`materialized`), not for each ingredient.
 _LOW = """
+with coming as materialized (
+  select ol.ingredient_id, sum(greatest(ol.gap, 0)) as qty from app.v_order_line ol
+  where ol.tenant_id = %(tenant)s and ol.location_id = %(loc)s and ol.purchase_order_id not in (
+    select o.id from public.purchase_order o
+    where o.tenant_id = %(tenant)s and o.cancelled_at is not null)
+  group by 1)
 select i.id, i.name, i.base_unit::text, coalesce(s.on_hand, 0), l.min_qty, l.max_qty,
-  u.from_unit, u.factor, p.unit_price_net, last.supplier_id, last.name, t.name
+  u.from_unit, u.factor, p.unit_price_net, last.supplier_id, last.name, t.name,
+  coalesce(coming.qty, 0)
 from public.ingredient i
 join public.tenant t on t.id = i.tenant_id
 join public.ingredient_location l on l.tenant_id = i.tenant_id and l.ingredient_id = i.id
@@ -45,6 +54,7 @@ left join lateral (
   order by (d.location_id = l.location_id) desc nulls last, d.document_date desc,
     d.created_at desc, d.id desc
   limit 1) last on true
+left join coming on coming.ingredient_id = i.id
 where i.tenant_id = %(tenant)s and i.is_active and not i.is_prepared
   and coalesce(s.on_hand, 0) < l.min_qty
 order by lower(i.name), i.id
@@ -79,8 +89,9 @@ def _share(business: str, lines: list[str]) -> str:
 
 def _line(r: tuple[Any, ...]) -> tuple[pu.ReorderLine, str] | None:
     id, name, unit, have, low, high, pack, factor, price = r[:9]
+    coming = r[12]
     # Negative stock is a gap in the books, not something to buy back.
-    need = (high if high is not None and high > low else low) - max(have, Decimal(0))
+    need = (high if high is not None and high > low else low) - max(have, Decimal(0)) - coming
     if need <= 0:
         return None
     packs = None if pack is None else (need / factor).to_integral_value(ROUND_CEILING)
@@ -95,6 +106,7 @@ def _line(r: tuple[Any, ...]) -> tuple[pu.ReorderLine, str] | None:
         ingredient_id=id,
         name=name,
         on_hand=_qty(have),
+        on_order=_qty(coming),
         min_qty=_qty(low),
         max_qty=None if high is None else _qty(high),
         suggested_qty=_qty(need),
@@ -111,7 +123,7 @@ def _line(r: tuple[Any, ...]) -> tuple[pu.ReorderLine, str] | None:
     tags=["Purchasing"],
     summary="What to order, grouped by supplier",
     description="Every ingredient under its minimum, with the quantity that takes it to its "
-    "maximum.",
+    "maximum once what is on order comes; one that needs no more is left out.",
     responses={404: _RESPONSES[404]},
     dependencies=[_needs(P.purchasing_read)],
     **perm(P.purchasing_read),

@@ -1,5 +1,5 @@
 import { useShowBranch } from '../../../../shell/branch';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { Expense, ExpenseCategory, PaymentMethod, Supplier } from '@tamal/api-client';
 import { formatCentavos } from '../../../../strings';
@@ -9,10 +9,12 @@ import { useBusinessDate } from '../businessDay';
 import { periodRange } from '../summary';
 import { ExpenseSheet } from './ExpenseSheet';
 import { ReceiptViewer } from './ReceiptViewer';
+import { GrowBar } from '../../../../ui/GrowBar';
 import { Icon } from '../../../../ui/Icon';
 import { EXPENSES_ES as T } from './expensesStrings';
 import {
   canRecordExpense,
+  categoryParts,
   clearNewExpense,
   METHOD_NAMES,
   newExpenseAsked,
@@ -92,6 +94,15 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
     };
   }, [api, today]);
   const phone = useSyncExternalStore(watchPhone, onPhone);
+  // Turning the phone moves "Nuevo gasto" to another place, so the one that opened the form is gone
+  const newRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (closed && document.activeElement === document.body)
+      newRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
     const [month, categories, suppliers] = await Promise.all([
@@ -114,10 +125,12 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
     () => newestFirst((data?.month ?? []).filter((e) => e.business_date >= monthStart)),
     [data, monthStart],
   );
+  const parts = useMemo(() => categoryParts(month, data?.categories ?? []), [data, month]);
   const methodName = (m: PaymentMethod) => METHOD_NAMES[m];
 
   const newButton = (
     <button
+      ref={newRef}
       type="button"
       className="btn btn-primary expenses-new"
       disabled={data === null}
@@ -152,34 +165,48 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
       ) : month.length === 0 ? (
         <p className="hint">{T.empty}</p>
       ) : (
-        <ul className="expenses-list" aria-label={T.list}>
-          {month.map((e) => (
-            <li key={e.id} className="expenses-row">
-              <span className="expenses-date">{monthDay(e.business_date)}</span>
-              <span className="expenses-what">
-                <span>{names.get(e.category_id) ?? T.unknownCategory}</span>
-                <small>
-                  {[methodName(e.payment_method), e.description].filter(Boolean).join(' · ')}
-                </small>
-              </span>
-              <span className="expenses-amount">{formatCentavos(e.amount)}</span>
-              {e.receipt_file_id == null ? (
-                <span aria-hidden="true" />
-              ) : (
-                <button
-                  type="button"
-                  className="expenses-photo"
-                  aria-label={T.photo.open}
-                  onClick={() => {
-                    setViewing(e.receipt_file_id ?? null);
-                  }}
-                >
-                  <Icon name="camera" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="expenses-split">
+            <GrowBar parts={parts} max={parts.reduce((sum, p) => sum + p.value, 0)} />
+            <ul aria-label={T.byCategory}>
+              {parts.map((p) => (
+                <li key={p.id}>
+                  <i style={{ background: p.color }} aria-hidden="true" />
+                  <span>{names.get(p.id) ?? T.unknownCategory}</span>
+                  <b>{formatCentavos(p.value)}</b>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <ul className="expenses-list" aria-label={T.list}>
+            {month.map((e) => (
+              <li key={e.id} className="expenses-row">
+                <span className="expenses-date">{monthDay(e.business_date)}</span>
+                <span className="expenses-what">
+                  <span>{names.get(e.category_id) ?? T.unknownCategory}</span>
+                  <small>
+                    {[methodName(e.payment_method), e.description].filter(Boolean).join(' · ')}
+                  </small>
+                </span>
+                <span className="expenses-amount">{formatCentavos(e.amount)}</span>
+                {e.receipt_file_id == null ? (
+                  <span aria-hidden="true" />
+                ) : (
+                  <button
+                    type="button"
+                    className="expenses-photo"
+                    aria-label={T.photo.open}
+                    onClick={() => {
+                      setViewing(e.receipt_file_id ?? null);
+                    }}
+                  >
+                    <Icon name="camera" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {open && data !== null && (
         <ExpenseSheet

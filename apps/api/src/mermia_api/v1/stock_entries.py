@@ -103,6 +103,10 @@ select jsonb_build_object('id', d.id, 'location_id', d.location_id, 'supplier_id
   'total', coalesce(d.total, 0), 'created_by', d.created_by, 'confirmed_by', d.confirmed_by,
   'confirmed_at', d.confirmed_at, 'reverses_purchase_id', d.reverses_purchase_id, 'note', d.note,
   'version', d.version, 'folio', d.folio,
+  'purchase_order_id', (select ol.purchase_order_id from public.purchase_line pl
+    join public.purchase_order_line ol on ol.tenant_id = pl.tenant_id
+      and ol.id = pl.purchase_order_line_id
+    where pl.tenant_id = d.tenant_id and pl.purchase_doc_id = d.id and d.kind = 'manual' limit 1),
   'lines', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'description', l.description,
       'ingredient_id', l.ingredient_id, 'match', l.match, 'qty', trim_scale(l.qty)::text,
       'unit', l.unit, 'unit_price', trim_scale(l.unit_price_net)::text,
