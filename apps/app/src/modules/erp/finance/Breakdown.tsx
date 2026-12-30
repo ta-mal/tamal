@@ -4,41 +4,29 @@ import { SlidePanel } from '../../../ui/SlidePanel';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
 import { PanelRows } from './SummaryBoard';
-import { signedPesos } from './board';
+import { type Against, compares, saidDifference, signedPesos } from './board';
 import { B as T } from './breakdownStrings';
 import { breakEven, type DetailRow, type Kinds, primeCost, statementRows } from './statement';
-import { GapNotice } from './SummaryBlocks';
-import { type Comparison, comparisonGap, type Gap } from './periods';
 import { SUMMARY_ES as S } from './summaryStrings';
-
-/** A change with its sign: "+" added to the profit, "−" took from it. */
-const signed = (c: number) => (c > 0 ? `+${signedPesos(c)}` : signedPesos(c));
-const toneOf = (effect: number) => (effect > 0 ? 'good' : effect < 0 ? 'bad' : 'neutral');
-
-/** What the lines are compared with, when it was asked for. */
-interface Against {
-  cmp: Comparison;
-  before: StatementPeriod;
-  gap: Gap | null;
-}
 
 /**
  * The full account (#1354, #2058): every line of the income statement of the period on screen, in
- * a panel. With a comparison, each line says what it was and what it did to the profit.
+ * a panel. With a comparison, each line says what it was and the difference (#2059).
  */
 export function AccountPanel({
   admin,
   total,
-  before,
-  cmp,
+  against,
+  note,
   dashboard,
   onClose,
 }: {
   admin: AdminContextValue;
   total: StatementPeriod;
-  /** The compared period; null without a comparison, or when it could not be read. */
-  before: StatementPeriod | null;
-  cmp: Comparison | null;
+  /** Null without a comparison, or when it could not be read. */
+  against: Against | null;
+  /** What the two periods need said, as "28 contra 31 días". */
+  note: string | null;
   /** Null when it could not be read. */
   dashboard: Dashboard | null;
   onClose: () => void;
@@ -59,8 +47,6 @@ export function AccountPanel({
   );
   const { data } = useServerData(fetchKinds, api, onExpired, S.error);
   const lines = total.lines;
-  const against: Against | null =
-    cmp === null || before === null ? null : { cmp, before, gap: comparisonGap(before) };
   const tickets = dashboard?.tickets.value ?? 0;
   const even = breakEven(lines, data?.kinds ?? null);
   const prime = primeCost(lines);
@@ -74,7 +60,7 @@ export function AccountPanel({
         </div>
       ) : (
         <div className="finance-stack">
-          {against !== null && <GapNotice gap={against.gap} name={against.cmp.name} />}
+          {note !== null && <p className="muted">{note}</p>}
           <Table total={total} kinds={data.kinds} against={against} />
           <PanelRows
             rows={[
@@ -132,22 +118,24 @@ function Cells({
       </>
     );
   }
-  const { cmp, gap } = against;
-  // without costs, net sales still compare; with no sales, nothing does
-  const compares = gap === null || (gap !== 'no-sales' && r.key === 'net_sales');
+  const has = compares(against, r.key === 'net_sales');
+  const more = saidDifference(r.value, r.previous, against.days);
+  // only the profit has a colour
+  const tone =
+    r.key !== 'net_profit' || !has || more === S.before.same
+      ? ''
+      : more.startsWith('+')
+        ? ' tone-good'
+        : ' tone-bad';
   return (
     <>
       <td className={amount}>
         {signedPesos(r.value)}
         <span className="finance-under">
-          <span className="sr-only">{cmp.head.previous}: </span>
-          <span aria-hidden="true">{cmp.tag ?? T.before} </span>
-          {compares ? signedPesos(r.previous) : T.noData}
+          {has ? S.before.was(signedPesos(r.previous)) : S.before.noData}
         </span>
       </td>
-      <td className={`num mono tone-${compares ? toneOf(r.effect) : 'neutral'}`}>
-        {compares ? signed(r.effect) : '—'}
-      </td>
+      <td className={`num mono${tone}`}>{has ? more : '—'}</td>
     </>
   );
 }
@@ -169,11 +157,11 @@ function Table({
       return next;
     });
   };
-  const rows = statementRows(total.lines, (against?.before ?? total).lines, kinds);
+  const rows = statementRows(total.lines, against?.lines ?? total.lines, kinds);
   const heads =
     against === null
       ? [T.ofSales, T.amount]
-      : [against.cmp.head.current, against.gap === null ? T.effect : T.change];
+      : [T.amount, against.days === null ? T.difference : T.differencePerDay];
   return (
     <div className="finance-table-wrap" role="region" aria-label={T.title} tabIndex={0}>
       <table className="finance-table" data-testid="breakdown">

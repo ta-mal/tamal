@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StatementLines } from '@tamal/api-client';
-import { breakEven, type Kinds, headers, primeCost, statementRows } from './statement';
+import { breakEven, type Kinds, primeCost, statementRows } from './statement';
 
 // plain numbers stand for the API's branded centavos
 const lines = (o: Record<string, unknown> = {}): StatementLines =>
@@ -59,27 +59,6 @@ describe('statementRows', () => {
     ]);
   });
 
-  it('effect is the change in profit: income up adds, income down takes away', () => {
-    expect(row('net_sales')?.effect).toBe(100_000);
-    expect(row('gross_profit')?.effect).toBe(45_000);
-    expect(row('net_profit')?.effect).toBe(55_000);
-    expect(statementRows(before, lines(), kinds)[0]?.effect).toBe(-100_000);
-  });
-
-  it('effect of a cost: rising takes away, saving adds', () => {
-    expect(row('cost_of_goods')?.effect).toBe(-50_000);
-    expect(row('fixed')?.effect).toBe(-10_000);
-    expect(row('payroll')?.effect).toBe(20_000);
-    expect(row('variable')?.effect).toBe(-5_000);
-    expect(row('card_fees')?.effect).toBe(5_000);
-    expect(row('waste_value')?.effect).toBe(-5_000);
-  });
-
-  it('the effects of the lines add up to the profit change', () => {
-    const own = rows.filter((r) => !r.total).reduce((a, r) => a + r.effect, 0);
-    expect(own).toBe(row('net_profit')?.effect);
-  });
-
   it('the lines above each total make it, waste included', () => {
     const v = (key: string) => row(key)?.value ?? NaN;
     const gross = v('net_sales') - v('cost_of_goods') - v('waste_value');
@@ -93,14 +72,16 @@ describe('statementRows', () => {
     expect(row('fixed')?.value).toBe(100_000);
     expect(row('variable')?.value).toBe(50_000);
     expect(row('variable')?.detail.map((d) => d.label)).toEqual(['Limpieza', 'Otro']);
-    expect(row('fixed')?.detail.map((d) => [d.label, d.effect])).toEqual([['Renta', -10_000]]);
+    expect(row('fixed')?.detail.map((d) => [d.label, d.value, d.previous])).toEqual([
+      ['Renta', 100_000, 90_000],
+    ]);
   });
 
   it('without the categories there is one Gastos row, not a wrong split', () => {
     const plain = statementRows(lines(), before, null);
     expect(plain.map((r) => r.key)).not.toContain('fixed');
     const all = plain.find((r) => r.key === 'expenses');
-    expect([all?.label, all?.value, all?.effect]).toEqual(['Gastos', 150_000, -15_000]);
+    expect([all?.label, all?.value, all?.previous]).toEqual(['Gastos', 150_000, 135_000]);
   });
 
   it('say the % of sales with one decimal, and none without sales', () => {
@@ -125,22 +106,21 @@ describe('inventory shortage (#1375)', () => {
   const found = (rows: ReturnType<typeof statementRows>) =>
     rows.find((r) => r.key === 'inventory_shortage');
 
-  it('has its own line under the waste, and the effects still add up', () => {
+  it('has its own line under the waste', () => {
     const rows = statementRows(short, before, kinds);
     expect(rows.map((r) => r.label).slice(2, 5)).toEqual([
       'Merma',
       'Faltantes de inventario',
       'Utilidad bruta',
     ]);
-    expect(found(rows)).toMatchObject({ value: 8_000, effect: -8_000 });
-    const own = rows.filter((r) => !r.total && r.key !== 'net_sales');
-    expect(own.reduce((s, r) => s + r.effect, 100_000)).toBe(
-      rows.find((r) => r.key === 'net_profit')?.effect,
-    );
+    expect(found(rows)).toMatchObject({ value: 8_000, previous: 0 });
   });
   it('is hidden when both periods are 0, and stays when only this one is', () => {
     expect(found(statementRows(lines(), before, kinds))).toBeUndefined();
-    expect(found(statementRows(lines(), short, kinds))).toMatchObject({ value: 0, effect: 8_000 });
+    expect(found(statementRows(lines(), short, kinds))).toMatchObject({
+      value: 0,
+      previous: 8_000,
+    });
   });
   it('is called a surplus when the counts found more', () => {
     const over = lines({ inventory_shortage: -700 });
@@ -183,15 +163,6 @@ describe('the margin of the account', () => {
   });
 });
 
-describe('headers', () => {
-  it('name the two columns', () => {
-    expect(headers('month', { start: '2026-12-01', end: '2026-12-20' })).toEqual({
-      current: 'Este mes',
-      previous: 'Mes pasado',
-    });
-  });
-});
-
 describe('card fees by terminal', () => {
   const part = (id: string | null, name: string | null, charged: number, fee: number) => ({
     terminal_id: id,
@@ -213,10 +184,10 @@ describe('card fees by terminal', () => {
       },
       { card_fees_by_terminal: [part('c', 'Clip', 50_000, 1_972)] },
     );
-    expect(detail?.map((d) => [d.label, d.value, d.previous, d.effect, d.note])).toEqual([
-      ['Banorte', 293_100, 0, -293_100, ['Cobró $74,321', '3.4% + IVA']],
-      ['Sin terminal', 4_060, 0, -4_060, ['Cobró $1,000', '3.5% + IVA']],
-      ['Clip', 0, 1_972, 1_972, ['Cobró $0', '3.4% + IVA']],
+    expect(detail?.map((d) => [d.label, d.value, d.previous, d.note])).toEqual([
+      ['Banorte', 293_100, 0, ['Cobró $74,321', '3.4% + IVA']],
+      ['Sin terminal', 4_060, 0, ['Cobró $1,000', '3.5% + IVA']],
+      ['Clip', 0, 1_972, ['Cobró $0', '3.4% + IVA']],
     ]);
   });
 

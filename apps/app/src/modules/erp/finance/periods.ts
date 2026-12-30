@@ -1,77 +1,80 @@
-/** The pure date rules of Finanzas (#1373): chosen dates, the compared period and the chart's bars. */
+/** The pure date rules of Finanzas (#1373, #2059): chosen dates, the compared period and the chart. */
 import type { StatementPeriod } from '@tamal/api-client';
-import { headers } from './statement';
 import {
+  addDays,
+  customError,
+  dateMs,
   type DateRange,
-  dayMonth,
-  monthShort,
-  type Period,
-  previousName,
-  previousRange,
-} from './summary';
+  daysIn,
+  isoDate,
+  MAX_DAYS,
+} from '../../../ui/dates';
+import { dayMonth } from './summary';
 
-/** What the period is compared with; `previous` is the API's own rule. */
-export type CompareMode = 'previous' | 'year' | 'other';
-/** Nothing is compared until it is asked for (#2058). */
-export type CompareChoice = CompareMode | 'none';
-/** The most days one request answers (the API's limit). */
-export const MAX_DAYS = 366;
+export { addDays, customError, daysIn, MAX_DAYS, parseDay } from '../../../ui/dates';
 
-const DAY = 86_400_000;
-const ms = (date: string): number => Date.parse(`${date}T00:00:00Z`);
-const iso = (at: number): string => new Date(at).toISOString().slice(0, 10);
-export const addDays = (date: string, n: number): string => iso(ms(date) + n * DAY);
-export const daysIn = (r: DateRange): number => Math.round((ms(r.end) - ms(r.start)) / DAY) + 1;
+/** What the period is compared with. */
+export type CompareMode = 'previous' | 'year' | 'custom';
 
-const monday = (date: string): string => addDays(date, -((new Date(ms(date)).getUTCDay() + 6) % 7));
+const monday = (date: string): string =>
+  addDays(date, -((new Date(dateMs(date)).getUTCDay() + 6) % 7));
 
-/** A real "YYYY-MM-DD", or null. */
-export function parseDay(raw: string): string | null {
-  const at = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? ms(raw) : Number.NaN;
-  return !Number.isNaN(at) && iso(at) === raw ? raw : null;
-}
-
-export type CustomError = 'missing' | 'order' | 'future' | 'long';
-export function customError(from: string, to: string, today: string): CustomError | null {
-  if (parseDay(from) === null || parseDay(to) === null) return 'missing';
-  if (from > to) return 'order';
-  if (to > today) return 'future';
-  return daysIn({ start: from, end: to }) > MAX_DAYS ? 'long' : null;
-}
 export const customRange = (from: string, to: string, today: string): DateRange | null =>
   customError(from, to, today) === null ? { start: from, end: to } : null;
 
-/** The same date `years` away; 29 February becomes the 28th where there is none. */
-function shiftYears(date: string, years: number): string {
-  const same = `${String(Number(date.slice(0, 4)) + years).padStart(4, '0')}${date.slice(4)}`;
-  return parseDay(same) ?? `${same.slice(0, 8)}28`;
+const isFirst = (date: string): boolean => date.endsWith('-01');
+const isLast = (date: string): boolean => isFirst(addDays(date, 1));
+/** Months counted from year 0, to subtract one from another. */
+const monthOf = (date: string): number => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+/** How many calendar months it touches. */
+const monthsIn = (r: DateRange): number => monthOf(r.end) - monthOf(r.start) + 1;
+/** How many whole calendar months it is; 0 when it is not made of them. */
+export const wholeMonths = (r: DateRange): number =>
+  isFirst(r.start) && isLast(r.end) ? monthsIn(r) : 0;
+
+/** The same date `n` months before; the last day of a month gives the last one of the other. */
+function monthsBefore(date: string, n: number): string {
+  const last = isoDate(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - n, 0));
+  const same = last.slice(0, 8) + date.slice(8);
+  return isLast(date) || same > last ? last : same;
 }
 
-/** A day and a week compare with the same weekdays of last year; the rest with the same dates. */
-const byWeekday = (period: Period): boolean => period === 'day' || period === 'week';
-
-/** The latest start of "Otras fechas" whose end is not in the future. */
-export const latestOtherStart = (range: DateRange, today: string): string =>
-  addDays(today, 1 - daysIn(range));
-
-export function comparedRange(
-  period: Period,
-  range: DateRange,
-  mode: CompareMode,
-  otherStart = '',
-): DateRange {
-  if (mode === 'other') {
-    return { start: otherStart, end: addDays(otherStart, daysIn(range) - 1) };
+/**
+ * The period before, or the same one a year before. From the 1st and longer than a week it goes by
+ * date (1 to 20 December, 1 to 20 November); the rest goes back whole weeks, to the same weekdays.
+ */
+export function comparedRange(range: DateRange, mode: 'previous' | 'year'): DateRange {
+  const days = daysIn(range);
+  if (!isFirst(range.start) || days <= 7) {
+    const weeks = Math.ceil(days / 7) * 7;
+    const back = mode === 'year' ? Math.max(364, weeks) : weeks;
+    return { start: addDays(range.start, -back), end: addDays(range.end, -back) };
   }
-  if (mode === 'previous') return previousRange(range);
-  if (byWeekday(period)) {
-    return { start: addDays(range.start, -364), end: addDays(range.end, -364) };
-  }
-  const start = shiftYears(range.start, -1);
-  const end = shiftYears(range.end, -1);
+  const months = mode === 'year' ? 12 : monthsIn(range);
+  const start = monthsBefore(range.start, months);
+  const end = monthsBefore(range.end, months);
   // a 29 February inside can make 367 days, which the API refuses
   const last = addDays(start, MAX_DAYS - 1);
   return { start, end: end > last ? last : end };
+}
+
+/** The days of each period, when their difference has to be per day; null when it is by total. */
+export type UnevenDays = readonly [now: number, before: number];
+export function unevenDays(now: DateRange, before: DateRange): UnevenDays | null {
+  const days = [daysIn(now), daysIn(before)] as const;
+  const whole = wholeMonths(now);
+  return days[0] === days[1] || (whole > 0 && whole === wholeMonths(before)) ? null : days;
+}
+
+/** `now` − `before` in whole pesos (as centavos), per day with `days`: integers, rounded once. */
+export function difference(now: number, before: number, days: UnevenDays | null): number {
+  const [a, b] = days ?? [1, 1];
+  const top = now * b - before * a;
+  const under = a * b * 100;
+  const size = Math.abs(top);
+  const rest = size % under;
+  const whole = (size - rest) / under + (rest * 2 >= under ? 1 : 0);
+  return whole === 0 ? 0 : Math.sign(top) * whole * 100;
 }
 
 /** "1 – 15 dic 2025", "1 ene – 20 dic 2026", "1 dic 2025 – 15 ene 2026". */
@@ -86,51 +89,6 @@ export function datesText({ start, end }: DateRange): string {
   return `${first} – ${last}`;
 }
 
-export interface Comparison {
-  mode: CompareMode;
-  range: DateRange;
-  /** As in "contra …": "la semana pasada", "2025", "1 – 15 dic 2024". */
-  name: string;
-  /** What a compared figure is called ("2025: $X"); null for the previous period ("antes $X"). */
-  tag: string | null;
-  /** The two column heads of the statement. */
-  head: { current: string; previous: string };
-}
-
-export function comparison(
-  period: Period,
-  range: DateRange,
-  mode: CompareMode,
-  otherStart = '',
-): Comparison {
-  const compared = comparedRange(period, range, mode, otherStart);
-  const short = period === 'day' || period === 'week' || period === 'month';
-  if (mode === 'previous' && short) {
-    return {
-      mode,
-      range: compared,
-      name: previousName(range),
-      tag: null,
-      head: headers(period, range),
-    };
-  }
-  // one year's name only when each period sits in one year, one after the other
-  const year = Number(range.end.slice(0, 4));
-  const oneYear =
-    mode === 'year' &&
-    range.start.startsWith(String(year)) &&
-    compared.start.startsWith(String(year - 1)) &&
-    compared.end.startsWith(String(year - 1));
-  const name = oneYear ? String(year - 1) : datesText(compared);
-  return {
-    mode,
-    range: compared,
-    name,
-    tag: mode === 'previous' ? null : name,
-    head: { current: oneYear ? String(year) : datesText(range), previous: name },
-  };
-}
-
 export type ChartUnit = 'day' | 'week' | 'month';
 /** Never more than 14 points, so each one can be tapped on a phone; the API's weeks are Mondays'. */
 export function chartUnit(range: DateRange): ChartUnit {
@@ -141,92 +99,84 @@ export function chartUnit(range: DateRange): ChartUnit {
 
 interface DayLines {
   start: string;
-  lines: { net_sales: number; net_profit: number };
+  lines: { net_sales: number };
 }
-export interface CompareBar {
-  /** The bar's first day. */
-  date: string;
-  label: string;
+/** What a point of the chart is compared with, and the days it adds up. */
+export interface ComparedPoint extends DateRange {
   sales: number;
-  profit: number;
-  /** Null without a compared period. */
-  pastSales: number | null;
-  pastProfit: number | null;
 }
 
 /**
- * The chart's bars out of by-day statements: the days of the period added by day, week or month.
- * A compared day falls in the bar of "its" day of the period: the same date a year later, or the
- * same place counting from the start.
+ * The compared sales for each point of the chart, from the compared period day by day. A day goes
+ * on the one in the same place of the period; when both start on the 1st and the points are
+ * months, a month goes on a month. Null where no compared day falls.
  */
-export function compareBars({
-  range,
-  now,
-  compared,
-  before,
-  mode,
-  period,
-  unit,
-}: {
-  range: DateRange;
-  now: readonly DayLines[];
-  compared?: DateRange | undefined;
-  before?: readonly DayLines[] | undefined;
-  mode: CompareMode;
-  period: Period;
-  unit: ChartUnit;
-}): CompareBar[] {
-  const keyOf = (date: string): string => {
-    if (unit === 'month') return date.slice(0, 7);
-    if (unit === 'day') return date;
-    const first = monday(date);
-    return first < range.start ? range.start : first;
-  };
-  const past = compared !== undefined && before !== undefined;
-  const bars = new Map<string, CompareBar>();
-  for (let date = range.start; date <= range.end; date = addDays(date, 1)) {
-    const key = keyOf(date);
-    if (bars.has(key)) continue;
-    const label =
-      unit === 'month' ? monthShort(date).replace(/^./, (c) => c.toUpperCase()) : dayMonth(date);
-    const zero = past ? 0 : null;
-    bars.set(key, { date, label, sales: 0, profit: 0, pastSales: zero, pastProfit: zero });
-  }
-  for (const day of now) {
-    const bar = bars.get(keyOf(day.start));
-    if (!bar) continue;
-    bar.sales += day.lines.net_sales;
-    bar.profit += day.lines.net_profit;
-  }
-  if (!past) return [...bars.values()];
-  const sameDates = mode === 'year' && !byWeekday(period);
-  for (const day of before) {
-    const at = sameDates
-      ? shiftYears(day.start, 1)
-      : addDays(range.start, daysIn({ start: compared.start, end: day.start }) - 1);
-    const bar = bars.get(keyOf(at));
-    if (!bar) continue;
-    bar.pastSales = (bar.pastSales ?? 0) + day.lines.net_sales;
-    bar.pastProfit = (bar.pastProfit ?? 0) + day.lines.net_profit;
-  }
-  return [...bars.values()];
+export function comparedPoints(
+  periods: readonly DateRange[],
+  unit: ChartUnit,
+  before: readonly DayLines[],
+): (ComparedPoint | null)[] {
+  const from = periods[0]?.start;
+  const first = before[0]?.start;
+  const points: (ComparedPoint | null)[] = periods.map(() => null);
+  if (from === undefined || first === undefined) return points;
+  const byMonth = unit === 'month' && isFirst(from) && isFirst(first);
+  before.forEach((day, place) => {
+    const date = addDays(from, place);
+    const i = byMonth
+      ? monthOf(day.start) - monthOf(first)
+      : periods.findIndex((p) => p.start <= date && date <= p.end);
+    if (i < 0 || i >= periods.length) return;
+    const point = points[i];
+    points[i] = {
+      start: point?.start ?? day.start,
+      end: day.start,
+      sales: (point?.sales ?? 0) + day.lines.net_sales,
+    };
+  });
+  return points;
 }
 
 /** Why the compared period cannot be compared in full (#1374); null when it can. */
-export type Gap = 'no-costs' | 'part-costs' | 'no-sales' | 'unknown';
+export type Gap = 'no-data' | 'no-sales' | 'no-costs' | 'part-costs';
 
 /** How the API's sentence for imported days starts (`app.read_income_statement`). */
 const IMPORTED = 'Sin costo de lo vendido';
 
+/** With all of these at zero, nothing was recorded. */
+const RECORDED = [
+  'net_sales',
+  'cost_of_goods',
+  'waste_value',
+  'inventory_shortage',
+  'expenses',
+  'payroll',
+  'card_fees',
+] as const;
+
 /**
- * From the compared period's total; `unknown` when it could not be asked for. The contract has no
- * flag for imported days, so their sentence says it, and zero cost and fees tell all from part.
+ * From a period's total. The contract has no flag for imported days, so their sentence says it,
+ * and zero cost and fees tell all from part.
  * shortcut: the sentence's wording is the rule; upgrade when `quality` carries a flag.
+ * shortcut: nothing recorded reads as no history: the API answers zeros for both, so a branch
+ * closed for the whole period is "no-data" too; upgrade when it says since when there is data.
  */
-export function comparisonGap(total: StatementPeriod | null): Gap | null {
-  if (total === null) return 'unknown';
+export function comparisonGap(total: StatementPeriod): Gap | null {
   const { net_sales, cost_of_goods, card_fees } = total.lines;
+  if (RECORDED.every((line) => total.lines[line] === 0)) return 'no-data';
   if (net_sales === 0) return 'no-sales';
   if (!(total.quality.missing_es ?? []).some((s) => s.startsWith(IMPORTED))) return null;
   return cost_of_goods === 0 && card_fees === 0 ? 'no-costs' : 'part-costs';
+}
+
+/** The gap of a comparison and whose it is: with costs missing on either side only the sales can
+ *  be compared. A current period that has not sold yet is no gap. */
+export function gapOf(
+  now: StatementPeriod,
+  before: StatementPeriod,
+): { gap: Gap; side: 'now' | 'before' } | null {
+  const theirs = comparisonGap(before);
+  if (theirs !== null) return { gap: theirs, side: 'before' };
+  const ours = comparisonGap(now);
+  return ours === 'no-costs' || ours === 'part-costs' ? { gap: ours, side: 'now' } : null;
 }

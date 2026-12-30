@@ -331,7 +331,7 @@ def test_the_day_periods_of_the_statement_add_up_to_the_total() -> None:
     assert all(p["start"] == p["end"] for p in body["periods"])
     for line in ("net_sales", "net_profit", "payroll", "expenses", "cost_of_goods", "card_fees"):
         assert sum(p["lines"][line] for p in body["periods"]) == body["total"]["lines"][line]
-    assert len(body["total"]["quality"]["missing_es"]) == 3
+    assert len(body["total"]["quality"]["missing_es"]) == 2  # October's imported days are not in it
 
 
 def test_the_statement_by_week_and_by_month_is_cut_by_the_range_and_adds_up() -> None:
