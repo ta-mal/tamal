@@ -2,10 +2,10 @@
 import type { PaletteColor, StatementLines, StatementPeriod } from '@tamal/api-client';
 import { shares } from '../../../ui/shares';
 import { upper } from './daily';
-import type { ChartUnit } from './periods';
+import { addDays, type ChartUnit } from './periods';
 import { terminalRows } from './statement';
 import { formatCentavos } from '../../../strings';
-import { dayMonth, marginOf, monthShort, pesos, weekdayShort } from './summary';
+import { type DateRange, dayMonth, marginOf, monthShort, pesos, weekdayShort } from './summary';
 
 export type CostKey = 'supplies' | 'payroll' | 'expenses' | 'fees';
 export const COST_KEYS: readonly CostKey[] = ['supplies', 'payroll', 'expenses', 'fees'];
@@ -67,6 +67,7 @@ export function costDetail(
   total: StatementPeriod,
   periods: readonly StatementPeriod[],
   unit: ChartUnit,
+  today: string,
 ): DetailLine[] {
   const l = total.lines;
   if (key === 'supplies') {
@@ -95,9 +96,10 @@ export function costDetail(
   const named = key === 'fees' ? terminalRows(l, l) : [];
   if (named.length > 0) return named;
   if (periods.length < 2) return []; // it would only repeat the total
-  return periods.map((p) => ({
+  const labels = periodLabels(periods, unit, today);
+  return periods.map((p, i) => ({
     key: p.start,
-    label: periodLabel(p.start, unit),
+    label: labels[i] ?? '',
     value: COST_OF[key](p.lines),
   }));
 }
@@ -118,10 +120,47 @@ export function plot(points: readonly (readonly [sales: number, profit: number])
   return { at, zero: at(0) };
 }
 
-/** "Lun 30", "30 nov", "Nov". */
-export function periodLabel(start: string, unit: ChartUnit): string {
-  if (unit === 'day') return upper(`${weekdayShort(start)} ${String(Number(start.slice(8)))}`);
-  return unit === 'week' ? dayMonth(start) : upper(monthShort(start));
+const dayOf = (date: string): string => String(Number(date.slice(8)));
+const lastOfMonth = (date: string): boolean => addDays(date, 1).endsWith('-01');
+/** "28–30 dic", "30 nov–6 dic"; one day alone "1 dic". */
+const datesShort = ({ start, end }: DateRange): string =>
+  start === end
+    ? dayMonth(end)
+    : `${start.slice(0, 7) === end.slice(0, 7) ? dayOf(start) : dayMonth(start)}–${dayMonth(end)}`;
+
+/**
+ * The name of each point of the chart: "Lun 28" and today "Hoy"; "21–27 dic"; "Nov", or "1–20 dic"
+ * for a part of a month. A week and a part of a month say their dates, so a short one is not read
+ * as a fall. Months of two years say the year.
+ */
+export function periodLabels(
+  periods: readonly DateRange[],
+  unit: ChartUnit,
+  today: string,
+): string[] {
+  const years = new Set(periods.flatMap((p) => [p.start.slice(0, 4), p.end.slice(0, 4)]));
+  return periods.map((p) => {
+    if (unit === 'day') {
+      return p.start === today ? 'Hoy' : upper(`${weekdayShort(p.start)} ${dayOf(p.start)}`);
+    }
+    if (unit === 'week') return datesShort(p);
+    const whole = p.start.endsWith('-01') && lastOfMonth(p.end);
+    const name = whole ? upper(monthShort(p.start)) : datesShort(p);
+    return years.size > 1 ? `${name} ${p.end.slice(0, 4)}` : name;
+  });
+}
+
+/** A letter of a name under the chart, in pixels, and the room between two names. */
+const LETTER = 7;
+const GAP = 6;
+/** Half the width of a name: the first and the last stay that far from the sides of the chart. */
+export const labelHalf = (label: string): number => (label.length * LETTER) / 2;
+/** One of every how many points says its name in a chart this wide, so no two touch. */
+export function labelStep(labels: readonly string[], width: number): number {
+  const each = width / labels.length;
+  const half = Math.max(...labels.map(labelHalf));
+  // the name at a side is pushed in, towards the next one
+  return Math.max(1, Math.ceil((2 * half + GAP + Math.max(0, half - each / 2)) / each));
 }
 
 /** Whole pesos, with the minus the screen uses. */

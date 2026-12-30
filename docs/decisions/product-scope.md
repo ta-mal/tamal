@@ -148,7 +148,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   1. Every figure of the board, its panels and the full account comes from one read of the income statement. The costs are its sales minus its profit. The dashboard only adds the tickets and the dishes, and its failure does not take the figures away. The blocks round to pesos; the ring and the panels, read as a sum, say the centavos.
   2. `?vista=desglose` opens Resumen with the full account.
   3. Nothing is compared until it is asked for in "Comparar con". Then the bars of both periods and the effect of each line show, until #2059 redoes it (proposed).
-  4. The chart goes by day up to 14 days, by week up to 14 weeks and by month beyond, so each point can be tapped on a phone (proposed).
+  4. The chart goes by day up to 14 days, by week while it touches at most 14 calendar weeks (Monday to Sunday, as the API cuts them; 98 days can touch 15) and by month beyond, so there are never more than 14 points and each can be tapped on a phone (proposed). A week and a part of a month are named by their dates ("28–30 dic"), so a short one is not read as a fall; today is "Hoy".
   5. The percents of the costs follow the rule of TM-2060 ("<1%", whole, adding up to 100). When one cost is below zero (the counts found more than they lacked) none says a percent and the ring is plain (proposed).
   6. Terminales stays as a sixth tab, because #2058 does not name a place for it (proposed).
 - Links: #2058, #2056, #2059, `design/rediseno/d3.html#finanzas`, `apps/app/src/modules/erp/finance/`.

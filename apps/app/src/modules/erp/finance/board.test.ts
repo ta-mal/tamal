@@ -1,6 +1,6 @@
 import type { StatementLines, StatementPeriod } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { costDetail, costs, exactPesos, marginText, periodLabel, plot } from './board';
+import { costDetail, costs, exactPesos, labelStep, marginText, periodLabels, plot } from './board';
 
 // plain numbers stand for the API's branded centavos
 const lines = (o: Record<string, unknown> = {}): StatementLines =>
@@ -74,7 +74,7 @@ describe('costDetail', () => {
     period('2026-12-01', '2026-12-01', { payroll: 1_550_000, card_fees: 170_000 }),
   ];
   const detail = (key: Parameters<typeof costDetail>[0], t = total) =>
-    costDetail(key, t, days, 'day').map((r) => [r.label, r.value]);
+    costDetail(key, t, days, 'day', '2026-12-02').map((r) => [r.label, r.value]);
 
   it('says what each cost is made of, and it adds up', () => {
     expect(detail('supplies')).toEqual([
@@ -102,7 +102,7 @@ describe('costDetail', () => {
     ]);
   });
   it('one period alone has nothing more to say than its total', () => {
-    expect(costDetail('payroll', total, days.slice(0, 1), 'day')).toEqual([]);
+    expect(costDetail('payroll', total, days.slice(0, 1), 'day', '2026-12-02')).toEqual([]);
   });
   it('card fees go by terminal when there are any', () => {
     const named = period('2026-11-30', '2026-12-01', {
@@ -111,7 +111,7 @@ describe('costDetail', () => {
         { terminal_id: 't', name: 'Banorte', fee_pct: '3.4', charged: 7_000_000, fee: 200_000 },
       ],
     });
-    expect(costDetail('fees', named, days, 'day')).toMatchObject([
+    expect(costDetail('fees', named, days, 'day', '2026-12-02')).toMatchObject([
       { label: 'Banorte', value: 200_000, note: ['Cobró $70,000', '3.4% + IVA'] },
       { label: 'Sin terminal', value: 110_000 },
     ]);
@@ -167,10 +167,55 @@ describe('amounts read as a sum', () => {
 });
 
 describe('the words of a period', () => {
-  it('a day, a week by its first day, a month by its name', () => {
-    expect(periodLabel('2026-11-30', 'day')).toBe('Lun 30');
-    expect(periodLabel('2026-11-30', 'week')).toBe('30 nov');
-    expect(periodLabel('2026-11-01', 'month')).toBe('Nov');
+  const labels = (unit: 'day' | 'week' | 'month', today: string, ...dates: [string, string][]) =>
+    periodLabels(
+      dates.map(([start, end]) => ({ start, end })),
+      unit,
+      today,
+    );
+  it('a day by its weekday, and today as Hoy: it is still going', () => {
+    expect(
+      labels('day', '2026-12-30', ['2026-12-29', '2026-12-29'], ['2026-12-30', '2026-12-30']),
+    ).toEqual(['Mar 29', 'Hoy']);
+  });
+  it('a week by its dates, so a short one is not read as a fall', () => {
+    expect(
+      labels(
+        'week',
+        '2026-12-30',
+        ['2026-11-29', '2026-11-29'],
+        ['2026-11-30', '2026-12-06'],
+        ['2026-12-21', '2026-12-27'],
+        ['2026-12-28', '2026-12-30'],
+      ),
+    ).toEqual(['29 nov', '30 nov–6 dic', '21–27 dic', '28–30 dic']);
+  });
+  it('a whole month by its name, a part of one by its dates', () => {
+    expect(
+      labels(
+        'month',
+        '2026-12-20',
+        ['2026-02-15', '2026-02-28'],
+        ['2026-11-01', '2026-11-30'],
+        ['2026-12-01', '2026-12-20'],
+      ),
+    ).toEqual(['15–28 feb', 'Nov', '1–20 dic']);
+  });
+  it('months of two years say which one', () => {
+    expect(
+      labels(
+        'month',
+        '2026-12-20',
+        ['2025-12-20', '2025-12-31'],
+        ['2026-01-01', '2026-01-31'],
+        ['2026-12-01', '2026-12-19'],
+      ),
+    ).toEqual(['20–31 dic 2025', 'Ene 2026', '1–19 dic 2026']);
+  });
+  it('names as many points as fit without touching', () => {
+    expect(labelStep(['Lun 30', 'Hoy'], 246)).toBe(1);
+    expect(labelStep(Array<string>(14).fill('Mar 29'), 246)).toBeGreaterThan(2);
+    expect(labelStep(Array<string>(12).fill('Nov'), 700)).toBe(1);
   });
   it('the margin is the statement’s own, with its minus; none is a dash, never 0%', () => {
     expect(marginText('43.1021')).toBe('43.1%');

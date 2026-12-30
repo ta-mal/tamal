@@ -27,6 +27,10 @@
   font-size: 0.9375rem;
   line-height: 1.2;
 }
+.board-block small {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
 .board-block strong {
   font-size: min(var(--most, 1.7rem), 100cqi / (var(--chars) * 0.6));
   font-weight: 700;
@@ -218,7 +222,19 @@
 .board-lines b.is-under {
   transform: translate(-50%, calc(100% + 8px));
 }
+/* Two sets of names: the ones that fit on a phone, and the ones that fit from 480 px. */
+@container board-days (max-width: 479px) {
+  .board-days .not-narrow {
+    display: none;
+  }
+}
+@container board-days (min-width: 480px) {
+  .board-days .not-wide {
+    display: none;
+  }
+}
 .board-days {
+  container: board-days / inline-size;
   position: absolute;
   inset: 0;
   display: flex;
@@ -243,7 +259,7 @@
 .board-days button span {
   position: absolute;
   bottom: 5px;
-  left: 50%;
+  left: calc(clamp(var(--half), var(--to), 100cqw - var(--half)) - var(--from));
   white-space: nowrap;
   transform: translateX(-50%);
 }

@@ -23,6 +23,8 @@ const iso = (at: number): string => new Date(at).toISOString().slice(0, 10);
 export const addDays = (date: string, n: number): string => iso(ms(date) + n * DAY);
 export const daysIn = (r: DateRange): number => Math.round((ms(r.end) - ms(r.start)) / DAY) + 1;
 
+const monday = (date: string): string => addDays(date, -((new Date(ms(date)).getUTCDay() + 6) % 7));
+
 /** A real "YYYY-MM-DD", or null. */
 export function parseDay(raw: string): string | null {
   const at = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? ms(raw) : Number.NaN;
@@ -130,10 +132,11 @@ export function comparison(
 }
 
 export type ChartUnit = 'day' | 'week' | 'month';
-/** Never more than 14 points, so each one can be tapped on a phone. */
+/** Never more than 14 points, so each one can be tapped on a phone; the API's weeks are Mondays'. */
 export function chartUnit(range: DateRange): ChartUnit {
-  const days = daysIn(range);
-  return days <= 14 ? 'day' : days <= 98 ? 'week' : 'month';
+  if (daysIn(range) <= 14) return 'day';
+  const weeks = Math.ceil(daysIn({ start: monday(range.start), end: range.end }) / 7);
+  return weeks <= 14 ? 'week' : 'month';
 }
 
 interface DayLines {
@@ -150,8 +153,6 @@ export interface CompareBar {
   pastSales: number | null;
   pastProfit: number | null;
 }
-
-const monday = (date: string): string => addDays(date, -((new Date(ms(date)).getUTCDay() + 6) % 7));
 
 /**
  * The chart's bars out of by-day statements: the days of the period added by day, week or month.

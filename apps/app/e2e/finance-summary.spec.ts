@@ -32,6 +32,8 @@ test.beforeEach(async ({ page }) => {
 const figure = (page: Page, id: string) => page.locator(`[data-figure="${id}"] strong`);
 const chart = (page: Page) => page.getByRole('region', { name: /^Ventas y utilidad por/ });
 const points = (page: Page) => chart(page).getByRole('button');
+/** The names under the chart that are on screen. */
+const names = (page: Page) => chart(page).locator('.board-days button > span:visible');
 const ring = (page: Page) => page.getByRole('region', { name: 'Costos y gastos' });
 const cost = (page: Page, key: string) => ring(page).locator(`button[data-part="${key}"]`);
 const rows = (panel: Locator) => panel.locator('.board-rows > div');
@@ -112,6 +114,44 @@ for (const [name, size] of [
       if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/2058-resumen-${name}.png` });
     });
 
+    test('the names under the chart fit, whole and apart', async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-12-30T12:00:00-06:00'));
+      for (const [from, to, last] of [
+        ['2026-12-28', '2026-12-30', 'Hoy'], // three days
+        ['2026-12-17', '2026-12-30', 'Hoy'], // fourteen days
+        ['2026-12-01', '2026-12-30', '28–30 dic'], // five weeks, the last of three days
+        ['2026-09-28', '2026-12-30', '28–30 dic'], // fourteen weeks
+        ['2026-09-27', '2026-12-30', '1–30 dic'], // they touch fifteen: by month
+        ['2025-12-30', '2026-12-30', '1–30 dic 2026'], // thirteen months, two Decembers
+      ] as const) {
+        await page.goto(`/gerente?periodo=fechas&desde=${from}&hasta=${to}`);
+        await openThere(page);
+        await animationsEnded(page);
+        await expect(names(page).last()).toHaveText(last);
+        expect(await points(page).count()).toBeLessThanOrEqual(14);
+        const boxes = await names(page).evaluateAll((all) =>
+          all.map((e) => {
+            const [b, card] = [
+              e.getBoundingClientRect(),
+              e.closest('.board-chart')?.getBoundingClientRect(),
+            ];
+            return {
+              left: b.left,
+              right: b.right,
+              inside: card !== undefined && b.left > card.left + 8 && b.right < card.right - 8,
+            };
+          }),
+        );
+        expect(boxes.every((b) => b.inside)).toBe(true);
+        for (const [i, b] of boxes.entries()) {
+          if (i > 0) expect(b.left - (boxes[i - 1]?.right ?? 0), `${from} ${i}`).toBeGreaterThan(2);
+        }
+        expect(await outside(page)).toEqual([]);
+        if (SHOTS !== undefined)
+          await chart(page).screenshot({ path: `${SHOTS}/2058-nombres-${name}-${from}.png` });
+      }
+    });
+
     test('millions, fourteen days and a loss stay in their cards', async ({ page }) => {
       await changeStatement(page, (body) => {
         lossWeek(body);
@@ -148,7 +188,7 @@ for (const [name, size] of [
       await points(page).first().click();
       const panel = page.getByRole('dialog', { name: 'Lunes 30 de noviembre' });
       await expect(rows(panel)).toHaveText([
-        'Ventas$83,863.63',
+        'Ventassin IVA$83,863.63',
         'Insumos$28,936.35',
         'Nómina$12,954.54',
         'Gastos$4,416.63',
@@ -243,6 +283,11 @@ test.describe('the chart', () => {
     await openThere(page);
     await expect(chart(page).getByRole('heading')).toHaveText('Ventas y utilidad por semana');
     await expect(points(page)).toHaveCount(3);
+    await expect(names(page)).toHaveText(['18–22 nov', '23–29 nov', '30 nov–2 dic']);
+    await expect(points(page).last()).toHaveAccessibleName(/^30 nov–2 dic: ventas/);
+    await cost(page, 'payroll').click();
+    await expect(rows(page.getByRole('dialog')).nth(2)).toContainText('30 nov–2 dic');
+    await page.keyboard.press('Escape');
     await points(page).first().click();
     await expect(page.getByRole('dialog', { name: '18 – 22 nov 2026' })).toBeVisible();
     await page.keyboard.press('Escape');
@@ -273,7 +318,7 @@ test.describe('the costs', () => {
     await openSummary(page);
     for (const [key, name, lines] of [
       ['supplies', 'Insumos', ['Costo de insumos$62,800', 'Merma$860', 'Total$63,660']],
-      ['payroll', 'Nómina', ['Lun 30$12,954.54', 'Mar 1$15,545.46', 'Total$28,500']],
+      ['payroll', 'Nómina', ['Lun 30$12,954.54', 'Hoy$15,545.46', 'Total$28,500']],
       [
         'expenses',
         'Gastos',
@@ -326,6 +371,38 @@ test.describe('the costs', () => {
     await expect(ring(page)).not.toContainText('%');
     await expect(ring(page).locator('circle[data-part]')).toHaveCount(0);
   });
+});
+
+test('in Mes too the four figures are the income statement’s own', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-20T12:00:00-06:00'));
+  // the mock says its demo week whatever the dates: a month has to have figures of its own
+  await changeStatement(page, ({ total: { lines } }) => {
+    for (const key of Object.keys(lines))
+      if (typeof lines[key] === 'number') lines[key] = lines[key] * 4 + 37;
+    // the costs are the sum of their lines, each with its 37 centavos
+    lines.net_profit =
+      lines.net_sales -
+      lines.cost_of_goods -
+      lines.waste_value -
+      Number(lines.inventory_shortage) -
+      lines.payroll -
+      lines.expenses -
+      lines.card_fees;
+    lines.net_margin_pct = '43.0987';
+  });
+  await openSummary(page);
+  const answer = page.waitForResponse(
+    (r) => r.url().includes('income-statement') && r.url().includes('start=2026-12-01'),
+  );
+  await pickPeriod(page, 'Mes');
+  const { lines } = ((await (await answer).json()) as Statement).total;
+  await expect(figure(page, 'sales')).toHaveText('$738,000');
+  expect(pesos(await figure(page, 'sales').innerText())).toBe(whole(lines.net_sales));
+  expect(pesos(await page.getByTestId('profit').innerText())).toBe(whole(lines.net_profit));
+  expect(pesos(await figure(page, 'costs').innerText())).toBe(
+    whole(lines.net_sales - lines.net_profit),
+  );
+  await expect(figure(page, 'margin')).toHaveText('43.1%');
 });
 
 test('without sales it says so, with no percent of nothing, and keeps the goals', async ({

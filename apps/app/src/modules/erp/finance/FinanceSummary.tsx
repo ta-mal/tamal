@@ -280,6 +280,7 @@ function PeriodSummary({
                 key={key}
                 periods={periods}
                 unit={unit}
+                today={today}
                 onOpen={(p) => {
                   setOpened(p.start);
                 }}
@@ -356,6 +357,7 @@ function PeriodSummary({
             total={total}
             periods={periods}
             unit={unit}
+            today={today}
             onClose={close}
           />
         )}

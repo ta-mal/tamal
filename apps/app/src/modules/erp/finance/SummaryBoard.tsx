@@ -10,7 +10,9 @@ import {
   costs,
   exactPesos,
   marginText,
-  periodLabel,
+  labelHalf,
+  labelStep,
+  periodLabels,
   plot,
   signedPesos,
 } from './board';
@@ -56,7 +58,10 @@ export function Blocks({ total, onAccount }: { total: StatementPeriod; onAccount
           className={`board-block is-${key}${key === 'margin' ? loss : ''}`}
           data-figure={key}
         >
-          <span>{label}</span>
+          <span>
+            {label}
+            {key === 'sales' && <small> {T.board.noTax}</small>}
+          </span>
           <Amount text={value} />
         </p>
       ))}
@@ -88,6 +93,10 @@ const curve = (points: readonly (readonly [number, number])[]): string =>
     })
     .join('');
 
+/** The chart on a 320 px phone, and from where it is wide (`board.css`, `.board-days`). */
+const NARROW = 230;
+const WIDE = 480;
+
 /**
  * Sales and profit of each day, week or month of the period, as two lines. Each one is a button
  * as tall as the chart that opens its figures. A loss goes under the zero line, with its minus
@@ -96,10 +105,12 @@ const curve = (points: readonly (readonly [number, number])[]): string =>
 export function LinesChart({
   periods,
   unit,
+  today,
   onOpen,
 }: {
   periods: readonly StatementPeriod[];
   unit: ChartUnit;
+  today: string;
   onOpen: (period: StatementPeriod) => void;
 }) {
   const id = useId();
@@ -125,7 +136,10 @@ export function LinesChart({
           { i: at, which: 0 },
           { i: at, which: 1 },
         ];
-  const every = periods.length > 7 ? Math.ceil(periods.length / 6) : 1;
+  const names = periodLabels(periods, unit, today);
+  // the last one always says its name: it is the one that can be short, or today
+  const says = (i: number, width: number) =>
+    (periods.length - 1 - i) % labelStep(names, width) === 0;
   return (
     <section className="board-chart card card-glass" aria-labelledby={id}>
       <div className="board-chart-head">
@@ -186,7 +200,7 @@ export function LinesChart({
           }}
         >
           {periods.map((p, i) => {
-            const name = periodLabel(p.start, unit);
+            const name = names[i] ?? '';
             const [sales, profit] = [p.lines.net_sales, p.lines.net_profit];
             return (
               <button
@@ -213,7 +227,20 @@ export function LinesChart({
                   onOpen(p);
                 }}
               >
-                {i % every === 0 && <span>{name}</span>}
+                <span
+                  className={[!says(i, NARROW) && 'not-narrow', !says(i, WIDE) && 'not-wide']
+                    .filter(Boolean)
+                    .join(' ')}
+                  style={
+                    {
+                      '--from': `${(i / periods.length) * 100}cqw`,
+                      '--to': `${x(i)}cqw`,
+                      '--half': `${labelHalf(name)}px`,
+                    } as CSSProperties
+                  }
+                >
+                  {name}
+                </span>
               </button>
             );
           })}
@@ -373,7 +400,12 @@ export function PeriodPanel({
       <div className="finance-stack">
         <PanelRows
           rows={[
-            { key: 'sales', label: T.board.sales, value: exactPesos(l.net_sales) },
+            {
+              key: 'sales',
+              label: T.board.sales,
+              value: exactPesos(l.net_sales),
+              note: [T.board.noTax],
+            },
             ...costs(l).parts.map((p) => ({
               key: p.key,
               label: T.costs[p.key],
@@ -419,12 +451,14 @@ export function CostPanel({
   total,
   periods,
   unit,
+  today,
   onClose,
 }: {
   cost: CostKey;
   total: StatementPeriod;
   periods: readonly StatementPeriod[];
   unit: ChartUnit;
+  today: string;
   onClose: () => void;
 }) {
   const sum = costs(total.lines).parts.find((p) => p.key === cost)?.value ?? 0;
@@ -432,7 +466,7 @@ export function CostPanel({
     <SlidePanel title={T.costs[cost]} onClose={onClose}>
       <PanelRows
         rows={[
-          ...costDetail(cost, total, periods, unit).map((d) => ({
+          ...costDetail(cost, total, periods, unit, today).map((d) => ({
             ...d,
             value: exactPesos(d.value),
           })),

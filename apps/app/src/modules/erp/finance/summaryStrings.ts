@@ -7,6 +7,7 @@ export const SUMMARY_ES = {
   board: {
     profit: 'Utilidad',
     sales: 'Ventas',
+    noTax: 'sin IVA',
     costs: 'Costos y gastos',
     margin: 'Margen',
     account: 'Cuenta completa',

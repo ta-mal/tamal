@@ -116,11 +116,13 @@ describe('how the dates and the comparison are said', () => {
 });
 
 describe('the chart', () => {
-  it('goes by day up to 14 days, by week up to 14 weeks, by month beyond', () => {
+  it('goes by day up to 14 days, by week up to 14 calendar weeks, by month beyond', () => {
     expect(chartUnit(r('2026-12-01', '2026-12-14'))).toBe('day');
     expect(chartUnit(r('2026-12-01', '2026-12-15'))).toBe('week');
-    expect(chartUnit(r('2026-09-01', '2026-12-07'))).toBe('week');
-    expect(chartUnit(r('2026-09-01', '2026-12-08'))).toBe('month');
+    // Monday to Sunday, 98 days: 14 weeks
+    expect(chartUnit(r('2026-08-31', '2026-12-06'))).toBe('week');
+    // 98 days too, but from a Tuesday they touch 15
+    expect(chartUnit(r('2026-09-01', '2026-12-07'))).toBe('month');
   });
   const day = (start: string, net_sales: number) => ({
     start,
