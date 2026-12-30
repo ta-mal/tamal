@@ -20,7 +20,7 @@ export function CostBar({
   color,
   words = true,
 }: {
-  dish: DishCost;
+  dish: Pick<DishCost, 'price_net' | 'cost' | 'margin' | 'food_cost_pct'>;
   color: string;
   /** Write the percentages on it. Leave them out where they are written beside it. */
   words?: boolean;

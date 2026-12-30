@@ -47,7 +47,9 @@ export function sortByProfit(rows: readonly DishCost[]): DishCost[] {
  * Cost and profit as percentages of the price without IVA. The cost is the API's, to one decimal,
  * and the profit is what is left of 100, so the two shown always add up to it.
  */
-export function shares(d: DishCost): { cost: string; profit: string } | null {
+export function shares(
+  d: Pick<DishCost, 'food_cost_pct'>,
+): { cost: string; profit: string } | null {
   if (d.food_cost_pct === null || d.food_cost_pct === undefined) return null;
   const tenths = Math.round(Number(d.food_cost_pct) * 10);
   return { cost: `${String(tenths / 10)}%`, profit: `${String((1000 - tenths) / 10)}%` };

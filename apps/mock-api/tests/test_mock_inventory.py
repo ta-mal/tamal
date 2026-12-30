@@ -130,6 +130,23 @@ def test_a_dish_costs_what_its_recipe_does_now(room: Room) -> None:
     assert all(r in room.call("GET", path)["items"] for r in others)
 
 
+def test_the_detail_of_a_recipe_of_many_portions_is_of_one(room: Room) -> None:
+    dish = next(
+        r for r in room.call("GET", f"/costing/dishes?location_id={LOC}&limit=200")["items"]
+        if r["cost"]
+    )  # fmt: skip
+    id = dish["menu_item_id"]
+    recipe = {
+        "target_kind": "menu_item", "target_id": id, "yield_qty": "40", "status": "confirmed",
+        "lines": [{"ingredient_id": str(AGUACATE.id), "qty": "4000", "unit": "g"}],
+    }  # fmt: skip
+    room.call("POST", "/recipes", 201, json=recipe)
+    detail = room.call("GET", f"/costing/dishes/{id}?location_id={LOC}")
+    (part,) = detail["components"]
+    assert part["cost"] == detail["cost"] > 0
+    assert Decimal(part["share_pct"]) == 100
+
+
 @pytest.mark.parametrize(("rate", "net"), [("0", 10800), ("0.08", 10000), ("0.16", 9310)])
 def test_a_new_dish_is_costed_at_its_own_tax_rate_and_leaves_when_archived(
     room: Room, rate: str, net: int

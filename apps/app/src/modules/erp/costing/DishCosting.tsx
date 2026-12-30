@@ -1,12 +1,23 @@
 import { useShowBranch } from '../../../shell/branch';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { DishCost, MenuCategory, PaletteColor } from '@tamal/api-client';
+import { toast } from 'sonner';
+import {
+  type DishCost,
+  type MenuCategory,
+  type MenuItem,
+  type PaletteColor,
+  roleHasPermission,
+} from '@tamal/api-client';
 import { S } from '../../../strings';
 import { Spinner } from '../../../ui/Shell';
 import { SlideTabs } from '../../../ui/SlideTabs';
 import { useMedia } from '../../../ui/useMedia';
 import type { AdminContextValue } from '../../admin/AdminContext';
+import { DishPanel } from '../../admin/DishPanel';
 import { useServerData } from '../../admin/kit';
+import { type MenuData, readMenu } from '../../admin/menuList';
+import '../../admin/menu.css';
+import { accessOf } from '../inventory/kit';
 import './costing.css';
 import {
   filterDishes,
@@ -23,6 +34,8 @@ interface Loaded {
   locationId: string;
   dishes: DishCost[];
   categories: MenuCategory[];
+  /** What the dish's panel needs; null when the account cannot change a dish. */
+  menu: MenuData | null;
   recipes: WithRecipe;
   /** The colour of the cost, as CSS. */
   color: string;
@@ -86,11 +99,14 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
   const [page, setPage] = useState(0);
   const [categoryId, setCategoryId] = useState('');
   const [segment, setSegment] = useState<Segment>('all');
-  const [open, setOpen] = useState<DishCost | null>(null);
+  const [open, setOpen] = useState<
+    { dish: DishCost } | { item: MenuItem; source: null } | { item: null; source: MenuItem } | null
+  >(null);
+  const canEdit = roleHasPermission(admin.role, 'catalog.write');
   const phone = useMedia('(max-width: 719px)');
 
   const fetchAll = useCallback(async (): Promise<Loaded> => {
-    const [dishes, categories, recipes, color] = await Promise.all([
+    const [dishes, categories, recipes, color, menu] = await Promise.all([
       api.listAll('listDishCosts', { query: { location_id: locationId } }),
       // The filter is a help: the list still works if the categories can't be read.
       api.listAll('listMenuCategories').catch((): MenuCategory[] => []),
@@ -99,16 +115,23 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
         (settings) => settings.chart_colors.dish_cost,
         () => STARTER_COLOR,
       ),
+      canEdit ? readMenu(api) : null,
     ]);
     return {
       dishes,
       categories,
+      menu,
       recipes: new Set(recipes.map((r) => r.target_id)),
       color: `var(--palette-${color})`,
       locationId,
     };
-  }, [api, locationId]);
-  const { data, failed, reload } = useServerData(fetchAll, locationId, onExpired, T.loadError);
+  }, [api, locationId, canEdit]);
+  const { data, failed, reload, change } = useServerData(
+    fetchAll,
+    locationId,
+    onExpired,
+    T.loadError,
+  );
 
   const shown = useMemo(
     () =>
@@ -234,7 +257,11 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
               recipes={data.recipes}
               color={data.color}
               categoryNames={categoryNames}
-              onOpen={setOpen}
+              onOpen={(dish) => {
+                // one that is not in the menu can only be looked at
+                const item = data.menu?.items.find((i) => i.id === dish.menu_item_id);
+                setOpen(item === undefined ? { dish } : { item, source: null });
+              }}
             />
           )}
           {pages > 1 && (
@@ -264,19 +291,56 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
               </button>
             </nav>
           )}
-          {open !== null && (
-            <DishDetail
-              admin={admin}
-              locationId={locationId}
-              dish={open}
-              hasRecipe={data.recipes.has(open.menu_item_id)}
-              color={data.color}
-              onClose={() => {
-                setOpen(null);
-              }}
-            />
-          )}
         </>
+      )}
+      {/* outside: a list that cannot be read again does not take away what is being typed */}
+      {open !== null && data !== null && 'dish' in open && (
+        <DishDetail
+          admin={admin}
+          locationId={locationId}
+          dish={open.dish}
+          hasRecipe={data.recipes.has(open.dish.menu_item_id)}
+          color={data.color}
+          onClose={() => {
+            setOpen(null);
+          }}
+        />
+      )}
+      {open !== null && data?.menu != null && 'item' in open && (
+        <DishPanel
+          key={open.item?.id ?? `new-${open.source?.id ?? ''}`}
+          api={api}
+          access={accessOf(admin)}
+          first={open.item === null ? 'info' : 'recipe'}
+          at={locationId}
+          item={open.item}
+          source={open.source}
+          menu={data.menu.items}
+          categories={data.menu.categories}
+          groups={data.menu.groups}
+          locations={data.menu.locations}
+          limited={!admin.allLocations}
+          stations={data.menu.stations}
+          onDone={(message) => {
+            setOpen(null);
+            toast.success(message);
+            reload();
+          }}
+          onClose={() => {
+            setOpen(null);
+          }}
+          onDuplicate={(source) => {
+            setOpen({ item: null, source });
+          }}
+          onChanged={reload}
+          onCategory={(made) => {
+            change((d) =>
+              d.menu === null || d.menu.categories.some((c) => c.id === made.id)
+                ? d
+                : { ...d, menu: { ...d.menu, categories: [...d.menu.categories, made] } },
+            );
+          }}
+        />
       )}
     </div>
   );

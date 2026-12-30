@@ -13,9 +13,11 @@ import {
   type Ingredient,
   isApiError,
   type LocationRef,
+  roleHasPermission,
 } from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
+import type { AdminContextValue } from '../../admin/AdminContext';
 import { Sheet } from '../../pos/floor/FloorSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import {
@@ -49,12 +51,23 @@ export interface InventoryAccess {
   canSpend: boolean;
 }
 
+/** What a signed-in account can do here. */
+export const accessOf = (admin: AdminContextValue): InventoryAccess => ({
+  api: admin.api,
+  locations: admin.locations,
+  onExpired: admin.onExpired,
+  canSeeCosts: roleHasPermission(admin.role, 'costing.read'),
+  canWrite: roleHasPermission(admin.role, 'inventory.write'),
+  canWaste: roleHasPermission(admin.role, 'inventory.waste'),
+  canReceive: roleHasPermission(admin.role, 'purchasing.write'),
+  canOrder: roleHasPermission(admin.role, 'purchasing.read'),
+  canSpend: roleHasPermission(admin.role, 'finance.write'),
+});
+
 export const said = (error: unknown) =>
   isApiError(error) && !error.unreachable ? error.messageEs : T.errores.guardar;
 
-/** It may be stored: nothing came back, or a proxy answered for the server. */
-export const noAnswer = (error: unknown) =>
-  !isApiError(error) || error.unreachable || error.status >= 500;
+export { noAnswer } from '../../admin/menuForm';
 
 /** What a section of the module gets. */
 export interface SectionProps {
