@@ -126,6 +126,7 @@ import { copyPlan } from './foldIds';
 import { rescueStranded } from './foldRescue';
 import { joinTableBills } from './tableJoin';
 import { holdLines } from './lineHold';
+import { freesItself, releaseOrder } from './release';
 import { heldFromKitchen } from './pickup';
 import { recordKitchenFired, setPickup } from './pickupDocs';
 import { recordTableAllergy, type TableAllergyInput } from './tableAllergyDocs';
@@ -171,6 +172,13 @@ export interface DishInput {
    * happens, also when the line is refused.
    */
   priceApproval?: { staffId: string; keys: PinKeys };
+  /**
+   * TM-2117 (proposed): Cambiar on a dish with a discount whose price moves. The manager's PIN
+   * gives it again on the new line; `keys` makes that one proof and is zeroed whatever happens.
+   * Left out, a price approval's PIN serves (one PIN, not two), else the person must hold
+   * `pos.discount`. Ignored when the dish charges the same: the discount goes as it was.
+   */
+  discountApproval?: { staffId: string; keys: PinKeys };
 }
 
 /**
@@ -206,8 +214,20 @@ export interface OrderCommands {
   ): Promise<Order>;
   /** A line nobody sent: another quantity, options, note or seat. */
   replaceDish(orderId: string, lineId: string, input: DishInput): Promise<Order>;
-  /** A line nobody sent, taken off the order. */
-  removeDish(orderId: string, lineId: string): Promise<Order>;
+  /**
+   * A line nobody sent, taken off the order. `free` (#1922, proposed, "liberar-mesa"): when it
+   * was the last dish of a table's bill nothing came of and the waiter set nothing else on it
+   * (`release.freesItself`), the table is freed in the same save (the bill is cancelled as a
+   * release); the trash and the 5 s Deshacer of a dish just added pass it. Left out: the bill
+   * stays open.
+   */
+  removeDish(orderId: string, lineId: string, options?: { free?: boolean }): Promise<Order>;
+  /**
+   * #1922 (proposed): "Liberar mesa" on the table's menu: an open table's bill with no dish left,
+   * nothing sent and no payment, is cancelled as a release (no manager). Refused otherwise
+   * (`table_not_empty`).
+   */
+  releaseTable(orderId: string): Promise<Order>;
   /**
    * #1241 "Repetir": the sent lines named come back as new unsent lines with the same options,
    * note and seat, at today's menu price; a dish sold out or gone is skipped and named. #1737:
@@ -1011,6 +1031,20 @@ async function forgetting<T>(input: DishInput, run: () => Promise<T>): Promise<T
     return await run();
   } finally {
     input.priceApproval?.keys.proofKey.fill(0);
+    input.discountApproval?.keys.proofKey.fill(0);
+  }
+}
+
+/**
+ * #920: the manager named to allow a discount must be active and hold `pos.discount` (the screen
+ * offers only those; the server flags `permission_missing` otherwise, but a tablet does not make
+ * the proof). Also for a discount given again on a changed dish (TM-2117).
+ */
+async function requireDiscountApprover(db: LocalDb, staffId: string): Promise<void> {
+  const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [staffId]);
+  const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+  if (person === null || !person.is_active || !hasPermission(person.permissions, 'pos.discount')) {
+    throw new PosError('authorization_needed', 'that person may not allow a discount');
   }
 }
 
@@ -1698,6 +1732,55 @@ export function createOrderCommands(
   }
 
   /**
+   * TM-2117 (proposed, recommended default): Cambiar moved the price of a dish with a discount
+   * (`replaceLine` refused it as `line_discounted`). The same kind, value and reason go on the new
+   * line, given by this person: allowed by the manager whose PIN is in `discountApproval` (or the
+   * price approval's, one PIN for both), with one proof for the new line's id and birth; or on
+   * the person's own name when they hold `pos.discount`. Otherwise still refused.
+   */
+  async function discountGivenAgain(
+    db: LocalDb,
+    order: Order,
+    lineId: string,
+    asked: Omit<LineInput, 'merge'>,
+    input: DishInput,
+    actor: Actor,
+  ): Promise<Order> {
+    const fixed = { ...asked, lineId: asked.priceApproval?.lineId ?? uuidv7(actor.now) };
+    // `replaceDish` copied the price approval's key here when no other PIN was typed.
+    const allowed = input.discountApproval;
+    if (allowed === undefined) {
+      if (!hasPermission(who.permissions, 'pos.discount')) {
+        throw new PosError('line_discounted', 'the new price needs a manager PIN for the discount');
+      }
+      return replaceLine(order, lineId, fixed, actor, {
+        authorizedBy: null,
+        authorizationProof: null,
+      });
+    }
+    await requireDiscountApprover(db, allowed.staffId);
+    // Validated first (no proof is made for a change that will be refused), then the one proof
+    // of exactly the discount the new line will carry, at its birth.
+    const checking = { authorizedBy: allowed.staffId, authorizationProof: 'checking' };
+    const draft = replaceLine(order, lineId, fixed, actor, checking);
+    const given = draft.lines?.find((line) => line.id === fixed.lineId)?.discount;
+    if (given == null) throw new PosError('invalid', 'the discount to prove was not made');
+    const proof = await proveDiscountAuthorization(
+      allowed.keys,
+      allowed.staffId,
+      actor.deviceId,
+      'line_discount',
+      fixed.lineId,
+      Date.parse(given.at),
+      discountSignedOf(given),
+    );
+    return replaceLine(order, lineId, fixed, actor, {
+      authorizedBy: allowed.staffId,
+      authorizationProof: proof,
+    });
+  }
+
+  /**
    * A discount or courtesy (#169, proposed). A person who holds `pos.discount` gives it on
    * their own name; anyone else passes a manager's PIN, which makes the one proof of this line
    * (or order) and instant and is zeroed whatever happens. With neither it is refused here;
@@ -1723,17 +1806,7 @@ export function createOrderCommands(
           }
           return apply(order, base, actor);
         }
-        // #920: the named manager must hold `pos.discount` (the screen offers only those; the
-        // server flags `permission_missing` otherwise, but a tablet does not make the proof).
-        const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [authorizer.staffId]);
-        const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
-        if (
-          person === null ||
-          !person.is_active ||
-          !hasPermission(person.permissions, 'pos.discount')
-        ) {
-          throw new PosError('authorization_needed', 'that person may not allow a discount');
-        }
+        await requireDiscountApprover(db, authorizer.staffId);
         const asked = { ...base, authorizedBy: authorizer.staffId };
         // Validated first (no proof is made for a discount that will be refused).
         const checked = apply(order, { ...asked, authorizationProof: 'checking' }, actor);
@@ -1866,13 +1939,34 @@ export function createOrderCommands(
         });
       }),
 
-    replaceDish: (orderId, lineId, input) =>
-      forgetting(input, () => {
+    replaceDish: (orderId, lineId, input) => {
+      // One PIN for both (TM-2117): the price proof zeroes its key, so the discount's proof
+      // signs with a copy taken first, zeroed with the others whatever happens.
+      const price = input.priceApproval;
+      const both: DishInput =
+        input.discountApproval !== undefined || price === undefined
+          ? input
+          : {
+              ...input,
+              discountApproval: {
+                staffId: price.staffId,
+                keys: { proofKey: Uint8Array.from(price.keys.proofKey) },
+              },
+            };
+      return forgetting(both, () => {
         requireSell(who);
-        return onOrder(orderId, async (order, actor, db) =>
-          replaceLine(order, lineId, await lineInput(db, input, actor), actor),
-        );
-      }),
+        return onOrder(orderId, async (order, actor, db) => {
+          const asked = await lineInput(db, both, actor);
+          try {
+            // A dish with no discount, or one that charges the same, needs nobody (TM-2117).
+            return replaceLine(order, lineId, asked, actor);
+          } catch (error) {
+            if (!(error instanceof PosError) || error.code !== 'line_discounted') throw error;
+            return discountGivenAgain(db, order, lineId, asked, both, actor);
+          }
+        });
+      });
+    },
 
     repeatRound: (orderId, lineIds, checkId) =>
       selling(async () => {
@@ -1891,8 +1985,17 @@ export function createOrderCommands(
         return { added: [], pieces: 0, skipped: [], ...held.result, order };
       }),
 
-    removeDish: (orderId, lineId) =>
-      selling(() => onOrder(orderId, (order, actor) => removeLine(order, lineId, actor))),
+    removeDish: (orderId, lineId, options) =>
+      selling(() =>
+        onOrder(orderId, (order, actor) => {
+          const after = removeLine(order, lineId, actor);
+          return options?.free === true && after !== order && freesItself(after)
+            ? releaseOrder(after, actor)
+            : after;
+        }),
+      ),
+    releaseTable: (orderId) =>
+      selling(() => onOrder(orderId, (order, actor) => releaseOrder(order, actor))),
 
     discountLine: (orderId, lineId, input) =>
       discounting(

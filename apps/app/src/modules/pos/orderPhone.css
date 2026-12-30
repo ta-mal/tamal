@@ -156,7 +156,7 @@
     padding: 10px 12px;
     border-radius: var(--radius-xs);
     background: var(--card, #fff);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-lift);
   }
   .panel > .pos-order > .pos-order-sync:has(.sync-explain) {
     flex-wrap: wrap;

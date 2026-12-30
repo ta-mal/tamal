@@ -716,6 +716,33 @@ export interface ChangesTable {
   upserts?: Table[];
 }
 
+/**
+ * The closed palette for expense categories and charts (TM-2056). The key travels, never a
+ * hex code: each app decides how a color looks. The order is the one new categories take.
+ */
+export type PaletteColor =
+  | 'naranja'
+  | 'lila'
+  | 'celeste'
+  | 'rosa'
+  | 'amarillo'
+  | 'azul'
+  | 'lima'
+  | 'arena'
+  | 'durazno'
+  | 'gris';
+/**
+ * The color of each concept in the charts. Profit and sales keep their own fixed colors.
+ */
+export interface ChartColors {
+  commissions: PaletteColor;
+  dish_cost: PaletteColor;
+  expenses: PaletteColor;
+  fixed_costs: PaletteColor;
+  payroll: PaletteColor;
+  supplies: PaletteColor;
+}
+
 export interface EqualPart {
   /**
    * @minimum 1
@@ -1346,6 +1373,7 @@ export interface Expense {
 
 export type ExpenseKind = 'fixed' | 'variable';
 export interface ExpenseCategory {
+  color: PaletteColor;
   id: string;
   is_active?: boolean;
   kind: ExpenseKind;
@@ -1358,6 +1386,8 @@ export interface ExpenseCategory {
 }
 
 export interface ExpenseCategoryCreate {
+  /** None: the first color no category uses; with the ten used, the least used. */
+  color?: PaletteColor | null;
   kind?: ExpenseKind;
   /**
    * @minLength 1
@@ -1367,6 +1397,7 @@ export interface ExpenseCategoryCreate {
 }
 
 export interface ExpenseCategoryUpdate {
+  color?: PaletteColor | null;
   is_active?: boolean | null;
   kind?: ExpenseKind | null;
   name?: string | null;
@@ -4187,7 +4218,7 @@ export type SalesGroupBy =
 export interface SalesRow {
   /** Centavos, >= 0. */
   discounts: Centavos;
-  /** Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): only on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere. */
+  /** Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Since TM-2030 (proposed, recommended default, waiter loop r105) also on the total and every row of `group_by` `hour` and `staff` worked out from the POS bills: what the dish refunds made on those business days gave back (the corte's `dish_refunds`: each refund whose payment is on its bill, at its `amount`, never its tip; a bill up to 7 days older included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken. There `net_sales` keeps the sale, as the corte's does, and `net_sales - dish_refunds` is its "Venta neta (con IVA)": the rows' add up to the total's. Null in every other grouping. */
   dish_refunds?: Centavos | null;
   key: string;
   label: string;
@@ -4775,10 +4806,46 @@ export interface TableUpdate {
   version?: number | null;
 }
 
+/**
+ * One paired device of the location (an un-paired one is left out).
+ */
+export interface TabletStatus {
+  /** The server heard from it within `connected_within_seconds` of `server_time`, by the server's clock (never the tablet's). */
+  connected: boolean;
+  /** When the server last heard from it (written at most once a minute); null when never since it was paired. */
+  last_seen_at: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** The device the caller's PIN session's token was given through; always false for an account. */
+  this_device: boolean;
+  /** What its latest pull said it had not sent yet (`outbox_count`); null when the server does not know: no pull said it since the pairing or since its last push. */
+  unsent: number | null;
+}
+
+/**
+ * The location's paired devices, by name.
+ */
+export interface TabletStatusList {
+  /**
+   * How recent `last_seen_at` must be for `connected`.
+   * @minimum 1
+   */
+  connected_within_seconds: number;
+  /** @maxItems 100 */
+  items: TabletStatus[];
+  location_id: string;
+  /** The server's clock when it answered. */
+  server_time: string;
+}
+
 export interface TenantSettings {
   /** What the bank keeps of each card payment. */
   card_fee_pct: DecimalString;
   cash_movement_reasons: ReasonOption[];
+  chart_colors: ChartColors;
   currency?: 'MXN';
   /** IVA applied to new menu items. */
   default_tax_rate: DecimalString;
@@ -4797,6 +4864,8 @@ export interface TenantSettings {
 export interface TenantSettingsUpdate {
   card_fee_pct?: DecimalString | null;
   cash_movement_reasons?: ReasonOption[] | null;
+  /** All six concepts: it replaces the saved ones. */
+  chart_colors?: ChartColors | null;
   /** IVA 16 % ('0.16') or the border zone's 8 % ('0.08') only. */
   default_tax_rate?: DecimalString | null;
   discount_reasons?: ReasonOption[] | null;
