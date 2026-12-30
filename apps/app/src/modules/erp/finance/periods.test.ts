@@ -206,7 +206,7 @@ const NOTHING = {
   card_fees: 0,
   net_profit: 0,
 };
-describe('a compared period without costs', () => {
+describe('what is missing from either period', () => {
   const imported =
     'Sin costo de lo vendido ni comisiones del 1 al 15 de diciembre (ventas importadas de Soft Restaurant)';
   const total = (net_sales: number, cost_of_goods: number, card_fees: number, ...says: string[]) =>
@@ -224,10 +224,39 @@ describe('a compared period without costs', () => {
     expect(comparisonGap(total(1000, 300, 0, imported))).toBe('part-costs');
     expect(comparisonGap(total(1000, 0, 20, imported))).toBe('part-costs');
   });
-  it('compares everything when all its days have costs', () => {
+  const payroll = 'Falta la nómina del 1 al 7 de diciembre';
+  const whole = total(1000, 300, 20);
+  it.each([
+    'Falta la nómina de Norte del 7 al 13 de diciembre',
+    'Falta la nómina del 30 de noviembre al 6 de diciembre',
+    'Falta la nómina de Centro del 28 de diciembre de 2025 al 4 de enero de 2026',
+  ])('warns once even for one location or several stretches: %s', (sentence) => {
+    const partial = total(1000, 300, 20, 'Falta la receta', sentence);
+    expect(gapOf(whole, partial)).toEqual({ gap: 'payroll', side: 'before' });
+    expect(gapOf(total(1000, 300, 20, payroll, sentence), whole)).toEqual({
+      gap: 'payroll',
+      side: 'now',
+    });
+  });
+  it('ignores other missing items, even ones mentioning payroll', () => {
     expect(
-      comparisonGap(total(1000, 300, 20, 'Falta la nómina del 1 al 7 de diciembre')),
+      gapOf(whole, total(1000, 300, 20, 'Falta la receta', 'Falta el recibo de nómina')),
     ).toBeNull();
+  });
+  it('gives missing costs and unavailable comparisons priority over payroll', () => {
+    const partial = total(1000, 300, 20, payroll);
+    expect(gapOf(total(1000, 300, 20, payroll, imported), partial)).toEqual({
+      gap: 'part-costs',
+      side: 'now',
+    });
+    expect(gapOf(partial, total(1000, 0, 0, payroll, imported))).toEqual({
+      gap: 'no-costs',
+      side: 'before',
+    });
+    expect(gapOf(partial, total(0, 0, 0, payroll))).toEqual({ gap: 'no-data', side: 'before' });
+  });
+  it('does not treat missing payroll or missing recipes as a blocking gap', () => {
+    expect(comparisonGap(total(1000, 300, 20, payroll))).toBeNull();
     // no costs but nothing imported: recipes are missing, which the screen says elsewhere
     expect(comparisonGap(total(1000, 0, 0))).toBeNull();
   });
@@ -242,7 +271,7 @@ describe('a compared period without costs', () => {
     expect(comparisonGap(rent)).toBe('no-sales');
   });
   it('costs missing on this side stop the comparison too, and it says which side', () => {
-    const [whole, sr] = [total(1000, 300, 20), total(1000, 0, 0, imported)];
+    const sr = total(1000, 0, 0, imported);
     expect(gapOf(sr, whole)).toEqual({ gap: 'no-costs', side: 'now' });
     expect(gapOf(whole, sr)).toEqual({ gap: 'no-costs', side: 'before' });
     expect(gapOf(whole, whole)).toBeNull();

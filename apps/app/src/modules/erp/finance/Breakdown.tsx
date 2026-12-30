@@ -122,7 +122,7 @@ function Cells({
   const more = saidDifference(r.value, r.previous, against.days);
   // only the profit has a colour
   const tone =
-    r.key !== 'net_profit' || !has || more === S.before.same
+    r.key !== 'net_profit' || against.gap !== null || more === S.before.same
       ? ''
       : more.startsWith('+')
         ? ' tone-good'

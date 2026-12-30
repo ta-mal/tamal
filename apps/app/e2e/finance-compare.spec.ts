@@ -202,10 +202,101 @@ test('a period that only had costs says it sold nothing, with no difference', as
   await expect(said(page).locator('b')).toHaveCount(0);
 });
 
+test.describe('missing payroll (#2234)', () => {
+  const now = 'Falta la nómina del 28 de diciembre';
+  const before = 'Falta la nómina de Norte del 21 al 22 de diciembre';
+  const accountChange = (page: Page) => page.locator('[data-row="net_profit"] td').last();
+
+  async function checkNeutralChange(page: Page, change: string, warning: string) {
+    await expect(note(page)).toHaveText(warning);
+    await animationsEnded(page);
+    await expect(profit(page).locator('b')).toHaveText(change);
+    const ink = await block(page, 'sales')
+      .locator('b')
+      .evaluate((el) => getComputedStyle(el).color);
+    await expect(profit(page).locator('b')).toHaveCSS('color', ink);
+    if (SHOTS !== undefined)
+      await page.screenshot({
+        path: `${SHOTS}/2234-nomina-${page.viewportSize()?.width ?? 0}.png`,
+      });
+    await openAccount(page);
+    await expect(page.getByRole('dialog')).toContainText(warning);
+    await expect(accountChange(page)).toHaveText(change);
+    await expect(accountChange(page)).toHaveCSS('color', ink);
+    await page.keyboard.press('Escape');
+    await animationsEnded(page);
+  }
+
+  test('C1, C6: only this period, and Para revisar stays when turned off', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await changeBefore(page, '9999', ({ total }) => total.quality.missing_es.push(now));
+    await changeBefore(page, '2026-12-28', (body) => setTotal(body, 10_000_000, 3_000_000));
+    await openSummary(page);
+    const review = page.getByRole('region', { name: 'Para revisar' });
+    await expect(review.getByText(now)).toBeVisible();
+    await expect(note(page)).toBeEmpty();
+    await compare(page);
+    await checkNeutralChange(page, '+$9,523', 'Falta nómina: 28 – 30 dic 2026');
+    await turnOff(page).click();
+    await expect(page.getByText(/Falta nómina/)).toHaveCount(0);
+    await expect(review.getByRole('button', { name: `Capturar: ${now}` })).toBeVisible();
+  });
+
+  test('C2, C5, C4: one location before, then a different period with payroll', async ({
+    page,
+  }) => {
+    await changeBefore(page, '2026-12-28', (body) => {
+      setTotal(body, 10_000_000, 2_000_000);
+      body.total.quality.missing_es = [before];
+    });
+    await changeBefore(page, '2026-01-01', (body) => {
+      setTotal(body, 10_000_000, 2_000_000);
+      body.total.quality.missing_es = ['Falta el recibo de nómina'];
+    });
+    await openSummary(page);
+    await expect(page.getByLabel('Sucursal', { exact: true })).toHaveValue('');
+    await compare(page);
+    await checkNeutralChange(page, '−$477', 'Falta nómina: 21 – 23 dic 2026');
+    await compareSelect(page).selectOption({ label: 'Año pasado' });
+    await expect(profit(page).locator('b')).toHaveClass('tone-bad');
+    await expect(note(page)).toBeEmpty();
+    await openAccount(page);
+    await expect(accountChange(page)).toHaveClass(/tone-bad/);
+  });
+
+  test('C3, C7: both periods in one readable status at 320 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await changeBefore(page, '9999', ({ total }) => total.quality.missing_es.push(now));
+    await changeBefore(page, '2026-12-28', (body) => {
+      setTotal(body, 10_000_000, 3_000_000);
+      body.total.quality.missing_es = [before];
+    });
+    await openSummary(page);
+    await compare(page);
+    const status = page.getByRole('status').filter({ hasText: 'Falta nómina' });
+    await expect(status).toHaveText('Falta nómina: 28 – 30 dic 2026 y 21 – 23 dic 2026');
+    await animationsEnded(page);
+    await status.scrollIntoViewIfNeeded();
+    await expect(status).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/Falta nómina/)).toHaveCount(1);
+    await expect(profit(page).locator('b')).toHaveText('+$9,523');
+    await expect(profit(page).locator('b')).not.toHaveClass(/tone-/);
+    expect(
+      await status.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      ),
+    ).toBe(true);
+    expect(await outside(page)).toEqual([]);
+    expect(await cutFields(page)).toEqual([]);
+    expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+  });
+});
+
 test('sales without costs compare only the sales (#1374)', async ({ page }) => {
   await changeBefore(page, '2026-12-28', ({ total }) => {
     Object.assign(total.lines, { cost_of_goods: 0, card_fees: 0 });
     total.quality.missing_es = [
+      'Falta la nómina del 21 al 23 de diciembre',
       'Sin costo de lo vendido ni comisiones del 21 al 23 de diciembre (ventas importadas de Soft Restaurant)',
     ];
   });
@@ -329,6 +420,8 @@ test('the figures stay while the other period is read, and a slow answer never l
   await compare(page);
   await expect(page.getByTestId('profit')).toHaveText('$79,523');
   await expect(profit(page)).toHaveText('Antes …');
+  // The live region must already exist when the comparison arrives.
+  await expect(page.locator('.date-row').getByRole('status')).toHaveCount(1);
   await compareSelect(page).selectOption({ label: 'Año pasado' });
   await expect(block(page, 'sales')).toContainText('Antes $20,000');
   const late = page.waitForResponse((r) => startOf(r.url()) === '2026-12-21');

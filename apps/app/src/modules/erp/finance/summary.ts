@@ -76,11 +76,17 @@ export interface MissingItem {
   text: string;
   to: 'expenses' | null;
 }
-// Only the missing payroll and the purchases to capture as an expense (the backend's sentences) are
-// recorded in Finanzas › Gastos y nómina; the statement's other sentences have nowhere to be recorded.
-const RECORDED_IN_EXPENSES = /^Falta la nómina\b|de compras sin insumo no se restan/;
+/** One sentence per stretch of missing days, optionally naming a location (app.read_income_statement). */
+export const isMissingPayroll = (text: string): boolean => /^Falta la nómina\b/.test(text);
+
 export function missingItems(missing: readonly string[]): MissingItem[] {
-  return missing.map((text) => ({ text, to: RECORDED_IN_EXPENSES.test(text) ? 'expenses' : null }));
+  return missing.map((text) => ({
+    text,
+    to:
+      isMissingPayroll(text) || text.includes('de compras sin insumo no se restan')
+        ? 'expenses'
+        : null,
+  }));
 }
 
 export interface DayBar {
