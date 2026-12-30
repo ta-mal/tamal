@@ -236,7 +236,23 @@ test.describe('the menu editor', () => {
   test('the page is not reloaded and stays where it was after a save (C1)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 600 });
     const name = unique('Zzz último');
-    await makeDishes(page, [name], { sort_order: 9999 });
+    const [id = ''] = await makeDishes(page, [name], { sort_order: 9999 });
+    // The mock's menu is every test's: another one's dish that comes or goes above moves the point.
+    const first = new Map<string, { id: string }[]>();
+    await page.route(
+      (url) => url.pathname === '/v1/menu/items',
+      async (route) => {
+        const answer = await route.fetch();
+        const list = (await answer.json()) as { items: { id: string }[] };
+        const kept = first.get(route.request().url()) ?? list.items;
+        first.set(route.request().url(), kept);
+        const now = list.items.find((d) => d.id === id);
+        await route.fulfill({
+          response: answer,
+          json: { ...list, items: kept.map((d) => (d.id === id && now !== undefined ? now : d)) },
+        });
+      },
+    );
     await openMenu(page);
     await dishRow(page, name).scrollIntoViewIfNeeded();
     await page.evaluate(() => {
