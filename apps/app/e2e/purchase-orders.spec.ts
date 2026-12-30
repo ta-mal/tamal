@@ -611,9 +611,11 @@ test('what was typed for an order is not lost while the orders load, or cannot',
   await box.getByLabel('¿Cuánto pagaste?').fill('90');
   await click(page, 'Agregar al inventario');
   await expect(box.getByRole('status').filter({ hasText: 'Llegada guardada' })).toBeVisible();
-  await undone(page);
   await page.getByRole('tab', { name: 'Pedidos' }).click();
-  await click(page, 'Intentar de nuevo');
+  const again = page.getByRole('button', { name: 'Intentar de nuevo', exact: true });
+  await expect(again).toBeVisible();
+  await undone(page); // only now: with the network back sooner, the orders can load by themselves
+  await again.click();
   await order(page).click();
   await expect(paid(page, 'Aguacate Hass')).toHaveValue('350');
 });
