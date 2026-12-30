@@ -101,7 +101,7 @@ def test_the_cashiers_receipt_is_stored_and_read_back_naming_the_waiter(rig: Rig
 
 @pytest.mark.db
 def test_the_corte_names_the_waiter_who_owes_and_whose_cash_came_in(rig: Rig) -> None:
-    """#2063: the office reads the report from the server, which knows only the names it asks for."""
+    """#2063: the office reads the server's report, which has only the names it looks up."""
     waiters_collect(rig.db_url, rig.here, True)
     try:
         paid, tablet, shift, who, cashier = _charge(rig)
