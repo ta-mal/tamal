@@ -390,6 +390,13 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
 - **Categories:** a single row of 48 px segmented tabs. The first tab is **Lo más pedido**, the
   12 dishes this location sold most in the last 14 days (computed on the device from its
   orders), so the top sellers are 1 tap from any category. It replaces nothing; it is first.
+  **A big menu (TM-2211, proposed, recommended default, waiter loop r144):** a tablet shows every
+  tab, wrapped into a second row when they do not fit in one, so any category is 1 tap; a menu
+  that needs more than two rows, and every phone, gets one row that scrolls: an arrow at each
+  end with more behind it ("Ver categorías anteriores", "Ver más categorías"), a fade at that
+  edge, the chosen tab kept whole in view, and **Todas** as the last chip, which opens a sheet
+  with every category as a 48 px button (a tap jumps there and closes it). A 1024 px tablet's
+  menu column is about 450 px, so it wraps about 8 tabs; a menu of 14 scrolls there too.
 
 ### 5.3 Send to the kitchen (rows 9, 10)
 
