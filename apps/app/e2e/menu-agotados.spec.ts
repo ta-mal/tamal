@@ -3,7 +3,7 @@ import { type BrowserContext, expect, type Page, test } from './base';
 import { enter, pairByLink } from './helpers';
 import { makeDishes, OWNER, unique } from './r6-helpers';
 import { carta } from './menu-helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { openPlace, signInDemo } from './shell-helpers';
 
 /**
  * #1967 (proposed, recommended default "agotados", waiter loop r88): on a phone (390x844) the
@@ -18,14 +18,8 @@ const made: string[] = [];
 const opened: BrowserContext[] = [];
 
 /** A section of the back office: in the bar, or on a phone under "Más". */
-async function openSection(page: Page, name: RegExp): Promise<void> {
-  const direct = navigation(page).getByRole('button', { name });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-    return;
-  }
-  await navigation(page).getByRole('button', { name: 'Más' }).click();
-  await page.getByRole('dialog', { name: 'Más secciones' }).getByRole('button', { name }).click();
+async function openSection(page: Page, name: string): Promise<void> {
+  await openPlace(page, name);
 }
 
 /** The number in the chip, "Agotados (3)": the test reads it, never assumes the shared mock's. */
@@ -84,7 +78,7 @@ test.describe('the owner finds what is agotado (#1967)', () => {
 
     // The owner, on a phone: Más > Menú.
     await signInDemo(page, 'dueño');
-    await openSection(page, /^Menú/);
+    await openSection(page, 'Menú');
     const list = carta(page);
     await expect(list).toBeVisible();
     const chip = page.getByRole('button', { name: /^Agotados \(\d+\)$/ });
@@ -112,7 +106,7 @@ test.describe('the owner finds what is agotado (#1967)', () => {
     expect(await isAvailable(page, ids[1] ?? '')).toBe(false);
 
     // Alertas lists the one still out, with who and when.
-    await openSection(page, /^Alertas/);
+    await openSection(page, 'Alertas');
     const out = page.getByTestId('alert-out');
     await expect(out).toContainText('Agotados ahora');
     await expect(out).toContainText(names[1] ?? '');

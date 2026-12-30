@@ -4,9 +4,11 @@
 - Both routes need `costing.read` (an account session; 403 first), and the location must be the
   caller's (`404` otherwise, as another tenant's dish). `GET /v1/costing/dishes` lists the dishes
   with a menu price at the location on the business day; `as_of` of the detail defaults to that day.
-- Nothing is computed here: `app.dish_costs` (migrations/20261214090000_dish_costing_api.sql) takes
-  the day's `dish_cost_snapshot`, or the engine's own cost when a dish with a recipe has none yet,
-  and says `missing` (cost null, never 0) for a dish without a recipe or with an unpriced line.
+- Nothing is computed here: `app.dish_costs`
+  (migrations/20261230150000_dish_costs_current_price.sql) takes the net price from the menu price
+  of that day, and the cost from the day's `dish_cost_snapshot` or, when a dish with a recipe has
+  none yet, from the engine. It says `missing` (cost null, never 0) for a dish without a recipe or
+  with an unpriced line.
   The target is the dish's effective one (#1236): its own, else its category's, else the
   restaurant's `target_food_cost_pct`, with `target_source` saying which; the suggested price
   (only when over target) is rounded up to the step of `app.price_step_cents()`.

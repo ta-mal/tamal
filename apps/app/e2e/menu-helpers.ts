@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { animationsEnded, navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, openPlace, signInDemo } from './shell-helpers';
 
 /** The dishes of the menu, as the back office shows them. */
 export const carta = (page: Page): Locator =>
@@ -7,17 +7,7 @@ export const carta = (page: Page): Locator =>
 
 /** Goes to Menú from wherever the back office is. The one place that knows the way. */
 export async function goToMenu(page: Page): Promise<void> {
-  const direct = navigation(page).getByRole('button', { name: 'Menú' });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-  } else {
-    // A phone keeps it under "Más".
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Menú/ })
-      .click();
-  }
+  await openPlace(page, 'Menú');
   await expect(carta(page)).toBeVisible();
 }
 

@@ -347,6 +347,9 @@ describe('a copy of a dish', () => {
     expect(name).toHaveLength(120);
     expect(name.endsWith(' (copia)')).toBe(true);
   });
+  it('never cuts an emoji in half', () => {
+    expect(copyName(`${'a'.repeat(111)}🌮🌮`)).toBe(`${'a'.repeat(111)} (copia)`);
+  });
   it('takes the weight rules of an item sold by weight', () => {
     expect(copyOf({ ...ITEM, sold_by_weight: true, min_weight_kg: decimal('0.1') })).toMatchObject({
       sold_by_weight: true,
@@ -455,6 +458,7 @@ describe('station and tax on the form (#158)', () => {
     const fresh: MenuItem = { ...ITEM, tax_rate: decimal('0.08'), station_id: OTHER_STATION };
     expect(mergeFresh(ITEM, fresh, { ...was, taxRate: '0' })).toEqual({
       ...was,
+      price: '28.00', // "28" is the price it had, so it is the server's
       taxRate: '0',
       stationId: OTHER_STATION,
     });

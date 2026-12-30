@@ -105,7 +105,6 @@ test.describe('a new person reaches the tablet within seconds (#1764)', () => {
         lauraTaps += 1;
       };
       await lauraTap(navigation(laura).getByRole('button', { name: 'Personal' }));
-      await lauraTap(laura.getByRole('button', { name: 'Equipo', exact: true }));
       await expect(laura.getByText('Cargando el equipo…')).toHaveCount(0);
       const form = laura.getByRole('form', { name: 'Agregar persona' });
       await lauraTap(form.getByLabel('Nombre'));
@@ -124,7 +123,7 @@ test.describe('a new person reaches the tablet within seconds (#1764)', () => {
       expect(answer.status()).toBe(201);
       pepe = ((await answer.json()) as { id: string }).id;
       await expect(laura.getByText('Se agregó a Pepe al equipo.')).toBeVisible();
-      expect(lauraTaps).toBe(7);
+      expect(lauraTaps).toBe(6);
       const addedAt = Date.now();
 
       // The tablet: no tap, no reload. The next sync (every 5 s) brings him.

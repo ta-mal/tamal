@@ -1,23 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Ingredient, Purchase, PurchaseSummary, StockItem } from '@tamal/api-client';
 import { isApiError } from '@tamal/api-client';
-import { useShowBranch } from '../../../shell/branch';
 import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
-import { LocationPicker, useServerData } from '../../admin/kit';
-import '../../pos/floor.css';
+import { useServerData } from '../../admin/kit';
 import { pesos } from '../costing/costing';
 import { useBusinessDate } from '../finance/businessDay';
-import '../inventory/inventory.css';
 import { INVENTORY_ES } from '../inventory/inventoryStrings';
-import {
-  dateText,
-  dayText,
-  Find,
-  FormSheet,
-  type InventoryAccess,
-  Loading,
-} from '../inventory/kit';
+import { dateText, dayText, Find, FormSheet, Loading, type SectionProps } from '../inventory/kit';
 import { ReceiptSheet } from '../inventory/ReceiptSheet';
 import { matches, stockItems } from '../inventory/rules';
 import { PurchaseSheet } from './PurchaseSheet';
@@ -36,36 +26,8 @@ type Open =
   | { kind: 'twin'; purchase: Purchase };
 
 /** Compras (#202): what was bought, and a supplier's invoice turned into a purchase. */
-export function PurchasingHome({
-  access,
-  canSpend,
-}: {
-  access: InventoryAccess;
-  /** `finance.write`: a line can be saved as an expense. */
-  canSpend: boolean;
-}) {
-  const [place, setPlace] = useState(access.locations[0]?.id ?? '');
-  useShowBranch(access.locations.find((l) => l.id === place)?.name);
-  if (place === '') return <p className="notice">{INVENTORY_ES.shell.sinSucursal}</p>;
-  return (
-    <div className="inventory purchasing">
-      <Purchases key={place} access={access} canSpend={canSpend} place={place} onPlace={setPlace} />
-    </div>
-  );
-}
-
-function Purchases({
-  access,
-  canSpend,
-  place,
-  onPlace,
-}: {
-  access: InventoryAccess;
-  canSpend: boolean;
-  place: string;
-  onPlace: (id: string) => void;
-}) {
-  const { api, onExpired, canReceive } = access;
+export function Purchases({ access, place, tabs, picker }: SectionProps) {
+  const { api, onExpired, canReceive, canSpend } = access;
   const today = useBusinessDate();
   const [text, setText] = useState('');
   const [open, setOpen] = useState<Open | null>(null);
@@ -165,10 +127,10 @@ function Purchases({
   return (
     <>
       <header className="inv-top">
-        {/* the module's own heading says it to a screen reader */}
-        <p className="buy-title" aria-hidden="true">
-          {T.titulo}
-        </p>
+        {/* another tab or another branch would lose the invoice being read */}
+        <fieldset className="buy-place" disabled={reading}>
+          {tabs}
+        </fieldset>
         {canReceive && (
           <div className="inv-actions" role="group" aria-label={T.a11y.acciones} ref={actions}>
             {choose(T.subir, 'btn-primary')}
@@ -188,12 +150,9 @@ function Purchases({
       </header>
       <div className="inv-tools">
         <Find label={T.buscar} value={text} onChange={setText} />
-        <LocationPicker
-          locations={access.locations}
-          value={place}
-          disabled={reading}
-          onChange={onPlace}
-        />
+        <fieldset className="buy-place" disabled={reading}>
+          {picker}
+        </fieldset>
       </div>
       {(data === null || failed !== null) && <Loading failed={failed} reload={reload} />}
       {data !== null && all.length === 0 && (

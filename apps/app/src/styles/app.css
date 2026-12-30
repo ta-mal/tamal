@@ -454,6 +454,8 @@ p {
   border-bottom: 1px solid var(--border);
 }
 .slide-panel-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere; /* a dish's name can be one long word */
   font-size: 21px;
   line-height: 1.15;
   letter-spacing: -0.03em;

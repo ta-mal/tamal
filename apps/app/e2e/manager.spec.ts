@@ -1,9 +1,11 @@
 import { expect, test } from './base';
+import { openPlace } from './shell-helpers';
 
 test.describe("the manager's QR (contract 5.8)", () => {
   test('a QR the manager makes pairs a new tablet to that place', async ({ page, browser }) => {
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await page.getByRole('button', { name: 'Crear QR' }).click();
     await expect(page.getByText('Escribe un nombre para la tablet.')).toBeVisible();
 
@@ -29,6 +31,7 @@ test.describe("the manager's QR (contract 5.8)", () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Entrar como gerente' }).click();
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('button', { name: 'Escanear el QR' })).toBeVisible();
@@ -41,6 +44,7 @@ test.describe("the manager's QR (contract 5.8)", () => {
   test('signing out leaves nobody named in the bar', async ({ page }) => {
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
     const bar = page.locator('.shell-context');
     await expect(bar).toBeVisible();
@@ -69,6 +73,7 @@ test.describe("the manager's QR (contract 5.8)", () => {
     });
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await page.getByLabel('Nombre de la tablet').fill('Caja 3');
     await page.getByRole('button', { name: 'Crear QR' }).click();
     await expect(
@@ -86,6 +91,7 @@ test.describe("the manager's QR (contract 5.8)", () => {
   }) => {
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como dueño' }).click();
+    await openPlace(page, 'Dispositivos');
     await page.route('**/v1/devices/pairing-codes', (route) =>
       route.fulfill({
         status: 422,
@@ -154,6 +160,7 @@ test.describe("the manager's QR (contract 5.8)", () => {
     });
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como dueño' }).click();
+    await openPlace(page, 'Dispositivos');
     await page.getByLabel('Nombre de la tablet').fill('Caja 7');
     await page.getByRole('button', { name: 'Crear QR' }).click();
     await expect(page.getByRole('button', { name: 'Ir a ajustes' })).toBeVisible();
@@ -202,6 +209,7 @@ test.describe("the manager's QR (contract 5.8)", () => {
   test('the settings screen can be left without saving', async ({ page }) => {
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como dueño' }).click();
+    await openPlace(page, 'Dispositivos');
     await page.route('**/v1/devices/pairing-codes', (route) =>
       route.fulfill({
         status: 422,

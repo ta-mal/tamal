@@ -5,8 +5,8 @@ import { navigation, signInDemo } from './shell-helpers';
 
 /**
  * D26 (design 3, 7 and question 8): on a paired POS device the rail is icons 76 px wide with the
- * names under them, so the menu gets 4 tile columns at 1280 x 800. A manager's laptop keeps
- * 232 px rail.
+ * names under them, so the menu gets 4 tile columns at 1280 x 800. The office's rail is 88 px
+ * (TM-2054).
  */
 
 const SIZES = [
@@ -38,7 +38,7 @@ for (const size of SIZES) {
       const b = await button.boundingBox();
       expect(b?.width ?? 0).toBeGreaterThanOrEqual(48);
       expect(b?.height ?? 0).toBeGreaterThanOrEqual(48);
-      const icon = await button.locator('.nav-icon').boundingBox();
+      const icon = await button.locator('.icon').boundingBox();
       const text = await button.locator('.nav-label').boundingBox();
       expect(text?.y ?? 0, 'label under its icon').toBeGreaterThan(icon?.y ?? 0);
       expect(text?.x ?? 0).toBeGreaterThanOrEqual((b?.x ?? 0) - 1);
@@ -65,9 +65,9 @@ for (const size of SIZES) {
   });
 }
 
-test('a manager on a laptop keeps the 232 px rail', async ({ page }) => {
+test('the office on a laptop has a rail of 88 px (TM-2054)', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signInDemo(page, 'dueño');
   const box = await navigation(page).boundingBox();
-  expect(Math.round(box?.width ?? 0)).toBeGreaterThanOrEqual(220);
+  expect(Math.round(box?.width ?? 0)).toBe(88);
 });

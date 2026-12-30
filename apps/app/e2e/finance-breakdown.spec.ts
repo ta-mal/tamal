@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 import { pickPeriod, viewPill } from './finance-helpers';
 
 /**
@@ -15,16 +15,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function goFinance(page: Page): Promise<void> {
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-    return;
-  }
-  await navigation(page).getByRole('button', { name: 'Más' }).click();
-  await page
-    .getByRole('dialog', { name: 'Más secciones' })
-    .getByRole('button', { name: /^Finanzas/ })
-    .click();
+  await openPlace(page, 'Finanzas');
 }
 
 async function openBreakdown(page: Page): Promise<void> {

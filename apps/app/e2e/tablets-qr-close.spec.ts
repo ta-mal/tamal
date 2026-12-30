@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './scoped';
+import { openPlace } from './shell-helpers';
 
 /** Makes a QR for `name` on the manager's page, and a second page pairs with it. */
 async function pairNamed(page: Page, name: string): Promise<void> {
@@ -34,6 +35,7 @@ test.describe('the spent QR closes (#678)', () => {
     );
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
     await expect(page.getByText('No se pudo cargar.')).toBeVisible();
 

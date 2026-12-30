@@ -235,10 +235,12 @@ const sameList = (a: readonly string[], b: readonly string[]) =>
 export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): ItemForm {
   const was = formOf(read);
   const now = formOf(fresh);
+  /** Typed again as it was ("45" over "45.00") is not a change. */
+  const same = (field: keyof ItemForm) => kept(typed, field) === kept(was, field);
   return {
-    name: typed.name === was.name ? now.name : typed.name,
+    name: same('name') ? now.name : typed.name,
     categoryId: typed.categoryId === was.categoryId ? now.categoryId : typed.categoryId,
-    price: typed.price === was.price ? now.price : typed.price,
+    price: same('price') ? now.price : typed.price,
     ...(typed.groupIds === undefined
       ? {}
       : {
@@ -254,11 +256,11 @@ export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): It
       : { stationId: typed.stationId === was.stationId ? now.stationId : typed.stationId }),
     ...(typed.minPrice === undefined
       ? {}
-      : { minPrice: typed.minPrice === was.minPrice ? now.minPrice : typed.minPrice }),
+      : { minPrice: same('minPrice') ? now.minPrice : typed.minPrice }),
     ...(typed.description === undefined
       ? {}
       : {
-          description: typed.description === was.description ? now.description : typed.description,
+          description: same('description') ? now.description : typed.description,
         }),
     ...(typed.allergens === undefined
       ? {}
@@ -430,6 +432,6 @@ export function afterDishRefusal(
   return rest.length === 0 ? { k: 'retry', place: only } : { k: 'choose' };
 }
 
-/** The name a copy starts with, within the limit. */
+/** The name a copy starts with, within the limit. A cut never leaves half an emoji. */
 export const copyName = (name: string): string =>
-  `${name.slice(0, MAX_NAME - COPY_SUFFIX.length)}${COPY_SUFFIX}`;
+  `${name.slice(0, MAX_NAME - COPY_SUFFIX.length).replace(/[\uD800-\uDBFF]$/, '')}${COPY_SUFFIX}`;

@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, signInDemo, openPlace } from './shell-helpers';
 
 /**
  * The manager sets up the floor and the stations (#159), against the mock API. The mock does
@@ -10,13 +10,12 @@ import { navigation, signInDemo } from './shell-helpers';
 
 async function openSection(page: Page, section: string): Promise<void> {
   await signInDemo(page, 'gerente');
-  await navigation(page).getByRole('button', { name: 'Menú' }).click();
-  await page.getByRole('button', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { name: section, level: 2 })).toBeVisible();
+  await openPlace(page, section);
+  await expect(page.getByRole('heading', { name: section, level: 1 })).toBeVisible();
 }
 
 const area = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
-const areaNames = (page: Page) => page.getByRole('heading', { level: 3 }).allInnerTexts();
+const areaNames = (page: Page) => page.getByRole('heading', { level: 2 }).allInnerTexts();
 
 test.describe('areas and tables (#159)', () => {
   test.beforeEach(async ({ page }) => {
@@ -466,13 +465,13 @@ async function openTwoPlaces(page: Page): Promise<void> {
     },
   );
   await signInDemo(page, 'gerente');
-  await navigation(page).getByRole('button', { name: 'Menú' }).click();
-  await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+  await openPlace(page, 'Salón y mesas');
   await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible();
 }
 
 /** Where the area's and the first table's buttons are: what a tap would hit. */
 async function spots(page: Page) {
+  await animationsEnded(page);
   const row = page
     .getByRole('region', { name: 'Salón', exact: true })
     .getByRole('listitem')
@@ -496,9 +495,8 @@ test.describe('the floor shows at once and does not move (#987)', () => {
       });
     });
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
-    // The screen narrows once the section is open (the menu is a side bar only when wide).
+    await openPlace(page, 'Salón y mesas');
+    // The screen narrows once the section is open.
     await page.setViewportSize({ width: 420, height: 900 });
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
     // The status (2.5 s) is not in yet: the starting position is measured without it.
@@ -527,8 +525,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
       });
     });
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await page.setViewportSize({ width: 420, height: 900 });
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
     // The failure (2.5 s) is not in yet: the starting position is measured without it.
@@ -564,8 +561,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
       });
     });
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await page.setViewportSize({ width: 420, height: 900 });
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
     await expect(page.getByRole('alert')).toHaveCount(0);
@@ -618,8 +614,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
           }),
     );
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
     const opener = page.getByRole('button', { name: /^Código QR de mesa/ });
     const print = page.getByRole('button', { name: 'Imprimir códigos' });
@@ -684,8 +679,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
           }),
     );
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
     const opener = page.getByRole('button', { name: /^Código QR de mesa/ }).first();
     await expect(opener).toBeEnabled();
@@ -725,8 +719,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
       answered();
     });
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     // Well before the 4 s of the status.
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toHaveCount(0);
@@ -794,8 +787,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
           }),
     );
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
     await page
       .getByRole('button', { name: /^Código QR de mesa/ })
@@ -831,8 +823,7 @@ test.describe('the floor does not move under a tap (#973)', () => {
       return route.fallback();
     });
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     const edit = page.getByRole('button', { name: 'Editar Salón' });
     await expect(edit).toBeVisible({ timeout: 10_000 });
     const before = await edit.boundingBox();
@@ -902,8 +893,7 @@ test.describe('the QR panel gives the keyboard back (#1013)', () => {
 
   async function openQr(page: Page, label: string) {
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
     const opener = page.getByRole('button', { name: `Código QR de mesa ${label}`, exact: true });
     await expect(opener).toBeEnabled();
@@ -959,8 +949,7 @@ test.describe('the QR panel gives the keyboard back (#1013)', () => {
     // A new page forgets the code it showed, so the table now needs a new one to be printed.
     await page.reload();
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     const print = page.getByRole('button', { name: 'Imprimir códigos' });
     await expect(print).toBeEnabled();
     await print.click();

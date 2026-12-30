@@ -44,6 +44,17 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
 
 ## Decisions
 
+### 2026-12-30 · Costos follows the menu's price the same day, and leaves the extras out: TM-2064
+
+- Status: active
+- Decided by: Arturo (2026-12-30, asked before writing the migration). ERMO has not reviewed it.
+- Why: after a new price or IVA, Costos showed the new price with the profit and percentage of the old one until the next day; and an imported extra with a price was one more dish without a recipe.
+- What it means:
+  - `app.dish_costs` works out the price without IVA from `menu_item_price`, whose rows are dated, so a past day keeps the price it had. The cost still comes from the day's `dish_cost_snapshot`.
+  - An item of kind `modifier` is not a dish: it is not listed, counted, or an alert of a dish over its target.
+  - `dish_cost_snapshot` is not rewritten when a price changes: what reads its `price_net`, `margin` or `food_cost_pct` directly still has the day's first figures.
+- Links: #2064, `supabase/migrations/20261230150000_dish_costs_current_price.sql`.
+
 ### 2026-12-29 · A corte in the office shows every line its expected cash is summed from: TM-2063
 
 - Status: proposed (Arturo decided the account and its words; ERMO has not confirmed; "Sin detalle" was filled in by his agent)

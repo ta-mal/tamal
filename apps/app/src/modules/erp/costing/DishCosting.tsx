@@ -51,9 +51,18 @@ function useMedia(query: string): boolean {
  * what leaves the most first. Tapping a dish opens where its cost comes from in a panel. The
  * numbers are the API's (`GET /v1/costing/dishes`); this screen only orders and filters them.
  */
-export function DishCosting({ admin }: { admin: AdminContextValue }) {
+export function DishCosting({
+  admin,
+  section,
+  onSection,
+}: {
+  admin: AdminContextValue;
+  /** The tab to open on, and where the choice is told: "Volver" comes back to it. */
+  section: string | undefined;
+  onSection: ((id: string) => void) | undefined;
+}) {
   const T = S.dishCosts;
-  const [tab, setTab] = useState<(typeof TABS)[number]>('dishes');
+  const [tab, setTab] = useState(TABS.find((t) => t === section) ?? 'dishes');
   return (
     <div className="costing">
       <SlideTabs
@@ -61,7 +70,10 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
         label={T.tabsLabel}
         options={TABS.map((value) => ({ value, label: T.tabs[value] }))}
         value={tab}
-        onChange={setTab}
+        onChange={(t) => {
+          setTab(t);
+          onSection?.(t);
+        }}
       >
         {tab === 'dishes' ? (
           <Dishes admin={admin} />

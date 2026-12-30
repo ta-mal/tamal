@@ -322,7 +322,8 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
           }}
           onChanged={reload}
           onCategory={(made) => {
-            setCategories((all) => [...all, made]);
+            // its answer may have been lost, and the list read again with it
+            setCategories((all) => (all.some((c) => c.id === made.id) ? all : [...all, made]));
           }}
         />
       )}

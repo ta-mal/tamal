@@ -2,7 +2,7 @@
 import type { Role } from '@tamal/api-client';
 import { ADMIN_ES } from './modules/admin/strings';
 import { COSTING_ES } from './modules/costingStrings';
-import type { ModuleGroup, ModuleId } from './modules/types';
+import type { ModuleId } from './modules/types';
 
 interface ModuleText {
   /** Its name in the navigation and at the top of its screen. */
@@ -72,12 +72,6 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
         label: 'Conteos',
         description: 'Lo que faltó cada vez que contaste y cuánto dinero es.',
       },
-    },
-  },
-  purchasing: {
-    label: 'Compras',
-    description: 'Lo que compras, a quién y a qué precio.',
-    sections: {
       purchases: {
         label: 'Compras recibidas',
         description:
@@ -127,14 +121,26 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
   },
   catalog: {
     label: 'Menú',
-    description: 'El menú, el salón y las estaciones que usa el punto de venta.',
+    description: 'Los platillos que vende el punto de venta, con sus modificadores.',
     sections: {
       menu: {
         label: 'Platillos y modificadores',
         description: 'Las categorías, los platillos con su precio y sus modificadores.',
       },
-      floor: { label: 'Salón y mesas', description: 'Las áreas del restaurante y sus mesas.' },
-      stations: { label: 'Estaciones', description: 'Dónde se prepara cada cosa: cocina, barra.' },
+    },
+  },
+  floor: {
+    label: 'Salón y mesas',
+    description: 'Las áreas del restaurante y sus mesas.',
+    sections: {
+      areas: { label: 'Salón y mesas', description: 'Las áreas del restaurante y sus mesas.' },
+    },
+  },
+  stations: {
+    label: 'Estaciones',
+    description: 'Dónde se prepara cada cosa: cocina, barra.',
+    sections: {
+      list: { label: 'Estaciones', description: 'Dónde se prepara cada cosa: cocina, barra.' },
     },
   },
   staff: {
@@ -205,12 +211,6 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
       },
     },
   },
-};
-
-const GROUPS_ES: Readonly<Record<ModuleGroup, string>> = {
-  pos: 'Punto de venta',
-  erp: 'Negocio',
-  admin: 'Administración',
 };
 
 export const ROLE_ES: Record<Role, string> = {
@@ -723,7 +723,7 @@ export const S = {
       reprintOffline: (folio: string) =>
         `Sin internet: no salió el recibo de ${folio}. Toca Reimprimir recibo cuando vuelva.`,
       noAreasTitle: 'Todavía no hay mesas',
-      noAreasBody: 'Un gerente puede crear las áreas y las mesas en Administración.',
+      noAreasBody: 'Un gerente puede crear las áreas y las mesas en Más, Salón y mesas.',
       noDataTitle: 'Esta tablet aún no tiene las mesas',
       noDataBody: 'Conéctala a internet una vez para descargar las mesas y los pedidos.',
       readFailedTitle: 'No se pudieron abrir las mesas de esta tablet',
@@ -2989,7 +2989,7 @@ export const S = {
       not_saved:
         'Esta pestaña no guarda los pedidos. Cierra las otras pestañas de Tamal y recarga; si sigue igual, usa Chrome.',
       no_stations:
-        'Este restaurante no tiene estaciones (cocina, barra). Un gerente puede agregarlas en Menú, Estaciones.',
+        'Este restaurante no tiene estaciones (cocina, barra). Un gerente puede agregarlas en Más, Estaciones.',
       device_not_ready: 'La tablet todavía no descarga el menú. Espera un momento.',
       no_open_shift: 'No hay un turno de caja abierto. Abre el turno en Caja antes de cobrar.',
       // DECISION (proposed, recommended default, 2026-12-24, #1449): a waiter's cash is handed to
@@ -3230,6 +3230,12 @@ export const S = {
       'Sigue sin saberse si se guardó lo que mandaste. Intenta de nuevo, o cierra y revísalo en la lista.',
     markChanged:
       '“Agotado” cambió desde que abriste el platillo y quedó como está ahora. Revisa y guarda otra vez.',
+    bothChanged:
+      'El platillo y su “Agotado” cambiaron desde que lo viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
+    archivedMeanwhile: (name: string) =>
+      `“${name}” ya no está en el menú: se archivó mientras lo editabas. Tus cambios no se guardaron.`,
+    notArchived: 'No se archivó: el platillo sigue en el menú. Intenta de nuevo.',
+    notReread: 'No se pudo leer cómo está el platillo y no se guardó nada. Intenta de nuevo.',
     panelTabs: 'Secciones del platillo',
     tabInfo: 'Datos',
     tabsLabel: 'Qué quieres editar',
@@ -3343,11 +3349,14 @@ export const S = {
   shell: {
     /** The navigation's name, read by screen readers. */
     nav: 'Secciones',
-    groups: GROUPS_ES,
     more: 'Más',
-    moreTitle: 'Más secciones',
+    /** From the office to the tables, and back to the page that was open. */
+    toPos: 'Punto de venta',
+    back: 'Volver',
+    backLabel: 'Volver a administración',
+    /** The way to the office for who started on the tables (a manager's PIN). */
+    toOffice: 'Negocio',
     pending: 'pendientes',
-    close: 'Cerrar',
     // TM-2140 (proposed, recommended default; waiter loop r127): the first system Back on a place
     exitHint: 'Toca Atrás otra vez para salir',
     building: 'En construcción',

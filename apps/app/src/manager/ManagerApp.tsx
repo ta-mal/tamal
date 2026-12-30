@@ -2,7 +2,7 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import { Toaster } from 'sonner';
 import { type Device, isApiError, type LocationRef, type Me } from '@tamal/api-client';
 import { makeApi } from '../api';
-import { destinationsFor } from '../modules/access';
+import { accountDestinations } from '../modules/access';
 import { AdminContext } from '../modules/admin/AdminContext';
 import { ConnectionNote } from '../shell/ConnectionNote';
 import { ModuleView } from '../shell/ModuleView';
@@ -49,8 +49,8 @@ async function judge(
 
 /**
  * The manager's side, on a phone or a computer: sign in, then the app's frame with the places
- * the account may use (`GET /v1/me`). It opens on pairing a tablet, what this side is for;
- * "Ajustes" is the restaurant's settings; the other places are still being built.
+ * the account may use (`GET /v1/me`). It opens on the first page of the office that the account may
+ * see (an owner's is Finanzas), or on the tables for who only sells.
  */
 export function ManagerApp({ onBack }: { onBack: () => void }) {
   // The account, kept across restarts by the keeper (see sessionKeeper.ts). Only a sign-in or a
@@ -121,8 +121,11 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const [reload, setReload] = useState(0);
 
   const me = account !== null && state.k === 'ready' ? state.me : null;
-  const destinations = useMemo(() => (me === null ? [] : destinationsFor(me.permissions)), [me]);
-  const { current, go, moved, reset, section, goSection } = useDestination(destinations, 'devices');
+  const destinations = useMemo(
+    () => (me === null ? [] : accountDestinations(me.permissions)),
+    [me],
+  );
+  const { current, go, moved, reset, section, goSection, left } = useDestination(destinations);
 
   // The number on "Alertas": asked again as the person moves, for what they just changed. Its own
   // screen counts what it shows.
@@ -531,8 +534,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         <Navigation
           destinations={destinations}
           current={current}
-          section={section}
-          onSection={goSection}
+          left={left}
           pendingAlerts={pendingAlerts}
           onGo={(key) => {
             if (key !== 'devices') setSaved(false);
