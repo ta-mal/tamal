@@ -369,7 +369,15 @@ class InventoryState:
         recipe = self.recipes.get(id)
         if now is detail and (recipe is None or recipe.id == detail.recipe_id):
             return detail
-        lines = [] if recipe is None else recipe.lines
+        # the dearest first, those with no price before
+        lines = sorted(
+            [] if recipe is None else recipe.lines,
+            key=lambda x: (
+                (cost := self._line(x)) is not None,
+                -(cost or D(0)),
+                self.ingredients[x.ingredient_id].name,
+            ),
+        )
         batch = None if recipe is None else self.batch(recipe)
         per = D(1) if recipe is None else recipe.yield_qty
         costs = [self._line(x) for x in lines]
@@ -381,7 +389,7 @@ class InventoryState:
                 base_unit=self.ingredients[x.ingredient_id].base_unit,
                 unit_cost=self.cost(x.ingredient_id),
                 cost=None if cost is None else _cents(cost / per),  # of one portion
-                share_pct=(cost / batch * 100).quantize(D("0.0001"))
+                share_pct=(cost / batch * 100).quantize(D("0.0001"), ROUND_HALF_UP)
                 if cost is not None and batch
                 else None,
                 is_prepared=self.ingredients[x.ingredient_id].is_prepared,

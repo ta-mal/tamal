@@ -421,7 +421,7 @@ export function usedCost(
 }
 
 export const finePesos = (value: bigint): string => pesos(fineCents(value));
-export const fineCents = (value: bigint): number => Number(divide(value * 100n, FINE));
+const fineCents = (value: bigint): number => Number(divide(value * 100n, FINE));
 
 /** The whole recipe, and how many of its lines have no cost. */
 export function recipeCost(

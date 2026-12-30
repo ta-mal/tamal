@@ -6,8 +6,8 @@ import { type ItemForm, type Mark, markPending, sameForm } from './menuForm';
  * requests and any of them can fail or lose its answer: what is said of them comes from here.
  */
 export interface Stored {
-  /** As it was sent. */
-  dish: { name: string; form: ItemForm; marks: Readonly<Record<string, boolean>> } | null;
+  /** `form` as it was sent; null when the server has something else since. */
+  dish: { name: string; form: ItemForm | null; marks: Readonly<Record<string, boolean>> } | null;
   /** By ingredient; `price` as it is shown. */
   prices: Record<string, { name: string; price: string }>;
   recipe: boolean;
@@ -23,7 +23,7 @@ export const dishStored = (
   form: ItemForm,
   marks: Readonly<Record<string, Mark>>,
 ): boolean =>
-  dish !== null &&
+  dish?.form != null &&
   sameForm(dish.form, form) &&
   Object.entries(marks).every(([at, m]) => !markPending(m) || dish.marks[at] === m.available);
 

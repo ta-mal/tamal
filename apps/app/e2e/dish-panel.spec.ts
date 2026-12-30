@@ -635,6 +635,56 @@ test('a line that the server would refuse is named, and there is no cost for tha
   await expect(alert(page)).toContainText('Suadero');
   await expect(summary(page)).toContainText('Incompleto');
 });
+test('a dish stored with its answer lost and then changed by someone else is not said to be saved as it shows', async ({
+  page,
+}) => {
+  const { dish, name } = await openWithRecipe(page);
+  await dishPanel(page).getByRole('tab', { name: 'Datos' }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill(`${name} dos`);
+  await page.getByLabel('Precio con IVA').fill('60');
+  await once(page, 'PATCH', DISH, storedButLost);
+  await saveButton(page).click();
+  await expect(alert(page)).toContainText('No llegó la respuesta');
+  const { version } = await api(page, 'GET', `/menu/items/${dish}`);
+  await api(page, 'PATCH', `/menu/items/${dish}`, { price: 7000, version });
+  await close(page);
+  await leaveAnyway(page);
+  await expect(alert(page)).toHaveText(
+    'Lo que mandaste antes sí se guardó. Guarda otra vez para dejarlo como lo ves aquí, o cierra.',
+  );
+});
+test('the price of an ingredient taken out of the recipe is not in the cost of a salsa', async ({
+  page,
+}) => {
+  const herb = await stock(page, 'Hierba de prueba', null);
+  const salsa = await stock(page, 'Salsa de prueba', null);
+  await api(page, 'POST', '/recipes', {
+    target_kind: 'ingredient',
+    target_id: salsa.id,
+    yield_qty: '100',
+    lines: [{ ingredient_id: herb.id, qty: '100', unit: 'g' }],
+  });
+  await openWithRecipe(page);
+  for (const what of ['10 g salsa de prueba', '10 g hierba de prueba']) {
+    await search(page).fill(what);
+    await search(page).press('Enter');
+  }
+  await dishPanel(page).getByLabel('Precio de Hierba de prueba por kg').fill('200');
+  await expect(summary(page)).toContainText('$14.00');
+  await dishPanel(page).getByRole('button', { name: 'Quitar Hierba de prueba' }).click();
+  await expect(summary(page)).toContainText('Incompleto'); // that price is not going to be saved
+});
+test('a changed cost is still told when the dish could not be read with it', async ({ page }) => {
+  const { dish, meat, made } = await openWithRecipe(page);
+  await qtyOf(page, meat).fill('150');
+  await api(page, 'PATCH', `/ingredients/${made.id}`, { unit_cost: '0.5', version: made.version });
+  await once(page, 'GET', DISH, (route) => route.abort());
+  await saveButton(page).click();
+  await expect(alert(page)).toContainText('No se pudo leer');
+  await saveButton(page).click();
+  await expect(alert(page)).toContainText('El costo cambió mientras editabas: ahora es $75.00.');
+  expect((await recipeOf(page, dish))?.lines[0]?.qty).toBe('100');
+});
 test('Duplicar with a recipe in doubt asks to save first', async ({ page }) => {
   const { meat } = await openWithRecipe(page);
   await once(page, 'POST', RECIPES, storedButLost);

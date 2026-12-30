@@ -71,7 +71,13 @@ const pricesOf = ({ draft, prices }: Live) =>
 const rewrites = (live: Live): boolean => picture(live.draft) !== picture(live.base);
 const isPending = (live: Live | null): boolean =>
   live !== null && (rewrites(live) || pricesOf(live).length > 0);
-const costsFor = (live: Live): Costs => costsOf(live.recipes, byId(live.ingredients), live.prices);
+const costsFor = (live: Live): Costs =>
+  costsOf(
+    live.recipes,
+    byId(live.ingredients),
+    // the only ones that are saved: a salsa may have the same ingredient
+    Object.fromEntries(pricesOf(live).map(({ ingredient: { id } }) => [id, live.prices[id] ?? ''])),
+  );
 /** The lines the API takes no recipe with, also when they were saved before; null when none. */
 const refused = ({ draft }: Live): string | null =>
   draft.lines
@@ -172,10 +178,10 @@ export function useDishRecipe(
    * Reads the recipe and the prices again, and what of this panel's is there goes to `stored`.
    * Gives what to say when it is not what was on the screen: someone else changed something this
    * would write over, or the cost; what is typed stays and the rest is up to date. Throws when it
-   * cannot read.
+   * cannot read, or when `also` fails: nothing is taken in then, so the next try says it.
    */
-  async function reread(id: string | null): Promise<string | null> {
-    const lists = await read();
+  async function reread(id: string | null, also: Promise<unknown> | null): Promise<string | null> {
+    const [lists] = await Promise.all([read(), also]);
     const was = latest.current;
     if (was === null) return null;
     const before = costOf(was);
@@ -189,7 +195,7 @@ export function useDishRecipe(
     let { draft } = was;
     if (moved && !isSent && nowText !== mineText) {
       draft = mergeDraft(was.base, now, draft);
-      told = S.menu.recipe.changed;
+      if (mineText !== baseText || sent !== null) told = S.menu.recipe.changed;
     }
     const prices: Record<string, string> = { ...was.prices };
     const typed = new Map(pricesOf(was).map((p) => [p.ingredient.id, p.cost]));
@@ -335,8 +341,8 @@ export function useDishRecipe(
   }
 
   const costs = useMemo(
-    () => costsOf(live?.recipes ?? [], byId(live?.ingredients ?? []), live?.prices ?? {}),
-    [live?.recipes, live?.ingredients, live?.prices],
+    () => (live === null ? costsOf([], new Map(), {}) : costsFor(live)),
+    [live],
   );
   const pool = useMemo(() => {
     const of = new Map((live?.recipes ?? []).map((r) => [r.target_id, r]));

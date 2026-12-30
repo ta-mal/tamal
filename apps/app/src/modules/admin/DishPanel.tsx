@@ -538,9 +538,10 @@ export function DishPanel({
     const next: View = { current: fresh, form: dish.form, marks: settled, there };
     const whole =
       sameForm(next.form, shown(fresh, there)) && !Object.values(settled).some(markPending);
-    record.current.dish = stored
-      ? { name: fresh.name, form: whole ? next.form : change.form, marks: change.marks }
-      : null;
+    record.current.dish =
+      stored || (change.known === true && dish.untold)
+        ? { name: fresh.name, form: whole ? next.form : null, marks: change.marks }
+        : null;
     if (fresh.is_active === false) return 'archived' as const;
     // A price that is the server's now was not typed: it does not go to every location.
     const toAll =
@@ -561,10 +562,8 @@ export function DishPanel({
   /** The recipe and the prices again, before they are written over, and the dish with them when
    * nothing else is going to read it. True when there is something to say first, and it is said. */
   async function rereadRecipe(dish: MenuItem | null, alone: boolean): Promise<boolean> {
-    const [told, fresh] = await Promise.all([
-      recipe.reread(dish?.id ?? null),
-      alone && dish !== null ? readAt(dish.id, '') : null,
-    ]);
+    const reading = alone && dish !== null ? readAt(dish.id, '') : null;
+    const [told, fresh] = await Promise.all([recipe.reread(dish?.id ?? null, reading), reading]);
     if (fresh?.is_active === false) {
       gone(fresh.name);
       return true;
@@ -667,7 +666,7 @@ export function DishPanel({
         const fresh = await readAt(current.id, '');
         if (fresh.is_active === false) {
           onDone(S.menu.archived(current.name), { removed: current.id });
-        } else onClose();
+        } else closeSaying();
         return;
       }
       const result = await settle({ current, form, marks, there: priceSeen }, lost);
@@ -828,7 +827,7 @@ export function DishPanel({
         }
         // It did not reach the server: with nothing else to save, that is what there is to say.
         if (!dirty) {
-          setProblem(S.menu.notArchived);
+          say(S.menu.notArchived);
           return;
         }
       } else if (lost?.k === 'change' && view !== null) {
@@ -917,7 +916,7 @@ export function DishPanel({
           return;
         }
         if (lost?.k === 'change' && lost.archiving === true) {
-          setProblem(S.menu.notArchived);
+          say(S.menu.notArchived);
           return;
         }
         // What was sent before had gone in, whole.
