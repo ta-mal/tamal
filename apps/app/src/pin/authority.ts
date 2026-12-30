@@ -7,8 +7,8 @@ import { type Clock, nextWaitMs, readClock, triesLeft, waitLeft } from './thrott
 /**
  * A manager's PIN typed on this tablet to allow one thing (#168): which people may, and the
  * check of what was typed. Wrong tries are counted under the same lock as the lock screen's
- * (`Tablet.startTry`) but on the sheets' own count (`ANY_APPROVER_COUNT`, #2190), never on the
- * manager's own sign-in count: guesses in a waiter's sheet lock the sheets, not the manager.
+ * (`Tablet.startTry`) but on the person's count for sheets (`sheetCount`, #2190), never on their
+ * sign-in count: guesses in a waiter's sheet lock that person's sheet entry, not their sign-in.
  * The sign-in lock still holds: a person waiting at sign-in is not tested here either.
  * A right PIN gives the proof key, for the one proof the caller makes and then forgets.
  */
@@ -28,6 +28,12 @@ export type AskedAny =
  * a row make it wait a minute, as a person's count does.
  */
 export const ANY_APPROVER_COUNT = 'any-approver';
+
+/**
+ * #2190: a person's count of wrong PINs typed for them in a sheet (`ask`), apart from their
+ * sign-in count (`tries:<id>`). Only their own right PIN in a sheet clears it.
+ */
+export const sheetCount = (personId: string): string => `sheet:${personId}`;
 
 /**
  * Who a PIN typed with nobody named can belong to (#1216, design 5.6): when every approver's PIN
@@ -89,11 +95,11 @@ export function createAuthority(
       const at = clock();
       return Math.max(
         waitLeft(await counter.readTries(person.id, at), at),
-        waitLeft(await counter.readTries(ANY_APPROVER_COUNT, at), at),
+        waitLeft(await counter.readTries(sheetCount(person.id), at), at),
       );
     },
-    async nextWaitOf() {
-      return nextWaitMs(await counter.readTries(ANY_APPROVER_COUNT, clock()));
+    async nextWaitOf(person) {
+      return nextWaitMs(await counter.readTries(sheetCount(person.id), clock()));
     },
     async nextWaitOfAny() {
       return nextWaitMs(await counter.readTries(ANY_APPROVER_COUNT, clock()));
@@ -119,7 +125,10 @@ export function createAuthority(
         const free: PosStaff[] = [];
         let soonest = Number.POSITIVE_INFINITY;
         for (const p of checkable) {
-          const left = waitLeft(await counter.readTries(p.id, at), at);
+          const left = Math.max(
+            waitLeft(await counter.readTries(p.id, at), at),
+            waitLeft(await counter.readTries(sheetCount(p.id), at), at),
+          );
           if (left === 0) free.push(p);
           else soonest = Math.min(soonest, left);
         }
@@ -174,10 +183,12 @@ export function createAuthority(
         if (verifier === null) return { kind: 'cantCheck' };
         assertCheckable(verifier); // a PIN this tablet cannot check never costs a try
         const at = clock();
-        // The person's own sign-in lock holds, but their count is never charged from a sheet.
+        // The person's own sign-in lock holds, but their sign-in count is never charged from a
+        // sheet: the try goes on the person's count for sheets, which only their own right PIN
+        // clears, so nobody's right PIN resets the guesses made at another person.
         const own = waitLeft(await counter.readTries(person.id, at), at);
         if (own > 0) return { kind: 'blocked', waitMs: own };
-        const turn = await counter.startTry(ANY_APPROVER_COUNT, at);
+        const turn = await counter.startTry(sheetCount(person.id), at);
         if (turn.blocked) return { kind: 'blocked', waitMs: waitLeft(turn.tries, at) };
         const keys = await checkPin(digits, verifier, fromBase64(verifierKeyB64));
         if (keys === null) {
@@ -188,7 +199,7 @@ export function createAuthority(
           };
         }
         try {
-          await counter.clearTries(ANY_APPROVER_COUNT);
+          await counter.clearTries(sheetCount(person.id));
         } catch (error) {
           keys.proofKey.fill(0);
           throw error;

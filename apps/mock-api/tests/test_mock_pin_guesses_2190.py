@@ -1,12 +1,13 @@
 """#2190 ("pin-aviso", proposed, recommended default; waiter loop r138): the server limits wrong PIN
 proofs, so a device cannot be used to guess a person's PIN faster than the tablet's own lock lets
 it. Five wrong proofs for one person from one device in ten minutes make that device wait (`429`
-`rate_limited` with `Retry-After`), a right proof included; other people and other devices are
-not touched, and right proofs never count."""
+`rate_limited` with `Retry-After`), a right proof included, and 15 in all make every device wait;
+other people are not touched, and right proofs never count."""
 
 import datetime as dt
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tamal_contracts import identity as i
@@ -14,8 +15,19 @@ from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_mock_api import demo
 from tamal_mock_api.app import app
+from tamal_mock_api.devices import DEVICES
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _forget_wrong_proofs():
+    """The count is per person over all devices: leave none behind for other tests."""
+    DEVICES.wrong_proofs.clear()
+    yield
+    DEVICES.wrong_proofs.clear()
+
+
 LOC = str(demo.LOC)
 MANAGER = {"Authorization": "Bearer mock-manager"}
 
@@ -84,6 +96,14 @@ def test_the_limit_is_for_that_person_on_that_device_only() -> None:
         tablet.start(demo.MARISOL, right=False)
     assert tablet.start(demo.ANA, right=True).status_code == 201
     assert other.start(demo.MARISOL, right=True).status_code == 201
+
+
+def test_more_tablets_give_no_more_guesses_at_one_person() -> None:
+    for _ in range(3):  # three tablets, five wrong proofs each: 15 for Marisol in all
+        tablet = Tablet()
+        for _ in range(5):
+            tablet.start(demo.MARISOL, right=False)
+    assert Tablet().start(demo.MARISOL, right=True).status_code == 429
 
 
 def test_right_proofs_never_count() -> None:

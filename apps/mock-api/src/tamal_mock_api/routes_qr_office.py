@@ -229,9 +229,11 @@ def refund_qr_payment(
             body.authorized_by, caller.device.id, REFUND_PROOF_SUBJECT, payment.id, body.at
         )
         key = proof_keys(caller.verifier_key, caller.scope).get(body.authorized_by)
-        DEVICES.proof_gate(caller.device.id, body.authorized_by)  # #2190
+        if key is not None:
+            DEVICES.proof_gate(caller.device.id, body.authorized_by)  # #2190
         if key is None or not pin.verify(key, message, body.authorization_proof):
-            DEVICES.proof_failed(caller.device.id, body.authorized_by)
+            if key is not None:
+                DEVICES.proof_failed(caller.device.id, body.authorized_by)
             raise forbidden()
     live = _REFUNDS.get(payment_id)
     if live is not None and live.state is not QrRefundState.failed:

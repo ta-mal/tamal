@@ -167,29 +167,32 @@ function counts() {
 describe('a manager PIN typed in a sheet never counts on their own sign-in (#2190)', () => {
   const wrong = () => digits(c.pin).map((d) => (d + 1) % 10);
 
-  it('counts five wrong PINs on the sheets own count and leaves the sign-in count alone', async () => {
+  it('counts five wrong PINs on the sheet count and leaves the sign-in count alone', async () => {
     const count = counts();
     const authority = createAuthority(count, [person({})], c.verifier_key_b64);
     for (let i = 0; i < 5; i += 1) await authority.ask(person({}), wrong());
     expect(count.get('m1')).toEqual(NO_TRIES);
-    expect(count.get('any-approver').wrong).toBe(5);
+    expect(count.get('sheet:m1').wrong).toBe(5);
     expect(await authority.waitOf(person({}))).toBeGreaterThan(0);
+    expect((await authority.ask(person({}), digits(c.pin))).kind).toBe('blocked');
   });
 
-  it('locks the sheet after five wrong PINs, whichever manager is picked', async () => {
+  it("a right PIN clears only that person's sheet count, never the guesses made at another", async () => {
     const count = counts();
     const other = person({ id: 'm2', display_name: 'Beto' });
     const authority = createAuthority(count, [person({}), other], c.verifier_key_b64);
-    for (let i = 0; i < 5; i += 1) await authority.ask(person({}), wrong());
-    expect((await authority.ask(other, digits(c.pin))).kind).toBe('blocked');
-  });
-
-  it('a right PIN in the sheet leaves the sign-in count of others alone and clears the sheet count', async () => {
-    const count = counts();
-    const authority = createAuthority(count, [person({})], c.verifier_key_b64);
+    for (let i = 0; i < 3; i += 1) await authority.ask(other, wrong());
     await authority.ask(person({}), wrong());
     await authority.ask(person({}), digits(c.pin));
-    expect(count.get('any-approver')).toEqual(NO_TRIES);
+    expect(count.get('sheet:m1')).toEqual(NO_TRIES);
+    expect(count.get('sheet:m2').wrong).toBe(3);
+  });
+
+  it('a pad that names nobody skips a person whose sheet count is waiting', async () => {
+    const count = counts();
+    const authority = createAuthority(count, [person({})], c.verifier_key_b64);
+    for (let i = 0; i < 5; i += 1) await authority.ask(person({}), wrong());
+    expect((await authority.askAny([person({})], digits(c.pin))).kind).toBe('blocked');
   });
 
   it('still refuses a person whose own sign-in is waiting', async () => {
@@ -203,9 +206,13 @@ describe('a manager PIN typed in a sheet never counts on their own sign-in (#219
   it('says what one more wrong PIN would cost once the sheets lock has ended', async () => {
     const count = counts();
     const past = { wall: 1_000, mono: 1_000, origin: performance.timeOrigin };
-    for (let i = 0; i < 5; i += 1) await count.startTry('any-approver', past);
+    for (let i = 0; i < 5; i += 1) {
+      await count.startTry('any-approver', past);
+      await count.startTry('sheet:m1', past);
+    }
     const authority = createAuthority(count, [person({})], c.verifier_key_b64);
     expect(await authority.waitOfAny()).toBe(0);
+    expect(await authority.waitOf(person({}))).toBe(0);
     expect(await authority.nextWaitOfAny()).toBe(120_000);
     expect(await authority.nextWaitOf(person({}))).toBe(120_000);
   });
