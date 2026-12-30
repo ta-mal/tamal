@@ -3,7 +3,8 @@
 hoy"), from the closed bills `day_sales` counts as sales.
 
 TM-2237: Reportes passes the refunds selected by `day_refunds`. Each row keeps sales and
-refunds separately. Units left stop at zero, and a refund alone still gets a row. A refund
+refunds separately. Only refunds of sales in the period reduce paid units.
+A refund alone still gets a row. A refund
 over the rule has no reliable dish and goes under "Sin platillo".
 
 The installed tablet keeps the original ranking below.
@@ -130,11 +131,14 @@ def tablet_items(closed: Iterable[Order]) -> tuple[list[SalesRow], int]:
 def items_by_refund_date(closed: Iterable[Order], refunds: Iterable[DayRefund]) -> list[SalesRow]:
     """Report the period's sales and refunds separately, including returns of older sales."""
     items: dict[UUID, _Item] = {}
+    paid_left: dict[tuple[UUID, UUID], Decimal] = {}
     for order in closed:
         for line in order.lines:
             if counts(line):
                 item = items.setdefault(line.menu_item_id, _Item(line, refunds=0))
-                item.add(line, _paid_units(order, line), line.amounts.net)
+                paid = _paid_units(order, line)
+                paid_left[order.id, line.id] = paid
+                item.add(line, paid, line.amounts.net)
 
     unassigned = 0
     # Each payment of a whole-bill refund repeats the same list of dishes.
@@ -142,7 +146,6 @@ def items_by_refund_date(closed: Iterable[Order], refunds: Iterable[DayRefund]) 
     for r in refunds:
         key = (r.order.id, r.refund.data.whole_bill_id or r.refund.event.id)
         groups.setdefault(key, []).append(r)
-    paid_left: dict[tuple[UUID, UUID], Decimal] = {}
     for parts in groups.values():
         r = parts[0]
         given = sum(part.amount for part in parts)
@@ -154,15 +157,12 @@ def items_by_refund_date(closed: Iterable[Order], refunds: Iterable[DayRefund]) 
         for line_id, qty, amount in r.refund.shares:
             line = lines[line_id]
             item = items.setdefault(line.menu_item_id, _Item(line, refunds=0))
-            # A refund can name courtesy units too. Only paid units leave the count.
+            # Earlier bills contributed no units here. Courtesy units never count.
             key = (r.order.id, line.id)
-            if key not in paid_left:
-                before = r.prior_units.get(line_id, Decimal(0))
-                paid_left[key] = max(Decimal(0), _paid_units(r.order, line) - before)
-            paid = paid_left[key]
-            gone = min(paid, qty)
-            paid_left[key] = paid - gone
-            item.units = max(Decimal(0), item.units - gone)
+            if key in paid_left:
+                gone = min(paid_left[key], qty)
+                paid_left[key] -= gone
+                item.units -= gone
             item.refunds = (item.refunds or 0) + amount
     rows = _rows(items)
     if unassigned:

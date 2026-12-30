@@ -273,7 +273,6 @@ class DayRefund:
     method: PaymentMethod
     order: Order
     refund: Refund
-    prior_units: Mapping[str, Decimal]
 
 
 def _facts(order: Order) -> tuple[dict[str, LineFact], dict[str, PaymentFact]]:

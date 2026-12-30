@@ -54,7 +54,6 @@ discounts either. Every sum is capped (`money_cap.capped`). Pure.
 import datetime as dt
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
-from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -135,23 +134,12 @@ def day_refunds(
         ):
             continue
         payments = {pay.id: pay for pay in o.payments}
-        prior_units: dict[str, Decimal] = {}
-        prior_wholes: set[UUID] = set()
         for r in standing_refunds(o):
             pay = payments.get(r.data.payment_id)
             if pay is None:  # paid from no drawer: no corte counts it
                 continue
             day = max(o.business_date, business_date(r.event.at, timezone, cutoff))
-            if day < start:
-                # Earlier refunds already took the first (paid) units before any free ones.
-                whole = r.data.whole_bill_id
-                if not r.over and whole not in prior_wholes:
-                    if whole is not None:
-                        prior_wholes.add(whole)
-                    for line_id, qty, _ in r.shares:
-                        prior_units[line_id] = prior_units.get(line_id, Decimal(0)) + qty
-                continue
-            if day > end or (day - o.business_date).days > REFUND_REACH_DAYS:
+            if not start <= day <= end or (day - o.business_date).days > REFUND_REACH_DAYS:
                 continue
             who = waiter_at(o, pay.created_at) or holder_at_close(o)
             out.append(
@@ -163,7 +151,6 @@ def day_refunds(
                     method=pay.method,
                     order=o,
                     refund=r,
-                    prior_units=prior_units,
                 )
             )
     return out

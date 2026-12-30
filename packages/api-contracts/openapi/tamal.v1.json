@@ -15632,6 +15632,7 @@
                 "type": "null"
               }
             ],
+            "description": "For item with item_refunds_by_date=true, paid units sold in the requested business dates less returns of those units within the same dates. Returns of earlier sales affect dish_refunds only. By default item keeps the tablet ranking.",
             "title": "Units"
           },
           "voids_amount": {

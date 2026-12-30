@@ -562,7 +562,12 @@ class SalesGroupBy(StrEnum):
 class SalesRow(Model):
     key: str
     label: str
-    units: Qty | None = None
+    units: Qty | None = Field(
+        default=None,
+        description="For item with item_refunds_by_date=true, paid units sold in the requested "
+        "business dates less returns of those units within the same dates. Returns of earlier "
+        "sales affect dish_refunds only. By default item keeps the tablet ranking.",
+    )
     tickets: int | None = None
     net_sales: NonNegativeCents
     discounts: NonNegativeCents

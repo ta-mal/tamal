@@ -73,11 +73,12 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 ### 2026-12-30 · Reportes by payment method and dish (TM-2237)
 
 - Status: active
-- Decided by: Arturo (issue #2237, "Decisiones que aplican", separate tips and the refund date). The tablet behavior is proposed.
+- Decided by: Arturo (issue #2237, "Decisiones que aplican", separate tips and the refund date, and in chat on 2026-12-30 for "Vendidos"). The tablet behavior is proposed.
 - Why: owners need sales by payment method and the same sales total in every table.
 - What it means:
   - Point 5 of [TM-2062](#2026-12-30--reportes-ventas-and-cortes-by-dates-tm-2062) changes. Reportes offers "Forma de pago" for up to seven days with a separate "Propina" column.
-  - Point 7 changes. "Platillo" now counts refunds on their own business date, like the sales total. (proposed) Installed tablets keep the original "Lo más vendido hoy" ranking.
+  - Point 7 changes. "Platillo" now counts refunds on their own business date, like the sales total. "Vendidos" counts paid units sold in the selected dates less returns of those units in the same period. Refunding an earlier sale changes only the amount.
+  - (proposed) Installed tablets keep the original "Lo más vendido hoy" ranking.
 - Links: [#2237](https://github.com/ta-mal/tamal/issues/2237), [money rules](money.md#2026-12-30--sales-by-payment-method-and-the-day-of-a-dish-refund-tm-2237).
 
 ### 2026-12-30 · A dish's recipe and its cost in the dish's panel (#2066)

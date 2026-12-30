@@ -15,6 +15,7 @@ from decimal import Decimal as D
 from typing import Any
 from uuid import UUID
 
+import pytest
 from pos_documents import ITEMS, T0, at, edit, event, line, order, payment, uid, void
 
 from tamal_contracts import pos as p
@@ -260,7 +261,38 @@ def test_returning_a_free_unit_never_removes_another_bill_s_paid_dish() -> None:
     assert total.dish_refunds == 3000
 
 
-def test_a_later_refund_only_takes_paid_units_still_left_on_its_line() -> None:
+@pytest.mark.parametrize(
+    ("sold_today", "returned", "include_yesterday", "units", "sales", "refunds"),
+    [
+        (True, 1, False, 1, 9500, 8500),
+        (True, 3, False, 1, 9500, 25500),
+        (False, 1, True, 0, 8500, 8500),
+        (True, 1, True, 1, 18000, 8500),
+        (False, 1, False, 0, 0, 8500),
+    ],
+)
+def test_dated_returns_only_remove_units_sold_in_the_period(
+    sold_today: bool, returned: int, include_yesterday: bool, units: int, sales: int, refunds: int
+) -> None:
+    yesterday = DAY - dt.timedelta(days=1)
+    dish = line(1, 8500, str(returned), item=1)
+    old = _closed(1, [dish], day=yesterday, t=-86400)
+    bills = [_refund(old, 1, [(dish.id, str(returned))])]
+    if sold_today:
+        bills.append(_closed(2, [line(2, 9500, item=1)]))
+    rows, total = day_sales(
+        bills,
+        group_by=SalesGroupBy.item,
+        start=yesterday if include_yesterday else DAY,
+        end=DAY,
+        timezone=ZONE,
+        item_refunds_by_date=True,
+    )
+    assert [(r.units, r.net_sales, r.dish_refunds) for r in rows] == [(D(units), sales, refunds)]
+    assert (total.net_sales, total.dish_refunds) == (sales, refunds)
+
+
+def test_partial_returns_of_an_older_bill_leave_today_s_paid_units_intact() -> None:
     three = line(1, 3000, "3", item=1).model_copy(update={"discount": _courtesy(1)})
     old = _closed(1, [three], day=DAY - dt.timedelta(days=1), t=-86400)
     old = _refund(old, 1, [(three.id, "1")], t=-86000)
@@ -274,4 +306,4 @@ def test_a_later_refund_only_takes_paid_units_still_left_on_its_line() -> None:
         timezone=ZONE,
         item_refunds_by_date=True,
     )
-    assert [(r.units, r.net_sales, r.dish_refunds) for r in rows] == [(D(1), 6000, 3000)]
+    assert [(r.units, r.net_sales, r.dish_refunds) for r in rows] == [(D(2), 6000, 3000)]

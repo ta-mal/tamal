@@ -1396,8 +1396,9 @@ Both follow the same `day_refunds` rule as hour and waiter above. For every row 
   `tickets` counts each bill once per method used and once in the total. A refund follows its `payment_id`.
   `tips` includes standing payments of open bills too, less tips returned, floored at zero per method and independently
   for the total, as for waiters.
-- `item` with the flag counts paid units less units returned in the period, floored at zero. The row keeps its sales
-  before refunds. A refund of an older bill can be the only activity for that dish. The parts of one whole-bill refund
+- `item` with the flag counts paid units sold in the requested business dates, less units from those sales returned
+  within the same dates. A refund of an earlier bill affects only `dish_refunds`, leaving the period's units intact.
+  The row keeps its sales before refunds. A refund alone has zero units and zero sales. The parts of one whole-bill refund
   share one list of dishes. Amounts without a reliable dish (over the rule or only some payment parts in the period)
   go under `unassigned` ("Sin platillo"). Omitting the flag preserves the tablet ranking and totals described above.
 

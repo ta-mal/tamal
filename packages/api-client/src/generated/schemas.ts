@@ -4292,6 +4292,7 @@ export interface SalesRow {
   net_sales: Centavos;
   tickets?: number | null;
   tips?: Centavos | null;
+  /** For item with item_refunds_by_date=true, paid units sold in the requested business dates less returns of those units within the same dates. Returns of earlier sales affect dish_refunds only. By default item keeps the tablet ranking. */
   units?: DecimalString | null;
   /** Centavos, >= 0. */
   voids_amount: Centavos;
