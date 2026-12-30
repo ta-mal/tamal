@@ -19,6 +19,7 @@ import {
 import {
   big,
   bigCost,
+  boughtBy,
   type Item,
   micro,
   netCost,
@@ -26,7 +27,6 @@ import {
   qtyText,
   toBase,
   typedCents,
-  unitsOf,
   wire,
   wireUnit,
 } from './rules';
@@ -145,7 +145,7 @@ export function ReceiptSheet({
           <Field label={T.llego.cantidad} error={tried && !some ? T.errores.cantidad : undefined}>
             <Amount
               label={T.llego.cantidad}
-              units={unitsOf(item.unit)}
+              units={boughtBy(item.ingredient)}
               unit={unit}
               onUnit={setUnit}
               value={qty}

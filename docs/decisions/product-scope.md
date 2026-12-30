@@ -37,7 +37,8 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 - 2026-12-29: the navigation has two sides, the office and the point of sale, with "Más" for what is set up once (#2054, on main once its PR merges).
 - 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
-- 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges); ordering is #2070 and a new ingredient #2068.
+- 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges); ordering is #2070.
+- 2026-12-30: a new ingredient is added in a panel with the pack it is bought in, its supplier, its storage area and what there is of it (#2068, on main once its PR merges); the real API has no `/v1/suppliers` yet, so the supplier field stays hidden there.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
@@ -70,6 +71,19 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: tablets sell from this menu, so a save must not undo what a tablet did, and a copy must not carry what names one dish only.
 - What it means: "Duplicar" opens a new dish with the data of the first; nothing is made until it is saved. It takes the category, kind, price, minimum and open price, IVA, station, modifiers, position, weight rules, description and allergens. It leaves the SKU, the kitchen name (`short_name`, which the kitchen ticket prints instead of the name; it was copied before), the sold-out mark, the recipe and the dish's own cost target. With several locations the station does not go either: the API refuses one on a dish for all, and the form has no station there yet (#158). A new name equal to another dish's (accents and capitals aside) is refused by the form, not by the API; a dish that already repeats a name can still be saved. `is_available` is sent only when the person changed it, and the mark is read again just before: a tablet's mark does not move the dish's version, so the API would accept a stale one. If it is another, the form says so and writes nothing. A mark made between that read and the save is still lost; closing that needs the server. When the answer to a save, a copy or an archive does not come, the panel reads the server before it saves again or closes, and says what it found.
 - Links: #2065, #772, #1967, `apps/app/src/modules/admin/DishPanel.tsx`, `menuForm.ts`.
+
+### 2026-12-30 · A new ingredient in one panel, with its pack (TM-2068)
+
+- Status: active
+- Decided by: Arturo (issue #2068); the readings marked (proposed) are the TM-2068 branch's.
+- Why: an ingredient is bought by the box and used by the millilitre; adding one should not send anybody to three other screens.
+- What it means:
+  1. The unit can be a measure or a pack. A pack says what it holds, and a box of cans or bottles what each of those holds. Stock is kept in the base unit and the pack is what it is ordered and received by.
+  2. A supplier or a storage area with the same name, in any capitals, accents or spaces, is not made again: the panel offers the one there is.
+  3. The first amount is stored as an `opening_balance` movement, not as a count, so it never reads as surplus or shortage (proposed).
+  4. The cost stays required, as before the redesign, and is asked per the chosen unit (proposed).
+  5. After a request with no answer the fields stay locked and Guardar sends the same requests with the same keys, so nothing is made twice (proposed).
+- Links: #2068, `design/rediseno/d3.html#inventario`, `apps/app/src/modules/erp/inventory/NewIngredientPanel.tsx`.
 
 ### 2026-12-29 · The two sides on a paired tablet (#2054, proposed)
 

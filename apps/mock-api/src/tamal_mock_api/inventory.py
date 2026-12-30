@@ -17,7 +17,7 @@ from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.catalog import MenuItem
-from tamal_contracts.common import ErrorCode
+from tamal_contracts.common import ErrorCode, Model
 from tamal_contracts.pos import PaymentMethod
 from tamal_contracts.variance import over_tolerance, variance
 from tamal_mock_api import demo
@@ -181,7 +181,9 @@ class InventoryState:
         self.orders: dict[UUID, pu.PurchaseOrder] = {}
         self.deliveries: dict[UUID, list[tuple[UUID, Decimal]]] = {}
         self.replaced: dict[UUID, UUID] = {}
-        self.order_keys: dict[str, tuple[str, pu.PurchaseOrder | pu.Purchase]] = {}
+        self.order_keys: dict[str, tuple[str, Model]] = {}
+        self.suppliers: list[pu.Supplier] = list(demo.SUPPLIERS)
+        self.areas: list[inv.StorageArea] = list(demo.STORAGE_AREAS)
         self.counts: dict[UUID, inv.Count] = {c.id: c for c in (before, demo.count())}
         # What each import (`ingredient_import`) changed, by id: before and after. And its answer
         # by `Idempotency-Key`: a retry is the same import.
@@ -190,6 +192,44 @@ class InventoryState:
         # The alerts (`alerts`), by kind and subject, and how bad each was when it was seen.
         self.alerts: dict[tuple[f.AlertKind, UUID], f.Alert] = {}
         self.seen_level: dict[UUID, Decimal] = {}
+
+    def create_supplier(self, body: pu.SupplierCreate) -> pu.Supplier:
+        made = pu.Supplier(id=uuid4(), version=1, **body.model_dump())
+        self.suppliers.append(made)
+        return made
+
+    def create_area(self, body: inv.StorageAreaCreate) -> inv.StorageArea:
+        if any(a.location_id == body.location_id and a.name == body.name for a in self.areas):
+            raise ApiError(
+                409,
+                ErrorCode.conflict,
+                "Another storage area of this location has this name.",
+                "Ya hay un área con ese nombre en esta sucursal. Usa otro nombre.",
+            )
+        made = inv.StorageArea(id=uuid4(), version=1, **body.model_dump())
+        self.areas.append(made)
+        return made
+
+    def adjust(self, body: inv.AdjustmentCreate) -> inv.AdjustmentResult:
+        """As the real API: an opening balance only for what has not moved here."""
+        id, before = uuid4(), len(self.movements)
+        opening = body.kind is inv.AdjustmentKind.opening_balance
+        moves = []
+        for line in body.lines:
+            row = self.ingredient(line.ingredient_id)
+            if opening and any(m.ingredient_id == row.id for m in self.movements):
+                raise ApiError(
+                    409,
+                    ErrorCode.conflict,
+                    "The adjustment is in use.",
+                    "Este ingrediente ya tiene movimientos en esta sucursal: usa un ajuste.",
+                )
+            moves.append((row.id, self.base(row, line.qty, line.unit)))
+        for ingredient_id, qty in moves:
+            if qty:
+                kind = inv.MovementKind(body.kind.value)
+                self._move(kind, inv.MovementSource.adjustment, id, ingredient_id, qty)
+        return inv.AdjustmentResult(movements=self.movements[before:])
 
     # Ingredients ------------------------------------------------------------------------------
 
@@ -795,5 +835,5 @@ class InventoryState:
                     waste_qty=wasted,
                 )
             )
-        areas = [(a.id, a.name) for a in demo.STORAGE_AREAS]
+        areas = [(a.id, a.name) for a in self.areas]
         return variance(id, count.location_id, count.closed_at, lines, areas)
