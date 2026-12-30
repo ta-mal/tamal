@@ -32,20 +32,22 @@
   .pos-order-body .pos-tile > .pos-item .pos-item-foot {
     position: absolute;
     bottom: 0;
-    left: 10px;
+    left: 8px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 3px;
     height: var(--act);
   }
   /* TM-2207: the count badge sits beside the price, in the buttons' row, so it never takes room
-     from the name (it was in the corner, 68 px of the name's width). */
+     from the name (it was in the corner, 68 px of the name's width). Small: a 360 px phone's
+     tile leaves 70 px of that row for the price ($45.00 is 48) and the badge, before Nota. */
   .pos-order-body .pos-tile > .pos-item .pos-item-badge {
     position: static;
-    min-width: 24px;
-    height: 24px;
-    padding: 0 6px;
-    font-size: 13px;
+    flex: none;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    font-size: 12px;
   }
   .pos-order-body .pos-tile > .pos-item:has(.pos-item-badge) b {
     padding-right: 30px;
@@ -59,8 +61,6 @@
     content: attr(data-cut);
     /* An empty alternative: a screen reader reads the full name, not this one. */
     content: attr(data-cut) / '';
-    /* A block, so its lines have its own size's height (see orderFit.css). */
-    display: block;
     font-size: 14px;
     line-height: 1.2;
   }
@@ -81,7 +81,9 @@
   .pos-order-body .pos-tile-act {
     min-width: 44px;
     min-height: var(--act);
-    padding: 0 10px;
+    /* TM-2207: 6 px, not 10: Nota is still 45 px wide, and a 360 px phone's tile has the room for
+       the price and the count beside it. */
+    padding: 0 6px;
   }
   .pos-order-body .pos-tile-act + .pos-tile-act {
     border-left: 0;

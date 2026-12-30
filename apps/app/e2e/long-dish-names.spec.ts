@@ -29,10 +29,15 @@ function drawn(name: Locator): Promise<string> {
   });
 }
 
-async function twoDishes(page: Page): Promise<{ tag: string; chica: string; grande: string }> {
+async function twoDishes(
+  page: Page,
+  caps = false,
+): Promise<{ tag: string; chica: string; grande: string }> {
   const tag = unique('Q').replace(' ', '');
-  const chica = `${tag} ${BASE} (chica)`;
-  const grande = `${tag} ${BASE} (grande)`;
+  const text = (end: string) => `${tag} ${BASE} (${end})`;
+  const [chica, grande] = [text('chica'), text('grande')].map((n) =>
+    caps ? n.toUpperCase() : n,
+  ) as [string, string];
   made.push(...(await makeDishes(page, [chica, grande])));
   return { tag, chica, grande };
 }
@@ -46,48 +51,69 @@ async function openMenu(page: Page, tag: string): Promise<void> {
 test.describe('long dish names keep their end (TM-2207)', () => {
   test.setTimeout(120_000);
 
-  test('phone 390x844: the two tiles read differently, in two rows, and the badge is by the price', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    const { tag, chica, grande } = await twoDishes(page);
-    await openMenu(page, tag);
+  for (const size of [
+    { width: 390, height: 844, caps: false },
+    { width: 360, height: 640, caps: false },
+    { width: 360, height: 640, caps: true },
+  ]) {
+    phoneTest(size);
+  }
 
-    const faceC = menu(page).locator('.pos-item', { hasText: chica });
-    const faceG = menu(page).locator('.pos-item', { hasText: grande });
-    await expect(faceC).toBeVisible();
-    await expect(faceG).toBeVisible();
-    const nameC = faceC.locator('b');
-    const nameG = faceG.locator('b');
+  function phoneTest(size: { width: number; height: number; caps: boolean }): void {
+    test(`phone ${String(size.width)}x${String(size.height)}${size.caps ? ' (capitals)' : ''}: the two tiles read differently, in two rows, and the badge is by the price`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      const { tag, chica, grande } = await twoDishes(page, size.caps);
+      await openMenu(page, tag);
 
-    const [textC, textG] = [await drawn(nameC), await drawn(nameG)];
-    expect(textC).toMatch(/ … \(chica\)$/);
-    expect(textG).toMatch(/ … \(grande\)$/);
-    // The full name is still the element's text (and so its accessible name).
-    await expect(nameC).toHaveText(chica);
-    await expect(nameG).toHaveText(grande);
+      const faceC = menu(page).locator('.pos-item', { hasText: chica });
+      const faceG = menu(page).locator('.pos-item', { hasText: grande });
+      await expect(faceC).toBeVisible();
+      await expect(faceG).toBeVisible();
+      const nameC = faceC.locator('b');
+      const nameG = faceG.locator('b');
 
-    // Two rows at most, whatever the name: the tile does not grow.
-    const box = await nameC.boundingBox();
-    expect(box?.height ?? 999).toBeLessThanOrEqual(2 * 17 + 2);
+      const [textC, textG] = [await drawn(nameC), await drawn(nameG)];
+      expect(textC).toMatch(/ … \(chica\)$/i);
+      expect(textG).toMatch(/ … \(grande\)$/i);
+      // The full name is still the element's text (and so its accessible name).
+      await expect(nameC).toHaveText(chica);
+      await expect(nameG).toHaveText(grande);
 
-    // The count badge shares the row of the price and takes nothing from the name.
-    const tileHeight = (await faceC.locator('xpath=..').boundingBox())?.height ?? 0;
-    await tapDish(faceC);
-    const badge = faceC.locator('.pos-item-badge');
-    await expect(badge).toBeVisible();
-    const [b, p, after] = await Promise.all([
-      badge.boundingBox(),
-      faceC.locator('.pos-item-price').boundingBox(),
-      faceC.locator('xpath=..').boundingBox(),
-    ]);
-    expect(
-      b !== null && p !== null && Math.abs(b.y + b.height / 2 - (p.y + p.height / 2)),
-    ).toBeLessThan(4);
-    expect(b !== null && p !== null && b.x >= p.x + p.width - 1).toBe(true);
-    expect(after?.height).toBe(tileHeight);
-    expect((await nameC.boundingBox())?.height).toBe(box?.height);
-  });
+      // Two rows at most, whatever the name: the tile does not grow.
+      const box = await nameC.boundingBox();
+      expect(box?.height ?? 999).toBeLessThanOrEqual(2 * 17 + 2);
+
+      // The count badge shares the row of the price and takes nothing from the name.
+      const tileHeight = (await faceC.locator('xpath=..').boundingBox())?.height ?? 0;
+      await tapDish(faceC);
+      const badge = faceC.locator('.pos-item-badge');
+      await expect(badge).toBeVisible();
+      const [b, p, after] = await Promise.all([
+        badge.boundingBox(),
+        faceC.locator('.pos-item-price').boundingBox(),
+        faceC.locator('xpath=..').boundingBox(),
+      ]);
+      expect(
+        b !== null && p !== null && Math.abs(b.y + b.height / 2 - (p.y + p.height / 2)),
+      ).toBeLessThan(4);
+      expect(b !== null && p !== null && b.x >= p.x + p.width - 1).toBe(true);
+      expect(after?.height).toBe(tileHeight);
+      expect((await nameC.boundingBox())?.height).toBe(box?.height);
+
+      // The badge does not cover Nota or "...": the buttons' row has room for both.
+      const acts = await faceC.locator('xpath=..').locator('.pos-tile-act').first().boundingBox();
+      expect(b !== null && acts !== null && b.x + b.width <= acts.x).toBe(true);
+
+      // The end is not clipped by the two-row clamp: lifting the clamp adds no height.
+      const lifted = await nameC.evaluate((el) => {
+        el.style.setProperty('-webkit-line-clamp', 'unset');
+        return el.getBoundingClientRect().height;
+      });
+      expect(lifted).toBe(box?.height);
+    });
+  }
 
   test('tablet 1024x768: the two rows of the order list read differently', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
@@ -109,6 +135,14 @@ test.describe('long dish names keep their end (TM-2207)', () => {
     await expect(rowC).toHaveText(chica);
     await expect(rowG).toHaveText(grande);
     const box = await rowC.boundingBox();
+    // The end is not clipped by the two-row clamp: lifting the clamp adds no height.
+    const lifted = await rowC.evaluate((el) => {
+      el.style.setProperty('-webkit-line-clamp', 'unset');
+      const height = el.getBoundingClientRect().height;
+      el.style.removeProperty('-webkit-line-clamp');
+      return height;
+    });
+    expect(lifted).toBe(box?.height);
     // The cut name takes the room the two-row clamp gave the whole one: no layout shift.
     const plain = await rowC.evaluate((el) => {
       el.removeAttribute('data-cut');

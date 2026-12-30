@@ -22,9 +22,6 @@
   .pos-tline:not(.is-voided) .pos-tline-name[data-cut]::after {
     content: attr(data-cut);
     content: attr(data-cut) / '';
-    /* A block, so its lines have its own size's height (inline, the name's zero-size strut added
-       2 px a line). */
-    display: block;
     font-size: 16px;
     line-height: 1.25;
   }
