@@ -6,9 +6,9 @@ import {
   giveOwnTable,
   keepSalesOnTablet,
   leaveOrder,
-  lockTablet,
   pairByLink,
   tapDish,
+  typePin,
 } from './helpers';
 
 /**
@@ -20,14 +20,20 @@ import {
  * time passed on that clock, so no clock is faked. While Beto sends the two dishes the server's
  * answers say it is 11 minutes earlier: the tablet takes its own clock for 11 minutes ahead and
  * stamps the dishes 11 minutes in the past (his PIN session too, so the mock refuses its first
- * token, #1798: a waiter sells all the same). Before Marisol's PIN the answers say the real time
- * again: her session is stamped on the mock's clock, and the dishes read 11 minutes old. The
- * mock is shared with other tests whose own tickets may also read late, so the count is read as
- * "at least 2" and the two dishes made here are looked for by name.
+ * token, #1798: a waiter sells all the same). Then the answers say the real time again: the
+ * tablet takes its hour for put right and asks Beto's PIN again, so Marisol's session is stamped
+ * on the mock's clock, and the dishes read 11 minutes old. The mock is shared with other tests
+ * whose own tickets may also read late, so the count is read as "at least 2" and the two dishes
+ * made here are looked for by name.
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
 const MINUTE = 60_000;
+/** The lock screen's words when a PIN was typed before the tablet heard the server's clock. */
+const LEARNED =
+  'La tablet tiene la hora mal. Escribe tu PIN de nuevo para guardar tus ventas con la hora correcta.';
+/** ...and when the hour a session stamps with is no longer the server's. */
+const FIXED = 'La hora ya está bien. Escribe tu PIN de nuevo para abrir todas las pantallas.';
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 const made: string[] = [];
 
@@ -85,9 +91,20 @@ test.describe('the kitchen is behind: a manager sees it on Mesas (#1915)', () =>
     for (const dish of [first, second]) await makeDish(page, dish);
     await keepSalesOnTablet(page);
     await pairByLink(page);
-    // the gap is measured before the PIN, so his session stamps 11 minutes early
+    // the gap is measured before the PIN, so his session stamps 11 minutes early: the mock
+    // refuses its first token and the note says some screens do not open
     await expect.poll(() => server.answered(), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
-    await enter(page, 'Beto', '2222');
+    const refused = page
+      .getByTestId('clock-note')
+      .filter({ hasText: 'algunas pantallas no abren' });
+    const learned = page.getByText(LEARNED);
+    await enter(page, 'Beto', '2222', { lands: false });
+    await expect(refused.or(learned)).toBeVisible({ timeout: 30_000 });
+    // the tablet may not have heard the server's clock when the PIN was typed: asked once more
+    if (await learned.isVisible()) {
+      await typePin(page, '2222');
+      await expect(refused).toBeVisible({ timeout: 30_000 });
+    }
     await floorDrawn(page);
     await tile(page, label).click();
     for (const dish of [first, second]) {
@@ -99,10 +116,10 @@ test.describe('the kitchen is behind: a manager sees it on Mesas (#1915)', () =>
 
     // A waiter has no chip, only the manager does.
     await expect(page.getByTestId('kitchen-pace-chip')).toHaveCount(0);
-    await lockTablet(page);
-    // the server's answers tell the real time again before her PIN
+    // the server's answers tell the real time again: once the tablet hears it, Beto's session
+    // (stamped 11 minutes early) is done and the lock screen says the hour is right
     server.move(0);
-    await expect.poll(() => server.answered(), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+    await expect(page.getByText(FIXED)).toBeVisible({ timeout: 60_000 });
 
     await enter(page, 'Marisol', '1111');
     // her session is on the mock's clock: no note, its first token is given
