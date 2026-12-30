@@ -1,5 +1,6 @@
 import { useCallback, useId, useMemo, useState } from 'react';
 import { useLocalCatalog, useVoidInfo } from '../../../local/orderStore';
+import { soldOutSentDishes } from '../../../local/soldOutSent';
 import { useLocalFloor, useSyncState } from '../../../local/store';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
@@ -260,6 +261,7 @@ function FloorBody({
           kitchen={floor.kitchen}
           held={actions.held}
           onServed={actions.serve}
+          soldOut={floor.soldOut}
         />
         {floorTable.orders.length > 1 && !moving && (
           <TwoBillsBand
@@ -395,6 +397,11 @@ function FloorBody({
           weightItems={catalog?.weightItems}
           timeZone={timeZone}
           labelId={`${idBase}-elsewhere`}
+          outDishes={
+            floor.soldOut === undefined
+              ? undefined
+              : (order) => soldOutSentDishes([order], floor.soldOut ?? new Set(), floor.kitchen)
+          }
           onPick={(chosen) => {
             setPicked({ kind: 'order', orderId: chosen.id });
           }}
