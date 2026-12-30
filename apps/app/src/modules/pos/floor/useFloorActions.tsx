@@ -7,6 +7,7 @@ import { dropHeldServe, PAGE, putHeldServe } from '../../../local/heldServes';
 import { useOrderCommands } from '../../../local/orderStore';
 import { localDb } from '../../../local/store';
 import { S } from '../../../strings';
+import { orderTitle } from '../orders';
 import { BillSheet } from '../order/BillSheet';
 import { TransferSheet } from '../order/TransferSheet';
 import { usePosContext } from '../PosContext';
@@ -387,6 +388,9 @@ export function useFloorActions({
           }}
           onMerge={async (source, target, authorizer) => {
             await commands.mergeOrders(source.id, target.id, authorizer);
+            // TM-2197: a join has no Deshacer, and the toast says so.
+            const T = S.pos.transferSheet;
+            say({ text: T.joinedToast(orderTitle(source), orderTitle(target)) });
           }}
         />
       )}
