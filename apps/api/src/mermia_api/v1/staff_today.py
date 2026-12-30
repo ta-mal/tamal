@@ -71,6 +71,7 @@ def get_staff_today(id: UUID, s: UserSession) -> i.StaffTodayList:
     except psycopg.errors.QueryCanceled:
         log.warning("staff today: a read ran past %s, answered 503", STATEMENT_TIMEOUT)
         raise unavailable(RETRY_AFTER) from None
+    # TODO: #1957 reset statement_timeout here too, as location_tablets.py does
     s.conn.execute("set local role authenticated")
     return i.StaffTodayList(
         location_id=id,
