@@ -177,6 +177,31 @@ def test_the_supplier_is_the_last_purchase_that_stands(p: Pantry) -> None:
     ]
 
 
+def test_its_own_supplier_comes_before_the_last_purchase_and_an_archived_one_never(
+    p: Pantry,
+) -> None:
+    """TM-2070: an order to an archived supplier is refused, so it is never proposed."""
+    a, b, c = p.supplier("Abarrotes"), p.supplier("Bodega"), p.supplier("Central")
+    salt, rice = p.ingredient("Sal"), p.ingredient("Arroz")
+    for made in (salt, rice):
+        p.bought(made, a, "2026-12-01")
+        p.bought(made, b, "2026-12-05")
+    now = p.ok("GET", f"/v1/ingredients/{salt}")
+    own = {"version": now["version"], "default_supplier_id": str(c)}
+    p.ok("PATCH", f"/v1/ingredients/{salt}", json=own)
+
+    def sold() -> dict[str, str | None]:
+        return {x["name"]: g["supplier_name"] for g in p.groups() for x in g["lines"]}
+
+    assert sold() == {"Sal": "Central", "Arroz": "Bodega"}
+    p.ok("DELETE", f"/v1/suppliers/{c}", 204)
+    assert sold() == {"Sal": "Bodega", "Arroz": "Bodega"}
+    p.ok("DELETE", f"/v1/suppliers/{b}", 204)
+    assert sold() == {"Sal": "Abarrotes", "Arroz": "Abarrotes"}
+    p.ok("DELETE", f"/v1/suppliers/{a}", 204)
+    assert sold() == {"Sal": None, "Arroz": None}
+
+
 def test_a_cancelled_receipt_leaves_neither_its_supplier_nor_its_price(p: Pantry) -> None:
     salt = p.ingredient("Sal", unit="g", cost="0.01", low="5000")
     body = {"location_id": str(p.w.loc), "ingredient_id": salt, "qty": "1", "unit": "kg",

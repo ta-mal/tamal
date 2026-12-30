@@ -4,8 +4,6 @@ import { LocationPicker } from '../../admin/kit';
 import type { SectionDefinition } from '../../types';
 import '../../pos/floor.css';
 import './inventory.css';
-import { Purchases } from '../purchasing/PurchasingHome';
-import { PURCHASING_ES as P } from '../purchasing/purchasingStrings';
 import { askInventory, inventoryAsked } from './ask';
 import { Counts } from './Counts';
 import { INVENTORY_ES as T } from './inventoryStrings';
@@ -17,13 +15,11 @@ const TABS = {
   stock: T.shell.insumos,
   recipes: T.shell.recetas,
   counts: T.conteos.titulo,
-  purchases: P.titulo,
 };
-const SCREENS = { stock: Stock, recipes: Recipes, counts: Counts, purchases: Purchases };
+const SCREENS = { stock: Stock, recipes: Recipes, counts: Counts };
 type Tab = keyof typeof TABS;
 
-/** Inventario (#184): what there is and what each dish costs, what was missing in each count (#208)
- * and what was bought (#202).
+/** Inventario (#184): what there is and what each dish costs, and what was missing in each count (#208).
  * Its sections are its title. */
 export function InventoryHome({
   access,
@@ -94,7 +90,7 @@ export function InventoryHome({
   );
   const Shown = SCREENS[tab];
   return (
-    <div className={tab === 'purchases' ? 'inventory purchasing' : 'inventory'}>
+    <div className="inventory purchasing">
       <Shown
         key={place}
         access={access}

@@ -234,9 +234,12 @@ test.describe('the two layouts (#139)', () => {
       );
     expect(cut).toEqual([]);
     await openPlace(page, 'Inventario');
-    await page.getByRole('button', { name: 'Compras', exact: true }).click();
-    await expect(page.getByRole('list', { name: 'Compras', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Compras', exact: true })).toBeInViewport({
+    await page.getByRole('button', { name: 'Conteos', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Conteos', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page.getByRole('button', { name: 'Conteos', exact: true })).toBeInViewport({
       ratio: 1,
     });
     await noSidewaysScroll(page);
