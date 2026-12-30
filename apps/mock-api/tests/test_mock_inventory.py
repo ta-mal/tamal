@@ -291,3 +291,21 @@ def test_a_new_ingredient_by_the_box_and_every_create_answers_its_key_again(room
     room.call("POST", "/storage-areas", 409, json={"location_id": LOC, "name": "Cava"})
     names = [x["name"] for x in room.call("GET", "/suppliers?limit=200")["items"]]
     assert names.count("La Central") == 1
+
+
+def test_a_recipe_someone_else_changed_is_not_written_over(room: Room) -> None:
+    made = room.call("POST", "/ingredients", 201, json={"name": "Masa 2231", "base_unit": "g"})
+
+    def save(qty: str, status: int = 201, **seen: int) -> Any:
+        body = {"target_kind": "menu_item", "target_id": str(demo.MENU_ITEMS[0].id), "yield_qty": "1"}
+        lines = [{"ingredient_id": made["id"], "qty": qty, "unit": "g"}]
+        return room.call("POST", "/recipes", status, json={**body, "lines": lines, **seen})
+
+    first = save("1")  # not sent: saved as before
+    was = first["recipe_version"]
+    theirs = save("2", recipe_version=was)
+    assert theirs["recipe_version"] == was + 1  # the same day too: the other screen can tell
+    refused = save("3", 409, recipe_version=was)
+    assert refused["error"]["code"] == "version_conflict"
+    assert save("2", recipe_version=was) == theirs  # a retry of what is stored writes nothing
+    assert save("3", recipe_version=was + 1)["recipe_version"] == was + 2

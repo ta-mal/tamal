@@ -5,6 +5,7 @@ restaurant and lives in `state.PosState`, so it resets with it. A caller that se
 """
 
 import datetime as dt
+from collections.abc import Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -443,19 +444,37 @@ class InventoryState:
             )
         was = self.recipes.get(body.target_id)
         since = body.effective_from or _today()
-        again = (
-            was is not None and was.effective_from == since
-        )  # the same day: the version is replaced
+
+        def key(of: Sequence[inv.RecipeLine]) -> list[tuple[str, Decimal, Decimal]]:
+            return sorted(
+                (str(x.ingredient_id), x.qty_base, x.yield_override_pct or Decimal(0)) for x in of
+            )
+
+        # as `app.upsert_recipe`: the same recipe again writes nothing, then the version seen
+        if (
+            was is not None
+            and (was.status, was.yield_qty) == (body.status, body.yield_qty)
+            and (was.effective_from or since) <= since
+            and key(was.lines) == key(lines)
+        ):
+            return self.shown(was)
+        if body.recipe_version not in (None, 0 if was is None else was.recipe_version):
+            raise ApiError(
+                409,
+                ErrorCode.version_conflict,
+                "The recipe changed since it was read.",
+                "Esta receta cambió desde que la viste. No se guardó.",
+            )
         recipe = inv.Recipe(
-            id=was.id if was is not None and again else uuid4(),
+            id=uuid4(),
             target_kind=body.target_kind,
             target_id=body.target_id,
             target_name=name,
-            recipe_version=1 if was is None else was.recipe_version + (0 if again else 1),
+            recipe_version=1 if was is None else was.recipe_version + 1,
             effective_from=since,
             yield_qty=body.yield_qty,
             status=body.status,
-            version=1 if was is None or not again else was.version + 1,
+            version=1,
             lines=lines,
         )
         self.recipes[body.target_id] = recipe
