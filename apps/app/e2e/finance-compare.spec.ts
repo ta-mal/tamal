@@ -489,6 +489,13 @@ for (const [name, size] of [
       await openSummary(page);
       const shot = async (what: string) => {
         await animationsEnded(page);
+        if (name === 'tablet') {
+          // one line, off and on: "+ Nuevo gasto" does not jump when the comparison is turned on
+          const tops = await page
+            .locator('.date-row-toggle, .date-row-end')
+            .evaluateAll((e) => e.map((x) => Math.round(x.getBoundingClientRect().top)));
+          expect(new Set(tops).size).toBe(1);
+        }
         expect(await outside(page)).toEqual([]);
         expect(await cutFields(page)).toEqual([]);
         if (SHOTS !== undefined)

@@ -17,19 +17,19 @@
   height: 44px;
 }
 .date-row-side select {
-  width: 176px;
-  padding: 0 34px 0 12px;
-  background-position: right 10px center;
+  width: 170px;
+  padding: 0 28px 0 12px;
+  background-position: right 8px center;
 }
 .date-row-dates {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   color: var(--muted-foreground);
 }
 .date-row-dates input {
   width: 140px;
-  padding-inline: 10px 6px;
+  padding-inline: 8px 4px; /* the whole date also where the letters are drawn wider (Linux) */
 }
 .date-row-side .field-error {
   flex: 1 0 100%;
@@ -37,6 +37,7 @@
 }
 .date-row-toggle {
   min-height: 44px;
+  padding-inline: 16px; /* with it, the whole row is one line at 1180 */
   white-space: nowrap;
 }
 .date-row-toggle .icon {
