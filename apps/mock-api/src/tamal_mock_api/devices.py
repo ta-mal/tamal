@@ -203,7 +203,9 @@ class DeviceState:
                 )
 
     def proof_failed(self, device_id: UUID, staff_id: UUID) -> None:
-        """Only for a person the server knows (a made-up id is never kept)."""
+        """Only for a person the server knows (a made-up id is never kept).
+
+        TODO: #2192 count a push's proof that does not check; prune old entries."""
         for key in ((device_id, staff_id), (_ANY_DEVICE, staff_id)):
             self.wrong_proofs.setdefault(key, []).append(_now())
 

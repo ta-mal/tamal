@@ -35,6 +35,15 @@ export const ANY_APPROVER_COUNT = 'any-approver';
  */
 export const sheetCount = (personId: string): string => `sheet:${personId}`;
 
+/** A new PIN for a person (a manager's reset) ends both their counts: sign-in and sheets. */
+export async function clearPersonTries(
+  counter: Pick<Tablet, 'clearTries'>,
+  personId: string,
+): Promise<void> {
+  await counter.clearTries(personId);
+  await counter.clearTries(sheetCount(personId));
+}
+
 /**
  * Who a PIN typed with nobody named can belong to (#1216, design 5.6): when every approver's PIN
  * has the same length (and the server keeps no two equal in a location), the PIN alone says who.
@@ -164,6 +173,7 @@ export function createAuthority(
           };
         }
         try {
+          // TODO: #2192 a right PIN clears the shared count: guesses at others can be reset by it
           await counter.clearTries(ANY_APPROVER_COUNT);
         } catch (error) {
           found.keys.proofKey.fill(0);

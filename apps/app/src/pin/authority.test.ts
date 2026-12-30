@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { PinVerifier, PosStaff } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { approverMode, createAuthority } from './authority';
+import { approverMode, clearPersonTries, createAuthority } from './authority';
 import { afterWrong, NO_TRIES, waitLeft, type Tries } from './throttle';
 
 interface Case {
@@ -215,6 +215,20 @@ describe('a manager PIN typed in a sheet never counts on their own sign-in (#219
     expect(await authority.waitOf(person({}))).toBe(0);
     expect(await authority.nextWaitOfAny()).toBe(120_000);
     expect(await authority.nextWaitOf(person({}))).toBe(120_000);
+  });
+});
+
+describe('a new PIN ends both counts of the person (#2190)', () => {
+  it('clears the sign-in count and the sheet count', async () => {
+    const count = counts();
+    const clock = { wall: Date.now(), mono: performance.now(), origin: performance.timeOrigin };
+    for (let i = 0; i < 5; i += 1) {
+      await count.startTry('m1', clock);
+      await count.startTry('sheet:m1', clock);
+    }
+    await clearPersonTries(count, 'm1');
+    expect(count.get('m1')).toEqual(NO_TRIES);
+    expect(count.get('sheet:m1')).toEqual(NO_TRIES);
   });
 });
 
