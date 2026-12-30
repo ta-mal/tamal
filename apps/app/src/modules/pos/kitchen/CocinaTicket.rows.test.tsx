@@ -31,7 +31,7 @@ function ticketOf(lines: KitchenLineView[]): KitchenTicketView {
   return {
     key: 'k',
     orderId: 'o',
-    order: { channel: 'dine_in', table_label: '3', name: null },
+    order: { channel: 'dine_in', table_label: '3', name: null, assigned_to: 'ana', folio: 'A-0001' },
     stationId: 's',
     sentAt: '2026-12-28T18:00:00Z',
     lineIds: lines.map((l) => l.id),
