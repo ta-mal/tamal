@@ -19,6 +19,7 @@ export function ElsewhereSection({
   weightItems,
   timeZone,
   labelId,
+  outDishes,
   onPick,
 }: {
   elsewhere: readonly Order[];
@@ -29,6 +30,8 @@ export function ElsewhereSection({
   weightItems: Parameters<typeof dishSummary>[1];
   timeZone: Parameters<typeof pickupClock>[1];
   labelId: string;
+  /** #1903: the sent dishes of an order that have since run out (none while the menu is unread). */
+  outDishes?: ((order: Order) => readonly string[]) | undefined;
   onPick: (order: Order) => void;
 }) {
   const [all, setAll] = useState(false);
@@ -66,6 +69,7 @@ export function ElsewhereSection({
                 wait={takeoutKitchen(order, now, kitchenOptions)}
                 summary={dishSummary(order, weightItems)}
                 pickup={pickupClock(order, timeZone)}
+                outDishes={outDishes?.(order)}
                 onOpen={onPick}
               />
             </li>

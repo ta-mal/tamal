@@ -238,6 +238,15 @@ _SETTINGS_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
+def _settings(s: Session) -> i.TenantSettings:
+    row = s.conn.execute(
+        "select settings, version, chart_colors from app.api_read_settings()"
+    ).fetchone()
+    if row is None:
+        raise not_found("settings")
+    return i.TenantSettings.model_validate({**row[0], "version": row[1], "chart_colors": row[2]})
+
+
 @router.get(
     "/settings", tags=["Settings"], summary="Read the restaurant's settings", **perm(P.catalog_read)
 )
@@ -245,10 +254,7 @@ def get_settings(s: UserSession) -> i.TenantSettings:
     """A restaurant that never saved them reads as the starter settings (IVA 16 %, tips, short
     reason lists in Mexican Spanish); its first `PATCH` saves them whole."""
     s.require(P.catalog_read)
-    row = s.conn.execute("select settings, version from app.api_read_settings()").fetchone()
-    if row is None:
-        raise not_found("settings")
-    return i.TenantSettings.model_validate({**row[0], "version": row[1]})
+    return _settings(s)
 
 
 @router.patch(
@@ -299,6 +305,7 @@ def update_settings(body: i.TenantSettingsUpdate, s: UserSession) -> i.TenantSet
             f"The settings are at version {version}.",
             SETTINGS_CHANGED_ES,
         )
+    settings = _settings(s)
     if outcome == "updated":
         if was_saved:
             keys = [k for k in new if new[k] != old[k]]
@@ -306,5 +313,7 @@ def update_settings(body: i.TenantSettingsUpdate, s: UserSession) -> i.TenantSet
                 audit(s, "settings.updated", "tenant", s.caller.tenant_id,
                       {k: old[k] for k in keys}, {k: new[k] for k in keys})  # fmt: skip
         else:
-            audit(s, "settings.saved", "tenant", s.caller.tenant_id, None, new)
-    return i.TenantSettings.model_validate({**new, "version": version})
+            colors = settings.chart_colors.model_dump(mode="json")
+            audit(s, "settings.saved", "tenant", s.caller.tenant_id, None,
+                  {**new, "chart_colors": colors})  # fmt: skip
+    return settings

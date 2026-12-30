@@ -1,6 +1,15 @@
 import type { MenuCategory } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { dishCounts, moveCategory, moveToFirst, orderedCategories } from './categories';
+import {
+  canMove,
+  canMoveFirst,
+  dishCounts,
+  moveCategory,
+  moveToFirst,
+  newCategoryOrder,
+  orderedCategories,
+  undoMoves,
+} from './categories';
 
 const cat = (id: string, name: string, sort_order = 0): MenuCategory => ({
   id,
@@ -55,6 +64,62 @@ describe('one place up or down', () => {
       { id: 't', sort_order: 2 },
     ]);
     expect(moveCategory(rows, 'b', 1)).toEqual([]);
+  });
+});
+
+describe('a hidden neighbour', () => {
+  const hid = (id: string, name: string, sort_order: number): MenuCategory => ({
+    ...cat(id, name, sort_order),
+    is_active: false,
+  });
+  const rows = [cat('t', 'Tacos', 1), hid('h', 'Antojos', 2), cat('b', 'Bebidas', 3)];
+
+  it('is skipped: the move changes what the tablet shows', () => {
+    // Bebidas up: past the hidden Antojos, so Tacos and Bebidas trade
+    expect(moveCategory(rows, 'b', -1)).toEqual([
+      { id: 'b', sort_order: 1 },
+      { id: 't', sort_order: 3 },
+    ]);
+    expect(moveCategory(rows, 't', 1)).toEqual([
+      { id: 't', sort_order: 3 },
+      { id: 'b', sort_order: 1 },
+    ]);
+  });
+
+  it('leaves nothing to do at the end of what the tablet shows', () => {
+    expect(moveCategory(rows, 't', -1)).toEqual([]);
+    expect(moveCategory(rows, 'b', 1)).toEqual([]);
+    expect(canMove(rows, 'b', 1)).toBe(false);
+    expect(canMove(rows, 'b', -1)).toBe(true);
+  });
+
+  it('does not stop "Poner primero" from reaching the first shown one', () => {
+    const more = [hid('h', 'Antojos', 0), cat('t', 'Tacos', 1), cat('b', 'Bebidas', 2)];
+    // Tacos keeps 1; Bebidas takes 0 (the hidden one's number is no tab, so it may share it)
+    expect(moveToFirst(more, 'b')).toEqual([{ id: 'b', sort_order: 0 }]);
+    expect(canMoveFirst(more, 'b')).toBe(true);
+    expect(canMoveFirst(more, 't')).toBe(false);
+    expect(canMoveFirst(more, 'h')).toBe(false);
+  });
+});
+
+describe('undoing a move', () => {
+  it('puts every changed row back on the number it had', () => {
+    const rows = [cat('t', 'Tacos', 1), cat('b', 'Bebidas', 2)];
+    const moves = moveCategory(rows, 'b', -1);
+    expect(undoMoves(rows, moves)).toEqual([
+      { id: 'b', sort_order: 2 },
+      { id: 't', sort_order: 1 },
+    ]);
+  });
+});
+
+describe('a new category', () => {
+  it('goes last: one after the highest number, hidden ones included', () => {
+    expect(newCategoryOrder([])).toBe(0);
+    expect(
+      newCategoryOrder([cat('t', 'Tacos', 1), { ...cat('h', 'X', 4), is_active: false }]),
+    ).toBe(5);
   });
 });
 

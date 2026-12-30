@@ -87,6 +87,7 @@ export const OPERATION_ACCESS = {
     idempotencyKey: false,
   },
   getLocation: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
+  getLocationTablets: { auth: 'userAuth', permission: 'pos.reopen', idempotencyKey: false },
   getLosses: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getMe: { auth: 'userAuth', permission: null, idempotencyKey: false },
   getMenuCategory: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },

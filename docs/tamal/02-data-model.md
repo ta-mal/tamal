@@ -661,7 +661,8 @@ New enums: `app.storage_area_kind (kitchen, bar, storeroom, other)`,
 `app.stock_movement_kind (opening_balance, purchase, purchase_reversal, sale, sale_return,
 production_in, production_out, waste, count_adjustment, manual_adjustment)`,
 `app.count_status (open, closed)`, `app.purchase_status (draft, confirmed, reversed)`,
-`app.expense_kind (fixed, variable)`, `app.recurring_period (weekly, biweekly, monthly)`. A
+`app.expense_kind (fixed, variable)`, `app.recurring_period (weekly, biweekly, monthly)`,
+`app.palette_color (naranja, lila, celeste, rosa, amarillo, azul, lima, arena, durazno, gris)`. A
 purchase's capture method is the existing `purchase_doc.kind` (`cfdi`, `nota_photo`, `manual`);
 the API calls `nota_photo` `photo`.
 
@@ -696,7 +697,7 @@ the API calls `nota_photo` `photo`.
 | `ingredient_import` | `created_by`, `ingredient_ids uuid[]`, `recipes jsonb` (`[{id, before: {version id: its effective_to}}]`) | #186. What one import of the spreadsheet created, to undo it; its prices carry `source_ref` = `import:<id>`. Undoing deletes the row. Class T, read with `inventory.read`; written by `app.import_ingredients` and `app.undo_ingredient_import` only. |
 | `purchase_order` | `location_id`, `supplier_id` (null = nobody said), `created_by`, `cancelled_at`, `cancelled_by` | TM-2069. What was asked of a supplier; it moves no stock, price or money. Class L, `purchasing.read`. |
 | `purchase_order_line` | `location_id`, `purchase_order_id`, `ingredient_id`, `qty`, `unit` (as ordered), `qty_base` (as the pack was then) | TM-2069. One per ingredient of the order. Same access. |
-| `expense_category` | `name`, `kind`, `is_active` | Class T. Seeded per tenant. |
+| `expense_category` | `name`, `kind`, `is_active`, `color app.palette_color` (TM-2056) | Class T. Seeded per tenant. A row made without a color gets the one its tenant uses least, in the palette's order. |
 | `expense` | `location_id`, `category_id`, `amount`, `business_date`, `payment_method`, `description`, `supplier_id`, `receipt_file_id`, `cash_movement_id` (unique), `purchase_line_id` (unique: the invoice line it was saved from, TM-202), `created_by` | Class L, and only for roles with `finance.read`. |
 | `recurring_expense` | `location_id`, `category_id`, `name`, `amount`, `period`, `proration` (`open_days`, `calendar_days`), `starts_on`, `ends_on` | Same access as `expense`. |
 | `payroll_entry` | `location_id`, `period_start`, `period_end`, `amount`, `area`, `note` | Same access as `expense`. |

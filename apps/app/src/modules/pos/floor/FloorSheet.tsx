@@ -2,6 +2,7 @@ import { hasPermission, type Order } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { FloorTable } from '../../../local/queries';
+import { SHEET, useBackAnswer } from '../../../shell/backGesture';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { counts } from '../order/lines';
@@ -32,6 +33,8 @@ interface SheetProps {
 export function Sheet({ title, subtitle, onClose, children, footer, action }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // TM-2140: the system Back closes the sheet before it leaves the screen under it.
+  useBackAnswer(onClose, SHEET);
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();

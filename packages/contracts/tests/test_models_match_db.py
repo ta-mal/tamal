@@ -59,6 +59,6 @@ def test_every_enum_has_the_database_labels(db_url: str) -> None:
         for name, cls in vars(models).items()
         if isinstance(cls, type) and issubclass(cls, enum.StrEnum) and cls is not enum.StrEnum
     }
-    assert len(expected) == len(modelled) == 38
+    assert len(expected) == len(modelled) == 39
     for name, labels in expected.items():
         assert [m.value for m in modelled[pascal(name)]] == labels, name
