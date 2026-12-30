@@ -55,7 +55,7 @@ describe('the empty search', () => {
     for (const query of ['cacahuate', 'Nuez', 'gluten', 'mariscos', 'ajonjoli']) {
       expect(isAllergenQuery(query)).toBe(true);
       const { title, body } = emptySearchText(query);
-      expect(`${title} ${body}`).not.toMatch(/escrito/i);
+      expect(`${title} ${body}`).not.toMatch(/escrito|menos letras|No encontré/i);
       expect(body).toMatch(/pregunta en cocina/i);
     }
   });
@@ -64,6 +64,6 @@ describe('the empty search', () => {
     expect(isAllergenQuery('tcos')).toBe(false);
     expect(isAllergenQuery('manitas')).toBe(false);
     expect(isAllergenQuery('mostazas')).toBe(true);
-    expect(emptySearchText('tcos').body).toMatch(/escrito/);
+    expect(emptySearchText('tcos').body).toMatch(/menos letras/);
   });
 });

@@ -33,19 +33,19 @@ const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: tr
 const background = (chip: Locator) =>
   chip.evaluate((node) => getComputedStyle(node).backgroundColor);
 
-/** Lit means the same background as a chip that is pressed elsewhere in the app (the primary green). */
+/** Lit means the same background as a chip that is pressed elsewhere in the app (`--selected`). */
 async function expectLit(chip: Locator, lit: boolean): Promise<void> {
-  const primary = await chip.page().evaluate(() => {
+  const selected = await chip.page().evaluate(() => {
     const probe = document.createElement('div');
-    probe.style.backgroundColor = 'var(--primary)';
+    probe.style.backgroundColor = 'var(--selected)';
     document.body.append(probe);
     const colour = getComputedStyle(probe).backgroundColor;
     probe.remove();
     return colour;
   });
   const now = await background(chip);
-  if (lit) expect(now).toBe(primary);
-  else expect(now).not.toBe(primary);
+  if (lit) expect(now).toBe(selected);
+  else expect(now).not.toBe(selected);
 }
 
 test.describe('the chosen split chip lights up (#1618)', () => {

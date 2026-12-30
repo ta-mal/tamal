@@ -18,6 +18,7 @@ import { applyPull, applySnapshot, clearLocal, readCursor, readHeld } from './ap
 import { cashPushOnItsWay } from './cashOutbox';
 import { localWrites } from './writes';
 import { type OutboxCounts, pushOnItsWay, readOutbox } from './outbox';
+import { type OutboxReport, outboxQuery, outboxReport } from './outboxReport';
 import { type PushApi, pushOutbox, StalledPushError } from './push';
 import { expireMarks } from './availability';
 import { noteServerTime, onServerClock, resetServerClock } from './serverClock';
@@ -38,7 +39,16 @@ import { noteScreens, resetScreens, shownStation } from './stationScreens';
 /** The calls the engine makes, so tests can answer them without HTTP. */
 export interface SyncApi extends PushApi {
   snapshot(locationId: string): Promise<PosSnapshot>;
-  pull(locationId: string, cursor: string, limit: number): Promise<PullResponse>;
+  /**
+   * #1927 (contract section 9): `outbox` is what this device has not sent yet, told on every
+   * pull, so a manager on another tablet sees it at closing (and the QR checkout's gate reads it).
+   */
+  pull(
+    locationId: string,
+    cursor: string,
+    limit: number,
+    outbox?: OutboxReport,
+  ): Promise<PullResponse>;
   /**
    * The server's clock as an answer of the current run said it (a snapshot's `generated_at`, a
    * page's `server_time`), for a QR hold it wrote (#908) and Caja's day (#1770). The engine calls
@@ -55,7 +65,7 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
     deviceId,
     snapshot: (locationId) =>
       api.call('getPosSnapshot', { query: { location_id: locationId }, timeoutMs: 30_000 }),
-    pull: (locationId, cursor, limit) => {
+    pull: (locationId, cursor, limit, outbox) => {
       // TM-2116: a device showing the Cocina screen names its station, so the server knows it.
       const screen = shownStation();
       return api.call('pullPosChanges', {
@@ -63,6 +73,7 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
           location_id: locationId,
           cursor,
           limit,
+          ...outboxQuery(outbox),
           ...(screen === null ? {} : { screen_station_id: screen }),
         },
       });
@@ -516,7 +527,10 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       if (forcedSnapshot && cursor !== null) snapshotDeferrals = 0;
       while (cursor !== null) {
         set({ phase: 'pulling' });
-        const page = await run.api.pull(run.locationId, cursor, PAGE_SIZE);
+        // #1927: read for each page, after this cycle's push: a sale made while a long pull runs
+        // is told at once (the QR checkout's gate reads it too)
+        const report = outboxReport(await readOutbox(db, run.locationId));
+        const page = await run.api.pull(run.locationId, cursor, PAGE_SIZE, report);
         // #1776: a page of a run `forget()` ended sets no clock: the reset stays
         if (!stillMine()) return;
         run.api.noteServerTime?.(page.server_time);
