@@ -31,6 +31,8 @@ export interface MenuEntry {
   soldOut?: SoldOut;
   /** #1877: what the menu says about the dish; Cocina's search finds an ingredient in it. */
   description?: string;
+  /** TM-2191: the station its ticket goes to; "Agotar" opens on the screen's own station's dishes. */
+  stationId?: string;
 }
 
 export interface MenuSection {
@@ -71,6 +73,7 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
       price: m.price,
       available,
       ...(m.description != null && m.description !== '' ? { description: m.description } : {}),
+      ...(m.station_id != null ? { stationId: m.station_id } : {}),
       // #1728: who marked it, since when, and when "Por hoy" ends (the "Agotados" list)
       ...(!available && m.sold_out != null ? { soldOut: m.sold_out } : {}),
     });

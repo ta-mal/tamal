@@ -736,6 +736,11 @@ a chip **Elegir los 3** ticks them all. Laura: Agotar, "aguacate", Elegir los 3,
 search: "Ningún platillo ni ingrediente se llama “x”.". Each dish is still its own sold-out fact, so
 nothing changes for the waiters' tablets.
 
+**The sheet opens on the screen's own station** (TM-2191, waiter loop r139, proposed, recommended
+default; design addition). Agotar opens on the first category that has a dish for the station on
+screen (Barra opens on Bebidas, Cocina on Tacos), and on today's first category when the station
+has none; the other categories stay one tap away and the search still covers the whole menu.
+
 **The morning notice** (#1740, proposed, recommended default "agotados-de-ayer"; design
 addition). The first time a manager (whoever holds `pos.sold_out`) opens **Mesas** in a business
 day and some "por hoy" dish came back, one quiet line sits over the floor (no modal, the tables
