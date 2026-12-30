@@ -1,7 +1,12 @@
 import type { StatementLines, StatementPeriod } from '@tamal/api-client';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Blocks } from './SummaryBoard';
+import { gapOf } from './periods';
 import { describe, expect, it } from 'vitest';
 import {
   compares,
+  comparisonNote,
   costDetail,
   costs,
   exactPesos,
@@ -237,6 +242,38 @@ describe('the words of a period', () => {
 });
 
 describe('compared with another period', () => {
+  it.each([
+    [true, false, 'Falta nómina: 28 – 30 dic 2026', 7_900_000, '<b>+$523</b>'],
+    [false, true, 'Falta nómina: 21 – 23 dic 2026', 8_000_000, '<b>−$477</b>'],
+    [true, true, 'Falta nómina: 28 – 30 dic 2026 y 21 – 23 dic 2026', 7_900_000, '<b>+$523</b>'],
+    [false, false, null, 7_900_000, '<b class="tone-good">+$523</b>'],
+  ] as const)(
+    'keeps the signed change (missing now: %s, before: %s)',
+    (here, there, notice, previousProfit, change) => {
+      const now = period('2026-12-28', '2026-12-30');
+      const before = period('2026-12-21', '2026-12-23', { net_profit: previousProfit });
+      if (here) now.quality.missing_es = ['Falta la nómina del 28 de diciembre'];
+      if (there) before.quality.missing_es = ['Falta la nómina del 21 al 23 de diciembre'];
+      const found = gapOf(now, before);
+      expect(comparisonNote(found, now, before, null)).toBe(notice);
+      const markup = renderToStaticMarkup(
+        createElement(Blocks, {
+          total: now,
+          against: { lines: before.lines, gap: found?.gap ?? null, days: null },
+          onAccount: () => undefined,
+        }),
+      );
+      expect(markup).toContain(change);
+    },
+  );
+  it('keeps the day counts beside a payroll warning across years', () => {
+    const now = period('2025-12-28', '2026-01-03');
+    const before = period('2025-12-01', '2025-12-03');
+    now.quality.missing_es = ['Falta la nómina del 1 de enero'];
+    expect(comparisonNote(gapOf(now, before), now, before, [7, 3])).toBe(
+      'Falta nómina: 28 dic 2025 – 3 ene 2026 · 7 contra 3 días',
+    );
+  });
   it('says the difference in whole pesos with its sign, and "Igual" when there is none', () => {
     expect(saidDifference(18_450_000, 17_120_000, null)).toBe('+$13,300');
     expect(saidDifference(100_000, 150_000, null)).toBe('−$500');

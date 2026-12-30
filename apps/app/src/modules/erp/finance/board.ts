@@ -2,7 +2,15 @@
 import type { PaletteColor, StatementLines, StatementPeriod } from '@tamal/api-client';
 import { shares } from '../../../ui/shares';
 import { upper } from './daily';
-import { addDays, type ChartUnit, difference, type Gap, type UnevenDays } from './periods';
+import {
+  addDays,
+  type ChartUnit,
+  datesText,
+  difference,
+  type Gap,
+  type gapOf,
+  type UnevenDays,
+} from './periods';
 import { terminalRows } from './statement';
 import { formatCentavos } from '../../../strings';
 import { SUMMARY_ES } from './summaryStrings';
@@ -180,7 +188,28 @@ export interface Against {
 }
 /** Whether a figure has one to compare with: the sales do without costs, never without data. */
 export const compares = ({ gap }: Against, isSales: boolean): boolean =>
-  gap === null || (isSales && (gap === 'no-costs' || gap === 'part-costs'));
+  gap === null || gap === 'payroll' || (isSales && (gap === 'no-costs' || gap === 'part-costs'));
+
+/** Each missing item refers to its full selected period in the comparison. */
+export function comparisonNote(
+  found: ReturnType<typeof gapOf>,
+  now: DateRange,
+  before: DateRange,
+  days: UnevenDays | null,
+): string | null {
+  const notes: string[] = [];
+  if (found !== null) {
+    const dates =
+      found.side === 'both'
+        ? SUMMARY_ES.before.both(datesText(now), datesText(before))
+        : datesText(found.side === 'now' ? now : before);
+    notes.push(SUMMARY_ES.gap[found.gap](dates));
+  }
+  if (days !== null && found?.gap !== 'no-data' && found?.gap !== 'no-sales') {
+    notes.push(SUMMARY_ES.before.days(...days));
+  }
+  return notes.join(' · ') || null;
+}
 
 const plus = (value: number, said: string): string => (value > 0 ? `+${said}` : said);
 /** "+$13,300", "−$500", or "Igual" when they are the same in whole pesos. */

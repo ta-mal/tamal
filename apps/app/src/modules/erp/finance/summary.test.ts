@@ -67,6 +67,13 @@ describe('missingItems', () => {
       ]).map((m) => m.to),
     ).toEqual(['expenses', null, null]);
   });
+  it('keeps the original payroll detail and action in Para revisar without a comparison', () => {
+    const text = 'Falta la nómina de Norte del 30 de noviembre al 6 de diciembre';
+    expect(missingItems([text, 'Falta el recibo de nómina'])).toEqual([
+      { text, to: 'expenses' },
+      { text: 'Falta el recibo de nómina', to: null },
+    ]);
+  });
   it('links only the missing payroll to the expenses section', () => {
     expect(
       missingItems([

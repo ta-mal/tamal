@@ -10,6 +10,11 @@
   gap: 14px;
   min-width: 0;
 }
+/* Keep the status in the accessibility tree while the comparison loads, without taking a row. */
+.finance .date-row-more.is-open p[role='status']:empty {
+  display: block;
+  position: absolute;
+}
 .finance-pill {
   margin: 0;
 }

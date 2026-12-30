@@ -15,7 +15,15 @@ import { useServerData } from '../../admin/kit';
 import { useUrlParam } from '../../../useUrlParam';
 import { PERIOD_WORDS, useDates } from '../useDates';
 import { BestWorstDishes } from './BestWorstDishes';
-import { type Against, compares, type CostColors, COST_KEYS, costs, STARTER_COLORS } from './board';
+import {
+  type Against,
+  compares,
+  comparisonNote,
+  type CostColors,
+  COST_KEYS,
+  costs,
+  STARTER_COLORS,
+} from './board';
 import { AccountPanel } from './Breakdown';
 import { DailyEntry, DailySummary } from './DailySummary';
 import { type ClosedDays, dayGoal } from './goals';
@@ -178,17 +186,7 @@ function PeriodSummary({
     mode === null || (before === null && past.failed !== null)
       ? null
       : { lines: before?.total.lines ?? null, gap, days };
-  const note =
-    before === null
-      ? null
-      : [
-          ...(gap === null
-            ? []
-            : [T.gap[gap](datesText(found?.side === 'now' ? range : compared))]),
-          ...(days === null || gap === 'no-data' || gap === 'no-sales'
-            ? []
-            : [T.before.days(...days)]),
-        ].join(' · ') || null;
+  const note = before === null ? null : comparisonNote(found, range, compared, days);
   // the goals are apart from the figures: when they fail, there is just no card of them
   const fetchGoals = useCallback(async () => {
     const [weeks, places] = await Promise.all([
