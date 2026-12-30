@@ -74,9 +74,12 @@ const EMPTY: Fields = {
   supplierName: '',
 };
 
+/** The API itself answered, not a proxy in front of it while it is away. */
+const answered = (error: unknown, ...statuses: number[]) =>
+  isApiError(error) && error.code !== 'bad_response' && statuses.includes(error.status);
 /** The server read this very request and refused it: an earlier try of it was not stored, or its
  * key would have answered. */
-const refused = (error: unknown) => isApiError(error) && [404, 409, 422].includes(error.status);
+const refused = (error: unknown) => answered(error, 404, 409, 422);
 
 function UnitSelect({
   label,
@@ -250,7 +253,7 @@ export function NewIngredientPanel({
       api.listAll('listStorageAreas'),
       canOrder
         ? api.listAll('listSuppliers').catch((error: unknown) => {
-            if (isApiError(error) && error.status === 404) return null;
+            if (answered(error, 404)) return null;
             throw error;
           })
         : null,

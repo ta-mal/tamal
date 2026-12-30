@@ -449,6 +449,55 @@ test('a server with no list of suppliers leaves only that field out', async ({ p
   await expect(row(page, 'Refresco de cola')).toContainText('8.52 L');
 });
 
+/** What a proxy says while the API is away: a 404 that is not the API's own. */
+const PROXY_404 = { status: 404, contentType: 'text/html', body: '<h1>404 Not Found</h1>' };
+
+test("a proxy's 404 does not hide the suppliers: it says so and asks again", async ({ page }) => {
+  let away = true;
+  await page.route(/\/v1\/suppliers(\?|$)/, (route) =>
+    away ? route.fulfill(PROXY_404) : route.fallback(),
+  );
+  await openInventory(page);
+  await page.getByRole('button', { name: 'Nuevo insumo', exact: true }).click();
+  const again = box(page).getByRole('button', { name: 'Intentar de nuevo' });
+  await expect(again).toBeVisible();
+  away = false;
+  await again.click();
+  await expect(box(page).getByLabel('Proveedor')).toBeVisible();
+});
+
+for (const step of ['ingredients', 'adjustments'] as const) {
+  test(`${step} is stored, its answer is lost and a proxy answers 404 to the retry: still not known`, async ({
+    page,
+  }) => {
+    await openInventory(page);
+    await openNew(page);
+    await fillBox(page);
+    let tries = 0;
+    await page.route(WRITES, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      if (!route.request().url().endsWith(`/${step}`)) return route.fallback();
+      tries += 1;
+      if (tries === 1) {
+        await route.fetch();
+        return route.abort();
+      }
+      return tries === 2 ? route.fulfill(PROXY_404) : route.fallback();
+    });
+    for (const n of [1, 2]) {
+      await save(page);
+      await expect.poll(() => tries).toBe(n);
+      await expect(box(page).getByRole('button', { name: 'Guardar', exact: true })).toBeEnabled();
+      await expect(box(page).getByLabel('Nombre')).toBeDisabled();
+      await expect(page.getByText(/se guardó sin su cantidad/)).toHaveCount(0);
+    }
+    await save(page);
+    await expect(page.getByText('Insumo guardado: Refresco de cola')).toBeVisible();
+    await expect(row(page, 'Refresco de cola')).toHaveCount(1);
+    await expect(row(page, 'Refresco de cola')).toContainText('8.52 L');
+  });
+}
+
 test('with two branches it says which one, and everything goes to it', async ({ page }) => {
   const other = '00000000-0000-4000-8000-000000002068';
   await page.route(/\/v1\/locations(\?|$)/, async (route) => {
