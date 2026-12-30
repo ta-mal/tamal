@@ -978,6 +978,14 @@ cajón."; never a drawer figure, 6.2). The bill stays closed and lists "Devuelto
 the corte prints **Devoluciones**. 5 taps and one PIN, where reopening, reversing, voiding and
 charging again took 24 taps and three PINs. Entry in `docs/decisions/pos-sync.md`.
 
+On a bill split into checks (#2019 "devolver-por-cuenta", proposed, recommended default, waiter
+loop r104): each dish chip has a second line with its seat and check ("Asiento 5 · Cuenta 2") and
+each payment chip its check ("Cuenta 2"); choosing a dish preselects the payment of its own check
+(none with several there), and a payment of another check than any chosen dish's asks first, the
+only payment left included ("Este platillo se cobró en
+la Cuenta 2 (Tarjeta $90.00). ¿Devolver en Tarjeta $140.00 de la Cuenta 3?", **Sí, devolver ahí**
+or **Cambiar**). "Por platillo" in Dividir cuenta names each dish's seat.
+
 **Devolver toda la cuenta** (#1851 "devolver-toda", proposed, recommended default, 2026-12-27,
 waiter loop r57, design addition): beside **Devolver un platillo** while the bill has something
 left to give back. The sheet says what goes back, one line per payment with its tip ("Tarjeta:

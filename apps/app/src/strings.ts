@@ -2070,6 +2070,23 @@ export const S = {
       ] as readonly { code: string; label: string }[],
       payment: 'Devolver en el cobro',
       paymentChip: (method: string, amount: string) => `${method} ${amount}`,
+      // DECISION (proposed, recommended default (waiter loop r104), 2026-12-29, #2019): on a bill
+      // split into checks each dish chip says its seat and check ("Asiento 5 · Cuenta 2"), each
+      // payment chip its check ("Cuenta 2"); a dish preselects its own check's payment, and a
+      // payment of another check asks first.
+      where: (parts: readonly string[]) => parts.join(' · '),
+      otherCheck: (several: boolean, where: string, paidWith: string | null, chosen: string) =>
+        `${several ? 'Estos platillos se cobraron' : 'Este platillo se cobró'} ${where}${
+          paidWith === null ? '' : ` (${paidWith})`
+        }. ¿Devolver en ${chosen}?`,
+      // "Tarjeta $140.00 de la Cuenta 3", "Tarjeta $140.00 de la cuenta de Asiento 3"
+      paymentOf: (payment: string, check: string) =>
+        check.startsWith('Cuenta ')
+          ? `${payment} de la ${check}`
+          : `${payment} de la cuenta de ${check}`,
+      otherCheckYes: 'Sí, devolver ahí',
+      otherCheckChange: 'Cambiar',
+      otherCheckFirst: 'Contesta si se devuelve en ese cobro para escribir el PIN.',
       back: (amount: string, how: 'card' | 'cash' | 'other', method: string) =>
         how === 'card'
           ? `Se devuelven ${amount} a la tarjeta`
