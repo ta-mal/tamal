@@ -47,6 +47,10 @@ PAIRING_ATTEMPTS = 5
 """Unknown pairing tokens allowed to one caller..."""
 PAIRING_WINDOW = dt.timedelta(minutes=10)
 """...in this long. Then `429`, until the oldest failure is this old."""
+PROOF_ATTEMPTS = 5
+"""#2190: PIN proofs that do not check, per device and person..."""
+PROOF_WINDOW = dt.timedelta(minutes=10)
+"""...in this long. Then `429`, until the oldest is this old."""
 STAFF_TOKEN_MINUTES = 10
 """How long the token of a PIN session works before the device asks for another."""
 PIN_SESSION_MAX = dt.timedelta(hours=12)
@@ -170,6 +174,30 @@ class DeviceState:
     device_scopes: dict[UUID, str | None] = field(default_factory=dict)
     """#1927: the `X-Mock-Scope` of a device's latest `/v1/pos/*` call, so a test's list of the
     location's tablets holds its own tablets alone (pairing with a fixed demo code has none)."""
+    wrong_proofs: dict[tuple[UUID, UUID], list[dt.datetime]] = field(default_factory=dict)
+    """#2190: when each (device, person) was sent a PIN proof that did not check."""
+
+    # Wrong PIN proofs ---------------------------------------------------------------------
+
+    def proof_gate(self, device_id: UUID, staff_id: UUID) -> None:
+        """#2190: a device that sent `PROOF_ATTEMPTS` proofs that did not check for one person
+        waits, right proof or not: a proof made from a guessed PIN is a guess at it, so this is
+        the server's own limit on guessing, whatever the tablet's lock allows."""
+        key = (device_id, staff_id)
+        recent = [t for t in self.wrong_proofs.get(key, []) if _now() - t < PROOF_WINDOW]
+        self.wrong_proofs[key] = recent
+        if len(recent) >= PROOF_ATTEMPTS:
+            wait = PROOF_WINDOW - (_now() - recent[0])
+            raise ApiError(
+                429,
+                ErrorCode.rate_limited,
+                "too many PIN proofs that do not check: wait before trying again",
+                "Demasiados intentos. Espera unos minutos.",
+                headers={"Retry-After": str(max(1, int(wait.total_seconds())))},
+            )
+
+    def proof_failed(self, device_id: UUID, staff_id: UUID) -> None:
+        self.wrong_proofs.setdefault((device_id, staff_id), []).append(_now())
 
     # Pairing codes ------------------------------------------------------------------------
 
@@ -403,12 +431,14 @@ class DeviceState:
         message = pin.session_message(
             session.id, session.staff_id, session.device_id, session.started_at
         )
+        self.proof_gate(caller.device.id, session.staff_id)  # #2190
         if (
             person is None
             or key is None
             or session.device_id != caller.device.id
             or not pin.verify(key, message, session.proof)
         ):
+            self.proof_failed(caller.device.id, session.staff_id)
             raise _unauthenticated("the PIN session's proof is not this person's on this device")
         age = _now() - session.started_at
         if known is None and abs(age) > PIN_FRESH:

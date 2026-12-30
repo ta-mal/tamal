@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Asked, AskedAny, Authority } from '../../../pin/authority';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import { readClock } from '../../../pin/throttle';
+import { nextWaitLine } from '../../../screens/forgotPin';
 import { S } from '../../../strings';
 import { messageOf } from '../useOrderActions';
 
@@ -28,6 +29,8 @@ export function useManagerPin(
   const [message, setMessage] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
   const [waitUntil, setWaitUntil] = useState(0);
+  // #2190: what one more wrong PIN would cost; said once the lock has ended.
+  const [nextMs, setNextMs] = useState(0);
   const [now, setNow] = useState(Date.now());
   const digits = useRef<number[]>([]);
   const waitMs = Math.max(0, waitUntil - now);
@@ -89,6 +92,11 @@ export function useManagerPin(
       if (stopped) return;
       startWait(Date.now(), left);
     });
+    void (manager === null ? authority.nextWaitOfAny() : authority.nextWaitOf(manager)).then(
+      (next) => {
+        if (!stopped) setNextMs(next);
+      },
+    );
     return () => {
       stopped = true;
     };
@@ -115,6 +123,9 @@ export function useManagerPin(
           setShake(true);
           startWait(Date.now(), asked.waitMs);
           setMessage(asked.waitMs > 0 ? null : S.lock.wrong(asked.triesLeft));
+          setNextMs(
+            await (manager === null ? authority.nextWaitOfAny() : authority.nextWaitOf(manager)),
+          );
         } else if (who === null) {
           asked.keys.proofKey.fill(0);
         } else {
@@ -170,7 +181,8 @@ export function useManagerPin(
     padSize,
     typed,
     busy,
-    message,
+    // #2190: once a lock has ended and nothing else is said, what one more wrong PIN costs.
+    message: message ?? (waitMs === 0 ? nextWaitLine(nextMs) : null),
     shake,
     waitMs,
     onDigit,

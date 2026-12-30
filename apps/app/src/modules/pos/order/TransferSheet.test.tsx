@@ -25,6 +25,8 @@ const authority = {
   waitOf: () => Promise.resolve(0),
   ask: () => Promise.reject(new Error('not used')),
   waitOfAny: () => Promise.resolve(0),
+  nextWaitOf: () => Promise.resolve(0),
+  nextWaitOfAny: () => Promise.resolve(0),
   askAny: () => Promise.reject(new Error('not used')),
 } as Authority;
 

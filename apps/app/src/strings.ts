@@ -383,6 +383,9 @@ export const S = {
       left === 1
         ? 'PIN incorrecto. Te queda 1 intento.'
         : `PIN incorrecto. Te quedan ${left} intentos.`,
+    // DECISION (proposed, recommended default, 2026-12-29, #2190 "pin-aviso", waiter loop r138):
+    // after a lock ends, the pad says what one more wrong PIN would make the person wait.
+    nextWait: (minutes: number) => `Un error más y esperas ${minutes} min.`,
     waitTitle: 'Demasiados intentos',
     wait: (name: string) => `${name} puede intentar de nuevo en`,
     // DECISION (proposed, recommended default, 2026-12-28, #1990, waiter loop r97): from the

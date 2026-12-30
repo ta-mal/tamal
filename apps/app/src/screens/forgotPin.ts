@@ -10,6 +10,10 @@ export const FORGOT_FROM = 2;
  * the wait, how long the whole wait is (1 min, then 2, 4, 8, 15) and the same way out. Generic:
  * it names no PIN and no one else.
  */
+export function nextWaitLine(nextMs: number): string | null {
+  return nextMs > 0 ? S.lock.nextWait(Math.max(1, Math.round(nextMs / 60_000))) : null;
+}
+
 export function forgotPinLine(tries: Tries, waitLeftMs: number): string | null {
   if (waitLeftMs > 0) return S.lock.forgotWait(Math.max(1, Math.round(tries.waitMs / 60_000)));
   return tries.wrong >= FORGOT_FROM ? S.lock.forgot : null;
