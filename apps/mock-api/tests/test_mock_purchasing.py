@@ -283,3 +283,18 @@ def test_the_same_goods_are_cancelled_with_the_save_or_nothing_is(shop: Shop) ->
 def test_the_list_is_of_one_location(shop: Shop) -> None:
     assert shop.call("GET", f"/purchases?location_id={LOC}")["items"]
     assert shop.call("GET", f"/purchases?location_id={uuid4()}")["items"] == []
+
+
+def test_a_supplier_as_the_real_api_answers(shop: Shop) -> None:
+    """TM-2223: no two active suppliers with one name, and only who may write writes."""
+    meat, market = demo.SUPPLIERS[:2]
+    said = f" {meat.name.upper()} ".replace(" ", "  ")
+    refused = shop.call("POST", "/suppliers", 409, json={"name": said})["error"]
+    assert refused["code"] == "conflict" and refused["message_es"].startswith("Ya hay un proveedor")
+    shop.call("PATCH", f"/suppliers/{market.id}", 409, json={"name": said})
+    shop.call("PATCH", f"/suppliers/{meat.id}", json={"name": said, "phone": "55 1"})
+    assert shop.call("POST", "/suppliers", 201, json={"name": "Otro"})["kind"] == "other"
+    shop.headers["Authorization"] = "Bearer mock-kitchen"
+    shop.call("POST", "/suppliers", 403, json={"name": "Otro más"})
+    shop.call("PATCH", f"/suppliers/{meat.id}", 403, json={"phone": "55 2"})
+    shop.call("DELETE", f"/suppliers/{meat.id}", 403)

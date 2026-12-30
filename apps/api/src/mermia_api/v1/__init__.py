@@ -39,6 +39,7 @@ from . import (
     staff_today,
     stock,
     stock_entries,
+    suppliers,
     voids_report,
 )
 
@@ -73,6 +74,7 @@ router.include_router(stock_entries.router)  # TM-184: goods in, waste and quick
 router.include_router(purchases.router)  # TM-202: purchases and a supplier's CFDI
 router.include_router(purchases.upload)
 router.include_router(purchase_orders.router)  # TM-2069: what was ordered and is still to come
+router.include_router(suppliers.router)  # TM-2223: who sells the ingredients
 router.include_router(reorder.router)  # TM-204: what to order from each supplier
 router.include_router(costing.router)  # TM-188: what each dish costs
 router.include_router(alerts.router)  # TM-212: what needs a look
