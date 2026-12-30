@@ -63,6 +63,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     (f"/v1/locations/{LOC}", {}),
     (f"/v1/locations/{LOC}/staff-today", {}),  # #1736: the owner, by default
     ("/v1/factura-requests", {}),  # #1904: the owner, by default
+    (f"/v1/locations/{LOC}/tablets", {}),  # #1927: the owner, by default
     ("/v1/staff", {}),
     (f"/v1/staff/{demo.ANA}", {}),
     ("/v1/devices", {}),

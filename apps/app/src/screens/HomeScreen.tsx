@@ -11,6 +11,8 @@ import { ClockRefused, measuredClockGap, PinAgain, type StaffTokens } from '../p
 import { lockAfterPinAgain } from '../pin/clockNote';
 import { serverClockMoves } from '../local/serverClock';
 import { ClockNote } from '../shell/ClockNote';
+import { useBackGuard } from '../shell/backGesture';
+import { ExitHint } from '../shell/ExitHint';
 import { connectionStatus } from '../connectivity/connectivity';
 import { useConnectivity } from '../connectivity/store';
 import { ConnectionNote } from '../shell/ConnectionNote';
@@ -20,6 +22,8 @@ import { LeaveButton } from './LeaveButton';
 import { Navigation } from '../shell/Navigation';
 import { goTo } from '../shell/reselect';
 import { SyncNote } from '../shell/SyncNote';
+import type { TabletsSource } from '../shell/TabletsPanel';
+import { maySeeTablets } from '../local/tablets';
 import { DrawerClosedChip } from '../shell/DrawerClosedChip';
 import { askFloatFocus, showsDrawerClosed, useDrawerState } from '../local/drawerState';
 import { useDestination } from '../shell/useDestination';
@@ -165,6 +169,8 @@ export function HomeScreen({
   // `GET /v1/me` answers); until then a cook is on Cocina.
   const preferred = destinations.some((d) => d.key === backTo) ? backTo : landingFor(destinations);
   const { current, go, moved } = useDestination(destinations, preferred);
+  // TM-2140: the system Back steps back inside the POS; a second one in a row leaves.
+  useBackGuard();
   const currentKey = current?.key ?? null;
   useEffect(() => {
     noteWhere({ destination: currentKey });
@@ -247,6 +253,16 @@ export function HomeScreen({
     }),
     [api, tokens, onLock, onDeviceError, paired.location, answered, permissions],
   );
+  // #1927 (proposed, "tablets-al-dia"): a manager's tap on the sync chip shows every tablet of
+  // the location. Only by the server's word for this session, and not while the clock is off
+  // (no token would come).
+  const tablets = useMemo<TabletsSource | null>(
+    () =>
+      clockOff === null && maySeeTablets(erp.permissions)
+        ? { load: () => erp.api.call('getLocationTablets', { path: { id: erp.location.id } }) }
+        : null,
+    [clockOff, erp],
+  );
 
   return (
     <Shell
@@ -283,7 +299,7 @@ export function HomeScreen({
         <p className="lead">{S.home.where(ROLE_ES[person.role], paired.location.name)}</p>
         <div className="greeting-notes">
           <ConnectionNote tablet />
-          <SyncNote />
+          <SyncNote tablets={tablets} />
           <DrawerClosedChip
             shown={drawerClosed}
             onOpen={() => {
@@ -294,6 +310,7 @@ export function HomeScreen({
           />
         </div>
       </header>
+      <ExitHint />
       <ClockNote offsetMs={clockOff} />
       {current === null ? (
         // Nothing of the POS for this person: the rest needs the server's answer first.

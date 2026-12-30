@@ -164,6 +164,12 @@ class DeviceState:
     staff_sessions: dict[UUID, PinSession] = field(default_factory=dict)
     session_scopes: dict[UUID, str | None] = field(default_factory=dict)
     """#1764: the `X-Mock-Scope` of the device a PIN session's token was given to."""
+    outbox: dict[UUID, tuple[int | None, dt.datetime]] = field(default_factory=dict)
+    """#1927: each device's latest pull report of its outbox (`outbox_count`, when), emptied when
+    a push begins, as the real server's `pos_device.outbox_*`."""
+    device_scopes: dict[UUID, str | None] = field(default_factory=dict)
+    """#1927: the `X-Mock-Scope` of a device's latest `/v1/pos/*` call, so a test's list of the
+    location's tablets holds its own tablets alone (pairing with a fixed demo code has none)."""
 
     # Pairing codes ------------------------------------------------------------------------
 

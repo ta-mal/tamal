@@ -18,9 +18,9 @@
   cursor: pointer;
 }
 .pos-check-pick[aria-pressed='true'] {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--selected-foreground);
 }
 .pos-check-pick[aria-pressed='true'] .pos-check-owed,
 .pos-check-pick[aria-pressed='true'] .pos-check-credit {

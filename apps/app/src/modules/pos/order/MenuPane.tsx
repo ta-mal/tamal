@@ -361,7 +361,14 @@ export function MenuPane({
     () => catalog.sections.filter((section) => section.items.length > 0),
     [catalog],
   );
-  const index = useMemo(() => indexMenu(sections.flatMap((section) => section.items)), [sections]);
+  const index = useMemo(
+    () =>
+      indexMenu(
+        sections.flatMap((section) => section.items),
+        catalog.groups,
+      ),
+    [sections, catalog.groups],
+  );
   const hints = useMemo(
     () =>
       new Map(
