@@ -67,6 +67,12 @@ async function openInventory(page: Page, who: 'gerente' | 'dueño' = 'dueño'): 
   await openPlace(page, 'Inventario');
   await expect(row(page, 'Aguacate Hass')).toBeVisible();
 }
+/** Agregar, for goods with no order. */
+async function openLoose(page: Page) {
+  await click(page, 'Agregar');
+  await page.getByRole('tab', { name: 'Sin pedido' }).click();
+  return sheet(page, 'Agregar');
+}
 async function openRecipes(page: Page): Promise<void> {
   await openInventory(page);
   await click(page, 'Recetas');
@@ -93,9 +99,8 @@ test.describe('Insumos (#184)', () => {
 
   test('goods in with IVA, then undone', async ({ page }) => {
     await openInventory(page);
-    await click(page, 'Llegó mercancía');
-    const box = sheet(page, 'Llegó mercancía');
-    await box.getByRole('button', { name: 'Guardar llegada' }).click();
+    const box = await openLoose(page);
+    await box.getByRole('button', { name: 'Agregar al inventario' }).click();
     await expect(box.getByText('Elige un insumo de la lista.')).toBeVisible();
     await box.getByRole('searchbox').fill('aguacate');
     await box.getByRole('searchbox').press('Enter');
@@ -113,7 +118,7 @@ test.describe('Insumos (#184)', () => {
     await expectCost(page, 'Aguacate Hass', '$100.00 por kg');
 
     // the box is remembered
-    await click(page, 'Llegó mercancía');
+    await openLoose(page);
     await box.getByRole('searchbox').fill('aguacate');
     await box.getByRole('button', { name: /^Aguacate/ }).click();
     await expect(box.getByRole('checkbox')).toBeChecked();
@@ -139,18 +144,17 @@ test.describe('Insumos (#184)', () => {
         await route.continue();
       }
     });
-    await click(page, 'Llegó mercancía');
-    const box = sheet(page, 'Llegó mercancía');
+    const box = await openLoose(page);
     await box.getByRole('button', { name: /^Aguacate/ }).click();
     await expect(box.getByLabel('¿Cuánto llegó? kg')).toBeFocused();
     await box.getByRole('radio', { name: 'g', exact: true }).check();
     await box.getByLabel('¿Cuánto llegó? g').fill('500');
     await box.getByLabel('¿Cuánto pagaste?').fill('40,5');
-    await box.getByRole('button', { name: 'Guardar llegada' }).click();
-    await expect(box.getByText(/^No se pudo guardar\. Revisa tu conexión/)).toBeVisible();
+    await box.getByRole('button', { name: 'Agregar al inventario' }).click();
+    await expect(box.getByText(/^No sabemos si se guardó\. Revisa tu conexión/)).toBeVisible();
     await expect(box.getByLabel('¿Cuánto pagaste?')).toHaveValue('40,5');
     fail = false;
-    await box.getByRole('button', { name: 'Guardar llegada' }).dblclick();
+    await box.getByRole('button', { name: 'Agregar al inventario' }).dblclick();
     await expect(row(page, 'Aguacate Hass')).toContainText('1.2 kg');
     await expectCost(page, 'Aguacate Hass', '$81.00 por kg');
     expect(keys).toHaveLength(2);
@@ -359,8 +363,9 @@ test.describe('the level of each insumo and its panel (#2067)', () => {
     await minus('panel');
     await box.getByRole('button', { name: 'Cerrar' }).click();
 
-    for (const action of ['Llegó mercancía', 'Merma']) {
-      await click(page, action);
+    for (const action of ['Agregar', 'Merma']) {
+      if (action === 'Agregar') await openLoose(page);
+      else await click(page, action);
       await sheet(page, action).getByRole('searchbox').fill('piña');
       await expect(sheet(page, action).getByRole('button', { name: /^Piña/ })).toHaveText('Piña—');
       await sheet(page, action).getByRole('button', { name: 'Cerrar' }).click();
@@ -915,7 +920,7 @@ test('the kitchen sees no costs, throws away and neither counts nor buys', async
   await expect(rows.first()).toBeVisible();
   await expect(list(page)).not.toContainText('$');
   await expect(list(page).getByRole('button')).toHaveCount(0);
-  for (const name of ['Llegó mercancía', 'Contar', 'Nuevo insumo', 'Recetas']) {
+  for (const name of ['Pedir', 'Agregar', 'Compras', 'Contar', 'Nuevo insumo', 'Recetas']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
   await click(page, 'Merma');
@@ -958,8 +963,7 @@ for (const [size, width, height] of [
       if (dir !== undefined) await page.screenshot({ path: `${dir}/${size}-${name}.png` });
     };
     await check('1insumos');
-    await click(page, 'Llegó mercancía');
-    let box = sheet(page, 'Llegó mercancía');
+    let box = await openLoose(page);
     await check('2llego');
     await box.getByRole('button', { name: /^Aguacate/ }).click();
     await box.getByLabel('¿Cuánto llegó? kg').fill('2');

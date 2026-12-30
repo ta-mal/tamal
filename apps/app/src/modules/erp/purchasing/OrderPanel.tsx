@@ -55,7 +55,7 @@ export function OrderPanel({
   const [typed, setTyped] = useState<Readonly<Record<string, Readonly<Record<string, Typed>>>>>({});
   const [added, setAdded] = useState<Readonly<Record<string, readonly string[]>>>({});
   const [sharing, setSharing] = useState<string | null>(null);
-  const { saving, failure, doubt, send } = useSendOnce(onExpired);
+  const { saving, failure, doubt, send, forget } = useSendOnce(onExpired);
   const { data, failed, reload, change } = useServerData<{
     suggestions: ReorderSuggestions;
     suppliers: Supplier[];
@@ -201,7 +201,10 @@ export function OrderPanel({
                 label={A.proveedores}
                 options={sellers.map((s) => ({ value: keyOf(s), label: s.name }))}
                 value={keyOf(seller)}
-                onChange={setAt}
+                onChange={(next) => {
+                  forget();
+                  setAt(next);
+                }}
               />
               {rows.length > 0 && (
                 <ul className="buy-rows" aria-label={A.insumos}>
@@ -211,7 +214,7 @@ export function OrderPanel({
                         <b>{item.name}</b>
                         <small>
                           {T.detalle(
-                            haveText(item.have, item.unit),
+                            item.have < 0n ? null : qtyText(item.have, item.unit),
                             item.max === null ? null : qtyText(item.max, item.unit),
                             onTheWay(item),
                           )}

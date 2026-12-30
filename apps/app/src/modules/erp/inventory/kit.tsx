@@ -1,6 +1,7 @@
 import {
   type InputHTMLAttributes,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -100,7 +101,10 @@ export function useSave(onExpired: () => void) {
       },
     );
   };
-  return { saving, failure, save };
+  const forget = useCallback(() => {
+    setFailure(null);
+  }, []);
+  return { saving, failure, save, forget };
 }
 
 /**
@@ -108,7 +112,7 @@ export function useSave(onExpired: () => void) {
  * change: the next `send` repeats that same request with its key, whatever it is given.
  */
 export function useSendOnce(onExpired: () => void) {
-  const { saving, failure, save } = useSave(onExpired);
+  const { saving, failure, save, forget } = useSave(onExpired);
   const [doubt, setDoubt] = useState(false);
   const sent = useRef<((key: string) => Promise<() => 'stay' | undefined>) | null>(null);
   const key = useRef(newIdempotencyKey());
@@ -138,7 +142,7 @@ export function useSendOnce(onExpired: () => void) {
       return done();
     });
   };
-  return { saving, failure: doubt ? T.errores.sinRespuesta : failure, doubt, send };
+  return { saving, failure: doubt ? T.errores.sinRespuesta : failure, doubt, send, forget };
 }
 
 /** "Merma guardada…" with Deshacer. `id`: of what it undoes, to take the notice away. */

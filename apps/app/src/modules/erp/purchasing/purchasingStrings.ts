@@ -19,9 +19,10 @@ export const PURCHASING_ES = {
     guardar: 'Hacer pedido',
     hecho: (who: string | null) => `Pedido guardado${who === null ? '' : `: ${short(who)}`}`,
     sinProveedor: 'Sin proveedor',
-    detalle: (have: string, max: string | null, coming: string | null) =>
+    /** `have` is null below zero: nobody knows. */
+    detalle: (have: string | null, max: string | null, coming: string | null) =>
       [
-        `Existencia ${have}`,
+        have === null ? 'Por contar' : `Existencia ${have}`,
         ...(max === null ? [] : [`máximo ${max}`]),
         ...(coming === null ? [] : [`por recibir ${coming}`]),
       ].join(', '),

@@ -320,3 +320,16 @@ def test_what_to_order_never_names_an_archived_supplier(shop: Shop) -> None:
     client.delete(f"/v1/suppliers/{made['id']}", headers=shop.headers)
     assert seller() is None
     shop.call("PATCH", f"/ingredients/{ID['Aguacate Hass']}", 422, json=own)
+
+
+def test_goods_in_sent_twice_enter_once(shop: Shop) -> None:
+    body = {
+        "location_id": str(LOC),
+        "ingredient_id": str(ID["Aguacate Hass"]),
+        "qty": "1",
+        "unit": "kg",
+        "paid": 8900,
+    }
+    shop.headers["Idempotency-Key"] = str(uuid4())
+    first = shop.call("POST", "/inventory/receipts", 201, json=body)
+    assert shop.call("POST", "/inventory/receipts", 201, json=body)["id"] == first["id"]

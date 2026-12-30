@@ -327,12 +327,12 @@ test.describe('the two sides (TM-2054)', () => {
   test('"Volver" goes back to the section too', async ({ page }) => {
     await signInDemo(page, 'dueño');
     await openPlace(page, 'Inventario');
-    await page.getByRole('button', { name: 'Compras', exact: true }).click();
+    await page.getByRole('button', { name: 'Recetas', exact: true }).click();
     // A tap on the place they are on changes nothing.
     await openPlace(page, 'Inventario');
     await openPlace(page, 'Mesas');
     await navigation(page).getByRole('button', { name: 'Volver a administración' }).click();
-    await expect(page.getByRole('list', { name: 'Compras', exact: true })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Recetas', exact: true })).toBeVisible();
     await openPlace(page, 'Costos');
     await page.getByRole('tab', { name: 'Precios de insumos' }).click();
     await openPlace(page, 'Mesas');
@@ -382,9 +382,11 @@ test.describe('the two sides (TM-2054)', () => {
   test('Compras and Estaciones are the same screens in their new place (C6)', async ({ page }) => {
     await signInDemo(page, 'gerente');
     await openPlace(page, 'Inventario');
-    await page.getByRole('button', { name: 'Compras', exact: true }).click();
+    await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await page.getByRole('tab', { name: 'Compras' }).click();
     await expect(page.getByRole('list', { name: 'Compras', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Subir factura' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await openPlace(page, 'Estaciones');
     await expect(page.getByRole('heading', { name: 'Estaciones', level: 1 })).toBeVisible();
     await expect(

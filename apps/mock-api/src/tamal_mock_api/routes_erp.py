@@ -351,7 +351,8 @@ def create_production_batch(
     **perm(P.purchasing_write),
 )
 def create_receipt(body: inv.ReceiptCreate, idempotency_key: IdempotencyKey = None) -> pu.Purchase:
-    return STATE.inventory.receive(body)
+    held, said = STATE.inventory, f"receipt {body.model_dump_json()}"
+    return purchasing.once(held, idempotency_key, said, lambda: held.receive(body))
 
 
 _WASTE_VALUE = "`value` is null for a caller without `costing.read`."

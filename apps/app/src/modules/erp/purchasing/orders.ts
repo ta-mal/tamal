@@ -17,6 +17,7 @@ import {
   shownUnit,
   toBase,
   typedCents,
+  unitsOf,
   wire,
 } from '../inventory/rules';
 import { PURCHASING_ES as T } from './purchasingStrings';
@@ -46,7 +47,7 @@ export interface Seller {
 
 /** The unit it is bought by: its usual pack, or the kilo, the litre or the piece. */
 const usual = ({ ingredient, unit }: Item): string =>
-  ingredient.purchase_units?.find((u) => u.is_default === true)?.name ?? big(unit);
+  shownUnit(ingredient.purchase_units?.find((u) => u.is_default === true)?.name ?? big(unit));
 
 export const blank = (item: Item): Ask => ({ item, start: { qty: '', unit: usual(item) } });
 
@@ -54,7 +55,7 @@ export const blank = (item: Item): Ask => ({ item, start: { qty: '', unit: usual
 function proposed(line: ReorderLine, { ingredient, unit }: Item): Typed {
   const packs = line.suggested_purchase;
   if (packs && ingredient.purchase_units?.some((u) => u.name === packs.unit_name))
-    return { qty: wire(micro(packs.qty) ?? 0n), unit: packs.unit_name };
+    return { qty: wire(micro(packs.qty) ?? 0n), unit: shownUnit(packs.unit_name) };
   const need = micro(line.suggested_qty) ?? 0n;
   const whole = unit === 'pza' ? ((need + ONE - 1n) / ONE) * ONE : need; // nobody sells half a piece
   return inUnit(ingredient, whole, [big(unit)]);
@@ -122,8 +123,8 @@ export function totalOf(rows: readonly Row[]): number | null {
 export function shareText(greeting: string, rows: readonly Row[]): string {
   const said = rows.map(({ item, qty, unit }) => {
     const base = toBase(item.ingredient, qty, unit);
-    const pack = item.ingredient.purchase_units?.some((u) => u.name === unit) === true;
-    const inside = pack && base !== null ? ` (${qtyText(base, item.unit)})` : '';
+    const inside =
+      base !== null && !unitsOf(item.unit).includes(unit) ? ` (${qtyText(base, item.unit)})` : '';
     return `- ${T.unidad(qty, unit)} de ${item.name}${inside}`;
   });
   return [greeting, '', ...said, '', 'Gracias.'].join('\n');

@@ -102,7 +102,7 @@ export function AddPanel({
   const [tried, setTried] = useState(false);
   const [open, setOpen] = useState<Open | null>(null);
   const [reading, setReading] = useState(false);
-  const { saving, failure, doubt, send } = useSendOnce(onExpired);
+  const { saving, failure, doubt, send, forget } = useSendOnce(onExpired);
   const cancelling = useSave(onExpired);
   const { data, failed, reload, change } = useServerData<{
     orders: PurchaseOrder[];
@@ -159,6 +159,13 @@ export function AddPanel({
     setOrderId(null);
     reload();
     return 'stay';
+  };
+  /** To another order or tab: what was said was about the one before. */
+  const go = (id: string | null, to: Tab = tab) => {
+    setTried(false);
+    forget();
+    setOrderId(id);
+    setTab(to);
   };
   const missed = () => {
     setTried(true);
@@ -301,8 +308,7 @@ export function AddPanel({
               id={`${formId}-${o.id}`}
               className="inv-row is-order"
               onClick={() => {
-                setTried(false);
-                setOrderId(o.id);
+                go(o.id);
               }}
             >
               <span>
@@ -337,7 +343,7 @@ export function AddPanel({
           if (doubt) onSaved();
           onClose();
         }}
-        {...(receives && {
+        {...((receives || failure !== null) && {
           footer: (
             <>
               {(failure !== null || (tried && order !== undefined && nothing)) && (
@@ -345,7 +351,7 @@ export function AddPanel({
                   {failure ?? T.nada}
                 </p>
               )}
-              {order !== undefined && (
+              {receives && order !== undefined && (
                 <button
                   type="button"
                   className="btn btn-outline"
@@ -357,10 +363,12 @@ export function AddPanel({
                   {O.cancelar}
                 </button>
               )}
-              <button type="submit" form={formId} className="btn btn-primary" disabled={saving}>
-                {saving && <Spinner />}
-                {saving ? INVENTORY_ES.shell.guardando : T.guardar}
-              </button>
+              {receives && (
+                <button type="submit" form={formId} className="btn btn-primary" disabled={saving}>
+                  {saving && <Spinner />}
+                  {saving ? INVENTORY_ES.shell.guardando : T.guardar}
+                </button>
+              )}
             </>
           ),
         })}
@@ -395,7 +403,7 @@ export function AddPanel({
                   });
                 }}
                 onBack={() => {
-                  setOrderId(null);
+                  go(null);
                 }}
               />
             ) : (
@@ -404,8 +412,7 @@ export function AddPanel({
                 options={TABS.filter((t) => canReceive || t.value !== 'loose')}
                 value={tab}
                 onChange={(next) => {
-                  setTried(false);
-                  setTab(next);
+                  go(null, next);
                 }}
               >
                 <div className="inv-panel buy-tab">
