@@ -73,13 +73,16 @@ test.describe('the system Back (TM-2140)', () => {
   test('on Mesas the first Back hints and a second one in a row leaves', async ({ page }) => {
     await giveOwnTable(page);
     await keepSalesOnTablet(page);
+    // A page to leave to: Firefox keeps no history entry for the blank page a tab starts on.
+    await page.goto('/icon-192.png');
+    const before = page.url();
     await pairByLink(page);
     await enter(page, 'Beto', '2222');
     await expect(page.locator('.pos-table').first()).toBeVisible();
     await page.goBack();
     await expect(hint(page)).toBeVisible();
-    expect(page.url()).not.toBe('about:blank');
+    expect(page.url()).not.toBe(before);
     await page.goBack();
-    await expect.poll(() => page.url()).toBe('about:blank');
+    await expect.poll(() => page.url()).toBe(before);
   });
 });

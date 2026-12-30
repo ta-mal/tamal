@@ -947,8 +947,11 @@
 .admin-role,
 .admin-pin {
   flex: 0 1 200px;
+  min-width: 0;
 }
 .admin-pin input {
+  /* its own width counts the letter spacing in Firefox: 72px past a 360px phone */
+  width: 100%;
   letter-spacing: 0.3em;
 }
 /* TM-694: which people to list, and the places a person works at (big targets, tablet first). */
