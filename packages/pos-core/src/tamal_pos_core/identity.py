@@ -187,18 +187,37 @@ def void_act(line_id: UUID, void: LineVoid) -> Act:
     return Act(void.by, void.at, void.authorized_by, void.authorization_proof, "void", line_id)
 
 
+def lost_line_discounts(pushed: Order, merged: Order) -> frozenset[UUID]:
+    """TM-2184: the lines whose pushed discount the merge did not keep: a stale copy that lost
+    to the server's later clock, or a carried one that lost to its source's later change
+    (`carry_follow`). Of an id pushed twice, its first copy, the one the merge keeps. Worked out
+    once, on the document as held (far-off instants at the calendar's edge, #1023), like
+    `merged`."""
+    kept = {line.id: line for line in merged.lines}
+    first: dict[UUID, OrderLine] = {}
+    for line in pushed.lines:
+        first.setdefault(line.id, line)
+    return frozenset(
+        line_id
+        for line_id, line in first.items()
+        if line.discount is not None and line_id in kept and kept[line_id].discount != line.discount
+    )
+
+
 def new_acts_of_order(
     stored: Order | None,
     pushed: Order,
     *,
     typed: Order | None = None,
     merged: Order | None = None,
+    lost: frozenset[UUID] = frozenset(),
 ) -> list[Act]:
     """What the pushed order says people did that the server did not have. `typed` (#931):
     `pushed` before its free texts were masked (#862). What is new is chosen on the masked
     `pushed`, against the masked `stored`; a discount's proof is checked against the words as
-    sent, so a discount with a masked note is no new act on every push. `merged` (TM-2184): the
-    order the merge made of them, so a line discount the merge did not keep is no act."""
+    sent, so a discount with a masked note is no new act on every push. TM-2184: `merged` is the
+    order the merge made, whose lines a carry is read from, and `lost` the lines whose pushed
+    discount it did not keep (`lost_line_discounts`), which are no act."""
     sent = typed or pushed
     # Masking keeps the lines in order and count; paired by place, not id, since a modified
     # device may repeat an id and the merge keeps the first.
@@ -243,7 +262,7 @@ def new_acts_of_order(
             and (had is None or had.discount != line.discount)
             # TM-2184: a discount the merge did not keep (a stale copy that lost to a later clock,
             # a carried one that lost to its source's later change) is no act.
-            and (line.id not in kept or kept[line.id].discount == line.discount)
+            and line.id not in lost
             and not _carried_as_it_was(line, had_lines, read_as)  # TM-2117
         ):
             acts += _discount(line.discount, "line_discount", line.id, written.discount)
