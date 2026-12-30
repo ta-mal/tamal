@@ -14,6 +14,8 @@ export const TODAY_ES = {
   sold: 'Vendido',
   bills: (n: number) => (n === 1 ? '1 cuenta cobrada' : `${n} cuentas cobradas`),
   tips: (amount: string) => `Propinas ${amount}`,
+  // TM-2030 (proposed, recommended default; waiter loop r105): under "Vendido", only with one
+  refunds: (amount: string) => `Devoluciones −${amount}`,
   byHour: 'Por hora',
   byWaiter: 'Por mesero',
   waiterLine: (bills: number, tips: string) =>
