@@ -1,6 +1,11 @@
 import type { Order } from '@tamal/api-client';
-import { useState } from 'react';
-import { readAnswered, remakesToTell, saveAnswered } from '../../../local/remakeAfterVoid';
+import { useRef, useState } from 'react';
+import {
+  answerAllowed,
+  readAnswered,
+  remakesToTell,
+  saveAnswered,
+} from '../../../local/remakeAfterVoid';
 import { S } from '../../../strings';
 import { usePosContext } from '../PosContext';
 import './remakeVoided.css';
@@ -20,10 +25,16 @@ interface Props {
 export function RemakeVoidedNotice({ order, onOrderAgain }: Props) {
   const pos = usePosContext();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(readAnswered);
+  const lastAnswer = useRef<number | null>(null);
   const notices = remakesToTell(order, pos?.deviceId, answered);
   if (notices.length === 0) return null;
-  const answer = (eventId: string) => {
+  /** False for the second tap of a double tap: the next notice has moved up under it. */
+  const answer = (eventId: string): boolean => {
+    const now = Date.now();
+    if (!answerAllowed(lastAnswer.current, now)) return false;
+    lastAnswer.current = now;
     setAnswered(saveAnswered(eventId));
+    return true;
   };
   return (
     <>
@@ -36,8 +47,7 @@ export function RemakeVoidedNotice({ order, onOrderAgain }: Props) {
               className="btn btn-primary"
               aria-label={S.pos.ticket.orderAgainSpoken(line.name)}
               onClick={() => {
-                answer(event.id);
-                onOrderAgain(line.id);
+                if (answer(event.id)) onOrderAgain(line.id);
               }}
             >
               {S.pos.ticket.orderAgain}

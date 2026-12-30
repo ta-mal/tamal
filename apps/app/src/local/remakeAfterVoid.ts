@@ -43,6 +43,18 @@ export function remakesToTell(
   );
 }
 
+/** As "Repetir"'s double-tap guard: taps on the notices closer than this are one tap. */
+export const ANSWER_GUARD_MS = 700;
+
+/**
+ * Whether a tap on a notice's answer counts: not within `ANSWER_GUARD_MS` of the last answer. An
+ * answer hides its notice and the next one moves up under the finger, so the second tap of a
+ * double tap would ring a dish nobody asked for.
+ */
+export function answerAllowed(lastAt: number | null, now: number): boolean {
+  return lastAt === null || now - lastAt >= ANSWER_GUARD_MS;
+}
+
 const KEY = 'tamal.remakeAfterVoid.answered';
 /** The newest answers kept: one service's worth, so the memory never grows without end. */
 const KEEP = 200;

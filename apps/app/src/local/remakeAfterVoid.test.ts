@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Order, OrderEvent, OrderLine } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { remakesAfterVoid, remakesToTell } from './remakeAfterVoid';
+import { ANSWER_GUARD_MS, answerAllowed, remakesAfterVoid, remakesToTell } from './remakeAfterVoid';
 
 /**
  * TM-2195 (proposed, recommended default, waiter loop r140): a "Rehacer" made after another tablet
@@ -23,7 +23,14 @@ const VECTORS = JSON.parse(
 ) as { lines: Record<string, string>; ids: Record<string, string>; cases: Case[] };
 
 const START = Date.UTC(2026, 11, 29, 20, 0, 0);
-const iso = (seconds: number) => new Date(START + seconds * 1000).toISOString();
+/** The instant `seconds` after the start, written to the microsecond ("…:20.000400Z"), so the
+ * tablet's own parsing of a time finer than a millisecond is what the sub-millisecond cases test. */
+function iso(seconds: number): string {
+  const micros = Math.round(seconds * 1_000_000);
+  const millis = Math.floor(micros / 1000);
+  const rest = String(micros - millis * 1000).padStart(3, '0');
+  return new Date(START + millis).toISOString().replace('Z', `${rest}Z`);
+}
 const TABLET_A = '00000000-0000-0000-0000-0000000000a1';
 const TABLET_B = '00000000-0000-0000-0000-0000000000b2';
 
@@ -87,6 +94,13 @@ describe('a Rehacer after another tablet voided the dish (TM-2195)', () => {
 
   const [first] = VECTORS.cases;
   if (first === undefined) throw new Error('No vectors.');
+
+  it('a tap right after an answer is the same double tap: ignored, the next notice kept', () => {
+    // The first tap hides its notice and the next one moves up under the finger.
+    expect(answerAllowed(null, 1_000)).toBe(true);
+    expect(answerAllowed(1_000, 1_000 + ANSWER_GUARD_MS - 1)).toBe(false);
+    expect(answerAllowed(1_000, 1_000 + ANSWER_GUARD_MS)).toBe(true);
+  });
 
   it('only the tablet that made the remake tells its waiter, until answered', () => {
     const order = orderOf(first, first.remakes);
