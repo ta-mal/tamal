@@ -148,11 +148,13 @@ export interface Filled {
 /**
  * #2206: what the sheet counts as filled in once its offer changes to `target`. A share held back
  * from growing stays the filled amount, so a later drop below it (another tablet's payment) still
- * follows down.
+ * follows down. A share that followed down to the due stays a share, so a dish added later never
+ * grows one guest's tap into the whole bill.
  */
 export function nextFilled(filled: Filled | null, target: number, isShare: boolean): Filled {
-  const held = filled !== null && filled.share && target > filled.amount;
-  return held ? filled : { amount: target, share: isShare };
+  const wasShare = filled?.share === true;
+  if (filled !== null && wasShare && target > filled.amount) return filled;
+  return { amount: target, share: isShare || wasShare };
 }
 
 /** One step of the amount when the offer changes: the new amount text (null: leave it) and filled. */

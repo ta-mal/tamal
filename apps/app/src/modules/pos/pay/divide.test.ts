@@ -217,6 +217,23 @@ describe('the amount follows what the sheet offers while nobody changed it (#220
     expect(amountText).toBe('21.66');
   });
 
+  it('a share that followed down to the due stays a share: a dish added later never grows it', () => {
+    // $100.00, guest 1 paid $33.34; the sheet filled $33.33 for guest 2
+    let amountText = '33.33';
+    let filled: Filled | null = share(3333);
+    const offer = (target: number, isShare: boolean) => {
+      const step = followStep(amountText, filled, target, isShare);
+      amountText = step.amountText ?? amountText;
+      filled = step.filled;
+    };
+    offer(2166, false); // another tablet took $45.00: $21.66 left, below the share
+    expect(amountText).toBe('21.66');
+    offer(6666, false); // a $45.00 flan: one guest's tap never becomes the whole $66.66
+    expect(amountText).toBe('21.66');
+    offer(1000, false); // and it still follows down when the due drops below it
+    expect(amountText).toBe('10.00');
+  });
+
   it('an amount the cashier typed or chose with a chip is never touched', () => {
     expect(followTarget('22.22', share(3333), 2000)).toBeNull();
     expect(followTarget('', due(10000), 3333)).toBeNull();
