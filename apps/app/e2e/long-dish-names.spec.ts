@@ -32,13 +32,17 @@ function drawn(name: Locator): Promise<string> {
 async function twoDishes(
   page: Page,
   caps = false,
+  wide = false,
 ): Promise<{ tag: string; chica: string; grande: string }> {
-  const tag = unique('Q').replace(' ', '');
+  // Letters only, so a name's width does not change from one run to the next.
+  const tag = unique('Q')
+    .replace(' ', '')
+    .replace(/\d/g, (digit) => 'abcdefghij'.charAt(Number(digit)));
   const text = (end: string) => `${tag} ${BASE} (${end})`;
   const [chica, grande] = [text('chica'), text('grande')].map((n) =>
     caps ? n.toUpperCase() : n,
   ) as [string, string];
-  made.push(...(await makeDishes(page, [chica, grande])));
+  made.push(...(await makeDishes(page, [chica, grande], wide ? { price: 125000 } : {})));
   return { tag, chica, grande };
 }
 
@@ -55,16 +59,18 @@ test.describe('long dish names keep their end (TM-2207)', () => {
     { width: 390, height: 844, caps: false },
     { width: 360, height: 640, caps: false },
     { width: 360, height: 640, caps: true },
+    { width: 360, height: 640, caps: false, wide: true },
   ]) {
     phoneTest(size);
   }
 
-  function phoneTest(size: { width: number; height: number; caps: boolean }): void {
-    test(`phone ${String(size.width)}x${String(size.height)}${size.caps ? ' (capitals)' : ''}: the two tiles read differently, in two rows, and the badge is by the price`, async ({
+  function phoneTest(size: { width: number; height: number; caps: boolean; wide?: boolean }): void {
+    const kind = size.caps ? ' (capitals)' : size.wide === true ? ' (a $1,250.00 dish)' : '';
+    test(`phone ${String(size.width)}x${String(size.height)}${kind}: the two tiles read differently, in two rows, and the badge is by the price`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
-      const { tag, chica, grande } = await twoDishes(page, size.caps);
+      const { tag, chica, grande } = await twoDishes(page, size.caps, size.wide === true);
       await openMenu(page, tag);
 
       const faceC = menu(page).locator('.pos-item', { hasText: chica });
@@ -95,16 +101,26 @@ test.describe('long dish names keep their end (TM-2207)', () => {
         faceC.locator('.pos-item-price').boundingBox(),
         faceC.locator('xpath=..').boundingBox(),
       ]);
-      expect(
-        b !== null && p !== null && Math.abs(b.y + b.height / 2 - (p.y + p.height / 2)),
-      ).toBeLessThan(4);
-      expect(b !== null && p !== null && b.x >= p.x + p.width - 1).toBe(true);
+      // Beside the price, or under it when the price leaves no room: never over it.
+      const beside = b !== null && p !== null && b.x >= p.x + p.width - 1;
+      const under = b !== null && p !== null && b.y >= p.y + p.height - 1;
+      expect(beside || under).toBe(true);
+      if (!size.wide) {
+        expect(beside).toBe(true);
+        expect(
+          b !== null && p !== null && Math.abs(b.y + b.height / 2 - (p.y + p.height / 2)),
+        ).toBeLessThan(4);
+      }
+      // Inside the tile.
+      expect(b !== null && after !== null && b.y + b.height <= after.y + after.height).toBe(true);
       expect(after?.height).toBe(tileHeight);
       expect((await nameC.boundingBox())?.height).toBe(box?.height);
 
       // The badge does not cover Nota or "...": the buttons' row has room for both.
       const acts = await faceC.locator('xpath=..').locator('.pos-tile-act').first().boundingBox();
       expect(b !== null && acts !== null && b.x + b.width <= acts.x).toBe(true);
+      // A price this wide ($1,250.00) ends within a pixel of Nota's edge, which has 6 px of air.
+      expect(p !== null && acts !== null && p.x + p.width <= acts.x + 1).toBe(true);
 
       // The end is not clipped by the two-row clamp: lifting the clamp adds no height.
       const lifted = await nameC.evaluate((el) => {

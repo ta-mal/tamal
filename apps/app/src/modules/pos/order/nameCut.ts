@@ -6,7 +6,7 @@
  * capital counts more than a small letter: a name over the limit is cut, a shorter one keeps the
  * CSS's own two-row clamp.
  */
-export const TILE_NAME_MAX = 28;
+export const TILE_NAME_MAX = 24;
 export const ROW_NAME_MAX = 40;
 
 const GAP = ' … ';
@@ -42,11 +42,14 @@ function tailOf(letters: string[]): string {
 export function cutMiddle(name: string, max: number): string | null {
   const full = name.trim();
   if (widthOf(full) <= max) return null;
-  const tail = tailOf(Array.from(full));
+  let tail = tailOf(Array.from(full));
+  // The end may take half the room at most (a bracket in capitals is wide).
+  while (widthOf(tail) > max / 2 && tail.includes(' ')) tail = tail.slice(tail.indexOf(' ') + 1);
+  while (widthOf(tail) > max / 2 && tail.length > 1) tail = Array.from(tail).slice(1).join('');
   const room = max - widthOf(tail) - widthOf(GAP);
   let start = '';
   for (const letter of full) {
-    if (widthOf(start + letter) > Math.max(room, 1)) break;
+    if (start !== '' && widthOf(start + letter) > room) break;
     start += letter;
   }
   // Back to the last whole word, unless that leaves almost nothing of the start.

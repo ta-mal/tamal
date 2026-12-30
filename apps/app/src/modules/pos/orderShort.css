@@ -34,9 +34,14 @@
     bottom: 0;
     left: 8px;
     display: flex;
+    flex-wrap: wrap;
+    align-content: center;
     align-items: center;
-    gap: 3px;
+    gap: 0 3px;
     height: var(--act);
+    /* Never under Nota and "..." (90 px at the right): a price too wide to leave the badge room
+       beside it (a $280 dish, a count of 10) puts the badge under the price, in the same row. */
+    max-width: calc(100% - 96px);
   }
   /* TM-2207: the count badge sits beside the price, in the buttons' row, so it never takes room
      from the name (it was in the corner, 68 px of the name's width). Small: a 360 px phone's
@@ -103,6 +108,7 @@
   }
   .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item .pos-item-foot {
     position: static;
+    max-width: none;
     height: auto;
     margin-top: 2px;
   }
