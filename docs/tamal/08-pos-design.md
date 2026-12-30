@@ -1049,6 +1049,11 @@ Wi-Fi message; on it with no answer from the printer gives the tablet's printer 
 
 Extras, notes and the PIN pad are bottom sheets on the phone; anchored sheets on the tablet.
 
+A dish's name is at most two rows on a phone's menu tile and in a tablet's order list (#1191); a
+name too long for them is cut in the middle ("Quesadilla de flor de … (chica)"), so its end
+stays in sight, and the full name stays for a screen reader. On a phone's tile the count badge
+sits beside the price, never over the name (TM-2207, proposed, recommended default, waiter loop r143).
+
 ## 8. Components
 
 New or changed; everything else is DESIGN.md's.

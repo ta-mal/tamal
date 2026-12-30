@@ -29,13 +29,40 @@
   .pos-order-body .pos-tile > .pos-item b {
     line-height: 1.2;
   }
-  .pos-order-body .pos-tile > .pos-item .pos-item-price {
+  .pos-order-body .pos-tile > .pos-item .pos-item-foot {
     position: absolute;
     bottom: 0;
     left: 10px;
     display: flex;
     align-items: center;
+    gap: 6px;
     height: var(--act);
+  }
+  /* TM-2207: the count badge sits beside the price, in the buttons' row, so it never takes room
+     from the name (it was in the corner, 68 px of the name's width). */
+  .pos-order-body .pos-tile > .pos-item .pos-item-badge {
+    position: static;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .pos-order-body .pos-tile > .pos-item:has(.pos-item-badge) b {
+    padding-right: 30px;
+  }
+  /* TM-2207: a name too long for two rows is drawn cut in the middle (its end stays in sight); the
+     full name stays in the element for a screen reader, at no size. Names that fit are untouched. */
+  .pos-order-body .pos-tile > .pos-item b[data-cut] {
+    font-size: 0;
+  }
+  .pos-order-body .pos-tile > .pos-item b[data-cut]::after {
+    content: attr(data-cut);
+    /* An empty alternative: a screen reader reads the full name, not this one. */
+    content: attr(data-cut) / '';
+    /* A block, so its lines have its own size's height (see orderFit.css). */
+    display: block;
+    font-size: 14px;
+    line-height: 1.2;
   }
   /* #1544: the "i" ends where the buttons' row begins, so it never covers the top of Nota or
      "..." (a one-line name's row is 28 px, a two-line one about 44). Proposed design departure
@@ -72,7 +99,7 @@
     justify-content: end;
     border-top: 1px solid var(--border);
   }
-  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item .pos-item-price {
+  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item .pos-item-foot {
     position: static;
     height: auto;
     margin-top: 2px;
