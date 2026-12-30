@@ -802,6 +802,15 @@ platillos: $X". Reportes on the tablet is no dead end: it says "Reportes complet
 (próximamente)." and offers **Ver Ventas de hoy** (1 tap). Cobrar's chips of an equal split say
 "Parte 1 de 3", as the strip does (§5.5).
 
+Design change (TM-2030, waiter loop r105, proposed, recommended default; not in the approved
+design). "Vendido" no longer keeps a refunded sale: it is the corte's "Venta neta (con IVA)", the
+sales less the dish refunds made that business day, so the phone at 23:00 and the paper corte the
+next morning say the same. When there is one, a line under the total says how much went back
+("Devoluciones −$85.00"); each hour takes a refund off in the hour it was made (an hour with only
+a refund shows its amount below zero and no bar), and each waiter's row takes it off the waiter
+whose payment it gave back, so the hours and the waiters still add up to "Vendido". "Lo más vendido
+hoy" keeps its own note ("No incluye $85.00 de platillos devueltos.").
+
 Design addition (#1970, waiter loop r90, proposed, recommended default "anulaciones-del-dia"; it shows
 what the order already records). Under the total, one closed line **Cancelaciones N $X** opens with
 one tap to each void of the day, as the corte's "Cancelaciones" group lists them: "1 Corona · Mesa 2
