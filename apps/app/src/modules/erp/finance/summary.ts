@@ -1,13 +1,11 @@
 /** The pure rules of Finanzas (#1111): the period, and how figures and changes are said. */
 import { formatCentavos } from '../../../strings';
+import type { DateRange } from '../../../ui/dates';
 
-export type Period = 'day' | 'week' | 'month' | 'year' | 'custom';
+export type { DateRange };
+export type Period = 'day' | 'week' | 'last-week' | 'month' | 'last-month' | 'year' | 'custom';
 /** The periods that end today and are named by it. */
 export type ShortPeriod = 'day' | 'week' | 'month';
-export interface DateRange {
-  start: string;
-  end: string;
-}
 /** What the previous window is, so the screen can name it ("vs el sábado pasado"). */
 export type PreviousKind = 'weekday' | 'week' | 'month' | 'before';
 const DAY = 86_400_000;
@@ -18,7 +16,8 @@ const utc = (s: string): number => {
 const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * Day: the business date. Week: its Monday to it. Month: the 1st to it. Year: 1 January to it
+ * Day: the business date. Week: its Monday to it. Month: the 1st to it. Year: 1 January to it.
+ * The last week and the last month are whole
  * (chosen dates are in `periods.ts`). `businessDate` is a plain
  * date, "2026-12-19" (see `FinanceSummary`, which works it out in the restaurant's zone).
  */
@@ -26,6 +25,14 @@ export function periodRange(period: Exclude<Period, 'custom'>, businessDate: str
   const end = utc(businessDate);
   const date = new Date(end);
   let start = end;
+  if (period === 'last-week') {
+    const sunday = end - (date.getUTCDay() || 7) * DAY;
+    return { start: iso(sunday - 6 * DAY), end: iso(sunday) };
+  }
+  if (period === 'last-month') {
+    const last = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 0);
+    return { start: `${iso(last).slice(0, 8)}01`, end: iso(last) };
+  }
   if (period === 'week') start = end - ((date.getUTCDay() + 6) % 7) * DAY;
   if (period === 'month') start = end - (date.getUTCDate() - 1) * DAY;
   if (period === 'year') start = Date.UTC(date.getUTCFullYear(), 0, 1);
@@ -172,15 +179,6 @@ export const monthShort = (date: string): string => MONTH_SHORT[Number(date.slic
 /** "14 dic" */
 export const dayMonth = (date: string): string =>
   `${String(Number(date.slice(8)))} ${monthShort(date)}`;
-const dayText = (date: string, withMonth: boolean): string =>
-  `${weekdayShort(date)} ${withMonth ? dayMonth(date) : String(Number(date.slice(8)))}`;
-/** "lun 14 – dom 20 dic"; one day alone "dom 20 dic"; across months each day says its month. */
-export function rangeText(range: DateRange): string {
-  if (range.start === range.end) return dayText(range.end, true);
-  const sameMonth = range.start.slice(0, 7) === range.end.slice(0, 7);
-  return `${dayText(range.start, !sameMonth)} – ${dayText(range.end, true)}`;
-}
-
 /** The statement's own `net_margin_pct` with one decimal, as `percentOf` writes one. */
 export const marginOf = (pct: string | null | undefined): string | null =>
   pct === null || pct === undefined

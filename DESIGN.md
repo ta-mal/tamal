@@ -364,6 +364,9 @@ What is quick to do opens over the page, never on another page. White, 540px wid
 ### Bars (`ui/GrowBar`)
 A solid fill on `--bar-track`, 14px tall with 6px corners (26px and 8px when it is split in parts, 10px when it goes under a name in a phone's row). Its colour is a level, a kind of cost, sales or profit. An optional 2px Ink line marks a value, such as a minimum. The words beside it say the figures; on a pastel split bar with room (Costos) they go on it, one at each end.
 
+### Dates (`ui/DateRow`)
+One line above the figures: a shortcut ("Esta semana"), its two dates in sight, and "Comparar" when the page has it. Pressed, "contra" unfolds in a second line (0.4s, at once with reduced motion) and the button says "Quitar". What else belongs to the page (location, main button) goes at its right end. Dates that cannot be asked for leave the figures alone and say why under them. On a phone each pair of dates has its own line.
+
 ### Navigation
 - **Rail:** 88px (76px on a POS tablet), a lucide icon with its name under it, every icon the same size and stroke; the active place is #0E6B53 with white text, and that mark travels to the next one (0.3s). Counts are pale maize pills. Punto de venta sits at the very bottom, under a line.
 - **Phone:** the same green in a fixed bottom bar with five places.

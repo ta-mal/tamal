@@ -1,43 +1,7 @@
 import { type CSSProperties, useId } from 'react';
 import { type DayBar, type MissingItem, type ShortPeriod, pesos } from './summary';
 import { compactPesos, goalProgress, shortfall } from './goals';
-import type { Gap } from './periods';
 import { SUMMARY_ES as T } from './summaryStrings';
-
-/** The chart's title with its Ventas | Utilidad switch. */
-export function ChartHead({
-  id,
-  title,
-  view,
-  onView,
-}: {
-  id: string;
-  title: string;
-  view: 'sales' | 'profit';
-  onView: (view: 'sales' | 'profit') => void;
-}) {
-  return (
-    <div className="finance-chart-head">
-      <p id={id} className="finance-block-title">
-        {title}
-      </p>
-      <div role="group" aria-label={T.chart.switch} className="finance-switch">
-        {(['sales', 'profit'] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={view === v}
-            onClick={() => {
-              onView(v);
-            }}
-          >
-            {T.chart.views[v]}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 const WEEKDAY = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -290,21 +254,5 @@ function GoalBars({
         )}
       </p>
     </>
-  );
-}
-
-/** Says why only part of the figures are compared (#1374). */
-export function GapNotice({ gap, name }: { gap: Gap | null; name: string }) {
-  if (gap === null || gap === 'unknown') return null;
-  const Name = name.charAt(0).toUpperCase() + name.slice(1);
-  const [title, why] = {
-    'no-costs': [T.gap.hasNoCosts(Name), T.gap.noCostsWhy],
-    'part-costs': [T.gap.partHasNoCosts(name), T.gap.partWhy],
-    'no-sales': [T.gap.noSalesTitle(Name), T.gap.noSalesWhy],
-  }[gap];
-  return (
-    <p className="finance-gap">
-      <strong>{title}.</strong> {why}
-    </p>
   );
 }

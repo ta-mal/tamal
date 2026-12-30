@@ -4,11 +4,9 @@ export const B = {
   line: 'Concepto',
   ofSales: '% de ventas',
   amount: 'Importe',
-  effect: 'Efecto',
-  change: 'Cambio',
-  noData: 'sin dato',
+  difference: 'Diferencia',
+  differencePerDay: 'Diferencia por día',
   ofSalesShort: (pct: string) => `${pct}% ventas`,
-  before: 'antes',
   hints: {
     net_sales: 'sin IVA',
     net_profit: 'antes de impuestos',

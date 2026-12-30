@@ -24,13 +24,8 @@ async function openFinance(page: Page): Promise<void> {
 }
 
 async function pickDates(page: Page, from: string, to: string): Promise<void> {
-  await page.getByRole('button', { name: /^Ver / }).click();
-  const panel = page.getByRole('dialog', { name: 'Periodo' });
-  await panel.getByRole('button', { name: 'Elegir fechas' }).click();
-  await panel.getByLabel('Desde').fill(from);
-  await panel.getByLabel('Hasta').fill(to);
-  await panel.getByRole('button', { name: 'Aplicar' }).click();
-  await expect(panel).toHaveCount(0);
+  await page.getByLabel('Desde', { exact: true }).fill(from);
+  await page.getByLabel('Hasta', { exact: true }).fill(to);
 }
 
 /** The mock's answer with something else in it. */
@@ -109,7 +104,7 @@ test('the days are the month of the last day chosen', async ({ page }) => {
   });
   await openFinance(page);
   await expect(page.getByTestId('lost')).toHaveText('$852.50');
-  await pickPeriod(page, 'Mes'); // it ends today too: the same days, not read again
+  await pickPeriod(page, 'Este mes'); // it ends today too: the same days, not read again
   await expect(page.getByTestId('lost')).toHaveText('$852.50');
   expect(new Set(asked)).toEqual(new Set(['?start=2026-12-01&end=2026-12-01']));
 
