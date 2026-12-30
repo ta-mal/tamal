@@ -9,6 +9,9 @@ import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb } from '../../../local/store';
+import { useStations } from '../../../local/useStations';
+import { useKitchenStaff } from '../../../local/useKitchen';
+import { kitchenMissingOf } from '../floor/kitchenWait';
 import { type CardTerminal, readCardTerminals, readTipPresets } from '../../../local/queries';
 import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
 import { payableChecks } from '../../../local/leftoverChecks';
@@ -40,6 +43,10 @@ import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
+import { DrawerAskChip, drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
+import { EarlyCashRow } from '../cash/EarlyCash';
+import { useDrawerState } from '../../../local/drawerState';
+import { useShiftCommands } from '../../../local/shiftStore';
 import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
@@ -350,6 +357,13 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   // runs behind keeps the stored stamp, and the join would never show.
   const [joined, setJoined] = useState<{ order: Order; over: Order } | null>(null);
   const order = joined !== null && joined.over === given ? joined.order : given;
+  // TM-1963: dishes sent to Cocina and not marked done, as the table's tile counts them.
+  const stations = useStations();
+  const kitchenStaff = useKitchenStaff();
+  const missing = useMemo(
+    () => kitchenMissingOf([order], Date.now(), { stations, kitchen: kitchenStaff }),
+    [order, stations, kitchenStaff],
+  );
   const checks = useMemo(() => payableChecks(order), [order]);
   const [joining, setJoining] = useState<ReadonlySet<string> | null>(null);
   const [checkId, setCheckId] = useState(checks[0]?.id ?? '');
@@ -362,6 +376,10 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const pos = usePosContext();
+  // #1954 (proposed, "caja-cerrada"): this tablet's drawer, for the cash asked with none open
+  const drawer = useDrawerState(pos?.deviceId ?? null);
+  const shiftCommands = useShiftCommands();
+  const [drawerAsking, setDrawerAsking] = useState(false);
   const inFlight = useRef(false);
   const amountField = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState(false);
@@ -487,7 +505,16 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
       );
   };
 
+  // #1954 (proposed, "caja-cerrada"): cash with this tablet's drawer closed offers the shift
+  const ask = drawerAsk(
+    drawer,
+    shiftCommands !== null && pos !== null && hasPermission(pos.permissions, 'pos.shift'),
+    form.method === 'cash' && form.app === undefined,
+  );
   const submit = () => {
+    // no drawer open anywhere: the charge waits for the opening above (security review R1),
+    // and says nothing about fields it hides (skeptic review R2)
+    if (ask === 'nowhere') return;
     quickDraft.current = null;
     setShown(true);
     if (qrHeld) return;
@@ -504,7 +531,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const tap = (tendered: string) => {
     set({ tenderedText: tendered });
     setShown(true);
-    if (qrHeld || commands === null || inFlight.current) return;
+    if (qrHeld || commands === null || inFlight.current || ask === 'nowhere') return;
     const taken = readDraft({ ...form, tenderedText: tendered }, checkDue, inUse);
     if (!taken.ok) return;
     if (!mayAllowBigTip && isBigTipOn(order, { ...taken.input, checkId: check.id })) {
@@ -576,12 +603,21 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
       title={T.title}
       subtitle={T.due(formatCentavos(check.totals.due))}
       onClose={onClose}
+      action={
+        <DrawerAskChip
+          ask={ask}
+          asking={drawerAsking}
+          onAsk={() => {
+            setDrawerAsking(true);
+          }}
+        />
+      }
       footer={
         <button
           type="submit"
           form={formId}
           className="btn btn-primary btn-pos pos-submit"
-          aria-disabled={!draft.ok || busy}
+          aria-disabled={!draft.ok || busy || ask === 'nowhere'}
         >
           <span>{T.confirm(formatCentavos(draft.ok ? draft.charged : need))}</span>
         </button>
@@ -603,6 +639,12 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
             data-testid="pay-send-note"
           >
             {sendNote.brief ?? sendNote.text}
+          </p>
+        )}
+        {missing > 0 && (
+          // TM-1963: the guest asked for the bill with a dish still in Cocina; nothing is blocked.
+          <p className="pos-kitchen-missing" role="status" data-testid="pay-kitchen-missing">
+            {T.kitchenMissing(missing)}
           </p>
         )}
         {qrHeld && (
@@ -828,7 +870,14 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           </div>
         )}
 
-        {form.method === 'cash' ? (
+        <OpenDrawerInline
+          state={drawer}
+          ask={ask}
+          asking={drawerAsking}
+          onOpen={(cents) => shiftCommands?.open(cents) ?? Promise.resolve()}
+          early={<EarlyCashRow deviceId={pos?.deviceId ?? null} />}
+        />
+        {ask === 'nowhere' ? null : form.method === 'cash' ? (
           <div className="pos-group pos-pay-row pos-pay-cash">
             <label className="pos-label" htmlFor={`${formId}-tendered`}>
               <span>{T.tendered}</span>
@@ -882,6 +931,9 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
                 ) : (
                   T.noChange
                 )
+              ) : draft.problem === 'cash_short' ? (
+                // #1924: the greyed Cobrar says why, before anybody taps it.
+                <span data-testid="cash-short">{T.short(formatCentavos(draft.missing ?? 0))}</span>
               ) : null}
             </p>
           </div>

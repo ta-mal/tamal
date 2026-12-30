@@ -82,6 +82,7 @@ import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './spl
 import {
   changeWaiter,
   discountedToCopy,
+  joinNeedsDiscount,
   leaveTable,
   mergeBlock,
   mergeNeedsManager,
@@ -90,6 +91,7 @@ import {
   sentToMove,
   setGuests,
   setName,
+  spreadsBillDiscount,
 } from './transferDocs';
 import {
   recordAllergyChecked,
@@ -101,9 +103,12 @@ import {
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund, recordWholeBillRefund, refundSigned } from './refundDocs';
 import { billNow } from './dishRefund';
+import { handsOutWithPayment, recordPickedUp } from './handedOutDocs';
+import { kitchenWaitOf } from '../modules/pos/floor/kitchenWait';
 import { type WholePart, wholeBillRefund } from './wholeBill';
 import {
   type Catalog,
+  readAwaitingPickup,
   readCatalog,
   readClosedChecks,
   readKitchenStaff,
@@ -121,6 +126,7 @@ import { copyPlan } from './foldIds';
 import { rescueStranded } from './foldRescue';
 import { joinTableBills } from './tableJoin';
 import { holdLines } from './lineHold';
+import { freesItself, releaseOrder } from './release';
 import { heldFromKitchen } from './pickup';
 import { recordKitchenFired, setPickup } from './pickupDocs';
 import { recordTableAllergy, type TableAllergyInput } from './tableAllergyDocs';
@@ -166,6 +172,13 @@ export interface DishInput {
    * happens, also when the line is refused.
    */
   priceApproval?: { staffId: string; keys: PinKeys };
+  /**
+   * TM-2117 (proposed): Cambiar on a dish with a discount whose price moves. The manager's PIN
+   * gives it again on the new line; `keys` makes that one proof and is zeroed whatever happens.
+   * Left out, a price approval's PIN serves (one PIN, not two), else the person must hold
+   * `pos.discount`. Ignored when the dish charges the same: the discount goes as it was.
+   */
+  discountApproval?: { staffId: string; keys: PinKeys };
 }
 
 /**
@@ -191,6 +204,8 @@ export interface OrderCommands {
       guests?: number | null;
       /** #1246: the name an order with no table opens with (said before the first dish). */
       name?: string | null;
+      /** #1817 "+ Agregar": the paid take-out this new bill goes out with. */
+      addOnOf?: string | null;
       /** #1883: the table note a table's order opens with (said before the first dish). */
       note?: string | null;
     },
@@ -199,8 +214,20 @@ export interface OrderCommands {
   ): Promise<Order>;
   /** A line nobody sent: another quantity, options, note or seat. */
   replaceDish(orderId: string, lineId: string, input: DishInput): Promise<Order>;
-  /** A line nobody sent, taken off the order. */
-  removeDish(orderId: string, lineId: string): Promise<Order>;
+  /**
+   * A line nobody sent, taken off the order. `free` (#1922, proposed, "liberar-mesa"): when it
+   * was the last dish of a table's bill nothing came of and the waiter set nothing else on it
+   * (`release.freesItself`), the table is freed in the same save (the bill is cancelled as a
+   * release); the trash and the 5 s Deshacer of a dish just added pass it. Left out: the bill
+   * stays open.
+   */
+  removeDish(orderId: string, lineId: string, options?: { free?: boolean }): Promise<Order>;
+  /**
+   * #1922 (proposed): "Liberar mesa" on the table's menu: an open table's bill with no dish left,
+   * nothing sent and no payment, is cancelled as a release (no manager). Refused otherwise
+   * (`table_not_empty`).
+   */
+  releaseTable(orderId: string): Promise<Order>;
   /**
    * #1241 "Repetir": the sent lines named come back as new unsent lines with the same options,
    * note and seat, at today's menu price; a dish sold out or gone is skipped and named. #1737:
@@ -555,6 +582,11 @@ export interface OrderCommands {
   setPickup(orderId: string, pickupAt: string | null): Promise<Order>;
   /** #1649 "Mandar ya": the held dishes go to the kitchen now (one `kitchen_fired` event). */
   fireKitchen(orderId: string): Promise<Order>;
+  /**
+   * #1817 "Entregar": each paid take-out named (a bag and its "+ Agregar" bills) is handed over,
+   * one `picked_up` each, no PIN (`pos.sell`). One already handed over is left as it is.
+   */
+  handOut(orderIds: readonly string[]): Promise<Order[]>;
   /**
    * #1649: prints the kitchen ticket of a `sent` event this tablet made while the order was held,
    * the same way "Enviar" prints, for the device's own timer (`ScheduledPrint`, mounted while
@@ -999,6 +1031,20 @@ async function forgetting<T>(input: DishInput, run: () => Promise<T>): Promise<T
     return await run();
   } finally {
     input.priceApproval?.keys.proofKey.fill(0);
+    input.discountApproval?.keys.proofKey.fill(0);
+  }
+}
+
+/**
+ * #920: the manager named to allow a discount must be active and hold `pos.discount` (the screen
+ * offers only those; the server flags `permission_missing` otherwise, but a tablet does not make
+ * the proof). Also for a discount given again on a changed dish (TM-2117).
+ */
+async function requireDiscountApprover(db: LocalDb, staffId: string): Promise<void> {
+  const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [staffId]);
+  const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+  if (person === null || !person.is_active || !hasPermission(person.permissions, 'pos.discount')) {
+    throw new PosError('authorization_needed', 'that person may not allow a discount');
   }
 }
 
@@ -1074,6 +1120,18 @@ function saveOrder(order: Order, nowMs: number): SqlStatement[] {
       params: [order.id, nowMs],
     },
   ];
+}
+
+/**
+ * #1817: the kitchen has nothing left for this order, as Mesas reads it (`kitchenWaitOf`): every
+ * dish sent to a kitchen marked Listo, or none sent there. A take-out held for later is not done.
+ */
+async function kitchenDone(db: LocalDb, order: Order, nowMs: number): Promise<boolean> {
+  const wait = kitchenWaitOf([order], nowMs, {
+    stations: await readStations(db),
+    kitchen: await readKitchenStaff(db),
+  });
+  return wait === null || wait.state === 'ready';
 }
 
 export function createOrderCommands(
@@ -1674,6 +1732,55 @@ export function createOrderCommands(
   }
 
   /**
+   * TM-2117 (proposed, recommended default): Cambiar moved the price of a dish with a discount
+   * (`replaceLine` refused it as `line_discounted`). The same kind, value and reason go on the new
+   * line, given by this person: allowed by the manager whose PIN is in `discountApproval` (or the
+   * price approval's, one PIN for both), with one proof for the new line's id and birth; or on
+   * the person's own name when they hold `pos.discount`. Otherwise still refused.
+   */
+  async function discountGivenAgain(
+    db: LocalDb,
+    order: Order,
+    lineId: string,
+    asked: Omit<LineInput, 'merge'>,
+    input: DishInput,
+    actor: Actor,
+  ): Promise<Order> {
+    const fixed = { ...asked, lineId: asked.priceApproval?.lineId ?? uuidv7(actor.now) };
+    // `replaceDish` copied the price approval's key here when no other PIN was typed.
+    const allowed = input.discountApproval;
+    if (allowed === undefined) {
+      if (!hasPermission(who.permissions, 'pos.discount')) {
+        throw new PosError('line_discounted', 'the new price needs a manager PIN for the discount');
+      }
+      return replaceLine(order, lineId, fixed, actor, {
+        authorizedBy: null,
+        authorizationProof: null,
+      });
+    }
+    await requireDiscountApprover(db, allowed.staffId);
+    // Validated first (no proof is made for a change that will be refused), then the one proof
+    // of exactly the discount the new line will carry, at its birth.
+    const checking = { authorizedBy: allowed.staffId, authorizationProof: 'checking' };
+    const draft = replaceLine(order, lineId, fixed, actor, checking);
+    const given = draft.lines?.find((line) => line.id === fixed.lineId)?.discount;
+    if (given == null) throw new PosError('invalid', 'the discount to prove was not made');
+    const proof = await proveDiscountAuthorization(
+      allowed.keys,
+      allowed.staffId,
+      actor.deviceId,
+      'line_discount',
+      fixed.lineId,
+      Date.parse(given.at),
+      discountSignedOf(given),
+    );
+    return replaceLine(order, lineId, fixed, actor, {
+      authorizedBy: allowed.staffId,
+      authorizationProof: proof,
+    });
+  }
+
+  /**
    * A discount or courtesy (#169, proposed). A person who holds `pos.discount` gives it on
    * their own name; anyone else passes a manager's PIN, which makes the one proof of this line
    * (or order) and instant and is zeroed whatever happens. With neither it is refused here;
@@ -1699,17 +1806,7 @@ export function createOrderCommands(
           }
           return apply(order, base, actor);
         }
-        // #920: the named manager must hold `pos.discount` (the screen offers only those; the
-        // server flags `permission_missing` otherwise, but a tablet does not make the proof).
-        const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [authorizer.staffId]);
-        const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
-        if (
-          person === null ||
-          !person.is_active ||
-          !hasPermission(person.permissions, 'pos.discount')
-        ) {
-          throw new PosError('authorization_needed', 'that person may not allow a discount');
-        }
+        await requireDiscountApprover(db, authorizer.staffId);
         const asked = { ...base, authorizedBy: authorizer.staffId };
         // Validated first (no proof is made for a discount that will be refused).
         const checked = apply(order, { ...asked, authorizationProof: 'checking' }, actor);
@@ -1823,6 +1920,7 @@ export function createOrderCommands(
               ...(target.channel === undefined ? {} : { channel: target.channel }),
               guests: table === null ? null : (target.guests ?? null),
               name: table === null ? (target.name ?? null) : null,
+              addOnOf: table === null ? (target.addOnOf ?? null) : null,
               note: table === null ? null : (target.note ?? null),
             },
             actor,
@@ -1841,13 +1939,34 @@ export function createOrderCommands(
         });
       }),
 
-    replaceDish: (orderId, lineId, input) =>
-      forgetting(input, () => {
+    replaceDish: (orderId, lineId, input) => {
+      // One PIN for both (TM-2117): the price proof zeroes its key, so the discount's proof
+      // signs with a copy taken first, zeroed with the others whatever happens.
+      const price = input.priceApproval;
+      const both: DishInput =
+        input.discountApproval !== undefined || price === undefined
+          ? input
+          : {
+              ...input,
+              discountApproval: {
+                staffId: price.staffId,
+                keys: { proofKey: Uint8Array.from(price.keys.proofKey) },
+              },
+            };
+      return forgetting(both, () => {
         requireSell(who);
-        return onOrder(orderId, async (order, actor, db) =>
-          replaceLine(order, lineId, await lineInput(db, input, actor), actor),
-        );
-      }),
+        return onOrder(orderId, async (order, actor, db) => {
+          const asked = await lineInput(db, both, actor);
+          try {
+            // A dish with no discount, or one that charges the same, needs nobody (TM-2117).
+            return replaceLine(order, lineId, asked, actor);
+          } catch (error) {
+            if (!(error instanceof PosError) || error.code !== 'line_discounted') throw error;
+            return discountGivenAgain(db, order, lineId, asked, both, actor);
+          }
+        });
+      });
+    },
 
     repeatRound: (orderId, lineIds, checkId) =>
       selling(async () => {
@@ -1866,8 +1985,17 @@ export function createOrderCommands(
         return { added: [], pieces: 0, skipped: [], ...held.result, order };
       }),
 
-    removeDish: (orderId, lineId) =>
-      selling(() => onOrder(orderId, (order, actor) => removeLine(order, lineId, actor))),
+    removeDish: (orderId, lineId, options) =>
+      selling(() =>
+        onOrder(orderId, (order, actor) => {
+          const after = removeLine(order, lineId, actor);
+          return options?.free === true && after !== order && freesItself(after)
+            ? releaseOrder(after, actor)
+            : after;
+        }),
+      ),
+    releaseTable: (orderId) =>
+      selling(() => onOrder(orderId, (order, actor) => releaseOrder(order, actor))),
 
     discountLine: (orderId, lineId, input) =>
       discounting(
@@ -1892,8 +2020,8 @@ export function createOrderCommands(
 
     // The payment that settles the last check closes the order in the same save.
     pay: async (orderId, { authorizer, ...base }) => {
-      try {
-        return await onOrder(orderId, async (order, actor, db) => {
+      const takePayment = async (order: Order, actor: Actor, db: LocalDb): Promise<Order> => {
+        {
           requirePay(who);
           const shift = await readPaymentShift(db, who.deviceId);
           if (shift === null) {
@@ -1938,6 +2066,21 @@ export function createOrderCommands(
             actor,
             shift.id,
           );
+        }
+      };
+      try {
+        return await onOrder(orderId, async (order, actor, db) => {
+          const paid = await takePayment(order, actor, db);
+          // #1817: a take-out paid when the kitchen has nothing left for it goes with its guest.
+          // "Entregar" is a selling act: a cashier without `pos.sell` leaves it to someone who has.
+          const closed = closeIfPaid(paid, actor);
+          if (
+            !hasPermission(who.permissions, 'pos.sell') ||
+            !handsOutWithPayment(order, closed, await kitchenDone(db, closed, actor.now))
+          ) {
+            return paid;
+          }
+          return recordPickedUp(closed, actor);
         });
       } finally {
         authorizer?.keys.proofKey.fill(0);
@@ -2362,6 +2505,26 @@ export function createOrderCommands(
     fireKitchen: (orderId) =>
       selling(() => onOrder(orderId, (order, actor) => recordKitchenFired(order, actor))),
 
+    handOut: (orderIds) =>
+      selling(async () => {
+        // Each bill of the bag on its own: one reopened on another tablet meanwhile (it is back in
+        // "Sin mesa") does not keep the others from going out; only when none could is it refused.
+        const done: Order[] = [];
+        let refused: PosError | null = null;
+        for (const orderId of orderIds) {
+          try {
+            done.push(await onOrder(orderId, (order, actor) => recordPickedUp(order, actor)));
+          } catch (failure) {
+            if (!(failure instanceof PosError) || failure.code !== 'not_awaiting_pickup') {
+              throw failure;
+            }
+            refused ??= failure;
+          }
+        }
+        if (done.length === 0 && refused !== null) throw refused;
+        return done;
+      }),
+
     // The device's own entry (a ticket for dishes already sent is no sale act): no person needed.
     printHeldKitchenForDevice: (orderId, eventId) => printHeld(orderId, eventId),
 
@@ -2404,8 +2567,13 @@ export function createOrderCommands(
           // #1096: the same question the server asks (a voided sent dish counts, and a manager's
           // own merge of a reopened check needs a PIN to sign its cancel).
           const needsVoid = mergeNeedsManager(source, hasPermission(who.permissions, 'pos.void'));
-          const needsDiscount =
-            discounted.length > 0 && !hasPermission(who.permissions, 'pos.discount');
+          // #2001: a discount on the whole target covers the dishes that come in: the same
+          // `pos.discount` as a dish discount that goes with its copy.
+          const needsDiscount = joinNeedsDiscount(
+            source,
+            target,
+            hasPermission(who.permissions, 'pos.discount'),
+          );
           if ((needsVoid || needsDiscount) && authorizer === undefined) {
             throw new PosError(
               'authorization_needed',
@@ -2480,6 +2648,22 @@ export function createOrderCommands(
                 );
               }
               input = { ...input, copyIds, discountsBy: authorizer.staffId, discountProofs };
+              if (spreadsBillDiscount(source, target)) {
+                // #2001: the join's own `merged_in` event, signed: its kind, the bill that
+                // stays, that bill's cycle and the instant of the merge.
+                const eventId = uuidv7(actor.now);
+                const proof = await proveEventAuthorization(
+                  key(),
+                  authorizer.staffId,
+                  actor.deviceId,
+                  eventId,
+                  actor.now,
+                  'merged_in',
+                  target.id,
+                  cancelCycle(target),
+                );
+                input = { ...input, billDiscount: { by: authorizer.staffId, eventId, proof } };
+              }
             }
           }
           // #1440: each copy's id is made from its dish and the target, as every fold's is, so a
@@ -2755,7 +2939,17 @@ export function createOrderCommands(
 
     closeAtZero: async (orderId) => {
       requirePay(who);
-      return onOrder(orderId, (order, actor) => closeAtZero(order, actor));
+      return onOrder(orderId, async (order, actor, db) => {
+        const closed = closeAtZero(order, actor);
+        // #1817: as Cobrar, a take-out the kitchen has nothing left for goes with its guest.
+        if (
+          !hasPermission(who.permissions, 'pos.sell') ||
+          !handsOutWithPayment(order, closed, await kitchenDone(db, closed, actor.now))
+        ) {
+          return closed;
+        }
+        return recordPickedUp(closed, actor);
+      });
     },
 
     reprintKitchen: async (orderId, stationId) => {
@@ -3510,6 +3704,32 @@ export function useVoidInfo(): VoidInfo {
     };
   }, [changes]);
   return info;
+}
+
+/**
+ * #1817: the take-outs paid before pickup that wait on Mesas ("Para llevar"), read again on a
+ * change, oldest first.
+ */
+export function useAwaitingPickup(): Order[] {
+  const changes = useChanges();
+  const [orders, setOrders] = useState<Order[]>([]);
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then((db) => readAwaitingPickup(db, Date.now()))
+      .then(
+        (found) => {
+          if (!stopped) setOrders(found);
+        },
+        () => {
+          if (!stopped) setOrders([]);
+        },
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [changes]);
+  return orders;
 }
 
 /** The checks closed in the last 12 hours on this tablet's location (#727), read again on a change. */

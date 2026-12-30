@@ -26,6 +26,19 @@
   margin: 0;
   color: var(--muted-foreground);
 }
+/* #1954 (proposed, "caja-cerrada"): cash taken here before the drawer opened, one row each */
+.cash-early {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cash-early-row {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+}
 .cash-head {
   display: flex;
   align-items: flex-start;
@@ -100,6 +113,7 @@
 }
 .cash-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
@@ -229,23 +243,30 @@
 
 .cash-count {
   display: grid;
-  /* One column: − count + needs the room (D23); the sheet scrolls. */
-  grid-template-columns: 1fr;
-  gap: 8px 16px;
+  /* One denomination a row: − count + needs the room (D23); the sheet scrolls. TM-2074: the
+     denominations' column grows with the system's text size, or − would cover them. */
+  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .cash-count li {
-  display: grid;
-  grid-template-columns: 90px 1fr;
-  align-items: center;
-  gap: 8px;
+  display: contents;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 .cash-count .pos-input {
   text-align: right;
+}
+/* TM-2074: with big text and the keyboard open, the head and the foot left the rows no height and
+   the save button fell outside: the rows keep some and the whole sheet scrolls. */
+.pos-sheet:has(.cash-count) {
+  overflow-y: auto;
+}
+.pos-sheet-box:has(.cash-count) {
+  grid-template-rows: auto minmax(120px, 1fr) auto;
 }
 /* D23: − count + per denomination; the buttons are finger-sized. */
 .cash-step {
@@ -270,6 +291,14 @@
 }
 .pos-sheet-foot:has(> .cash-total) {
   flex-wrap: wrap;
+}
+
+/* #1970: who closed the shift, under "Turno cerrado" */
+.cash-closed-by {
+  margin: -4px 0 0;
+  color: var(--muted-foreground);
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .cash-result {
@@ -303,7 +332,7 @@
   color: var(--destructive);
 }
 /* #1686: the shift's cases to review, each kind a closed group (56 px, the count in a pill, the
-   sum in mono) that opens in place to one row per case; a solid POS card, never glass. */
+   sum in even digits) that opens in place to one row per case; a solid POS card. */
 .corte-cases {
   display: grid;
   gap: 8px;
