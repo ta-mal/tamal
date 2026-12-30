@@ -73,11 +73,13 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 ### 2026-12-30 · Finanzas warns of missing payroll when comparing periods (TM-2234)
 
 - Status: active
-- Decided by: Arturo (issue #2234). The detail marked (proposed) is the TM-2234 branch's.
+- Decided by: Arturo (issue #2234). The points marked (proposed) are assumptions in the ticket.
 - Why: missing payroll can make profit look higher and turn an incomplete comparison into an apparent improvement.
 - What it means:
-  1. “Falta nómina” names the affected period or both periods, even when only one location lacks payroll. The board and “Cuenta completa” keep the signed difference without green or red. A sales-only comparison keeps its costs notice. With comparison off, “Para revisar” stays as it was.
-  2. (proposed) Show the current dates first and join both ranges with “y” in one notice beside the comparison.
+  1. Finanzas warns when either period lacks payroll, even for just one location. With comparison off, “Para revisar” stays as it was.
+  2. (proposed) “Falta nómina” shows the dates of the affected period. If both lack payroll, one notice names both periods, current dates first, joined by “y”.
+  3. (proposed) The board and “Cuenta completa” keep the signed profit difference without green or red while either period lacks payroll.
+  4. (proposed) When missing costs limit the comparison to sales, only the costs notice appears.
 - Links: #2234, #2059, `apps/app/src/modules/erp/finance/periods.ts`, `apps/app/e2e/finance-compare.spec.ts`.
 
 ### 2026-12-30 · A dish's recipe and its cost in the dish's panel (#2066)
@@ -747,7 +749,6 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Links: issues #1558, #215, `handoffs/waiter-loop/round-06.md`.
 
 ### 2026-12-26 The daily summary is one screen of Finanzas (#214)
-
 - Decided by: Arturo
 - Why: owners asked for yesterday already digested; a table of figures is Finanzas' own job.
 - What it means: money comes from one read of the income statement by day, so it cannot differ from Finanzas; a day without sales has no summary, the last one with sales is offered. The notice (with #213): 8:00, amounts shown on a locked phone unless the person hides them.

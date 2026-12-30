@@ -5,10 +5,10 @@ import { upper } from './daily';
 import {
   addDays,
   type ChartUnit,
+  type ComparisonGap,
   datesText,
   difference,
   type Gap,
-  type gapOf,
   type UnevenDays,
 } from './periods';
 import { terminalRows } from './statement';
@@ -192,7 +192,7 @@ export const compares = ({ gap }: Against, isSales: boolean): boolean =>
 
 /** Each missing item refers to its full selected period in the comparison. */
 export function comparisonNote(
-  found: ReturnType<typeof gapOf>,
+  found: ComparisonGap | null,
   now: DateRange,
   before: DateRange,
   days: UnevenDays | null,

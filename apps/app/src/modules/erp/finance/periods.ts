@@ -47,9 +47,15 @@ export function comparedPoints(
   return points;
 }
 
-/** Missing payroll changes only the colour of the difference. Other gaps limit the figures. */
+/** Gaps that limit which figures can be compared. */
 type BlockingGap = 'no-data' | 'no-sales' | 'no-costs' | 'part-costs';
+/** Missing payroll changes only the colour of the profit difference. */
 export type Gap = BlockingGap | 'payroll';
+
+export interface ComparisonGap {
+  gap: Gap;
+  side: 'now' | 'before' | 'both';
+}
 
 /** How the API's sentence for imported days starts (`app.read_income_statement`). */
 const IMPORTED = 'Sin costo de lo vendido';
@@ -80,12 +86,12 @@ export function comparisonGap(total: StatementPeriod): BlockingGap | null {
   return cost_of_goods === 0 && card_fees === 0 ? 'no-costs' : 'part-costs';
 }
 
-/** The gap of a comparison and whose it is: with costs missing on either side only the sales can
- *  be compared. A current period that has not sold yet is no gap. */
-export function gapOf(
-  now: StatementPeriod,
-  before: StatementPeriod,
-): { gap: Gap; side: 'now' | 'before' | 'both' } | null {
+/**
+ * Missing costs on either side limit the comparison to sales. The current period can still
+ * be compared without sales. If nothing blocks the comparison, report missing payroll for the
+ * affected period or 'both' when neither period has complete payroll.
+ */
+export function gapOf(now: StatementPeriod, before: StatementPeriod): ComparisonGap | null {
   const theirs = comparisonGap(before);
   if (theirs !== null) return { gap: theirs, side: 'before' };
   const ours = comparisonGap(now);

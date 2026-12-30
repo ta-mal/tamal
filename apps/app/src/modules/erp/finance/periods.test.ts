@@ -255,7 +255,7 @@ describe('what is missing from either period', () => {
     });
     expect(gapOf(partial, total(0, 0, 0, payroll))).toEqual({ gap: 'no-data', side: 'before' });
   });
-  it('compares everything when nothing was imported', () => {
+  it('does not treat missing payroll or missing recipes as a blocking gap', () => {
     expect(comparisonGap(total(1000, 300, 20, payroll))).toBeNull();
     // no costs but nothing imported: recipes are missing, which the screen says elsewhere
     expect(comparisonGap(total(1000, 0, 0))).toBeNull();

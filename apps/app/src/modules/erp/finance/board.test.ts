@@ -242,6 +242,24 @@ describe('the words of a period', () => {
 });
 
 describe('compared with another period', () => {
+  function checkChange(
+    now: StatementPeriod,
+    before: StatementPeriod,
+    notice: string | null,
+    change: string,
+  ) {
+    const found = gapOf(now, before);
+    expect(comparisonNote(found, now, before, null)).toBe(notice);
+    const markup = renderToStaticMarkup(
+      createElement(Blocks, {
+        total: now,
+        against: { lines: before.lines, gap: found?.gap ?? null, days: null },
+        onAccount: () => undefined,
+      }),
+    );
+    expect(markup).toContain(change);
+  }
+
   it.each([
     [true, false, 'Falta nómina: 28 – 30 dic 2026', 7_900_000, '<b>+$523</b>'],
     [false, true, 'Falta nómina: 21 – 23 dic 2026', 8_000_000, '<b>−$477</b>'],
@@ -254,18 +272,43 @@ describe('compared with another period', () => {
       const before = period('2026-12-21', '2026-12-23', { net_profit: previousProfit });
       if (here) now.quality.missing_es = ['Falta la nómina del 28 de diciembre'];
       if (there) before.quality.missing_es = ['Falta la nómina del 21 al 23 de diciembre'];
-      const found = gapOf(now, before);
-      expect(comparisonNote(found, now, before, null)).toBe(notice);
-      const markup = renderToStaticMarkup(
-        createElement(Blocks, {
-          total: now,
-          against: { lines: before.lines, gap: found?.gap ?? null, days: null },
-          onAccount: () => undefined,
-        }),
-      );
-      expect(markup).toContain(change);
+      checkChange(now, before, notice, change);
     },
   );
+  it('warns about missing payroll and keeps the change neutral even without sales now', () => {
+    const now = period('2026-12-28', '2026-12-30', {
+      net_sales: 0,
+      cost_of_goods: 0,
+      waste_value: 0,
+      gross_profit: 0,
+      expenses: 100_000,
+      payroll: 0,
+      card_fees: 0,
+      net_profit: -100_000,
+      net_margin_pct: null,
+    });
+    const before = period('2026-12-21', '2026-12-23', { net_profit: 7_900_000 });
+    now.quality.missing_es = ['Falta la nómina del 28 de diciembre'];
+    checkChange(now, before, 'Falta nómina: 28 – 30 dic 2026', '<b>−$80,000</b>');
+  });
+  it('names both years when both periods lack payroll', () => {
+    const now = period('2026-12-28', '2026-12-30');
+    const before = period('2025-12-28', '2025-12-30', { net_profit: 7_900_000 });
+    now.quality.missing_es = ['Falta la nómina del 28 de diciembre'];
+    before.quality.missing_es = ['Falta la nómina del 28 de diciembre'];
+    checkChange(now, before, 'Falta nómina: 28 – 30 dic 2026 y 28 – 30 dic 2025', '<b>+$523</b>');
+  });
+  it('shows only the costs notice when costs are missing now and payroll was missing before', () => {
+    const now = period('2026-12-28', '2026-12-30', { cost_of_goods: 0, card_fees: 0 });
+    const before = period('2026-12-21', '2026-12-23');
+    now.quality.missing_es = [
+      'Sin costo de lo vendido ni comisiones del 28 al 30 de diciembre (ventas importadas de Soft Restaurant)',
+    ];
+    before.quality.missing_es = ['Falta la nómina del 21 al 23 de diciembre'];
+    expect(comparisonNote(gapOf(now, before), now, before, null)).toBe(
+      'Sin costos: 28 – 30 dic 2026',
+    );
+  });
   it('keeps the day counts beside a payroll warning across years', () => {
     const now = period('2025-12-28', '2026-01-03');
     const before = period('2025-12-01', '2025-12-03');
