@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
-from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
+from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page, PaletteColor
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import alerts, costs, demo, ingredient_import, losses, purchasing
 from tamal_mock_api.costs import SeesCosts, Spends
@@ -30,7 +30,7 @@ from tamal_mock_api.kit import (
 )
 from tamal_mock_api.routes_core import me_of
 from tamal_mock_api.state import STATE
-from tamal_pos_core import day_sales
+from tamal_pos_core import day_sales, day_voids
 from tamal_pos_core.context import business_date
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer), Depends(in_scope)])
@@ -766,6 +766,12 @@ def get_dish_cost(
 
 FINANCE = "Finance"
 
+
+def _least_used_color() -> PaletteColor:
+    used = [c.color for c in demo.EXPENSE_CATEGORIES]
+    return min(PaletteColor, key=used.count)
+
+
 crud(
     router,
     "/finance/expense-categories",
@@ -779,7 +785,9 @@ crud(
     read=P.finance_read,
     write=P.finance_write,
     what_es="expense category",
-    build=lambda b: f.ExpenseCategory(id=uuid4(), version=1, **b.model_dump()),
+    build=lambda b: f.ExpenseCategory(
+        id=uuid4(), version=1, **{**b.model_dump(), "color": b.color or _least_used_color()}
+    ),
 )
 
 
@@ -1076,7 +1084,12 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     "refunded units out) and `net_sales` what they sold for, most units first, then the most "
     "money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the "
     "rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on "
-    "a day one shift sold the total is its corte's.",
+    "a day one shift sold the total is its corte's. Since TM-2030 (proposed), for `hour` and "
+    "`staff` the total and each row also carry `dish_refunds`: what the dish refunds made on "
+    "those days gave back (the corte's rule, a dish refunded today of a bill up to 7 days old "
+    "included), in the local hour of the refund and off the waiter who held the table when "
+    "the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta "
+    "neta (con IVA)\" and the rows add up to the total's.",
     responses={
         404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
         422: {"model": ErrorResponse, "description": "`validation_error`."},
@@ -1120,9 +1133,65 @@ def get_sales_report(
         end=end,
         timezone=location.timezone,
         names=STATE.roster.names(),  # #1768: a waiter added in Personal by name too
+        cutoff=location.business_day_cutoff,  # TM-2030: the day a dish refund falls on
     )
     return f.SalesReport(
         location_id=demo.LOC, start=start, end=end, group_by=group_by, rows=rows, total=total
+    )
+
+
+@router.get(
+    "/reports/voids",
+    tags=["Reports"],
+    summary="The voids of business days, one row each",
+    description="Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; "
+    "support): anyone else is `403`. Since #1970 (proposed, recommended default "
+    '"anulaciones-del-dia"; waiter loop r90): every dish taken off after a station got it '
+    "(the corte's voids, `tamal_pos_core.day_voids`) on the location's bills of those business "
+    "days, open ones too, oldest first: the corte's row (`VoidItem`: dish, units, gross, reason, "
+    "made or not, who took it off, who allowed it, when) and the bill's `table_label`. `count` "
+    "and `amount` cover every one; `items` keeps the most recent 200 (`items_omitted` the "
+    "rest); `staff_names` names each person a row names. `start` and `end` go together, or "
+    "neither: then the days are the location's business day now (the server's clock, as "
+    "`GET /v1/reports/sales`). A caller who can see more than one location names one.",
+    responses={
+        404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
+        422: {"model": ErrorResponse, "description": "`validation_error`."},
+    },
+    **perm(P.reports_read),
+)
+def get_voids_report(
+    auth: UserAuth,
+    start: Annotated[
+        dt.date | None,
+        Query(description="First business date, inclusive. Left out with `end`: today."),
+    ] = None,
+    end: Annotated[
+        dt.date | None,
+        Query(description="Last business date, inclusive. Left out with `start`: today."),
+    ] = None,
+    location_id: OptionalLocation = None,
+) -> f.VoidsReport:
+    me = me_of(auth.credentials if auth else "")
+    if P.reports_read not in me.permissions:
+        raise forbidden()
+    if (start is None) != (end is None):
+        raise ApiError(
+            422, ErrorCode.validation_error, "Send start and end together, or neither.",
+            "Indica las dos fechas, o ninguna para hoy.",
+            details=[ErrorDetail(field="start" if start is None else "end", message="missing")],
+        )  # fmt: skip
+    if location_id is not None and location_id != demo.LOC:
+        raise not_found("location")
+    location = STATE.location[1]
+    if start is None or end is None:
+        start = end = business_date(_now(), location.timezone, location.business_day_cutoff)
+    return day_voids.day_voids(
+        (order for _, order in STATE.orders.values() if order.location_id == demo.LOC),
+        location_id=demo.LOC,
+        start=start,
+        end=end,
+        names=STATE.roster.names(),
     )
 
 

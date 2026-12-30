@@ -17,6 +17,7 @@ import { TodayScreen } from './today/TodayScreen';
 import { QrToast } from './QrToast';
 import { UndoChargeToast } from './UndoChargeToast';
 import { DoubleChargeNotice } from './DoubleChargeNotice';
+import { ReleasedToast, type ReleasedNotice } from './ReleasedToast';
 import type { OrderTarget } from './useOrderActions';
 
 /** The POS family (tables, cash), downloaded the first time one of its places opens. */
@@ -45,6 +46,24 @@ export default function PosModule(props: ModuleScreenProps) {
   const noticeGone = useCallback(() => {
     setSentNotice(null);
   }, []);
+  // #1922: "Mesa 5 liberada · Deshacer", on the free table or back on Mesas.
+  const [released, setReleased] = useState<ReleasedNotice | null>(null);
+  const releasedGone = useCallback(() => {
+    setReleased(null);
+  }, []);
+  const onReleased = useCallback((notice: ReleasedNotice) => {
+    setReleased(notice);
+    // The screen is the table as before its first dish: free, a tap away from a new bill.
+    setFresh((n) => n + 1);
+    setOrdering({ orderId: null, tableId: notice.tableId, tableLabel: notice.tableLabel });
+  }, []);
+  const reopenReleased = useCallback((target: OrderTarget) => {
+    setFresh((n) => n + 1);
+    setOrdering(target);
+  }, []);
+  const releasedToast = (
+    <ReleasedToast notice={released} onGone={releasedGone} onOpen={reopenReleased} />
+  );
   if (floor && paired && ordering !== null) {
     return (
       <>
@@ -70,6 +89,7 @@ export default function PosModule(props: ModuleScreenProps) {
             });
             setOrdering(null);
           }}
+          onReleased={onReleased}
           onClosedAtZero={({ orderId, text }) => {
             // #1854: closed at $0.00 with one tap: back on Mesas, the toast says so and why.
             setSentNotice({ target: { ...ordering, orderId, pay: false, split: false }, text });
@@ -79,6 +99,7 @@ export default function PosModule(props: ModuleScreenProps) {
         <QrToast />
         <UndoChargeToast onOpen={setOrdering} />
         <DoubleChargeNotice />
+        {releasedToast}
       </>
     );
   }
@@ -86,6 +107,7 @@ export default function PosModule(props: ModuleScreenProps) {
   if (paired && floor) {
     built.floor = (
       <FloorScreen
+        toKitchen={props.toModule?.('kitchen')}
         onOrder={(target) => {
           // Another order was opened: the toast's way back to the old one is gone.
           setSentNotice(null);
@@ -103,6 +125,7 @@ export default function PosModule(props: ModuleScreenProps) {
       {paired && floor && <SoldOutNotice toKitchen={props.toModule?.('kitchen')} />}
       {paired && floor && <UndoChargeToast onOpen={setOrdering} />}
       {paired && floor && <DoubleChargeNotice />}
+      {paired && floor && releasedToast}
       {paired && floor && (
         <SentToast
           notice={sentNotice}

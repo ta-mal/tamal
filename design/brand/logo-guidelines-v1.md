@@ -5,6 +5,9 @@
 
 ---
 
+> [!IMPORTANT]
+> **Logo oficial desde el 29 dic 2026 (#2052):** el tamal de pie, en tres cuartos y mirando a la derecha (postura V1), con la paleta **Bosque & Lima** y la cinta **Coral Vivo**. Archivo maestro: [`apps/app/src/ui/logo.svg`](../../apps/app/src/ui/logo.svg), que la app usa en la barra y como favicon. Los íconos de instalación están en `apps/app/public`: 192 y 512 px, uno a sangre para Android (`maskable`) y 180 px para iOS. Lo demás de este documento es la exploración previa.
+
 ## 1. Posicionamiento y Referentes Estéticos
 
 | Eje | Definición |
@@ -112,9 +115,9 @@ flowchart LR
 
 ## 7. Próximos Pasos para Cerrar el Kit Final
 
-1. Elegir **1 ángulo ganador** (`M1`, `M2`, `V1`–`V5`) y **1 paleta oficial** desde el Brand Lab.
+1. ~~Elegir **1 ángulo ganador** y **1 paleta oficial**~~: V1 con Bosque & Lima (#2052).
 2. Generar el **paquete de entrega final**:
    - `tamal-icon.svg` (versión oficial a color).
    - `tamal-lockup-light.svg` y `tamal-lockup-dark.svg` (isotipo + tipografía `tamal`).
    - `tamal-thermal-bw.svg` (versión pura a 1 tinta para recibos).
-   - Set de *favicons* e íconos para macOS/iOS/Web (`16px`, `32px`, `180px`, `512px`).
+   - ~~Set de *favicons* e íconos~~: listo (#2052).

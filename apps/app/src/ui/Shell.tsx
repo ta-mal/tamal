@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Logo } from './Logo';
 
 interface ShellProps {
-  /** Who or where, on the right of the forest bar. */
+  /** Who or where, on the right of the green bar. */
   context?: { strong: string; rest?: string } | undefined;
   /** The branch on screen, beside the brand. */
   branch?: string | undefined;
@@ -19,7 +19,7 @@ interface ShellProps {
   children: ReactNode;
 }
 
-/** The forest shell with the glazed panel inside it (DESIGN.md, three layers). */
+/** The dark green shell with the pale panel beside it (DESIGN.md). */
 export function Shell({
   context,
   branch,

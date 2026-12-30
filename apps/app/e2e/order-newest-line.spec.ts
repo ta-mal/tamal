@@ -27,14 +27,16 @@ async function isShown(page: Page, row: Locator): Promise<boolean> {
 }
 
 test('the newest line of a long order is on screen after each tap', async ({ page }) => {
-  // A short tablet: five dishes do not fit in the lines' box.
+  // A short tablet: eight dishes do not fit in the lines' box.
   await page.setViewportSize({ width: 1024, height: 768 });
   const label = await giveOwnTable(page);
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
   if (first === undefined) throw new Error('The demo menu has no categories.');
   const stamp = unique('Plato').split(' ')[1] ?? 'x';
-  const names = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis'].map((n) => `${n}${stamp}`);
+  const names = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete', 'Ocho'].map(
+    (n) => `${n}${stamp}`,
+  );
   for (const name of names) {
     const made = await page.request.post('/v1/menu/items', {
       headers: OWNER,
