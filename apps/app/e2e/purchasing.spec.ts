@@ -254,11 +254,12 @@ test('the second invoice remembers; the first one again says it is already there
   // the storeroom has what came in the two: 0.7 + 9 + 20 kg
   await page.keyboard.press('Escape');
   await go(page, 'Inventario');
-  await expect(
-    page.getByRole('list', { name: 'Insumos', exact: true }).getByRole('button', {
-      name: /^Aguacate/,
-    }),
-  ).toHaveText(/29\.7 kg.*\$80\.10 por kg/);
+  const avocado = page
+    .getByRole('list', { name: 'Insumos', exact: true })
+    .getByRole('button', { name: /^Aguacate/ });
+  await expect(avocado).toContainText('29.7 kg');
+  await avocado.click();
+  await expect(sheet(page, 'Aguacate Hass')).toContainText('$80.10 por kg');
 });
 
 test('two lines with the same text are each asked, and notes of the server are read first', async ({

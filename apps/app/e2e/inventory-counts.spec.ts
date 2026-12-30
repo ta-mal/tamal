@@ -112,7 +112,14 @@ for (const [device, width, height] of [
     test('an ingredient opens from its difference', async ({ page }) => {
       await openCounts(page);
       await missing(page).getByRole('button').click();
-      await expect(page.getByRole('dialog', { name: 'Bistec de res' })).toBeVisible();
+      const panel = page.getByRole('dialog', { name: 'Bistec de res' });
+      await expect(panel).toBeVisible();
+      // counting it there makes a newer count, and the page stays on this one
+      await panel.getByLabel('Cantidad contada (kg)').fill('3');
+      await panel.getByRole('button', { name: 'Guardar', exact: true }).click();
+      await expect(panel).toHaveCount(0);
+      await expect(picker(page).locator('option')).toHaveCount(3);
+      await expect(page.getByText('Faltó $420.00')).toBeVisible();
     });
 
     test('counts now, sees it here, and undoes it', async ({ page }) => {

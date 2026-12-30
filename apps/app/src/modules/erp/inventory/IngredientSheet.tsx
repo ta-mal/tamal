@@ -1,50 +1,11 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import {
-  type BaseUnit,
-  decimal,
-  type Ingredient,
-  type IngredientUpdate,
-  newIdempotencyKey,
-  type StockMovement,
-} from '@tamal/api-client';
-import { useServerData } from '../../admin/kit';
-import { useBusinessDate } from '../finance/businessDay';
+import { type BaseUnit, decimal, type Ingredient, newIdempotencyKey } from '@tamal/api-client';
 import { INVENTORY_ES as T } from './inventoryStrings';
-import {
-  dayText,
-  Field,
-  FormSheet,
-  type InventoryAccess,
-  Loading,
-  Mark,
-  Num,
-  Pick,
-  useSave,
-} from './kit';
-import {
-  baseCost,
-  big,
-  inBig,
-  type Item,
-  maximumUnder,
-  micro,
-  per,
-  plain,
-  qtyText,
-  shownCost,
-  wire,
-  withMinimum,
-} from './rules';
+import { Field, FormSheet, type InventoryAccess, Num, Pick, useSave } from './kit';
+import { baseCost, big, micro, per, plain, wire } from './rules';
 
 const UNITS = Object.entries(T.insumo.unidades) as [BaseUnit, string][];
-const KIND: Partial<Record<StockMovement['kind'], keyof typeof T.insumo.movimiento>> = {
-  purchase: 'llego',
-  purchase_reversal: 'llego',
-  sale: 'venta',
-  sale_return: 'venta',
-  waste: 'merma',
-}; // the rest are adjustments, as after a count
 
 /** As typed: costs and minimums in kg, L or pieces. */
 interface Fields {
@@ -55,67 +16,17 @@ interface Fields {
   pct: string;
 }
 
-const LAST = 5;
+/** Another ingredient or preparation already has this name. */
+export const sameName = (all: readonly Ingredient[], name: string, id?: string) =>
+  all.find((i) => i.id !== id && i.is_active !== false && plain(i.name) === plain(name));
 
-/** The last movements of one ingredient. */
-function Movements({
-  access,
-  place,
-  item,
-}: {
-  access: InventoryAccess;
-  place: string;
-  item: Item;
-}) {
-  const { api, onExpired } = access;
-  const today = useBusinessDate();
-  const { data, failed, reload } = useServerData<StockMovement[]>(
-    async () => {
-      const query = { location_id: place, ingredient_id: item.id, newest_first: true, limit: LAST };
-      return (await api.call('listStockMovements', { query })).items;
-    },
-    item.id,
-    onExpired,
-    T.errores.cargar,
-  );
-  return (
-    <section className="inv-section">
-      <h3>{T.insumo.movimientos}</h3>
-      {data === null && <Loading failed={failed} reload={reload} />}
-      {data?.length === 0 && <p className="hint">{T.vacios.movimientos}</p>}
-      {data !== null && data.length > 0 && (
-        <ul className="inv-moves" aria-label={T.a11y.listaMovimientos}>
-          {data.map((m) => {
-            const qty = micro(m.qty_delta) ?? 0n;
-            const text = qtyText(qty < 0n ? -qty : qty, item.unit);
-            return (
-              <li key={m.id}>
-                <span>{T.insumo.movimiento[KIND[m.kind] ?? 'conteo']}</span>
-                <small>{dayText(m.business_date, today)}</small>
-                <span className="mono">
-                  <span className="sr-only">{(qty > 0n ? T.a11y.entro : T.a11y.salio)(text)}</span>
-                  <span aria-hidden="true">
-                    {qty > 0n ? '+' : ''}
-                    {qtyText(qty, item.unit)}
-                  </span>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
+/** What is left once clean, in millionths, is from 1 to 100 %. */
+export const badYield = (pct: bigint): boolean => pct < 1_000_000n || pct > 100_000_000n;
 
-/**
- * An ingredient: what is left, its name, cost and minimum, and its last movements. With no
- * `item` it makes a new one; from a recipe (`start`) it asks only for what the recipe needs.
- */
+/** A new ingredient; from a recipe (`start`) it asks only for what the recipe needs. */
 export function IngredientSheet({
   access,
   place,
-  item,
   start,
   all,
   onSaved,
@@ -123,21 +34,19 @@ export function IngredientSheet({
 }: {
   access: InventoryAccess;
   place: string;
-  item: Item | null;
   start?: { name: string; unit: BaseUnit };
   /** Every ingredient and preparation: two cannot share a name. */
   all: readonly Ingredient[];
   onSaved: (ingredient: Ingredient) => void;
   onClose: () => void;
 }) {
-  const { api, onExpired, canWrite, canSeeCosts } = access;
-  const was = item?.ingredient ?? null;
+  const { api, onExpired } = access;
   const [first] = useState<Fields>(() => ({
-    name: was?.name ?? start?.name ?? '',
-    unit: was?.base_unit ?? start?.unit ?? 'g',
-    cost: was?.current_cost == null ? '' : shownCost(was.current_cost, was.base_unit),
-    min: item?.min == null ? '' : inBig(wire(item.min), item.unit),
-    pct: was === null ? '100' : wire(micro(was.yield_pct) ?? 0n),
+    name: start?.name ?? '',
+    unit: start?.unit ?? 'g',
+    cost: '',
+    min: '',
+    pct: '100',
   }));
   const [form, setForm] = useState(first);
   const [tried, setTried] = useState(false);
@@ -146,14 +55,11 @@ export function IngredientSheet({
   const put = (change: Partial<Fields>) => {
     setForm((f) => ({ ...f, ...change }));
   };
-  const changed = (Object.keys(first) as (keyof Fields)[]).filter((k) => form[k] !== first[k]);
+  const dirty = (Object.keys(first) as (keyof Fields)[]).some((k) => form[k] !== first[k]);
 
   const name = form.name.trim();
   const unit = big(form.unit);
-  const twin = all.find(
-    (i) => i.id !== was?.id && i.is_active !== false && plain(i.name) === plain(name),
-  );
-  const over = maximumUnder(was?.levels, place, (micro(form.min) ?? 0n) * per(form.unit));
+  const twin = sameName(all, name);
   const pct = micro(form.pct) ?? 0n;
   const bad = {
     name:
@@ -162,47 +68,26 @@ export function IngredientSheet({
         : twin === undefined
           ? undefined
           : T.errores.nombreRepetido(twin.name),
-    // One that never had a cost can still change its name or minimum.
-    cost:
-      (micro(form.cost) ?? 0n) === 0n && (was === null || changed.includes('cost'))
-        ? T.errores.costo
-        : undefined,
-    pct: pct < 1_000_000n || pct > 100_000_000n ? T.errores.aprovecha : undefined,
+    cost: (micro(form.cost) ?? 0n) === 0n ? T.errores.costo : undefined,
+    pct: badYield(pct) ? T.errores.aprovecha : undefined,
   };
   const error: Partial<typeof bad> = tried ? bad : {};
 
   const submit = () => {
     setTried(true);
     if (bad.name !== undefined || bad.cost !== undefined || bad.pct !== undefined) return;
-    if (was !== null && changed.length === 0) {
-      onClose();
-      return;
-    }
     const min = wire((micro(form.min) ?? 0n) * per(form.unit));
-    const cost = baseCost(form.cost, form.unit);
-    const yieldPct = decimal(wire(pct));
     save(async () => {
-      let saved: Ingredient;
-      if (was === null) {
-        saved = await api.call('createIngredient', {
-          body: {
-            name,
-            base_unit: form.unit,
-            unit_cost: cost,
-            yield_pct: yieldPct,
-            ...(form.min === '' ? {} : { levels: withMinimum([], place, min) }),
-          },
-          idempotencyKey: key,
-        });
-      } else {
-        // Only what changed: an untouched cost keeps its hidden decimals.
-        const body: IngredientUpdate = { version: was.version };
-        if (changed.includes('name')) body.name = name;
-        if (changed.includes('cost')) body.unit_cost = cost;
-        if (changed.includes('pct')) body.yield_pct = yieldPct;
-        if (changed.includes('min')) body.levels = withMinimum(was.levels ?? [], place, min);
-        saved = await api.call('updateIngredient', { path: { id: was.id }, body });
-      }
+      const saved = await api.call('createIngredient', {
+        body: {
+          name,
+          base_unit: form.unit,
+          unit_cost: baseCost(form.cost, form.unit),
+          yield_pct: decimal(wire(pct)),
+          ...(form.min === '' ? {} : { levels: [{ location_id: place, min_qty: min }] }),
+        },
+        idempotencyKey: key,
+      });
       toast.success(T.avisos.insumoGuardado(saved.name));
       onSaved(saved);
       onClose();
@@ -211,109 +96,83 @@ export function IngredientSheet({
 
   return (
     <FormSheet
-      title={was?.name ?? T.insumo.tituloNuevo}
-      {...(canWrite ? { main: T.insumo.guardar } : {})}
-      dirty={changed.length > 0}
+      title={T.insumo.tituloNuevo}
+      main={T.insumo.guardar}
+      dirty={dirty}
       saving={saving}
       failure={failure}
       onSubmit={submit}
       onClose={onClose}
     >
-      {item !== null && (
-        <div className="inv-now">
-          <span>{T.insumo.queda}</span>
-          <b className="mono">{qtyText(item.have, item.unit)}</b>
-          <Mark item={item} />
-        </div>
-      )}
-      {item !== null && item.have < 0n && (
-        <p className="inv-note">
-          <b>{T.insumo.negativoTitulo}.</b> {T.insumo.negativoAyuda}
-        </p>
-      )}
-      {canWrite && (
-        <>
-          <Field label={T.insumo.nombre} error={error.name}>
-            <input
-              {...(was === null ? { 'data-first': '' } : {})}
-              className="inv-text"
-              aria-label={T.insumo.nombre}
-              aria-invalid={error.name !== undefined}
-              placeholder={T.insumo.nombreEjemplo}
-              maxLength={120}
-              autoComplete="off"
-              value={form.name}
-              onChange={(e) => {
-                put({ name: e.target.value });
-              }}
-            />
-          </Field>
-          {was === null && (
-            <Field label={T.insumo.unidad}>
-              <Pick
-                label={T.insumo.unidad}
-                options={UNITS}
-                value={form.unit}
-                onChange={(next) => {
-                  put({ unit: next });
-                }}
-              />
-            </Field>
-          )}
-          <Field label={T.insumo.costo(unit)} error={error.cost}>
+      <Field label={T.insumo.nombre} error={error.name}>
+        <input
+          data-first=""
+          className="inv-text"
+          aria-label={T.insumo.nombre}
+          aria-invalid={error.name !== undefined}
+          placeholder={T.insumo.nombreEjemplo}
+          maxLength={120}
+          autoComplete="off"
+          value={form.name}
+          onChange={(e) => {
+            put({ name: e.target.value });
+          }}
+        />
+      </Field>
+      <Field label={T.insumo.unidad}>
+        <Pick
+          label={T.insumo.unidad}
+          options={UNITS}
+          value={form.unit}
+          onChange={(next) => {
+            put({ unit: next });
+          }}
+        />
+      </Field>
+      <Field label={T.insumo.costo(unit)} error={error.cost}>
+        <span className="inv-unit">
+          $
+          <Num
+            label={T.insumo.costo(unit)}
+            places={2}
+            value={form.cost}
+            onValue={(cost) => {
+              put({ cost });
+            }}
+            invalid={error.cost !== undefined}
+          />
+        </span>
+      </Field>
+      {start === undefined && (
+        <div className="inv-pair">
+          <Field label={T.insumo.minimo}>
             <span className="inv-unit">
-              $
               <Num
-                label={T.insumo.costo(unit)}
-                places={2}
-                value={form.cost}
-                onValue={(cost) => {
-                  put({ cost });
+                label={`${T.insumo.minimo} (${unit})`}
+                value={form.min}
+                onValue={(min) => {
+                  put({ min });
                 }}
-                invalid={error.cost !== undefined}
               />
+              {unit}
             </span>
           </Field>
-          {start === undefined && (
-            <div className="inv-pair">
-              <Field
-                label={T.insumo.minimo}
-                hint={
-                  over !== null && changed.includes('min')
-                    ? T.insumo.minimoMayor(qtyText(over, form.unit))
-                    : undefined
-                }
-              >
-                <span className="inv-unit">
-                  <Num
-                    label={`${T.insumo.minimo} (${unit})`}
-                    value={form.min}
-                    onValue={(min) => {
-                      put({ min });
-                    }}
-                  />
-                  {unit}
-                </span>
-              </Field>
-              <Field label={T.insumo.aprovecha} hint={T.insumo.aprovechaAyuda} error={error.pct}>
-                <span className="inv-unit">
-                  <Num
-                    label={T.insumo.aprovecha}
-                    places={2}
-                    value={form.pct}
-                    onValue={(next) => {
-                      put({ pct: next });
-                    }}
-                    invalid={error.pct !== undefined}
-                  />
-                  %
-                </span>
-              </Field>
-            </div>
-          )}
-        </>
+          <Field label={T.insumo.aprovecha} hint={T.insumo.aprovechaAyuda} error={error.pct}>
+            <span className="inv-unit">
+              <Num
+                label={T.insumo.aprovecha}
+                places={2}
+                value={form.pct}
+                onValue={(next) => {
+                  put({ pct: next });
+                }}
+                invalid={error.pct !== undefined}
+              />
+              %
+            </span>
+          </Field>
+        </div>
       )}
-      {item !== null && canSeeCosts && <Movements access={access} place={place} item={item} />}
     </FormSheet>
   );
 }
