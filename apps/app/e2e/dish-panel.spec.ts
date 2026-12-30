@@ -653,6 +653,46 @@ test('a dish stored with its answer lost and then changed by someone else is not
     'Lo que mandaste antes sí se guardó. Guarda otra vez para dejarlo como lo ves aquí, o cierra.',
   );
 });
+for (const [how, last] of [
+  ['closed', 'Lo que mandaste antes sí se guardó. Lo demás no se guardó.'],
+  ['saved with no network', 'Lo que mandaste antes sí se guardó. Lo demás no se guardó. Intenta'],
+] as const)
+  test(`a new dish whose price someone else changed after a half save, typed again and ${how}: it is not said to be saved`, async ({
+    page,
+  }) => {
+    const name = unique('Nuevo');
+    await stock(page, 'Queso de prueba', '0.12');
+    await openMenu(page, 'dueño');
+    await newDish(page);
+    await fillDish(page, name, '50');
+    await toRecipe(page);
+    await search(page).fill('60 g queso de prueba');
+    await search(page).press('Enter');
+    await once(page, 'POST', RECIPES, refuse);
+    await saveButton(page).click();
+    await expect(alert(page)).toContainText('No se pudo por esto.');
+    const [made] = await dishesNamed(page, name);
+    const path = `/menu/items/${made?.id ?? ''}`;
+    await api(page, 'PATCH', path, { price: 7000, version: made?.version });
+    await saveButton(page).click();
+    await expect(alert(page)).toContainText('Este platillo cambió desde que lo viste');
+    await dishPanel(page).getByRole('tab', { name: 'Datos' }).click();
+    await animationsEnded(page);
+    await expect(page.getByLabel('Precio con IVA')).toHaveValue('70.00');
+    await page.getByLabel('Precio con IVA').fill('50');
+    if (how === 'closed') {
+      await close(page);
+      await leaveAnyway(page);
+      await said(page, last);
+    } else {
+      await page.route('**/v1/**', (route) => route.abort());
+      await saveButton(page).click();
+      await expect(alert(page)).toContainText(last);
+      await page.unroute('**/v1/**');
+    }
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: name })).toHaveCount(0);
+    expect((await api(page, 'GET', path)).price).toBe(7000);
+  });
 test('the price of an ingredient taken out of the recipe is not in the cost of a salsa', async ({
   page,
 }) => {
@@ -795,6 +835,7 @@ test('an ingredient that does not exist is made there and joins the recipe', asy
 });
 
 test('what stops the save is shown, in the tab where it is', async ({ page }) => {
+  await stock(page, 'Sin precio de prueba', null);
   const { meat } = await openWithRecipe(page);
   await qtyOf(page, meat).fill('');
   await dishPanel(page).getByRole('tab', { name: 'Datos' }).click();
@@ -802,7 +843,21 @@ test('what stops the save is shown, in the tab where it is', async ({ page }) =>
   await animationsEnded(page);
   await expect(qtyOf(page, meat)).toBeFocused();
   await expect(lines(page)).toContainText('Escribe una cantidad mayor que 0.');
+  await expect(qtyOf(page, meat)).toHaveAccessibleDescription('Escribe una cantidad mayor que 0.');
   await qtyOf(page, meat).fill('100');
+  const portions = dishPanel(page).getByLabel('Porciones que salen');
+  await portions.fill('0');
+  await saveButton(page).click();
+  await expect(portions).toHaveAccessibleDescription('Escribe cuántas porciones salen.');
+  await portions.fill('1');
+  await search(page).fill('5 g sin precio de prueba');
+  await search(page).press('Enter');
+  const cost = dishPanel(page).getByLabel('Precio de Sin precio de prueba por kg');
+  await cost.fill('0');
+  await saveButton(page).click();
+  await expect(cost).toHaveAccessibleDescription('Escribe el costo, por ejemplo 32.50.');
+  await expect(cost).toBeFocused();
+  await dishPanel(page).getByRole('button', { name: 'Quitar Sin precio de prueba' }).click();
   await search(page).fill('algo a medias');
   await saveButton(page).click();
   await expect(dishPanel(page).getByText('Elige un insumo de la lista.')).toBeVisible();

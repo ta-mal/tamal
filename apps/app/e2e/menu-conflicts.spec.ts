@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './base';
 import { dishPanel, dishRow, fillDish, newDish, openDish, openMenu, said } from './menu-helpers';
 import { makeDishes, OWNER, post, unique } from './r6-helpers';
+import { animationsEnded } from './shell-helpers';
 
 /**
  * A dish that changes under its panel, and answers that do not say what became of a save (#2065).
@@ -523,4 +524,80 @@ test('a name with one very long word leaves “Cerrar” on a phone', async ({ p
   await expect(page.getByRole('button', { name: 'Cerrar', exact: true })).toBeInViewport({
     ratio: 1,
   });
+});
+
+/** A dish at $50 with its recipe, half saved (`change` went in, the recipe was refused). */
+async function halfSaved(page: Page, change: () => Promise<void>) {
+  const server = await realRules(page);
+  const name = unique('A medias');
+  const meat = `Suadero ${name.slice(-5)}`;
+  const [id = ''] = await makeDishes(page, [name], { price: 5000 });
+  const send = async (path: string, data: object) =>
+    (await (await page.request.post(`/v1${path}`, { headers: OWNER, data })).json()) as Dish;
+  const made = await send('/ingredients', { name: meat, base_unit: 'g', unit_cost: '0.1' });
+  const salt = await send('/ingredients', {
+    name: `Sal ${meat}`,
+    base_unit: 'g',
+    unit_cost: '0.1',
+  });
+  await send('/recipes', {
+    target_kind: 'menu_item',
+    target_id: id,
+    yield_qty: '1',
+    lines: [{ ingredient_id: made.id, qty: '100', unit: 'g' }],
+  });
+  await openMenu(page, 'dueño');
+  await openDish(page, name);
+  const tab = async (to: string) => {
+    await dishPanel(page).getByRole('tab', { name: to }).click();
+    await animationsEnded(page);
+  };
+  await change();
+  await tab('Receta');
+  await dishPanel(page).getByLabel('Agregar insumo').fill(`5 g ${salt.name}`);
+  await page.keyboard.press('Enter');
+  let refused = false;
+  await page.route('**/v1/recipes', (route) => {
+    if (refused || route.request().method() !== 'POST') return route.fallback();
+    refused = true;
+    return route.fulfill(failure(422, 'x', 'No se pudo por esto.'));
+  });
+  await save(page);
+  await expect(alert(page)).toContainText(`“${name}” se guardó. La receta no se guardó.`);
+  await tab('Datos');
+  return { server, id, name, tab, salt: salt.name };
+}
+const SENT_BEFORE = 'Lo que mandaste antes sí se guardó.';
+
+test('after a half save, a 409 for the price of someone else: that dish is not said to be saved', async ({
+  page,
+}) => {
+  const { server, id, name, tab, salt } = await halfSaved(page, () => price(page).fill('60'));
+  // the first retry takes in the dish as it was saved
+  await server.patch(id, { price: 6500 });
+  await save(page);
+  await expect(alert(page)).toContainText(CHANGED);
+  await price(page).fill('55');
+  await server.patch(id, { price: 7000 });
+  await save(page);
+  await expect(alert(page)).toContainText(CHANGED);
+  await tab('Receta');
+  await press(page, `Quitar ${salt}`);
+  await tab('Datos');
+  await price(page).fill('60');
+  await press(page, 'Cerrar');
+  await press(page, 'Salir sin guardar');
+  await said(page, `${SENT_BEFORE} Lo demás no se guardó.`);
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: name })).toHaveCount(0);
+  expect((await server.read(id)).price).toBe(7000);
+});
+
+test('after a half save, "Agotado" put back by hand is not said to be saved', async ({ page }) => {
+  const { server, id, name } = await halfSaved(page, () => press(page, 'Marcar como agotado'));
+  await press(page, 'Volver a vender');
+  await press(page, 'Cerrar');
+  await press(page, 'Salir sin guardar');
+  await said(page, `${SENT_BEFORE} Lo demás no se guardó.`);
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: name })).toHaveCount(0);
+  expect((await server.read(id)).is_available).toBe(false);
 });

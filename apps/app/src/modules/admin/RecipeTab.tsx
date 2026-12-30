@@ -241,6 +241,7 @@ export function RecipeTab({
             };
             const badQty = errors.qty.includes(n);
             const badPrice = errors.price.includes(i.id);
+            const errorId = `dish-line-${String(n)}`;
             const toPrice = i.current_cost == null && i.is_prepared !== true;
             return (
               <li key={`${i.id}#${String(n)}`}>
@@ -265,6 +266,7 @@ export function RecipeTab({
                     label={R.qtyOf(i.name)}
                     value={l.qty}
                     invalid={badQty}
+                    aria-describedby={badQty ? `${errorId}-qty` : undefined}
                     onValue={(qty) => {
                       put({ qty });
                     }}
@@ -295,6 +297,7 @@ export function RecipeTab({
                       placeholder={R.price}
                       value={prices[i.id] ?? ''}
                       invalid={badPrice}
+                      aria-describedby={badPrice ? `${errorId}-price` : undefined}
                       onValue={(typed) => {
                         recipe.setPrice(i.id, typed);
                       }}
@@ -308,9 +311,14 @@ export function RecipeTab({
                 <strong>
                   {cost === null || l.qty === '' ? S.dishCosts.none : finePesos(cost)}
                 </strong>
-                {(badQty || badPrice) && (
-                  <span className="field-error">
-                    {badQty ? T.errores.cantidad : T.errores.costo}
+                {badQty && (
+                  <span id={`${errorId}-qty`} className="field-error">
+                    {T.errores.cantidad}
+                  </span>
+                )}
+                {badPrice && (
+                  <span id={`${errorId}-price`} className="field-error">
+                    {T.errores.costo}
                   </span>
                 )}
               </li>
@@ -325,12 +333,17 @@ export function RecipeTab({
           label={R.portions}
           value={draft.portions}
           invalid={errors.portions}
+          aria-describedby={errors.portions ? 'dish-portions-error' : undefined}
           onValue={(portions) => {
             recipe.setDraft({ ...draft, portions });
           }}
           onKeyDown={toSearch}
         />
-        {errors.portions && <span className="field-error">{R.portionsError}</span>}
+        {errors.portions && (
+          <span id="dish-portions-error" className="field-error">
+            {R.portionsError}
+          </span>
+        )}
       </div>
       {p !== null && (
         <section aria-label={R.price}>

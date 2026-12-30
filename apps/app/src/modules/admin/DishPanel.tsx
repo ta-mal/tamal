@@ -312,6 +312,12 @@ export function DishPanel({
         : form.taxRate;
   const price = { gross: pesosToCents(form.price), rate };
 
+  /** The server was read, `there` for the place whose price shows: the record is of that. */
+  const nowStored = (dish: MenuItem, there: MenuItem | null) => {
+    if (record.current.dish !== null)
+      record.current.dish = { name: dish.name, form: shown(dish, there), marks: {} };
+  };
+
   async function pickPriceLocation(next: string) {
     if (current === null) return;
     priceRun.current += 1;
@@ -321,6 +327,7 @@ export function DishPanel({
     setPriceTyped(false);
     setProblem(null);
     setErrors({});
+    nowStored(current, null);
     if (next === '') {
       setPriceSeen(null);
       setPriceBusy(false);
@@ -335,6 +342,7 @@ export function DishPanel({
       });
       if (run !== priceRun.current) return;
       setPriceSeen(there);
+      nowStored(current, there);
       setForm((f) => ({ ...f, price: centsToPesos(there.price) }));
     } catch (error) {
       if (run !== priceRun.current) return;
@@ -473,6 +481,7 @@ export function DishPanel({
             });
       setCurrent(fresh);
       if (priceAt !== '') setPriceSeen(here);
+      nowStored(fresh, priceAt === '' ? null : here);
       // A price retyped as the one read is replaced by the re-read one, so it is no longer
       // "typed again" and the next save does not write the re-read price to every location.
       // A price typed that differs from the one read is kept by the merge, and stays "typed".
@@ -536,12 +545,9 @@ export function DishPanel({
       markMoved ||= result.others;
     });
     const next: View = { current: fresh, form: dish.form, marks: settled, there };
-    const whole =
-      sameForm(next.form, shown(fresh, there)) && !Object.values(settled).some(markPending);
-    record.current.dish =
-      stored || (change.known === true && dish.untold)
-        ? { name: fresh.name, form: whole ? next.form : null, marks: change.marks }
-        : null;
+    if (stored || change.known === true)
+      record.current.dish = { name: fresh.name, form: next.form, marks: {} };
+    nowStored(fresh, there);
     if (fresh.is_active === false) return 'archived' as const;
     // A price that is the server's now was not typed: it does not go to every location.
     const toAll =
@@ -655,7 +661,7 @@ export function DishPanel({
           onDone(S.menu.created(made.name), made);
           return;
         }
-        record.current.dish = { name: made.name, form: lost.form, marks: {} };
+        record.current.dish = { name: made.name, form: shown(made, null), marks: {} };
         adopt(viewOf(made, form));
         onChanged();
         say(S.menu.saveOrClose);
@@ -800,7 +806,7 @@ export function DishPanel({
           throw error;
         }
         unsettled = false;
-        record.current.dish = { name: made.name, form: lost.form, marks: {} };
+        record.current.dish = { name: made.name, form: shown(made, null), marks: {} };
         if (sameForm(form, lost.form)) {
           const only = locations.find((l) => l.id === lost.body.location_id)?.name;
           await finish(

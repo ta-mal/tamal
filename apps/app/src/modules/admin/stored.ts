@@ -1,13 +1,15 @@
 import { S } from '../../strings';
-import { type ItemForm, type Mark, markPending, sameForm } from './menuForm';
+import { type ItemForm, type Mark, sameForm } from './menuForm';
+import { isSoldOut } from './soldOutView';
 
 /**
  * What is known to be in the server of all that a dish's panel sent (#2066). A save is several
  * requests and any of them can fail or lose its answer: what is said of them comes from here.
  */
 export interface Stored {
-  /** `form` as it was sent; null when the server has something else since. */
-  dish: { name: string; form: ItemForm | null; marks: Readonly<Record<string, boolean>> } | null;
+  /** Null until some of it went in. The rest is what the server has, as last answered or read:
+   * `form` as the panel shows it, `marks` where they are not the ones the panel read. */
+  dish: { name: string; form: ItemForm; marks: Readonly<Record<string, boolean>> } | null;
   /** By ingredient; `price` as it is shown. */
   prices: Record<string, { name: string; price: string }>;
   recipe: boolean;
@@ -17,15 +19,15 @@ export const NOTHING: Stored = { dish: null, prices: {}, recipe: false };
 export const anyStored = (s: Stored): boolean =>
   s.dish !== null || s.recipe || Object.keys(s.prices).length > 0;
 
-/** What the form says is what was stored. */
+/** Something was stored, and what the panel says is what the server has. */
 export const dishStored = (
   { dish }: Stored,
   form: ItemForm,
   marks: Readonly<Record<string, Mark>>,
 ): boolean =>
-  dish?.form != null &&
+  dish !== null &&
   sameForm(dish.form, form) &&
-  Object.entries(marks).every(([at, m]) => !markPending(m) || dish.marks[at] === m.available);
+  Object.entries(marks).every(([at, m]) => m.available === (dish.marks[at] ?? !isSoldOut(m.seen)));
 
 const pricesSaid = (s: Stored) =>
   Object.values(s.prices).map((p) => S.menu.recipe.priceSaved(p.name, p.price));
