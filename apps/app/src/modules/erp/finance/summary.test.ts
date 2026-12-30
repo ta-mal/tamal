@@ -72,10 +72,11 @@ describe('missingItems', () => {
       missingItems([
         'Falta la nómina del 1 al 7 de diciembre',
         'Falta la nómina de Norte del 7 al 13 de diciembre',
+        'Falta el recibo de nómina',
         'Sin costo de lo vendido ni comisiones del 1 al 15 de octubre (ventas importadas de Soft Restaurant)',
         'Margen poco confiable: 12 % de las ventas no tiene receta',
       ]).map((m) => m.to),
-    ).toEqual(['expenses', 'expenses', null, null]);
+    ).toEqual(['expenses', 'expenses', null, null, null]);
   });
 });
 

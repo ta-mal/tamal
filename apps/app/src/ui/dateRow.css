@@ -109,8 +109,10 @@
   margin: 0;
   font-size: 0.9375rem;
 }
+/* Keep the live region accessible even when folded, without a flex row or gap. */
 .date-row-more p[role='status']:empty {
-  display: none;
+  position: absolute;
+  visibility: visible;
 }
 
 @media (max-width: 719px) {
