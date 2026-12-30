@@ -148,7 +148,7 @@ export interface FixedRow {
   /** Its costs. */
   name: string;
   amount: number;
-  /** What the ones still running at the end of the dates cost a month. */
+  /** What they cost a month; 0 when one of them is not monthly or has ended: it is in `amount`. */
   monthly: number;
   /** The days counted and those of the month; null when its costs count different ones. */
   days: [number, number] | null;
@@ -199,9 +199,9 @@ export function fixedOfMonth({
         id,
         name: [...new Set(own.map((c) => c.name))].join(', '),
         amount,
-        monthly: own
-          .filter((c) => c.period === 'monthly' && runsOn(c, range.end))
-          .reduce((total, c) => total + c.amount, 0),
+        monthly: own.every((c) => c.period === 'monthly' && runsOn(c, range.end))
+          ? own.reduce((total, c) => total + c.amount, 0)
+          : 0,
         days: alike ? first : null,
       },
     ];

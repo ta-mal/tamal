@@ -255,6 +255,11 @@ for (const lose of ['network', 'proxy'] as const) {
     await expect(panel.getByRole('alert')).toHaveText(UNKNOWN);
     await expect(panel.getByLabel('Al', { exact: true })).toBeDisabled();
     await expect(panel.getByRole('button', { name: '1', exact: true })).toBeDisabled();
+    // a keyboard does not change it either
+    await page.keyboard.press('5');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await expect(panel.getByText('$28,100.00')).toBeVisible();
     await expect(page.getByText('Nómina guardada')).toHaveCount(0);
     api.lose = 'no';
     await panel.getByRole('button', { name: 'Reintentar' }).click();

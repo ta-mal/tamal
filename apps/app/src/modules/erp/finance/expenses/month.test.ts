@@ -168,6 +168,13 @@ describe('fixed costs of a month', () => {
     ).toMatchObject([{ amount: 967742, monthly: 0, days: [10, 31] }]);
   });
 
+  it('says nothing a month when one of the row has ended or is not monthly', () => {
+    const said = [{ category_id: 'cat-renta', amount: 400 }];
+    const now = cost('c', 'Local nuevo', 3000000);
+    for (const other of [{ ends_on: '2026-12-10' }, { period: 'weekly' as const }])
+      expect(of([now, cost('c', 'Otro', 500000, other)], said)[0]?.monthly).toBe(0);
+  });
+
   it('says no days when the costs of the row count different ones', () => {
     const said = [{ category_id: 'cat-renta', amount: 400 }];
     const both = [cost('c', 'Renta', 100), cost('n', 'Renta', 200)];
