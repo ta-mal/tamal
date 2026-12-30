@@ -10,6 +10,7 @@ import {
   type VarianceLine,
 } from '@tamal/api-client';
 import {
+  barOf,
   baseCost,
   bigCost,
   contains,
@@ -17,10 +18,11 @@ import {
   countFindings,
   countNames,
   finePesos,
+  haveText,
   isLow,
   type Line,
+  levelOf,
   liveMargin,
-  maximumUnder,
   micro,
   netCost,
   newLine,
@@ -36,7 +38,7 @@ import {
   stockItems,
   typedCents,
   wire,
-  withMinimum,
+  withLevels,
 } from './rules';
 
 const ing = (id: string, more: Partial<Ingredient> = {}): Ingredient => ({
@@ -162,25 +164,74 @@ describe('the list of insumos', () => {
   });
 });
 
-describe('the minimum of a branch', () => {
+describe('the level of an insumo', () => {
+  const of = (have: string, min: string | null, max: string | null) => ({
+    have: m(have),
+    min: micro(min),
+    max: micro(max),
+  });
+  it.each([
+    // below zero nobody knows, whatever its levels
+    ['-0.000001', '1000', '5000', 'count'],
+    ['-5', null, null, 'count'],
+    ['999.999999', '1000', '5000', 'under'],
+    ['0', '1000', '5000', 'under'],
+    // up to 40 % over the minimum, to the last decimal
+    ['1000', '1000', '5000', 'low'],
+    ['1400', '1000', '5000', 'low'],
+    ['1400.000001', '1000', '5000', 'ok'],
+    ['0.14', '0.1', '5', 'low'],
+    ['0.140001', '0.1', '5', 'ok'],
+    ['1200', '1000', null, 'low'],
+    // no minimum, or a minimum of zero: nothing to warn of
+    ['1', null, '5000', 'ok'],
+    ['0', null, null, 'ok'],
+    ['0', '0', '5000', 'ok'],
+    ['0', '0', '0', 'ok'],
+    // a full shelf is never about to run out
+    ['1000', '1000', '1000', 'ok'],
+    ['999', '1000', '1000', 'under'],
+    ['1200', '1000', '1200', 'ok'],
+    ['1199', '1000', '1200', 'low'],
+  ])('%s with minimum %s and maximum %s is %s', (have, min, max, level) => {
+    expect(levelOf(of(have, min, max))).toBe(level);
+  });
+  it('draws the bar against the maximum, with a line at the minimum', () => {
+    expect(barOf(of('700', '3000', '8000'))).toEqual({ value: 7e8, max: 8e9, mark: 3e9 });
+    expect(barOf(of('-505', '1500', '5000'))).toEqual({ value: 0, max: 5e9, mark: 1.5e9 });
+    expect(barOf(of('700', null, '8000'))).toEqual({ value: 7e8, max: 8e9 });
+    expect(barOf(of('700', '0', '8000'))).toEqual({ value: 7e8, max: 8e9 });
+    expect(barOf(of('700', '3000', '3000'))).toEqual({ value: 7e8, max: 3e9, mark: 3e9 });
+    expect(barOf(of('700', '3000', null))).toBeNull();
+    expect(barOf(of('700', '0', '0'))).toBeNull();
+  });
+  it('never writes a figure below zero', () => {
+    expect(haveText(m('-505.4'), 'g')).toBe('—');
+    expect(haveText(m('-0.2'), 'g')).toBe('—');
+    expect(haveText(m('0'), 'ml')).toBe('0 ml');
+    expect(haveText(m('6000'), 'ml')).toBe('6 L');
+  });
+});
+
+describe('the levels of a branch', () => {
   const kept: StockLevel[] = [
     { location_id: 'a', min_qty: decimal('1'), max_qty: decimal('9'), storage_area_id: 's' },
     { location_id: 'b', min_qty: decimal('2'), tolerance_pct: decimal('5') },
   ];
-  it('changes only that number', () => {
-    expect(withMinimum(kept, 'a', decimal('4'))).toEqual([{ ...kept[0], min_qty: '4' }, kept[1]]);
-  });
-  it('takes out a maximum it goes over, only there', () => {
-    const saved = withMinimum(kept, 'a', decimal('10'));
-    expect(saved).toEqual([{ ...kept[0], min_qty: '10', max_qty: null }, kept[1]]);
-    expect(withMinimum(kept, 'a', decimal('9'))[0]?.max_qty).toBe('9');
-    expect(maximumUnder(kept, 'a', 10_000_000n)).toBe(9_000_000n);
-    expect(maximumUnder(kept, 'b', 10_000_000n)).toBeNull();
+  it('changes only what is said', () => {
+    expect(withLevels(kept, 'a', { min_qty: decimal('4') })).toEqual([
+      { ...kept[0], min_qty: '4' },
+      kept[1],
+    ]);
+    expect(withLevels(kept, 'b', { min_qty: null, max_qty: decimal('7') })).toEqual([
+      kept[0],
+      { ...kept[1], min_qty: null, max_qty: '7' },
+    ]);
   });
   it('is added when the branch had none', () => {
-    expect(withMinimum(kept, 'c', decimal('4'))).toEqual([
+    expect(withLevels(kept, 'c', { max_qty: decimal('4') })).toEqual([
       ...kept,
-      { location_id: 'c', min_qty: '4' },
+      { location_id: 'c', max_qty: '4' },
     ]);
   });
 });

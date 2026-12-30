@@ -22,6 +22,7 @@ import {
   type Item,
   micro,
   netCost,
+  haveText,
   qtyText,
   toBase,
   typedCents,
@@ -117,7 +118,7 @@ export function ReceiptSheet({
       <Choose
         label={T.llego.insumo}
         find={T.llego.buscar}
-        choices={items.map((i) => ({ ...i, detail: qtyText(i.have, i.unit) }))}
+        choices={items.map((i) => ({ ...i, detail: haveText(i.have, i.unit) }))}
         chosen={item}
         onPick={(next) => {
           setId(next);

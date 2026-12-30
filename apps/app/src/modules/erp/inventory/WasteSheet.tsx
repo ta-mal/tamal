@@ -19,7 +19,7 @@ import {
   sayWithUndo,
   useSave,
 } from './kit';
-import { big, type Item, micro, qtyText, unitsOf, wire, wireUnit } from './rules';
+import { big, haveText, type Item, micro, qtyText, unitsOf, wire, wireUnit } from './rules';
 
 type Reason = keyof typeof T.merma.motivos;
 const REASONS = Object.entries(T.merma.motivos) as [Reason, string][];
@@ -77,7 +77,7 @@ export function WasteSheet({
     ...items.map((i) => ({
       id: i.id,
       name: i.name,
-      detail: qtyText(i.have, i.unit),
+      detail: haveText(i.have, i.unit),
       kind: 'ingredient' as const,
       unit: i.unit,
       have: i.have,

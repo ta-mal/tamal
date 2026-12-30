@@ -583,6 +583,7 @@ async function filmBar(page: Page): Promise<{
 
 const different = (widths: number[] | undefined) =>
   new Set((widths ?? []).map((w) => Math.round(w))).size;
+// More than two widths is a size in between: a busy machine draws few of them (Firefox in CI: 4).
 /** It started small: a busy machine draws the first frame some way into the growth. */
 const startsSmall = (widths: number[] | undefined) => {
   expect(widths?.[0]).toBeLessThan((widths?.at(-1) ?? 0) / 2);
@@ -601,7 +602,7 @@ test('the bar grows from zero, stays still under a panel and moves to a new valu
   await animationsEnded(page);
   const born = (await bar.widths())[SUPPLIES] ?? [];
   startsSmall(born);
-  expect(different(born)).toBeGreaterThan(5);
+  expect(different(born)).toBeGreaterThan(2);
   const full = born.at(-1) ?? 0;
   expect(full).toBeGreaterThan(100);
 
@@ -625,9 +626,9 @@ test('the bar grows from zero, stays still under a panel and moves to a new valu
   const moved = await bar.widths();
   // the new part grows from zero; the other goes from where it was, with no jump
   startsSmall(moved[REPAIRS]);
-  expect(different(moved[REPAIRS])).toBeGreaterThan(5);
+  expect(different(moved[REPAIRS])).toBeGreaterThan(2);
   expect(moved[SUPPLIES]?.[0]).toBeCloseTo(full, 0);
-  expect(different(moved[SUPPLIES])).toBeGreaterThan(5);
+  expect(different(moved[SUPPLIES])).toBeGreaterThan(2);
   expect(moved[SUPPLIES]?.at(-1)).toBeLessThan(full);
 });
 

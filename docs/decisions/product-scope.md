@@ -34,6 +34,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-29: the redesign's base (colours, buttons, fields, sheets, logo) is in the app for every screen, and its mockup is in `design/rediseno` (#2052, on main once its PR merges); each screen is redone in its own ticket (#2053 to #2074).
 - 2026-12-29: the redesign's moving pieces, `SlidePanel`, `SlideTabs` and `GrowBar` (`apps/app/src/ui`, described in `DESIGN.md`), are in the app and used on Finanzas › Gastos (#2053, on main once its PR merges); the screens that follow build on them.
 - 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
+- 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges); ordering is #2070 and a new ingredient #2068.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
 - 2026-12-30: Finanzas opens on a board (profit, sales, costs, margin, sales and profit over time, where the costs went) with one row of tabs, and the full account is a panel instead of the tab Desglose (#2058, on main once its PR merges); comparing periods is redone in #2059.
@@ -59,6 +60,19 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-30 · Inventario shows the level of each ingredient (TM-2067)
+
+- Status: active
+- Decided by: Arturo (issue #2067); the readings marked (proposed) are the TM-2067 branch's.
+- Why: what matters of the storeroom is how far each ingredient is from running out, not what it is worth.
+- What it means:
+  1. The bar is full at the maximum and has a line at the minimum: green, yellow up to 40 % over the minimum, red under it. With no maximum there is no bar. Costs leave the list and stay in the panel.
+  2. A stock below zero reads "Por contar" and "—" on the Inventario screens and in "Pedido sugerido". The API, the ledger and the panel's last movements keep the real numbers.
+  3. A full shelf is never yellow, so with the minimum equal to the maximum it is green or red; a minimum of 0 warns of nothing (proposed).
+  4. The count in the panel starts empty and empty is no count, so opening it to change a level never counts (proposed). It is the same quick count as "Contar".
+  5. A minimum over the maximum is refused in its field; before, saving took the maximum out.
+- Links: #2067, `design/rediseno/d3.html#inventario`, `apps/app/src/modules/erp/inventory/`.
 
 ### 2026-12-29 · Costos shows cost and profit per dish, with no target (TM-2064)
 
