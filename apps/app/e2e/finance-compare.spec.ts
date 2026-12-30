@@ -313,7 +313,7 @@ test('the options take 0.4 s to unfold, and none with reduced motion', async ({ 
   await expect(more).toHaveCSS('transition-duration', '0.4s');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   // the whole app's rule: a hundredth of a millisecond
-  await expect(more).toHaveCSS('transition-duration', '1e-05s');
+  await expect(more).toHaveCSS('transition-duration', /^(1e-05|0\.00001)s$/);
   await compare(page);
   await expect(line(page)).toHaveCSS('animation-name', 'none');
 });

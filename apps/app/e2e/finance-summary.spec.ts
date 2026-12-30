@@ -294,7 +294,7 @@ test.describe('the chart', () => {
     await pickPeriod(page, 'Este año');
     await expect(chart(page).getByRole('heading')).toHaveText('Ventas y utilidad por mes');
     await points(page).last().click();
-    await expect(page.getByRole('dialog', { name: '1 dic 2026' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '1 – 3 dic 2026' })).toBeVisible();
     await page.keyboard.press('Escape');
     await points(page).first().click();
     await expect(page.getByRole('dialog', { name: 'Enero 2026' })).toBeVisible();

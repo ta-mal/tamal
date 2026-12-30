@@ -19,6 +19,8 @@ async function goToExpenses(page: Page): Promise<void> {
   await openPlace(page, 'Finanzas');
   await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await expect(page.locator('.category-bar')).toBeVisible();
+  // Resumen is gone: it has a "Desde" of its own
+  await expect(page.locator('.slide-tabs-pane')).toHaveCount(1);
 }
 
 const id = (n: number) => `0190c000-0000-7000-8000-${String(n).padStart(12, '0')}`;
