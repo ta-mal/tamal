@@ -72,11 +72,11 @@ export const ADMIN_ES = {
       off: 'El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda.',
       loadError: 'No se pudo cargar el estado de los códigos QR.',
       title: 'Código QR',
-      once: 'Puedes imprimirlo hasta que salgas de Salón y mesas o cambies de sucursal.',
+      once: 'Mientras no salgas de Salón y mesas ni cambies de sucursal, puedes volver a abrir esta mesa para imprimirlo.',
       // Closing the panel with the code on screen.
       leaveTitle: '¿Cerrar el código?',
       leaveText:
-        'Puedes volver a imprimirlo con “Imprimir códigos” hasta que salgas de Salón y mesas o cambies de sucursal.',
+        'Hasta que salgas de Salón y mesas o cambies de sucursal, puedes volver a abrir esta mesa para imprimirlo.',
       leaveTyped: 'También se perderá lo que escribiste.',
       leave: 'Cerrar código',
       makeUnknown:
@@ -85,8 +85,6 @@ export const ADMIN_ES = {
       codeOf: (what: string) => `Código QR de ${what}`,
       none: 'Esta mesa todavía no tiene código QR.',
       make: 'Generar código',
-      // Its code was made since the page opened.
-      held: 'Esta mesa tiene un código activo. Puedes volver a imprimirlo con “Imprimir códigos” hasta que salgas de Salón y mesas o cambies de sucursal.',
       hidden:
         'Esta mesa tiene un código activo, pegado en la mesa. Por seguridad no se puede volver a mostrar: genera uno nuevo para verlo o imprimirlo.',
       rotate: 'Generar uno nuevo',
@@ -112,8 +110,8 @@ export const ADMIN_ES = {
       closeYes: 'Cerrar códigos',
       printAsk: (n: number) =>
         n === 1
-          ? 'Para imprimir hay que generar un código nuevo en 1 mesa que ya tenía uno. El código anterior de esa mesa dejará de funcionar. ¿Continuar?'
-          : `Para imprimir hay que generar un código nuevo en ${n} mesas que ya tenían uno. Los códigos anteriores de esas mesas dejarán de funcionar. ¿Continuar?`,
+          ? 'Se imprimen todas las mesas de la sucursal. 1 ya tiene un código que no se puede volver a mostrar: se generará uno nuevo y el anterior dejará de funcionar. ¿Continuar?'
+          : `Se imprimen todas las mesas de la sucursal. ${n} ya tienen un código que no se puede volver a mostrar: se generará uno nuevo para cada una y los anteriores dejarán de funcionar. ¿Continuar?`,
       printYes: 'Sí, continuar',
       noTables: 'No hay mesas para imprimir.',
       instruction:

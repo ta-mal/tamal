@@ -246,9 +246,7 @@ test.describe('table QR codes (#873)', () => {
     await openFloor(page);
     await page.getByRole('button', { name: 'Imprimir códigos' }).click();
     await expect(
-      page.getByText(
-        /Para imprimir hay que generar un código nuevo en \d+ mesas que ya tenían uno\./,
-      ),
+      page.getByText(/\d+ ya tienen un código que no se puede volver a mostrar/),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Cancelar' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);

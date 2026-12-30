@@ -183,7 +183,9 @@ test.describe('the QR code of a table (C4)', () => {
     return mesa;
   }
 
-  test('every way of closing warns first, and closed it is not shown again', async ({ page }) => {
+  test('every way of closing warns first, and opened again it shows the same code', async ({
+    page,
+  }) => {
     const mesa = await openMesa(page);
     const warning = mesa.getByRole('alert').filter({ hasText: '¿Cerrar el código?' });
     const ways: [string, () => Promise<unknown>][] = [
@@ -222,24 +224,28 @@ test.describe('the QR code of a table (C4)', () => {
     await mesa.getByRole('button', { name: 'Cerrar código' }).click();
     await expect(mesa).toHaveCount(0);
     await page.getByRole('button', { name: /^Mesa 2/ }).click();
-    // Not shown here again, and true about where it still is.
-    await expect(mesa.getByText('Puedes volver a imprimirlo con “Imprimir códigos”')).toBeVisible();
-    await expect(mesa.getByRole('img')).toHaveCount(0);
+    await expect(mesa.getByRole('img', { name: 'Código QR de mesa 2' })).toBeVisible();
+    await expect(mesa.getByRole('button', { name: 'Imprimir', exact: true })).toBeVisible();
     expect(await page.content()).not.toContain('aaaaaaaaaaaaaaaaaaaaa1');
-    // Nothing to lose now: it closes at once.
     await page.keyboard.press('Escape');
-    await expect(mesa).toHaveCount(0);
+    await expect(warning).toBeVisible();
   });
 
-  test('its texts are true: the code can be printed again until leaving the page', async ({
+  test('its texts are true: opening the table again prints it, until leaving the page', async ({
     page,
   }) => {
     const mesa = await openMesa(page);
     await expect(mesa).not.toContainText('una vez');
+    await expect(
+      mesa.getByText(
+        'Mientras no salgas de Salón y mesas ni cambies de sucursal, puedes volver a abrir esta mesa para imprimirlo.',
+      ),
+    ).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(mesa.getByRole('alert')).toContainText(
-      'Puedes volver a imprimirlo con “Imprimir códigos” hasta que salgas de Salón y mesas o cambies de sucursal.',
+      'Hasta que salgas de Salón y mesas o cambies de sucursal, puedes volver a abrir esta mesa para imprimirlo.',
     );
+    await expect(mesa).not.toContainText('Imprimir códigos');
   });
 
   test('"Imprimir códigos" asks before it closes, every way, and says what can still be done', async ({
@@ -338,6 +344,127 @@ test.describe('the QR code of a table (C4)', () => {
     await mesa.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
     await expect(mesa.getByRole('alert')).toContainText('No sabemos si se generó');
     await expect(mesa.getByRole('img')).toHaveCount(0);
+    await closedAndOpened(page, mesa);
+    await expect(mesa.getByRole('img')).toHaveCount(0);
+  });
+
+  /** With no code on screen it closes at once. */
+  async function closedAndOpened(page: Page, mesa: Locator): Promise<void> {
+    await page.keyboard.press('Escape');
+    await expect(mesa).toHaveCount(0);
+    await page.getByRole('button', { name: /^Mesa 2/ }).click();
+    await expect(mesa.getByRole('button', { name: /^Generar/ })).toBeEnabled();
+  }
+
+  test('a new code with an address that is not good: the earlier one, dead, is not shown', async ({
+    page,
+  }) => {
+    const mesa = await openMesa(page);
+    await page.route('**/v1/locations/*/tables/*/pay-token', (route) =>
+      route.fulfill({
+        status: 201,
+        json: {
+          table_id: /tables\/([^/]+)\/pay-token/.exec(route.request().url())?.[1] ?? '',
+          token: 'bbbbbbbbbbbbbbbbbbbbbb',
+          url: 'javascript:alert(1)',
+          created_at: '2026-12-14T10:00:00Z',
+        },
+      }),
+    );
+    await mesa.getByRole('button', { name: 'Generar uno nuevo' }).click();
+    await mesa.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
+    await expect(mesa.getByRole('alert')).toBeVisible();
+    await expect(mesa.getByRole('img')).toHaveCount(0);
+    await closedAndOpened(page, mesa);
+    await expect(mesa.getByRole('img')).toHaveCount(0);
+  });
+
+  for (const how of ['answered', 'with its answer lost'] as const)
+    test(`turned off, ${how}: its code is not shown any more`, async ({ page }) => {
+      const mesa = await openMesa(page);
+      await page.route('**/v1/locations/*/tables/*/pay-token', (route) =>
+        how === 'answered' ? route.fulfill({ status: 204 }) : route.abort('connectionreset'),
+      );
+      await mesa.getByRole('button', { name: 'Desactivar código' }).click();
+      await mesa.getByRole('button', { name: 'Sí, desactivar' }).click();
+      await expect(
+        mesa.getByText(
+          how === 'answered' ? 'Código de Mesa 2 desactivado.' : 'No sabemos si se desactivó.',
+        ),
+      ).toBeVisible();
+      await expect(mesa.getByRole('img')).toHaveCount(0);
+      await closedAndOpened(page, mesa);
+      await expect(mesa.getByRole('img')).toHaveCount(0);
+    });
+
+  test('with every table already holding a code, one is printed again without touching the others', async ({
+    page,
+  }) => {
+    const live = new Set<string>();
+    const made: string[] = [];
+    await page.route(/\/v1\/floor\/tables(\?|$)/, async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { items: { id: string }[] };
+      for (const each of body.items) live.add(each.id);
+      await route.fulfill({ response: answer, json: body });
+    });
+    await page.route('**/v1/locations/*/pay-tokens*', (route) =>
+      route.fulfill({
+        json: {
+          items: [...live].map((table_id) => ({ table_id, created_at: '2026-12-01T10:00:00Z' })),
+          next_cursor: null,
+        },
+      }),
+    );
+    await page.route('**/v1/locations/*/tables/*/pay-token', (route) => {
+      const table_id = /tables\/([^/]+)\/pay-token/.exec(route.request().url())?.[1] ?? '';
+      made.push(table_id);
+      const token = `aaaaaaaaaaaaaaaaaaaaa${String(made.length)}`;
+      return route.fulfill({
+        status: 201,
+        json: {
+          table_id,
+          token,
+          url: `https://tamal.app/m#${token}`,
+          created_at: '2026-12-14T10:00:00Z',
+        },
+      });
+    });
+    await signInDemo(page, 'gerente');
+    await openPlace(page, 'Salón y mesas');
+    await expect(page.getByRole('button', { name: /^Mesa 2/ })).toBeVisible();
+    // The tables may be answered after the codes: asked again, every table has one.
+    await openPlace(page, 'Estaciones');
+    await openPlace(page, 'Salón y mesas');
+    const tables = await page.locator('li.table-tile:not(.table-tile-new)').count();
+    expect(tables).toBeGreaterThan(2);
+
+    await page.getByRole('button', { name: /^Mesa 2/ }).click();
+    const mesa = panel(page, 'Mesa 2');
+    await expect(mesa.getByText('Por seguridad no se puede volver a mostrar')).toBeVisible();
+    await mesa.getByRole('button', { name: 'Generar uno nuevo' }).click();
+    await mesa.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
+    const qr = mesa.getByRole('img', { name: 'Código QR de mesa 2' });
+    const drawn = await qr.locator('path').last().getAttribute('d');
+    await page.keyboard.press('Escape');
+    await expect(mesa.getByRole('alert')).toContainText('puedes volver a abrir esta mesa');
+    await mesa.getByRole('button', { name: 'Cerrar código' }).click();
+
+    await page.getByRole('button', { name: /^Mesa 2/ }).click();
+    await expect(qr.locator('path').last()).toHaveAttribute('d', drawn ?? '');
+    await expect(mesa.getByRole('button', { name: 'Imprimir', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await mesa.getByRole('button', { name: 'Cerrar código' }).click();
+
+    // The whole sheet is another thing: it says how many codes it would replace.
+    await page.getByRole('button', { name: 'Imprimir códigos' }).click();
+    await expect(
+      page.getByText(
+        `Se imprimen todas las mesas de la sucursal. ${String(tables - 1)} ya tienen un código que no se puede volver a mostrar: se generará uno nuevo para cada una y los anteriores dejarán de funcionar. ¿Continuar?`,
+      ),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    expect(made).toHaveLength(1);
   });
 });
 
@@ -915,6 +1042,55 @@ test.describe('Ajustes with something typed (C5)', () => {
     await openPlace(page, 'Estaciones');
     await expect(page.getByRole('heading', { name: 'Estaciones', level: 1 })).toBeVisible();
   });
+
+  for (const other of [false, true])
+    test(`a colour open while the form's save lands ${other ? 'with a colour someone else changed: it is told' : 'saves at the first try'}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      let release: () => void = () => undefined;
+      const wait = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const sent: Record<string, unknown>[] = [];
+      await ownSettings(page, async (route, now) => {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        if ('chart_colors' in body) {
+          sent.push(body);
+          if (body.version !== now.version)
+            return route.fulfill({
+              status: 409,
+              json: { error: { code: 'version_conflict', message: 'x', message_es: 'Cambiaron.' } },
+            });
+        } else {
+          await wait;
+          if (other) now.chart_colors = { ...(now.chart_colors as object), supplies: 'lima' };
+        }
+        Object.assign(now, body, { version: now.version + 1 });
+        return route.fulfill({ json: now });
+      });
+      await typed(page);
+      await page.getByRole('button', { name: 'Guardar ajustes' }).click();
+      await page
+        .getByRole('list', { name: 'Colores de las gráficas' })
+        .getByRole('button', { name: 'Nómina' })
+        .click();
+      const color = panel(page, 'Nómina');
+      await color.getByText('Azul').click();
+      release();
+      await expect(page.getByText('Ajustes guardados.', { exact: true })).toBeAttached();
+      await color.getByRole('button', { name: 'Guardar', exact: true }).click();
+      if (other) {
+        await expect(color.getByRole('alert')).toHaveText('Cambiaron.');
+        await color.getByRole('button', { name: 'Guardar', exact: true }).click();
+      }
+      await expect(color).toHaveCount(0);
+      expect(sent).toHaveLength(other ? 2 : 1);
+      expect(sent.at(-1)?.chart_colors).toMatchObject({
+        payroll: 'azul',
+        ...(other && { supplies: 'lima' }),
+      });
+    });
 
   test('a save that did not go through leaves the keyboard in the form', async ({ page }) => {
     const plan = [409, 422, 0];

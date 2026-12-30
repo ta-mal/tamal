@@ -139,8 +139,11 @@ export function useTableQr({
       });
     // The screen moved to another location (or closed) meanwhile: keep nothing, stop the run.
     if (current.current !== at) throw new Error('moved');
-    // A code that is not an https address is never drawn.
-    if (domainOf(code.url) === '') throw new Error('bad address');
+    // A code that is not an https address is never drawn, and the one held died with it.
+    if (domainOf(code.url) === '') {
+      forget(table.id);
+      throw new Error('bad address');
+    }
     setCodes((c) => new Map(c).set(table.id, code));
     setAnswer((s) => (s === null ? s : { ...s, live: new Set(s.live).add(table.id) }));
   }
@@ -163,7 +166,12 @@ export function useTableQr({
       }, Q.makeUnknown),
     revoke: (table: Table) =>
       act(async () => {
-        await api.call('revokeTablePayToken', { path: { id: place, tableId: table.id } });
+        await api
+          .call('revokeTablePayToken', { path: { id: place, tableId: table.id } })
+          .catch((error: unknown) => {
+            if (noAnswer(error)) forget(table.id); // it may be off already
+            throw error;
+          });
         forget(table.id);
         setAnswer((s) => {
           if (s === null) return s;
@@ -234,21 +242,19 @@ function focusIsLost(target: HTMLElement | null): boolean {
 }
 
 /**
- * One table's code: the QR, a new one, or turning it off. `shown` is the code made while the
- * panel is open: closed, only "Imprimir códigos" still has it (the caller asks first).
+ * One table's code: the QR, a new one, or turning it off. `shown` is the code this screen still
+ * holds, so opening the table again prints it without touching the other tables' codes.
  */
 export function TableQrPanel({
   table,
   qr,
   disabled,
   shown,
-  onMade,
 }: {
   table: Table;
   qr: TableQrState;
   disabled: boolean;
   shown: TablePayToken | undefined;
-  onMade: () => void;
 }) {
   const [asking, setAsking] = useState<'rotate' | 'revoke' | null>(null);
   const rotateButton = useRef<HTMLButtonElement>(null);
@@ -276,7 +282,7 @@ export function TableQrPanel({
     setBack(null);
   }, [back, asking, off]);
   async function make(rotation: boolean) {
-    if (await qr.make(table, rotation)) onMade();
+    await qr.make(table, rotation);
     done('rotate');
   }
   if (qr.pay === null && qr.failed === null) return <Spinner />;
@@ -304,7 +310,7 @@ export function TableQrPanel({
               <PrintOne table={table} code={shown} />
             </>
           ) : (
-            <p className="hint">{!live ? Q.none : qr.codes.has(table.id) ? Q.held : Q.hidden}</p>
+            <p className="hint">{live ? Q.hidden : Q.none}</p>
           )}
           {asking === null ? (
             <div className="admin-actions">

@@ -93,8 +93,9 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means:
   - A person, an area, a table, a station and a printer are added and changed in a `SlidePanel`. Archiving and "Dar de baja" keep asking where they were.
   - A table is a tile; its panel has number and seats, Subir and Bajar, its QR code and "Archivar mesa".
-  - A table's panel shows its code only in the opening that made it. Every way of closing asks first, and saving the table keeps the panel open.
-  - "Imprimir códigos" still prints the codes made since the page opened, until the person leaves Salón y mesas or changes the location: dropping them would make a new code, and kill the stickers already printed. The panel, its question and the panel opened again say so; none says "una sola vez".
+  - A table's panel shows its code, with its own "Imprimir", while the page holds it: until the person leaves Salón y mesas or changes the location. To print one table again, open it again: the other tables' codes are not touched. Every way of closing with a code on screen asks first and says so, and saving the table keeps the panel open.
+  - A code that this page may have killed is dropped, not shown: when it is turned off, and when the answer to a new code or to turning it off is lost. One that another person replaced meanwhile is not noticed.
+  - "Imprimir códigos" prints every table of the location. It uses the codes that the page holds and makes new ones for the rest; if some of those already had a code, it asks first and says how many will stop working. No text says "una sola vez".
   - Closing "Imprimir códigos" (its button, Escape, Back, a tap outside) asks first, each time, while it has codes.
   - Ajustes asks before leaving with something typed: another page, Salir, the system Back, a reload. "Volver sin guardar" leaves at once, as its name says. It asked nothing before.
   - A write with no answer says that nobody knows if it was stored, locks its fields and sends the same request again.

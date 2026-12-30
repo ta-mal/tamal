@@ -196,8 +196,6 @@ function TablePanel({
   const [problem, setProblem] = useState<Problem | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [sending, setSending] = useState(false);
-  /** Its code was made since the panel opened: only then is it shown. */
-  const [made, setMade] = useState(false);
   const request = useRef({ key: newIdempotencyKey(), order: nextOrder });
   const archiveButton = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -211,7 +209,7 @@ function TablePanel({
   const label = typed.label ?? was.label;
   const seats = typed.seats ?? was.seats;
   const dirty = label.trim() !== was.label || seats.trim() !== was.seats;
-  const code = made && table !== undefined ? tools?.qr.codes.get(table.id) : undefined;
+  const code = table === undefined ? undefined : tools?.qr.codes.get(table.id);
   const doubt = problem?.lost === true;
   const off = busy || doubt || sending || tools?.moving === true || tools?.qr.busy === true;
   const put = (next: { label?: string; seats?: string }) => {
@@ -309,9 +307,6 @@ function TablePanel({
                 qr={tools.qr}
                 disabled={busy || doubt || sending || tools.moving}
                 shown={code}
-                onMade={() => {
-                  setMade(true);
-                }}
               />
             </section>
             {archiving ? (
