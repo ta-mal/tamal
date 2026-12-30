@@ -23,6 +23,8 @@ import { isSoldOut, soldOutCount, soldOutLine, soldOutOnly } from './soldOutView
 type Open = { item: null; source: MenuItem | null } | { item: MenuItem; source: null };
 type Load = { k: 'loading' } | { k: 'error'; message: string } | { k: 'ready'; items: MenuItem[] };
 
+const RELOAD_MS = 5000;
+
 const upsert = (items: readonly MenuItem[], dish: MenuItem): MenuItem[] =>
   items.some((i) => i.id === dish.id)
     ? items.map((i) => (i.id === dish.id ? dish : i))
@@ -54,6 +56,7 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
 
   useEffect(() => {
     const run = { stopped: false };
+    let again: number | undefined;
     void (async () => {
       try {
         const [cats, found, places, kitchens, items, staffNames] = await Promise.all([
@@ -80,10 +83,17 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
           isApiError(error) && !error.unreachable ? error.messageEs : S.menu.loadError;
         // A reload that fails keeps the menu on screen, with what was just saved in it.
         setLoad((l) => (l.k === 'ready' ? l : { k: 'error', message }));
+        // It may be old (a save whose answer was lost): it tries until it is the server's.
+        if (attempt > 0) {
+          again = window.setTimeout(() => {
+            setAttempt((n) => n + 1);
+          }, RELOAD_MS);
+        }
       }
     })();
     return () => {
       run.stopped = true;
+      window.clearTimeout(again);
     };
   }, [api, onExpired, attempt]);
 

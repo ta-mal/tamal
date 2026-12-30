@@ -3223,6 +3223,11 @@ export const S = {
     saveError: 'No se pudo guardar. Intenta de nuevo.',
     changedMeanwhile:
       'Este platillo cambió desde que lo viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
+    noAnswer: 'No llegó la respuesta: puede que sí se haya guardado. Intenta de nuevo.',
+    stored:
+      'Lo que mandaste antes sí se guardó. Guarda otra vez para dejarlo como lo ves aquí, o cierra.',
+    unread:
+      'Sigue sin saberse si se guardó lo que mandaste. Intenta de nuevo, o cierra y revísalo en la lista.',
     markChanged:
       '“Agotado” cambió desde que abriste el platillo y quedó como está ahora. Revisa y guarda otra vez.',
     panelTabs: 'Secciones del platillo',

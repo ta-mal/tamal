@@ -270,6 +270,57 @@ export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): It
   };
 }
 
+/** A field as the server would keep it, so "52.5" and "52.50" are the same price. */
+function kept(form: ItemForm, field: keyof ItemForm): string {
+  if (field === 'price' || field === 'minPrice') {
+    return String(pesosToCents(form[field] ?? '') ?? form[field] ?? '');
+  }
+  if (field === 'allergens') return JSON.stringify(inOrder(form.allergens ?? []));
+  const value = form[field] ?? '';
+  return typeof value === 'string' ? value.trim() : JSON.stringify(value);
+}
+
+/** Field by field, whatever the order of the keys. */
+export const sameForm = (a: ItemForm, b: ItemForm): boolean =>
+  (Object.keys({ ...a, ...b }) as (keyof ItemForm)[]).every((f) => kept(a, f) === kept(b, f));
+
+/**
+ * A save got no answer and the dish was read again. `was` is what the form started from, `sent`
+ * what went out, `now` what the server has and `typed` what the form says since. A field that was
+ * sent keeps what is typed, also when it was put back: the server may have the other value.
+ * `stored`: that save did go in. `others`: something moved that it does not explain.
+ */
+export function settleForm(was: ItemForm, sent: ItemForm, now: ItemForm, typed: ItemForm) {
+  const form: ItemForm = { ...typed };
+  let stored = false;
+  let others = false;
+  for (const field of Object.keys(typed) as (keyof ItemForm)[]) {
+    const tried = kept(sent, field) !== kept(was, field);
+    const moved = kept(now, field) !== kept(was, field);
+    // "Como el restaurante" goes out as "" and comes back as that rate.
+    const restaurants = field === 'taxRate' && sent.taxRate === '';
+    const ours = tried && (restaurants || kept(now, field) === kept(sent, field));
+    if (moved && ours) stored = true;
+    if (moved && !ours) others = true;
+    const untouched = !tried && kept(typed, field) === kept(was, field);
+    if (untouched || (moved && ours && kept(typed, field) === kept(sent, field))) {
+      Object.assign(form, { [field]: now[field] });
+    }
+  }
+  return { form, stored, others };
+}
+
+/** The same for a sold-out mark. The back office's marks name nobody: one with a name is a
+ * tablet's, and it stands. `sent` is undefined when that save did not carry this mark. */
+export function settleMark(mark: Mark, sent: boolean | undefined, fresh: MenuItem) {
+  const moved = !sameMark(mark.seen, fresh);
+  const ours =
+    sent !== undefined && sent === !isSoldOut(fresh) && (sent || fresh.sold_out?.by == null);
+  return moved && !ours
+    ? { mark: markOf(fresh), stored: false, others: sent !== undefined || markPending(mark) }
+    : { mark: { seen: fresh, available: mark.available }, stored: moved, others: false };
+}
+
 /** What changed, with the version the item was read at; null when nothing did. */
 export function updateBody(
   item: MenuItem,

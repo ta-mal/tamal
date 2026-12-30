@@ -36,7 +36,10 @@ import {
   nameTaken,
   normRate,
   ratePercent,
+  sameForm,
   sameMark,
+  settleForm,
+  settleMark,
   taxChoices,
   updateBody,
   validateItem,
@@ -121,11 +124,29 @@ function startCopy(source: MenuItem, perLocation: boolean, categories: Props['ca
   };
 }
 
-/** Field by field: a form read again after a conflict has its keys in another order. */
-const same = (a: Form, b: Form) =>
-  (Object.keys({ ...a, ...b }) as (keyof Form)[]).every(
-    (key) => JSON.stringify(a[key]) === JSON.stringify(b[key]),
-  );
+/** It may be stored: nothing came back, or a proxy answered for the server. */
+const noAnswer = (error: unknown) => !isApiError(error) || error.unreachable || error.status >= 500;
+
+/** What the panel works from: the dish as read, what is typed, and the marks. */
+interface View {
+  current: MenuItem;
+  form: Form;
+  marks: Record<string, Mark>;
+  /** The dish as the location whose price shows sells it. */
+  there: MenuItem | null;
+}
+
+/** A write whose answer never came, until the server is read: it may have gone in. */
+type Lost =
+  | {
+      k: 'create';
+      body: MenuItemCreate;
+      key: string;
+      form: Form;
+      /** The menu before it: once the list reloads, the dish it made is in it. */
+      menu: readonly MenuItem[];
+    }
+  | { k: 'change'; was: Form; form: Form; marks: Record<string, boolean> };
 
 /**
  * One dish in a panel over the menu: create it, edit it, archive it or start a copy of it. Only
@@ -179,6 +200,9 @@ export function DishPanel({
   const [priceBusy, setPriceBusy] = useState(false);
   const priceRun = useRef(0);
   const [rereading, setRereading] = useState(false);
+  const [lost, setLost] = useState<Lost | null>(null);
+  /** The person was told that it is not known if it was stored: the next "Cerrar" closes. */
+  const warned = useRef(false);
   // The price field was typed in since the place was last picked.
   const [priceTyped, setPriceTyped] = useState(false);
   const priceName = locations.find((l) => l.id === priceAt)?.name ?? null;
@@ -217,11 +241,12 @@ export function DishPanel({
   }
 
   // What the fields show with nothing typed: the dish as read, with the price of the place picked.
-  const untouched =
-    current === null
-      ? opened
-      : { ...start(current, place !== null), price: centsToPesos(priced(current).price) };
-  const dirty = !same(form, untouched) || pending.length > 0;
+  const shown = (dish: MenuItem, there: MenuItem | null): Form => ({
+    ...start(dish, place !== null),
+    ...(there === null ? {} : { price: centsToPesos(there.price) }),
+  });
+  const untouched = current === null ? opened : shown(current, priceSeen);
+  const dirty = !sameForm(form, untouched) || pending.length > 0;
 
   async function pickPriceLocation(next: string) {
     if (current === null) return;
@@ -303,6 +328,15 @@ export function DishPanel({
    */
   async function makeDish(ready: Form): Promise<{ made: MenuItem; place: string | null } | null> {
     // A copy keeps its station where that station is; with several in sight the form has none.
+    const post = async (body: MenuItemCreate, kind: 'item' | 'itemHere') => {
+      const key = keyOf(kind);
+      try {
+        return await api.call('createMenuItem', { body, idempotencyKey: key });
+      } catch (error) {
+        if (noAnswer(error)) setLost({ k: 'create', body, key, form: ready, menu });
+        throw error;
+      }
+    };
     const here = (locationId: string): MenuItemCreate => {
       const station = stations.find(
         (s) => s.id === source?.station_id && s.location_id === locationId,
@@ -321,17 +355,11 @@ export function DishPanel({
       return null;
     }
     if (pick !== undefined) {
-      const made = await api.call('createMenuItem', {
-        body: here(pick.id),
-        idempotencyKey: keyOf('itemHere'),
-      });
+      const made = await post(here(pick.id), 'itemHere');
       return { made, place: pick.name };
     }
     try {
-      const made = await api.call('createMenuItem', {
-        body: createBody(ready, null, source),
-        idempotencyKey: keyOf('item'),
-      });
+      const made = await post(createBody(ready, null, source), 'item');
       return { made, place: null };
     } catch (error) {
       if (!isApiError(error) || error.status !== 403) throw error;
@@ -342,16 +370,16 @@ export function DishPanel({
         placeNeeded();
         return null;
       }
-      const made = await api.call('createMenuItem', {
-        body: here(next.place.id),
-        idempotencyKey: keyOf('itemHere'),
-      });
+      const made = await post(here(next.place.id), 'itemHere');
       return { made, place: next.place.name };
     }
   }
 
   function set(change: Partial<Form>) {
-    keys.current = {};
+    // The category's key is for its name: another field does not make a second category.
+    delete keys.current.item;
+    delete keys.current.itemHere;
+    warned.current = false;
     setForm((f) => ({ ...f, ...change }));
     setErrors({});
     setProblem(null);
@@ -384,13 +412,109 @@ export function DishPanel({
     }
   }
 
+  const adopt = (view: View) => {
+    setCurrent(view.current);
+    setForm(view.form);
+    setMarks(view.marks);
+    if (priceAt !== '') setPriceSeen(view.there);
+    setLost(null);
+    warned.current = false;
+  };
+
+  /** Reads what became of the change with no answer, and works from that. Throws when it cannot. */
+  async function settle(view: View, change: Extract<Lost, { k: 'change' }>) {
+    const places = Object.entries(view.marks);
+    const [fresh, there, ...marked] = await Promise.all([
+      readAt(view.current.id, ''),
+      priceAt === '' ? null : readAt(view.current.id, priceAt),
+      ...places.map(([at]) => readAt(view.current.id, at)),
+    ]);
+    if (fresh.is_active === false) return 'archived' as const;
+    const dish = settleForm(change.was, change.form, shown(fresh, there), view.form);
+    let { stored } = dish;
+    let markMoved = false;
+    const settled: Record<string, Mark> = {};
+    places.forEach(([at, mark], n) => {
+      const result = settleMark(mark, change.marks[at], marked[n] ?? fresh);
+      settled[at] = result.mark;
+      stored ||= result.stored;
+      markMoved ||= result.others;
+    });
+    const next: View = { current: fresh, form: dish.form, marks: settled, there };
+    adopt(next);
+    onChanged();
+    return { view: next, stored, markMoved, others: dish.others || markMoved };
+  }
+
+  /** Closing with a write in doubt: the server is asked first, so nobody leaves believing that
+   * nothing changed when it did. If it cannot be asked it says so, and the next time it closes. */
+  async function leave() {
+    if (lost === null || warned.current) {
+      if (lost !== null) onChanged();
+      onClose();
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (lost.k === 'create') {
+        const { name: sentName, location_id: at } = lost.body;
+        const listed = await api.listAll('listMenuItems', {
+          query: { q: sentName, ...(at == null ? {} : { location_id: at }) },
+        });
+        const made = listed.find(
+          (d) => d.name === sentName && !lost.menu.some((m) => m.id === d.id),
+        );
+        if (made === undefined) {
+          onClose();
+          return;
+        }
+        if (sameForm(form, lost.form)) {
+          onDone(S.menu.created(made.name), made);
+          return;
+        }
+        adopt(viewOf(made, form));
+        onChanged();
+        setProblem(S.menu.stored);
+        return;
+      }
+      if (current === null) return;
+      const result = await settle({ current, form, marks, there: priceSeen }, lost);
+      if (result === 'archived') {
+        onDone(S.menu.archived(current.name), { removed: current.id });
+        return;
+      }
+      const { view } = result;
+      if (!result.stored) onClose();
+      else if (
+        sameForm(view.form, shown(view.current, view.there)) &&
+        !Object.values(view.marks).some(markPending)
+      ) {
+        onDone(S.menu.saved(view.current.name));
+      } else setProblem(S.menu.stored);
+    } catch {
+      warned.current = true;
+      setProblem(S.menu.unread);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const viewOf = (dish: MenuItem, typed: Form): View => ({
+    current: dish,
+    form: typed,
+    marks: locations.length < 2 ? { [place ?? '']: markOf(dish) } : {},
+    there: null,
+  });
+
   async function save(e: SyntheticEvent) {
     e.preventDefault();
     const found: ItemErrors & { newCategory?: true } = validateItem(
       creatingCategory ? { ...form, categoryId: 'x' } : form,
     );
     if (creatingCategory && newCategory.trim() === '') found.newCategory = true;
-    if (nameTaken(form.name, current, menu)) found.nameTaken = true;
+    if (nameTaken(form.name, current, lost?.k === 'create' ? lost.menu : menu))
+      found.nameTaken = true;
     if (Object.keys(found).length > 0) {
       setErrors(found);
       return;
@@ -399,24 +523,68 @@ export function DishPanel({
     setProblem(null);
     /** The answer to the last change that went in: a save may need more than one. */
     const sent: { last: MenuItem | null } = { last: null };
+    /** The change being written, for when its answer does not come. */
+    let trying: Lost | null = null;
+    let unsettled = lost !== null;
+    let view: View | null = current === null ? null : { current, form, marks, there: priceSeen };
     try {
+      if (lost?.k === 'create') {
+        // The same request with the same key answers with the dish it made, or makes it now.
+        let made: MenuItem;
+        try {
+          made = await api.call('createMenuItem', { body: lost.body, idempotencyKey: lost.key });
+        } catch (error) {
+          if (!noAnswer(error)) {
+            unsettled = false;
+            setLost(null);
+          }
+          throw error;
+        }
+        unsettled = false;
+        if (sameForm(form, lost.form)) {
+          const only = locations.find((l) => l.id === lost.body.location_id)?.name;
+          onDone(
+            only === undefined ? S.menu.created(made.name) : S.menu.createdHere(made.name, only),
+            made,
+          );
+          return;
+        }
+        // Something was typed since: that dish exists, so it is changed, never made twice.
+        view = viewOf(made, form);
+        adopt(view);
+        onChanged();
+      } else if (lost !== null && view !== null) {
+        const result = await settle(view, lost);
+        unsettled = false;
+        if (result === 'archived') {
+          onDone(S.menu.archived(view.current.name), { removed: view.current.id });
+          return;
+        }
+        view = result.view;
+        if (result.others) {
+          setProblem(result.markMoved ? S.menu.markChanged : S.menu.changedMeanwhile);
+          return;
+        }
+      }
+      const waiting = Object.entries(view?.marks ?? {}).filter(([, mark]) => markPending(mark));
       // A tablet's mark does not move the dish's version, so the server would not refuse a stale
       // one: read it again first, and write nothing when it is another.
       // shortcut: a mark made between this read and the save is still lost, until the API takes
       // the clock of the mark it replaces.
       if (
+        lost === null &&
         current !== null &&
-        pending.length > 0 &&
+        waiting.length > 0 &&
         (await rereadMarks(
           current.id,
-          pending.map(([at]) => at),
+          waiting.map(([at]) => at),
         ))
       ) {
         await rereadDish(current);
         setProblem(S.menu.markChanged);
         return;
       }
-      let categoryId = form.categoryId;
+      let { categoryId } = view?.form ?? form;
       if (creatingCategory) {
         let made: MenuCategory;
         try {
@@ -437,8 +605,8 @@ export function DishPanel({
         setForm((f) => ({ ...f, categoryId: made.id }));
         setNewCategory('');
       }
-      const ready = { ...form, categoryId };
-      if (current === null) {
+      const ready = { ...(view?.form ?? form), categoryId };
+      if (view === null) {
         const result = await makeDish(ready);
         if (result === null) return;
         const { made, place: placeName } = result;
@@ -448,40 +616,49 @@ export function DishPanel({
         );
         return;
       }
+      const { current: dish, there } = view;
       const body = updateBody(
-        priced(current),
+        there === null ? dish : { ...dish, price: there.price },
         ready,
         place,
         priceChoice && priceAt !== '' ? priceAt : null,
         priceChoice && priceAt === '' && priceTyped,
       );
-      if (body === null && pending.length === 0) {
-        setProblem(S.menu.nothingChanged);
+      if (body === null && waiting.length === 0) {
+        // The save with no answer had gone in, whole.
+        if (lost !== null) onDone(S.menu.saved(dish.name));
+        else setProblem(S.menu.nothingChanged);
         return;
       }
+      trying = {
+        k: 'change',
+        was: shown(dish, there),
+        form: ready,
+        marks: Object.fromEntries(waiting.map(([at, mark]) => [at, mark.available])),
+      };
       // One location: everything goes in one request. Several: the price may be for one place and
       // the mark for another, and a request is for one place, so each mark goes on its own.
       const send = async (change: MenuItemUpdate) =>
         (sent.last = await api.call('updateMenuItem', {
-          path: { id: current.id },
+          path: { id: dish.id },
           body: change,
         }));
-      const [only] = pending;
+      const [only] = waiting;
       if (locations.length < 2 && only !== undefined) {
-        await send({ ...body, ...availabilityBody(current, only[1].available, place) });
+        await send({ ...body, ...availabilityBody(dish, only[1].available, place) });
       } else {
         if (body !== null) await send(body);
-        for (const [at, mark] of pending) {
-          await send(availabilityBody(sent.last ?? current, mark.available, at));
+        for (const [at, mark] of waiting) {
+          await send(availabilityBody(sent.last ?? dish, mark.available, at));
         }
       }
-      const saved = sent.last ?? current;
+      const saved = sent.last ?? dish;
       if (body !== null && 'location_id' in body && 'price' in body && priceName !== null) {
         // The row's price is the list's, not this location's: the list reloads to show its own.
         onDone(S.menu.savedPriceAt(saved.name, priceName, formatCents(body.price ?? 0)));
         return;
       }
-      const marked = body === null ? pending.at(-1)?.[1] : undefined;
+      const marked = body === null ? waiting.at(-1)?.[1] : undefined;
       onDone(
         marked === undefined
           ? S.menu.saved(saved.name)
@@ -489,28 +666,28 @@ export function DishPanel({
             ? S.menu.backOnSaleDone(saved.name)
             : S.menu.soldOutDone(saved.name),
         // with several locations the answer to a mark is the dish as that place sells it
-        locations.length > 1 && pending.length > 0 ? undefined : saved,
+        locations.length > 1 && waiting.length > 0 ? undefined : saved,
       );
     } catch (error) {
-      setProblem(words(error, S.menu.saveError));
-      const stale = isApiError(error) && error.code === 'version_conflict';
-      if (current !== null && (stale || sent.last !== null)) {
+      setProblem(unsettled && noAnswer(error) ? S.menu.unread : words(error, S.menu.noAnswer));
+      if (unsettled) {
+        onChanged();
+      } else if (trying !== null && (noAnswer(error) || sent.last !== null)) {
+        // Some of it may be stored: the next save, or closing, reads the dish before anything.
+        setLost(trying);
+        if (sent.last !== null) setPriceTyped(false);
+        onChanged();
+      } else if (view !== null && isApiError(error) && error.code === 'version_conflict') {
         try {
-          await rereadDish(current);
-          const marksMoved = await rereadMarks(current.id, Object.keys(marks));
-          if (stale) {
-            setProblem(
-              marksMoved && pending.length > 0 ? S.menu.markChanged : S.menu.changedMeanwhile,
-            );
-          }
+          await rereadDish(view.current);
+          const marksMoved = await rereadMarks(view.current.id, Object.keys(view.marks));
+          setProblem(
+            marksMoved && pending.length > 0 ? S.menu.markChanged : S.menu.changedMeanwhile,
+          );
         } catch {
           // The first message stands.
         }
-      }
-      if (sent.last !== null) {
-        setPriceTyped(false);
-        onChanged();
-      }
+      } else if (noAnswer(error)) onChanged();
     } finally {
       setBusy(false);
     }
@@ -525,7 +702,12 @@ export function DishPanel({
       onDone(S.menu.archived(current.name), { removed: current.id });
     } catch (error) {
       setConfirming(false);
-      setProblem(words(error, S.menu.saveError));
+      setProblem(words(error, S.menu.noAnswer));
+      if (noAnswer(error)) {
+        const was = shown(current, priceSeen);
+        setLost((before) => before ?? { k: 'change', was, form: was, marks: {} });
+        onChanged();
+      }
     } finally {
       setBusy(false);
     }
@@ -622,7 +804,7 @@ export function DishPanel({
           <select
             id={`${id}-price-at`}
             value={priceAt}
-            disabled={busy || rereading}
+            disabled={busy || rereading || lost !== null}
             aria-describedby={`${id}-price-at-hint`}
             onChange={(e) => {
               void pickPriceLocation(e.target.value);
@@ -849,7 +1031,7 @@ export function DishPanel({
             className="btn btn-ghost"
             disabled={busy}
             onClick={() => {
-              if (dirty) setProblem(S.menu.duplicateUnsaved);
+              if (dirty || lost !== null) setProblem(S.menu.duplicateUnsaved);
               else onDuplicate(current);
             }}
           >
@@ -875,7 +1057,9 @@ export function DishPanel({
   return (
     <SlidePanel
       title={current?.name ?? S.menu.createTitle}
-      onClose={onClose}
+      onClose={() => {
+        void leave();
+      }}
       dirty={dirty}
       busy={busy || rereading}
       footer={footer}

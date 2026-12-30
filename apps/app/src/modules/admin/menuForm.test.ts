@@ -13,6 +13,8 @@ import {
   mergeFresh,
   mergeMark,
   nameTaken,
+  settleForm,
+  settleMark,
   normRate,
   pesosToCents,
   ratePercent,
@@ -256,6 +258,52 @@ describe('a sold-out mark not saved yet', () => {
     const second = out('2026-12-30T11:00:00Z', 'beto');
     expect(mergeMark({ seen: first, available: true }, second)).toEqual(markOf(second));
     expect(mergeMark({ seen: ITEM, available: false }, first)).toEqual(markOf(first));
+  });
+});
+
+describe('a save with no answer, once the dish is read again', () => {
+  const was = formOf(ITEM);
+  const sent = { ...was, price: '30' };
+  it('went in: the form that repeats it has nothing left, one put back does', () => {
+    const now = { ...was, price: '30.00' };
+    expect(settleForm(was, sent, now, sent)).toEqual({ form: now, stored: true, others: false });
+    expect(settleForm(was, sent, now, was)).toEqual({ form: was, stored: true, others: false });
+  });
+  it('did not go in: what is typed waits', () => {
+    expect(settleForm(was, sent, was, sent)).toEqual({ form: sent, stored: false, others: false });
+  });
+  it('is not mistaken for a change of someone else, in any field', () => {
+    const third = { ...was, price: '31.00' };
+    expect(settleForm(was, sent, third, sent)).toEqual({ form: sent, stored: false, others: true });
+    const other = { ...was, price: '30.00', description: 'Con piña' };
+    expect(settleForm(was, sent, other, sent)).toEqual({ form: other, stored: true, others: true });
+  });
+  it('takes the rate that "Como el restaurante" became', () => {
+    const old = { ...was, taxRate: '0.08' };
+    expect(settleForm(old, { ...old, taxRate: '' }, was, { ...old, taxRate: '' })).toEqual({
+      form: was,
+      stored: true,
+      others: false,
+    });
+  });
+  it('knows a mark of the back office from the one of a tablet', () => {
+    const out = (by: string | null): MenuItem => ({
+      ...ITEM,
+      is_available: false,
+      sold_out: { since: '2026-12-30T10:00:00Z', ends_at: null, by },
+    });
+    const putBack = { seen: ITEM, available: true };
+    expect(settleMark(putBack, false, out(null))).toEqual({
+      mark: { seen: out(null), available: true },
+      stored: true,
+      others: false,
+    });
+    expect(settleMark(putBack, false, out('beto'))).toEqual({
+      mark: markOf(out('beto')),
+      stored: false,
+      others: true,
+    });
+    expect(settleMark(markOf(ITEM), undefined, out('beto')).others).toBe(false);
   });
 });
 
