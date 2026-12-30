@@ -30,6 +30,7 @@
   min-width: 0;
   padding: 0;
   overflow: hidden;
+  container: sales-by / inline-size;
 }
 .sales-by-head {
   display: flex;
@@ -78,5 +79,44 @@
   }
   .sales-name .grow-bar {
     --grow-height: 8px;
+  }
+}
+
+/* Give the method its own line so both amounts still have room: on a phone, or beside the menu. */
+@container sales-by (max-width: 559px) {
+  .sales-methods {
+    display: grid;
+    grid-template-columns: minmax(max-content, 26fr) minmax(max-content, 41fr) minmax(
+        max-content,
+        33fr
+      );
+  }
+  .sales-methods :is(thead, tbody, tfoot, tr) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  .sales-methods tr {
+    border-top: 1px solid var(--border);
+  }
+  .sales-table.sales-methods tr > :is(th, td) {
+    width: auto;
+    height: auto;
+    border-top: 0;
+    white-space: nowrap;
+  }
+  .sales-methods tr > :first-child {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+  .sales-methods .sales-name {
+    grid-template-columns: 7rem minmax(0, 1fr);
+    column-gap: 8px;
+  }
+}
+@media (max-width: 349px) {
+  .sales-table.sales-methods .num {
+    padding-inline: 2px;
+    font-size: 0.75rem;
   }
 }

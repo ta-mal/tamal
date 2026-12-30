@@ -149,3 +149,35 @@ describe('the rows', () => {
     ).toEqual(['4', '0.75 kg']);
   });
 });
+
+describe('TM-2237 sales after dish refunds', () => {
+  it('keeps the method’s tips separate and subtracts only its own refunds', () => {
+    const rows = rowsOf(
+      answer('payment_method', [
+        {
+          key: 'cash',
+          label: 'Efectivo',
+          tickets: 1,
+          net_sales: 18000,
+          tips: 2000,
+          dish_refunds: 0,
+        },
+        { key: 'card', label: 'Tarjeta', tickets: 0, net_sales: 0, tips: 0, dish_refunds: 8500 },
+      ] as never),
+    );
+    expect(rows).toEqual([
+      { key: 'cash', name: 'Efectivo', count: '1', sales: 18000, tips: 2000 },
+      { key: 'card', name: 'Tarjeta', count: '0', sales: -8500, tips: 0 },
+    ]);
+  });
+
+  it('shows a refunded dish even with no units sold that day', () => {
+    expect(
+      rowsOf(
+        answer('item', [
+          { key: 'g', label: 'Gringa', units: '0', net_sales: 0, dish_refunds: 8500 },
+        ] as never),
+      ),
+    ).toEqual([{ key: 'g', name: 'Gringa', count: '0', sales: -8500 }]);
+  });
+});

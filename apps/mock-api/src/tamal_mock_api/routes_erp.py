@@ -1181,15 +1181,15 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     '"ventas-hoy"): `start` and `end` go together, or neither: then the days are the '
     "location's business day now (the server's clock, the location's time zone and "
     "`business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. "
-    "For `hour`, `staff` and `item`, a caller who can see more than one location names one "
-    "(`location_id`, else `422`). `group_by` "
-    "`hour`, `staff` and `item` are worked out from the POS bills of those business days "
-    "(`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each "
-    "by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter "
-    "who held the table at each payment (key the person's id, label the name), with `tickets` "
-    "the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, proposed, "
-    'recommended default "mas-vendido"), `item` keys each dish by its menu item (label the '
-    "name its latest line was sold under), `units` the units paid for (voided, courtesy and "
+    "For `hour`, `staff`, `payment_method` and `item`, a caller who can see more than one "
+    "location names one (`location_id`, else `422`). `group_by` "
+    "`hour`, `staff`, `payment_method` and `item` are worked out from the POS bills of those "
+    "business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` "
+    "keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the "
+    "waiter who held the table at each payment (key the person's id, label the name), with "
+    "`tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, "
+    'proposed, recommended default "mas-vendido"), `item` keys each dish by its menu item (label '
+    "the name its latest line was sold under), `units` the units paid for (voided, courtesy and "
     "refunded units out) and `net_sales` what they sold for, most units first, then the most "
     "money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the "
     "rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on "
@@ -1198,7 +1198,11 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     "those days gave back (the corte's rule, a dish refunded today of a bill up to 7 days old "
     "included), in the local hour of the refund and off the waiter who held the table when "
     "the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta "
-    "neta (con IVA)\" and the rows add up to the total's.",
+    "neta (con IVA)\" and the rows add up to the total's. TM-2237 extends this to `item` with "
+    "`item_refunds_by_date=true` and to `payment_method` (up to 7 days). The latter groups by "
+    "payment method, with tips separate, each bill counted once per method its standing payments "
+    "name and once in the total. `unpaid` has any unpaid balance and the $0 bills that no "
+    "standing payment names.",
     responses={
         404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
         422: {"model": ErrorResponse, "description": "`validation_error`."},
@@ -1217,6 +1221,13 @@ def get_sales_report(
         Query(description="Last business date, inclusive. Left out with `start`: today."),
     ] = None,
     location_id: OptionalLocation = None,
+    item_refunds_by_date: Annotated[
+        bool,
+        Query(
+            description="For item, report refunds on their business date separately "
+            "from sales. Default keeps the tablet ranking. Other groupings ignore this flag."
+        ),
+    ] = False,
 ) -> f.SalesReport:
     me = me_of(auth.credentials if auth else "")
     if P.reports_read not in me.permissions:
@@ -1225,18 +1236,32 @@ def get_sales_report(
         raise ApiError(
             422, ErrorCode.validation_error, "Send start and end together, or neither.",
             "Indica las dos fechas, o ninguna para hoy.",
-            details=[ErrorDetail(field="start" if start is None else "end", message="missing")],
+            details=[ErrorDetail(field="start" if start is None else "end", message="refused")],
         )  # fmt: skip
+    if group_by not in day_sales.GROUPS:
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "Only hour, staff, item and payment_method are grouped on this server for now.",
+            "Por ahora solo se agrupa por hora, por mesero, por platillo o por forma de pago.",
+            details=[ErrorDetail(field="group_by", message="refused")],
+        )
     if location_id is not None and location_id != demo.LOC:
         raise not_found("location")
     location = STATE.location[1]
     if start is None or end is None:
         start = end = business_date(_now(), location.timezone, location.business_day_cutoff)
-    if group_by not in day_sales.GROUPS:
-        stub = demo.sales_report(group_by)
-        return stub.model_copy(update={"start": start, "end": end})
+    if end < start or (end - start).days >= 7:
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "The days must be in order and at most 7.",
+            "Pide de 1 a 7 días, la fecha final después de la inicial.",
+            details=[ErrorDetail(field="end", message="refused")],
+        )
     rows, total = day_sales.day_sales(
         (order for _, order in STATE.orders.values() if order.location_id == demo.LOC),
+        item_refunds_by_date=item_refunds_by_date,
         group_by=group_by,
         start=start,
         end=end,
