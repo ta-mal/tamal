@@ -390,8 +390,12 @@ button.expense-what:focus-visible::after {
   gap: 12px;
   padding-top: 4px;
 }
+.expense-more-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .expense-more {
-  justify-self: start;
   border-style: dashed;
 }
 

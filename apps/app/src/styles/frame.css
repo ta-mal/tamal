@@ -146,6 +146,7 @@
     gap: 4px;
     min-height: 0;
     overflow-y: auto;
+    scroll-padding-bottom: 156px; /* the height of .nav-end: what has the focus stops above it */
     scrollbar-width: none;
     padding: 2px 8px 8px max(8px, env(safe-area-inset-left));
   }
@@ -188,6 +189,9 @@
   }
   /* a phone on its side: four places and the edge of the fifth, so it is seen that it goes on */
   @media (max-height: 480px) {
+    .rail {
+      scroll-padding-bottom: 122px;
+    }
     .rail .nav-item {
       min-height: 48px;
     }
@@ -270,7 +274,7 @@
 /* ---- a page comes in from the side its place is on (`useWay`) -------------------------------- */
 
 @media (prefers-reduced-motion: no-preference) {
-  .rail[data-way] ~ .panel :is(.module, .manager, .settings-form) {
+  .rail[data-way] ~ .panel :is(.module, .manager, .settings-page) {
     animation: page-in 220ms var(--ease-slide);
   }
   .rail[data-way] ~ .panel {

@@ -1,5 +1,6 @@
 /** The pure rules of Finanzas › Gastos y nómina › Nuevo gasto (#1115). */
 import {
+  isApiError,
   roleHasPermission,
   type ExpenseCategory,
   type PaletteColor,
@@ -8,6 +9,7 @@ import {
 } from '@tamal/api-client';
 import { formatCentavos } from '../../../../strings';
 import type { CategoryPart } from '../../../../ui/CategoryBar';
+import { COLORS } from '../../../../ui/ColorPicker';
 import { parseDay } from '../periods';
 import type { DateRange } from '../summary';
 import { EXPENSES_ES as T } from './expensesStrings';
@@ -90,6 +92,19 @@ export function newestFirst<E extends ExpenseLike>(rows: readonly E[]): E[] {
 /** The colour of a category, everywhere it shows; grey when the category is not known. */
 export const categoryColor = (category: { color: PaletteColor } | undefined): string =>
   `var(--palette-${category?.color ?? 'gris'})`;
+
+/** Where the drawer's expenses with no type land: the API neither renames nor deactivates it. */
+export const FALLBACK_CATEGORY = 'Sin categoría';
+
+/** The colour the API would give a new category: the one used least, in the palette's order. */
+export function leastUsedColor(categories: readonly { color: PaletteColor }[]): PaletteColor {
+  const uses = (color: PaletteColor) => categories.filter((c) => c.color === color).length;
+  return COLORS.reduce((least, color) => (uses(color) < uses(least) ? color : least));
+}
+
+/** A save may be stored: nothing came back, or a proxy answered for the server. */
+export const noAnswer = (error: unknown): boolean =>
+  !isApiError(error) || error.unreachable || error.status >= 500 || error.code === 'bad_response';
 
 /**
  * What the listed expenses add up to per category, in the API's order of categories, with a 0 for
