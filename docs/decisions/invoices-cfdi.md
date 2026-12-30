@@ -25,13 +25,13 @@ Status (2026-12-30): suppliers are written on the real API (#2223); goods typed 
 
 ### 2026-12-30 · Suppliers are written from the back office; still no Proveedores page: TM-2223
 
-- Status: active; it reverses Arturo's decision of 2026-12-24 not to build #200's API (recorded only in that issue's comments). The other half of it stands: Proveedores is not in the menu.
+- Status: active
 - Decided by: Arturo, 2026-12-30 (issue #2223, "Decisiones que aplican", with its assumptions). The points marked * are his agent's choice.
-- Why: "Nuevo insumo" (#2068) and the order by supplier (#2070) need to choose and make suppliers, and the routes answered only in the mock.
+- Why: "Nuevo insumo" (#2068) and the order by supplier (#2070) need to choose and make suppliers, and the routes answered only in the mock. It reverses Arturo's decision of 2026-12-24 not to build #200's API (recorded only in that issue's comments); the other half of that one stands: Proveedores is not in the menu.
 - What it means:
-  - Two active suppliers do not share a name, whatever its capitals, accents or spaces: `409`, on a create, a rename and a return from the archive. Those already repeated stay, and can be edited and archived.
+  - Two active suppliers do not share a name, whatever its capitals, accents or spaces: `409`, on a create, a rename and a return from the archive. Those already repeated stay, and can be edited and archived. Names are compared as an invoice's texts are, so parentheses do not count either.
   - The rule is in the functions, under the tenant's inventory lock that a confirmed invoice also takes, and not a unique index*: invoices make suppliers by RFC, so two companies with one name exist and may come again, and an index would stop the migration or an invoice.
-  - Archiving is never refused. Purchases, orders, expenses and ingredients keep the supplier, and its next invoice is still filed under it, archived.
+  - Archiving is never refused. Purchases, orders, expenses and ingredients keep the supplier, and its next invoice is still filed under it, archived. An archived one holds no name: if another is then made with it, an invoice of that name whose RFC is on neither finds two, picks none and makes its own, as it always did with two.
   - Linking an ingredient to a supplier that is not the restaurant's is `404` (it was `422`); to an archived one, still `422`.
   - The audit rows say that the RFC, the contact, the phone or the notes changed, not their text*.
   - `delivery_days` takes the seven days, as the contract says*: the table's check allowed at most six.

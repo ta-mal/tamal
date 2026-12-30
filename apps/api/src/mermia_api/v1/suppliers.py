@@ -112,9 +112,9 @@ def update_supplier(id: UUID, body: pu.SupplierUpdate, s: UserSession) -> pu.Sup
         body,
         _NULLABLE,
         _read,
-        "",
-        CHANGED_ES,
-        P.purchasing_write,
+        in_use_es="",  # nothing refuses an archive
+        changed_es=CHANGED_ES,
+        permission=P.purchasing_write,
     )
     return got
 

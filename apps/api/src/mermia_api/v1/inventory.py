@@ -52,7 +52,7 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
     409: {
         "model": ErrorResponse,
-        "description": "`version_conflict`, or `conflict`: in use, or the area's name is taken.",
+        "description": "`version_conflict`, or `conflict`: in use, or its name is taken.",
     },
     422: {"model": ErrorResponse, "description": "`validation_error`: the catalog refuses it."},
 }

@@ -49,6 +49,9 @@ declare
   key text;
 begin
   for key in select jsonb_object_keys(p_values) loop
+    if not p_cur ? key then
+      raise exception 'field % is not changed here', key using errcode = '22023', detail = key;
+    end if;
     doc := doc || jsonb_build_object(key, case key
       when 'name' then to_jsonb(app.floor_name(p_values, key, 120))
       when 'rfc' then to_jsonb(app.inv_text(p_values, key, 13))
@@ -60,9 +63,6 @@ begin
       when 'delivery_days' then to_jsonb(array(
         select distinct d.value::smallint from jsonb_array_elements_text(p_values -> key) d order by 1))
     end);
-    if not p_cur ? key then
-      raise exception 'field % is not changed here', key using errcode = '22023', detail = key;
-    end if;
   end loop;
   return doc;
 end
