@@ -436,8 +436,8 @@ honest offline refund arrives so too), and the shift's `after_close` lists it as
 difference changes by that and the payment's tip), so a counted corte never changes silently. Only the server's (and the mock's) corte has the receipt times: a tablet's own
 sum lists nothing, as for `moved_sales`; (2) a reversal the server holds keeps the device it was stamped with (a null one from before v0.93.0
 too) when a later push brings a different reversal of the payment with an earlier `at` that replaces it (set once, earliest wins), and such a
-reversal from another device than the stamped one (any, for a null stamp; any, its own included, for a `change_method` reversal, #1829)
-flags the order `totals_mismatch` (section 5.2) in either order of arrival; the stamp records the server's first receipt.
+reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch` (section 5.2) in either order of
+arrival; the stamp records the server's first receipt.
 Minimum app version unchanged (no new fact); HEADS-UP: 0.107.0 is #1562 (TM-1539), so this takes 0.108.0; v0.107.0, 2026-12-25, #1539 item 8, proposed, recommended default
 (ERMO did not answer): no field changes, no migration; the corte counts a carried take-off once when it ties it, from the orders it reads,
 to the take-off it carries (5.2): a carry onto a copy its order's `copy_of` names, at a `merged_in` from an order folded into it then, of
