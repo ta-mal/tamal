@@ -97,6 +97,7 @@ export interface SalesRow {
 }
 export const countText = (n: number): string => n.toLocaleString('es-MX');
 
+// shortcut: the default cutoff; read the branch's `business_day_cutoff` when one uses another
 const DAY_STARTS = 5;
 /** The hours of a business day in order: midnight comes after 11 p. m. */
 const placeOf = (key: string): number => (Number(key.slice(11, 13)) + 24 - DAY_STARTS) % 24;
@@ -105,6 +106,7 @@ const placeOf = (key: string): number => (Number(key.slice(11, 13)) + 24 - DAY_S
 export function rowsOf({ rows, group_by: group }: SalesReport): SalesRow[] {
   if (group === 'item')
     return rows.map((r) => {
+      // TODO: #1859 a dish sold by weight in whole kilos reads as a count: the row has no unit
       const units = formatQty(r.units ?? decimal('0'));
       return {
         key: r.key,
