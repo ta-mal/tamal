@@ -195,7 +195,7 @@ test.describe('dish costing (#191, #2064)', () => {
     await filter(page, /^Todos/).click();
     await row.getByRole('button').click();
     await expect(panel(page).getByLabel('Resumen')).toContainText('Incompleto');
-    await expect(panel(page).getByText('Sin precio')).toBeVisible();
+    await expect(panel(page).getByLabel('Precio de Epazote por pza')).toHaveValue('');
   });
 
   test('C4: a cost above the price is a loss, and the bar stays in its place', async ({ page }) => {
@@ -345,21 +345,37 @@ test.describe('dish costing (#191, #2064)', () => {
     await opener.click();
     await expect(panel(page).getByRole('heading', { name: 'Torta de pastor' })).toBeVisible();
     const summary = panel(page).getByLabel('Resumen');
-    for (const figure of ['$80.00', '$68.97', '$34.49', '$34.48'])
-      await expect(summary).toContainText(figure);
+    for (const figure of ['$34.49', '$34.48']) await expect(summary).toContainText(figure);
+    const price = panel(page).getByRole('region', { name: 'Precio', exact: true });
+    for (const figure of ['$80.00', '$68.97']) await expect(price).toContainText(figure);
     await expect(panel(page).getByRole('img')).toHaveAccessibleName('Costo 50%, utilidad 50%');
     await expect(panel(page)).not.toContainText(/meta|margen|sugerido|cóbralo/i);
+    const parts = panel(page).getByRole('list', { name: 'Ingredientes de la receta' });
+    expect(await parts.getByRole('listitem').count()).toBeGreaterThan(1);
+    await panel(page).getByRole('button', { name: 'Cerrar' }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    expect((await opener.boundingBox())?.y).toBe(y);
+  });
+
+  test('an account that cannot change a dish sees where its cost comes from', async ({ page }) => {
+    await page.route('**/v1/me', async (route) => {
+      const answer = await route.fetch();
+      const me = (await answer.json()) as object;
+      const permissions = ['costing.read', 'catalog.read', 'inventory.read'];
+      await route.fulfill({ response: answer, json: { ...me, role: 'support', permissions } });
+    });
+    await openCosting(page);
+    await rowOf(page, 'Torta de pastor').getByRole('button').click();
     const parts = panel(page).getByRole('region', { name: 'Ingredientes del platillo' });
+    await expect(parts).toBeVisible();
     expect(await parts.getByRole('row').count()).toBeGreaterThan(2);
     await expect(
       panel(page)
         .getByText(/^Precios de /)
         .first(),
     ).toBeVisible();
-    await panel(page).getByRole('button', { name: 'Cerrar' }).click();
-    await expect(panel(page)).toHaveCount(0);
-    await expect(opener).toBeFocused();
-    expect((await opener.boundingBox())?.y).toBe(y);
+    await expect(panel(page).getByRole('button', { name: /Guardar/ })).toHaveCount(0);
   });
 
   test("another place's costs are never shown under the place just picked", async ({ page }) => {

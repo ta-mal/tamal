@@ -3213,8 +3213,10 @@ export const S = {
     changedMeanwhile:
       'Este platillo cambió desde que lo viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
     noAnswer: 'No llegó la respuesta: puede que sí se haya guardado. Intenta de nuevo.',
-    stored:
-      'Lo que mandaste antes sí se guardó. Guarda otra vez para dejarlo como lo ves aquí, o cierra.',
+    sentBefore: 'Lo que mandaste antes sí se guardó.',
+    saveOrClose: 'Guarda otra vez para dejarlo como lo ves aquí, o cierra.',
+    restNotSaved: 'Lo demás no se guardó.',
+    restNotRead: 'Lo demás no se guardó. Intenta de nuevo.',
     unread:
       'Sigue sin saberse si se guardó lo que mandaste. Intenta de nuevo, o cierra y revísalo en la lista.',
     markChanged:
@@ -3222,11 +3224,56 @@ export const S = {
     bothChanged:
       'El platillo y su “Agotado” cambiaron desde que lo viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
     archivedMeanwhile: (name: string) =>
-      `“${name}” ya no está en el menú: se archivó mientras lo editabas. Tus cambios no se guardaron.`,
+      `“${name}” ya no está en el menú: se archivó mientras lo editabas.`,
+    changesNotSaved: 'Tus cambios no se guardaron.',
     notArchived: 'No se archivó: el platillo sigue en el menú. Intenta de nuevo.',
     notReread: 'No se pudo leer cómo está el platillo y no se guardó nada. Intenta de nuevo.',
     panelTabs: 'Secciones del platillo',
     tabInfo: 'Datos',
+    tabRecipe: 'Receta',
+    // #2066: the recipe and the cost of a dish, in its panel. Facts only: no target, no advice.
+    recipe: {
+      loading: 'Cargando la receta…',
+      loadError: 'No se pudo cargar la receta.',
+      search: 'Agregar insumo',
+      already: 'Ya está en la receta',
+      unpriced: 'Sin precio',
+      usable: (pct: string) => `se aprovecha ${pct} %`,
+      qtyOf: (name: string) => `Cantidad de ${name}`,
+      unitOf: (name: string) => `Unidad de ${name}`,
+      priceOf: (name: string, unit: string) => `Precio de ${name} por ${unit}`,
+      price: 'Precio',
+      portions: 'Porciones que salen',
+      portionsError: 'Escribe cuántas porciones salen.',
+      perPortion: 'por porción',
+      none: 'Sin receta',
+      withCard: 'Utilidad con tarjeta',
+      failed: (why: string) => `La receta no se guardó. ${why}`,
+      priceFailed: (name: string, why: string, recipe: boolean) =>
+        recipe
+          ? `El precio de ${name} y la receta no se guardaron. ${why}`
+          : `El precio de ${name} no se guardó. ${why}`,
+      noAnswer:
+        'No llegó la respuesta de la receta: puede que sí se haya guardado. Intenta de nuevo.',
+      priceNoAnswer: (name: string, recipe: boolean) =>
+        `No llegó la respuesta del precio de ${name}: puede que sí se haya guardado. ${recipe ? 'La receta todavía no se guarda. ' : ''}Intenta de nuevo.`,
+      priceSaved: (name: string, price: string) => `El precio de ${name} se guardó: ${price}.`,
+      review: 'Revisa y guarda otra vez.',
+      costChanged: (cost: string | null) =>
+        `El costo cambió mientras editabas: ahora ${cost === null ? 'está incompleto' : `es ${cost}`}. Revisa y guarda otra vez.`,
+      archivedLine: (name: string) => `${name} está archivado: así no se puede guardar la receta.`,
+      unitGone: (name: string, unit: string) =>
+        `${name} ya no tiene la unidad “${unit}”: así no se puede guardar la receta.`,
+      unread: (what: string) =>
+        `Sigue sin saberse si se guardó ${what}. Intenta de nuevo, o cierra y revísalo después.`,
+      theRecipe: 'la receta',
+      thePrice: (name: string) => `el precio de ${name}`,
+      notRead: 'No se pudo leer cómo está la receta y no se guardó nada. Intenta de nuevo.',
+      changed:
+        'Esta receta cambió desde que la viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
+      priced: (name: string, price: string) =>
+        `${name} ya tiene otro precio: ${price}. Revisa y guarda otra vez.`,
+    },
     tabsLabel: 'Qué quieres editar',
     tabDishes: 'Platillos',
     tabGroups: 'Modificadores',

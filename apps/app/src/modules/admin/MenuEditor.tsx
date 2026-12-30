@@ -11,11 +11,12 @@ import {
 } from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
+import { accessOf } from '../erp/inventory/kit';
 import { useAdmin } from './AdminContext';
 import { DishPanel } from './DishPanel';
 import './menu.css';
 import { availabilityBody, formatCents } from './menuForm';
-import { findDishes, menuSections } from './menuList';
+import { findDishes, menuSections, readMenu } from './menuList';
 import { readStaffNames } from './soldOutPeople';
 import { isSoldOut, soldOutCount, soldOutLine, soldOutOnly } from './soldOutView';
 
@@ -59,22 +60,14 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
     let again: number | undefined;
     void (async () => {
       try {
-        const [cats, found, places, kitchens, items, staffNames] = await Promise.all([
-          api.listAll('listMenuCategories'),
-          api.listAll('listModifierGroups'),
-          api.listAll('listLocations'),
-          api.listAll('listStations'),
-          api.listAll('listMenuItems'),
-          readStaffNames(api),
-        ]);
+        const [read, staffNames] = await Promise.all([readMenu(api), readStaffNames(api)]);
         if (run.stopped) return;
         setNames(staffNames);
-        // Archived ones stay: a dish still in one shows its name and keeps it in its form.
-        setCategories(cats);
-        setGroups(found.filter((g) => g.is_active !== false));
-        setLocations(places);
-        setStations(kitchens.filter((s) => s.is_active !== false));
-        setLoad({ k: 'ready', items });
+        setCategories(read.categories);
+        setGroups(read.groups);
+        setLocations(read.locations);
+        setStations(read.stations);
+        setLoad({ k: 'ready', items: read.items });
       } catch (error) {
         if (run.stopped) return;
         // The sign-in ended: back to the sign-in screen, as the other admin screens do.
@@ -294,6 +287,7 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
         <DishPanel
           key={open.item?.id ?? `new-${open.source?.id ?? ''}`}
           api={api}
+          access={admin === null ? null : accessOf(admin)}
           item={open.item}
           source={open.source}
           menu={menu}

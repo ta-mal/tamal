@@ -34,7 +34,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 - 2026-12-29: the redesign's base (colours, buttons, fields, sheets, logo) is in the app for every screen, and its mockup is in `design/rediseno` (#2052, on main once its PR merges); each screen is redone in its own ticket (#2053 to #2074).
 - 2026-12-29: the redesign's moving pieces, `SlidePanel`, `SlideTabs` and `GrowBar` (`apps/app/src/ui`, described in `DESIGN.md`), are in the app and used on Finanzas › Gastos (#2053, on main once its PR merges); the screens that follow build on them.
-- 2026-12-30: Menú reads as a printed menu, and a dish opens in a panel over it (`DishPanel`, tab "Datos") where "Agotado" is saved with the rest (#2065, on main once its PR merges); the "Receta" tab is #2066.
+- 2026-12-30: Menú reads as a printed menu, and a dish opens in a panel over it (`DishPanel`, tab "Datos") where "Agotado" is saved with the rest (#2065). The same panel has "Receta", with the cost and the profit always at its foot, and Costos opens it there (#2066, on main once its PR merges).
 
 - 2026-12-29: the navigation has two sides, the office and the point of sale, with "Más" for what is set up once (#2054, on main once its PR merges).
 - 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
@@ -69,6 +69,14 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-30 · A dish's recipe and its cost in the dish's panel (#2066)
+
+- Status: active; the order of the save and the read before it are proposed defaults
+- Decided by: Arturo (#2066: the tab, the live cost, the price and the new ingredient captured there); the details by the implementing agent
+- Why: the cost has to be seen while it is typed, and what is seen must be what the server says after saving.
+- What it means: the live cost follows `app.recipe_cost`: whole numbers, one rounding at the end, a preparation costed from its own recipe (its yield is not applied again). `fixtures/recipe_costs.json` holds both sides to the same centavos. With the recipe untouched, the API's own cost shows. One "Guardar" writes the dish, then the prices typed for ingredients without one, then the recipe. Before any of it the recipe and the prices are read again; if someone else changed them, or the cost is no longer the one on the screen (also when only the dish's price is typed), nothing is written and it is told. A line the API would refuse (its ingredient archived, its unit gone) is named before anything goes out, and that recipe shows no cost. What is known to be stored (the dish, each price with its amount, the recipe) is kept in one record (`stored.ts`), and every notice comes from it. If the recipe fails after the dish, the panel stays and says what was saved. Only `costing.read` asks the API for costs (without it no such request leaves); only `inventory.write` edits the recipe. An account without `catalog.write` still gets the read-only cost detail in Costos. The API has no version on a recipe, so one saved by someone else in the instant between that read and the save is replaced by a new version; and a recipe cannot be left empty, since the API needs one line.
+- Links: #2066, #2064, #2065, `apps/app/src/modules/admin/useDishRecipe.ts`, `recipeRules.ts`.
 
 ### 2026-12-30 · Reportes: Ventas and Cortes by dates (TM-2062)
 

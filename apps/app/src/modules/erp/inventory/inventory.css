@@ -3,8 +3,9 @@
 .module[data-module='inventory']:has(.inventory) {
   gap: 0;
 }
-/* The sections name the page, so the module's own title is only for screen readers. */
-.module:has(.inventory) > .module-head {
+/* (Only as the page: a panel over another module, as a dish's recipe, leaves its title alone.)
+   The sections name the page, so the module's own title is only for screen readers. */
+.module:has(.inventory:not(dialog .inventory)) > .module-head {
   position: absolute;
   width: 1px;
   height: 1px;

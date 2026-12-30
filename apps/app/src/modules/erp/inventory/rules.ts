@@ -395,27 +395,53 @@ export function newLine(ingredient: Ingredient, qty: string | null, unit: string
   return { ingredient, qty: text, unit: base, yieldPct: null, saved: null };
 }
 
-const FINE = 1_000_000_000_000n;
-/** What a line costs, in millionths of a millionth of a peso; null with no cost. */
-export function lineCost(line: Line): bigint | null {
-  const cost = micro(line.ingredient.current_cost);
-  if (cost === null) return null;
-  const typed = micro(line.qty) ?? 0n;
-  const known = toBase(line.ingredient, line.qty, line.unit);
+/** Millionths of a millionth of a peso in one peso: costs are added up in these. */
+export const FINE = 1_000_000_000_000n;
+/** What one base unit of an ingredient costs, in `FINE`; null with no cost. */
+export type UnitCost = (ingredient: Ingredient) => bigint | null;
+const ofRecord: UnitCost = (ingredient) => {
+  const cost = micro(ingredient.current_cost);
+  return cost === null ? null : cost * ONE;
+};
+
+/** What a line costs, in `FINE`; null with no cost. */
+export function lineCost(line: Line, unitCost: UnitCost = ofRecord): bigint | null {
+  const cost = unitCost(line.ingredient);
+  return cost === null ? null : usedCost(line.ingredient, line.yieldPct, lineBase(line), cost);
+}
+/** Its quantity in base units, in millionths. */
+export function lineBase(line: Line): bigint {
   const was = line.saved;
-  const base =
-    known ??
-    (was === null ? 0n : divide(typed * (micro(was.qty_base) ?? 0n), micro(was.qty) ?? ONE));
-  const pct = micro(line.yieldPct ?? line.ingredient.yield_pct) ?? 0n;
-  return pct === 0n ? null : divide(base * cost * 100n * ONE, pct);
+  return (
+    toBase(line.ingredient, line.qty, line.unit) ??
+    (was === null
+      ? 0n
+      : divide((micro(line.qty) ?? 0n) * (micro(was.qty_base) ?? 0n), micro(was.qty) ?? ONE))
+  );
+}
+
+/** Of what is bought, only the usable part goes on the plate; what a preparation loses is
+ * already in how much its recipe makes. */
+export function usedCost(
+  ingredient: Ingredient,
+  yieldPct: string | null | undefined,
+  base: bigint,
+  cost: bigint,
+): bigint | null {
+  if (ingredient.is_prepared === true) return divide(base * cost, ONE);
+  const pct = micro(yieldPct ?? ingredient.yield_pct) ?? 0n;
+  return pct <= 0n ? null : divide(base * cost * 100n, pct);
 }
 
 export const finePesos = (value: bigint): string => pesos(fineCents(value));
 const fineCents = (value: bigint): number => Number(divide(value * 100n, FINE));
 
 /** The whole recipe, and how many of its lines have no cost. */
-export function recipeCost(lines: readonly Line[]): { cost: bigint; missing: number } {
-  const costs = lines.map(lineCost);
+export function recipeCost(
+  lines: readonly Line[],
+  unitCost: UnitCost = ofRecord,
+): { cost: bigint; missing: number } {
+  const costs = lines.map((l) => lineCost(l, unitCost));
   return {
     cost: costs.reduce<bigint>((sum, c) => sum + (c ?? 0n), 0n),
     missing: costs.filter((c) => c === null).length,

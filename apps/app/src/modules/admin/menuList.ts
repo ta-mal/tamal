@@ -1,4 +1,4 @@
-import type { MenuCategory, MenuItem } from '@tamal/api-client';
+import type { ApiClient, MenuCategory, MenuItem } from '@tamal/api-client';
 import { fold } from '../pos/order/dishInfo';
 import { orderedCategories } from './categories';
 
@@ -37,3 +37,23 @@ export function findDishes(dishes: readonly MenuItem[], typed: string): MenuItem
   const wanted = fold(typed).trim();
   return dishes.filter((d) => fold(d.name).includes(wanted));
 }
+
+/** What a dish's panel works with. The archived categories stay: a dish still in one shows its
+ * name and keeps it in its form. */
+export async function readMenu(api: ApiClient) {
+  const [categories, groups, locations, stations, items] = await Promise.all([
+    api.listAll('listMenuCategories'),
+    api.listAll('listModifierGroups'),
+    api.listAll('listLocations'),
+    api.listAll('listStations'),
+    api.listAll('listMenuItems'),
+  ]);
+  return {
+    categories,
+    groups: groups.filter((g) => g.is_active !== false),
+    locations,
+    stations: stations.filter((s) => s.is_active !== false),
+    items,
+  };
+}
+export type MenuData = Awaited<ReturnType<typeof readMenu>>;

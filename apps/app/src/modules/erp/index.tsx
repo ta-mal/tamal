@@ -1,5 +1,4 @@
 import { type ReactNode, useMemo } from 'react';
-import { roleHasPermission } from '@tamal/api-client';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { useAdmin } from '../admin/AdminContext';
@@ -9,7 +8,7 @@ import { FinanceHome } from './finance/FinanceHome';
 import { ReportsOnTablet } from './ReportsOnTablet';
 import { ReportsHome } from './reports/ReportsHome';
 import { InventoryHome } from './inventory/InventoryHome';
-import type { InventoryAccess } from './inventory/kit';
+import { accessOf, type InventoryAccess } from './inventory/kit';
 import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletErp';
 
 const noop = () => undefined;
@@ -26,19 +25,7 @@ export default function ErpModule(props: ModuleScreenProps) {
   const admin = useAdmin();
   const tablet = useTabletErp();
   const stock = useMemo<InventoryAccess | null>(() => {
-    if (admin !== null) {
-      return {
-        api: admin.api,
-        locations: admin.locations,
-        onExpired: admin.onExpired,
-        canSeeCosts: roleHasPermission(admin.role, 'costing.read'),
-        canWrite: roleHasPermission(admin.role, 'inventory.write'),
-        canWaste: roleHasPermission(admin.role, 'inventory.waste'),
-        canReceive: roleHasPermission(admin.role, 'purchasing.write'),
-        canOrder: roleHasPermission(admin.role, 'purchasing.read'),
-        canSpend: roleHasPermission(admin.role, 'finance.write'),
-      };
-    }
+    if (admin !== null) return accessOf(admin);
     if (tablet !== null && canOpenStock(tablet.permissions)) {
       return {
         api: tablet.api,

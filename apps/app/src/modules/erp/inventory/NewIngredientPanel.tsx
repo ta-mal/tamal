@@ -215,11 +215,17 @@ export function NewIngredientPanel({
   access,
   place,
   all,
+  start,
+  onMade,
   onSaved,
   onClose,
 }: {
   access: InventoryAccess;
   place: string;
+  /** What was already written where this was opened from. */
+  start?: { name: string; unit: NewUnit };
+  /** It is stored, and this closes. */
+  onMade?: (ingredient: Ingredient) => void;
   /** Every ingredient and preparation: two cannot share a name. */
   all: readonly Ingredient[];
   /** Something was saved, or may have been: read the list again. */
@@ -229,7 +235,8 @@ export function NewIngredientPanel({
   const { api, onExpired, locations, canReceive, canOrder } = access;
   const form = useRef<HTMLFormElement>(null);
   const formId = useId();
-  const [typed, setTyped] = useState(EMPTY);
+  const [first] = useState<Fields>(() => ({ ...EMPTY, ...start }));
+  const [typed, setTyped] = useState(first);
   const [tried, setTried] = useState(false);
   /** The list read just before creating, when it already had this name. */
   const [fresh, setFresh] = useState<readonly Ingredient[] | null>(null);
@@ -266,7 +273,7 @@ export function NewIngredientPanel({
   const put = (next: Partial<Fields>) => {
     setTyped((f) => ({ ...f, ...next }));
   };
-  const dirty = (Object.keys(EMPTY) as (keyof Fields)[]).some((k) => typed[k] !== EMPTY[k]);
+  const dirty = (Object.keys(EMPTY) as (keyof Fields)[]).some((k) => typed[k] !== first[k]);
 
   const name = typed.name.trim();
   const nested = isPack(typed.unit) && isPack(typed.holdsUnit);
@@ -456,6 +463,7 @@ export function NewIngredientPanel({
       } finally {
         if (asked.current) onSaved();
       }
+      onMade?.(row);
       onClose();
       return undefined;
     });

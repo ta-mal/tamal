@@ -15,9 +15,12 @@ import {
   isApiError,
   type LocationRef,
   newIdempotencyKey,
+  roleHasPermission,
 } from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
+import type { AdminContextValue } from '../../admin/AdminContext';
+import { noAnswer } from '../../admin/menuForm';
 import { Sheet } from '../../pos/floor/FloorSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import {
@@ -51,6 +54,19 @@ export interface InventoryAccess {
   canSpend: boolean;
 }
 
+/** What a signed-in account can do here. */
+export const accessOf = (admin: AdminContextValue): InventoryAccess => ({
+  api: admin.api,
+  locations: admin.locations,
+  onExpired: admin.onExpired,
+  canSeeCosts: roleHasPermission(admin.role, 'costing.read'),
+  canWrite: roleHasPermission(admin.role, 'inventory.write'),
+  canWaste: roleHasPermission(admin.role, 'inventory.waste'),
+  canReceive: roleHasPermission(admin.role, 'purchasing.write'),
+  canOrder: roleHasPermission(admin.role, 'purchasing.read'),
+  canSpend: roleHasPermission(admin.role, 'finance.write'),
+});
+
 /** Somebody else changed what is about to be saved: nothing is sent, and the person looks first. */
 export class Changed extends Error {
   override name = 'Changed';
@@ -61,9 +77,7 @@ export const said = (error: unknown) => {
   return isApiError(error) && !error.unreachable ? error.messageEs : T.errores.guardar;
 };
 
-/** It may be stored: nothing came back, or a proxy answered for the server. */
-export const noAnswer = (error: unknown) =>
-  !isApiError(error) || error.unreachable || error.code === 'bad_response' || error.status >= 500;
+export { noAnswer };
 /** The API itself answered this, not a proxy in front of it while it is away. */
 export const answered = (error: unknown, ...statuses: number[]) =>
   isApiError(error) && error.code !== 'bad_response' && statuses.includes(error.status);
