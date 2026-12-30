@@ -46,16 +46,23 @@ test.describe('the grouped rail (#1110)', () => {
       'aria-current',
       'page',
     );
-    await expect(page.getByRole('heading', { name: 'Gastos y nómina', level: 2 })).toBeVisible();
+    const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+    await expect(tab('Gastos')).toHaveAttribute('aria-selected', 'true');
+    // the tabs of the page and the rail say the same place
+    await tab('Resumen').click();
+    await expect(subs.getByRole('button', { name: 'Resumen' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     await nav.getByRole('button', { name: 'Alertas' }).click();
     await expect(nav.getByRole('group', { name: 'Secciones de Finanzas' })).toBeHidden();
   });
 
-  test('below 960 px the page lists the sections and marks the same one', async ({ page }) => {
+  test('below 960 px the tab chosen is the section the rail marks', async ({ page }) => {
     await page.setViewportSize(SIZES.tabletPortrait);
     await signInDemo(page, 'dueño');
     await navigation(page).getByRole('button', { name: 'Finanzas', exact: true }).click();
-    await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+    await page.getByRole('tab', { name: 'Nómina', exact: true }).click();
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(navigation(page).getByRole('button', { name: 'Gastos y nómina' })).toHaveAttribute(
       'aria-current',

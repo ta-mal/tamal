@@ -278,11 +278,11 @@ Tokens use shadcn CSS variable names (`--background`, `--primary`, `--card`, `--
 - **Maize** (#FFD24A with text #4A3800): what waits for someone ("Pidió la cuenta", a count), warnings, and the focus ring on the rail. Its wash is warning-soft (#FFF3CC). Never white text on maize.
 
 ### Meaning
-- **Sales** (#2F6BDE; as text #2458BD) and **Profit** (#047857), in charts on a white sheet. On the dark green card profit is #7FDCB0 in the split bar, and the daily chart of Finanzas keeps white bars until that screen is redone.
+- **Sales** (#2F6BDE; as text #2458BD) and **Profit** (#047857), in charts on a white sheet. Finanzas draws both as lines over time; a loss goes under a visible zero line in Loss Red, with its minus sign.
 - **Soft profit** (#7FCBA4): profit as a wide part of a bar on a white sheet, with ink words on it (Costos).
 - **Palette**, the ten pastels a restaurant chooses from for its own concepts (`--palette-*`, keys of `PaletteColor`). Fills only, with ink words on them.
 - **Levels**, the fill of a stock bar on `--bar-track`: enough #BCE3CF, low #FFDE7D, below the minimum #F5C0B7. The words say it too.
-- **Kinds of cost**: supplies orange, payroll lilac, expenses sky, fees pink (`--split-*`). Fills only, never text.
+- **Kinds of cost**: supplies, payroll, expenses and fees each take the Palette colour the restaurant chose (`chart_colors`), in the ring of Finanzas and its list. Fills only, never text.
 - **Categories of expense:** each has its own colour of the Palette (`ExpenseCategory.color`), the same in its part of the bar and in its chip. The words beside the bar and in the chip name them.
 - **Success** (#047857 on #E1F1E8): "Bien" badges, positive changes.
 - **Loss Red** (#B5340E): pesos being lost. **Wine** (destructive #9F1F3A): destructive actions and form errors.

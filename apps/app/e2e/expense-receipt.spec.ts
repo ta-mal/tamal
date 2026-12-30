@@ -67,10 +67,7 @@ async function openExpenses(page: Page): Promise<void> {
       .getByRole('button', { name: /^Finanzas/ })
       .click();
   }
-  const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
-  if ((await sections.count()) > 0)
-    await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
-  else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
 }
 

@@ -3,7 +3,7 @@ import { expect, type Page, type Route, test } from './base';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**
- * Finanzas › Gastos y nómina › Resumen mensual (#1118) against the mock API. The mock has one branch
+ * Finanzas › El mes (#1118) against the mock API. The mock has one branch
  * (Centro, payroll of 23-29 Nov only), so the Norte / Plaza case routes the lists through the
  * browser. The mock keeps no memory of a create: the screen shows the API's own answer.
  * Screenshots go where SHOTS says (not committed).
@@ -26,11 +26,8 @@ async function openMonth(page: Page): Promise<void> {
       .getByRole('button', { name: /^Finanzas/ })
       .click();
   }
-  const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
-  if ((await sections.count()) > 0)
-    await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
-  else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
-  await page.getByRole('tab', { name: 'Resumen mensual' }).click();
+  await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
+  await page.getByRole('tab', { name: 'El mes' }).click();
   await expect(page.getByRole('heading', { name: 'Diciembre 2026' })).toBeVisible();
 }
 
@@ -251,11 +248,11 @@ for (const [name, size] of [
   });
 }
 
-test('the five tabs are one line each at 390', async ({ page }) => {
+test('the six tabs are one line each at 390', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openMonth(page);
   const tabs = page.getByRole('tab');
-  await expect(tabs).toHaveCount(5);
+  await expect(tabs).toHaveCount(6);
   const heights = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
   expect(new Set(heights).size).toBe(1);
   expect(heights[0]).toBeGreaterThanOrEqual(48);

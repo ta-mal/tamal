@@ -3,7 +3,7 @@ import { expect, type Page, test } from './base';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**
- * Finanzas › Gastos y nómina › Nuevo gasto (#1115) against the mock API (which answers the
+ * Finanzas › Gastos › Nuevo gasto (#1115) against the mock API (which answers the
  * create with the stored row but keeps no memory; the screen shows the API's own answer).
  * Screenshots go where SHOTS says (not committed).
  */
@@ -20,10 +20,7 @@ async function openExpenses(page: Page): Promise<void> {
       .getByRole('button', { name: /^Finanzas/ })
       .click();
   }
-  const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
-  if ((await sections.count()) > 0)
-    await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
-  else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
 }
 

@@ -1,9 +1,18 @@
-import type { CompareMode } from './periods';
+import type { CompareChoice } from './periods';
 import type { Period } from './summary';
 
 /** Mexican Spanish texts of Finanzas › Resumen (#1111). */
 export const SUMMARY_ES = {
-  tabs: { label: 'Vista de finanzas', summary: 'Resumen', breakdown: 'Desglose' },
+  /** The board (#2058): a short name and its figure. */
+  board: {
+    profit: 'Utilidad',
+    sales: 'Ventas',
+    costs: 'Costos y gastos',
+    margin: 'Margen',
+    account: 'Cuenta completa',
+  },
+  costs: { supplies: 'Insumos', payroll: 'Nómina', expenses: 'Gastos', fees: 'Comisiones' },
+  total: 'Total',
   periods: {
     day: 'Día',
     week: 'Semana',
@@ -12,16 +21,18 @@ export const SUMMARY_ES = {
     custom: 'Elegir fechas',
   } satisfies Record<Period, string>,
   compare: {
+    none: 'Nada',
     previous: 'Periodo anterior',
     year: 'Año pasado',
     other: 'Otras fechas',
-  } satisfies Record<CompareMode, string>,
+  } satisfies Record<CompareChoice, string>,
   panel: {
     title: 'Periodo',
     view: 'Ver',
     from: 'Desde',
     to: 'Hasta',
     compare: 'Comparar con',
+    none: 'Nada',
     previous: 'Periodo anterior',
     year: 'Mismo periodo del año pasado',
     other: 'Otras fechas',
@@ -31,7 +42,7 @@ export const SUMMARY_ES = {
       days === 1
         ? { lead: 'Termina el ', date, tail: ': el mismo día.' }
         : { lead: 'Termina el ', date, tail: `: los mismos ${days} días.` },
-    apply: 'Ver comparación',
+    apply: 'Aplicar',
     errors: {
       missing: 'Escribe las dos fechas.',
       order: 'El inicio no puede ser después del fin.',
@@ -45,37 +56,16 @@ export const SUMMARY_ES = {
   placeLabel: 'Sucursal',
   allPlaces: 'Todas las sucursales',
   newExpense: '+ Nuevo gasto',
-  figures: {
-    sales: 'Ventas netas',
-    ticket: 'Ticket promedio',
-    margin: 'Margen bruto',
-    prime: 'Costo primo',
-  },
-  before: (value: string) => `antes ${value}`,
-  noVat: 'sin IVA',
-  tickets: (n: number) => (n === 1 ? '1 cuenta' : `${n.toLocaleString('es-MX')} cuentas`),
-  noTickets: 'Sin cuentas',
-  normal: 'lo normal: 55–65%',
   moved: { up: 'subió', down: 'bajó' },
-  same: (name: string) => `Igual que ${name}`,
-  noPrevious: 'Sin periodo anterior para comparar',
   // a compared period that cannot be compared in full (#1374)
   gap: {
-    none: 'Sin comparación',
-    noSales: 'sin ventas en ese periodo',
-    noCostsOf: (name: string) => `sin costos de ${name} para comparar`,
-    partCostsOf: (name: string) => `sin costos de parte de ${name} para comparar`,
     hasNoCosts: (name: string) => `${name} no tiene costos`,
     partHasNoCosts: (name: string) => `Parte de ${name} no tiene costos`,
-    noCostsWhy:
-      'Esas ventas vienen de Soft Restaurant, así que solo comparamos ventas y ticket promedio.',
-    partWhy:
-      'Algunas ventas vienen de Soft Restaurant, así que solo comparamos ventas y ticket promedio.',
+    noCostsWhy: 'Esas ventas vienen de Soft Restaurant, así que solo comparamos ventas.',
+    partWhy: 'Algunas ventas vienen de Soft Restaurant, así que solo comparamos ventas.',
     noSalesTitle: (name: string) => `${name}: sin ventas en ese periodo`,
     noSalesWhy: 'No hay con qué comparar.',
   },
-  review: 'Revisa',
-  points: 'pts',
   empty: {
     day: 'Aún no hay ventas hoy',
     week: 'Aún no hay ventas esta semana',
@@ -91,13 +81,13 @@ export const SUMMARY_ES = {
   chart: {
     switch: 'Qué muestra la gráfica',
     views: { sales: 'Ventas', profit: 'Utilidad' },
-    title: { sales: 'Ventas netas por día', profit: 'Utilidad por día' },
     by: { day: 'día', week: 'semana', month: 'mes' },
     what: { sales: 'Ventas netas', profit: 'Utilidad' },
+    both: 'Ventas y utilidad',
     best: 'Mejor',
     worst: 'Peor',
-    bar: (day: string, value: string) => `${day}: ${value}`,
-    lost: (value: string) => `pérdida de ${value}`,
+    point: (day: string, sales: string, profit: string, loss: boolean) =>
+      `${day}: ventas ${sales}, ${loss ? 'pérdida' : 'utilidad'} ${profit}`,
     met: '✓ Meta',
     short: 'Faltó',
     going: 'Van',
@@ -108,9 +98,8 @@ export const SUMMARY_ES = {
   },
   goals: {
     open: 'Metas',
-    dayLine: 'Meta del día',
     progress: (reached: number, days: number, pct: number) =>
-      `Llegaste ${reached} de ${days} ${days === 1 ? 'día' : 'días'} · ${pct}% de la meta`,
+      `Llegaste ${reached} de ${days} ${days === 1 ? 'día' : 'días'}${pct === 0 ? '' : ` · ${pct}% de la meta`}`,
     title: 'Metas de venta',
     place: 'Sucursal',
     pickPlace: 'Elige una sucursal',
@@ -132,17 +121,6 @@ export const SUMMARY_ES = {
   result: {
     profit: 'Utilidad de operación',
     loss: 'Pérdida de operación',
-    ofSales: (pct: string) => `${pct}% de tus ventas`,
-    versus: (name: string) => `contra ${name}`,
-  },
-  share: {
-    title: 'Cómo se reparten tus ventas',
-    supplies: 'Insumos y merma',
-    payroll: 'Nómina',
-    expenses: 'Gastos',
-    fees: 'Comisiones',
-    profit: 'Utilidad',
-    loss: 'Pérdida',
   },
   loading: 'Cargando el resumen…',
   error: 'No pudimos cargar el resumen.',

@@ -1452,19 +1452,28 @@ def income_statement(
         start=WEEK_START, end=WEEK_END, quality=quality, lines=_statement_lines(*amounts)
     )
     periods = [total]
-    if granularity == f.Granularity.day and start is not None and end is not None:
+    if granularity != f.Granularity.total and start is not None and end is not None:
         # The mock's totals are the demo week's whatever the range: the days of the requested range
         # share them, so the daily profits add up to the total's.
         days = [start + dt.timedelta(n) for n in range(min((end - start).days + 1, 366))]
         shares = [_spread(v, days) for v in amounts]
+        # As the API's: a week or a month begins at its Monday or its 1st, cut by the range.
+        buckets: dict[dt.date, list[int]] = {}
+        for i, d in enumerate(days):
+            first = {
+                f.Granularity.day: d,
+                f.Granularity.week: d - dt.timedelta(d.weekday()),
+                f.Granularity.month: d.replace(day=1),
+            }[granularity]
+            buckets.setdefault(max(first, start), []).append(i)
         periods = [
             f.StatementPeriod(
-                start=d,
-                end=d,
+                start=first,
+                end=days[at[-1]],
                 quality=quality,
-                lines=_statement_lines(*(share[i] for share in shares)),
+                lines=_statement_lines(*(sum(share[i] for i in at) for share in shares)),
             )
-            for i, d in enumerate(days)
+            for first, at in buckets.items()
         ]
     return f.IncomeStatement(
         location_id=LOC,

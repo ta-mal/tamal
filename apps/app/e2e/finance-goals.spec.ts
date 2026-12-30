@@ -1,10 +1,9 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { pickPeriod } from './finance-helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { openSummary as openFinance, pickPeriod } from './finance-helpers';
 
 /**
- * The sales goals on Resumen's chart and their form (#1357), against the mock API. Its demo week
+ * The sales goals under Resumen's board and their form (#1357), against the mock API. Its demo week
  * sold $83,864 on Monday 30 November and $100,636 on Tuesday 1 December; its PUT echoes without
  * storing. Screenshots go where SHOTS says (not committed).
  */
@@ -18,16 +17,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openSummary(page: Page): Promise<void> {
-  await signInDemo(page, 'dueño');
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
+  await openFinance(page);
   await expect(page.getByTestId('chart-bars')).toBeVisible();
 }
 
@@ -61,8 +51,6 @@ test('"Todas" draws a day only when every branch has a goal for it', async ({ pa
   await expect(day(page, '2026-12-01')).not.toHaveAttribute('data-goal');
   // a week says it on its bars
   await expect(page.getByTestId('chart-goals')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
-  await expect(page.locator('.finance-bar-goal')).toHaveCount(0);
 });
 
 test('a month, with no line per day, says the goals in one sentence', async ({ page }) => {
@@ -101,7 +89,7 @@ for (const [name, size] of [
         await expect(page.getByTestId('chart-legend')).toContainText('Hoy: $100,636');
       } else await expect(page.getByTestId('chart-legend')).toBeHidden();
       expect(
-        (await new AxeBuilder({ page }).include('.finance-lead').analyze()).violations,
+        (await new AxeBuilder({ page }).include('.finance-chart').analyze()).violations,
       ).toEqual([]);
       if (SHOTS !== undefined) {
         await page.screenshot({ path: `${SHOTS}/1357-resumen-${name}.png`, fullPage: true });
@@ -167,8 +155,6 @@ for (const [name, size] of [
     test('today says how it goes, and does not run into the other', async ({ page }) => {
       await goals(page, Array<number>(7).fill(20_000_000));
       await openSummary(page);
-      // "Para revisar" beside the chart narrows it on a laptop: the short words then
-      const beside = (await page.locator('.finance-missing').count()) > 0;
       const marks = page.locator('.finance-bar-mark');
       await expect(marks).toHaveCount(2);
       const [a, b] = await Promise.all([marks.nth(0).boundingBox(), marks.nth(1).boundingBox()]);
@@ -176,7 +162,7 @@ for (const [name, size] of [
       expect(a.x + a.width).toBeLessThanOrEqual(b.x);
       await expect(marks.first()).toContainText('Faltó');
       await expect(marks.nth(1)).toHaveText(
-        name === 'phone' || beside ? /Van\s*50%/ : /Van \$100,636\s*de \$200,000/,
+        name === 'phone' ? /Van\s*50%/ : /Van \$100,636\s*de \$200,000/,
         {
           useInnerText: true,
         },
@@ -240,7 +226,7 @@ test('the goals window fades as it opens and never moves, and stays still with r
 
 test('the goals failing leaves the rest of Resumen', async ({ page }) => {
   await page.route(LIST, (route) => route.fulfill({ status: 500 }));
-  await openSummary(page);
+  await openFinance(page);
   await expect(page.getByTestId('profit')).toHaveText('$79,523');
   await expect(page.getByTestId('chart-goals')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Metas', exact: true })).toHaveCount(0);

@@ -1,0 +1,181 @@
+import type { StatementLines, StatementPeriod } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { costDetail, costs, exactPesos, marginText, periodLabel, plot } from './board';
+
+// plain numbers stand for the API's branded centavos
+const lines = (o: Record<string, unknown> = {}): StatementLines =>
+  ({
+    net_sales: 18_450_000,
+    cost_of_goods: 6_280_000,
+    waste_value: 86_000,
+    inventory_shortage: 0,
+    gross_profit: 12_084_000,
+    expenses_by_category: [
+      { category_id: 'rent', name: 'Renta', amount: 851_662 },
+      { category_id: 'fix', name: 'Mantenimiento', amount: 120_000 },
+    ],
+    expenses: 971_662,
+    payroll: 2_850_000,
+    card_fees: 310_000,
+    card_fees_by_terminal: [],
+    net_profit: 7_952_338,
+    net_margin_pct: '43.1021',
+    ...o,
+  }) as unknown as StatementLines;
+const period = (start: string, end: string, o: Record<string, unknown> = {}): StatementPeriod =>
+  ({ start, end, lines: lines(o), quality: { missing_es: [] } }) as unknown as StatementPeriod;
+const whole = (texts: (string | null)[]) =>
+  texts.reduce((sum, t) => sum + parseInt(t ?? '', 10), 0);
+
+describe('costs', () => {
+  it('are what the statement takes from the sales, to the centavo', () => {
+    const l = lines();
+    const { total, parts } = costs(l);
+    expect(parts.map((p) => [p.key, p.value])).toEqual([
+      ['supplies', 6_366_000],
+      ['payroll', 2_850_000],
+      ['expenses', 971_662],
+      ['fees', 310_000],
+    ]);
+    expect(parts.reduce((sum, p) => sum + p.value, 0)).toBe(total);
+    expect(total).toBe(l.net_sales - l.net_profit);
+    expect(whole(parts.map((p) => p.share))).toBe(100);
+  });
+
+  it('count what the inventory lacked with the supplies', () => {
+    expect(costs(lines({ inventory_shortage: 4_000 })).parts[0]?.value).toBe(6_370_000);
+  });
+
+  it('say "<1%" for a cost under one percent, never 0%, and no other says 100%', () => {
+    const { parts } = costs(lines({ card_fees: 1, payroll: 0, expenses: 0 }));
+    expect(parts.map((p) => p.share)).toEqual(['99%', '0%', '0%', '<1%']);
+  });
+
+  it('a cost below zero (the counts found more) leaves nothing to divide', () => {
+    const l = lines({ cost_of_goods: 0, waste_value: 0, inventory_shortage: -50_000 });
+    const { total, parts, divides } = costs(l);
+    expect(parts[0]?.value).toBe(-50_000);
+    expect(total).toBe(-50_000 + 2_850_000 + 971_662 + 310_000);
+    expect(divides).toBe(false);
+    expect(parts.every((p) => p.share === null)).toBe(true);
+  });
+
+  it('without costs there is no share either', () => {
+    const none = lines({ cost_of_goods: 0, waste_value: 0, payroll: 0, expenses: 0, card_fees: 0 });
+    expect(costs(none)).toMatchObject({ total: 0, divides: false });
+    expect(costs(none).parts.map((p) => p.share)).toEqual([null, null, null, null]);
+  });
+});
+
+describe('costDetail', () => {
+  const total = period('2026-11-30', '2026-12-01');
+  const days = [
+    period('2026-11-30', '2026-11-30', { payroll: 1_300_000, card_fees: 140_000 }),
+    period('2026-12-01', '2026-12-01', { payroll: 1_550_000, card_fees: 170_000 }),
+  ];
+  const detail = (key: Parameters<typeof costDetail>[0], t = total) =>
+    costDetail(key, t, days, 'day').map((r) => [r.label, r.value]);
+
+  it('says what each cost is made of, and it adds up', () => {
+    expect(detail('supplies')).toEqual([
+      ['Costo de insumos', 6_280_000],
+      ['Merma', 86_000],
+    ]);
+    expect(detail('expenses')).toEqual([
+      ['Renta', 851_662],
+      ['Mantenimiento', 120_000],
+    ]);
+  });
+  it('the inventory has its line when a count moved it, named by its side', () => {
+    const with_ = (n: number) => period('2026-11-30', '2026-12-01', { inventory_shortage: n });
+    expect(detail('supplies', with_(700))[2]).toEqual(['Faltantes de inventario', 700]);
+    expect(detail('supplies', with_(-700))[2]).toEqual(['Sobrante de inventario', -700]);
+  });
+  it('payroll, and card fees with no named terminal, go by the periods of the chart', () => {
+    expect(detail('payroll')).toEqual([
+      ['Lun 30', 1_300_000],
+      ['Mar 1', 1_550_000],
+    ]);
+    expect(detail('fees')).toEqual([
+      ['Lun 30', 140_000],
+      ['Mar 1', 170_000],
+    ]);
+  });
+  it('one period alone has nothing more to say than its total', () => {
+    expect(costDetail('payroll', total, days.slice(0, 1), 'day')).toEqual([]);
+  });
+  it('card fees go by terminal when there are any', () => {
+    const named = period('2026-11-30', '2026-12-01', {
+      card_fees_by_terminal: [
+        { terminal_id: null, name: null, fee_pct: '3.5', charged: 5_000_000, fee: 110_000 },
+        { terminal_id: 't', name: 'Banorte', fee_pct: '3.4', charged: 7_000_000, fee: 200_000 },
+      ],
+    });
+    expect(costDetail('fees', named, days, 'day')).toMatchObject([
+      { label: 'Banorte', value: 200_000, note: ['Cobró $70,000', '3.4% + IVA'] },
+      { label: 'Sin terminal', value: 110_000 },
+    ]);
+  });
+});
+
+describe('plot', () => {
+  it('stands on zero when nothing was lost', () => {
+    const p = plot([
+      [100, 40],
+      [200, 0],
+    ]);
+    expect(p.zero).toBe(0);
+    expect(p.at(0)).toBe(0);
+    expect(p.at(200)).toBeGreaterThan(p.at(100));
+    expect(p.at(200)).toBeLessThan(100);
+  });
+  it('a loss is under the zero line, and still inside', () => {
+    const p = plot([
+      [100, -300],
+      [200, 50],
+    ]);
+    expect(p.zero).toBeGreaterThan(p.at(-300));
+    expect(p.at(-300)).toBeGreaterThan(0);
+    expect(p.at(200)).toBeGreaterThan(p.zero);
+  });
+  it('days of nothing at all do not divide by zero', () => {
+    expect(plot([[0, 0]]).at(0)).toBe(0);
+  });
+  it('days that only lost are all under the line', () => {
+    const p = plot([[0, -100]]);
+    expect(p.at(-100)).toBeLessThan(p.zero);
+    expect(p.zero).toBeLessThan(100);
+  });
+});
+
+describe('amounts read as a sum', () => {
+  it('say their centavos, so what is on screen adds up to the total on screen', () => {
+    // in whole pesos: 63,661 + 28,501 + 9,717 + 3,101 is not 104,978
+    const l = lines({ cost_of_goods: 6_280_050, payroll: 2_850_050, expenses: 971_650 });
+    const { total, parts } = costs({ ...l, card_fees: 310_050 } as StatementLines);
+    const read = (text: string) => Math.round(Number(text.replace(/[$,]/g, '')) * 100);
+    expect(parts.map((p) => exactPesos(p.value))).toEqual([
+      '$63,660.50',
+      '$28,500.50',
+      '$9,716.50',
+      '$3,100.50',
+    ]);
+    expect(exactPesos(total)).toBe('$104,978');
+    expect(parts.reduce((sum, p) => sum + read(exactPesos(p.value)), 0)).toBe(total);
+    expect(exactPesos(-150)).toBe('−$1.50');
+  });
+});
+
+describe('the words of a period', () => {
+  it('a day, a week by its first day, a month by its name', () => {
+    expect(periodLabel('2026-11-30', 'day')).toBe('Lun 30');
+    expect(periodLabel('2026-11-30', 'week')).toBe('30 nov');
+    expect(periodLabel('2026-11-01', 'month')).toBe('Nov');
+  });
+  it('the margin is the statement’s own, with its minus; none is a dash, never 0%', () => {
+    expect(marginText('43.1021')).toBe('43.1%');
+    expect(marginText('-12.3400')).toBe('−12.3%');
+    expect(marginText(null)).toBe('—');
+    expect(marginText(undefined)).toBe('—');
+  });
+});

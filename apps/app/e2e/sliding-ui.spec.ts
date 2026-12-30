@@ -5,7 +5,7 @@ import { animationsEnded, navigation, signInDemo } from './shell-helpers';
 
 /**
  * TM-2053: the three moving pieces of the redesign (`SlidePanel`, `SlideTabs`, `GrowBar`) on
- * Finanzas › Gastos y nómina, against the mock API.
+ * Finanzas › Gastos, against the mock API.
  */
 async function openExpenses(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
@@ -18,10 +18,7 @@ async function openExpenses(page: Page): Promise<void> {
       .getByRole('button', { name: /^Finanzas/ })
       .click();
   }
-  const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
-  if ((await sections.count()) > 0)
-    await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
-  else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Gastos de este mes' })).toBeVisible();
 }
 
@@ -510,6 +507,8 @@ for (const [name, size] of [
       await page.keyboard.press('End');
       await expectSettled(page, 'Terminales');
       await expect(tab(page, 'Terminales')).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('ArrowRight');
+      await expectSettled(page, 'Resumen');
       await page.keyboard.press('ArrowRight');
       await expectSettled(page, 'Gastos');
       // with Alt it is the browser's: Back, not another tab

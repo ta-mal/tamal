@@ -106,7 +106,6 @@ describe('statementRows', () => {
   it('say the % of sales with one decimal, and none without sales', () => {
     expect(row('net_sales')?.pct).toBe('100.0');
     expect(row('cost_of_goods')?.pct).toBe('35.0');
-    expect(statementRows(lines({ net_profit: -123_450 }), before, kinds).at(-1)?.pct).toBe('−12.3');
     expect(statementRows(lines({ net_sales: 0 }), before, kinds)[0]?.pct).toBeNull();
   });
 
@@ -150,7 +149,7 @@ describe('inventory shortage (#1375)', () => {
   });
   it('counts with the supplies in the break-even and the prime cost', () => {
     expect(breakEven(short, kinds)).toBe(498_221);
-    expect(primeCost(short, before)?.pct).toBe(54.8);
+    expect(primeCost(short)).toBe(54.8);
   });
 });
 
@@ -168,21 +167,19 @@ describe('breakEven', () => {
 });
 
 describe('primeCost', () => {
-  it('is supplies, waste and payroll over sales, against the previous period', () => {
-    expect(primeCost(lines(), before)).toEqual({
-      pct: 54,
-      previous: 56.1,
-      moved: -2.1,
-      high: false,
-    });
+  it('is supplies, waste and payroll over sales; null without sales', () => {
+    expect(primeCost(lines())).toBe(54);
+    expect(primeCost(lines({ net_sales: 0 }))).toBeNull();
   });
-  it('is high only above 65 %', () => {
-    expect(primeCost(lines({ cost_of_goods: 460_000 }), before)?.high).toBe(false);
-    expect(primeCost(lines({ cost_of_goods: 461_000 }), before)?.high).toBe(true);
-  });
-  it('is null without sales, and has nothing to compare without previous sales', () => {
-    expect(primeCost(lines({ net_sales: 0 }), before)).toBeNull();
-    expect(primeCost(lines(), lines({ net_sales: 0 }))?.moved).toBeNull();
+});
+
+describe('the margin of the account', () => {
+  it('is the server’s own, not computed here', () => {
+    const pct = (net_margin_pct: string | null) =>
+      statementRows(lines({ net_margin_pct }), before, kinds).at(-1)?.pct;
+    expect(pct('43.0500')).toBe('43.1');
+    expect(pct('-1.2600')).toBe('−1.3');
+    expect(pct(null)).toBeNull();
   });
 });
 
@@ -192,12 +189,6 @@ describe('headers', () => {
       current: 'Este mes',
       previous: 'Mes pasado',
     });
-  });
-});
-
-describe('primeCost without the previous statement', () => {
-  it('still says the period, with nothing to compare', () => {
-    expect(primeCost(lines(), null)).toMatchObject({ pct: 54, previous: null, moved: null });
   });
 });
 
