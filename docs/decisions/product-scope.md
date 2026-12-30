@@ -34,7 +34,10 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-29: the redesign's base (colours, buttons, fields, sheets, logo) is in the app for every screen, and its mockup is in `design/rediseno` (#2052, on main once its PR merges); each screen is redone in its own ticket (#2053 to #2074).
 - 2026-12-29: the redesign's moving pieces, `SlidePanel`, `SlideTabs` and `GrowBar` (`apps/app/src/ui`, described in `DESIGN.md`), are in the app and used on Finanzas › Gastos (#2053, on main once its PR merges); the screens that follow build on them.
 - 2026-12-30: Menú reads as a printed menu, and a dish opens in a panel over it (`DishPanel`, tab "Datos") where "Agotado" is saved with the rest (#2065, on main once its PR merges); the "Receta" tab is #2066.
+- 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
+- 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges); ordering is #2070 and a new ingredient #2068.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
+- 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
 
 ## Open questions
@@ -63,8 +66,34 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Status: active; the list of what a copy takes, and stopping a repeated name, are proposed defaults
 - Decided by: Arturo (#2065: the panel, duplicating, "Agotado" saved with the rest); the details by the implementing agent
 - Why: tablets sell from this menu, so a save must not undo what a tablet did, and a copy must not carry what names one dish only.
-- What it means: "Duplicar" opens a new dish with the data of the first; nothing is made until it is saved. It takes the category, kind, price, minimum and open price, IVA, station, modifiers, position, weight rules, description and allergens. It leaves the SKU, the kitchen name (`short_name`, which the kitchen ticket prints instead of the name; it was copied before), the sold-out mark, the recipe and the dish's own cost target. With several locations the station does not go either: the API refuses one on a dish for all, and the form has no station there yet (#158). A new name equal to another dish's (accents and capitals aside) is refused by the form, not by the API; a dish that already repeats a name can still be saved. `is_available` is sent only when the person changed it, and the mark is read again just before: a tablet's mark does not move the dish's version, so the API would accept a stale one. If it is another, the form says so and writes nothing. A mark made between that read and the save is still lost; closing that needs the server.
+- What it means: "Duplicar" opens a new dish with the data of the first; nothing is made until it is saved. It takes the category, kind, price, minimum and open price, IVA, station, modifiers, position, weight rules, description and allergens. It leaves the SKU, the kitchen name (`short_name`, which the kitchen ticket prints instead of the name; it was copied before), the sold-out mark, the recipe and the dish's own cost target. With several locations the station does not go either: the API refuses one on a dish for all, and the form has no station there yet (#158). A new name equal to another dish's (accents and capitals aside) is refused by the form, not by the API; a dish that already repeats a name can still be saved. `is_available` is sent only when the person changed it, and the mark is read again just before: a tablet's mark does not move the dish's version, so the API would accept a stale one. If it is another, the form says so and writes nothing. A mark made between that read and the save is still lost; closing that needs the server. When the answer to a save, a copy or an archive does not come, the panel reads the server before it saves again or closes, and says what it found.
 - Links: #2065, #772, #1967, `apps/app/src/modules/admin/DishPanel.tsx`, `menuForm.ts`.
+
+### 2026-12-30 · Inventario shows the level of each ingredient (TM-2067)
+
+- Status: active
+- Decided by: Arturo (issue #2067); the readings marked (proposed) are the TM-2067 branch's.
+- Why: what matters of the storeroom is how far each ingredient is from running out, not what it is worth.
+- What it means:
+  1. The bar is full at the maximum and has a line at the minimum: green, yellow up to 40 % over the minimum, red under it. With no maximum there is no bar. Costs leave the list and stay in the panel.
+  2. A stock below zero reads "Por contar" and "—" on the Inventario screens and in "Pedido sugerido". The API, the ledger and the panel's last movements keep the real numbers.
+  3. A full shelf is never yellow, so with the minimum equal to the maximum it is green or red; a minimum of 0 warns of nothing (proposed).
+  4. The count in the panel starts empty and empty is no count, so opening it to change a level never counts (proposed). It is the same quick count as "Contar".
+  5. A minimum over the maximum is refused in its field; before, saving took the maximum out.
+- Links: #2067, `design/rediseno/d3.html#inventario`, `apps/app/src/modules/erp/inventory/`.
+
+### 2026-12-29 · Costos shows cost and profit per dish, with no target (TM-2064)
+
+- Status: active
+- Decided by: Arturo (issue #2064); the readings under "What it means" marked (proposed) are the TM-2064 branch's.
+- Why: not every dish should leave the same, a soft drink is not judged as a cut of meat; the screen shows facts and the assistant interprets them.
+- What it means:
+  1. Each dish has a bar of two parts, cost and profit, in percent of its price without IVA. The cost is the API's `food_cost_pct` to one decimal and the profit is 100 less that, so the two always add up; with a cost above the price they read 180% and -80% and the bar is all cost (proposed).
+  2. The order is by profit in pesos (`margin`); a loss goes after, and a dish with no cost last.
+  3. The target, "Margen bajo", the suggested price and the ways to reach the target leave the list and the dish's panel. The stored target, the alerts and Inventario > Recetas keep theirs.
+  4. "Sin costo" is a dish with no recipe and "Incompleto" one whose recipe has an unpriced ingredient. `DishCost` says `missing` for both, so the screen also reads `GET /v1/recipes` (same permission). The filter "Sin receta" counts only the first (proposed).
+  5. The colour of the cost is `chart_colors.dish_cost`. The ten palette colours are the tokens `--palette-*`.
+- Links: #2064, `design/rediseno/d3.html#costos`, `apps/app/src/modules/erp/costing/`. Supersedes "Dish costing screen: order, marks and wording" (2026-12-14).
 
 ### 2026-12-29 · What is quick opens in a panel over the page (#2053)
 
@@ -73,6 +102,19 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: every redesigned screen uses the same panel, tabs and bars; made once, no screen invents its own.
 - What it means: a short task opens in `SlidePanel` over the same page and saving leaves the page where it was; sections and choices use `SlideTabs`; bars use `GrowBar`. CSS and the browser's own animations, no animation library; everything is immediate with `prefers-reduced-motion`. `DESIGN.md` has the times. A panel moves while it comes in, so a tap in its first 0.34 s can be lost: that is why the windows of Finanzas only faded (#1520) and the POS sheets stay still (#1332). The sheets not redone yet keep that.
 - Links: #2053, #1520, #1332, `DESIGN.md` (Components, Motion), `apps/app/src/ui`.
+
+### 2026-12-30 · Gastos: a total split by category, and filters (TM-2060)
+
+- Status: active
+- Decided by: Arturo (issue #2060, "Decisiones que aplican"); the points marked (proposed) are the TM-2060 branch's.
+- Why: three figures in a row read as a sum; one bar that is the total shows what it is made of.
+- What it means:
+  1. Dates and payment method change the total and the bar; the category filters the list and its total, and the bar stays whole with the rest faded. A category's colour is its own `color`.
+  2. Under 1 % reads "<1%". The other percents are whole and add up to 100, or to at most 99 beside a "<1%", so none is said to be all of it (proposed).
+  3. The API has no sum of expenses by category without the fixed costs, so the screen reads every page (200 each) of the dates before it shows a figure (proposed; a sum by category in the API would be a contract change).
+  4. The parts keep the order of the categories, not of the amounts, so a part never jumps when a filter changes (proposed).
+  5. Whoever holds `finance.write` opens an expense from the list to change it, with the rules `PATCH /v1/finance/expenses/{id}` already had: one from the drawer changes only its category and note (proposed).
+- Links: #2060, #2056, `design/rediseno/d3.html#gastos`, `apps/app/src/ui/CategoryBar.tsx`, `apps/app/src/modules/erp/finance/expenses/`.
 
 ### 2026-12-29 · The POS takes the redesign too (#2052, proposed)
 
@@ -162,7 +204,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-14 · Dish costing screen: order, marks and wording (TM-191, proposed)
 
-- Status: proposed
+- Status: superseded by [Costos shows cost and profit per dish, with no target](#2026-12-29--costos-shows-cost-and-profit-per-dish-with-no-target-tm-2064)
 - Recorded by: TM-191 (ERMO's agent); recommended default, not yet seen by either founder.
 - Why: the issue asks for a list "ordered by margin", a highlight above the target food cost %, estimated and missing costs marked clearly, and a spreadsheet-like view.
 - What it means: Costos > "Costo por platillo" lists every dish from `GET /v1/costing/dishes`, the ones that leave the most first and the ones with no cost last; sorting, search, category and "only above the target" are done on the screen over what the API returned, and the screen computes no cost. A dish above its target gets a chip with words, never colour alone. "Lista" (tappable rows, phone first) and "Tabla" (every column, scrolls sideways) are two views of the same rows. A dish opens to the API's detail (`GET /v1/costing/dishes/{id}`), its ingredients with their share, and the price history (`GET /v1/ingredients/{id}/price-history`) of the three that weigh most. The section "Precios de insumos" is still a placeholder.

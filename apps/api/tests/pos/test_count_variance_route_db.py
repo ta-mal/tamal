@@ -380,3 +380,33 @@ def test_a_duplicate_cancelled_leaves_what_the_standing_one_explains(b: Books) -
     b.ok("POST", f"/v1/purchases/{twice}/reverse")
     assert _waste_cost(b, waste) == 3_000
     assert Decimal(b.line(id, beef)["unit_cost"]) == Decimal("0.3")
+
+
+def test_a_count_of_one_ingredient_is_what_there_is_and_a_repeat_changes_nothing(b: Books) -> None:
+    """TM-2067: the panel of an ingredient. A sale lands after it was opened; then the answer of
+    the count is lost and the same count is sent again, after another sale."""
+    ing = b.ingredient("Tomate", have="700")
+
+    def on_hand() -> Decimal:
+        rows = b.ok("GET", "/v1/inventory/stock", params={"location_id": str(b.w.loc)})["items"]
+        return Decimal(next(r["on_hand"] for r in rows if r["ingredient_id"] == ing))
+
+    def send(qty: str, key: str) -> Any:
+        return b.w.api.post(
+            "/v1/inventory/quick-counts",
+            headers={**b.w.as_(b.w.mine), "Idempotency-Key": key},
+            json={"location_id": str(b.w.loc),
+                  "lines": [{"ingredient_id": ing, "entries": [{"qty": qty, "unit": "kg"}]}]},
+        )  # fmt: skip
+
+    b.move(ing, "sale", "-200", _now())  # 500 g left; the screen still shows 700
+    first = send("4", "tm-2067-one-count")
+    assert first.status_code == 201, first.text
+    assert on_hand() == 4000
+    assert Decimal(b.line(first.json()["id"], ing)["expected_qty"]) == 500
+    b.move(ing, "sale", "-100", _now())  # sold after the count: it comes off what was counted
+    again = send("4", "tm-2067-one-count")
+    assert (again.status_code, again.json()["id"]) == (201, first.json()["id"])
+    assert on_hand() == 3900
+    assert send("5", "tm-2067-one-count").status_code == 409  # another figure needs its own key
+    assert on_hand() == 3900

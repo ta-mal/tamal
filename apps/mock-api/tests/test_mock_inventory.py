@@ -130,6 +130,36 @@ def test_a_dish_costs_what_its_recipe_does_now(room: Room) -> None:
     assert all(r in room.call("GET", path)["items"] for r in others)
 
 
+@pytest.mark.parametrize(("rate", "net"), [("0", 10800), ("0.08", 10000), ("0.16", 9310)])
+def test_a_new_dish_is_costed_at_its_own_tax_rate_and_leaves_when_archived(
+    room: Room, rate: str, net: int
+) -> None:
+    path = f"/costing/dishes?location_id={LOC}&limit=200"
+    category = str(demo.CATEGORIES[0].id)
+    body = {"name": f"Nuevo {rate}", "category_id": category, "price": 10800, "tax_rate": rate}
+    id = room.call("POST", "/menu/items", 201, json=body)["id"]
+
+    def row() -> Any:
+        rows = room.call("GET", path)["items"]
+        return next((r for r in rows if r["menu_item_id"] == id), None)
+
+    assert (row()["confidence"], row()["cost"], row()["price_net"]) == ("missing", None, net)
+    detail = f"/costing/dishes/{id}?location_id={LOC}"
+    assert room.call("GET", detail)["recipe_id"] is None
+    recipe = {
+        "target_kind": "menu_item", "target_id": id, "yield_qty": "1", "status": "confirmed",
+        "lines": [{"ingredient_id": str(AGUACATE.id), "qty": "100", "unit": "g"}],
+    }  # fmt: skip
+    room.call("POST", "/recipes", 201, json=recipe)
+    now = row()
+    assert now["margin"] == net - now["cost"]
+    assert Decimal(now["food_cost_pct"]) == round(Decimal(now["cost"] * 100) / net, 1)
+    shown = room.call("GET", detail)
+    assert (shown["name"], shown["cost"]) == (body["name"], now["cost"])
+    room.call("DELETE", f"/menu/items/{id}", 204)
+    assert row() is None
+
+
 def test_each_scope_has_its_own_storeroom(room: Room) -> None:
     room.call("POST", "/inventory/receipts", 201, json=_receipt())
     assert Room().ingredient(AGUACATE.id)["current_cost"] == "0.089"

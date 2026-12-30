@@ -283,9 +283,9 @@ class InventoryState:
             update={"menu_item_id": item_id, "name": row.name, "category_id": row.category_id}
         )
 
-    def dish_detail(self, detail: f.DishCostDetail) -> f.DishCostDetail:
+    def dish_detail(self, detail: f.DishCostDetail, item: MenuItem | None) -> f.DishCostDetail:
         id = detail.menu_item_id
-        now = self.dish_cost(id, detail, demo.ITEM.get(id))
+        now = self.dish_cost(id, detail, item)
         recipe = self.recipes.get(id)
         if now is detail and (recipe is None or recipe.id == detail.recipe_id):
             return detail

@@ -1,20 +1,12 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { type ReactNode, useCallback } from 'react';
 import type { DishCost, DishCostDetail } from '@tamal/api-client';
 import { S } from '../../../strings';
 import { Spinner } from '../../../ui/Shell';
+import { SlidePanel } from '../../../ui/SlidePanel';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
-import {
-  costToTarget,
-  dateEs,
-  fewerZeros,
-  marginAgainstGoal,
-  pct1,
-  pesos,
-  pesosRound,
-  topComponents,
-} from './costing';
-import { CostChips, Margin } from './DishRows';
+import { dateEs, fewerZeros, pct1, pesos, topComponents } from './costing';
+import { Cost, CostBar, Dot, Profit } from './DishRows';
 import { PriceHistory } from './PriceHistory';
 
 /** How many ingredients get their price history shown: the ones that weigh most. */
@@ -28,22 +20,20 @@ export function DishDetail({
   admin,
   locationId,
   dish,
-  onBack,
-  side = false,
+  hasRecipe,
+  color,
+  onClose,
 }: {
   admin: AdminContextValue;
   locationId: string;
   dish: DishCost;
-  onBack: () => void;
-  /** Open beside the list (laptop): the button closes it instead of going back. */
-  side?: boolean;
+  hasRecipe: boolean;
+  /** The colour of the cost, as CSS. */
+  color: string;
+  onClose: () => void;
 }) {
   const { api, onExpired } = admin;
   const T = S.dishCosts;
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    heading.current?.focus();
-  }, []);
 
   const fetchOne = useCallback(
     (): Promise<DishCostDetail> =>
@@ -58,70 +48,51 @@ export function DishDetail({
   const d = data ?? dish;
 
   return (
-    <div className="stack costing-detail">
-      <div>
-        <button type="button" className="btn btn-outline" onClick={onBack}>
-          {side ? T.close : T.back}
-        </button>
-      </div>
-      <h2 className="pane-title" tabIndex={-1} ref={heading}>
-        {dish.name}
-      </h2>
-      <p className="costing-chips">
-        <CostChips dish={d} />
-      </p>
-      {T.confidenceHint[d.confidence] !== '' && (
-        <p className="notice" role="status">
-          {T.confidenceHint[d.confidence]}
-        </p>
-      )}
-      {d.over_target && d.suggested_price != null && (
-        <section className="costing-ways" aria-label={T.waysOut}>
-          <p className="costing-ways-title">{T.waysOut}</p>
+    <SlidePanel title={dish.name} onClose={onClose}>
+      <div className="stack costing-detail">
+        {d.confidence === 'estimated' && (
           <p>
-            <strong className="costing-do">{T.charge(pesosRound(d.suggested_price))}</strong>{' '}
-            {T.orLower(pesosRound(costToTarget(d)))}
+            <span className="chip chip-warn">{T.estimated}</span>
           </p>
-        </section>
-      )}
-      <dl className="costing-summary" aria-label={T.summary}>
-        <Figure label={T.colPrice} value={pesos(d.price)} />
-        <Figure label={T.colPriceNet} value={pesos(d.price_net)} />
-        <Figure label={T.colCost} value={d.cost == null ? T.noCost : pesos(d.cost)} />
-        <div>
-          <dt>{T.colMargin}</dt>
-          <dd>
-            <Margin dish={d} withGoal={false} />
-          </dd>
-        </div>
-        <Figure label={T.colGoal} value={marginAgainstGoal(d).goal} />
-        <Figure label={T.colProfit} value={d.margin == null ? T.none : pesos(d.margin)} />
-        <Figure
-          label={T.colMarginCard}
-          value={d.margin_after_card_fee == null ? T.none : pesos(d.margin_after_card_fee)}
-        />
-      </dl>
-      {!d.over_target && d.cost != null && <p className="hint">{T.noSuggested}</p>}
-      {failed !== null ? (
-        <p className="notice notice-error" role="alert">
-          {failed}
-        </p>
-      ) : data === null ? (
-        <p className="hint costing-loading" role="status">
-          <Spinner /> {T.detailLoading}
-        </p>
-      ) : (
-        <Components admin={admin} detail={data} />
-      )}
-    </div>
+        )}
+        <CostBar dish={d} color={color} />
+        <dl className="costing-summary" aria-label={T.summary}>
+          <Figure label={T.colPrice}>{pesos(d.price)}</Figure>
+          <Figure label={T.colPriceNet}>{pesos(d.price_net)}</Figure>
+          <Figure label={T.colCost} dot={color}>
+            <Cost dish={d} hasRecipe={hasRecipe} />
+          </Figure>
+          <Figure label={T.colProfit} dot="var(--profit-soft)">
+            <Profit dish={d} />
+          </Figure>
+          {d.margin_after_card_fee != null && (
+            <Figure label={T.colProfitCard}>{pesos(d.margin_after_card_fee)}</Figure>
+          )}
+        </dl>
+        {failed !== null ? (
+          <p className="notice notice-error" role="alert">
+            {failed}
+          </p>
+        ) : data === null ? (
+          <p className="hint costing-loading" role="status">
+            <Spinner /> {T.detailLoading}
+          </p>
+        ) : (
+          <Components admin={admin} detail={data} />
+        )}
+      </div>
+    </SlidePanel>
   );
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
+function Figure({ label, dot, children }: { label: string; dot?: string; children: ReactNode }) {
   return (
     <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
+      <dt>
+        {dot !== undefined && <Dot color={dot} />}
+        {label}
+      </dt>
+      <dd>{children}</dd>
     </div>
   );
 }
@@ -175,7 +146,7 @@ function Components({ admin, detail }: { admin: AdminContextValue; detail: DishC
                   <td className="num">
                     {c.unit_cost == null ? T.none : `$${fewerZeros(c.unit_cost)} / ${c.base_unit}`}
                   </td>
-                  <td className="num">{c.cost == null ? T.noCost : pesos(c.cost)}</td>
+                  <td className="num">{c.cost == null ? T.none : pesos(c.cost)}</td>
                   <td className="num">{pct1(c.share_pct)}</td>
                 </tr>
               ))}
