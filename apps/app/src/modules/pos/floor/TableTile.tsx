@@ -10,8 +10,10 @@ import type { KitchenStaff } from '../order/allergy';
 import { platesIn } from '../order/lines';
 import { minutesOpen, unsentLines } from '../orders';
 import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor';
-import { type HeldAge, type HeldSend, heldAgeOf, heldSendTargets } from './heldAge';
+import { type HeldAge, type HeldSend } from './heldAge';
+import { HeldFact, heldOnTile, SendHeldChip } from './HeldChip';
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
+import { Said } from './Said';
 import { initialsOf } from './tableActions';
 import { TileNote } from './TileNote';
 import { useLongPress } from './useLongPress';
@@ -29,16 +31,6 @@ export const STAGE_PILL: Readonly<Record<TableStage, string>> = {
   qrCapturing: 'pos-pill is-qr',
   settled: 'pos-pill is-settled',
 };
-
-/** Text for the eye and, where it is an abbreviation, the whole words for a screen reader. */
-export function Said({ seen, spoken }: { seen: string; spoken: string }) {
-  return (
-    <>
-      <span aria-hidden="true">{seen}</span>
-      <span className="pos-sr">{spoken}</span>
-    </>
-  );
-}
 
 /**
  * Who, how many guests, for how long (when `minutes` is given) and how much is not sent yet:
@@ -98,27 +90,7 @@ export function OrderFacts({
     facts.push(<Said seen={S.pos.openFor(minutes)} spoken={S.pos.openForSpoken(minutes)} />);
   }
   if (unsent > 0) facts.push(<b className="pos-unsent">{S.pos.unsent(unsent)}</b>);
-  if (held > 0 && heldAge != null) {
-    // TM-2169: how long the rest of the order has been out; amber once nothing is left in the kitchen.
-    facts.push(
-      <b
-        className={`pos-waiting${heldAge.late ? ' is-late' : ''}`}
-        data-testid="tile-waiting"
-        data-late={heldAge.late ? 'true' : undefined}
-      >
-        <Said
-          seen={S.pos.waitingFor(held, heldAge.minutes)}
-          spoken={S.pos.waitingForSpoken(held, heldAge.minutes, heldAge.late)}
-        />
-      </b>,
-    );
-  } else if (held > 0) {
-    facts.push(
-      <b className="pos-waiting" data-testid="tile-waiting">
-        {S.pos.waiting(held)}
-      </b>,
-    );
-  }
+  if (held > 0) facts.push(<HeldFact held={held} age={heldAge} />);
   return facts.map((fact, index) => (
     // The facts of one order never change places: the index is their identity. The dot holds
     // on to the fact before it, so a line never starts with one.
@@ -195,15 +167,10 @@ export const TableTile = memo(function TableTile({
   // The chip is its own button beside the tile's (a button holds no button): one tap serves.
   const serve = wait?.state === 'ready' && onServed !== undefined && pick == null;
   // TM-2169: the held dishes' age (one bill on the tile) and the chip that sends them.
-  const heldAge =
-    stage === 'open' && orders.length === 1 && first !== undefined
-      ? heldAgeOf(first, now, { stations, kitchen, served: held })
-      : null;
-  const heldTargets =
-    stage === 'open' && onSendHeld !== undefined && pick == null
-      ? heldSendTargets(orders, now, { stations, kitchen, served: held }, soldOut)
-      : [];
-  const heldPlates = heldTargets.reduce((sum, each) => sum + each.plates, 0);
+  const heldNow = heldOnTile(orders, now, { stations, kitchen, served: held }, soldOut, {
+    open: stage === 'open',
+    sendable: onSendHeld !== undefined && pick == null,
+  });
   const press = useLongPress(() => {
     if (withActions) onActions(floorTable);
   });
@@ -219,7 +186,7 @@ export const TableTile = memo(function TableTile({
     .join(' ');
   return (
     <div
-      className={`pos-table-wrap${withActions ? ' has-more' : ''}${heldPlates > 0 ? ' has-held-chip' : ''}`}
+      className={`pos-table-wrap${withActions ? ' has-more' : ''}${heldNow.plates > 0 ? ' has-held-chip' : ''}`}
     >
       <button
         type="button"
@@ -240,7 +207,7 @@ export const TableTile = memo(function TableTile({
           minutes={minutes}
           wait={wait}
           unsent={unsent}
-          heldAge={heldAge}
+          heldAge={heldNow.age}
           serve={serve}
           who={who}
           dimmedFor={dimmedFor}
@@ -264,21 +231,12 @@ export const TableTile = memo(function TableTile({
           </span>
         </button>
       )}
-      {heldPlates > 0 && (
-        <button
-          type="button"
-          className="pos-table-send-held"
-          data-testid="tile-send-held"
-          aria-label={S.pos.sendWaitingSpoken(heldPlates, table.label)}
-          onClick={() => {
-            onSendHeld?.(floorTable, heldTargets);
-          }}
-        >
-          <span className="pos-pill is-late">
-            <Icon name="check" />
-            {S.pos.sendWaiting(heldPlates)}
-          </span>
-        </button>
+      {heldNow.plates > 0 && (
+        <SendHeldChip
+          plates={heldNow.plates}
+          tableLabel={table.label}
+          onSend={() => onSendHeld?.(floorTable, heldNow.targets)}
+        />
       )}
       {withActions && (
         <button
