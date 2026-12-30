@@ -3,7 +3,7 @@ import { expect, type Page, test } from './base';
 import { navigation, signInDemo, openPlace } from './shell-helpers';
 
 /**
- * Finanzas › Gastos y nómina › Nuevo gasto (#1115) against the mock API (which answers the
+ * Finanzas › Gastos › Nuevo gasto (#1115) against the mock API (which answers the
  * create with the stored row but keeps no memory; the screen shows the API's own answer).
  * Screenshots go where SHOTS says (not committed).
  */
@@ -12,7 +12,7 @@ const SHOTS = process.env.TAMAL_SHOTS_DIR;
 async function openExpenses(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
   await openPlace(page, 'Finanzas');
-  await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
 }
 

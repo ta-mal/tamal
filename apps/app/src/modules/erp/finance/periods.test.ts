@@ -10,9 +10,8 @@ import {
   datesText,
   latestOtherStart,
   parseDay,
-  withPrevious,
 } from './periods';
-import type { Dashboard, StatementPeriod } from '@tamal/api-client';
+import type { StatementPeriod } from '@tamal/api-client';
 import { periodRange } from './summary';
 
 const r = (start: string, end: string) => ({ start, end });
@@ -117,11 +116,13 @@ describe('how the dates and the comparison are said', () => {
 });
 
 describe('the chart', () => {
-  it('goes by day up to 31 days, by week up to 92, by month beyond', () => {
-    expect(chartUnit(r('2026-10-01', '2026-10-31'))).toBe('day');
-    expect(chartUnit(r('2026-10-01', '2026-11-01'))).toBe('week');
-    expect(chartUnit(r('2026-09-01', '2026-12-01'))).toBe('week');
-    expect(chartUnit(r('2026-09-01', '2026-12-02'))).toBe('month');
+  it('goes by day up to 14 days, by week up to 14 calendar weeks, by month beyond', () => {
+    expect(chartUnit(r('2026-12-01', '2026-12-14'))).toBe('day');
+    expect(chartUnit(r('2026-12-01', '2026-12-15'))).toBe('week');
+    // Monday to Sunday, 98 days: 14 weeks
+    expect(chartUnit(r('2026-08-31', '2026-12-06'))).toBe('week');
+    // 98 days too, but from a Tuesday they touch 15
+    expect(chartUnit(r('2026-09-01', '2026-12-07'))).toBe('month');
   });
   const day = (start: string, net_sales: number) => ({
     start,
@@ -166,25 +167,6 @@ describe('the chart', () => {
       mode: 'previous',
     });
     expect(bar).toMatchObject({ label: 'Ene', sales: 5, pastSales: null });
-  });
-});
-
-describe('a comparison that is not the previous period', () => {
-  const metric = (value: number) => ({ value, previous: 1, change_pct: '1.0000' });
-  const dash = (sales: number, profit: number, margin: string | null) =>
-    ({
-      net_sales: metric(sales),
-      net_profit: metric(profit),
-      tickets: metric(10),
-      average_ticket: metric(sales / 10),
-      gross_margin_pct: { value: margin, previous: '1.0000' },
-    }) as unknown as Dashboard;
-  it('takes the compared call as the previous figures, with the change the API would say', () => {
-    const d = withPrevious(dash(3000, 500, '60.0000'), dash(2000, -100, '55.0000'));
-    expect(d.net_sales).toEqual({ value: 3000, previous: 2000, change_pct: '50.0000' });
-    expect(d.net_profit).toEqual({ value: 500, previous: -100, change_pct: '600.0000' });
-    expect(d.gross_margin_pct).toEqual({ value: '60.0000', previous: '55.0000' });
-    expect(withPrevious(dash(3000, 500, null), dash(0, 0, null)).net_sales.change_pct).toBeNull();
   });
 });
 

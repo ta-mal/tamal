@@ -59,7 +59,7 @@ const ONE_PIXEL = Buffer.from(
 async function openExpenses(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
   await openPlace(page, 'Finanzas');
-  await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
 }
 

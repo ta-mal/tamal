@@ -1,10 +1,19 @@
 /** The pure date rules of Finanzas (#1373): chosen dates, the compared period and the chart's bars. */
-import type { Dashboard, StatementPeriod } from '@tamal/api-client';
+import type { StatementPeriod } from '@tamal/api-client';
 import { headers } from './statement';
-import { type DateRange, type Period, previousName, previousRange } from './summary';
+import {
+  type DateRange,
+  dayMonth,
+  monthShort,
+  type Period,
+  previousName,
+  previousRange,
+} from './summary';
 
 /** What the period is compared with; `previous` is the API's own rule. */
 export type CompareMode = 'previous' | 'year' | 'other';
+/** Nothing is compared until it is asked for (#2058). */
+export type CompareChoice = CompareMode | 'none';
 /** The most days one request answers (the API's limit). */
 export const MAX_DAYS = 366;
 
@@ -13,6 +22,8 @@ const ms = (date: string): number => Date.parse(`${date}T00:00:00Z`);
 const iso = (at: number): string => new Date(at).toISOString().slice(0, 10);
 export const addDays = (date: string, n: number): string => iso(ms(date) + n * DAY);
 export const daysIn = (r: DateRange): number => Math.round((ms(r.end) - ms(r.start)) / DAY) + 1;
+
+const monday = (date: string): string => addDays(date, -((new Date(ms(date)).getUTCDay() + 6) % 7));
 
 /** A real "YYYY-MM-DD", or null. */
 export function parseDay(raw: string): string | null {
@@ -62,10 +73,6 @@ export function comparedRange(
   const last = addDays(start, MAX_DAYS - 1);
   return { start, end: end > last ? last : end };
 }
-
-const MONTHS = 'ene feb mar abr may jun jul ago sep oct nov dic'.split(' ');
-const month = (date: string): string => MONTHS[Number(date.slice(5, 7)) - 1] ?? '';
-const dayMonth = (date: string): string => `${String(Number(date.slice(8)))} ${month(date)}`;
 
 /** "1 – 15 dic 2025", "1 ene – 20 dic 2026", "1 dic 2025 – 15 ene 2026". */
 export function datesText({ start, end }: DateRange): string {
@@ -125,9 +132,11 @@ export function comparison(
 }
 
 export type ChartUnit = 'day' | 'week' | 'month';
+/** Never more than 14 points, so each one can be tapped on a phone; the API's weeks are Mondays'. */
 export function chartUnit(range: DateRange): ChartUnit {
-  const days = daysIn(range);
-  return days <= 31 ? 'day' : days <= 92 ? 'week' : 'month';
+  if (daysIn(range) <= 14) return 'day';
+  const weeks = Math.ceil(daysIn({ start: monday(range.start), end: range.end }) / 7);
+  return weeks <= 14 ? 'week' : 'month';
 }
 
 interface DayLines {
@@ -144,8 +153,6 @@ export interface CompareBar {
   pastSales: number | null;
   pastProfit: number | null;
 }
-
-const monday = (date: string): string => addDays(date, -((new Date(ms(date)).getUTCDay() + 6) % 7));
 
 /**
  * The chart's bars out of by-day statements: the days of the period added by day, week or month.
@@ -181,7 +188,7 @@ export function compareBars({
     const key = keyOf(date);
     if (bars.has(key)) continue;
     const label =
-      unit === 'month' ? month(date).replace(/^./, (c) => c.toUpperCase()) : dayMonth(date);
+      unit === 'month' ? monthShort(date).replace(/^./, (c) => c.toUpperCase()) : dayMonth(date);
     const zero = past ? 0 : null;
     bars.set(key, { date, label, sales: 0, profit: 0, pastSales: zero, pastProfit: zero });
   }
@@ -203,26 +210,6 @@ export function compareBars({
     bar.pastProfit = (bar.pastProfit ?? 0) + day.lines.net_profit;
   }
   return [...bars.values()];
-}
-
-/**
- * The dashboard only compares with the previous period: for any other, the compared range is asked
- * for too and its values are the previous ones, with the change said as the API's `change_pct`.
- */
-export function withPrevious(now: Dashboard, past: Dashboard): Dashboard {
-  const metric = <M extends Dashboard['net_sales'] | Dashboard['tickets']>(m: M, p: M): M => ({
-    ...m,
-    previous: p.value,
-    change_pct: p.value === 0 ? null : (((m.value - p.value) * 100) / Math.abs(p.value)).toFixed(4),
-  });
-  return {
-    ...now,
-    net_sales: metric(now.net_sales, past.net_sales),
-    net_profit: metric(now.net_profit, past.net_profit),
-    tickets: metric(now.tickets, past.tickets),
-    average_ticket: metric(now.average_ticket, past.average_ticket),
-    gross_margin_pct: { ...now.gross_margin_pct, previous: past.gross_margin_pct.value },
-  };
 }
 
 /** Why the compared period cannot be compared in full (#1374); null when it can. */

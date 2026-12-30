@@ -5,13 +5,11 @@ import type { ModuleScreenProps } from '../types';
 import { useAdmin } from '../admin/AdminContext';
 import { AlertsHome } from './alerts/AlertsHome';
 import { DishCosting } from './costing/DishCosting';
-import { ExpensesHome } from './finance/expenses/ExpensesHome';
-import { FinanceSummary } from './finance/FinanceSummary';
+import { FinanceHome } from './finance/FinanceHome';
 import { ReportsOnTablet } from './ReportsOnTablet';
 import { ShiftList } from './reports/ShiftList';
 import { InventoryHome } from './inventory/InventoryHome';
 import type { InventoryAccess } from './inventory/kit';
-import { askNewExpense, canRecordExpense } from './finance/expenses/expenses';
 import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletErp';
 
 const noop = () => undefined;
@@ -67,26 +65,17 @@ export default function ErpModule(props: ModuleScreenProps) {
     built.prices = costing;
   }
   if (admin !== null && props.moduleId === 'finance') {
-    const canOpenExpenses = props.sections.some((s) => s.id === 'expenses');
-    built.summary = (
-      <FinanceSummary
+    // one screen with its own tabs; the navigation only says which of its two sections is on
+    const home = (
+      <FinanceHome
         admin={admin}
-        onOpenExpenses={
-          canOpenExpenses && props.onSection ? () => props.onSection?.('expenses') : undefined
-        }
-        onNewExpense={
-          canOpenExpenses && props.onSection && canRecordExpense(admin.role)
-            ? () => {
-                askNewExpense();
-                props.onSection?.('expenses');
-              }
-            : undefined
-        }
-        onInventory={props.toModule?.('inventory')}
-        onAlerts={props.toModule?.('alerts')}
+        section={props.section}
+        onSection={props.onSection}
+        toModule={props.toModule}
       />
     );
-    built.expenses = <ExpensesHome admin={admin} />;
+    built.summary = home;
+    built.expenses = home;
   }
   if (stock !== null && props.moduleId === 'inventory') {
     const home = (
@@ -125,6 +114,7 @@ export default function ErpModule(props: ModuleScreenProps) {
       built={built}
       untitled={[
         'summary',
+        'expenses',
         'dishes',
         'prices',
         'stock',
@@ -134,7 +124,13 @@ export default function ErpModule(props: ModuleScreenProps) {
         'inbox',
         ...(reportsNote ? props.sections.map((s) => s.id) : []),
       ]}
-      bare={['costing', 'inventory', 'alerts', ...(reportsNote ? ['reports' as const] : [])]}
+      bare={[
+        'costing',
+        'finance',
+        'inventory',
+        'alerts',
+        ...(reportsNote ? ['reports' as const] : []),
+      ]}
     />
   );
 }

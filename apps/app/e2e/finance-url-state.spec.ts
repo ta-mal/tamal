@@ -1,9 +1,9 @@
 import { expect, type Page, test } from './base';
-import { pickPeriod, viewPill } from './finance-helpers';
-import { navigation, signInDemo, openPlace } from './shell-helpers';
+import { goFinance, openAccount, pickPeriod, viewPill } from './finance-helpers';
+import { openPlace, signInDemo } from './shell-helpers';
 
 /**
- * Finanzas keeps the period, the branch and the tab in the address bar (#1122), against the
+ * Finanzas keeps the period, the branch and the open account in the address bar (#1122), against the
  * mock API. Screenshots go where SHOTS says (not committed).
  */
 const SHOTS = process.env.TAMAL_SHOTS_DIR;
@@ -25,9 +25,8 @@ async function expectView(page: Page, p: string, branch: string): Promise<void> 
 /** The demo session lives in memory: after a reload, sign in again and open Finanzas. */
 async function backToFinance(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Probar como dueño' }).click();
-  await expect(navigation(page)).toBeVisible();
-  await goTo(page, 'Finanzas');
-  await expect(page.getByLabel('Sucursal')).toBeVisible();
+  await goFinance(page);
+  await expect(page.locator('.finance-filters')).toBeVisible();
 }
 
 /** Opens Finanzas, picks Mes and the first real branch; returns that branch's id. */
@@ -54,15 +53,15 @@ test('reload keeps the period and the branch', async ({ page }) => {
   if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/finance-url-reload.png` });
 });
 
-test('back and forward keep them, the tab included', async ({ page }) => {
+test('back and forward keep them, the open account included', async ({ page }) => {
   const id = await pickMesAndBranch(page);
-  await page.getByRole('tab', { name: 'Desglose' }).click();
-  await expect(page.getByTestId('breakdown')).toBeVisible();
+  await openAccount(page);
   // leave to another screen and come back by history: the entry's own address kept the choice
   await page.goto('about:blank');
   await page.goBack();
   await backToFinance(page);
   await expect(page.getByTestId('breakdown')).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar' }).click();
   await expectView(page, 'Mes', id);
 });
 
