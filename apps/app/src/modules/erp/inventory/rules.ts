@@ -394,14 +394,17 @@ const ofRecord: UnitCost = (ingredient) => {
 /** What a line costs, in `FINE`; null with no cost. */
 export function lineCost(line: Line, unitCost: UnitCost = ofRecord): bigint | null {
   const cost = unitCost(line.ingredient);
-  if (cost === null) return null;
-  const typed = micro(line.qty) ?? 0n;
-  const known = toBase(line.ingredient, line.qty, line.unit);
+  return cost === null ? null : usedCost(line.ingredient, line.yieldPct, lineBase(line), cost);
+}
+/** Its quantity in base units, in millionths. */
+export function lineBase(line: Line): bigint {
   const was = line.saved;
-  const base =
-    known ??
-    (was === null ? 0n : divide(typed * (micro(was.qty_base) ?? 0n), micro(was.qty) ?? ONE));
-  return usedCost(line.ingredient, line.yieldPct, base, cost);
+  return (
+    toBase(line.ingredient, line.qty, line.unit) ??
+    (was === null
+      ? 0n
+      : divide((micro(line.qty) ?? 0n) * (micro(was.qty_base) ?? 0n), micro(was.qty) ?? ONE))
+  );
 }
 
 /** Of what is bought, only the usable part goes on the plate; what a preparation loses is

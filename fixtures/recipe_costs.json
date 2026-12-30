@@ -286,5 +286,41 @@
       "margin_after_card_fee": null,
       "card_fee_pct": "3.5"
     }
+  },
+  {
+    "name": "half a centavo that hangs on where the division of a preparation is rounded",
+    "ingredients": [
+      {
+        "key": "chile",
+        "base_unit": "g",
+        "unit_cost": "0.133",
+        "yield_pct": "60"
+      }
+    ],
+    "preparations": [
+      {
+        "key": "salsa",
+        "base_unit": "g",
+        "yield_pct": "100",
+        "makes": "350",
+        "lines": [["chile", "905", "g"]]
+      }
+    ],
+    "dish": {
+      "price": 5000,
+      "tax_rate": "0.16",
+      "portions": "1",
+      "lines": [
+        ["chile", "65", "g"],
+        ["salsa", "40", "g"]
+      ]
+    },
+    "served": {
+      "cost": 3733,
+      "price_net": 4310,
+      "margin": 577,
+      "margin_after_card_fee": 374,
+      "card_fee_pct": "3.5"
+    }
   }
 ]

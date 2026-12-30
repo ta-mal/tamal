@@ -5,13 +5,12 @@ import { micro, newLine, toBase, wire } from '../erp/inventory/rules';
 import {
   cardFee,
   costPct,
+  costsOf,
   type Draft,
   draftOf,
   ivaOf,
   mergeDraft,
   picture,
-  portionCost,
-  unitCosts,
 } from './recipeRules';
 
 type Case = Omit<(typeof cases)[number], 'ingredients'> & {
@@ -79,7 +78,7 @@ function live(c: Case) {
     );
   }
   const draft = draftOf(recipe('dish', c.dish.portions, c.dish.lines), all);
-  const found = portionCost(draft, unitCosts(recipes, all, {}));
+  const found = costsOf(recipes, all, {}).portion(draft);
   const cost = found.k === 'cost' ? found.cost : null;
   const net = c.dish.price - ivaOf(c.dish.price, c.dish.tax_rate);
   const margin = cost === null ? null : net - cost;
@@ -108,20 +107,19 @@ const draft = (lines: [Ingredient, string][], portions = '1'): Draft => ({
 });
 
 describe('a cost with something missing', () => {
-  const none = unitCosts([], new Map(), {});
+  const none = costsOf([], new Map(), {});
   it('is not shown by halves', () => {
-    expect(portionCost(draft([]), none)).toEqual({ k: 'none' });
+    expect(none.portion(draft([]))).toEqual({ k: 'none' });
     expect(
-      portionCost(
+      none.portion(
         draft([
           [meat, '10'],
           [herb, '1'],
         ]),
-        none,
       ),
     ).toEqual({ k: 'missing' });
-    expect(portionCost(draft([[meat, '']]), none)).toEqual({ k: 'missing' });
-    expect(portionCost(draft([[meat, '10']], '0'), none)).toEqual({ k: 'missing' });
+    expect(none.portion(draft([[meat, '']]))).toEqual({ k: 'missing' });
+    expect(none.portion(draft([[meat, '10']], '0'))).toEqual({ k: 'missing' });
   });
   it('is complete once the price is typed, also inside a preparation', () => {
     const sauce = row({ id: 'sauce', is_prepared: true });
@@ -137,9 +135,9 @@ describe('a cost with something missing', () => {
       [herb, '10'],
       [sauce, '10'],
     ]);
-    expect(portionCost(d, unitCosts(recipes, all, {}))).toEqual({ k: 'missing' });
+    expect(costsOf(recipes, all, {}).portion(d)).toEqual({ k: 'missing' });
     // $200 per kg: 10 g are $2 and the 5 g inside the sauce, $1
-    expect(portionCost(d, unitCosts(recipes, all, { herb: '200' }))).toEqual({
+    expect(costsOf(recipes, all, { herb: '200' }).portion(d)).toEqual({
       k: 'cost',
       cost: 300,
     });
