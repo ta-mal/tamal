@@ -122,7 +122,7 @@ export function useSave(onExpired: () => void) {
  */
 // shortcut: between `check` and the write somebody else can still get in; closing that needs the
 // server to take what the person was looking at (the received or ordered amounts) and refuse.
-export function useSendOnce(onExpired: () => void, unknown = T.errores.sinRespuesta) {
+export function useSendOnce(onExpired: () => void, noAnswerText = T.errores.sinRespuesta) {
   const { saving, failure, save, forget } = useSave(onExpired);
   const [doubt, setDoubt] = useState(false);
   const sent = useRef<((key: string) => Promise<() => 'stay' | undefined>) | null>(null);
@@ -160,7 +160,7 @@ export function useSendOnce(onExpired: () => void, unknown = T.errores.sinRespue
     settle();
     forget();
   };
-  return { saving, failure: doubt ? unknown : failure, doubt, send, forget: start };
+  return { saving, failure: doubt ? noAnswerText : failure, doubt, send, forget: start };
 }
 
 /** "Merma guardada…" with Deshacer. `after` reads the page again, also when it is not known whether

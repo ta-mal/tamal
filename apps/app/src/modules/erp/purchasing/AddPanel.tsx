@@ -204,11 +204,11 @@ export function AddPanel({
   };
 
   const receive = (of: PurchaseOrder) => {
+    setTold(null);
     if (came.length === 0 || lines.some((l) => l.bad.qty === true || l.bad.paid === true)) {
       missed();
       return;
     }
-    setTold(null);
     const others = looseTyped || ordersTyped(of.id);
     const body = {
       lines: came.map(({ line, now }) => ({
@@ -253,12 +253,12 @@ export function AddPanel({
   };
 
   const receiveLoose = () => {
+    setTold(null);
     const { item, base, cents, iva } = looseSays(loose, items);
     if (item === null || base === null || cents === null) {
       missed();
       return;
     }
-    setTold(null);
     const body = {
       location_id: place,
       ingredient_id: item.id,
@@ -520,7 +520,7 @@ export function AddPanel({
           </div>
         </FormSheet>
       )}
-      {open?.kind === 'cancel' && order?.status === 'pending' && (
+      {open?.kind === 'cancel' && order?.id === open.order.id && order.status === 'pending' && (
         <FormSheet
           title={O.cancelarTitulo}
           main={O.si}

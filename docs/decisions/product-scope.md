@@ -116,8 +116,8 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   3. The tab Compras is gone; the review of an invoice still takes the whole page, as Contar does (proposed).
   4. Who reads purchases and cannot write them (support) gets one button, "Compras", to read orders and purchases (proposed).
   5. An answer that never came locks what was typed and sends the same request again with the same key.
-  6. Before an order or a receipt is saved, what another person can have changed is read again; if it did, nothing is sent and the panel says what (review of TM-2070). Between that read and the write somebody can still get in: the server does not take the amounts the person was looking at.
-  7. An invoice that brings a part of a typed delivery asks too, and saying it is the same does not save it: the delivery is cancelled by hand first and the rest is received again. The API only replaces a whole delivery (#2232).
+  6. (proposed) Before an order or a receipt is saved, what another person can have changed is read again; if it did, nothing is sent and the panel says what (review of TM-2070). Between that read and the write somebody can still get in: the server does not take the amounts the person was looking at.
+  7. (proposed) An invoice that brings a part of a typed delivery asks too, and saying it is the same does not save it: the delivery is cancelled by hand first and the rest is received again. The API only replaces a whole delivery (#2232).
 - Links: #2070, `apps/app/src/modules/erp/purchasing/`, `apps/app/e2e/purchase-orders.spec.ts`.
 
 ### 2026-12-30 · Inventario shows the level of each ingredient (TM-2067)

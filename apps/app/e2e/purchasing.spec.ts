@@ -760,7 +760,7 @@ async function deliver(page: Page, other: string) {
     { ingredient_id: second, qty: '10', unit: 'kg' },
   ];
   const order = await post('/v1/purchase-orders', { location_id: typed.place, lines });
-  await post(`/v1/purchase-orders/${order.id}/receipts`, {
+  const { id: delivery } = await post(`/v1/purchase-orders/${order.id}/receipts`, {
     lines: order.lines.map((l, n) => ({
       line_id: l.id,
       qty: n === 0 ? '20' : '10',
@@ -773,7 +773,7 @@ async function deliver(page: Page, other: string) {
     const now = (await answer.json()) as { lines: { pending_base: string }[] };
     return now.lines.map((l) => Number(l.pending_base));
   };
-  return { ...typed, second: { place: typed.place, ingredient: second }, pending };
+  return { ...typed, second: { place: typed.place, ingredient: second }, delivery, pending };
 }
 
 test('a delivery of several goods is asked once, and its invoice takes its place (TM-2070)', async ({
@@ -819,6 +819,24 @@ test('an invoice of a part of a delivery is asked, and cannot come in twice (TM-
   await expect(page.getByText('Compra guardada')).toBeVisible();
   expect(await onHand(page, came)).toBe(had);
   expect(await came.pending()).toEqual([0, 10000]); // the pineapple can be received again
+});
+
+test('a delivery cancelled elsewhere does not hold its invoice (TM-2070)', async ({ page }) => {
+  await openPurchases(page);
+  const came = await deliver(page, 'Piña');
+  await upload(page, dated(came.day));
+  await answerAll(page);
+  await click(page, 'Sí, es lo mismo');
+  const why = page.getByRole('alert').filter({ hasText: 'Esta factura no trae Piña' });
+  await expect(why).toBeVisible();
+  await page.request.post(`/v1/purchases/${came.delivery}/reverse`, {
+    headers: { Authorization: 'Bearer mock-owner' },
+  });
+  await click(page, 'Ver esa compra');
+  await expect(page.getByText('Compra cancelada')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+  await expect(why).toHaveCount(0);
 });
 
 test('a cancel with no answer is not known, and the stock is read again (TM-2070)', async ({

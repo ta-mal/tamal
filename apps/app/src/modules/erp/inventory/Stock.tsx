@@ -272,7 +272,13 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
         </div>
       )}
       {open?.kind === 'order' && (
-        <OrderPanel access={access} place={place} items={items} onClose={close} />
+        <OrderPanel
+          access={access}
+          place={place}
+          items={items}
+          onChanged={reload}
+          onClose={close}
+        />
       )}
       {open?.kind === 'add' && data !== null && (
         <AddPanel

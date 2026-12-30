@@ -651,6 +651,25 @@ test('a cancel with no answer shows as cancelled once the orders are read', asyn
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('a cancel that turned out cancelled does not ask again on another order', async ({ page }) => {
+  await openInventory(page);
+  await lackBeef(page);
+  await ask(page);
+  await click(page, 'Pedir');
+  await click(page, CARNES);
+  await click(page, 'Hacer pedido');
+  await expect(sheet(page, 'Pedir')).toHaveCount(0);
+  await openOrder(page);
+  await page.route('**/v1/purchase-orders/*/cancel', lost.cut);
+  await click(page, 'Cancelar pedido');
+  await click(page, 'Sí, cancelar pedido');
+  await expect(sheet(page, BODEGA)).toContainText('Cancelado');
+  await click(page, 'Pedidos');
+  await page.getByRole('button', { name: new RegExp(`^${CARNES}`) }).click();
+  await expect(sheet(page, CARNES)).toContainText('Por recibir');
+  await expect(sheet(page, '¿Cancelar este pedido?')).toHaveCount(0);
+});
+
 test('a Deshacer with no answer is not known: the stock is read again, and so is the next', async ({
   page,
 }) => {

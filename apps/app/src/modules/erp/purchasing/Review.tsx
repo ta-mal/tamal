@@ -182,6 +182,9 @@ export function Review({
         );
     return a === undefined ? [] : [{ line, a, i: pool.get(a.id ?? ''), typed, asks }];
   });
+  /** Of a purchase asked at another line, and answered that it came apart. */
+  const apart = (id: string | null) =>
+    (near.data ?? []).filter((t) => t.ingredientId === id && same[t.purchase.id] === false);
   const open = rows.filter(({ a, asks }) => !a.done || asks !== undefined);
   const ready = rows.filter(({ a, asks }) => a.done && asks === undefined);
   // Of the answers, not of the list just read: after a save whose answer was lost, what it cancelled
@@ -355,7 +358,7 @@ export function Review({
                     <b>{a.what === 'other' ? line.description : i?.name}</b>
                     <small>
                       {a.what === 'ingredient'
-                        ? [enters(line, a, i), ...told(typed, same)].join('. ')
+                        ? [enters(line, a, i), ...told([...typed, ...apart(a.id)], same)].join('. ')
                         : a.category === null
                           ? G.fuera
                           : G.va(
@@ -445,10 +448,10 @@ export function Review({
           onChanged={(was) => {
             // what was counted since keeps these goods, and the invoice adds them to it
             keep({ recount: { ...recount, [seen.id]: was.cancel?.stock_stays ?? [] } });
-            near.reload();
             onSaved();
           }}
           onClose={() => {
+            near.reload(); // cancelled here, or by somebody else before
             setSeen(null);
             next();
           }}

@@ -48,11 +48,14 @@ export function OrderPanel({
   access,
   place,
   items,
+  onChanged,
   onClose,
 }: {
   access: InventoryAccess;
   place: string;
   items: readonly Item[];
+  /** What is on its way changed, and the stock may have too: read it again. */
+  onChanged: () => void;
   onClose: () => void;
 }) {
   const { api, onExpired } = access;
@@ -170,6 +173,7 @@ export function OrderPanel({
         );
         if (says === null) return;
         change(() => now);
+        onChanged();
         throw new Changed(says);
       },
     );

@@ -158,8 +158,21 @@ export function badArrival(a: Arrival, goods: Bought): { qty?: true; paid?: true
   return (paid ?? 0) > 0 || (micro(a.qty) ?? 0n) > 0n ? { qty: true } : {};
 }
 
-const named = (some: readonly { qty: bigint; unit: BaseUnit; name: string }[]) =>
-  some.map((x) => `${qtyText(x.qty, x.unit)} de ${x.name}`);
+/** What went up and what went down, each in its sentence; null when nothing moved. */
+function bothWays(
+  moved: readonly { qty: bigint; unit: BaseUnit; name: string }[],
+  up: (what: readonly string[]) => string,
+  down: (what: readonly string[]) => string,
+): string | null {
+  const text = (sign: bigint) =>
+    moved
+      .filter((x) => x.qty * sign > 0n)
+      .map((x) => `${qtyText(x.qty * sign, x.unit)} de ${x.name}`);
+  const more = text(1n);
+  const less = text(-1n);
+  const says = [...(more.length > 0 ? [up(more)] : []), ...(less.length > 0 ? [down(less)] : [])];
+  return says.length === 0 ? null : says.join(' ');
+}
 
 /** What changed of an order since it was read; null when nothing did. */
 export function cameMeanwhile(was: PurchaseOrder, now: PurchaseOrder): string | null {
@@ -169,13 +182,7 @@ export function cameMeanwhile(was: PurchaseOrder, now: PurchaseOrder): string | 
     const qty = (micro(l.received_base) ?? 0n) - (micro(before?.received_base) ?? 0n);
     return { qty, unit: l.base_unit, name: l.ingredient_name };
   });
-  const more = named(moved.filter((x) => x.qty > 0n));
-  const less = named(moved.filter((x) => x.qty < 0n).map((x) => ({ ...x, qty: -x.qty })));
-  const says = [
-    ...(more.length > 0 ? [T.pedidos.llegoAhora(more)] : []),
-    ...(less.length > 0 ? [T.pedidos.seQuitoAhora(less)] : []),
-  ];
-  return says.length === 0 ? null : says.join(' ');
+  return bothWays(moved, T.pedidos.llegoAhora, T.pedidos.seQuitoAhora);
 }
 
 /** What changed of what is on its way (`comingOf`), among what is being ordered. */
@@ -189,13 +196,7 @@ export function askedMeanwhile(
     unit,
     name,
   }));
-  const more = named(moved.filter((x) => x.qty > 0n));
-  const less = named(moved.filter((x) => x.qty < 0n).map((x) => ({ ...x, qty: -x.qty })));
-  const says = [
-    ...(more.length > 0 ? [T.pedir.sePidioAhora(more)] : []),
-    ...(less.length > 0 ? [T.pedir.yaNoVieneAhora(less)] : []),
-  ];
-  return says.length === 0 ? null : says.join(' ');
+  return bothWays(moved, T.pedir.sePidioAhora, T.pedir.yaNoVieneAhora);
 }
 
 /** What is still to come first; the rest stays the newest first. */

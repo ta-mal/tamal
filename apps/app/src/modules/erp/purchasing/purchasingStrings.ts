@@ -122,7 +122,7 @@ export const PURCHASING_ES = {
     /** The invoice brings `name` and not `missing`: cancelling the purchase would lose them. */
     parte: (name: string, missing: readonly string[]) => {
       const rest = new Intl.ListFormat('es-MX').format(missing.map(short));
-      return `Esta factura no trae ${rest}. Si la guardas así, ${short(name)} entra dos veces. Para guardarla, cancela esa compra y después anota otra vez ${rest}.`;
+      return `Esta factura no trae ${rest}. Para que ${short(name)} no entre dos veces, cancela esa compra y después anota otra vez ${rest}.`;
     },
     otros: 'los demás insumos',
     nueva: 'Mientras revisabas se anotó a mano uno de estos productos. Contesta para guardar.',
