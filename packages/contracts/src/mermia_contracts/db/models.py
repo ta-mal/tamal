@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 71141e3a1f33659deb86ca0534d9b44523d7eaf4e5bed79d062454db4319d1de
+migrations_sha256: 20c95d9e2ab8c56fa0920736962546ab6c9e525af8283209f406e1b0a6753372
 """
 
 import datetime as dt
@@ -189,6 +189,19 @@ class OrderStatus(StrEnum):
     open = "open"
     closed = "closed"
     cancelled = "cancelled"
+
+
+class PaletteColor(StrEnum):
+    naranja = "naranja"
+    lila = "lila"
+    celeste = "celeste"
+    rosa = "rosa"
+    amarillo = "amarillo"
+    azul = "azul"
+    lima = "lima"
+    arena = "arena"
+    durazno = "durazno"
+    gris = "gris"
 
 
 class PaymentMethod(StrEnum):
@@ -635,6 +648,7 @@ class ExpenseCategoryRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    color: PaletteColor
 
 
 class ExternalRefRow(RowModel):

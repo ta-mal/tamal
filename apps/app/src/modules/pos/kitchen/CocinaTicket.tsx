@@ -1,5 +1,5 @@
 import type { Station } from '@tamal/api-client';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   allVoided,
   type KitchenLineView,
@@ -10,6 +10,15 @@ import { K } from './kitchenStrings';
 
 /** #1811: how long a press on a dish lasts before it opens "Pasar a…" in place of "hecho". */
 export const LONG_PRESS_MS = 500;
+
+/**
+ * #1903 (proposed, recommended default "avisar-meseros"): what "Avisar al mesero" says: whose
+ * table it is, and that the waiter's tablet already shows the mark (it is derived there from the
+ * same sold-out mark; nothing is sent). No waiter known (a counter order): the tablets show it.
+ */
+export function toldText(waiter: string | null, title: string, dish: string): string {
+  return K.told(waiter, title, dish);
+}
 
 /** #1580: the doubtful kitchen event a manager is asked to confirm. */
 export interface VouchAsk {
@@ -89,6 +98,11 @@ export function CocinaTicket({
   const cancelled = allVoided(ticket.lines);
   const live = ticket.lines.filter(tappable);
   const anyDone = live.some(doneOf);
+  // #1903: the sold-out dishes whose "Avisar al mesero" was tapped on this screen.
+  const [told, setTold] = useState<ReadonlySet<string>>(() => new Set());
+  const named = ticket.order.assigned_to === '' ? null : nameOf(ticket.order.assigned_to);
+  // A person this tablet does not know reads as the tablets in general, never "Alguien".
+  const waiter = named === K.someone ? null : named;
   const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
   // #1924: the same dish is one row with its count; a ticket of many rows takes two columns.
   // The rows follow what the list says (`line.done`), not this screen's taps still saving: a row
@@ -202,6 +216,26 @@ export function CocinaTicket({
                   </button>
                 </div>
               )}
+              {/* TODO: #1913 "Solo salen 3": the cook says how many of the line can still come. */}
+              {line.soldOut &&
+                !done &&
+                (told.has(line.id) ? (
+                  <p className="cocina-told" role="status" data-testid="cocina-told">
+                    {toldText(waiter, title, line.name)}
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    className="cocina-tell"
+                    data-testid="cocina-tell"
+                    aria-label={K.tellFor(dish, title)}
+                    onClick={() => {
+                      setTold((before) => new Set([...before, line.id]));
+                    }}
+                  >
+                    {K.tell}
+                  </button>
+                ))}
             </li>
           );
         })}
@@ -332,7 +366,7 @@ function LineBody({ line, qty, done }: { line: KitchenLineView; qty: string; don
           {K.replacedTag}
         </span>
       )}
-      {line.soldOut && (
+      {line.soldOut && !done && (
         <span className="cocina-void" data-testid="cocina-sold-out">
           {K.soldOut}
         </span>

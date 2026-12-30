@@ -343,6 +343,22 @@ export function kitchenWaitOf(
 }
 
 /**
+ * TM-1963 (proposed, recommended default, waiter loop r85): how many plates of the dishes sent to
+ * a kitchen station the kitchen has not marked done yet and nobody served or voided. The Cobrar
+ * sheet says it; it blocks nothing.
+ */
+export function kitchenMissingOf(
+  orders: readonly Order[],
+  nowMs: number,
+  options: KitchenWaitOptions = {},
+): number {
+  return waitingTickets(orders, nowMs, options).reduce(
+    (sum, ticket) => sum + ticket.plates.total - ticket.plates.ready,
+    0,
+  );
+}
+
+/**
  * #1916: the dishes on these orders that the kitchen marked done and nobody has served yet, by
  * line id: what the order screen marks "Listo para llevar". The same facts the tile counts
  * ("1 de 3 listos"), so a line and a tile always agree. A dish remade and not yet done again is
