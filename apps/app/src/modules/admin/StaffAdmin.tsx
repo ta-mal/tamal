@@ -14,7 +14,16 @@ import { Spinner } from '../../ui/Shell';
 import { SlideTabs } from '../../ui/SlideTabs';
 import type { AdminContextValue } from './AdminContext';
 import { checkName, dropRow, replaceRow } from './floor';
-import { AskWrite, FormPanel, isGone, type Problem, sendEdit, useWrite } from './FormPanel';
+import {
+  AskWrite,
+  FormPanel,
+  isGone,
+  type Problem,
+  sendEdit,
+  stillUnknown,
+  useShownRow,
+  useWrite,
+} from './FormPanel';
 import {
   ConfirmArchive,
   LoadFailed,
@@ -122,7 +131,7 @@ const sameIds = (a: readonly string[], b: readonly string[]) =>
  */
 function PersonPanel({
   admin,
-  person,
+  person: now,
   place,
   reload,
   onSaved,
@@ -141,7 +150,7 @@ function PersonPanel({
   const { api, locations, onExpired, role: mine, staffId } = admin;
   const { busy, write } = useWrite(onExpired, reload, T.gone);
   // Nobody changes their own role: no roles are offered then.
-  const roles = person?.id === staffId ? [] : rolesYouMayGive(mine);
+  const roles = now?.id === staffId ? [] : rolesYouMayGive(mine);
   const [typed, setTyped] = useState<{ name?: string; role?: Role; places?: string[] }>({});
   const pins = usePinPair();
   /** Only whether there is one: the PIN itself is never kept. */
@@ -153,6 +162,15 @@ function PersonPanel({
   const [adding, setAdding] = useState(false);
   const key = useRef(newIdempotencyKey());
   const id = useId();
+  const person = useShownRow(
+    now,
+    (a, b) =>
+      a.display_name === b.display_name &&
+      a.role === b.role &&
+      sameIds(a.location_ids, b.location_ids),
+    Object.keys(typed).length > 0,
+    problem,
+  );
   const was = {
     name: person?.display_name ?? '',
     role: person?.role ?? roles[0] ?? null,
@@ -162,7 +180,8 @@ function PersonPanel({
   const role = typed.role ?? was.role;
   const places = typed.places ?? was.places;
   const pickPlaces = person !== undefined && locations.length > 1;
-  const dirty = name !== was.name || role !== was.role || !sameIds(places, was.places) || pinTyped;
+  const dirty =
+    name.trim() !== was.name || role !== was.role || !sameIds(places, was.places) || pinTyped;
   const fresh = () => {
     setProblem(null);
     key.current = newIdempotencyKey(); // another request; a retry with nothing typed is the same
@@ -177,7 +196,7 @@ function PersonPanel({
     const pin = pins.read()[0];
     const display_name = name.trim();
     setProblem(null);
-    const failed = await write(async () => {
+    const problemNow = await write(async () => {
       if (person === undefined) {
         if (role === null) return;
         const made = await api.call('createStaffMember', {
@@ -197,20 +216,16 @@ function PersonPanel({
         again,
         () => api.call('updateStaffMember', { path, body: { ...body, version: person.version } }),
         () => api.call('getStaffMember', { path }),
-        (now) =>
-          now.display_name === display_name &&
-          now.role === role &&
-          sameIds(now.location_ids, places),
+        (row) =>
+          row.display_name === display_name &&
+          row.role === role &&
+          sameIds(row.location_ids, places),
       );
       onSaved(saved);
     });
     setAdding(false);
-    if (failed === null) return;
-    // Too many PINs in an hour: refused before it looks at whether the first one is stored.
-    if (again && isApiError(failed.error) && failed.error.status === 429) {
-      setProblem({ ...failed, lost: true });
-      return;
-    }
+    if (problemNow === null) return;
+    const failed = stillUnknown(again, problemNow);
     if (isGone(failed)) {
       onGone(failed.text);
       return;
@@ -408,16 +423,18 @@ function PinPanel({
   const [problem, setProblem] = useState<Problem | null>(null);
   const id = useId();
   async function submit() {
-    const [pin, again] = pins.read();
-    const wrong = pinProblem(pin, again);
+    const [pin, repeated] = pins.read();
+    const wrong = pinProblem(pin, repeated);
     setError(wrong);
     if (wrong !== null) return;
+    const again = problem?.lost === true;
     setProblem(null);
-    const failed = await write(async () => {
+    const problemNow = await write(async () => {
       await api.call('setStaffPin', { path: { id: person.id }, body: { pin } });
       onSaved();
     });
-    if (failed === null) return; // the panel closes, and its inputs with it
+    if (problemNow === null) return; // the panel closes, and its inputs with it
+    const failed = stillUnknown(again, problemNow);
     if (isGone(failed)) {
       onGone(failed.text);
       return;
@@ -495,7 +512,10 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
   const [leaving, setLeaving] = useState(false);
   const off = busy || leaving;
   const focusBack = useFocusReturn(asking, root);
-  useFocusKept(panel === null, root);
+  useFocusKept(
+    panel === null ? null : `${panel.what === 'pin' ? 'pin' : 'edit'}-${panel.person?.id ?? 'new'}`,
+    root,
+  );
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
 
@@ -627,6 +647,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                 <div className="admin-actions">
                   <button
                     type="button"
+                    id={`pin-${p.id}`}
                     className={p.has_pin ? 'btn btn-outline' : 'btn btn-primary'}
                     aria-label={p.has_pin ? T.changePin(p.display_name) : T.setPin(p.display_name)}
                     disabled={off}
@@ -636,6 +657,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                   </button>
                   <button
                     type="button"
+                    id={`edit-${p.id}`}
                     className="btn btn-outline"
                     aria-label={T.edit(p.display_name)}
                     disabled={off}

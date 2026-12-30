@@ -30,9 +30,9 @@ export function PrinterForm({
   const [errors, setErrors] = useState<{ name?: string; host?: string; port?: string }>({});
 
   const dirty =
-    name !== (initial?.name ?? '') ||
-    host !== (initial?.host ?? '') ||
-    port !== String(initial?.port ?? RAW_PORT) ||
+    name.trim() !== (initial?.name ?? '') ||
+    host.trim() !== (initial?.host ?? '') ||
+    port.trim() !== String(initial?.port ?? RAW_PORT) ||
     model !== (initial?.settings.model ?? 'epson') ||
     paper !== (initial?.settings.paper ?? 80);
 

@@ -643,6 +643,9 @@
 .settings-page .slide-tab {
   flex: 1;
 }
+.settings-views > .notice {
+  margin-top: 12px;
+}
 .type-colors-head {
   display: flex;
   flex-wrap: wrap;

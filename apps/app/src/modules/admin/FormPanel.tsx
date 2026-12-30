@@ -42,6 +42,40 @@ export const isGone = (problem: Problem): boolean =>
   isApiError(problem.error) && problem.error.status === 404;
 
 /**
+ * After a save with no answer, "too many tries" says nothing of it: the server refuses those before
+ * it looks at whether the first one is stored.
+ */
+export const stillUnknown = (again: boolean, problem: Problem): Problem =>
+  again && isApiError(problem.error) && problem.error.status === 429
+    ? { ...problem, text: S.admin.common.stillUnknown(problem.text), lost: true }
+    : problem;
+
+/**
+ * The row an open panel shows and saves over. The list under it may be read again and bring
+ * another person's change: with something typed the panel stays on the row it showed, so its save
+ * is refused and says so (`problem`); told that, it goes on from the new one.
+ */
+export function useShownRow<T>(
+  now: T,
+  /** The same in all that the panel saves: only the version, or the order, moved on. */
+  same: (a: NonNullable<T>, b: NonNullable<T>) => boolean,
+  touched: boolean,
+  problem: Problem | null,
+): T {
+  const [shown, setShown] = useState(now);
+  if (now === shown) return shown;
+  const told =
+    problem !== null &&
+    !problem.lost &&
+    isApiError(problem.error) &&
+    problem.error.code === 'version_conflict';
+  const follows = !touched || told || now == null || shown == null || same(now, shown);
+  if (!follows) return shown;
+  setShown(now);
+  return now;
+}
+
+/**
  * An edit. When the one before had no answer (`again`) and this one is refused for its version,
  * that one may be what the server has: `read` tells, and then it is saved.
  */
@@ -126,6 +160,8 @@ export function FormPanel({
     if (document.activeElement?.matches('input, select, button') === true) return;
     const wrong = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:enabled');
     (wrong ?? save.current)?.focus();
+    // saved, and the panel stays: with nothing to save the button takes no focus
+    if (document.activeElement === document.body) form.current?.closest('dialog')?.focus();
   }, [busy, asking, problem]);
   return (
     <SlidePanel
@@ -186,6 +222,7 @@ export function AskWrite({
   body,
   yes,
   gone,
+  locked = false,
   call,
   onExpired,
   reload,
@@ -198,6 +235,8 @@ export function AskWrite({
   body: string;
   yes?: string;
   gone?: string;
+  /** Something else is being written: one request at a time, so each answer is seen. */
+  locked?: boolean;
   /** Does it and closes the question. */
   call: () => Promise<void>;
   onExpired: () => void;
@@ -234,6 +273,7 @@ export function AskWrite({
         title={title}
         body={body}
         busy={busy}
+        locked={locked}
         {...(yes === undefined ? {} : { yes })}
         onYes={() => {
           setProblem(null);

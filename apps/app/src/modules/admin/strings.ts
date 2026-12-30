@@ -16,6 +16,7 @@ export const ADMIN_ES = {
     saveError: 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.',
     // No answer came: it may be stored.
     saveUnknown: 'No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.',
+    stillUnknown: (why: string) => `No sabemos si se guardó. ${why}`,
     leftUnknown: 'No sabemos si se guardó. Revísalo en la lista.',
     gone: 'Eso ya no existe o cambió. Estamos actualizando la lista.',
     editWord: 'Editar',
@@ -71,10 +72,11 @@ export const ADMIN_ES = {
       off: 'El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda.',
       loadError: 'No se pudo cargar el estado de los códigos QR.',
       title: 'Código QR',
-      once: 'Este código solo se muestra una vez.',
+      once: 'Puedes imprimirlo hasta que salgas de Salón y mesas o cambies de sucursal.',
       // Closing the panel with the code on screen.
       leaveTitle: '¿Cerrar el código?',
-      leaveText: 'Solo se muestra una vez. Si no lo imprimiste, tendrás que generar uno nuevo.',
+      leaveText:
+        'Puedes volver a imprimirlo con “Imprimir códigos” hasta que salgas de Salón y mesas o cambies de sucursal.',
       leaveTyped: 'También se perderá lo que escribiste.',
       leave: 'Cerrar código',
       makeUnknown:
@@ -83,6 +85,8 @@ export const ADMIN_ES = {
       codeOf: (what: string) => `Código QR de ${what}`,
       none: 'Esta mesa todavía no tiene código QR.',
       make: 'Generar código',
+      // Its code was made since the page opened.
+      held: 'Esta mesa tiene un código activo. Puedes volver a imprimirlo con “Imprimir códigos” hasta que salgas de Salón y mesas o cambies de sucursal.',
       hidden:
         'Esta mesa tiene un código activo, pegado en la mesa. Por seguridad no se puede volver a mostrar: genera uno nuevo para verlo o imprimirlo.',
       rotate: 'Generar uno nuevo',
@@ -102,6 +106,10 @@ export const ADMIN_ES = {
       printHint: 'Imprímelos en papel adhesivo y pega cada código en su mesa.',
       printNow: 'Imprimir',
       close: 'Cerrar',
+      closeTitle: '¿Cerrar los códigos?',
+      closeText:
+        'Puedes volver a imprimirlos hasta que salgas de Salón y mesas o cambies de sucursal.',
+      closeYes: 'Cerrar códigos',
       printAsk: (n: number) =>
         n === 1
           ? 'Para imprimir hay que generar un código nuevo en 1 mesa que ya tenía uno. El código anterior de esa mesa dejará de funcionar. ¿Continuar?'

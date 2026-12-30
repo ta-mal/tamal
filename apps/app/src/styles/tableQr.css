@@ -68,6 +68,15 @@
   flex: 1 1 260px;
   font-size: 22px;
 }
+.qr-sheet-ask {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.qr-sheet-ask > p {
+  flex: 1 1 100%;
+}
 .qr-sheet-hint {
   flex: 1 1 100%;
   margin: 0;

@@ -7,6 +7,7 @@ import {
   onlyRecolored,
   parseTips,
   reasonCode,
+  sameTyped,
   typedFrom,
   updateFrom,
 } from './settingsForm';
@@ -153,5 +154,22 @@ describe('isStored', () => {
     expect(isStored(CURRENT, form)).toBe(true);
     expect(isStored(CURRENT, { ...form, rate: '0.01' })).toBe(false);
     expect(isStored(CURRENT, { ...form, voidReasons: [] })).toBe(false);
+  });
+});
+
+describe('sameTyped', () => {
+  const was = typedFrom(CURRENT);
+  const voids = (...rows: [string, string][]) => ({
+    ...was,
+    voids: rows.map(([code, label_es]) => ({ code, label_es })),
+  });
+  it('a new reason left blank, and spaces, are not a change', () => {
+    expect(sameTyped(voids(['a', 'A '], ['', '  ']), was)).toBe(true);
+    expect(sameTyped({ ...was, tips: '10,15  20' }, was)).toBe(true);
+  });
+  it('a reason emptied, taken away or added is', () => {
+    expect(sameTyped(voids(['a', '']), was)).toBe(false);
+    expect(sameTyped(voids(), was)).toBe(false);
+    expect(sameTyped(voids(['a', 'A'], ['', 'Nuevo']), was)).toBe(false);
   });
 });

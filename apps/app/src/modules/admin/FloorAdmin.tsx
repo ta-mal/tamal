@@ -18,7 +18,15 @@ import {
   parseSeats,
   replaceRow,
 } from './floor';
-import { AskWrite, FormPanel, isGone, type Problem, sendEdit, useWrite } from './FormPanel';
+import {
+  AskWrite,
+  FormPanel,
+  isGone,
+  type Problem,
+  sendEdit,
+  useShownRow,
+  useWrite,
+} from './FormPanel';
 import {
   LoadFailed,
   LocationPicker,
@@ -41,7 +49,7 @@ interface Data {
 /** A new area, or one to rename. What was not touched follows what the server last said. */
 function AreaPanel({
   admin,
-  area,
+  area: now,
   place,
   nextOrder,
   reload,
@@ -67,8 +75,9 @@ function AreaPanel({
   // The key with the number it was sent with: a retry is the very same request, or it is refused.
   const request = useRef({ key: newIdempotencyKey(), order: nextOrder });
   const id = useId();
+  const area = useShownRow(now, (a, b) => a.name === b.name, typed !== null, problem);
   const name = typed ?? area?.name ?? '';
-  const dirty = name !== (area?.name ?? '');
+  const dirty = name.trim() !== (area?.name ?? '');
 
   async function submit() {
     const checked = checkName(name);
@@ -93,7 +102,7 @@ function AreaPanel({
         () =>
           api.call('updateArea', { path, body: { name: checked.value, version: area.version } }),
         () => api.call('getArea', { path }),
-        (now) => now.name === checked.value,
+        (row) => row.name === checked.value,
       );
       onSaved(saved, F.areaSaved(saved.name));
     });
@@ -154,7 +163,7 @@ interface TableTools {
 /** A new table, or an open one: number and seats, order, QR code and archiving. */
 function TablePanel({
   admin,
-  table,
+  table: now,
   areaId,
   nextOrder,
   taken,
@@ -192,10 +201,16 @@ function TablePanel({
   const request = useRef({ key: newIdempotencyKey(), order: nextOrder });
   const archiveButton = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const table = useShownRow(
+    now,
+    (a, b) => a.label === b.label && (a.seats ?? null) === (b.seats ?? null),
+    Object.keys(typed).length > 0,
+    problem,
+  );
   const was = { label: table?.label ?? '', seats: String(table?.seats ?? '') };
   const label = typed.label ?? was.label;
   const seats = typed.seats ?? was.seats;
-  const dirty = label !== was.label || seats !== was.seats;
+  const dirty = label.trim() !== was.label || seats.trim() !== was.seats;
   const code = made && table !== undefined ? tools?.qr.codes.get(table.id) : undefined;
   const doubt = problem?.lost === true;
   const off = busy || doubt || sending || tools?.moving === true || tools?.qr.busy === true;
@@ -243,7 +258,7 @@ function TablePanel({
         doubt,
         () => api.call('updateTable', { path, body: { ...body, version: table.version } }),
         () => api.call('getTable', { path }),
-        (now) => now.label === body.label && (now.seats ?? null) === body.seats,
+        (row) => row.label === body.label && (row.seats ?? null) === body.seats,
       );
       setTyped({});
       onSaved(saved, F.tableSaved(saved.label), code !== undefined);
@@ -303,6 +318,7 @@ function TablePanel({
               <AskWrite
                 title={F.archiveTableTitle(table.label)}
                 body={F.archiveTableBody}
+                locked={off && !sending}
                 call={tools.archive}
                 onExpired={onExpired}
                 reload={reload}
@@ -414,7 +430,14 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   );
   const { busy, write } = useWrite(onExpired, reload);
   const focusBack = useFocusReturn(asking, root);
-  useFocusKept(panel === null, root);
+  useFocusKept(
+    panel === null
+      ? null
+      : 'area' in panel
+        ? `edit-${panel.area?.id ?? 'new'}`
+        : `table-${panel.table?.id ?? 'new'}`,
+    root,
+  );
   const qr = useTableQr({ api, place, onExpired, report: setNote });
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
@@ -633,6 +656,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                   <AskWrite
                     title={F.archiveAreaTitle(area.name)}
                     body={F.archiveAreaBody}
+                    locked={busy || qr.busy}
                     call={() => archiveArea(area)}
                     onExpired={onExpired}
                     reload={reload}
@@ -650,6 +674,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                     <li key={table.id} className="table-tile">
                       <button
                         type="button"
+                        id={`table-${table.id}`}
                         disabled={off}
                         onClick={open({ table, areaId: area.id })}
                       >

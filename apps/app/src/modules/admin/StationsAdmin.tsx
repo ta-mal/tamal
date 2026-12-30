@@ -7,7 +7,15 @@ import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Shell';
 import type { AdminContextValue } from './AdminContext';
 import { checkName, dropRow, orderedStations, replaceRow } from './floor';
-import { AskWrite, FormPanel, isGone, type Problem, sendEdit, useWrite } from './FormPanel';
+import {
+  AskWrite,
+  FormPanel,
+  isGone,
+  type Problem,
+  sendEdit,
+  useShownRow,
+  useWrite,
+} from './FormPanel';
 import {
   LoadFailed,
   LocationPicker,
@@ -25,7 +33,7 @@ const KINDS: readonly StationKind[] = ['kitchen', 'bar', 'other'];
 /** A new station, or one to change. What was not touched follows what the server last said. */
 function StationPanel({
   admin,
-  station,
+  station: now,
   place,
   reload,
   onSaved,
@@ -48,9 +56,15 @@ function StationPanel({
   const [problem, setProblem] = useState<Problem | null>(null);
   const key = useRef(newIdempotencyKey());
   const id = useId();
+  const station = useShownRow(
+    now,
+    (a, b) => a.name === b.name && a.kind === b.kind,
+    Object.keys(typed).length > 0,
+    problem,
+  );
   const name = typed.name ?? station?.name ?? '';
   const kind = typed.kind ?? station?.kind ?? 'kitchen';
-  const dirty = name !== (station?.name ?? '') || kind !== (station?.kind ?? 'kitchen');
+  const dirty = name.trim() !== (station?.name ?? '') || kind !== (station?.kind ?? 'kitchen');
   const put = (next: { name?: string; kind?: StationKind }) => {
     setTyped((now) => ({ ...now, ...next }));
     setError(null);
@@ -81,7 +95,7 @@ function StationPanel({
         again,
         () => api.call('updateStation', { path, body: { ...body, version: station.version } }),
         () => api.call('getStation', { path }),
-        (now) => now.name === body.name && now.kind === kind,
+        (row) => row.name === body.name && row.kind === kind,
       );
       onSaved(saved, T.saved(saved.name));
     });
@@ -158,7 +172,7 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
     change,
   } = useServerData<Station[]>(() => api.listAll('listStations'), api, onExpired, T.loadError);
   const focusBack = useFocusReturn(asking, root);
-  useFocusKept(panel === null, root);
+  useFocusKept(panel === null ? null : panel === 'new' ? 'new' : `edit-${panel.id}`, root);
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
 

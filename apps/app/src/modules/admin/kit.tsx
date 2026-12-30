@@ -138,14 +138,19 @@ export function useFocusReturn(
   };
 }
 
-/** The row whose button opened a panel can leave the list with the save: focus goes to the screen. */
-export function useFocusKept(closed: boolean, fallback: RefObject<HTMLElement | null>): void {
-  const was = useRef(closed);
+/**
+ * The save can move the row whose button opened the panel, and the browser drops the focus: it
+ * goes back to that button, or to the screen when the row left the list. `opener`: the id of the
+ * button of the open panel, null while none is open.
+ */
+export function useFocusKept(opener: string | null, fallback: RefObject<HTMLElement | null>): void {
+  const was = useRef(opener);
   useEffect(() => {
-    if (closed && !was.current && document.activeElement === document.body)
-      fallback.current?.focus();
-    was.current = closed;
-  }, [closed, fallback]);
+    const id = was.current;
+    was.current = opener;
+    if (opener !== null || id === null || document.activeElement !== document.body) return;
+    (document.getElementById(id) ?? fallback.current)?.focus();
+  }, [opener, fallback]);
 }
 
 /** The list could not be read, and the way to try again. */
@@ -235,6 +240,7 @@ export function ConfirmArchive({
   title,
   body,
   busy,
+  locked = false,
   onYes,
   onCancel,
   yes = S.admin.common.confirmYes,
@@ -242,6 +248,8 @@ export function ConfirmArchive({
   title: string;
   body: string;
   busy: boolean;
+  /** Something else is being written: not yet. */
+  locked?: boolean;
   onYes: () => void;
   onCancel: () => void;
   /** The button that does it. Default: "Sí, archivar". */
@@ -275,7 +283,12 @@ export function ConfirmArchive({
         {body}
       </p>
       <div className="row">
-        <button type="button" className="btn btn-destructive" disabled={busy} onClick={onYes}>
+        <button
+          type="button"
+          className="btn btn-destructive"
+          disabled={busy || locked}
+          onClick={onYes}
+        >
           {busy && <Spinner />}
           {yes}
         </button>

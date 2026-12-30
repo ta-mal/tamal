@@ -222,12 +222,94 @@ test.describe('the QR code of a table (C4)', () => {
     await mesa.getByRole('button', { name: 'Cerrar código' }).click();
     await expect(mesa).toHaveCount(0);
     await page.getByRole('button', { name: /^Mesa 2/ }).click();
-    await expect(mesa.getByText('Por seguridad no se puede volver a mostrar')).toBeVisible();
+    // Not shown here again, and true about where it still is.
+    await expect(mesa.getByText('Puedes volver a imprimirlo con “Imprimir códigos”')).toBeVisible();
     await expect(mesa.getByRole('img')).toHaveCount(0);
     expect(await page.content()).not.toContain('aaaaaaaaaaaaaaaaaaaaa1');
     // Nothing to lose now: it closes at once.
     await page.keyboard.press('Escape');
     await expect(mesa).toHaveCount(0);
+  });
+
+  test('its texts are true: the code can be printed again until leaving the page', async ({
+    page,
+  }) => {
+    const mesa = await openMesa(page);
+    await expect(mesa).not.toContainText('una vez');
+    await page.keyboard.press('Escape');
+    await expect(mesa.getByRole('alert')).toContainText(
+      'Puedes volver a imprimirlo con “Imprimir códigos” hasta que salgas de Salón y mesas o cambies de sucursal.',
+    );
+  });
+
+  test('"Imprimir códigos" asks before it closes, every way, and says what can still be done', async ({
+    page,
+  }) => {
+    const mesa = await openMesa(page);
+    await page.keyboard.press('Escape');
+    await mesa.getByRole('button', { name: 'Cerrar código' }).click();
+    const print = page.getByRole('button', { name: 'Imprimir códigos' });
+    await print.click();
+    const sheet = page.getByRole('dialog', { name: 'Códigos QR para imprimir' });
+    const close = sheet.getByRole('button', { name: 'Cerrar', exact: true });
+    const warning = sheet.getByRole('alert');
+    const ways: [string, () => Promise<unknown>][] = [
+      ['Cerrar', () => close.click()],
+      ['Escape', () => page.keyboard.press('Escape')],
+      ['outside', () => sheet.click({ position: { x: 5, y: 5 } })],
+      [
+        'Back',
+        () =>
+          page.evaluate(() => {
+            window.history.back();
+          }),
+      ],
+      [
+        'Back again',
+        () =>
+          page.evaluate(() => {
+            window.history.back();
+          }),
+      ],
+    ];
+    for (const [way, leave] of ways) {
+      await leave();
+      await expect(warning, way).toContainText(
+        'Puedes volver a imprimirlos hasta que salgas de Salón y mesas o cambies de sucursal.',
+      );
+      await expect(sheet.getByRole('button', { name: 'Seguir aquí' }), way).toBeFocused();
+      await page.keyboard.press('Escape'); // the question, not the sheet
+      await expect(warning, way).toHaveCount(0);
+      await expect(close, way).toBeFocused();
+    }
+    await close.click();
+    await sheet.getByRole('button', { name: 'Cerrar códigos' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(print).toBeFocused();
+    // Again: the same codes, and it asks once more.
+    await print.click();
+    await expect(sheet.getByRole('img', { name: 'Código QR de mesa 2' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(warning).toBeVisible();
+  });
+
+  test('saving with the code in sight leaves the keyboard in the panel', async ({ page }) => {
+    const mesa = await openMesa(page);
+    await mesa.getByLabel('Lugares (opcional)').fill('7');
+    await page.keyboard.press('Enter');
+    await expect(mesa.getByText('Mesa “2” guardada.')).toBeVisible();
+    await expect
+      .poll(() => mesa.evaluate((panel) => panel.contains(document.activeElement)))
+      .toBe(true);
+  });
+
+  test('no new code is made while the table is being saved', async ({ page }) => {
+    const mesa = await openMesa(page);
+    await page.route('**/v1/floor/tables/*', () => undefined); // never answers
+    await mesa.getByRole('button', { name: 'Generar uno nuevo' }).click();
+    await mesa.getByLabel('Lugares (opcional)').fill('7');
+    await mesa.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(mesa.getByRole('button', { name: 'Sí, generar uno nuevo' })).toBeDisabled();
   });
 
   test('Imprimir puts only its sticker on paper', async ({ page }) => {
@@ -345,6 +427,205 @@ test.describe('a save whose answer is lost', () => {
   });
 });
 
+test('a PIN with no answer, then refused for too many tries: still nobody knows', async ({
+  page,
+}) => {
+  await signInDemo(page, 'gerente');
+  await openPlace(page, 'Personal');
+  let sent = 0;
+  await page.route('**/v1/staff/*/pin', (route) => {
+    sent += 1;
+    if (sent === 1) return loseAnswer(route);
+    return route.fulfill({
+      status: 429,
+      json: { error: { code: 'rate_limited', message: 'x', message_es: 'Espera un momento.' } },
+    });
+  });
+  await page.getByRole('button', { name: 'Cambiar PIN de Ana' }).click();
+  const form = panel(page, 'PIN de Ana');
+  await form.getByLabel('PIN nuevo (4 a 6 números)').fill('6602');
+  await form.getByLabel('Repite el PIN').fill('6602');
+  await form.getByRole('button', { name: 'Guardar PIN' }).click();
+  await expect(form.getByRole('alert')).toHaveText(UNKNOWN);
+  await form.getByRole('button', { name: 'Guardar PIN' }).click();
+  await expect(form.getByRole('alert')).toHaveText('No sabemos si se guardó. Espera un momento.');
+  await expect(form.getByLabel('Repite el PIN')).toHaveValue('6602');
+  await page.keyboard.press('Escape');
+  await form.getByRole('button', { name: 'Salir sin guardar' }).click();
+  await expect(page.getByRole('alert')).toContainText('No sabemos si se guardó el PIN de Ana');
+});
+
+test('the copy of the panel that slides out carries no PIN, and looks the same', async ({
+  page,
+}) => {
+  await signInDemo(page, 'gerente');
+  await openPlace(page, 'Personal');
+  await page.getByRole('button', { name: 'Cambiar PIN de Ana' }).click();
+  const form = panel(page, 'PIN de Ana');
+  await form.getByLabel('PIN nuevo (4 a 6 números)').fill('583914');
+  await form.getByLabel('Repite el PIN').fill('583914');
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { seen: string[] }).seen = seen;
+    new MutationObserver((changes) => {
+      for (const node of changes.flatMap((c) => [...c.addedNodes]))
+        if (node instanceof HTMLElement && node.classList.contains('slide-panel-out'))
+          seen.push(...[...node.querySelectorAll('input')].map((input) => input.value));
+    }).observe(document.body, { childList: true });
+  });
+  await form.getByRole('button', { name: 'Guardar PIN' }).click();
+  await expect(form).toHaveCount(0);
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect(seen.map((value) => value.length)).toEqual([6, 6]);
+  expect(seen).not.toContain('583914');
+});
+
+test('spaces around a name are not a change: nothing to save, and closing does not ask', async ({
+  page,
+}) => {
+  await signInDemo(page, 'gerente');
+  for (const [where, opener, name, label] of [
+    ['Personal', 'Editar a Ana', 'Editar a Ana', 'Nombre'],
+    ['Estaciones', 'Editar Barra', 'Editar Barra', 'Nombre de la estación'],
+    ['Salón y mesas', 'Editar Salón', 'Editar Salón', 'Nombre del área'],
+    ['Salón y mesas', /^Mesa T2/, 'Mesa T2', 'Número o nombre de la mesa'],
+  ] as const) {
+    await openPlace(page, where);
+    await page.getByRole('button', { name: opener }).click();
+    const form = panel(page, name);
+    const field = form.getByLabel(label, { exact: true });
+    await field.fill(`${await field.inputValue()}   `);
+    await expect(form.getByRole('button', { name: 'Guardar', exact: true }), name).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(form, name).toHaveCount(0);
+  }
+});
+
+test('a new name that moves the row in the list leaves the focus on its own button', async ({
+  page,
+}) => {
+  await signInDemo(page, 'gerente');
+  await openPlace(page, 'Estaciones');
+  await page.getByRole('button', { name: 'Editar Barra' }).click();
+  await panel(page, 'Editar Barra').getByLabel('Nombre de la estación').fill('Zona fría');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Editar Zona fría' })).toBeFocused();
+
+  await openPlace(page, 'Personal');
+  await page.getByRole('button', { name: 'Editar a Ana' }).click();
+  await panel(page, 'Editar a Ana').getByLabel('Nombre', { exact: true }).fill('Zoila');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Editar a Zoila' })).toBeFocused();
+});
+
+test.describe('someone else renames it while its panel is open', () => {
+  for (const [where, list, was, archive, yes, opener, name, label] of [
+    [
+      'Salón y mesas',
+      'tables',
+      'T3',
+      'Archivar mesa',
+      'Sí, archivar',
+      /^Mesa T3/,
+      /^Mesa /,
+      'Número o nombre de la mesa',
+    ],
+    [
+      'Salón y mesas',
+      'areas',
+      'Terraza',
+      'Archivar Terraza',
+      'Sí, archivar',
+      'Editar Terraza',
+      /^Editar /,
+      'Nombre del área',
+    ],
+    [
+      'Estaciones',
+      'stations',
+      'Barra',
+      'Archivar Barra',
+      'Sí, archivar',
+      'Editar Barra',
+      /^Editar /,
+      'Nombre de la estación',
+    ],
+    [
+      'Personal',
+      'staff',
+      'Ana',
+      'Dar de baja a Ana',
+      'Sí, dar de baja',
+      'Editar a Ana',
+      /^Editar /,
+      'Nombre',
+    ],
+  ] as const)
+    test(`${list}: a refused archive reads it again, and saving over it says so first`, async ({
+      page,
+    }) => {
+      let renamed = false;
+      let release: () => void = () => undefined;
+      const wait = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const versions: unknown[] = [];
+      const refuse = (route: Route, code: string, message_es: string) =>
+        route.fulfill({ status: 409, json: { error: { code, message: 'x', message_es } } });
+      await page.route(
+        (url) => new RegExp(`/v1/(floor/)?${list}(/|$)`).test(url.pathname),
+        async (route) => {
+          const method = route.request().method();
+          if (method === 'DELETE') {
+            renamed = true;
+            return refuse(route, 'conflict', 'Está en uso.');
+          }
+          if (method === 'PATCH') {
+            const body = route.request().postDataJSON() as { version: number };
+            versions.push(body.version);
+            if (body.version !== 50) return refuse(route, 'version_conflict', 'Cambió.');
+            return route.fallback();
+          }
+          if (!renamed) return route.fallback();
+          const answer = await route.fetch();
+          const json = (await answer.json()) as { items: Record<string, unknown>[] };
+          for (const row of json.items)
+            for (const key of ['label', 'name', 'display_name'])
+              if (row[key] === was) Object.assign(row, { [key]: 'Privado', version: 50 });
+          await wait;
+          return route.fulfill({ response: answer, json });
+        },
+      );
+      await signInDemo(page, 'gerente');
+      await openPlace(page, where);
+      const form = page.getByRole('dialog', { name });
+      const inPanel = list === 'tables';
+      if (inPanel) await page.getByRole('button', { name: opener }).click();
+      await page.getByRole('button', { name: archive, exact: true }).click();
+      await page.getByRole('button', { name: yes }).click();
+      await expect(page.getByText('Está en uso.')).toBeVisible();
+      if (!inPanel) {
+        await page.getByRole('button', { name: 'Cancelar' }).click();
+        await page.getByRole('button', { name: opener }).click();
+      }
+      const field = form.getByLabel(label, { exact: true });
+      await field.fill('Rincón');
+      const read = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/${list}`));
+      release();
+      await read;
+      await page.waitForTimeout(300); // the list is on screen under the panel
+      const save = form.getByRole('button', { name: 'Guardar', exact: true });
+      await save.click();
+      await expect(form.getByRole('alert').filter({ hasText: 'Cambió.' })).toBeVisible();
+      await expect(field).toHaveValue('Rincón');
+      await expect(form.getByRole('heading', { level: 2 })).toContainText('Privado');
+      await save.click();
+      await expect.poll(() => versions.length).toBe(2);
+      expect(versions[0]).not.toBe(50);
+      expect(versions[1]).toBe(50);
+    });
+});
+
 test.describe('an archive that is slow or gets no answer', () => {
   /** Holds the DELETE until `answer` is called with what becomes of it. */
   async function held(page: Page) {
@@ -391,6 +672,42 @@ test.describe('an archive that is slow or gets no answer', () => {
     await expect(page.getByRole('alert')).toHaveText(
       'No sabemos si se guardó. Revísalo en la lista.',
     );
+  });
+
+  test('one request at a time: nothing is archived while something is being saved', async ({
+    page,
+  }) => {
+    await signInDemo(page, 'gerente');
+    await openPlace(page, 'Salón y mesas');
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/v1\/floor\/(tables|areas)\/[^/?]+$/, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await wait;
+      return route.fulfill({
+        status: 422,
+        json: { error: { code: 'validation_error', message: 'x', message_es: 'No se puede.' } },
+      });
+    });
+    await page.getByRole('button', { name: /^Mesa T1/ }).click();
+    const mesa = panel(page, 'Mesa T1');
+    await mesa.getByRole('button', { name: 'Archivar mesa' }).click();
+    await mesa.getByLabel('Lugares (opcional)').fill('8');
+    await mesa.getByRole('button', { name: 'Guardar', exact: true }).click();
+    const yes = page.getByRole('button', { name: 'Sí, archivar' });
+    await expect(yes).toBeDisabled();
+    release();
+    await expect(mesa.getByRole('alert')).toHaveText('No se puede.');
+    await expect(yes).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await mesa.getByRole('button', { name: 'Salir sin guardar' }).click();
+    // An area, while another one moves.
+    await page.route(/\/v1\/floor\/areas\/[^/?]+$/, () => undefined);
+    await page.getByRole('button', { name: 'Archivar Salón' }).click();
+    await page.getByRole('button', { name: 'Subir Terraza' }).click();
+    await expect(yes).toBeDisabled();
   });
 
   test('a station: the page waits for the answer, and shows it', async ({ page }) => {
@@ -544,6 +861,94 @@ test.describe('Ajustes with something typed (C5)', () => {
     release();
     await expect(page.getByText('Ajustes guardados.', { exact: true })).toBeAttached();
     await expect(panel(page, 'Agregar persona').getByLabel('Nombre')).toHaveValue('Lupita');
+  });
+
+  for (const how of ['lost', 'refused'] as const)
+    test(`on a phone, a save ${how} while the other view is on screen is said there`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      let release: () => void = () => undefined;
+      const wait = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await ownSettings(page, async (route) => {
+        await wait;
+        if (how === 'lost') return route.abort('connectionreset');
+        return route.fulfill({
+          status: 409,
+          json: { error: { code: 'version_conflict', message: 'x', message_es: 'Cambiaron.' } },
+        });
+      });
+      await typed(page);
+      await page.getByRole('button', { name: 'Guardar ajustes' }).click();
+      await page.getByRole('button', { name: 'Tipos de gasto y colores' }).click();
+      release();
+      await expect(page.getByRole('alert').filter({ visible: true })).toContainText(
+        how === 'lost' ? 'No sabemos si se guardaron los ajustes.' : 'Cambiaron.',
+      );
+    });
+
+  test('a slow save that lands does not close a type of expense being typed', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await ownSettings(page, async (route, now) => {
+      await wait;
+      Object.assign(now, route.request().postDataJSON(), { version: now.version + 1 });
+      return route.fulfill({ json: now });
+    });
+    await typed(page);
+    await page.getByRole('button', { name: 'Guardar ajustes' }).click();
+    await page.getByRole('button', { name: /Nuevo tipo/ }).click();
+    const type = panel(page, 'Nuevo tipo de gasto');
+    await type.getByRole('textbox').first().fill('Propaganda');
+    release();
+    await expect(page.getByText('Ajustes guardados.', { exact: true })).toBeAttached();
+    await expect(type.getByRole('textbox').first()).toHaveValue('Propaganda');
+    await page.keyboard.press('Escape');
+    await type.getByRole('button', { name: 'Salir sin guardar' }).click();
+    // Still in Ajustes, with what was saved: nothing to ask about.
+    await expect(tips(page)).toHaveValue('10, 12');
+    await openPlace(page, 'Estaciones');
+    await expect(page.getByRole('heading', { name: 'Estaciones', level: 1 })).toBeVisible();
+  });
+
+  test('a save that did not go through leaves the keyboard in the form', async ({ page }) => {
+    const plan = [409, 422, 0];
+    await ownSettings(page, (route) => {
+      const status = plan.shift() ?? 0;
+      if (status === 0) return route.abort('connectionreset');
+      return route.fulfill({
+        status,
+        json: {
+          error: {
+            code: status === 409 ? 'version_conflict' : 'validation_error',
+            message: 'x',
+            message_es: `Fallo ${String(status)}.`,
+          },
+        },
+      });
+    });
+    await typed(page);
+    const save = page.getByRole('button', { name: 'Guardar ajustes' });
+    for (const said of ['Fallo 409.', 'Fallo 422.', 'No sabemos si se guardaron']) {
+      await save.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('alert')).toContainText(said);
+      await expect(save).toBeFocused();
+    }
+  });
+
+  test('a reason left blank is not a change', async ({ page }) => {
+    await signInDemo(page, 'dueño');
+    await openPlace(page, 'Ajustes');
+    await page.getByRole('button', { name: '+ Agregar motivo' }).first().click();
+    await openPlace(page, 'Estaciones');
+    await expect(page.getByRole('heading', { name: 'Estaciones', level: 1 })).toBeVisible();
+    await expect(question(page)).toHaveCount(0);
   });
 
   test('someone else saved first: what was typed stays, and it says what they changed too', async ({

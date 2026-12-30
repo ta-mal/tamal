@@ -1,5 +1,6 @@
 .printers {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long name wraps: the list is never wider */
   gap: 16px;
   max-width: 44rem;
 }
@@ -21,6 +22,8 @@
 .printer-row,
 .print-job {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 10px;
   padding: 14px 0;
 }

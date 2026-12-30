@@ -73,15 +73,21 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-30 · Personal and the pages of "Más" in panels (TM-2071)
 
-- Status: proposed
-- Recorded by: ticket #2071 (Arturo), built by his agent; its PR is not reviewed yet
-- Why: these pages had a form open inside the page for each thing, and leaving could drop what was typed or a QR code that is shown once.
+- Status: proposed; ERMO has not reviewed it
+- Decided by: Arturo (2026-12-30, in chat, recorded by his agent): the true words about a table's code, and that "Imprimir códigos" asks before it closes
+- Recorded by: ticket #2071 (Arturo), built by his agent, for the rest
+- Why: these pages had a form open inside the page for each thing, and leaving could drop what was typed or a table's QR code.
 - What it means:
   - A person, an area, a table, a station and a printer are added and changed in a `SlidePanel`. Archiving and "Dar de baja" keep asking where they were.
   - A table is a tile; its panel has number and seats, Subir and Bajar, its QR code and "Archivar mesa".
-  - A table's code shows only in the opening that made it. Every way of closing asks first, and saving the table keeps the panel open. "Imprimir códigos" still prints the codes made since the page opened.
+  - A table's panel shows its code only in the opening that made it. Every way of closing asks first, and saving the table keeps the panel open.
+  - "Imprimir códigos" still prints the codes made since the page opened, until the person leaves Salón y mesas or changes the location: dropping them would make a new code, and kill the stickers already printed. The panel, its question and the panel opened again say so; none says "una sola vez".
+  - Closing "Imprimir códigos" (its button, Escape, Back, a tap outside) asks first, each time, while it has codes.
   - Ajustes asks before leaving with something typed: another page, Salir, the system Back, a reload. "Volver sin guardar" leaves at once, as its name says. It asked nothing before.
   - A write with no answer says that nobody knows if it was stored, locks its fields and sends the same request again.
+  - One write at a time in a panel: nothing is archived, and no code is made, while the form is being saved.
+  - A panel with something typed saves over the row that it showed, even if the list under it was read again: another person's change is told before it is replaced.
+  - Settings saved while a type of expense or a colour is open over the page leave the person there.
   - A change refused because someone else saved first keeps what was typed (before, Personal closed the form and Ajustes read everything again over it).
   - Below 1100 px Ajustes has two views at its top, "Restaurante" and "Tipos de gasto y colores".
 - Links: https://github.com/ta-mal/tamal/issues/2071

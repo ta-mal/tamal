@@ -13,6 +13,8 @@ import { noAnswer } from '../../noAnswer';
 import { S } from '../../strings';
 import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Shell';
+import { HoldPage } from '../../shell/HoldPage';
+import { SHEET, useBackAnswer } from '../../shell/backGesture';
 import { useWrite } from './FormPanel';
 import { ConfirmArchive, type Note } from './kit';
 import { domainOf, type PayState, payStateOf, qrLoadProblem, sheetPlan, stickers } from './tableQr';
@@ -233,7 +235,7 @@ function focusIsLost(target: HTMLElement | null): boolean {
 
 /**
  * One table's code: the QR, a new one, or turning it off. `shown` is the code made while the
- * panel is open: closed, it is not shown again (the caller asks first).
+ * panel is open: closed, only "Imprimir códigos" still has it (the caller asks first).
  */
 export function TableQrPanel({
   table,
@@ -302,7 +304,7 @@ export function TableQrPanel({
               <PrintOne table={table} code={shown} />
             </>
           ) : (
-            <p className="hint">{live ? Q.hidden : Q.none}</p>
+            <p className="hint">{!live ? Q.none : qr.codes.has(table.id) ? Q.held : Q.hidden}</p>
           )}
           {asking === null ? (
             <div className="admin-actions">
@@ -351,6 +353,7 @@ export function TableQrPanel({
               body={Q.rotateBody}
               yes={Q.rotateYes}
               busy={qr.busy}
+              locked={off}
               onYes={() => void make(true)}
               onCancel={() => {
                 done('rotate');
@@ -362,6 +365,7 @@ export function TableQrPanel({
               body={Q.revokeBody}
               yes={Q.revokeYes}
               busy={qr.busy}
+              locked={off}
               onYes={() => {
                 void qr.revoke(table).then(() => {
                   done('revoke');
@@ -411,13 +415,24 @@ function PrintOne({ table, code }: { table: Table; code: TablePayToken }) {
 function QrSheet({ list, onClose }: { list: ReturnType<typeof stickers>; onClose: () => void }) {
   const id = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const [asking, setAsking] = useState(false);
+  const holds = list.length > 0;
+  // As `SlidePanel`: while it asks, the same way out answers "Seguir aquí".
+  const close = () => {
+    if (asking) setAsking(false);
+    else if (holds) setAsking(true);
+    else onClose();
+  };
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useBackAnswer(close, SHEET);
+  useEffect(() => {
+    if (!asking) closeButton.current?.focus();
+  }, [asking]);
   useEffect(() => {
     const root = document.getElementById('root');
     document.body.classList.add('printing-qr');
     root?.setAttribute('inert', '');
-    closeButton.current?.focus();
     // On the document: after the browser's print dialog the focus may rest on the page itself.
     const escape = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') closeRef.current();
@@ -430,22 +445,47 @@ function QrSheet({ list, onClose }: { list: ReturnType<typeof stickers>; onClose
     };
   }, []);
   return createPortal(
-    <div className="qr-sheet" role="dialog" aria-modal="true" aria-labelledby={id}>
+    <div
+      className="qr-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={id}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      {holds && <HoldPage />}
       <div className="qr-sheet-bar">
         <h2 id={id}>{Q.printTitle}</h2>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            window.print();
-          }}
-        >
-          {Q.printNow}
-        </button>
-        <button type="button" ref={closeButton} className="btn btn-outline" onClick={onClose}>
-          {Q.close}
-        </button>
-        <p className="hint qr-sheet-hint">{Q.printHint}</p>
+        {asking ? (
+          <div className="qr-sheet-ask" role="group" aria-label={Q.closeTitle}>
+            <p role="alert">
+              <b>{Q.closeTitle}</b> {Q.closeText}
+            </p>
+            <button type="button" className="btn btn-outline" onClick={onClose}>
+              {Q.closeYes}
+            </button>
+            <button type="button" autoFocus className="btn btn-primary" onClick={close}>
+              {S.panel.stay}
+            </button>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                window.print();
+              }}
+            >
+              {Q.printNow}
+            </button>
+            <button type="button" ref={closeButton} className="btn btn-outline" onClick={close}>
+              {Q.close}
+            </button>
+            <p className="hint qr-sheet-hint">{Q.printHint}</p>
+          </>
+        )}
       </div>
       {list.length === 0 ? (
         <p>{Q.noTables}</p>

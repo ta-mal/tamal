@@ -111,8 +111,17 @@ export const typedFrom = (s: TenantSettings): TypedSettings => ({
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** What of a field would be saved: a reason added and left blank, or a space, is not a change. */
+function meant(typed: TypedSettings, k: keyof TypedSettings): unknown {
+  const value = typed[k];
+  if (typeof value === 'string') return k === 'tips' ? (parseTips(value) ?? value) : value;
+  return value
+    .map((r) => [r.code, r.label_es.trim()])
+    .filter(([code, label]) => code !== '' || label !== '');
+}
+
 export const sameTyped = (a: TypedSettings, b: TypedSettings): boolean =>
-  (Object.keys(a) as (keyof TypedSettings)[]).every((k) => same(a[k], b[k]));
+  (Object.keys(a) as (keyof TypedSettings)[]).every((k) => same(meant(a, k), meant(b, k)));
 
 /**
  * The settings moved on (`now`) from the ones the form opened with (`was`): what was typed stays,
@@ -123,7 +132,7 @@ export function mergeTyped(
   typed: TypedSettings,
   now: TypedSettings,
 ): { form: TypedSettings; both: (keyof TypedSettings)[] } {
-  const mine = (k: keyof TypedSettings) => !same(typed[k], was[k]);
+  const mine = (k: keyof TypedSettings) => !same(meant(typed, k), meant(was, k));
   return {
     form: {
       rate: mine('rate') ? typed.rate : now.rate,
@@ -132,7 +141,8 @@ export function mergeTyped(
       discounts: mine('discounts') ? typed.discounts : now.discounts,
     },
     both: (Object.keys(was) as (keyof TypedSettings)[]).filter(
-      (k) => mine(k) && !same(now[k], was[k]) && !same(now[k], typed[k]),
+      (k) =>
+        mine(k) && !same(meant(now, k), meant(was, k)) && !same(meant(now, k), meant(typed, k)),
     ),
   };
 }

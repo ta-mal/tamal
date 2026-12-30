@@ -369,7 +369,7 @@ White, 20px corners, 24px padding, no shadow. `.card-glass` (the name is from th
 
 ### Panels (`ui/SlidePanel`)
 
-What is quick to do opens over the page, never on another page. White, 540px wide and as tall as the screen, from the right; on a phone from below, 92% of the height. The title and "Cerrar" stay on top, the button that saves stays at the bottom. Saving closes it and the page is where it was. With something typed, closing asks "¿Salir sin guardar?" in its foot. A table's QR code, shown once, is asked about in its own words, and saving the table does not close it.
+What is quick to do opens over the page, never on another page. White, 540px wide and as tall as the screen, from the right; on a phone from below, 92% of the height. The title and "Cerrar" stay on top, the button that saves stays at the bottom. Saving closes it and the page is where it was. With something typed, closing asks "¿Salir sin guardar?" in its foot. A table's QR code is asked about in its own words, and saving the table does not close it.
 
 ### Tabs and choices (`ui/SlideTabs`)
 

@@ -3,6 +3,7 @@ import {
   type RefObject,
   Suspense,
   type SyntheticEvent,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -53,6 +54,12 @@ const FIELD: Record<keyof TypedSettings, string> = {
   voids: S.settings.voidReasons,
   discounts: S.settings.discountReasons,
 };
+
+/** `lost`: no answer came, so the same save goes again and nothing else can be typed. */
+interface SaveProblem {
+  text: string;
+  lost: boolean;
+}
 
 type Load = { k: 'loading' } | { k: 'error'; message: string } | { k: 'ready'; s: TenantSettings };
 
@@ -158,6 +165,14 @@ export function Settings(props: Props) {
   const admin = useAdmin();
   const [view, setView] = useState<'form' | 'colors'>('form');
   const title = useRef<HTMLHeadingElement>(null);
+  /** Why the last save of the form did not go through. */
+  const [problem, setProblem] = useState<SaveProblem | null>(null);
+  /** The settings saved while a type or a colour was being typed over the page: it stays. */
+  const [stayed, setStayed] = useState<TenantSettings | null>(null);
+  const typing = useRef(false);
+  const onPanel = useCallback((open: boolean) => {
+    typing.current = open;
+  }, []);
   return (
     <div className="settings-page" data-view={view}>
       <header className="module-head">
@@ -178,12 +193,25 @@ export function Settings(props: Props) {
             value={view}
             onChange={setView}
           />
+          {/* the form is hidden, and its notice with it */}
+          {view === 'colors' && problem !== null && (
+            <p className="notice notice-error" role="alert">
+              {problem.text}
+            </p>
+          )}
         </div>
       )}
-      <RestaurantForm {...props} title={title} />
+      <RestaurantForm
+        {...props}
+        title={title}
+        problem={problem}
+        setProblem={setProblem}
+        stays={() => typing.current}
+        onStayed={setStayed}
+      />
       {admin !== null && (
         <Suspense fallback={<Spinner />}>
-          <ExpenseColors admin={admin} />
+          <ExpenseColors admin={admin} saved={stayed} onPanel={onPanel} />
         </Suspense>
       )}
     </div>
@@ -201,15 +229,24 @@ function RestaurantForm({
   onCancel,
   onUnsaved,
   title,
-}: Props & { title: RefObject<HTMLHeadingElement | null> }) {
+  problem,
+  setProblem,
+  stays,
+  onStayed,
+}: Props & {
+  title: RefObject<HTMLHeadingElement | null>;
+  problem: SaveProblem | null;
+  setProblem: (now: SaveProblem | null) => void;
+  /** Something is open over the page: a save that lands does not take the person away from it. */
+  stays: () => boolean;
+  onStayed: (saved: TenantSettings) => void;
+}) {
   const [load, setLoad] = useState<Load>({ k: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [form, setForm] = useState<TypedSettings>({ rate: '', tips: '', voids: [], discounts: [] });
   const [bad, setBad] = useState<{ tips: boolean; voids: boolean; discounts: boolean } | null>(
     null,
   );
-  /** `lost`: no answer came, so the same save goes again and nothing else can be typed. */
-  const [problem, setProblem] = useState<{ text: string; lost: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const doubt = problem?.lost === true;
   const unsaved: Unsaved =
@@ -236,10 +273,25 @@ function RestaurantForm({
       here.current = false;
     };
   }, []);
-  const done = () => {
-    if (here.current) onSaved();
-    else toast.success(S.settings.saved);
+  const done = (saved: TenantSettings) => {
+    if (here.current && !stays()) {
+      onSaved();
+      return;
+    }
+    toast.success(S.settings.saved);
+    setForm(typedFrom(saved));
+    setLoad({ k: 'ready', s: saved });
+    onStayed(saved);
   };
+
+  // The button was disabled while it saved, and the browser dropped the focus.
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const waited = useRef(false);
+  useEffect(() => {
+    if (!busy && waited.current && document.activeElement === document.body)
+      saveButton.current?.focus();
+    waited.current = busy;
+  }, [busy]);
 
   useEffect(() => {
     const run = { stopped: false };
@@ -284,8 +336,7 @@ function RestaurantForm({
     setBusy(true);
     setProblem(null);
     try {
-      await api.call('updateSettings', { body: updateFrom(s, sent) });
-      done();
+      done(await api.call('updateSettings', { body: updateFrom(s, sent) }));
     } catch (error) {
       const lost = noAnswer(error);
       if (!lost && isApiError(error) && error.code === 'version_conflict') {
@@ -297,7 +348,7 @@ function RestaurantForm({
         if (now !== null) {
           // The save before this one had no answer, and it is what the server has.
           if (again && isStored(now, sent)) {
-            done();
+            done(now);
             return;
           }
           if (onlyRecolored(s, now)) {
@@ -441,7 +492,7 @@ function RestaurantForm({
         </p>
       )}
       <div className="row">
-        <button type="submit" className="btn btn-primary btn-pos" disabled={busy}>
+        <button type="submit" ref={saveButton} className="btn btn-primary btn-pos" disabled={busy}>
           {busy && <Spinner />}
           {S.settings.save}
         </button>

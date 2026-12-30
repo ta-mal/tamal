@@ -191,6 +191,28 @@ test.describe('printers (#167)', () => {
     await expect(page.getByRole('button', { name: 'Agregar impresora' })).toHaveCount(0);
   });
 
+  test('at 320 px a long name cuts neither the list nor its buttons', async ({ page }) => {
+    await openPrinters(page);
+    await page.setViewportSize({ width: 320, height: 700 });
+    for (const name of ['Impresora de la cocina caliente del segundo piso', 'N'.repeat(60)]) {
+      await page.getByRole('button', { name: 'Agregar impresora' }).click();
+      const form = page.getByRole('dialog', { name: 'Agregar impresora' });
+      await form.getByLabel('Nombre', { exact: true }).fill(name);
+      await form.getByLabel('Dirección (IP o nombre en la red)').fill('192.168.1.50');
+      await form.getByRole('button', { name: 'Guardar impresora' }).click();
+      await page.getByRole('button', { name: 'Quitar' }).last().click();
+      const out = await page
+        .locator('.printers')
+        .evaluate((box) =>
+          [...box.querySelectorAll('*')]
+            .filter((el) => el.getBoundingClientRect().right > window.innerWidth)
+            .map((el) => el.outerHTML.slice(0, 80)),
+        );
+      expect(out, name).toEqual([]);
+      await page.getByRole('button', { name: 'Cancelar' }).click();
+    }
+  });
+
   test('the screen has no accessibility violations', async ({ page }) => {
     await openPrinters(page);
     await addPrinter(page, 'Cocina', '192.168.1.50');
