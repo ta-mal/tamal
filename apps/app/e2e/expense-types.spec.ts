@@ -344,6 +344,39 @@ test('two people change one type: theirs stays, except in what was touched here'
   await expect(row(page, 'Local')).toContainText('Variable');
 });
 
+test('two people rename one type: the other name shows before anything goes over it', async ({
+  page,
+}) => {
+  await openTypes(page);
+  await row(page, 'Renta').click();
+  const sheet = panel(page, 'Cambiar tipo de gasto');
+  await sheet.getByLabel('Nombre').fill('Local');
+  await sheet.getByText('Lima').click();
+  let theirs = true;
+  await page.route(`**${CATEGORIES}/*`, async (route) => {
+    if (route.request().method() === 'PATCH' && theirs) {
+      theirs = false;
+      await route.fetch({ postData: { name: 'Alquiler' } });
+    }
+    return route.continue();
+  });
+  await save(sheet).click();
+  await expect(sheet.getByRole('alert')).toContainText('cambió desde que la viste');
+  await expect(sheet.getByLabel('Nombre')).toHaveValue('Alquiler');
+  await expect(sheet.getByRole('radio', { name: 'Lima' })).toBeChecked();
+  await save(sheet).click();
+  await expect(sheet).toBeHidden();
+  await expect(row(page, 'Alquiler')).toBeVisible();
+});
+
+test('Ajustes still opens when the file of the types does not arrive', async ({ page }) => {
+  await page.route(/ExpenseColors/, (route) => route.abort());
+  await signInDemo(page, 'dueño');
+  await openPlace(page, 'Ajustes');
+  await expect(page.getByRole('heading', { name: 'Ajustes del restaurante' })).toBeVisible();
+  await expect(page.getByText('No se pudo cargar esta sección')).toBeVisible();
+});
+
 test.describe('the colours of the charts', () => {
   interface Settings {
     version: number;
@@ -420,6 +453,29 @@ test.describe('the colours of the charts', () => {
     await save(sheet).click();
     await expect(sheet).toBeHidden();
     await expect(concept(page, 'Comisiones')).toContainText('Durazno');
+  });
+
+  test('closed with no answer: the form beside keeps what was typed and saves', async ({
+    page,
+  }) => {
+    const mine = await ownSettings(page);
+    await openTypes(page);
+    await page.getByLabel('Propinas sugeridas (%)').fill('10, 12');
+    await concept(page, 'Nómina').click();
+    const sheet = panel(page, 'Nómina');
+    await sheet.getByText('Azul').click();
+    mine.lose = true;
+    await save(sheet).click();
+    await expect(sheet.getByRole('alert')).toContainText('No sabemos si se guardó');
+    await sheet.getByRole('button', { name: 'Cerrar' }).click();
+    await sheet.getByRole('button', { name: 'Salir sin guardar' }).click();
+    await expect(concept(page, 'Nómina')).toContainText('Azul');
+    await page.getByRole('button', { name: 'Guardar ajustes' }).click();
+    await expect(page.getByText('Ajustes guardados. Ya puedes crear el QR.')).toBeVisible();
+    expect(mine.now).toMatchObject({
+      tip_presets_pct: ['10', '12'],
+      chart_colors: { payroll: 'azul' },
+    });
   });
 
   test('another person changed that colour: theirs shows, and nothing goes over it', async ({

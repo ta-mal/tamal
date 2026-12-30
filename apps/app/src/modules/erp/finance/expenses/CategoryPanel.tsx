@@ -86,15 +86,14 @@ export function CategoryPanel({
   const badName =
     form.name === ''
       ? T.needName
-      : twin !== undefined
-        ? twin.is_active === false
+      : twin === undefined
+        ? undefined
+        : twin.is_active === false
           ? T.existsInactive
-          : T.exists
-        : form.name === taken
-          ? T.exists
-          : undefined;
+          : T.exists;
   // what may be stored is in the list by now: it is not somebody else's name
-  const nameError = tried && !doubt ? badName : undefined;
+  const nameError =
+    tried && !doubt ? (badName ?? (form.name === taken ? T.exists : undefined)) : undefined;
   const put = (next: Partial<Form>) => {
     setTyped((f) => ({ ...f, ...next }));
   };
@@ -131,11 +130,10 @@ export function CategoryPanel({
       onSaved(now);
       return;
     }
-    // theirs, except in what was touched here
-    setTyped({
-      ...theirs,
-      ...Object.fromEntries(changed.map((field) => [field, typed[field]])),
-    });
+    // theirs, except in what only this person touched: nothing goes over a change unseen
+    const both = differ(theirs, start);
+    const mine = changed.filter((field) => !both.includes(field));
+    setTyped({ ...theirs, ...Object.fromEntries(mine.map((field) => [field, typed[field]])) });
     setStart(theirs);
     setCategory(now);
     setDoubt(false);
@@ -151,6 +149,7 @@ export function CategoryPanel({
     }
     setSaving(true);
     setFailure(null);
+    setTaken(null);
     try {
       onSaved(await send());
     } catch (error) {

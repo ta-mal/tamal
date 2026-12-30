@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decimal, type TenantSettings } from '@tamal/api-client';
-import { cleanReasons, parseTips, reasonCode, updateFrom } from './settingsForm';
+import { cleanReasons, parseTips, reasonCode, updateFrom, onlyRecolored } from './settingsForm';
 
 describe('parseTips', () => {
   it('reads percentages separated by commas or spaces', () => {
@@ -99,5 +99,19 @@ describe('updateFrom', () => {
       waste_reasons: CURRENT.waste_reasons,
       version: 4,
     });
+  });
+});
+
+describe('onlyRecolored', () => {
+  const now = {
+    ...CURRENT,
+    chart_colors: { ...CURRENT.chart_colors, payroll: 'gris' as const },
+    version: 6,
+  };
+  it('is true when nothing but the colours changed', () => {
+    expect(onlyRecolored(CURRENT, now)).toBe(true);
+  });
+  it('is false when something the form sends changed too', () => {
+    expect(onlyRecolored(CURRENT, { ...now, tip_presets_pct: [decimal('12')] })).toBe(false);
   });
 });

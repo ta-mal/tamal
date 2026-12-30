@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import {
   type ApiClient,
   isApiError,
@@ -8,11 +8,11 @@ import {
 import { useAdmin } from '../modules/admin/AdminContext';
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
-import { ExpenseColors } from './ExpenseColors';
 import {
   cleanReasons,
   MAX_LABEL,
   MAX_REASONS,
+  onlyRecolored,
   parseTips,
   type SettingsForm,
   updateFrom,
@@ -99,14 +99,43 @@ function Reasons({
   );
 }
 
+/** It uses the ERP's code, which a tablet does not download to start (05-app-shell.md §1). */
+const ExpenseColors = lazy(() =>
+  import('./ExpenseColors').then(
+    (file) => ({ default: file.ExpenseColors }),
+    () => ({ default: NotDownloaded }),
+  ),
+);
+
+function NotDownloaded() {
+  return (
+    <div className="module-error card card-glass" role="alert">
+      <h2 className="title">{S.shell.loadFailedTitle}</h2>
+      <p>{S.shell.loadFailedBody}</p>
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={() => {
+          window.location.reload();
+        }}
+      >
+        {S.shell.reload}
+      </button>
+    </div>
+  );
+}
+
 /** Ajustes: the restaurant's settings, and its types of expense with their colours (#2057). */
 export function Settings(props: Props) {
   const admin = useAdmin();
-  const [recolored, setRecolored] = useState<TenantSettings | null>(null);
   return (
     <div className="settings-page">
-      <RestaurantForm {...props} recolored={recolored} />
-      {admin !== null && <ExpenseColors admin={admin} onSettings={setRecolored} />}
+      <RestaurantForm {...props} />
+      {admin !== null && (
+        <Suspense fallback={<Spinner />}>
+          <ExpenseColors admin={admin} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -116,15 +145,7 @@ export function Settings(props: Props) {
  * cashier picks to cancel or discount. Saving them sends the whole form (the first save of a
  * restaurant stores everything) and goes back to the pairing screen.
  */
-function RestaurantForm({
-  api,
-  onSaved,
-  onCancel,
-  recolored,
-}: Props & {
-  /** The settings after a chart colour was saved beside this form. */
-  recolored: TenantSettings | null;
-}) {
+function RestaurantForm({ api, onSaved, onCancel }: Props) {
   const [load, setLoad] = useState<Load>({ k: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [rate, setRate] = useState('0.16');
@@ -159,15 +180,6 @@ function RestaurantForm({
     };
   }, [api, attempt]);
 
-  // Only the colour changed since this form was read: its save is not a conflict. Two versions on,
-  // somebody else changed something too, and it is.
-  useEffect(() => {
-    if (recolored === null) return;
-    setLoad((l) =>
-      l.k === 'ready' && l.s.version === recolored.version - 1 ? { k: 'ready', s: recolored } : l,
-    );
-  }, [recolored]);
-
   useEffect(() => {
     if (load.k === 'ready') title.current?.focus();
   }, [load.k]);
@@ -190,9 +202,16 @@ function RestaurantForm({
       await api.call('updateSettings', { body: updateFrom(s, form) });
       onSaved();
     } catch (error) {
+      if (isApiError(error) && error.code === 'version_conflict') {
+        const now = await api.call('getSettings').catch(() => null);
+        if (now !== null && onlyRecolored(s, now)) {
+          await save(now);
+          return;
+        }
+        // Someone saved first: read the settings again, so the next save has their version.
+        setAttempt((n) => n + 1);
+      }
       setProblem(words(error, S.settings.saveError));
-      // Someone saved first: read the settings again, so the next save has their version.
-      if (isApiError(error) && error.code === 'version_conflict') setAttempt((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -240,7 +259,7 @@ function RestaurantForm({
   }
   return (
     <form
-      className="card card-glass stack settings-form"
+      className="card card-glass stack"
       aria-labelledby="settings-form-title"
       onSubmit={submit}
       noValidate

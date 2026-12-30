@@ -34,14 +34,7 @@ const inOrder = (all: readonly ExpenseCategory[]) =>
  * "Tipos de gasto y colores" (#2057): the restaurant's types of expense, and the colour of each
  * concept in the charts (`chart_colors`).
  */
-export function ExpenseColors({
-  admin,
-  onSettings,
-}: {
-  admin: AdminContextValue;
-  /** A colour was saved with the settings: they have a new version. */
-  onSettings: (settings: TenantSettings) => void;
-}) {
+export function ExpenseColors({ admin }: { admin: AdminContextValue }) {
   const { api, onExpired } = admin;
   const [open, setOpen] = useState<'new' | ExpenseCategory | null>(null);
   const [concept, setConcept] = useState<Concept | null>(null);
@@ -62,19 +55,18 @@ export function ExpenseColors({
       <h2 id="type-colors-title" className="title">
         {T.title}
       </h2>
+      {failed !== null && (
+        <>
+          <p className="notice notice-error" role="alert">
+            {failed}
+          </p>
+          <button type="button" className="btn btn-outline" onClick={reload}>
+            {EXPENSES_ES.retry}
+          </button>
+        </>
+      )}
       {data === null ? (
-        failed === null ? (
-          <Spinner />
-        ) : (
-          <>
-            <p className="notice notice-error" role="alert">
-              {failed}
-            </p>
-            <button type="button" className="btn btn-outline" onClick={reload}>
-              {EXPENSES_ES.retry}
-            </button>
-          </>
-        )
+        failed === null && <Spinner />
       ) : (
         <>
           <div className="type-colors-head">
@@ -153,7 +145,6 @@ export function ExpenseColors({
           settings={data.settings}
           onSaved={(settings) => {
             change((d) => ({ ...d, settings }));
-            onSettings(settings);
             setConcept(null);
             toast.success(T.colorSaved);
           }}
@@ -215,8 +206,9 @@ function ConceptPanel({
           }
           setFailure(now === null && doubt ? T.unknown : error.messageEs);
           if (now !== null) {
-            // this very colour was changed: theirs is shown, and nothing goes over it unseen
-            if (now.chart_colors[concept] !== settings.chart_colors[concept])
+            // this very colour was changed, or may have been put back over the save in doubt:
+            // theirs is shown, and nothing goes over it unseen
+            if (doubt || now.chart_colors[concept] !== settings.chart_colors[concept])
               setColor(now.chart_colors[concept]);
             setSettings(now);
             setDoubt(false);

@@ -154,6 +154,10 @@
   outline: 3px solid var(--ring);
   outline-offset: 2px;
 }
+.color-form:disabled .color-picker label {
+  opacity: 0.6;
+  cursor: default;
+}
 .color-swatch {
   forced-color-adjust: none;
   display: grid;

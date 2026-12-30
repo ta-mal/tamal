@@ -84,3 +84,12 @@ export function updateFrom(current: TenantSettings, form: SettingsForm): TenantS
     version: current.version,
   };
 }
+
+/**
+ * Whether the settings moved on only by the colours of the charts, which are saved beside this form
+ * and are not in what it sends: saving it over them undoes nothing.
+ */
+export function onlyRecolored(was: TenantSettings, now: TenantSettings): boolean {
+  const rest = (s: TenantSettings) => JSON.stringify({ ...s, chart_colors: null, version: 0 });
+  return now.version !== was.version && rest(was) === rest(now);
+}
