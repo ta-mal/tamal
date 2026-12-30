@@ -147,6 +147,19 @@ function Strip({ look, side, current, pos, left, pendingAlerts, way, onGo, onMor
     [...items.map((d) => d.key), ...(more.length > 0 ? [MORE] : [])],
     MARK_MS,
   );
+  // a rail too short for its places: the page on screen stays in view, also when the phone turns
+  useEffect(() => {
+    const strip = ref.current;
+    if (strip === null) return undefined;
+    const watch = new ResizeObserver(() => {
+      if (strip.scrollHeight > strip.clientHeight)
+        strip.querySelector(':scope > [aria-current]')?.scrollIntoView({ block: 'nearest' });
+    });
+    watch.observe(strip);
+    return () => {
+      watch.disconnect();
+    };
+  }, [current?.key]);
   return (
     <nav ref={ref} className={look} data-way={way} aria-label={S.shell.nav}>
       {items.map((d) => (
