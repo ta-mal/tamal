@@ -18,6 +18,7 @@ export function CategoryBar({
   label,
   parts,
   only,
+  legend = true,
 }: {
   title: string;
   /** What the parts are, for a screen reader. */
@@ -26,6 +27,8 @@ export function CategoryBar({
   parts: readonly CategoryPart[];
   /** The category that was picked: the others stay in the bar, faded. */
   only?: string | undefined;
+  /** False when the rows under the bar already say each part, with its colour. */
+  legend?: boolean;
 }) {
   // it grows calmly the first time and answers a filter quickly
   const [grown, setGrown] = useState(false);
@@ -46,21 +49,23 @@ export function CategoryBar({
           }}
         >
           <GrowBar parts={parts.map((p) => ({ ...p, dim: dim(p.id) }))} max={total} />
-          <ul aria-label={label}>
-            {parts.map(
-              (p, at) =>
-                p.value > 0 && (
-                  <li key={p.id} className={dim(p.id) ? 'is-dim' : ''}>
-                    <span>
-                      <i style={{ background: p.color }} aria-hidden="true" />
-                      {p.name}
-                    </span>
-                    <b>{formatCentavos(p.value)}</b>
-                    <small>{percents[at]}</small>
-                  </li>
-                ),
-            )}
-          </ul>
+          {legend && (
+            <ul aria-label={label}>
+              {parts.map(
+                (p, at) =>
+                  p.value > 0 && (
+                    <li key={p.id} className={dim(p.id) ? 'is-dim' : ''}>
+                      <span>
+                        <i style={{ background: p.color }} aria-hidden="true" />
+                        {p.name}
+                      </span>
+                      <b>{formatCentavos(p.value)}</b>
+                      <small>{percents[at]}</small>
+                    </li>
+                  ),
+              )}
+            </ul>
+          )}
         </div>
       )}
     </div>

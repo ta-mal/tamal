@@ -1,18 +1,32 @@
 import { useShowBranch } from '../../../../shell/branch';
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { isApiError, newIdempotencyKey, type PayrollEntry } from '@tamal/api-client';
 import { formatCentavos } from '../../../../strings';
+import { CategoryBar } from '../../../../ui/CategoryBar';
+import { MovingRows } from '../../../../ui/MovingRows';
+import { shares } from '../../../../ui/shares';
 import type { AdminContextValue } from '../../../admin/AdminContext';
 import { useServerData } from '../../../admin/kit';
 import { useBusinessDate } from '../businessDay';
 import { AmountField } from './AmountField';
 import { canRecordExpense } from './expenses';
-import { failureOf, LedgerSheet, PlaceSelect, type SaveFailure } from './LedgerSheet';
+import { AddButton, Columns, ReadFailed, What } from './LedgerParts';
+import { LedgerSheet, PlaceSelect, useLedgerWrite } from './LedgerSheet';
 import { LEDGER_ES as T } from './ledgerStrings';
+import {
+  type ClosedDays,
+  type Gap,
+  missingPayroll,
+  monthLabel,
+  monthName,
+  monthStart,
+  payrollMonths,
+  payrollOf,
+  shiftMonth,
+} from './month';
 import {
   addDays,
   deleteQuestion,
-  groupByPeriod,
   lastWeek,
   payrollCreateBody,
   payrollUpdateBody,
@@ -22,31 +36,47 @@ import {
 import './fixedCosts.css';
 import { toast } from 'sonner';
 
-/** Days back the list reaches. */
-const HISTORY_DAYS = 120;
-/** Days ahead, so a period that has not started yet stays listed. */
+/** Months back the list reaches, and days ahead for a period recorded before it ends. */
+const HISTORY_MONTHS = 11;
 const AHEAD_DAYS = 31;
+/** One colour per period, by turns: none is a concept of the restaurant. */
+const WEEK_COLORS = ['lila', 'celeste', 'naranja', 'lima', 'rosa', 'amarillo'].map(
+  (c) => `var(--palette-${c})`,
+);
 
-/** Finanzas › Gastos y nómina › Nómina (#1117): one amount per period and branch, grouped by period. */
+interface Loaded {
+  entries: PayrollEntry[];
+  closed: ClosedDays;
+}
+
+/**
+ * Finanzas › Nómina (#1117, #2061): what was paid in a month, by week. A period counts in the
+ * month it ends in; the weeks with nothing recorded go first.
+ */
 export function Payroll({ admin }: { admin: AdminContextValue }) {
   const { api, onExpired, locations } = admin;
   // the list is of every branch
   useShowBranch(null);
   const today = useBusinessDate();
   const canWrite = canRecordExpense(admin.role);
-  const [editing, setEditing] = useState<PayrollEntry | 'new' | null>(null);
+  const [editing, setEditing] = useState<PayrollEntry | Gap | 'new' | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  /** The last one saved, until the month changes: it can count in another. */
+  const [saved, setSaved] = useState<PayrollEntry | null>(null);
 
-  const fetchIt = useCallback(
-    () =>
+  const fetchIt = useCallback(async (): Promise<Loaded> => {
+    const [entries, places] = await Promise.all([
       api.listAll('listPayrollEntries', {
         query: {
-          start: addDays(today, -HISTORY_DAYS),
+          start: shiftMonth(monthStart(today), -HISTORY_MONTHS),
           end: addDays(today, AHEAD_DAYS),
           limit: 200,
         },
       }),
-    [api, today],
-  );
+      api.listAll('listLocations'),
+    ]);
+    return { entries, closed: new Map(places.map((l) => [l.id, l.closed_weekdays ?? []])) };
+  }, [api, today]);
   const { data, failed, reload, change } = useServerData(
     fetchIt,
     today,
@@ -54,77 +84,161 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
     T.payroll.error,
   );
 
-  const placeName = (id: string) => locations.find((l) => l.id === id)?.name ?? '';
-  const addButton = canWrite && (
-    <button
-      type="button"
-      className="btn btn-primary"
-      disabled={data === null}
-      onClick={() => {
-        setEditing('new');
-      }}
-    >
-      + {T.payroll.add}
-    </button>
+  const months = payrollMonths(data?.entries ?? [], today);
+  const month = chosen !== null && months.includes(chosen) ? chosen : monthStart(today);
+  const rows = useMemo(() => payrollOf(data?.entries ?? [], month), [data, month]);
+  const gaps = useMemo(
+    () => (data === null ? [] : missingPayroll(locations, data.entries, month, today, data.closed)),
+    [data, locations, month, today],
   );
+  /** The periods of the month from the oldest, so a new one takes no colour from another. */
+  const periods = useMemo(
+    () => [...new Set(rows.map((p) => periodLabel(p.period_start, p.period_end)))].reverse(),
+    [rows],
+  );
+  const colorOf = (period: string) =>
+    WEEK_COLORS[periods.indexOf(period) % WEEK_COLORS.length] ?? '';
+  const percents = shares(rows.map((p) => p.amount));
+  const placeName = (id: string) => locations.find((l) => l.id === id)?.name ?? '';
+  const under = (...words: (string | false | undefined)[]) => {
+    const said = words.filter(Boolean).join(' · ');
+    return said !== '' && <small>{said}</small>;
+  };
 
   return (
     <div className="expenses">
       <div className="expenses-head">
-        <h3 className="expenses-title">{T.payroll.title}</h3>
-        {data !== null && data.length > 0 && addButton}
+        <label className="ledger-month field">
+          <span className="sr-only">{T.payroll.month}</span>
+          <select
+            value={month}
+            disabled={data === null}
+            onChange={(e) => {
+              setSaved(null);
+              setChosen(e.target.value);
+            }}
+          >
+            {months.map((m) => (
+              <option key={m} value={m}>
+                {monthLabel(m)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {canWrite && (
+          <AddButton
+            label={T.payroll.add}
+            disabled={data === null}
+            onClick={() => {
+              setEditing('new');
+            }}
+          />
+        )}
       </div>
-      {failed !== null && data === null ? (
-        <div className="stack">
-          <p className="notice notice-error" role="alert">
-            {failed}
-          </p>
-          <button type="button" className="btn btn-outline" onClick={reload}>
-            {T.retry}
-          </button>
-        </div>
-      ) : data === null ? (
-        <p className="hint" role="status">
-          {T.payroll.loading}
+      {saved !== null && monthStart(saved.period_end) !== month && (
+        <p className="notice" role="status">
+          {T.payroll.elsewhere(
+            formatCentavos(saved.amount),
+            monthLabel(monthStart(saved.period_end)).toLowerCase(),
+          )}
         </p>
-      ) : data.length === 0 ? (
-        <div className="ledger-empty">
-          <p className="hint">{T.payroll.empty}</p>
-          {addButton}
-        </div>
+      )}
+      {failed !== null && <ReadFailed text={data === null ? failed : T.stale} onRetry={reload} />}
+      {data === null ? (
+        failed === null && (
+          <p className="hint" role="status">
+            {T.payroll.loading}
+          </p>
+        )
       ) : (
-        <div className="ledger-groups" role="list" aria-label={T.payroll.list}>
-          {groupByPeriod(data).map((g) => (
-            <section key={g.key} role="listitem" className="ledger-group">
-              <h4 className="ledger-group-title">{periodLabel(g.start, g.end)}</h4>
-              <ul className="expenses-list ledger-list">
-                {g.rows.map((p) => (
-                  <li key={p.id} className="ledger-row">
-                    <button
-                      type="button"
-                      className="ledger-row-main"
-                      disabled={!canWrite}
-                      onClick={() => {
-                        setEditing(p);
-                      }}
+        <div className="expenses-sheet">
+          <CategoryBar
+            title={T.payroll.title(monthName(month, today))}
+            label={T.payroll.list}
+            legend={false}
+            parts={periods.map((id) => ({
+              id,
+              name: id,
+              color: colorOf(id),
+              value: rows
+                .filter((p) => periodLabel(p.period_start, p.period_end) === id)
+                .reduce((sum, p) => sum + p.amount, 0),
+            }))}
+          />
+          <MovingRows of={rows}>
+            {rows.length + gaps.length === 0 ? (
+              <p className="expenses-none" role="status">
+                {T.payroll.empty}
+              </p>
+            ) : (
+              <>
+                <Columns look="is-payroll" names={Object.values(T.payroll.columns)} />
+                <ul className="expenses-table" aria-label={T.payroll.list}>
+                  {gaps.map((g) => (
+                    <li
+                      key={g.place.id + g.start}
+                      className="ledger-line is-payroll"
+                      data-row={g.place.id + g.start}
                     >
-                      <span className="expenses-what">
-                        <span>{placeName(p.location_id)}</span>
-                      </span>
-                      <span className="expenses-amount">{formatCentavos(p.amount)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+                      <What>
+                        <b>{periodLabel(g.start, g.end)}</b>
+                        {under(locations.length > 1 && g.place.name, T.payroll.none)}
+                      </What>
+                      {canWrite && (
+                        <CaptureButton
+                          gap={g}
+                          onClick={() => {
+                            setEditing(g);
+                          }}
+                        />
+                      )}
+                    </li>
+                  ))}
+                  {rows.map((p, at) => {
+                    const period = periodLabel(p.period_start, p.period_end);
+                    return (
+                      <li key={p.id} className="ledger-line is-payroll" data-row={p.id}>
+                        <What
+                          onOpen={
+                            canWrite
+                              ? () => {
+                                  setEditing(p);
+                                }
+                              : undefined
+                          }
+                        >
+                          <b className="ledger-week">
+                            <i style={{ background: colorOf(period) }} aria-hidden="true" />
+                            {period}
+                          </b>
+                          {under(
+                            locations.length > 1 && placeName(p.location_id),
+                            p.area != null && T.payroll.areas[p.area],
+                          )}
+                        </What>
+                        <span className="ledger-detail">{percents[at]}</span>
+                        <span className="expense-money">{formatCentavos(p.amount)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="ledger-line ledger-total is-payroll" data-row="total">
+                  <span className="expense-what">{T.payroll.total}</span>
+                  <b className="expense-money">
+                    {formatCentavos(rows.reduce((sum, p) => sum + p.amount, 0))}
+                  </b>
+                </p>
+              </>
+            )}
+          </MovingRows>
         </div>
       )}
       {editing !== null && (
         <PayrollSheet
           admin={admin}
           today={today}
-          row={editing === 'new' ? null : editing}
+          row={editing !== 'new' && 'id' in editing ? editing : null}
+          gap={editing !== 'new' && 'place' in editing ? editing : undefined}
           onClose={() => {
             setEditing(null);
           }}
@@ -132,13 +246,18 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
             setEditing(null);
             reload();
           }}
-          onSaved={(made, replaced) => {
-            change((d) => (replaced ? d.map((p) => (p.id === made.id ? made : p)) : [made, ...d]));
+          onSaved={(made) => {
+            change((d) => ({
+              ...d,
+              entries: [made, ...d.entries.filter((p) => p.id !== made.id)],
+            }));
+            setSaved(made);
             setEditing(null);
             toast.success(T.payroll.saved);
           }}
           onDeleted={(gone) => {
-            change((d) => d.filter((p) => p.id !== gone.id));
+            change((d) => ({ ...d, entries: d.entries.filter((p) => p.id !== gone.id) }));
+            setSaved(null);
             setEditing(null);
             toast.success(T.payroll.deleted);
           }}
@@ -148,11 +267,25 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
   );
 }
 
+/** Opens the capture of a week with nothing recorded. */
+export function CaptureButton({ gap, onClick }: { gap: Gap; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="btn btn-primary ledger-capture"
+      aria-label={T.payroll.captureOf(periodLabel(gap.start, gap.end), gap.place.name)}
+      onClick={onClick}
+    >
+      {T.payroll.capture}
+    </button>
+  );
+}
+
 export function PayrollSheet({
   admin,
   today,
   row,
-  prefill,
+  gap,
   onClose,
   onReload,
   onSaved,
@@ -161,81 +294,90 @@ export function PayrollSheet({
   admin: AdminContextValue;
   today: string;
   row: PayrollEntry | null;
-  /** A new entry that starts with these (El mes: tapping a "Falta"). */
-  prefill?: { place: string; start: string; end: string };
+  /** The week and branch a new entry is for. */
+  gap?: Gap | undefined;
   onClose: () => void;
   onReload: () => void;
-  onSaved: (made: PayrollEntry, replaced: boolean) => void;
+  onSaved: (made: PayrollEntry) => void;
   /** The entry was archived. Only an existing entry has it. */
   onDeleted?: (gone: PayrollEntry) => void;
 }) {
   const { api, onExpired, locations } = admin;
   const ids = useId();
-  const week = lastWeek(today);
-  const [cents, setCents] = useState(row?.amount ?? 0);
-  const [place, setPlace] = useState(
-    row?.location_id ?? prefill?.place ?? (locations.length === 1 ? (locations[0]?.id ?? '') : ''),
-  );
-  const [start, setStart] = useState(row?.period_start ?? prefill?.start ?? week.start);
-  const [end, setEnd] = useState(row?.period_end ?? prefill?.end ?? week.end);
-  const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  /** What it opened with. */
+  const [first] = useState(() => {
+    const onlyPlace = locations.length === 1 ? (locations[0]?.id ?? '') : '';
+    const week = gap ?? lastWeek(today);
+    return row === null
+      ? { cents: 0, place: gap?.place.id ?? onlyPlace, start: week.start, end: week.end }
+      : {
+          cents: row.amount,
+          place: row.location_id,
+          start: row.period_start,
+          end: row.period_end,
+        };
+  });
+  const [cents, setCents] = useState(first.cents);
+  const [place, setPlace] = useState(first.place);
+  const [start, setStart] = useState(first.start);
+  const [end, setEnd] = useState(first.end);
+  const { busy, unanswered, failure, stale, run } = useLedgerWrite(onExpired);
   const [key] = useState(newIdempotencyKey);
   const badPeriod = start !== '' && end !== '' && !periodOk(start, end);
-  const ready = cents > 0 && place !== '' && periodOk(start, end);
+  const dirty =
+    cents !== first.cents || place !== first.place || start !== first.start || end !== first.end;
+  const ready = cents > 0 && place !== '' && periodOk(start, end) && (row === null || dirty);
 
-  const save = async () => {
-    setSaving(true);
-    setFailure(null);
+  const create = async () => {
+    onSaved(
+      await api.call('createPayrollEntry', {
+        body: payrollCreateBody({ cents, place, start, end }),
+        idempotencyKey: key,
+      }),
+    );
+  };
+  const update = async (old: PayrollEntry, again: boolean) => {
+    const path = { id: old.id };
     try {
-      if (row === null) {
-        const made = await api.call('createPayrollEntry', {
-          body: payrollCreateBody({ cents, place, start, end }),
-          idempotencyKey: key,
-        });
-        onSaved(made, false);
-      } else {
-        const made = await api.call('updatePayrollEntry', {
-          path: { id: row.id },
-          body: payrollUpdateBody(row, { cents, start, end }),
-        });
-        onSaved(made, true);
-      }
+      onSaved(
+        await api.call('updatePayrollEntry', {
+          path,
+          body: payrollUpdateBody(old, { cents, start, end }),
+        }),
+      );
     } catch (error) {
-      if (isApiError(error) && error.status === 401) onExpired();
-      else setFailure(failureOf(error));
-      setSaving(false);
+      if (!again || !isApiError(error) || error.code !== 'version_conflict') throw error;
+      // the first try may be what changed it; if this read fails too, it is still not known
+      const now = await api.call('getPayrollEntry', { path });
+      if (now.amount !== cents || now.period_start !== start || now.period_end !== end) throw error;
+      onSaved(now);
     }
   };
-
   const remove = async (gone: PayrollEntry) => {
-    setDeleting(true);
-    setFailure(null);
     try {
       await api.call('archivePayrollEntry', { path: { id: gone.id } });
-      onDeleted?.(gone);
     } catch (error) {
-      // already gone elsewhere: the same outcome the user asked for
-      if (isApiError(error) && error.status === 404) onDeleted?.(gone);
-      else if (isApiError(error) && error.status === 401) onExpired();
-      else if (isApiError(error) && !error.unreachable)
-        setFailure({ kind: 'other', message: error.messageEs });
-      else setFailure({ kind: 'other', message: T.payroll.deleteFailed });
-      setDeleting(false);
+      // already gone: the same outcome the user asked for
+      if (!isApiError(error) || error.code !== 'not_found') throw error;
     }
+    onDeleted?.(gone);
   };
 
   return (
     <LedgerSheet
       title={row === null ? T.payroll.add : T.payroll.edit}
+      dirty={dirty}
       ready={ready}
-      saving={saving}
+      saving={busy === 'save'}
+      unanswered={unanswered}
       failure={failure}
       onSave={() => {
-        void save();
+        void run('save', (again) => (row === null ? create() : update(row, again)));
       }}
-      onClose={onClose}
+      onClose={() => {
+        if (stale.current) onReload();
+        else onClose();
+      }}
       onReload={onReload}
       remove={
         row !== null && onDeleted !== undefined
@@ -247,9 +389,9 @@ export function PayrollSheet({
                 row.period_end,
               ),
               body: T.payroll.removeBody,
-              busy: deleting,
+              busy: busy === 'delete',
               onYes: () => {
-                void remove(row);
+                void run('delete', () => remove(row));
               },
             }
           : undefined

@@ -7,14 +7,19 @@ import {
   type RecurringExpense,
 } from '@tamal/api-client';
 import { formatCentavos } from '../../../../strings';
+import { CategoryBar } from '../../../../ui/CategoryBar';
+import { CategoryChip } from '../../../../ui/CategoryChip';
+import { MovingRows } from '../../../../ui/MovingRows';
 import type { AdminContextValue } from '../../../admin/AdminContext';
 import { useServerData } from '../../../admin/kit';
 import { useBusinessDate } from '../businessDay';
 import { AmountField } from './AmountField';
-import { canRecordExpense } from './expenses';
-import { fixedCostCreateBody, fixedCostUpdateBody } from './fixedCosts';
-import { failureOf, LedgerSheet, PlaceSelect, type SaveFailure } from './LedgerSheet';
+import { canRecordExpense, categoryColor, categoryParts } from './expenses';
+import { fixedCostCreateBody, fixedCostUpdateBody, perDay, storedFixedCost } from './fixedCosts';
+import { AddButton, Columns, ReadFailed, What } from './LedgerParts';
+import { LedgerSheet, PlaceSelect, useLedgerWrite } from './LedgerSheet';
 import { LEDGER_ES as T } from './ledgerStrings';
+import { type ClosedDays, runsOn } from './month';
 import { shortDate } from './payroll';
 import './fixedCosts.css';
 import { toast } from 'sonner';
@@ -22,9 +27,13 @@ import { toast } from 'sonner';
 interface Loaded {
   costs: RecurringExpense[];
   categories: ExpenseCategory[];
+  closed: ClosedDays;
 }
 
-/** Finanzas › Gastos y nómina › Costos fijos (#1117): the costs running this month; add and edit for `finance.write`. */
+/**
+ * Finanzas › Costos fijos (#1117, #2061): what the costs running today add up to a month, by
+ * category, and each one with what it charges a day; add and edit for `finance.write`.
+ */
 export function FixedCosts({ admin }: { admin: AdminContextValue }) {
   const { api, onExpired, locations } = admin;
   // the list is of every branch
@@ -34,85 +43,133 @@ export function FixedCosts({ admin }: { admin: AdminContextValue }) {
   const [editing, setEditing] = useState<RecurringExpense | 'new' | null>(null);
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
-    const [costs, categories] = await Promise.all([
+    const [costs, categories, places] = await Promise.all([
       api.listAll('listRecurringExpenses', { query: { limit: 200 } }),
-      api.listAll('listExpenseCategories'),
+      // the archived ones too: their costs keep their name and colour
+      api.listAll('listExpenseCategories', { query: { include_inactive: true } }),
+      api.listAll('listLocations'),
     ]);
-    return { costs, categories };
+    return {
+      costs,
+      categories,
+      closed: new Map(places.map((l) => [l.id, l.closed_weekdays ?? []])),
+    };
   }, [api]);
   const { data, failed, reload, change } = useServerData(fetchIt, today, onExpired, T.fixed.error);
 
-  const categoryName = useMemo(
-    () => new Map((data?.categories ?? []).map((c) => [c.id, c.name])),
-    [data],
+  const categories = useMemo(() => new Map(data?.categories.map((c) => [c.id, c])), [data]);
+  const running = useMemo(
+    () => (data?.costs ?? []).filter((c) => c.period === 'monthly' && runsOn(c, today)),
+    [data, today],
   );
-  const placeName = (id: string) => locations.find((l) => l.id === id)?.name ?? '';
-  const addButton = canWrite && (
-    <button
-      type="button"
-      className="btn btn-primary"
-      disabled={data === null}
-      onClick={() => {
-        setEditing('new');
-      }}
-    >
-      + {T.fixed.add}
-    </button>
-  );
+  const others = (data?.costs ?? []).filter((c) => !running.includes(c));
+  const parts = useMemo(() => categoryParts(running, data?.categories ?? []), [data, running]);
+  const daily = (c: RecurringExpense) => perDay(c, data?.closed.get(c.location_id) ?? [], today);
+
+  const row = (c: RecurringExpense, counted: boolean) => {
+    const category = categories.get(c.category_id);
+    const place = locations.length > 1 && locations.find((l) => l.id === c.location_id)?.name;
+    return (
+      <li key={c.id} className="ledger-line is-fixed" data-row={c.id}>
+        <What
+          onOpen={
+            canWrite
+              ? () => {
+                  setEditing(c);
+                }
+              : undefined
+          }
+        >
+          <b>{c.name}</b>
+          <CategoryChip
+            name={category?.name ?? T.fixed.unknownCategory}
+            color={categoryColor(category)}
+          />
+          {place && <small>{place}</small>}
+        </What>
+        <span className="ledger-detail">
+          {c.starts_on > today ? (
+            T.fixed.starts(shortDate(c.starts_on))
+          ) : (
+            <>
+              <span className="ledger-word">{T.fixed.since} </span>
+              {shortDate(c.starts_on)}
+            </>
+          )}
+        </span>
+        <span className="ledger-day">
+          {counted && (
+            <>
+              {formatCentavos(daily(c))}
+              <span className="ledger-word"> {T.fixed.perDay}</span>
+            </>
+          )}
+        </span>
+        <span className="expense-money">
+          {formatCentavos(c.amount)}
+          {!counted && <small>{T.fixed.periods[c.period]}</small>}
+        </span>
+      </li>
+    );
+  };
 
   return (
     <div className="expenses">
-      <div className="expenses-head">
-        <h3 className="expenses-title">{T.fixed.title}</h3>
-        {data !== null && data.costs.length > 0 && addButton}
-      </div>
-      {failed !== null && data === null ? (
-        <div className="stack">
-          <p className="notice notice-error" role="alert">
-            {failed}
+      {canWrite && (
+        <div className="expenses-head ledger-head">
+          <AddButton
+            label={T.fixed.add}
+            disabled={data === null}
+            onClick={() => {
+              setEditing('new');
+            }}
+          />
+        </div>
+      )}
+      {failed !== null && <ReadFailed text={data === null ? failed : T.stale} onRetry={reload} />}
+      {data === null ? (
+        failed === null && (
+          <p className="hint" role="status">
+            {T.fixed.loading}
           </p>
-          <button type="button" className="btn btn-outline" onClick={reload}>
-            {T.retry}
-          </button>
-        </div>
-      ) : data === null ? (
-        <p className="hint" role="status">
-          {T.fixed.loading}
-        </p>
-      ) : data.costs.length === 0 ? (
-        <div className="ledger-empty">
-          <p className="hint">{T.fixed.empty}</p>
-          {addButton}
-        </div>
+        )
       ) : (
-        <ul className="expenses-list ledger-list" aria-label={T.fixed.list}>
-          {data.costs.map((c) => (
-            <li key={c.id} className="ledger-row">
-              <button
-                type="button"
-                className="ledger-row-main"
-                disabled={!canWrite}
-                onClick={() => {
-                  setEditing(c);
-                }}
-              >
-                <span className="expenses-what">
-                  <span>{c.name}</span>
-                  <small>
-                    {[
-                      categoryName.get(c.category_id) ?? T.fixed.unknownCategory,
-                      placeName(c.location_id),
-                      `${T.fixed.since} ${shortDate(c.starts_on)}`,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </small>
-                </span>
-                <span className="expenses-amount">{formatCentavos(c.amount)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="expenses-sheet">
+          <CategoryBar title={T.fixed.title} label={T.fixed.byCategory} parts={parts} />
+          <MovingRows of={data}>
+            {data.costs.length === 0 && (
+              <p className="expenses-none" role="status">
+                {T.fixed.empty}
+              </p>
+            )}
+            {running.length > 0 && (
+              <>
+                <Columns look="is-fixed" names={Object.values(T.fixed.columns)} />
+                <ul className="expenses-table" aria-label={T.fixed.list}>
+                  {running.map((c) => row(c, true))}
+                </ul>
+                <p className="ledger-line ledger-total is-fixed" data-row="total">
+                  <span className="expense-what">{T.fixed.total}</span>
+                  <span className="ledger-day">
+                    {formatCentavos(running.reduce((sum, c) => sum + daily(c), 0))}
+                    <span className="ledger-word"> {T.fixed.perDay}</span>
+                  </span>
+                  <b className="expense-money">
+                    {formatCentavos(running.reduce((sum, c) => sum + c.amount, 0))}
+                  </b>
+                </p>
+              </>
+            )}
+            {others.length > 0 && (
+              <>
+                <h4 className="ledger-others">{T.fixed.others}</h4>
+                <ul className="expenses-table" aria-label={T.fixed.others}>
+                  {others.map((c) => row(c, false))}
+                </ul>
+              </>
+            )}
+          </MovingRows>
+        </div>
       )}
       {editing !== null && data !== null && (
         <FixedCostSheet
@@ -127,17 +184,18 @@ export function FixedCosts({ admin }: { admin: AdminContextValue }) {
             setEditing(null);
             reload();
           }}
-          onSaved={(made, replaced, restarted) => {
+          onSaved={(made) => {
+            const old = editing === 'new' ? null : editing;
+            // a new amount of one that had started is a new row on the server: it takes the old one's place
             change((d) => ({
               ...d,
-              costs: replaced
-                ? d.costs.map((c) => (c.id === made.id ? made : c))
+              costs: d.costs.some((c) => c.id === old?.id)
+                ? d.costs.map((c) => (c.id === old?.id ? made : c))
                 : [...d.costs, made],
             }));
             setEditing(null);
             toast.success(T.fixed.saved);
-            // an amount change starts a new row on the server: read the real list again
-            if (restarted) reload();
+            if (old !== null && old.id !== made.id) reload();
           }}
         />
       )}
@@ -150,7 +208,6 @@ export function FixedCostSheet({
   today,
   categories,
   row,
-  prefill,
   onClose,
   onReload,
   onSaved,
@@ -159,62 +216,85 @@ export function FixedCostSheet({
   today: string;
   categories: readonly ExpenseCategory[];
   row: RecurringExpense | null;
-  /** A new cost that starts on this branch and date (El mes: tapping a "Falta"). */
-  prefill?: { place: string; from: string };
   onClose: () => void;
   onReload: () => void;
-  onSaved: (made: RecurringExpense, replaced: boolean, restarted: boolean) => void;
+  onSaved: (made: RecurringExpense) => void;
 }) {
   const { api, onExpired, locations } = admin;
   const ids = useId();
   const [name, setName] = useState(row?.name ?? '');
   const [cents, setCents] = useState(row?.amount ?? 0);
   const [categoryId, setCategoryId] = useState(row?.category_id ?? '');
-  const [place, setPlace] = useState(
-    row?.location_id ?? prefill?.place ?? (locations.length === 1 ? (locations[0]?.id ?? '') : ''),
+  const [firstPlace] = useState(
+    row?.location_id ?? (locations.length === 1 ? (locations[0]?.id ?? '') : ''),
   );
-  const [from, setFrom] = useState(row?.starts_on ?? prefill?.from ?? today);
+  const [place, setPlace] = useState(firstPlace);
+  /** The day it opened on: the business day can change while it is open. */
+  const [firstFrom] = useState(row?.starts_on ?? today);
+  const [from, setFrom] = useState(firstFrom);
   const [endsOn, setEndsOn] = useState(row?.ends_on ?? '');
-  const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const { busy, unanswered, failure, stale, run } = useLedgerWrite(onExpired);
   const [key] = useState(newIdempotencyKey);
   const active = categories.filter((c) => c.is_active !== false || c.id === row?.category_id);
-  const ready = name.trim() !== '' && cents > 0 && categoryId !== '' && place !== '' && from !== '';
+  const dirty =
+    name !== (row?.name ?? '') ||
+    cents !== (row?.amount ?? 0) ||
+    categoryId !== (row?.category_id ?? '') ||
+    place !== firstPlace ||
+    from !== firstFrom ||
+    endsOn !== (row?.ends_on ?? '');
+  const ready =
+    name.trim() !== '' &&
+    cents > 0 &&
+    categoryId !== '' &&
+    place !== '' &&
+    from !== '' &&
+    (row === null || dirty);
 
-  const save = async () => {
-    setSaving(true);
-    setFailure(null);
+  const create = async () => {
+    onSaved(
+      await api.call('createRecurringExpense', {
+        body: fixedCostCreateBody({ name, cents, categoryId, place, from }),
+        idempotencyKey: key,
+      }),
+    );
+  };
+  const update = async (old: RecurringExpense, again: boolean) => {
+    const form = { name, cents, categoryId, endsOn };
     try {
-      if (row === null) {
-        const made = await api.call('createRecurringExpense', {
-          body: fixedCostCreateBody({ name, cents, categoryId, place, from }),
-          idempotencyKey: key,
-        });
-        onSaved(made, false, false);
-      } else {
-        const made = await api.call('updateRecurringExpense', {
-          path: { id: row.id },
-          body: fixedCostUpdateBody(row, { name, cents, categoryId, endsOn }),
-        });
-        onSaved(made, true, cents !== row.amount);
-      }
+      onSaved(
+        await api.call('updateRecurringExpense', {
+          path: { id: old.id },
+          body: fixedCostUpdateBody(old, form),
+        }),
+      );
     } catch (error) {
-      if (isApiError(error) && error.status === 401) onExpired();
-      else setFailure(failureOf(error));
-      setSaving(false);
+      if (!again || !isApiError(error) || error.code !== 'version_conflict') throw error;
+      // the first try may be what changed it; if this read fails too, it is still not known
+      const rows = await api.listAll('listRecurringExpenses', {
+        query: { include_inactive: true, location_id: old.location_id, limit: 200 },
+      });
+      const stored = storedFixedCost(rows, old, form);
+      if (stored === undefined) throw error;
+      onSaved(stored);
     }
   };
 
   return (
     <LedgerSheet
       title={row === null ? T.fixed.add : T.fixed.edit}
+      dirty={dirty}
       ready={ready}
-      saving={saving}
+      saving={busy === 'save'}
+      unanswered={unanswered}
       failure={failure}
       onSave={() => {
-        void save();
+        void run('save', (again) => (row === null ? create() : update(row, again)));
       }}
-      onClose={onClose}
+      onClose={() => {
+        if (stale.current) onReload();
+        else onClose();
+      }}
       onReload={onReload}
     >
       <div className="field">

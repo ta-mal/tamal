@@ -1,9 +1,10 @@
 import { useShowBranch } from '../../../shell/branch';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DishCost, MenuCategory, PaletteColor } from '@tamal/api-client';
 import { S } from '../../../strings';
 import { Spinner } from '../../../ui/Shell';
 import { SlideTabs } from '../../../ui/SlideTabs';
+import { useMedia } from '../../../ui/useMedia';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
 import './costing.css';
@@ -30,21 +31,6 @@ interface Loaded {
 const SEGMENTS: readonly Segment[] = ['all', 'norecipe'];
 const TABS = ['dishes', 'prices'] as const;
 const STARTER_COLOR: PaletteColor = 'naranja';
-
-/** A media query as state; `window.matchMedia` is the one source. */
-function useMedia(query: string): boolean {
-  const subscribe = useCallback(
-    (cb: () => void) => {
-      const q = window.matchMedia(query);
-      q.addEventListener('change', cb);
-      return () => {
-        q.removeEventListener('change', cb);
-      };
-    },
-    [query],
-  );
-  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
-}
 
 /**
  * Costos (#2064): what each dish costs and leaves, in pesos and as parts of its price without IVA,
