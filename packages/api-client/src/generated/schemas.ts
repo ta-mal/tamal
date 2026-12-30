@@ -682,6 +682,33 @@ export interface ChangesTable {
   upserts?: Table[];
 }
 
+/**
+ * The closed palette for expense categories and charts (TM-2056). The key travels, never a
+ * hex code: each app decides how a color looks. The order is the one new categories take.
+ */
+export type PaletteColor =
+  | 'naranja'
+  | 'lila'
+  | 'celeste'
+  | 'rosa'
+  | 'amarillo'
+  | 'azul'
+  | 'lima'
+  | 'arena'
+  | 'durazno'
+  | 'gris';
+/**
+ * The color of each concept in the charts. Profit and sales keep their own fixed colors.
+ */
+export interface ChartColors {
+  commissions: PaletteColor;
+  dish_cost: PaletteColor;
+  expenses: PaletteColor;
+  fixed_costs: PaletteColor;
+  payroll: PaletteColor;
+  supplies: PaletteColor;
+}
+
 export interface EqualPart {
   /**
    * @minimum 1
@@ -1312,6 +1339,7 @@ export interface Expense {
 
 export type ExpenseKind = 'fixed' | 'variable';
 export interface ExpenseCategory {
+  color: PaletteColor;
   id: string;
   is_active?: boolean;
   kind: ExpenseKind;
@@ -1324,6 +1352,8 @@ export interface ExpenseCategory {
 }
 
 export interface ExpenseCategoryCreate {
+  /** None: the first color no category uses; with the ten used, the least used. */
+  color?: PaletteColor | null;
   kind?: ExpenseKind;
   /**
    * @minLength 1
@@ -1333,6 +1363,7 @@ export interface ExpenseCategoryCreate {
 }
 
 export interface ExpenseCategoryUpdate {
+  color?: PaletteColor | null;
   is_active?: boolean | null;
   kind?: ExpenseKind | null;
   name?: string | null;
@@ -4748,6 +4779,7 @@ export interface TenantSettings {
   /** What the bank keeps of each card payment. */
   card_fee_pct: DecimalString;
   cash_movement_reasons: ReasonOption[];
+  chart_colors: ChartColors;
   currency?: 'MXN';
   /** IVA applied to new menu items. */
   default_tax_rate: DecimalString;
@@ -4766,6 +4798,8 @@ export interface TenantSettings {
 export interface TenantSettingsUpdate {
   card_fee_pct?: DecimalString | null;
   cash_movement_reasons?: ReasonOption[] | null;
+  /** All six concepts: it replaces the saved ones. */
+  chart_colors?: ChartColors | null;
   /** IVA 16 % ('0.16') or the border zone's 8 % ('0.08') only. */
   default_tax_rate?: DecimalString | null;
   discount_reasons?: ReasonOption[] | null;

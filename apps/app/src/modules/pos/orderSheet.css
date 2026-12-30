@@ -341,6 +341,37 @@
 .pos-void .pos-chip {
   min-height: 48px;
 }
+/* #2019: a refund chip on a split bill reads in two lines: the dish or payment, then its seat and
+   check ("Asiento 5 · Cuenta 2"), so three identical Coca-Colas are three different guests. */
+.pos-void .pos-chip-two {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 14px;
+  line-height: 1.2;
+}
+.pos-void .pos-chip-two small {
+  display: block;
+  margin: 0;
+}
+.pos-void .pos-chip-two[aria-pressed='true'] small,
+.pos-void .pos-chip-two[aria-checked='true'] small {
+  color: inherit;
+}
+/* #2019: money about to go back on another check's payment: asked inline, before the PIN. */
+.pos-refund-ask {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--destructive-line);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+}
+.pos-refund-ask p {
+  margin: 0;
+  font-weight: 600;
+}
 .pos-void-pad .pinpad {
   gap: 10px;
 }

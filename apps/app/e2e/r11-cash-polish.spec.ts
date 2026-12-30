@@ -150,15 +150,14 @@ for (const [size, viewport] of [
           await payWhatSheWasOwed(page, 'Ana');
           await lockTablet(page);
 
-          // #1509: Ana holds cash; Bloquear says so and offers Mi turno.
+          // #1509 (TM-2046): Ana holds cash; Mi turno says so (Bloquear no longer asks).
           await anaCharges(page, label, dish);
-          await page.getByRole('button', { name: 'Bloquear' }).click();
-          const leave = page.getByTestId('leave-sheet');
-          await expect(leave).toBeVisible();
-          await check(leave).toContainText(/Entrega \$[\d,]+\.\d{2} al cajero/);
-          await shot(page, '1509-leave-sheet');
-          await leave.getByRole('button', { name: /^Ver mi/ }).click();
+          await navigation(page).getByRole('button', { name: 'Mi turno' }).click();
           await expect(page.getByTestId('mine-hand-in')).toBeVisible();
+          await check(page.getByTestId('mine-hand-in')).toContainText(
+            /Entrega \$[\d,]+\.\d{2} al cajero/,
+          );
+          await shot(page, '1509-mi-turno-cash');
 
           // #1510: the figure she holds is as big as her sales.
           await expect(page.getByTestId('mine-sales')).toBeVisible();

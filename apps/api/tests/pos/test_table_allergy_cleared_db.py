@@ -1,5 +1,5 @@
 """TM-2089 (proposed, recommended default, waiter loop r111): "Quitar" on the table's allergy on
-the server (migration 20261230090000). A `table_allergy_cleared` is stored with its order like any
+the server (migration 20261230170000). A `table_allergy_cleared` is stored with its order like any
 event. On an order already sent to the kitchen, one that names no manager's PIN
 (`authorized_by`), a manager's own included, is stored, never refused, marked `unproven` in the
 database and flags the order `permission_missing`: the allergy still shows."""

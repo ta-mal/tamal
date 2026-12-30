@@ -182,12 +182,14 @@ select is((
     -- TM-122: the ERP enums
     ('count_status', 'open,closed'),
     ('expense_kind', 'fixed,variable'),
+    -- TM-2056
+    ('palette_color', 'naranja,lila,celeste,rosa,amarillo,azul,lima,arena,durazno,gris'),
     ('purchase_status', 'draft,confirmed,reversed'),
     ('recurring_period', 'weekly,biweekly,monthly'),
     ('stock_movement_kind', 'opening_balance,purchase,purchase_reversal,sale,sale_return,production_in,production_out,waste,count_adjustment,manual_adjustment'),
     ('storage_area_kind', 'kitchen,bar,storeroom,other'))
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
-  0::bigint, 'enums in app match spec 5.3 and the Tamal data model (38 types, ordered labels)');
+  0::bigint, 'enums in app match spec 5.3 and the Tamal data model (39 types, ordered labels)');
 
 -- the 92 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
