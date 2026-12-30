@@ -959,8 +959,9 @@ class SyncFlag(StrEnum):
     # and managers, never to the waiter.
     sold_out_sent = "sold_out_sent"
     # TM-2195 (proposed, recommended default, waiter loop r140): a "Rehacer" (`line_remade`) names
-    # a sent line of the order whose void is stamped at or before the remake (to the millisecond):
-    # the tablet that remade it had not seen another tablet's void. The remake is stored and the
+    # a sent line of the order whose void is stamped at or before the remake (to the millisecond)
+    # and left nothing of it standing (no partial void, #1302): the tablet that remade it had not
+    # seen another tablet's void. The remake is stored and the
     # void stands (the bill as the void left it; the corte counts the void only). Worked out from
     # the document on every push, so every order of arrival ends the same. Holds nothing. Cocina
     # shows that REHACER cancelled and the tablet that made it tells its waiter

@@ -1503,6 +1503,7 @@ export function OrderScreen({
         {order !== null && <QrNotes order={order} now={now} />}
         {order !== null && (
           // TM-2195: this tablet's Rehacer that another tablet's void cancelled.
+          // TODO: #2200 mark the table's tile on Mesas too, until the notice is answered.
           <RemakeVoidedNotice
             order={order}
             onOrderAgain={

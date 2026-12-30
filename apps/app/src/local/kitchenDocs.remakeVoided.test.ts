@@ -1,4 +1,4 @@
-import type { Order, OrderEvent, Station } from '@tamal/api-client';
+import type { DecimalString, Order, OrderEvent, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { lineOf, MINUTE, openOrderOf, T0_MS } from '../modules/pos/floor/orders.testing';
 import { id } from './fixtures.testing';
@@ -67,6 +67,24 @@ describe('a REHACER of a voided dish reads as cancelled (TM-2195)', () => {
     const ticket = remakeTicket(orderOf(11, [sent, remake(9)]));
     expect(ticket?.remake?.cancelled).toBe(true);
     expect(ticket?.remake?.replaces).toBe(false);
+  });
+
+  it('a partial void leaves part of the dish: its REHACER is not read as cancelled', () => {
+    const voided = { at: at(7), by: MANAGER, reason_code: 'wrong_item', was_prepared: false };
+    const two = lineOf(1, 'Gringa de pastor', 8500, {
+      qty: '2' as DecimalString,
+      sent_at: at(5),
+      void: voided,
+    });
+    // #1302: the rest of the dish, made by the void's person at the void's instant.
+    const rest = lineOf(2, 'Gringa de pastor', 8500, {
+      qty: '1' as DecimalString,
+      sent_at: at(5),
+      created_by: MANAGER,
+      created_at: at(7),
+    });
+    const order = { ...openOrderOf(1, { lines: [two, rest] }), events: [sent, remake(9)] };
+    expect(remakeTicket(order)?.remake?.cancelled).toBe(false);
   });
 
   it('a remake of a dish still on the bill is work to do, as before', () => {

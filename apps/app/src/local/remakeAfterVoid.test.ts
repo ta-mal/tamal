@@ -11,7 +11,7 @@ import { remakesAfterVoid, remakesToTell } from './remakeAfterVoid';
  */
 interface Case {
   name: string;
-  lines: { line: string; sent: boolean; void_at?: number }[];
+  lines: { line: string; sent: boolean; void_at?: number; rest_of?: string }[];
   remakes: { id: string; line: string; at: number }[];
   expect: string[];
 }
@@ -35,12 +35,17 @@ function named(symbol: string): string {
 }
 
 function orderOf(spec: Case, remakes: Case['remakes'], device = TABLET_A): Order {
+  const voidOf = (name: string) => spec.lines.find((l) => l.line === name)?.void_at ?? 0;
   const lines = spec.lines.map(
     (each) =>
       ({
         id: VECTORS.lines[each.line] ?? each.line,
         name: 'Gringa de pastor',
         qty: '1',
+        menu_item_id: 'gringa',
+        // What a partial void leaves (#1302): made by the void's person at the void's instant.
+        created_by: each.rest_of === undefined ? 'w' : 'm',
+        created_at: iso(each.rest_of === undefined ? 0 : voidOf(each.rest_of)),
         sent_at: each.sent ? iso(10) : null,
         void:
           each.void_at === undefined

@@ -1,10 +1,12 @@
 import type { Order, OrderEvent, OrderLine } from '@tamal/api-client';
 import { remadeLine } from './corteRemakes';
+import { liveLineIds } from './orderDocs';
 
 /**
  * TM-2195 (proposed, recommended default, waiter loop r140): a "Rehacer" made on a tablet that had
  * not seen another tablet's void of the dish. A remake names a sent line of its order whose void is
- * stamped at or before the remake (to the millisecond). The void stands: the bill stays as it left
+ * stamped at or before the remake (to the millisecond), and that left nothing of it standing (no
+ * partial void, #1302). The void stands: the bill stays as it left
  * it and nothing comes back on its own. Cocina shows that REHACER cancelled and the tablet that made
  * it tells its waiter (`remakesToTell`). The server's twin is `tamal_pos_core.remake_after_void`
  * (flag `remake_after_void`), held to this by `vectors/remake_after_void.json`. Pure.
@@ -19,6 +21,9 @@ export function remakesAfterVoid(order: Order): RemakeAfterVoid[] {
   return (order.events ?? []).flatMap((event) => {
     const line = remadeLine(order, event);
     if (line?.sent_at == null || line.void == null) return [];
+    // A partial void (#1302) leaves the rest of the dish standing on a line of its own.
+    // TODO: #2199 a Rehacer of a dish a partial void took part of.
+    if (!liveLineIds(order, [line.id]).has(line.id)) return [];
     return Date.parse(event.at) >= Date.parse(line.void.at) ? [{ event, line }] : [];
   });
 }

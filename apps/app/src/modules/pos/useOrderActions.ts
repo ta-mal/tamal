@@ -563,9 +563,13 @@ export function useOrderActions(
     (lineIds, onDone, checkId, options) => {
       // A double tap is one tap: a second "Repetir" a moment after the first is ignored (a
       // deliberate one a second later is another round).
+      // TM-2195: "Volver a pedir" is exempt: its button goes with the tap, so two taps are two
+      // notices answered, each a dish to ring.
       const at = Date.now();
-      if (at - lastRepeat.current < REPEAT_DEBOUNCE_MS) return;
-      lastRepeat.current = at;
+      if (options?.voided !== true) {
+        if (at - lastRepeat.current < REPEAT_DEBOUNCE_MS) return;
+        lastRepeat.current = at;
+      }
       queue(async (cmd, now) => {
         if (now === null) return Promise.reject(new Error('no order'));
         const result = await cmd.repeatRound(now.id, lineIds, checkId, options);

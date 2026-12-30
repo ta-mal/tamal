@@ -388,7 +388,9 @@ function remakeTickets(
     // #1775: a remade dish of a table with an allergy carries it too.
     const table = tableAllergyOf(order);
     const voided = order.status === 'cancelled' || line.void != null;
-    const cancelled = line.void != null;
+    // A partial void (#1302) leaves the rest of the dish standing: not cancelled, as before.
+    // TODO: #2199 a Rehacer of a dish a partial void took part of.
+    const cancelled = line.void != null && liveLineIds(order, [line.id]).has(line.id);
     return [
       {
         key: `${order.id}:${event.id}`,

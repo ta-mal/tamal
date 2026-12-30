@@ -39,17 +39,21 @@ def _named(symbol: str) -> str:
     return found.replace("-", "") if spelling == "bare" else found
 
 
+def _vector_line(n: int, spec: dict[str, Any], case: dict[str, Any]) -> p.OrderLine:
+    update: dict[str, Any] = {
+        "id": UUID(LINES[spec["line"]]),
+        "sent_at": at(10) if spec["sent"] else None,
+        "void": void(spec["void_at"], by=MANAGER) if "void_at" in spec else None,
+    }
+    if "rest_of" in spec:
+        # What a partial void leaves (#1302): made by the void's person at the void's instant.
+        rested = next(x for x in case["lines"] if x["line"] == spec["rest_of"])
+        update |= {"created_by": MANAGER, "created_at": at(rested["void_at"])}
+    return line(n).model_copy(update=update)
+
+
 def _vector_order(case: dict[str, Any], remakes: list[dict[str, Any]]) -> p.Order:
-    lines = [
-        line(n).model_copy(
-            update={
-                "id": UUID(LINES[spec["line"]]),
-                "sent_at": at(10) if spec["sent"] else None,
-                "void": void(spec["void_at"], by=MANAGER) if "void_at" in spec else None,
-            }
-        )
-        for n, spec in enumerate(case["lines"], start=1)
-    ]
+    lines = [_vector_line(n, spec, case) for n, spec in enumerate(case["lines"], start=1)]
     events = [
         p.OrderEvent(
             id=UUID(IDS[spec["id"]]),
