@@ -478,6 +478,9 @@ p {
   padding: 14px 24px max(20px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
 }
+.slide-panel-foot[hidden] {
+  display: none;
+}
 .slide-panel-foot .btn {
   flex: 1;
 }
@@ -513,10 +516,10 @@ p {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .slide-panel[open] {
+  .slide-panel[data-arriving] {
     animation: slide-panel-in 0.34s var(--ease-slide);
   }
-  .slide-panel[open]::backdrop {
+  .slide-panel[data-arriving]::backdrop {
     animation: slide-fade-in 0.34s ease-out;
   }
   .slide-panel-out {
@@ -609,7 +612,11 @@ p {
   gap: 8px;
 }
 .is-pill > .slide-tab {
+  flex: 0 1 auto;
+  padding-block: 8px;
   color: var(--foreground);
+  white-space: normal; /* a long name wraps inside its pill */
+  overflow-wrap: anywhere;
 }
 .is-pill > .slide-tab,
 .is-pill > .slide-tab::before,
@@ -687,6 +694,26 @@ p {
   border-radius: 1px;
   background: var(--foreground);
   transition: left 0.7s var(--ease-slide);
+}
+@media (forced-colors: active) {
+  .slide-tabs-mark,
+  .grow-bar-part,
+  .grow-bar-mark {
+    forced-color-adjust: none; /* a background is all they are */
+  }
+  .slide-tabs .slide-tabs-mark {
+    background: Highlight;
+  }
+  .is-pill > .slide-tab:is([aria-selected='true'], [aria-pressed='true']) > span:last-child {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+  .grow-bar-mark {
+    background: CanvasText;
+  }
+  .grow-bar-track {
+    outline: 1px solid CanvasText;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .slide-tab,

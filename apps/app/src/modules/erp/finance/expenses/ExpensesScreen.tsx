@@ -1,5 +1,5 @@
 import { useShowBranch } from '../../../../shell/branch';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { Expense, ExpenseCategory, PaymentMethod, Supplier } from '@tamal/api-client';
 import { formatCentavos } from '../../../../strings';
@@ -94,6 +94,15 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
     };
   }, [api, today]);
   const phone = useSyncExternalStore(watchPhone, onPhone);
+  // Turning the phone moves "Nuevo gasto" to another place, so the one that opened the form is gone
+  const newRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (closed && document.activeElement === document.body)
+      newRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
     const [month, categories, suppliers] = await Promise.all([
@@ -121,6 +130,7 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
 
   const newButton = (
     <button
+      ref={newRef}
       type="button"
       className="btn btn-primary expenses-new"
       disabled={data === null}

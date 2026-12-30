@@ -58,6 +58,8 @@ export function ExpenseSheet({
   const [method, setMethod] = useState<(typeof METHODS)[number]['value'] | null>(null);
   const onlyPlace = locations.length === 1 ? (locations[0]?.id ?? '') : '';
   const [place, setPlace] = useState(onlyPlace);
+  /** The day it opened on: the business day can change while it is open. */
+  const [openedOn] = useState(today);
   const [date, setDate] = useState(today);
   const [note, setNote] = useState('');
   const [supplier, setSupplier] = useState('');
@@ -83,7 +85,7 @@ export function ExpenseSheet({
     categoryId !== null ||
     method !== null ||
     place !== onlyPlace ||
-    date !== today ||
+    date !== openedOn ||
     note !== '' ||
     supplier !== '' ||
     photo.state.status !== 'none';

@@ -51,6 +51,7 @@
   font-size: 15px;
 }
 .expenses-split i {
+  forced-color-adjust: none;
   flex: none;
   width: 12px;
   height: 12px;
@@ -140,6 +141,19 @@
 /* the redesign's panel is a white sheet */
 .slide-panel .expense-amount {
   background: var(--card);
+}
+/* what gets the focus stops below the amount, not under it */
+.slide-panel-body:has(.expense-amount) {
+  scroll-padding-top: 80px;
+}
+@media (max-height: 340px) {
+  /* zoomed in a lot: pinned, it would leave no room for the rest */
+  .expense-amount {
+    position: static;
+  }
+  .slide-panel-body:has(.expense-amount) {
+    scroll-padding-top: 0;
+  }
 }
 .expense-amount-label {
   color: var(--muted-foreground);

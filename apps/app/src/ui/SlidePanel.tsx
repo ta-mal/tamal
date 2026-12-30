@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SHEET, useBackAnswer } from '../shell/backGesture';
 import { S } from '../strings';
 import { Icon } from './Icon';
@@ -43,17 +43,47 @@ export function SlidePanel({
 
   const stay = () => {
     setAsking(false);
-    before.current?.focus();
+  };
+  const ask = () => {
+    before.current = focused.current ?? ref.current;
+    setAsking(true);
   };
   const close = () => {
     if (busy) return;
     if (asking) stay();
-    else if (dirty) {
-      before.current = focused.current;
-      setAsking(true);
-    } else onClose();
+    else if (dirty) ask();
+    else onClose();
   };
   useBackAnswer(close, SHEET);
+
+  // After "Seguir aquí", once the footer is back: what had the focus may be in it.
+  useLayoutEffect(() => {
+    const to = before.current;
+    if (asking || to === null) return;
+    before.current = null;
+    to.focus();
+    // it is gone or disabled: the panel itself, never the page
+    if (document.activeElement !== to) ref.current?.focus();
+  }, [asking]);
+
+  // The focus falls to <body> when the button that had it is disabled (saving) or taken away (a
+  // photo removed), and an Escape there never passes through the <dialog>.
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const dialog = ref.current;
+      if (event.key !== 'Escape' || event.defaultPrevented || dialog === null) return;
+      if (event.target instanceof Node && dialog.contains(event.target)) return; // its onKeyDown
+      if ([...document.querySelectorAll('dialog[open]')].at(-1) !== dialog) return;
+      event.preventDefault();
+      latest.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -62,6 +92,8 @@ export function SlidePanel({
     document.querySelectorAll('.slide-panel-out').forEach((each) => {
       each.remove();
     });
+    // only now: turning "reduce motion" off, or opening it again below, brings no second entrance
+    if (!reducedMotion()) dialog.dataset.arriving = '';
     if (!dialog.open) dialog.showModal();
     return () => {
       if (!reducedMotion()) slideOut(dialog);
@@ -73,7 +105,11 @@ export function SlidePanel({
     <dialog
       ref={ref}
       className="slide-panel"
+      tabIndex={-1}
       aria-labelledby={titleId}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) delete event.currentTarget.dataset.arriving;
+      }}
       onFocus={(event) => {
         // a press outside focuses the <dialog> itself
         if (event.target !== event.currentTarget) focused.current = event.target;
@@ -85,6 +121,8 @@ export function SlidePanel({
         if (event.target === event.currentTarget && pressedOutside.current) close();
       }}
       onKeyDown={(event) => {
+        // the page's own keys (a keypad) wait for the answer
+        if (asking) event.stopPropagation();
         // A second Escape in a row closes a <dialog> without asking the page: never let it.
         if (event.key !== 'Escape') return;
         event.preventDefault();
@@ -97,8 +135,13 @@ export function SlidePanel({
         close();
       }}
       onClose={(event) => {
-        // the browser may still close it by force: the caller must know, or it could not reopen
-        if (event.target === event.currentTarget && !event.currentTarget.open) onClose();
+        const dialog = event.currentTarget;
+        if (event.target !== dialog || dialog.open || !dialog.isConnected) return;
+        // The browser may still close it by force (Android's Back twice). Nothing is lost for it.
+        if (busy || dirty) {
+          dialog.showModal();
+          if (!busy && !asking) ask();
+        } else onClose(); // the caller must know, or it could not open it again
       }}
     >
       <div className="slide-panel-box">
@@ -110,7 +153,12 @@ export function SlidePanel({
           </button>
         </header>
         <div className="slide-panel-body">{children}</div>
-        {asking ? (
+        {footer !== undefined && (
+          <footer className="slide-panel-foot" hidden={asking}>
+            {footer}
+          </footer>
+        )}
+        {asking && (
           <footer className="slide-panel-foot" role="group" aria-label={S.panel.leaveTitle}>
             <p role="alert">
               <b>{S.panel.leaveTitle}</b> {S.panel.leaveText}
@@ -122,8 +170,6 @@ export function SlidePanel({
               {S.panel.stay}
             </button>
           </footer>
-        ) : (
-          footer !== undefined && <footer className="slide-panel-foot">{footer}</footer>
         )}
       </div>
     </dialog>

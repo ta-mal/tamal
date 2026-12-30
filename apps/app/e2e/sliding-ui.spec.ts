@@ -198,6 +198,190 @@ test('C2: a panel that is saving cannot be closed', async ({ page }) => {
   await expect(panel).toHaveCount(0);
 });
 
+const fill = async (panel: Locator) => {
+  await panel.getByRole('button', { name: '5', exact: true }).click();
+  await panel.getByRole('group', { name: 'Categoría' }).getByRole('button').first().click();
+  await panel.getByRole('button', { name: 'Efectivo' }).click();
+};
+/** One by one: Chrome closes a <dialog> by force when several reach it in a row. */
+const escapes = async (page: Page, times: number) => {
+  for (let n = 0; n < times; n += 1) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+  }
+};
+
+test('C2: Escape again and again loses nothing while it saves, nor after it fails', async ({
+  page,
+}) => {
+  await openExpenses(page);
+  const server: { answer?: () => void } = {};
+  const held = new Promise<void>((resolve) => {
+    server.answer = resolve;
+  });
+  await page.route('**/v1/finance/expenses', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await held;
+    return route.abort();
+  });
+  const panel = await openPanel(page);
+  await fill(panel);
+  await panel.getByRole('button', { name: 'Guardar' }).click();
+  await expect(panel.getByRole('button', { name: 'Guardando…' })).toBeVisible();
+  await escapes(page, 6);
+  await expect(panel).toBeVisible();
+  server.answer?.();
+  await expect(panel.locator('.notice-error')).toBeVisible();
+  await escapes(page, 8);
+  await expect(panel.getByTestId('expense-amount')).toHaveText('$0.05');
+});
+
+test('C2: Escape again and again keeps the form when what had the focus is gone', async ({
+  page,
+}) => {
+  await openExpenses(page);
+  const panel = await openPanel(page);
+  await fill(panel);
+  await panel.getByText('Más detalles').click();
+  await panel.getByTestId('receipt-gallery').setInputFiles({
+    name: 'a.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgo=', 'base64'),
+  });
+  await panel.getByRole('button', { name: 'Quitar' }).click();
+  await escapes(page, 7);
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await escapes(page, 1);
+  // not on the page behind
+  await expect(panel).toBeFocused();
+  await expect(panel.getByTestId('expense-amount')).toHaveText('$0.05');
+});
+
+test('C2: a panel the browser closes by force comes back and asks', async ({ page }) => {
+  await openExpenses(page);
+  const panel = await openPanel(page);
+  await fill(panel);
+  await panel.evaluate((dialog) => {
+    (dialog as HTMLDialogElement).close();
+  });
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await panel.getByRole('button', { name: 'Seguir aquí' }).click();
+  await expect(panel.getByTestId('expense-amount')).toHaveText('$0.05');
+  await page.keyboard.press('Escape');
+  await panel.getByRole('button', { name: 'Salir sin guardar' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(opener(page)).toBeFocused();
+});
+
+test('C2: Seguir aquí goes back to Guardar, and the keypad waits for the answer', async ({
+  page,
+}) => {
+  await openExpenses(page);
+  const panel = await openPanel(page);
+  await fill(panel);
+  const save = panel.getByRole('button', { name: 'Guardar', exact: true });
+  await save.focus();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('7');
+  await panel.getByRole('button', { name: 'Seguir aquí' }).click();
+  await expect(save).toBeFocused();
+  await expect(panel.getByTestId('expense-amount')).toHaveText('$0.05');
+});
+
+test('C2: an untouched panel does not ask because the business day changed', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-02T04:58:30-06:00') });
+  await openExpenses(page);
+  await opener(page).click();
+  const panel = panelOf(page);
+  await expect(panel).toBeVisible();
+  await page.clock.runFor(180_000);
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(1000);
+  await expect(panel).toHaveCount(0);
+});
+
+test('C1: with the phone turned while it is open, the focus still goes back', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openExpenses(page);
+  const panel = await openPanel(page);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await panel.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(opener(page)).toBeFocused();
+});
+
+test('C5: turning "reduce motion" off does not bring an open panel in again', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openExpenses(page);
+  const panel = await openPanel(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect(
+    await panel.evaluate((d) => [
+      getComputedStyle(d).animationName,
+      getComputedStyle(d, '::backdrop').animationName,
+    ]),
+  ).toEqual(['none', 'none']);
+});
+
+test('a long category wraps inside the panel', async ({ page }) => {
+  const name = 'Mantenimiento y refacciones de equipo de cocina '.repeat(3).slice(0, 120).trim();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.route('**/v1/finance/expense-categories*', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { items: { name: string }[] };
+    await route.fulfill({
+      response,
+      json: { ...body, items: body.items.map((c, n) => (n === 0 ? { ...c, name } : c)) },
+    });
+  });
+  await openExpenses(page);
+  const panel = await openPanel(page);
+  if ((await panel.getByRole('button', { name }).count()) === 0)
+    await panel.locator('.expense-more').click();
+  await panel.getByRole('button', { name }).click();
+  const body = panel.locator('.slide-panel-body');
+  expect(await body.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
+});
+
+test('on a low screen what gets the focus is never under the amount', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await openExpenses(page);
+  const panel = await openPanel(page);
+  await panel.getByText('Más detalles').focus();
+  const hidden: string[] = [];
+  for (let n = 0; n < 20; n += 1) {
+    await page.keyboard.press('Shift+Tab');
+    const under = await panel.evaluate((dialog) => {
+      const [at, amount] = [document.activeElement, dialog.querySelector('.expense-amount')];
+      if (at === null || amount === null || at.closest('.expense-form') === null) return null;
+      const covered = at.getBoundingClientRect().top < amount.getBoundingClientRect().bottom - 1;
+      return covered ? at.textContent : null;
+    });
+    if (under !== null) hidden.push(under);
+  }
+  expect(hidden).toEqual([]);
+});
+
+test('the chosen tab stays in view when the window gets narrow', async ({ page }) => {
+  await openExpenses(page);
+  await tab(page, 'Terminales').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(tab(page, 'Terminales')).toBeInViewport({ ratio: 1 });
+});
+
+test('with forced colors the chosen tab still has its mark', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await openExpenses(page);
+  const color = (name: string) =>
+    tab(page, name)
+      .locator('.slide-tabs-mark')
+      .evaluate((m) => [getComputedStyle(m).backgroundColor, getComputedStyle(m).opacity]);
+  const canvas = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect((await color('Gastos'))[0]).not.toBe(canvas);
+  expect((await color('Gastos'))[1]).toBe('1');
+  expect((await color('Nómina'))[1]).toBe('0');
+});
+
 test('a panel closed and opened again at once is one panel', async ({ page }) => {
   await openExpenses(page);
   const panel = await openPanel(page);
@@ -389,6 +573,9 @@ test('the bar grows from zero, stays still under a panel and moves to a new valu
 }) => {
   const bar = await filmBar(page);
   await openExpenses(page);
+  // it starts when the bar is seen, a moment after the list
+  const last = async (part: string) => (await bar.widths())[part]?.at(-1) ?? 0;
+  await expect.poll(() => last(SUPPLIES)).toBeGreaterThan(100);
   await animationsEnded(page);
   const born = (await bar.widths())[SUPPLIES] ?? [];
   expect(born[0]).toBeLessThan(5);
@@ -411,6 +598,7 @@ test('the bar grows from zero, stays still under a panel and moves to a new valu
   await bar.again();
   await panel.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.locator('.grow-bar-part')).toHaveCount(2);
+  await expect.poll(() => last(REPAIRS)).toBeGreaterThan(100);
   await animationsEnded(page);
   const moved = await bar.widths();
   // the new part grows from zero; the other goes from where it was, with no jump

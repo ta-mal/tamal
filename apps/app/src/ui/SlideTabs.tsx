@@ -4,6 +4,7 @@ import {
   type RefObject,
   useId,
   useLayoutEffect,
+  useEffect,
   useRef,
 } from 'react';
 import { pictureOf, reducedMotion } from './leaving';
@@ -149,13 +150,30 @@ function useTravellingMark(
         TRAVEL,
       );
     }
-    // only the strip scrolls, never the page
-    if (button && row.scrollWidth > row.clientWidth)
-      row.scrollTo({
-        left: button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2,
-        behavior: calm ? 'auto' : 'smooth',
-      });
+    if (button) reveal(row, button, calm ? 'auto' : 'smooth');
   }, [value, strip]);
+  // the strip gets narrower (a window, a phone turned): the chosen one stays in view
+  useEffect(() => {
+    const row = strip.current;
+    if (row === null) return undefined;
+    const watch = new ResizeObserver(() => {
+      const chosen = row.querySelector<HTMLElement>('[aria-selected=true], [aria-pressed=true]');
+      if (chosen !== null) reveal(row, chosen, 'auto');
+    });
+    watch.observe(row);
+    return () => {
+      watch.disconnect();
+    };
+  }, [strip]);
+}
+
+/** Only the strip scrolls, never the page. */
+function reveal(row: HTMLElement, button: HTMLElement, behavior: ScrollBehavior): void {
+  if (row.scrollWidth > row.clientWidth)
+    row.scrollTo({
+      left: button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2,
+      behavior,
+    });
 }
 
 function SlidingView({
