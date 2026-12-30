@@ -82,7 +82,7 @@ export function CompareChart({
     return parts.join(', ');
   };
   return (
-    <section className="finance-chart card card-glass" aria-labelledby={title}>
+    <section className="finance-chart card card-glass" aria-labelledby={title} data-view={view}>
       <ChartHead
         id={title}
         title={`${T.chart.what[view]} por ${T.chart.by[unit]}`}

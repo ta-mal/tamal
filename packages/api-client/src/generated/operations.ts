@@ -69,6 +69,7 @@ import type {
   GetPosSnapshotParams,
   GetReorderSuggestionsParams,
   GetSalesReportParams,
+  GetVoidsReportParams,
   Health,
   ImportCheck,
   ImportCreate,
@@ -230,10 +231,12 @@ import type {
   TableCreate,
   TablePayToken,
   TableUpdate,
+  TabletStatusList,
   TenantSettings,
   TenantSettingsUpdate,
   UpsertRecipeHeaders,
   Variance,
+  VoidsReport,
   WasteCreate,
   WasteEntry,
 } from './schemas';
@@ -1851,6 +1854,32 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  getLocationTablets: {
+    operationId: 'get_location_tablets',
+    operationName: 'getLocationTablets',
+    method: 'GET',
+    path: '/v1/locations/{id}/tablets',
+    url: '/v1/locations/{id}/tablets',
+    route: 'GET /v1/locations/:id/tablets',
+    tag: 'staff-and-devices',
+    tags: ['Staff and devices'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   getLosses: {
     operationId: 'get_losses',
     operationName: 'getLosses',
@@ -2466,6 +2495,27 @@ export const operations = {
       arrayFormat: [],
       deepObject: [],
       explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getVoidsReport: {
+    operationId: 'get_voids_report',
+    operationName: 'getVoidsReport',
+    method: 'GET',
+    path: '/v1/reports/voids',
+    url: '/v1/reports/voids',
+    route: 'GET /v1/reports/voids',
+    tag: 'reports',
+    tags: ['Reports'],
+    pathParams: [],
+    queryParams: ['start', 'end', 'location_id'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
     },
     body: null,
     mock: null,
@@ -4936,6 +4986,14 @@ export type OperationTypes = {
     response: Location;
     error: ErrorResponse;
   };
+  getLocationTablets: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: TabletStatusList;
+    error: ErrorResponse;
+  };
   getLosses: {
     pathParams: never;
     query: GetLossesParams;
@@ -5134,6 +5192,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: Table;
+    error: ErrorResponse;
+  };
+  getVoidsReport: {
+    pathParams: never;
+    query: GetVoidsReportParams;
+    body: never;
+    headers: never;
+    response: VoidsReport;
     error: ErrorResponse;
   };
   importPurchaseCfdi: {

@@ -601,6 +601,10 @@ class OrderEventKind(StrEnum):
     # Since v0.57.0 (#1090, proposed): `data` is `{cycle}`, a whole number: the `reopen_count`
     # a reopening starts, or the one a cancel ends. The manager's PIN proof signs it (5.7).
     reopened = "reopened"
+    # Since #1922 (proposed, "liberar-mesa"): a cancel the tablet made to free a table
+    # whose bill came to nothing adds `released: true` to `data` (no `authorized_by`); one that
+    # stands over a line another device added is flagged `sync_conflict` (5.2,
+    # `tamal_pos_core.release`).
     cancelled = "cancelled"
     # Since v0.50.0 (#847, proposed): a person took a discount or courtesy off a dish or the
     # order. `by` and `at` say who and when (`at` is the removal's own clock, `changed_at`);
@@ -736,6 +740,16 @@ class OrderEventKind(StrEnum):
     # only adds caution), and nothing takes one off. Joining a bill into another carries its marks
     # onto the one that stays (a new event naming the same allergens and words).
     table_allergy = "table_allergy"
+    # Since #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"):
+    # "Entregar" on a take-out paid before pickup: the bag went to the guest. `data` is `{}`. No
+    # manager's PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without
+    # it, never refused). Added like any event (union by id) on the closed order, which is never
+    # reopened for it; the order is handed over from the earliest one (set once) and nothing takes
+    # it back (`tamal_pos_core.handed_out`): until then a closed take-out waits on Mesas
+    # ("Para llevar"). Also since #1817: the `opened` event of a take-out made by "+ Agregar"
+    # on such an order may carry `data.add_on_of`, that order's id in canonical form: a bill of
+    # its own, paid on its own, that goes out with it. Stored as sent; only the tablet reads it.
+    picked_up = "picked_up"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")

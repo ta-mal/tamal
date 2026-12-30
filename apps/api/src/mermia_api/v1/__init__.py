@@ -17,6 +17,7 @@ from . import (
     floor,
     ingredient_import,
     inventory,
+    location_tablets,
     losses,
     menu,
     menu_categories,
@@ -38,6 +39,7 @@ from . import (
     staff_today,
     stock,
     stock_entries,
+    voids_report,
 )
 
 # At startup: a malformed POS setting or an ambiguous secret version stops the service here.
@@ -62,6 +64,7 @@ router.include_router(menu_modifier_groups.router)  # TM-155: modifier groups
 router.include_router(floor.router)  # TM-156: floor areas, tables and prep stations
 router.include_router(staff.router)  # TM-157: staff, roles and PINs
 router.include_router(staff_today.router)  # #1736: who works today, for a manager's Caja
+router.include_router(location_tablets.router)  # #1927: every tablet's sync, for a manager
 router.include_router(inventory.router)  # TM-179: ingredients and storage areas
 router.include_router(ingredient_import.router)  # TM-186: ingredients and recipes from a file
 router.include_router(ingredient_import.upload)
@@ -76,5 +79,6 @@ router.include_router(alerts.router)  # TM-212: what needs a look
 router.include_router(dashboard.router)  # TM-1111: the owner's dashboard
 router.include_router(losses.router)  # TM-210: the money lost
 router.include_router(sales_report.router)  # #1757: a business day's sales by hour and waiter
+router.include_router(voids_report.router)  # #1970: a business day's voids, who and who allowed
 router.include_router(finance.router)  # TM-193: expense categories and expenses
 router.include_router(files.router)  # TM-1116: a receipt photo, private, with short-lived links

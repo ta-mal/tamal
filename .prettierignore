@@ -9,3 +9,5 @@ pnpm-lock.yaml
 **/src-tauri/
 **/e2e/.results/
 **/e2e/.screenshots/
+# The redesign's mockup, kept as it was approved.
+design/rediseno/
