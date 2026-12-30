@@ -137,3 +137,54 @@ describe('useGuests: a tap and the count held before the order (#1185)', () => {
     }
   });
 });
+
+describe('useGuests: an order another tablet made, taken by an empty screen (TM-2147)', () => {
+  // The screen took Ana's order with no dish of its own (`useArrivingOrder`).
+  const onTablet = (o: Order | null, adopted: string | null = 'ANA'): Hook =>
+    render(() => useGuests(target, o, adopted));
+  const theirs = (guests: number | null) =>
+    ({ ...order, id: 'ANA', device_id: 'device-a', guests }) as unknown as Order;
+
+  it('the count held on the empty screen leaves the other tablet’s count as it is', async () => {
+    onTablet(null).choose(4);
+    onTablet(theirs(2));
+    flushEffects();
+    await store.finish();
+    expect(store.writes).toEqual([]);
+    expect(onTablet(theirs(2)).guests).toBe(2);
+  });
+
+  it('a held clear does not wipe the other tablet’s count either', async () => {
+    onTablet(null).choose(null);
+    onTablet(theirs(3));
+    flushEffects();
+    await store.finish();
+    expect(store.writes).toEqual([]);
+  });
+
+  it('fills the count when the other tablet’s order has none', async () => {
+    onTablet(null).choose(4);
+    onTablet(theirs(null));
+    flushEffects();
+    await store.finish();
+    expect(store.writes).toEqual([{ orderId: 'ANA', guests: 4 }]);
+  });
+
+  it('this tablet’s own order still takes the newer held count', async () => {
+    onTablet(null).choose(4);
+    onTablet({ ...order, guests: 2 }, null);
+    flushEffects();
+    await store.finish();
+    expect(store.writes).toEqual([{ orderId: 'A', guests: 4 }]);
+  });
+
+  it('a tap made while the first dish was saving wins, also when that dish landed on Ana’s order', async () => {
+    // "2" held, a dish tapped (it carries the 2: `addDish` filled Ana's order, which had none),
+    // then "3" while it saves: the newest tap is the count that stays (#1185).
+    onTablet(null, null).choose(3);
+    onTablet(theirs(2), null);
+    flushEffects();
+    await store.finish();
+    expect(store.writes).toEqual([{ orderId: 'ANA', guests: 3 }]);
+  });
+});
