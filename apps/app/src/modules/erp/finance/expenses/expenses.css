@@ -161,6 +161,10 @@
   white-space: nowrap;
   color: var(--muted-foreground);
 }
+.expense-date small {
+  display: block;
+  font-size: 13px;
+}
 .expense-what {
   grid-area: what;
   display: grid;

@@ -484,6 +484,86 @@ test('an expense recorded here can change its amount; one changed elsewhere says
   await expect(rows(page).filter({ hasText: 'popotes' })).toContainText('$777.00');
 });
 
+test('a change whose answer is lost is not blamed on somebody else, and the total is right', async ({
+  page,
+}) => {
+  await serve(page, MONTH);
+  await openExpenses(page);
+  let stored: Row = { ...row(2, '2026-12-04', 1, 500_000, 'cash', 'Pintura') };
+  let lose = true;
+  await page.route('**/v1/finance/expenses/*', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: stored });
+    const body = route.request().postDataJSON() as Partial<Row>;
+    if (body.version !== stored.version)
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: { code: 'version_conflict', message: 'x', message_es: 'Este gasto cambió.' },
+        },
+      });
+    stored = { ...stored, ...body, version: stored.version + 1 };
+    if (lose) return route.abort(); // stored, and its answer never arrives
+    return route.fulfill({ json: stored });
+  });
+  // the list says what is stored
+  await page.route(/\/v1\/finance\/expenses\?/, (route) =>
+    route.fulfill({
+      json: { items: MONTH.map((e) => (e.id === stored.id ? stored : e)), next_cursor: null },
+    }),
+  );
+  const panel = page.getByRole('dialog', { name: 'Cambiar gasto' });
+  const save = panel.getByRole('button', { name: 'Guardar' });
+
+  // closed without a retry: the list is read again
+  await page.getByRole('button', { name: /^Pintura/ }).click();
+  await panel.getByRole('button', { name: 'Borrar' }).click();
+  await save.click();
+  await expect(panel.getByRole('alert')).toHaveText(
+    'No pudimos guardar el gasto. Intenta de nuevo.',
+  );
+  await panel.getByRole('button', { name: 'Cerrar' }).click();
+  await panel.getByRole('button', { name: 'Salir sin guardar' }).click();
+  await expect(total(page)).toHaveText('$16,870.01');
+
+  // retried: the first try is what the server has
+  await page.getByRole('button', { name: /^Pintura/ }).click();
+  await panel.getByRole('button', { name: 'Borrar' }).click();
+  await save.click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  lose = false;
+  await save.click();
+  await expect(panel).toBeHidden();
+  await expect(total(page)).toHaveText('$16,420.01');
+});
+
+test('one deleted elsewhere leaves the total, and another year says so', async ({ page }) => {
+  let gone = false;
+  const last = row(8, '2025-12-04', 1, 10_000, 'cash', 'Focos');
+  await serve(page, []);
+  await page.route(/\/v1\/finance\/expenses\?/, (route) =>
+    route.fulfill({
+      json: { items: [...(gone ? [] : [last]), ...MONTH], next_cursor: null },
+    }),
+  );
+  await openExpenses(page);
+  await page.getByLabel('Desde').fill('2025-12-01');
+  await expect(rows(page).last()).toContainText('4 dic 2025');
+  await expect(rows(page).first()).not.toContainText('2026');
+  await page.route('**/v1/finance/expenses/*', (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: 'not_found', message: 'x', message_es: 'Este gasto ya no existe.' } },
+    }),
+  );
+  await page.getByRole('button', { name: /^Focos/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Cambiar gasto' });
+  await panel.getByRole('button', { name: 'Borrar' }).click();
+  gone = true;
+  await panel.getByRole('button', { name: 'Guardar' }).click();
+  await expect(panel.getByRole('alert')).toHaveText('Este gasto ya no existe.');
+  await expect(total(page)).toHaveText('$21,370.01');
+});
+
 test('C6: one of other dates is not said to be hidden by filters nobody set', async ({ page }) => {
   await serve(page, MONTH);
   await openExpenses(page);

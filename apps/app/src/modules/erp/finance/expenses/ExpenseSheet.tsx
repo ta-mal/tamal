@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   type Centavos,
   type Expense,
@@ -124,20 +124,22 @@ export function ExpenseSheet({
   );
   const blocked = saving || offline || !ready;
 
+  /** A change got no answer: it may be stored, so the list is read again when this closes. */
+  const unanswered = useRef(false);
+  const close = () => {
+    if (unanswered.current) onStale();
+    onClose();
+  };
+
   /** Somebody changed it meanwhile: their values, except in what was touched here. */
-  const rebase = async (was: Expense) => {
-    try {
-      const now = await api.call('getExpense', { path: { id: was.id } });
-      if (cents === was.amount) setCents(now.amount);
-      if (categoryId === was.category_id) setCategoryId(now.category_id);
-      if (method === was.payment_method) setMethod(now.payment_method);
-      if (date === was.business_date) setDate(now.business_date);
-      if (note === (was.description ?? '')) setNote(now.description ?? '');
-      if (supplier === (was.supplier_id ?? '')) setSupplier(now.supplier_id ?? '');
-      setExpense(now);
-    } catch {
-      // the conflict is already said; what was typed stays
-    }
+  const rebase = (was: Expense, now: Expense) => {
+    setCents((v) => (v === was.amount ? now.amount : v));
+    setCategoryId((v) => (v === was.category_id ? now.category_id : v));
+    setMethod((v) => (v === was.payment_method ? now.payment_method : v));
+    setDate((v) => (v === was.business_date ? now.business_date : v));
+    setNote((v) => (v === (was.description ?? '') ? (now.description ?? '') : v));
+    setSupplier((v) => (v === (was.supplier_id ?? '') ? (now.supplier_id ?? '') : v));
+    setExpense(now);
   };
 
   /** Only what changed: the API refuses the rest for one from the drawer. */
@@ -145,29 +147,36 @@ export function ExpenseSheet({
     if (expense === undefined || categoryId === null || method === null) return;
     setSaving(true);
     setFailure(null);
+    const changes = {
+      ...(categoryId === expense.category_id ? {} : { category_id: categoryId }),
+      ...(note === (expense.description ?? '') ? {} : { description: note.trim() || null }),
+      ...(cents === expense.amount ? {} : { amount: cents as Centavos }),
+      ...(method === expense.payment_method ? {} : { payment_method: method }),
+      ...(date === expense.business_date ? {} : { business_date: date }),
+      ...(supplier === (expense.supplier_id ?? '') ? {} : { supplier_id: supplier || null }),
+    };
+    const path = { id: expense.id };
     try {
       onSaved(
-        await api.call('updateExpense', {
-          path: { id: expense.id },
-          body: {
-            version: expense.version,
-            ...(categoryId === expense.category_id ? {} : { category_id: categoryId }),
-            ...(note === (expense.description ?? '') ? {} : { description: note.trim() || null }),
-            ...(cents === expense.amount ? {} : { amount: cents as Centavos }),
-            ...(method === expense.payment_method ? {} : { payment_method: method }),
-            ...(date === expense.business_date ? {} : { business_date: date }),
-            ...(supplier === (expense.supplier_id ?? '') ? {} : { supplier_id: supplier || null }),
-          },
-        }),
+        await api.call('updateExpense', { path, body: { version: expense.version, ...changes } }),
       );
     } catch (error) {
       if (isApiError(error) && error.status === 401) onExpired();
-      else {
-        setFailure(isApiError(error) && !error.unreachable ? error.messageEs : T.sheet.failed);
-        if (isApiError(error) && error.code === 'version_conflict') {
-          onStale();
-          await rebase(expense);
+      else if (isApiError(error) && error.code === 'version_conflict') {
+        const now = await api.call('getExpense', { path }).catch(() => null);
+        // the first try did reach the server: its answer was lost
+        if (now !== null && holds(now, changes)) {
+          onSaved(now);
+          return;
         }
+        setFailure(error.messageEs);
+        onStale();
+        if (now !== null) rebase(expense, now); // without it, what was typed stays
+      } else {
+        const lost = isApiError(error) && error.unreachable;
+        if (lost) unanswered.current = true;
+        setFailure(isApiError(error) && !lost ? error.messageEs : T.sheet.failed);
+        if (isApiError(error) && error.status === 404) onStale(); // deleted elsewhere
       }
       setSaving(false);
     }
@@ -288,7 +297,7 @@ export function ExpenseSheet({
   return (
     <SlidePanel
       title={expense === undefined ? T.sheet.title : T.sheet.editTitle}
-      onClose={onClose}
+      onClose={close}
       dirty={dirty}
       busy={saving}
       footer={
@@ -473,6 +482,13 @@ function PlaceSelect({
         ))}
       </select>
     </div>
+  );
+}
+
+/** Whether the server's expense already has every value that was sent. */
+function holds(now: Expense, sent: Partial<Expense>): boolean {
+  return (Object.keys(sent) as (keyof Expense)[]).every(
+    (field) => (now[field] ?? null) === (sent[field] ?? null),
   );
 }
 

@@ -63,6 +63,10 @@ const monthDay = (iso: string) => {
   return `${String(d)} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][m - 1] ?? ''}`;
 };
 
+/** The year of a day, when it is not this one. */
+const otherYear = (iso: string, today: string) =>
+  iso.slice(0, 4) === today.slice(0, 4) ? '' : iso.slice(0, 4);
+
 function daysBefore(iso: string, days: number): string {
   const [y = 0, m = 1, d = 1] = iso.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d - days)).toISOString().slice(0, 10);
@@ -255,7 +259,10 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
       {hidden && (
         <p className="notice" role="status">
           {saved.business_date < start || saved.business_date > end
-            ? T.otherDates(formatCentavos(saved.amount), monthDay(saved.business_date))
+            ? T.otherDates(
+                formatCentavos(saved.amount),
+                `${monthDay(saved.business_date)} ${otherYear(saved.business_date, today)}`.trim(),
+              )
             : T.hidden(formatCentavos(saved.amount))}
         </p>
       )}
@@ -298,6 +305,7 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
                     <ExpenseRow
                       key={e.id}
                       expense={e}
+                      year={otherYear(e.business_date, today)}
                       category={categories.get(e.category_id)}
                       onOpen={
                         canWrite
@@ -366,11 +374,14 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
 
 function ExpenseRow({
   expense: e,
+  year,
   category,
   onOpen,
   onPhoto,
 }: {
   expense: Expense;
+  /** Of an expense of another year. */
+  year: string;
   category: ExpenseCategory | undefined;
   /** Only for whoever may change it. */
   onOpen: (() => void) | undefined;
@@ -385,7 +396,10 @@ function ExpenseRow({
   );
   return (
     <li className="expense-row" data-row={e.id}>
-      <span className="expense-date">{monthDay(e.business_date)}</span>
+      <span className="expense-date">
+        {monthDay(e.business_date)}
+        {year !== '' && <small> {year}</small>}
+      </span>
       {onOpen === undefined ? (
         <span className="expense-what">{what}</span>
       ) : (
