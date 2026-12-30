@@ -71,6 +71,14 @@ const CURRENT: TenantSettings = {
   discount_reasons: [{ code: 'b', label_es: 'B' }],
   cash_movement_reasons: [{ code: 'c', label_es: 'C' }],
   waste_reasons: [{ code: 'd', label_es: 'D' }],
+  chart_colors: {
+    supplies: 'naranja',
+    payroll: 'lila',
+    expenses: 'celeste',
+    fixed_costs: 'amarillo',
+    commissions: 'rosa',
+    dish_cost: 'naranja',
+  },
   version: 4,
 };
 

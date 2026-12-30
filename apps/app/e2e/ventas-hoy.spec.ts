@@ -23,6 +23,7 @@ interface Row {
   net_sales: number;
   tickets?: number | null;
   tips?: number | null;
+  dish_refunds?: number | null;
 }
 interface Report {
   start: string;
@@ -30,6 +31,10 @@ interface Report {
   rows: Row[];
   total: Row;
 }
+
+// TM-2030: the screen shows each figure less what dish refunds gave back (another worker may
+// have refunded a dish today on the shared mock)
+const sold = (r: Row) => r.net_sales - (r.dish_refunds ?? 0);
 
 const answerOf = (page: Page, group: 'hour' | 'staff') =>
   page.waitForResponse(
@@ -55,10 +60,16 @@ test.describe('A manager sees today’s sales on the tablet (#1757)', () => {
 
     const screen = page.getByTestId('today');
     await expect(page.getByTestId('today-updated')).toBeVisible(); // settled: the answer is drawn
-    await expect(page.getByTestId('today-total')).toHaveText(money(byHour.total.net_sales));
+    await expect(page.getByTestId('today-total')).toHaveText(money(sold(byHour.total)));
     await expect(page.getByTestId('today-tips')).toHaveText(
       `Propinas ${money(byHour.total.tips ?? 0)}`,
     );
+    const refunds = byHour.total.dish_refunds ?? 0;
+    if (refunds > 0) {
+      await expect(page.getByTestId('today-refunds')).toHaveText(`Devoluciones −${money(refunds)}`);
+    } else {
+      await expect(page.getByTestId('today-refunds')).toHaveCount(0);
+    }
     await expect(page.getByTestId('today-day')).toContainText('Día de trabajo:');
     if (byHour.rows.length === 0) {
       await expect(page.getByTestId('today-none')).toHaveText('Todavía no hay ventas hoy.');
@@ -67,13 +78,13 @@ test.describe('A manager sees today’s sales on the tablet (#1757)', () => {
       await expect(hours).toHaveCount(byHour.rows.length);
       for (const [i, row] of byHour.rows.entries()) {
         await expect(hours.nth(i)).toHaveAttribute('data-hour', row.key);
-        await expect(hours.nth(i)).toContainText(money(row.net_sales));
+        await expect(hours.nth(i)).toContainText(money(sold(row)));
       }
     }
     for (const row of byStaff.rows) {
       const line = screen.locator(`[data-staff-id="${row.key}"]`);
       await expect(line).toContainText(row.label);
-      await expect(line).toContainText(money(row.net_sales));
+      await expect(line).toContainText(money(sold(row)));
       await expect(line).toContainText(`propinas ${money(row.tips ?? 0)}`);
     }
   });

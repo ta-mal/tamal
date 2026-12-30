@@ -377,13 +377,14 @@ describe('discounts and courtesies (#169)', () => {
     expect((again.events ?? []).filter((e) => e.kind === 'discount_removed')).toHaveLength(2);
   });
 
-  it('a dish with a discount is not changed from under it: take the discount off first', async () => {
-    const { commands, order } = await tablet(['pos.sell', 'pos.discount']);
+  it('a new price on a dish with a discount needs it given again (TM-2117): no PIN, refused', async () => {
+    const { commands, order } = await tablet();
     const gringa = lineOf(order, GRINGA.id);
     await commands.discountLine(order.id, gringa, {
       kind: 'percent',
       percent: '10',
       reasonCode: 'x',
+      authorizer: { staffId: MANAGER, keys: proofKey() },
     });
     const err = await commands
       .replaceDish(order.id, gringa, { menuItemId: GRINGA.id, qty: 2 })
