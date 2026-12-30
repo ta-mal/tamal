@@ -398,6 +398,8 @@ test('what goes fades, the rest moves up in 250 ms, and nothing is left behind',
   await page.setViewportSize({ width: 1180, height: 1100 }); // every row in view
   await serve(page, MONTH);
   await openExpenses(page);
+  // the bar grows once it is seen, which can be after the page is still
+  await expect(page.locator('.category-bar .is-grown')).toBeVisible();
   await animationsEnded(page);
   const seen = await filmFilter(page, 'Insumos varios');
   expect(seen.ghosts).toBe(4);
