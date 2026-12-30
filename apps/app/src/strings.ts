@@ -38,20 +38,14 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
   },
   reports: {
     label: 'Reportes',
-    description: 'Lo que se vendió, pedido por pedido y turno por turno.',
+    description: 'Lo que se vendió y los cortes de caja.',
     sections: {
       sales: {
         label: 'Ventas',
-        description:
-          'Las ventas del periodo, agrupadas por día, por platillo, por mesero o por forma de pago.',
-      },
-      orders: {
-        label: 'Pedidos',
-        description:
-          'Cada pedido con su historial completo: qué se agregó, qué se canceló y quién lo autorizó.',
+        description: 'Las ventas del periodo, por día, por hora, por platillo y por mesero.',
       },
       shifts: {
-        label: 'Turnos de caja',
+        label: 'Cortes',
         description: 'El corte de cada turno: lo que debía haber contra lo que se contó.',
       },
     },
@@ -3357,7 +3351,7 @@ export const S = {
     building: 'En construcción',
     notYet: 'Esta pantalla todavía no existe. Aquí va a estar:',
     // #1859 (proposed, "mas-vendido"; waiter loop r59): Reportes on a PIN tablet is no dead end
-    reportsOnTablet: 'Reportes completos: en Tamal web (próximamente).',
+    reportsOnTablet: 'Reportes completos: en Tamal web.',
     reportsToday: 'Lo vendido hoy, por hora, por mesero y por platillo, está en Ventas de hoy.',
     reportsOpenToday: 'Ver Ventas de hoy',
     sectionsOf: (module: string) => `Secciones de ${module}`,

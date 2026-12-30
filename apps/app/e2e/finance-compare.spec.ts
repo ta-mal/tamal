@@ -1,13 +1,16 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
 import {
+  cutFields,
   goFinance,
   openAccount,
   openSummary,
+  outsideOf,
   pageOverflow,
   periodSelect,
   pickPeriod,
   type Statement,
+  wideRowLines,
 } from './finance-helpers';
 import { animationsEnded } from './shell-helpers';
 
@@ -98,40 +101,7 @@ async function openThere(page: Page, query: string): Promise<void> {
 }
 /** What leaves its block, its card or the row of dates. */
 const outside = (page: Page) =>
-  page.locator('.board-block, .board-chart, .board-costs, .date-row').evaluateAll((cards) =>
-    cards.flatMap((card) => {
-      const box = card.getBoundingClientRect();
-      return [...card.querySelectorAll('*')]
-        .filter((e) => {
-          const b = e.getBoundingClientRect();
-          if (b.width === 0 || e.closest('.sr-only') !== null) return false;
-          // the row that unfolds has room for the ring of the focus
-          const over = card.matches('.date-row') ? 4.5 : 0.5;
-          return b.left < box.left - over || b.right > box.right + over;
-        })
-        .map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''}: ${e.textContent}`);
-    }),
-  );
-/** A select or a date whose text does not fit in it. */
-const cutFields = (page: Page) =>
-  page.locator('.date-row :is(select, input)').evaluateAll((fields) =>
-    fields.flatMap((f) => {
-      const style = getComputedStyle(f);
-      const text =
-        f instanceof HTMLSelectElement ? (f.selectedOptions[0]?.text ?? '') : '30/12/2026';
-      const pen = document.createElement('canvas').getContext('2d');
-      if (pen === null) return ['no canvas'];
-      pen.font = style.font;
-      // the calendar and the air between day, month and year; at 320 the calendar is not drawn
-      const icon = f instanceof HTMLSelectElement ? 0 : window.innerWidth < 340 ? 10 : 30;
-      const spacing = (Number.parseFloat(style.letterSpacing) || 0) * text.length;
-      const room =
-        f.clientWidth -
-        Number.parseFloat(style.paddingLeft) -
-        Number.parseFloat(style.paddingRight);
-      return pen.measureText(text).width + spacing + icon > room + 1 ? [`${text}: ${room}`] : [];
-    }),
-  );
+  outsideOf(page, '.board-block, .board-chart, .board-costs, .date-row');
 
 test('C1: nothing is compared, nor asked for, until it is', async ({ page }) => {
   const starts: string[] = [];
@@ -495,6 +465,7 @@ for (const [name, size] of [
             .locator('.date-row-toggle, .date-row-end')
             .evaluateAll((e) => e.map((x) => Math.round(x.getBoundingClientRect().top)));
           expect(new Set(tops).size).toBe(1);
+          expect(await wideRowLines(page)).toBe(1);
         }
         expect(await outside(page)).toEqual([]);
         expect(await cutFields(page)).toEqual([]);

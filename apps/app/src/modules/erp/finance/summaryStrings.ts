@@ -1,4 +1,4 @@
-import type { CompareMode, Gap } from './periods';
+import type { Gap } from './periods';
 import type { Period } from './summary';
 
 /** Mexican Spanish texts of Finanzas › Resumen (#1111). */
@@ -14,18 +14,6 @@ export const SUMMARY_ES = {
   },
   costs: { supplies: 'Insumos', payroll: 'Nómina', expenses: 'Gastos', fees: 'Comisiones' },
   total: 'Total',
-  periods: {
-    day: 'Hoy',
-    week: 'Esta semana',
-    'last-week': 'Semana pasada',
-    month: 'Este mes',
-    'last-month': 'Mes pasado',
-    year: 'Este año',
-  } satisfies Record<Exclude<Period, 'custom'>, string>,
-  compare: {
-    previous: 'Periodo anterior',
-    year: 'Año pasado',
-  } satisfies Record<Exclude<CompareMode, 'custom'>, string>,
   /** A figure of the compared period and its difference (#2059). */
   before: {
     was: (value: string) => `Antes ${value}`,

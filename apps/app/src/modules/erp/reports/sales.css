@@ -1,0 +1,82 @@
+/* Reportes › Ventas (#2062). The figures and the charts are Finanzas' board. */
+.sales-figures .is-sales {
+  grid-column: 1 / -1;
+}
+.board-block.is-tickets {
+  --tint: var(--block-tickets);
+  order: 2;
+}
+.board-block.is-average {
+  --tint: var(--block-average);
+  order: 2;
+}
+.board-charts.sales-charts:has(> .board-chart) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+.sales-charts .board-plot {
+  height: 190px;
+}
+.sales-limit {
+  margin: 0;
+  padding: 16px;
+  color: var(--muted-foreground);
+}
+.finance > .sales-limit {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.sales-by {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.sales-by-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 14px 16px;
+}
+.sales-by-head h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.sales-by .stack,
+.sales-by .finance-skeleton {
+  padding: 0 16px 16px;
+}
+.sales-name {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 16px;
+  overflow-wrap: anywhere;
+}
+.sales-table tfoot th {
+  font-weight: 400;
+}
+/* the name takes what the two figures leave */
+.sales-table :is(td, thead th + th) {
+  width: 1%;
+}
+.sales-name .grow-bar {
+  --grow-height: 12px;
+}
+@media (min-width: 720px) {
+  .board-blocks.sales-figures {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .sales-figures .board-block.board-block {
+    grid-column: span 4;
+  }
+}
+@media (max-width: 719px) {
+  .sales-name {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sales-name .grow-bar {
+    --grow-height: 8px;
+  }
+}

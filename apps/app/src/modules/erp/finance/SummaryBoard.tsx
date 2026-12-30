@@ -1,4 +1,4 @@
-import { type CSSProperties, useId, useState } from 'react';
+import { type CSSProperties, useId } from 'react';
 import type { StatementPeriod } from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { SlidePanel } from '../../../ui/SlidePanel';
@@ -13,16 +13,14 @@ import {
   datesShort,
   exactPesos,
   marginText,
-  labelHalf,
-  labelStep,
   periodLabels,
-  plot,
   saidDifference,
   saidPoints,
   signedPesos,
 } from './board';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
+import { LineChart } from '../LineChart';
 import { B } from './breakdownStrings';
 import { longDay, upper } from './daily';
 import { monthLabel } from './expenses/month';
@@ -159,21 +157,6 @@ function Amount({ text, testId }: { text: string; testId?: string }) {
   );
 }
 
-/** A smooth line that is flat at each point, so it never goes past a day's own figure. */
-const curve = (points: readonly (readonly [number, number])[]): string =>
-  points
-    .map(([x, y], i) => {
-      const before = points[i - 1];
-      if (before === undefined) return `M${x} ${y}`;
-      const middle = (before[0] + x) / 2;
-      return `C${middle} ${before[1]} ${middle} ${y} ${x} ${y}`;
-    })
-    .join('');
-
-/** The chart on a 320 px phone, and from where it is wide (`board.css`, `.board-days`). */
-const NARROW = 230;
-const WIDE = 480;
-
 /**
  * Sales and profit of each day, week or month of the period, as two lines. Each one is a button
  * as tall as the chart that opens its figures. A loss goes under the zero line, with its minus
@@ -193,155 +176,40 @@ export function LinesChart({
   before: { dates: string; points: readonly (ComparedPoint | null)[] } | null;
   onOpen: (period: StatementPeriod) => void;
 }) {
-  const id = useId();
-  /** The one the keyboard is on, or else under the pointer, says its two figures. */
-  const [over, setOver] = useState<number | null>(null);
-  const [focused, setFocused] = useState<number | null>(null);
-  const at = focused ?? over;
-  const figures = periods.map((p) => [p.lines.net_sales, p.lines.net_profit] as const);
-  const past = (before?.points ?? []).flatMap((p, i) => (p === null ? [] : [{ i, ...p }]));
-  const scale = plot([...figures, ...past.map((p) => [p.sales, 0] as const)]);
-  const x = (i: number) => ((i + 0.5) / periods.length) * 100;
-  const line = (which: 0 | 1) => curve(figures.map((f, i) => [x(i), 100 - scale.at(f[which])]));
-  const sales = figures.map(([sold]): number => sold);
-  const profits = figures.map(([, profit]): number => profit);
-  const low = Math.min(...profits);
-  const labels =
-    at === null
-      ? [
-          { i: sales.indexOf(Math.max(...sales)), which: 0 },
-          { i: profits.indexOf(Math.max(...profits)), which: 1 },
-          ...(low < 0 && profits.length > 1 ? [{ i: profits.indexOf(low), which: 1 }] : []),
-        ]
-      : [
-          { i: at, which: 0 },
-          { i: at, which: 1 },
-        ];
   const names = periodLabels(periods, unit, today);
-  // the last one always says its name: it is the one that can be short, or today
-  const says = (i: number, width: number) =>
-    (periods.length - 1 - i) % labelStep(names, width) === 0;
   return (
-    <section className="board-chart card card-glass" aria-labelledby={id}>
-      <div className="board-chart-head">
-        <h2 id={id}>
-          {T.chart.both} por {T.chart.by[unit]}
-        </h2>
-        <p aria-hidden="true">
-          <span className="is-sales">{T.board.sales}</span>
-          <span className="is-profit">{T.board.profit}</span>
-          {before !== null && <span className="is-before">{T.before.line(before.dates)}</span>}
-        </p>
-      </div>
-      <div className="board-plot" data-testid="chart">
-        <div className="board-lines" aria-hidden="true">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-            {([0, 1] as const).map((which) => (
-              <g key={which} className={which === 0 ? 'is-sales' : 'is-profit'}>
-                <path className="board-area" d={`${line(which)}V${100 - scale.zero}H${x(0)}Z`} />
-                <path className="board-line" d={line(which)} />
-              </g>
-            ))}
-            {past.length > 0 && (
-              <path
-                className="board-line is-before"
-                data-testid="before-line"
-                d={
-                  // one point alone is a short dash
-                  past.length === 1
-                    ? past.map((p) => `M${x(p.i) - 3} ${100 - scale.at(p.sales)}h6`).join('')
-                    : curve(past.map((p) => [x(p.i), 100 - scale.at(p.sales)]))
-                }
-              />
-            )}
-          </svg>
-          {scale.zero > 0 && (
-            <span className="board-zero" style={{ bottom: `${scale.zero}%` }}>
-              $0
-            </span>
-          )}
-          {figures.flatMap((f, i) =>
-            f.map((value, which) => (
-              <i
-                key={`${i}-${which}`}
-                className={
-                  which === 0 ? 'is-sales' : isLoss(value) ? 'is-profit is-loss' : 'is-profit'
-                }
-                style={{ left: `${x(i)}%`, bottom: `${scale.at(value)}%` }}
-              />
-            )),
-          )}
-          {labels.map(({ i, which }) => {
-            const value = figures[i]?.[which] ?? 0;
-            const y = scale.at(value);
-            // the profit goes under its point, away from the sales, where there is room for it
-            const under = which === 1 && (value < 0 || y > 16);
-            return (
-              <b
-                key={`${i}-${which}`}
-                className={`mono ${which === 0 ? 'is-sales' : 'is-profit'}${value < 0 ? ' is-loss' : ''}${under ? ' is-under' : ''}`}
-                style={{ '--x': `${x(i)}%`, bottom: `${y}%` } as CSSProperties}
-              >
-                {signedPesos(value)}
-              </b>
-            );
-          })}
-        </div>
-        <div
-          className="board-days"
-          onPointerLeave={() => {
-            setOver(null);
-          }}
-        >
-          {periods.map((p, i) => {
-            const name = names[i] ?? '';
-            const [sales, profit] = [p.lines.net_sales, p.lines.net_profit];
-            const then = before?.points[i] ?? null;
-            return (
-              <button
-                key={p.start}
-                type="button"
-                aria-haspopup="dialog"
-                aria-label={[
-                  T.chart.point(name, signedPesos(sales), signedPesos(profit), isLoss(profit)),
-                  ...(then === null
-                    ? []
-                    : [T.before.point(datesShort(then), signedPesos(then.sales))]),
-                ].join('. ')}
-                onPointerEnter={() => {
-                  setOver(i);
-                }}
-                onFocus={(e) => {
-                  // a tap leaves the focus too; the pointer still chooses then
-                  if (e.currentTarget.matches(':focus-visible')) setFocused(i);
-                }}
-                onBlur={() => {
-                  setFocused(null);
-                }}
-                onClick={() => {
-                  onOpen(p);
-                }}
-              >
-                <span
-                  className={[!says(i, NARROW) && 'not-narrow', !says(i, WIDE) && 'not-wide']
-                    .filter(Boolean)
-                    .join(' ')}
-                  style={
-                    {
-                      '--from': `${(i / periods.length) * 100}cqw`,
-                      '--to': `${x(i)}cqw`,
-                      '--half': `${labelHalf(name)}px`,
-                    } as CSSProperties
-                  }
-                >
-                  {name}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </section>
+    <LineChart
+      title={`${T.chart.both} por ${T.chart.by[unit]}`}
+      lines={[
+        { tone: 'sales', label: T.board.sales, values: periods.map((p) => p.lines.net_sales) },
+        { tone: 'profit', label: T.board.profit, values: periods.map((p) => p.lines.net_profit) },
+      ]}
+      before={
+        before && {
+          label: T.before.line(before.dates),
+          values: before.points.map((p) => p?.sales ?? null),
+        }
+      }
+      names={names}
+      format={signedPesos}
+      say={(i) => {
+        const [sales, profit] = [periods[i]?.lines.net_sales, periods[i]?.lines.net_profit];
+        const then = before?.points[i] ?? null;
+        return [
+          T.chart.point(
+            names[i] ?? '',
+            signedPesos(sales ?? 0),
+            signedPesos(profit ?? 0),
+            isLoss(profit ?? 0),
+          ),
+          ...(then === null ? [] : [T.before.point(datesShort(then), signedPesos(then.sales))]),
+        ].join('. ');
+      }}
+      onOpen={(i) => {
+        const period = periods[i];
+        if (period !== undefined) onOpen(period);
+      }}
+    />
   );
 }
 
