@@ -293,7 +293,7 @@ export function Review({
     save(async () => {
       const { id } = purchase;
       const counted = { ...recount };
-      let sent = doubt || orders.length > 0 ? ofOrder : ofTaken(near.data);
+      const sent = doubt || orders.length > 0 ? ofOrder : ofTaken(near.data);
       // A save in doubt that did arrive goes again as it went, though things are not the same by
       // now. One that did not is saved as any other; if it arrives late, the server refuses the
       // second one while something that it cancels still stands.
@@ -307,25 +307,24 @@ export function Review({
           },
         ));
       if (!again) {
+        if (doubt) keep({ doubt: false }); // nothing was saved, whatever comes next
         const now = await readNear();
         const typedNow = twinsOf(answers, now.typed).flat();
         const repeats = typedNow.some((t) => same[t.purchase.id] === undefined);
-        const cancelled =
+        const changed =
           sent?.offered === '' &&
-          taken(now.typed, same).some((t) => t.purchase.purchase_order_id === sent?.id) &&
-          !now.orders.some((o) => o.id === sent?.id);
+          taken(now.typed, same).some((t) => t.purchase.purchase_order_id === sent.id) &&
+          JSON.stringify(ofTaken(now)) !== JSON.stringify(sent);
         if (
           repeats ||
-          cancelled ||
+          changed ||
           seenAs(askable(now)) !==
             (sent === null || sent.offered === '' ? seenAs([]) : sent.offered)
         ) {
           near.change(() => now);
-          keep({ doubt: false });
           setLate(repeats ? M.nueva : T.suPedido.cambio);
           throw new Error('something changed while this was open');
         }
-        if (sent?.offered === '') sent = ofTaken(now);
         // What was counted since already has these goods, and the invoice adds them to it.
         for (const typedId of repeated) {
           const typed = await api.call('getPurchase', { path: { id: typedId } });
@@ -380,6 +379,26 @@ export function Review({
           duration: Infinity,
           action: { label: M.entendido, onClick: () => undefined },
         });
+      }
+      if (again) {
+        // it was saved a while ago: what somebody typed since was never asked about
+        void readNear()
+          .then(({ typed }) => {
+            const twice = rows.filter(({ a }) =>
+              typed.some(
+                (t) =>
+                  a.what === 'ingredient' &&
+                  t.ingredientId === a.id &&
+                  same[t.purchase.id] === undefined,
+              ),
+            );
+            if (twice.length === 0) return;
+            toast.warning(M.sigue([...new Set(twice.map(({ i }) => i?.name ?? ''))]), {
+              duration: Infinity,
+              action: { label: M.entendido, onClick: () => undefined },
+            });
+          })
+          .catch(() => undefined); // the invoice is saved all the same
       }
       onSaved();
       leave();

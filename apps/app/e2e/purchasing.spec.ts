@@ -1088,6 +1088,19 @@ test('a delivery of another supplier is not asked about (TM-2232)', async ({ pag
   expect(await order.now()).toEqual(['pending', 20_000, 0]);
 });
 
+/** Saves, and the request does not arrive: it comes back, to be sent late. */
+async function holdTheSave(page: Page) {
+  let slow = { url: '', data: {} };
+  await page.route('**/v1/purchases/*/confirm', (route) => {
+    slow = { url: route.request().url(), data: route.request().postDataJSON() as object };
+    return route.abort();
+  });
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
+  await page.unrouteAll();
+  return slow;
+}
+
 test('a save that did not arrive is not said, nor sent, as it is not (TM-2232)', async ({
   page,
 }) => {
@@ -1097,14 +1110,7 @@ test('a save that did not arrive is not said, nor sent, as it is not (TM-2232)',
   const had = await onHand(page, first);
   await upload(page, dated(first.day));
   await answerAll(page);
-  let slow = { url: '', data: {} };
-  await page.route('**/v1/purchases/*/confirm', (route) => {
-    slow = { url: route.request().url(), data: route.request().postDataJSON() as object };
-    return route.abort();
-  });
-  await click(page, 'Guardar compra');
-  await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
-  await page.unrouteAll();
+  const slow = await holdTheSave(page);
   await openPlace(page, 'Reportes');
   await typeJitomate(page); // somebody else
   await openPlace(page, 'Inventario');
@@ -1144,6 +1150,85 @@ test('a save that did not arrive is saved once what was typed is answered (TM-22
   await click(page, 'Guardar compra');
   await expect(page.getByText('Compra guardada')).toBeVisible();
   expect(await onHand(page, typed)).toBe(had);
+});
+
+for (const reads of [true, false]) {
+  test(`a late save and goods typed meanwhile are both said, ${reads ? 'read' : 'not read'} again (TM-2232)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPurchases(page);
+    const first = await typeJitomate(page);
+    await page.request.post(`/v1/purchases/${first.id}/reverse`, { headers: AUTH });
+    const had = await onHand(page, first);
+    await upload(page, dated(first.day));
+    await answerAll(page);
+    const slow = await holdTheSave(page);
+    await openPlace(page, 'Reportes');
+    await typeJitomate(page); // somebody else
+    const late = await page.request.post(slow.url, { headers: AUTH, data: slow.data });
+    expect(late.ok()).toBe(true);
+    await openPlace(page, 'Inventario');
+    await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
+    if (!reads) await page.route('**/v1/purchases?*', (route) => route.abort());
+    await click(page, 'Guardar compra');
+    await expect(page.getByText('Compra guardada')).toBeVisible();
+    expect(await onHand(page, first)).toBe(had + 40_000);
+    const both = page.getByText(
+      'Lo que se anotó a mano de Jitomate sigue igual, y la factura se sumó. Revísalo en Compras.',
+    );
+    if (!reads) {
+      await expect(both).toHaveCount(0);
+      return;
+    }
+    await expect(both).toBeVisible();
+    await look(page, 'tarde-cel');
+    await click(page, 'Entendido');
+    await expect(both).toHaveCount(0);
+  });
+}
+
+for (const retry of [false, true]) {
+  test(`the order of a delivery reads differently, ${retry ? 'after no answer' : 'at once'} (TM-2232)`, async ({
+    page,
+  }) => {
+    await openPurchases(page);
+    const order = await orderOf1042(page, '25');
+    const apart = await order.receive('1');
+    await order.receive('20');
+    await upload(page, xml('1042'));
+    await answerAll(page);
+    const asks = page.locator('.buy-ask');
+    await expect(asks).toContainText('anotaste 20 kg de Jitomate'); // the newest first
+    await click(page, 'Sí, es lo mismo');
+    await expect(asks).toContainText('anotaste 1 kg de Jitomate');
+    await click(page, 'No, llegó aparte');
+    if (retry) await holdTheSave(page);
+    await page.request.post(`/v1/purchases/${apart.id}/reverse`, { headers: AUTH });
+    const had = await onHand(page, order);
+    await click(page, 'Guardar compra');
+    await expect(page.getByRole('alert').getByText(CHANGED)).toBeVisible();
+    await expect(page.getByText('Todo aclarado')).toBeVisible();
+    expect(await order.now()).toEqual(['pending', 20_000, 5_000]);
+    await click(page, 'Guardar compra');
+    await expect(page.getByText('Compra guardada')).toBeVisible();
+    expect(await onHand(page, order)).toBe(had);
+  });
+}
+
+test('a save that did not arrive can be changed though the rest does not load (TM-2232)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  await upload(page, xml('1042'));
+  await answerAll(page);
+  await holdTheSave(page);
+  await page.route('**/v1/purchases?*', (route) => route.abort());
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('button', { name: 'Cambiar JITOM SALAD 10K' })).toBeEnabled();
+  await page.unrouteAll();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
 });
 
 test('what changes in the order of a delivery is not saved over (TM-2232)', async ({ page }) => {

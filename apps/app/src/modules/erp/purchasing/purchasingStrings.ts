@@ -129,6 +129,8 @@ export const PURCHASING_ES = {
       return `${names.length === 1 && name !== undefined ? short(name) : 'Lo demás'} se queda igual`;
     },
     nueva: 'Mientras revisabas se anotó a mano uno de estos productos. Contesta para guardar.',
+    sigue: (names: readonly string[]) =>
+      `Lo que se anotó a mano de ${new Intl.ListFormat('es-MX').format(names.map(short))} sigue igual, y la factura se sumó. Revísalo en Compras.`,
     entendido: 'Entendido',
     contar: (names: readonly string[]) =>
       `Vuelve a contar ${new Intl.ListFormat('es-MX').format(names.map(short))}, porque la factura se sumó a tu último conteo.`,
