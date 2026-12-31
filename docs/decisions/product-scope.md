@@ -6,6 +6,7 @@ Owner: both founders.
 
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
+- 2026-12-30: comparing in Finanzas says "Datos desde el 15 nov" and no difference when the older period starts before the first sale, or before a location that opened since (#2233, contract and migration, on main once its PR merges).
 - 2026-12-30: #2238 (in progress, branch `TM-2238`): Reportes shows up to 366 days (by day, week or month) with one request per period; the 92-day limit of TM-2062 is gone ([money](money.md)).
 - 2026-12-30: #2237 (in progress, branch `TM-2237`): Reportes adds Forma de pago and aligns Platillo with the sales total.
 - 2026-12-30: Finanzas flags missing payroll in either period and keeps the signed profit difference in neutral text (#2234, on main once its PR merges).
@@ -84,6 +85,22 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   - Point 7 changes. "Platillo" now counts refunds on their own business date, like the sales total. "Vendidos" counts paid units sold in the selected dates less returns of those units in the same period. Refunding an earlier sale changes only the amount.
   - (proposed) Installed tablets keep the original "Lo más vendido hoy" ranking.
 - Links: [#2237](https://github.com/ta-mal/tamal/issues/2237), [money rules](money.md#2026-12-30--sales-by-payment-method-and-the-day-of-a-dish-refund-tm-2237).
+
+### 2026-12-30 · Finanzas does not compare with days before the first data (TM-2233)
+
+- Status: active
+- Decided by: Arturo (issue #2233, and in the session on 2026-12-30 for points 2 and 3, which replace the issue's "first sale, expense or payroll" and "the one that started last"). The points marked (proposed) are the TM-2233 branch's. ERMO has not reviewed any of it.
+- Why: a restaurant that started on 15 November seems to sell twice as much in December, because November holds half a month.
+- What it means:
+  1. The server says since when there is data (`IncomeStatement.data_since`), so "no history yet" and "closed" stop reading the same. When the older period starts before it, the page says "Datos desde el 15 nov" and gives no difference. It never cuts the period by itself.
+  2. A location has data since its first sale (Soft Restaurant's too). Its expenses and payroll set the date only when it has never sold. Recurring expenses never set it.
+  3. With every location, one that opened later counts only in the periods in which it was already open: opening one in November does not block September against August. When its first data falls inside the older period, that period is partial and the page says so.
+  4. (proposed) When the newer period has a location that the older one does not (November against October), the growth would be the new location's. The page says the date it started and gives no difference; each location can still be compared by itself.
+  5. (proposed) A sale is one the statement counts. An open, held, left-out, cancelled or voids-only bill is not one, nor is an imported day of zeros.
+  6. Nothing is compared against a period with no sales: it says "Sin ventas", whether it was closed or had only costs. The period on screen may have none and still be compared, because selling nothing after having sold is a real drop. "Sin datos" is for a period before the first data with nothing recorded, costs included.
+  7. (proposed) One notice at a time: this one, then no sales, then missing costs, then payroll. The day counts are left out too, since nothing is compared.
+  8. (proposed) Each figure says "Antes —" beside "Datos desde" and "Sin ventas". The date says its year unless it, both periods and today are of the same one.
+- Links: #2233, #2059, #2234, `supabase/migrations/20261230180000_income_statement_data_since.sql`, `apps/app/src/modules/erp/finance/periods.ts`, `apps/api/tests/pos/test_income_statement_since_db.py`.
 
 ### 2026-12-30 · Finanzas warns of missing payroll when comparing periods (TM-2234)
 
@@ -270,7 +287,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-30 · Finanzas: comparing two periods (TM-2059)
 
-- Status: active
+- Status: active; point 5 superseded by [Finanzas does not compare with days before the first data (TM-2233)](#2026-12-30--finanzas-does-not-compare-with-days-before-the-first-data-tm-2233)
 - Decided by: Arturo (issue #2059); the points marked (proposed) are the TM-2059 branch's.
 - Why: a comparison is useful when somebody asks for it, and only if both sides are alike.
 - What it means:

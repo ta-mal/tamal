@@ -13,6 +13,7 @@ import {
   datesShort,
   exactPesos,
   marginText,
+  notCompared,
   periodLabels,
   saidDifference,
   saidPoints,
@@ -48,7 +49,8 @@ function Before({
   tone?: 'good' | 'bad' | undefined;
 }) {
   if (against.lines === null) return <span className="board-before">{T.before.was('…')}</span>;
-  if (!compares(against, isSales)) return <span className="board-before">{T.before.noData}</span>;
+  if (!compares(against, isSales))
+    return <span className="board-before">{notCompared(against)}</span>;
   return (
     <span className="board-before">
       <span>{T.before.was(was)}</span>{' '}

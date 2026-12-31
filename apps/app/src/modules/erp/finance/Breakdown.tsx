@@ -4,7 +4,7 @@ import { SlidePanel } from '../../../ui/SlidePanel';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
 import { PanelRows } from './SummaryBoard';
-import { type Against, compares, saidDifference, signedPesos } from './board';
+import { type Against, compares, notCompared, saidDifference, signedPesos } from './board';
 import { B as T } from './breakdownStrings';
 import { breakEven, type DetailRow, type Kinds, primeCost, statementRows } from './statement';
 import { SUMMARY_ES as S } from './summaryStrings';
@@ -132,7 +132,7 @@ function Cells({
       <td className={amount}>
         {signedPesos(r.value)}
         <span className="finance-under">
-          {has ? S.before.was(signedPesos(r.previous)) : S.before.noData}
+          {has ? S.before.was(signedPesos(r.previous)) : notCompared(against)}
         </span>
       </td>
       <td className={`num mono${tone}`}>{has ? more : '—'}</td>

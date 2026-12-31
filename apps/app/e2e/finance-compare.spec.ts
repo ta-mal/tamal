@@ -74,6 +74,19 @@ const NOTHING = {
   net_profit: 0,
   net_margin_pct: null,
 };
+/** The first day that the statements from 28 December on say. */
+const changeSince = (page: Page, date: string) =>
+  page.route(STATEMENT, async (route) => {
+    if (startOf(route.request().url()) < '2026-12-28') return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as Statement;
+    body.total.quality.missing_es = [];
+    body.data_since = date;
+    return route.fulfill({ response, json: body });
+  });
+const setNothing = ({ total, periods }: Statement) => {
+  for (const { lines } of [total, ...periods]) Object.assign(lines, NOTHING);
+};
 
 const from = (page: Page) => page.getByLabel('Desde', { exact: true });
 const to = (page: Page) => page.getByLabel('Hasta', { exact: true });
@@ -177,8 +190,9 @@ test('C3: 28 days against 31 go per day, and it says so', async ({ page }) => {
 test('C4: a period with nothing recorded says "Sin datos", with no difference', async ({
   page,
 }) => {
-  await changeBefore(page, '2026-12-28', ({ total, periods }) => {
-    for (const { lines } of [total, ...periods]) Object.assign(lines, NOTHING);
+  await changeBefore(page, '2026-12-28', (body) => {
+    setNothing(body);
+    body.data_since = '2026-12-28';
   });
   await openSummary(page);
   await compare(page);
@@ -200,6 +214,113 @@ test('a period that only had costs says it sold nothing, with no difference', as
   await compare(page);
   await expect(note(page)).toHaveText('Sin ventas: 21 – 23 dic 2026');
   await expect(said(page).locator('b')).toHaveCount(0);
+});
+
+test.describe('since when there is data (#2233)', () => {
+  for (const [width, height] of [
+    [1180, 820],
+    [390, 844],
+    [320, 640],
+  ] as const)
+    test(`C1: a month that began before it says the date and no difference, at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await changeBefore(page, '2026-12-01', (body) => {
+        setTotal(body, 9_000_000, 3_000_000);
+        body.data_since = '2026-11-15';
+        // only one notice: not the payroll too
+        body.total.quality.missing_es = ['Falta la nómina del 15 al 30 de noviembre'];
+      });
+      await openSummary(page);
+      await pickPeriod(page, 'Este mes');
+      await compare(page);
+      await expect(note(page)).toHaveText('Datos desde el 15 nov');
+      await expect(said(page)).toHaveText(Array<string>(4).fill('Antes —'));
+      await expect(said(page).locator('b')).toHaveCount(0);
+      await expect(line(page)).toHaveCount(0);
+      await expect(otherFrom(page)).toHaveValue('2026-11-01');
+      await animationsEnded(page);
+      expect(await outside(page)).toEqual([]);
+      expect(await cutFields(page)).toEqual([]);
+      expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      const shot = async (what: string) => {
+        if (SHOTS !== undefined)
+          await page.screenshot({ path: `${SHOTS}/2233-${what}-${width}.png` });
+      };
+      await shot('datos-desde');
+      await openAccount(page);
+      await expect(page.getByRole('dialog')).toContainText('Datos desde el 15 nov');
+      const table = page.locator('.finance-table');
+      await expect(table.locator('[data-row="net_sales"] td').first()).toContainText('Antes —');
+      for (const row of ['net_sales', 'net_profit'])
+        await expect(table.locator(`[data-row="${row}"] td`).last()).toHaveText('—');
+      await expect(table).not.toContainText(/Antes [$−]|[+−]\$/);
+      await shot('cuenta');
+    });
+
+  for (const [what, date, costs, notice] of [
+    ['closed inside the history', '2026-11-15', 0, 'Sin ventas: 21 – 23 dic 2026'],
+    ['only costs, before the first sale', '2026-12-28', 900_000, 'Sin ventas: 21 – 23 dic 2026'],
+  ] as const)
+    test(`C3: ${what}, it says it sold nothing and never compares with zero`, async ({ page }) => {
+      await changeBefore(page, '2026-12-28', (body) => {
+        setNothing(body);
+        Object.assign(body.total.lines, { payroll: costs, net_profit: -costs });
+        body.data_since = date;
+      });
+      await changeSince(page, date);
+      await openSummary(page);
+      await compare(page);
+      await expect(note(page)).toHaveText(notice);
+      await expect(said(page)).toHaveText(Array<string>(4).fill('Antes —'));
+      await expect(page.locator('.finance')).not.toContainText('Sin datos');
+      await expect(line(page)).toHaveCount(0);
+    });
+
+  test('C5: a branch that opened in between blocks "Todas", not another branch', async ({
+    page,
+  }) => {
+    // the statement of the first period counts it; the compared one ended before it opened
+    await changeBefore(page, '2026-12-28', (body) => {
+      setTotal(body, 10_000_000, 3_000_000);
+      body.data_since = '2026-12-01';
+    });
+    await changeSince(page, '2026-12-28');
+    await page.route(/income-statement\?.*location_id=/, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as Statement;
+      body.total.quality.missing_es = [];
+      body.data_since = '2026-12-01';
+      await route.fulfill({ response, json: body });
+    });
+    await openSummary(page);
+    await compare(page);
+    await expect(note(page)).toHaveText('Datos desde el 28 dic');
+    await expect(said(page).locator('b')).toHaveCount(0);
+    await page.getByLabel('Sucursal', { exact: true }).selectOption({ index: 1 });
+    await expect(profit(page)).toHaveText(/^Antes \$/);
+    await expect(note(page)).toBeEmpty();
+  });
+
+  for (const since of [null, undefined])
+    test(`C6: ${since === null ? 'with nothing recorded' : 'an API without the date'} it is as before`, async ({
+      page,
+    }) => {
+      await page.route(STATEMENT, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as Statement;
+        if (startOf(route.request().url()) < '2026-12-28') setNothing(body);
+        if (since === null) body.data_since = null;
+        else delete body.data_since;
+        await route.fulfill({ response, json: body });
+      });
+      await openSummary(page);
+      await compare(page);
+      await expect(note(page)).toHaveText('Sin datos: 21 – 23 dic 2026');
+      await expect(said(page)).toHaveText(Array<string>(4).fill('Sin datos'));
+    });
 });
 
 test.describe('missing payroll (#2234)', () => {

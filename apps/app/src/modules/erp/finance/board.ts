@@ -189,6 +189,11 @@ export interface Against {
 /** Whether a figure has one to compare with: the sales do without costs, never without data. */
 export const compares = ({ gap }: Against, isSales: boolean): boolean =>
   gap === null || gap === 'payroll' || (isSales && (gap === 'no-costs' || gap === 'part-costs'));
+/** What a figure says instead; "Sin datos" only when the period has none (#2233). */
+export const notCompared = ({ gap }: Against): string =>
+  gap === 'part-history' || gap === 'no-sales'
+    ? SUMMARY_ES.before.notCompared
+    : SUMMARY_ES.before.noData;
 
 /** Each missing item refers to its full selected period in the comparison. */
 export function comparisonNote(
@@ -196,8 +201,19 @@ export function comparisonNote(
   now: DateRange,
   before: DateRange,
   days: UnevenDays | null,
+  today: string,
 ): string | null {
   const notes: string[] = [];
+  if (found?.since !== undefined) {
+    const day = found.since;
+    const sameYear = [today, now.start, before.start].every(
+      (d) => d.slice(0, 4) === day.slice(0, 4),
+    );
+    // nothing is compared, so the day counts have nothing to say
+    return SUMMARY_ES.gap[found.gap](
+      sameYear ? dayMonth(day) : datesText({ start: day, end: day }),
+    );
+  }
   if (found !== null) {
     const dates =
       found.side === 'both'

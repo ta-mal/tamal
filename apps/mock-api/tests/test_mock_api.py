@@ -392,6 +392,15 @@ def test_the_daily_profits_of_any_current_window_add_up_to_the_dashboards() -> N
     )
 
 
+def test_the_statement_says_since_when_there_is_data() -> None:
+    # TM-2233: the demo has figures for any dates, so no comparison starts before it
+    for start, end in (("2026-12-14", "2026-12-19"), ("2023-12-01", "2024-11-30")):
+        body = client.get(
+            "/v1/finance/income-statement", params={"start": start, "end": end}
+        ).json()
+        assert body["data_since"] == "2020-01-01"
+
+
 def test_the_demo_adds_up() -> None:
     statement = client.get("/v1/finance/income-statement", params=WEEK).json()["total"]["lines"]
     # TM-1356: waste is a cost of sales; the dashboard's gross margin is the statement's

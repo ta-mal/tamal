@@ -249,7 +249,7 @@ describe('compared with another period', () => {
     change: string,
   ) {
     const found = gapOf(now, before);
-    expect(comparisonNote(found, now, before, null)).toBe(notice);
+    expect(comparisonNote(found, now, before, null, '2026-12-30')).toBe(notice);
     const markup = renderToStaticMarkup(
       createElement(Blocks, {
         total: now,
@@ -305,7 +305,7 @@ describe('compared with another period', () => {
       'Sin costo de lo vendido ni comisiones del 28 al 30 de diciembre (ventas importadas de Soft Restaurant)',
     ];
     before.quality.missing_es = ['Falta la nómina del 21 al 23 de diciembre'];
-    expect(comparisonNote(gapOf(now, before), now, before, null)).toBe(
+    expect(comparisonNote(gapOf(now, before), now, before, null, '2026-12-30')).toBe(
       'Sin costos: 28 – 30 dic 2026',
     );
   });
@@ -313,9 +313,48 @@ describe('compared with another period', () => {
     const now = period('2025-12-28', '2026-01-03');
     const before = period('2025-12-01', '2025-12-03');
     now.quality.missing_es = ['Falta la nómina del 1 de enero'];
-    expect(comparisonNote(gapOf(now, before), now, before, [7, 3])).toBe(
+    expect(comparisonNote(gapOf(now, before), now, before, [7, 3], '2026-12-30')).toBe(
       'Falta nómina: 28 dic 2025 – 3 ene 2026 · 7 contra 3 días',
     );
+  });
+  it('says since when there is data, alone, and the figures say no difference', () => {
+    const now = period('2026-12-01', '2026-12-30');
+    const before = period('2026-11-01', '2026-11-30');
+    const found = gapOf(now, before, '2026-11-15');
+    // no "30 contra 28 días" beside it: nothing is compared
+    expect(comparisonNote(found, now, before, [30, 28], '2026-12-30')).toBe(
+      'Datos desde el 15 nov',
+    );
+    for (const gap of ['part-history', 'no-sales'] as const) {
+      const markup = renderToStaticMarkup(
+        createElement(Blocks, {
+          total: now,
+          against: { lines: before.lines, gap, days: null },
+          onAccount: () => undefined,
+        }),
+      );
+      expect(markup.match(/Antes —/g)).toHaveLength(4);
+      expect(markup).not.toMatch(/<b[ >]|Sin datos/);
+    }
+  });
+  it.each([
+    // now, before, since, today
+    ['2026-12-01', '2025-12-01', '2026-11-15', '2026-12-30', '15 nov 2026'],
+    ['2026-12-01', '2025-11-01', '2025-11-15', '2026-12-30', '15 nov 2025'],
+    ['2025-12-01', '2025-11-01', '2025-11-15', '2026-12-30', '15 nov 2025'],
+    ['2027-01-01', '2026-12-01', '2026-12-10', '2027-01-20', '10 dic 2026'],
+    ['2026-12-01', '2026-11-01', '2026-11-15', '2026-12-30', '15 nov'],
+  ])('says the year unless everything is of this one: %s, %s', (now, before, since, today, day) => {
+    const at = (start: string) => period(start, start);
+    expect(
+      comparisonNote(
+        { gap: 'part-history', side: 'before', since },
+        at(now),
+        at(before),
+        null,
+        today,
+      ),
+    ).toBe(`Datos desde el ${day}`);
   });
   it('says the difference in whole pesos with its sign, and "Igual" when there is none', () => {
     expect(saidDifference(18_450_000, 17_120_000, null)).toBe('+$13,300');

@@ -43,6 +43,7 @@ interface Lines {
   net_margin_pct: string | null;
 }
 export interface Statement {
+  data_since?: string | null;
   periods: { start: string; end: string; lines: Lines }[];
   total: { lines: Lines; quality: { missing_es: string[] } };
 }
