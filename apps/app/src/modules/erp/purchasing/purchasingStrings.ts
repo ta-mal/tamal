@@ -137,7 +137,8 @@ export const PURCHASING_ES = {
   suPedido: {
     pregunta: '¿Es de este pedido?',
     uno: (day: string, goods: readonly string[]) => `${day}: ${goods.join(', ')}`,
-    de: (qty: string, name: string) => `${qty} de ${short(name)}`,
+    de: (qty: string, name: string, came: string | null) =>
+      `${qty} de ${short(name)}${came === null ? '' : ` (recibido ${came})`}`,
     ninguno: 'No es de un pedido',
     cambio: 'Mientras revisabas cambiaron tus pedidos. Contesta para guardar.',
   },

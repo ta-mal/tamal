@@ -3030,7 +3030,16 @@ export const operations = {
     tag: 'purchasing',
     tags: ['Purchasing'],
     pathParams: [],
-    queryParams: ['location_id', 'status', 'supplier_id', 'start', 'end', 'limit', 'cursor'],
+    queryParams: [
+      'location_id',
+      'status',
+      'supplier_id',
+      'deliveries_for',
+      'start',
+      'end',
+      'limit',
+      'cursor',
+    ],
     serialization: {
       explode: [],
       arrayFormat: [],

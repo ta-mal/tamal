@@ -3149,6 +3149,7 @@ export interface PurchaseSummary {
   /** As in `Purchase`: the order it is a delivery of. */
   purchase_order_id?: string | null;
   status: PurchaseStatus;
+  supplier_id?: string | null;
   supplier_name?: string | null;
   /** Centavos, >= 0. */
   total: Centavos;
@@ -3843,7 +3844,7 @@ export interface PurchaseConfirmOrderLine {
  * The order an invoice is a delivery of, as the person saw it: `409` when it is not so now.
  */
 export interface PurchaseConfirmOrder {
-  /** Of the same supplier and location, with something pending. Any other is `404`. */
+  /** With something pending, of the invoice's location and of its supplier or of none. Any other is `404`. */
   id: string;
   /**
    * Every line of the order with the `received_base` it was read with.
@@ -3870,7 +3871,7 @@ export interface PurchaseConfirm {
   /** The order this invoice is a delivery of: its goods that the order asked for count as received, the others only enter the stock. Null = of none. Not together with a `same_goods` that is a delivery of an order: that one already counts (`422`). */
   purchase_order?: PurchaseConfirmOrder | null;
   /**
-   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or another invoice took one. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.
+   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or one does not stand any more: cancelled meanwhile, or another invoice took it. 422 for one of another supplier. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.
    * @maxItems 100
    */
   same_goods?: string[];
@@ -5551,6 +5552,8 @@ export type ListPurchasesParams = {
   location_id?: string | null;
   status?: PurchaseStatus | null;
   supplier_id?: string | null;
+  /** An invoice: only what was typed by hand of an order, still stands, and may be its goods. Of its location, and of its supplier or of an order that names none. */
+  deliveries_for?: string | null;
   start?: string | null;
   end?: string | null;
   /**

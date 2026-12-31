@@ -431,7 +431,6 @@ def undo(d: Desk, purchase: Any) -> Any:
     return d.call("POST", f"/v1/purchases/{purchase['id']}/reverse")
 
 
-@pytest.mark.parametrize("undone", [False, True])
 @pytest.mark.parametrize(
     ("kilos", "says"),
     [
@@ -441,13 +440,11 @@ def undo(d: Desk, purchase: Any) -> Any:
     ],
 )
 def test_the_invoice_that_comes_later_says_what_came(
-    d: Desk, kilos: tuple[str, ...], says: tuple[str, str, str, str], undone: bool
+    d: Desk, kilos: tuple[str, ...], says: tuple[str, str, str, str]
 ) -> None:
     order = d.order()
     came = d.came(order, (0, "10", "kg", 20000))
     draft = upload(d, *kilos)
-    if undone:  # before the invoice was saved
-        assert undo(d, came).status_code == 200
     for _ in "12":  # and saved again it is the same
         assert confirm(d, draft, came).status_code == 200
         assert (d.left(order), d.on_hand()) == (says, int(says[1]))
@@ -536,16 +533,22 @@ def test_a_delivery_stays_with_the_invoice_that_stands_for_it(d: Desk) -> None:
     assert undo(d, first).status_code == 200
     assert d.left(order) == ("pending", "0", "10000", "0")
     third = upload(d, "10")  # the first one again, after it was undone
-    assert confirm(d, third, came).status_code == 200
-    assert d.left(order) == ("received", "10000", "0", "0")
+    late = confirm(d, third, came)  # cancelled with the first: nothing is left to take
+    assert error(late)[:2] == (409, "conflict") and "se canceló" in late.text
+    assert d.left(order) == ("pending", "0", "10000", "0") and d.on_hand() == 0
 
 
 def test_an_invoice_and_an_undo_at_once_agree_with_the_stock(d: Desk) -> None:
     order = d.order()
     came = d.came(order, (0, "10", "kg", 20000))
     draft = upload(d, "10")
-    d.at_once(partial(confirm, d, draft, came), partial(undo, d, came))
-    assert d.on_hand() == 10000 and d.left(order) == ("received", "10000", "0", "0")
+    got = d.at_once(partial(confirm, d, draft, came), partial(undo, d, came))
+    assert sorted(x.status_code for x in got) == [200, 409]
+    assert (d.on_hand(), d.left(order)) == (
+        (10000, ("received", "10000", "0", "0"))
+        if d.ok("GET", f"/v1/purchases/{draft['id']}")["status"] == "confirmed"
+        else (0, ("pending", "0", "10000", "0"))
+    )
 
 
 def test_a_trace_of_rounding_is_not_pending(d: Desk) -> None:
@@ -742,7 +745,7 @@ def test_2232_c3_an_order_of_somebody_else_is_refused_and_not_told(d: Desk) -> N
     }
     other = d.call("POST", URL, d.w.other, json=body).json()
     unknown = {"id": str(uuid4()), "lines": far["lines"]}
-    wrong = (d.order(supplier_id=d.supplier()), d.order(), far, other, unknown)
+    wrong = (d.order(supplier_id=d.supplier()), far, other, unknown)
     before = d.rows()
     said = set()
     for order in wrong:
@@ -999,8 +1002,9 @@ def test_2232_c7_what_was_seen_before_the_other_invoice_is_not_taken_again(d: De
     before = d.rows()
     late = save(d, both, d.tomato, p.salt, same=(p.hand,))
     assert late.status_code == 409 and "otra factura" in late.text and d.rows() == before
-    assert undo(d, tomato).status_code == 200  # not now either: the salt is in another one
-    assert save(d, both, d.tomato, p.salt, same=(p.hand,)).status_code == 409
+    assert undo(d, tomato).status_code == 200
+    late = save(d, both, d.tomato, p.salt, same=(p.hand,))  # no invoice has it, and it is gone
+    assert late.status_code == 409 and "se canceló" in late.text
     saved(d, both, d.tomato, p.salt, same=(p.rest(),))  # read again
     assert p.now() == (10000, "0.02", 6000, "0.02", 400, ALL)
 
@@ -1016,8 +1020,11 @@ def test_2232_c7_a_part_each_at_once_and_against_a_cancel(d: Desk) -> None:
     left = two if d.ok("GET", f"/v1/purchases/{two['id']}")["status"] == "draft" else one
     goods, rest = p.salt if left is two else d.tomato, p.rest()
     got = d.at_once(lambda: save(d, left, goods, same=(rest,)), lambda: undo(d, rest))
-    assert all(x.status_code in (200, 409) for x in got)
-    assert (p.now()[0], p.now()[2], p.now()[5]) == (10000, 6000, ALL)
+    assert sorted(x.status_code for x in got) == [200, 409]
+    if d.ok("GET", f"/v1/purchases/{left['id']}")["status"] == "confirmed":
+        assert (p.now()[0], p.now()[2], p.now()[5]) == (10000, 6000, ALL)
+    else:  # the rest was cancelled first, and only the other invoice stands
+        assert sorted([p.now()[0], p.now()[2]]) in ([0, 6000], [0, 10000])
 
 
 def test_2232_the_cents_of_a_part_add_up(d: Desk) -> None:
@@ -1036,3 +1043,72 @@ def test_2232_the_cents_of_a_part_add_up(d: Desk) -> None:
     kept, gone = (d.ok("GET", f"/v1/purchases/{x['id']}") for x in (rest, hand))
     assert (gone["total"], kept["total"]) == (9999, 3434)
     assert (gone["tax"], kept["tax"]) == (1379, 14)
+
+
+def test_2232_c3_a_delivery_of_another_supplier_is_not_the_same_goods(d: Desk) -> None:
+    order = d.order((d.tomato, "10", "kg"), supplier_id=d.supplier("Otro"))
+    theirs, draft = d.came(order, (0, "10", "kg", 20000)), upload(d, "4")
+    seller(d)
+    for invoice in (draft, upload(d, "4")):  # its supplier is made with the save, or was known
+        before = d.rows()
+        assert error(save(d, invoice, same=(theirs,)))[:2] == (422, "validation_error")
+        assert d.rows() == before
+    assert d.left(order) == ("received", "10000", "0", "0") and d.on_hand() == 10000
+
+
+@pytest.mark.parametrize("kilos", [("10",), ("10", "6")])
+def test_2232_c3_a_delivery_cancelled_while_the_invoice_is_reviewed(
+    d: Desk, kilos: tuple[str, ...]
+) -> None:
+    p = Part(d)
+    draft, goods = upload(d, *kilos), (d.tomato, p.salt)[: len(kilos)]
+    assert undo(d, p.hand).status_code == 200
+    before = d.rows()
+    late = save(d, draft, *goods, same=(p.hand,))
+    assert error(late)[:2] == (409, "conflict") and "se canceló" in late.text
+    assert d.rows() == before
+    saved(d, draft, *goods, order=d.read(p.order))  # asked again: it is of the order
+    assert d.on_hand() == 10000 and d.on_hand(p.salt) == (6000 if len(kilos) == 2 else 0)
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_2232_an_order_that_names_no_supplier_can_be_of_any_invoice(d: Desk, known: bool) -> None:
+    if known:
+        seller(d)
+    order = d.order((d.tomato, "8", "kg"))
+    draft = upload(d, "5")
+    for _ in "12":  # the first answer was lost
+        assert saved(d, draft, order=order)["purchase_order_id"] == order["id"]
+        assert d.on_hand() == 5000 and d.left(order) == ("pending", "5000", "3000", "0")
+    assert d.read(order)["supplier_id"] is None  # it stays as it was made
+    typed = d.came(d.read(order), (0, "3", "kg", 100))
+    saved(d, upload(d, "3"), same=(typed,))
+    assert d.on_hand() == 8000 and d.left(order) == ("received", "8000", "0", "0")
+    assert undo(d, draft).status_code == 200
+    assert d.on_hand() == 3000 and d.left(order) == ("pending", "3000", "5000", "0")
+    assert d.read(order)["supplier_id"] is None
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_2232_the_list_finds_what_was_typed_and_an_invoice_may_be(d: Desk, known: bool) -> None:
+    """The review asks about it whatever its date, and reads nothing else of the history."""
+    mine = seller(d) if known else d.supplier("Igual")
+    other = d.supplier("Otro")
+    typed = [
+        d.came(d.order((d.tomato, "9", "kg"), supplier_id=x), (0, "5", "kg", 1))
+        for x in (mine, other, None)
+    ]
+    far = d.order((d.tomato, "9", "kg"), location_id=str(d.w.loc2))
+    d.came(far, (0, "5", "kg", 1))
+    body = {"location_id": str(d.w.loc), "ingredient_id": d.tomato, "qty": "8", "unit": "kg"}
+    d.ok("POST", "/v1/inventory/receipts", 201, json=body | {"paid": 1})  # of no order
+    undo(d, d.came(d.order((d.tomato, "9", "kg"), supplier_id=mine), (0, "5", "kg", 1)))
+    saved(d, upload(d, "3"), order=d.order((d.tomato, "3", "kg")))
+    draft = upload(d, "5")
+
+    def ids(who: Any = None) -> Any:
+        answer = d.call("GET", "/v1/purchases", who, params={"deliveries_for": draft["id"]})
+        return {x["id"]: x["supplier_id"] for x in answer.json()["items"]}
+
+    assert ids() == {typed[2]["id"]: None} | ({typed[0]["id"]: mine} if known else {})
+    assert ids(d.w.other) == {}

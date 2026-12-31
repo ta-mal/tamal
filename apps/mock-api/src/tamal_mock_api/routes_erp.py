@@ -598,6 +598,13 @@ def list_purchases(
     location_id: OptionalLocation = None,
     status: Annotated[pu.PurchaseStatus | None, Query()] = None,
     supplier_id: Annotated[UUID | None, Query()] = None,
+    deliveries_for: Annotated[
+        UUID | None,
+        Query(
+            description="An invoice: only what was typed by hand of an order, still stands, and "
+            "may be its goods. Of its location, and of its supplier or of an order that names none."
+        ),
+    ] = None,
     start: Annotated[dt.date | None, Query()] = None,
     end: Annotated[dt.date | None, Query()] = None,
     limit: Limit = 50,
@@ -609,7 +616,8 @@ def list_purchases(
         for x in purchasing.summaries(held)
         if status in (None, x.status)
         and location_id in (None, x.location_id)
-        and supplier_id in (None, held.purchases[x.id].supplier_id)
+        and supplier_id in (None, x.supplier_id)
+        and (deliveries_for is None or purchasing.may_be(held, x.id, deliveries_for))
         and (start is None or x.document_date >= start)
         and (end is None or x.document_date <= end)
     ]

@@ -88,7 +88,6 @@ def test_the_list_filters_and_what_is_refused(shop: Shop) -> None:
     ask(shop, qty="0", status=422)
 
 
-@pytest.mark.parametrize("undone", [False, True])
 @pytest.mark.parametrize(
     ("asked", "typed", "says"),
     [
@@ -98,12 +97,10 @@ def test_the_list_filters_and_what_is_refused(shop: Shop) -> None:
     ],
 )
 def test_what_the_invoice_says_came_is_what_came(
-    shop: Shop, asked: str, typed: str, says: tuple[str, str, str], undone: bool
+    shop: Shop, asked: str, typed: str, says: tuple[str, str, str]
 ) -> None:
     read, order = shop.upload("1042")["purchase"], ask(shop, qty=asked)
     came = send(shop, order, typed)
-    if undone:
-        shop.call("POST", f"/purchases/{came['id']}/reverse")
     shop.confirm(read, SAYS, same=(came["id"],))
     assert left(shop, order) == says
     shop.call("POST", f"/purchases/{read['id']}/reverse")
@@ -209,7 +206,6 @@ def test_2232_an_order_that_is_not_so_any_more_saves_nothing(shop: Shop) -> None
     other = shop.call("GET", "/suppliers")["items"][0]["id"]
     stock = shop.stock(NAME)
     link(shop, read, of_the_invoice(shop, (NAME, "1"), seller=other), 404)
-    link(shop, read, ask(shop), 404)
     link(shop, read, alone, 422)
     came = send(shop, order, "1")
     link(shop, read, order, 409)
@@ -258,3 +254,39 @@ def test_2232_an_invoice_of_a_part_leaves_the_rest(shop: Shop) -> None:
     assert came() == ["0", "6000"] and shop.stock(NAME) == had[0]
     shop.call("POST", f"/purchases/{rest['id']}/reverse")
     assert came() == ["0", "0"] and shop.stock(lime) == had[1] and shop.cost(lime) == was
+
+
+def test_2232_a_delivery_of_another_supplier_or_cancelled_meanwhile(shop: Shop) -> None:
+    own = of_the_invoice(shop, (NAME, "20"))
+    other = shop.call("GET", "/suppliers")["items"][0]["id"]
+    theirs = send(shop, of_the_invoice(shop, (NAME, "20"), seller=other), "20")
+    came, read = send(shop, own, "20"), shop.upload("1042")["purchase"]
+    nobody = send(shop, ask(shop), "1")
+    listed = shop.call("GET", f"/purchases?deliveries_for={read['id']}")["items"]
+    assert [x["id"] for x in listed] == [nobody["id"], came["id"]]
+    stock = shop.stock(NAME)
+    shop.confirm(read, SAYS, 422, (theirs["id"],))
+    shop.call("POST", f"/purchases/{came['id']}/reverse")
+    no = shop.confirm(read, SAYS, 409, (came["id"],))
+    assert "se canceló" in no["error"]["message_es"] and shop.stock(NAME) == stock - 20000
+    link(shop, read, shop.call("GET", f"{URL}/{own['id']}"))  # asked again: it is of the order
+    assert left(shop, own) == ("received", "20000", "0")
+
+
+def test_2232_what_an_invoice_took_is_free_of_it_once_cancelled_but_gone(shop: Shop) -> None:
+    order = of_the_invoice(shop, (NAME, "20"))
+    came, first = send(shop, order, "20"), shop.upload("1042")["purchase"]
+    shop.confirm(first, SAYS, same=(came["id"],))
+    second = shop.upload("1057")["purchase"]
+    no = shop.confirm(second, SAYS[1:], 409, (came["id"],))
+    assert "otra factura" in no["error"]["message_es"]
+    shop.call("POST", f"/purchases/{first['id']}/reverse")
+    no = shop.confirm(second, SAYS[1:], 409, (came["id"],))
+    assert "se canceló" in no["error"]["message_es"]
+
+
+def test_2232_an_order_that_names_no_supplier_can_be_of_any_invoice(shop: Shop) -> None:
+    order, read = ask(shop, qty="25"), shop.upload("1042")["purchase"]
+    assert link(shop, read, order)["purchase_order_id"] == order["id"]
+    assert left(shop, order) == ("pending", "20000", "5000")
+    assert shop.call("GET", f"{URL}/{order['id']}")["supplier_id"] is None

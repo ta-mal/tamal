@@ -206,6 +206,7 @@ class PurchasedGood(Model):
 class PurchaseSummary(Model):
     id: UUID
     location_id: UUID
+    supplier_id: UUID | None = None
     supplier_name: str | None = None
     status: PurchaseStatus
     capture: CaptureMethod
@@ -279,7 +280,8 @@ class PurchaseConfirmOrder(Model):
     """The order an invoice is a delivery of, as the person saw it: `409` when it is not so now."""
 
     id: UUID = Field(
-        description="Of the same supplier and location, with something pending. Any other is `404`."
+        description="With something pending, of the invoice's location and of its supplier or of "
+        "none. Any other is `404`."
     )
     lines: list[PurchaseConfirmOrderLine] = Field(
         min_length=1,
@@ -307,7 +309,8 @@ class PurchaseConfirm(Model):
         max_length=100,
         description="Purchases typed by hand that brought these same goods: cancelled in the same "
         "step, or nothing is saved. 409 when the invoice was already saved and one still stands, "
-        "or another invoice took one. Of a purchase that has more than this invoice brings, only "
+        "or one does not stand any more: cancelled meanwhile, or another invoice took it. 422 for "
+        "one of another supplier. Of a purchase that has more than this invoice brings, only "
         "that part is cancelled: the rest stays as it was, as a purchase of its own. "
         "What this invoice brings counts for the orders they were deliveries of, "
         "also an ingredient of the order that nobody typed.",

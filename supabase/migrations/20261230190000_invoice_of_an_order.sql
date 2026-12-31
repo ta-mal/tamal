@@ -20,7 +20,8 @@ comment on column public.purchase_doc.rest_of_purchase_id is
   'Typed by hand: the delivery it was a part of, until an invoice of only the other part replaced that one';
 
 -- `p_order` is the contract's PurchaseConfirmOrder: the order and what had come of each of its lines when the person said yes. An order of
--- another restaurant, location or supplier is P0002, the same as one that does not exist.
+-- another restaurant, location or supplier is P0002, the same as one that does not exist. One that names no supplier can be of any, and
+-- goes on naming none.
 create function app.link_invoice_order(p_invoice uuid, p_order jsonb, p_request_id text default null) returns void
 language plpgsql security definer set search_path = ''
 as $$
@@ -39,7 +40,7 @@ begin
   end if;
   perform app.floor_check_scope(w.tenant_id, w.all_locations, w.location_ids, d.location_id);
   o := app.purchase_order_of(w.tenant_id, w.all_locations, w.location_ids, (p_order ->> 'id')::uuid);
-  if o.location_id <> d.location_id or o.supplier_id is distinct from d.supplier_id then
+  if o.location_id <> d.location_id or (o.supplier_id is not null and o.supplier_id is distinct from d.supplier_id) then
     raise exception 'purchase order % not found', o.id using errcode = 'P0002';
   end if;
   if exists (select 1 from public.purchase_line l join public.purchase_order_line y on y.tenant_id = l.tenant_id and y.id = l.purchase_order_line_id

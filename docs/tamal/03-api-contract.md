@@ -1259,12 +1259,14 @@ transaction (TM-2232):
   received, in the base unit, also what is over (`extra_base`); the others only enter the stock. One
   invoice is of one order. It carries the order's lines as the person saw them: when what came is
   not that any more, or the order was cancelled or came whole, `409` and nothing is saved. An order
-  of another supplier, location or restaurant, or with no supplier, answers the same `404` as one
-  that does not exist. Reversing the invoice makes what it brought pending again.
+  of another supplier, location or restaurant answers the same `404` as one that does not exist;
+  one that names no supplier can be of any invoice, and goes on naming none. Reversing the invoice makes what it brought pending again.
 - **`same_goods`: typed by hand before.** Only what the invoice brings is cancelled, each line whole
   though the quantity is another. What it does not bring stays as it was (stock, price, day, order)
-  in a purchase of its own. A delivery that another standing invoice already took, whole or in part,
-  is `409`. Reversing the invoice does not bring back what was typed: its stock goes out, and an
+  in a purchase of its own. One that does not stand any more is `409`:
+  another standing invoice took it, whole or in part, or somebody cancelled it. One of another
+  supplier is `422`. `GET /v1/purchases?deliveries_for={id}` lists what was typed of an order and
+  this invoice may be, whatever its date. Reversing the invoice does not bring back what was typed: its stock goes out, and an
   order has it pending again.
 - Both together only when what was typed is of no order: a delivery of an order already counts for
   it, so `purchase_order` is then `422`.

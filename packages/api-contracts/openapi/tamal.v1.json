@@ -12366,7 +12366,7 @@
           },
           "same_goods": {
             "default": [],
-            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or another invoice took one. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.",
+            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or one does not stand any more: cancelled meanwhile, or another invoice took it. 422 for one of another supplier. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -12387,7 +12387,7 @@
         "description": "The order an invoice is a delivery of, as the person saw it: `409` when it is not so now.",
         "properties": {
           "id": {
-            "description": "Of the same supplier and location, with something pending. Any other is `404`.",
+            "description": "With something pending, of the invoice's location and of its supplier or of none. Any other is `404`.",
             "format": "uuid",
             "title": "Id",
             "type": "string"
@@ -13318,6 +13318,18 @@
           },
           "status": {
             "$ref": "#/components/schemas/PurchaseStatus"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
           },
           "supplier_name": {
             "anyOf": [
@@ -40306,6 +40318,25 @@
                 }
               ],
               "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "An invoice: only what was typed by hand of an order, still stands, and may be its goods. Of its location, and of its supplier or of an order that names none.",
+            "in": "query",
+            "name": "deliveries_for",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An invoice: only what was typed by hand of an order, still stands, and may be its goods. Of its location, and of its supplier or of an order that names none.",
+              "title": "Deliveries For"
             }
           },
           {

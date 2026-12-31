@@ -43,6 +43,7 @@ import {
   NEAR_DAYS,
   notBrought,
   offered,
+  ofSupplier,
   pick,
   seenAs,
   startAnswer,
@@ -125,7 +126,7 @@ export function Review({
   const today = useBusinessDate();
   const readNear = async (): Promise<Near> => {
     const { supplier_id } = purchase;
-    const [bought, orders] = await Promise.all([
+    const [bought, received, orders] = await Promise.all([
       api.listAll('listPurchases', {
         query: {
           location_id: draft.place,
@@ -134,13 +135,20 @@ export function Review({
           end: before(purchase.document_date, -NEAR_DAYS),
         },
       }),
-      supplier_id == null
-        ? []
-        : api.listAll('listPurchaseOrders', {
-            query: { location_id: draft.place, status: 'pending', supplier_id },
-          }),
+      // what came of an order counts for it whatever the day, so it is asked before the order
+      // shortcut: the 100 newest, as each one is a question; ask of all at once if they are ever more
+      api.call('listPurchases', {
+        query: { location_id: draft.place, deliveries_for: purchase.id, limit: 100 },
+      }),
+      api.listAll('listPurchaseOrders', {
+        query: { location_id: draft.place, status: 'pending' },
+      }),
     ]);
-    return { typed: typedByHand(bought), orders };
+    const all = new Map([...bought, ...received.items].map((p) => [p.id, p]));
+    return {
+      typed: typedByHand(ofSupplier([...all.values()], supplier_id)),
+      orders: ofSupplier(orders, supplier_id),
+    };
   };
   const near = useServerData(readNear, purchase.id, onExpired, INVENTORY_ES.errores.cargar);
   /** What somebody else did while this was open, to be answered. */
@@ -216,12 +224,15 @@ export function Review({
       ? []
       : offered(answers, now.orders);
   const orders = askable(near.data);
-  /** "Ayer: 8 kg de Jitomate": when it was made, and what it asked for of what the invoice brings. */
+  /** "Ayer: 8 kg de Jitomate": when it was made, and what it asked for of what the invoice brings;
+   * with "(recibido 5 kg)", so that what already came is not linked again. */
   const orderText = (o: PurchaseOrder) => {
     const goods = o.lines.flatMap((l) => {
       const i = rows.find((r) => r.a.what === 'ingredient' && r.a.id === l.ingredient_id)?.i;
-      const qty = micro(l.qty_base) ?? 0n;
-      return i === undefined ? [] : [T.suPedido.de(qtyText(qty, i.base_unit), i.name)];
+      if (i === undefined) return [];
+      const [asked, came] = [l.qty_base, l.received_base].map((q) => micro(q) ?? 0n);
+      const text = (q = 0n) => qtyText(q, i.base_unit);
+      return [T.suPedido.de(text(asked), i.name, came === 0n ? null : text(came))];
     });
     return T.suPedido.uno(dayText(businessDay(o.created_at), today), goods);
   };

@@ -199,6 +199,11 @@ export function twinsOf(answers: readonly Answer[], typed: readonly Came[]): Cam
   );
 }
 
+/** What an invoice of this supplier may be: never of another, though nobody may have said whose. */
+export const ofSupplier = <T extends { supplier_id?: string | null }>(
+  all: readonly T[],
+  supplier: string | null | undefined,
+): T[] => all.filter((x) => x.supplier_id == null || x.supplier_id === supplier);
 /** The orders this invoice may be a delivery of: they asked for something that it brings. */
 export const offered = (
   answers: readonly Answer[],

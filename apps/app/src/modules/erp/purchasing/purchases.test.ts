@@ -16,6 +16,7 @@ import {
   decision,
   notBrought,
   offered,
+  ofSupplier,
   orderCategories,
   pick,
   seenAs,
@@ -185,6 +186,12 @@ describe('the same goods, typed by hand and in an invoice', () => {
   it('tells apart what was typed from what an invoice brought', () => {
     expect(ids(typedByHand(list))).toEqual(['hand jitomate', 'several jitomate', 'several cola']);
     expect(ids(withInvoice(list))).toEqual(['invoice jitomate', 'invoice cola']);
+  });
+
+  it('leaves out what came from another supplier', () => {
+    const all = [bought('nobody'), bought('mine', { supplier_id: 'yo' })];
+    expect(ofSupplier([...all, bought('other', { supplier_id: 'otro' })], 'yo')).toEqual(all);
+    expect(ofSupplier(all, null)).toEqual(all.slice(0, 1));
   });
 
   const known = said(line(), jitomate, { done: true });

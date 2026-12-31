@@ -246,7 +246,7 @@
 .buy-order .inv-pick span {
   justify-content: flex-start;
   padding: 10px 18px;
-  border-radius: 24px;
+  border-radius: var(--radius);
   overflow-wrap: anywhere;
 }
 .inventory .buy-lines li {

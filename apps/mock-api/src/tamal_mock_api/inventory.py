@@ -184,9 +184,7 @@ class InventoryState:
         self.orders: dict[UUID, pu.PurchaseOrder] = {}
         self.deliveries: dict[UUID, list[tuple[UUID, Decimal]]] = {}
         self.replaced: dict[UUID, UUID] = {}
-        # A delivery that only a part of an invoice replaced, by the purchase that kept the rest;
-        # and the IVA of each line typed by hand, to split its total.
-        self.rest_of: dict[UUID, UUID] = {}
+        # The IVA of each line typed by hand, to split its total.
         self.typed_tax: dict[UUID, int] = {}
         self.order_keys: dict[str, tuple[str, Model]] = {}
         self.suppliers: list[pu.Supplier] = list(demo.SUPPLIERS)
@@ -687,7 +685,6 @@ class InventoryState:
             )
             sums = {"lines": lines, "subtotal": net, "tax": tax, "total": net + tax}
             self.purchases[of] = one.model_copy(update={"id": of, **sums})
-        self.rest_of[id] = one.id
         moved = {x.ingredient_id for x in rest}
         self.movements = [
             x.model_copy(update={"source_id": id})
