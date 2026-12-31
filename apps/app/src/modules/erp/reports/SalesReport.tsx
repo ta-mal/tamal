@@ -95,14 +95,10 @@ export function SalesReport({ admin, place, dates, picker }: ReportProps) {
       if (!compares) return null;
       const dates = comparedSlots(asked, compared);
       const answer = await ask(compared, 'day');
-      const found = partsOf(
-        answer,
-        dates.filter((d) => d !== null),
-      );
       return {
         key: beforeKey,
         all: soldIn(answer),
-        points: dates.map((d) => (d === null ? null : (found.shift() ?? null))),
+        points: dates.map((d) => (d === null ? null : (partsOf(answer, [d])[0] ?? null))),
         dates,
       };
     },

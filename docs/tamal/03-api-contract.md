@@ -1373,7 +1373,9 @@ every business date from `start` to `end`, days with nothing too, `key` and `lab
 the report of that day alone totals (`net_sales`, `tickets`, `discounts`, `tips`, `dish_refunds`, the same rules as below),
 with no voids. The total is the range's, as the other groupings', voids included. The server adds up in the database the
 bills that need no rule of their own and reads the documents of the others (merged ones, dish refunds, partial voids); it
-never reads the sales facts, so a bill those could not take counts all the same.
+never reads the sales facts, so a bill those could not take counts all the same. All of it is one statement, so a push that
+lands meanwhile is all in or all out. A bill whose stored document is outside the contract is left out of the other
+groupings and, when it needs no rule of its own, counted by day (open question in `docs/decisions/money.md`).
 Since TM-1859 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
 permission and location rule. By default ("Lo más vendido hoy" on the tablet), one row per dish (`key` the menu item's id, `label` the
 name its latest line was sold under); `units` the units paid for on closed bills that count as tickets (a voided or replaced

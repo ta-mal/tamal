@@ -129,7 +129,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-30 · Reportes: Ventas and Cortes by dates (TM-2062)
 
-- Status: active
+- Status: active; point 3 superseded by [Sales by business day, up to a year (TM-2238)](money.md#2026-12-30--sales-by-business-day-up-to-a-year-tm-2238)
 - Decided by: Arturo (issue #2062, "Decisiones que aplican"); the points marked (proposed) are the TM-2062 branch's.
 - Why: Finanzas says what was left; Reportes says what was sold, to whoever holds `reports.read`, with no profit.
 - What it means:

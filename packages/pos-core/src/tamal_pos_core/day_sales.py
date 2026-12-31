@@ -1,5 +1,6 @@
 """#1757 (proposed, recommended default "ventas-hoy"; waiter loop r36): the sales of business
-days, by hour, waiter, dish or payment method, from the POS documents (`GET /v1/reports/sales`).
+days, by day, hour, waiter, dish or payment method, from the POS documents
+(`GET /v1/reports/sales`).
 
 - **Which days**: an order's `business_date`, which the server sets from the location's time
   zone and `business_day_cutoff` (the corte's boundary): a bill closed at 1 a.m. is the evening
@@ -135,6 +136,7 @@ def _hour(order: Order, zone: ZoneInfo) -> str:
     return _local_hour(order.closed_at, zone)
 
 
+# `_BY_DAY` (apps/api, v1/sales_report.py) repeats this rule in SQL: change both.
 def _standing(orders: Iterable[Order]) -> list[tuple[Order, Payment]]:
     """Each payment with no reversal and not in review (#950), with its order."""
     listed = list(orders)
@@ -147,6 +149,7 @@ def _standing(orders: Iterable[Order]) -> list[tuple[Order, Payment]]:
     ]
 
 
+# `_BY_DAY` (apps/api, v1/sales_report.py) repeats this rule in SQL: change both.
 def day_refunds(
     orders: Iterable[Order],
     *,
