@@ -98,7 +98,7 @@ export const sinceOf = (...days: (string | null | undefined)[]): string | null =
 /**
  * The first that applies, so there is one notice. Before `since` (the first day of the last branch to
  * start, #2233) the older period lacks days or a branch that the other has, so nothing is compared.
- * One that sold nothing is never compared as a zero.
+ * Nothing is compared against one that sold nothing.
  * Missing costs on either side limit the comparison to sales. The current period can still
  * be compared without sales. If nothing blocks the comparison, report missing payroll for the
  * affected period or 'both' when neither period has complete payroll.
