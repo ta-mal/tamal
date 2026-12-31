@@ -1831,7 +1831,7 @@ export interface StatementPeriod {
 }
 
 export interface IncomeStatement {
-  /** Business day of the first sale (imported ones too), expense or payroll, whatever the dates asked for. With several locations, of the one that started last; one with nothing recorded is left out. None = nothing recorded. */
+  /** Business day of the location's first sale (imported ones too), or of its first expense or payroll when it never sold; it may be before `start`. With several locations, of the last one to start by `end`: one that starts later is left out. None = none had started by `end`. */
   data_since?: string | null;
   end: string;
   granularity: Granularity;

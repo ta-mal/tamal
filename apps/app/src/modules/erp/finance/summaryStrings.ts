@@ -18,6 +18,7 @@ export const SUMMARY_ES = {
   before: {
     was: (value: string) => `Antes ${value}`,
     noData: 'Sin datos',
+    notCompared: 'Antes —',
     same: 'Igual',
     perDay: 'por día',
     points: 'puntos',

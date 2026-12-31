@@ -6,6 +6,7 @@ import {
   comparedRange,
   comparisonGap,
   gapOf,
+  sinceOf,
   customError,
   customRange,
   datesText,
@@ -280,8 +281,14 @@ describe('what is missing from either period', () => {
   });
   describe('since when there is data (#2233)', () => {
     const november = r('2026-11-01', '2026-11-30');
-    const against = (before: StatementPeriod, since: string | null | undefined) =>
-      gapOf(whole, before, since, november);
+    const december = r('2026-12-01', '2026-12-30');
+    const against = (before: StatementPeriod, since: string | null | undefined, now = whole) =>
+      gapOf(now, before, since, { now: december, before: november });
+    const costsOnly = () => {
+      const period = total(0, 0, 0);
+      Object.assign(period.lines, { payroll: 900, net_profit: -900 });
+      return period;
+    };
     it('without the date it is as before: zeros read as no history', () => {
       for (const since of [null, undefined]) {
         expect(against(total(0, 0, 0), since)).toEqual({ gap: 'no-data', side: 'before' });
@@ -291,38 +298,49 @@ describe('what is missing from either period', () => {
     it('a period that starts before the date is not compared, and says the date', () => {
       const partial = { gap: 'part-history', side: 'before', since: '2026-11-15' };
       expect(against(whole, '2026-11-15')).toEqual(partial);
-      // only a courtesy, or one branch of several before the last one opened
-      expect(against(total(0, 0, 0), '2026-11-15')).toEqual(partial);
-      expect(against(whole, '2026-12-01')).toEqual({ ...partial, since: '2026-12-01' });
       // it goes before missing costs and payroll: one notice
       expect(against(total(1000, 0, 0, payroll, imported), '2026-11-15')).toEqual(partial);
+      // only a courtesy on its first day
+      expect(against(total(0, 0, 0), '2026-11-15')).toEqual(partial);
       expect(against(whole, '2026-11-02')?.gap).toBe('part-history');
       expect(against(whole, '2026-11-01')).toBeNull();
     });
-    it('a period wholly before the date has no data, even with an old rent in it', () => {
-      const rent = total(0, 0, 0);
-      Object.assign(rent.lines, { expenses: 900, net_profit: -900 });
-      expect(against(total(0, 0, 0), '2026-12-01')).toEqual({ gap: 'no-data', side: 'before' });
-      expect(against(rent, '2026-12-01')).toEqual({ gap: 'no-data', side: 'before' });
-      expect(against(total(0, 0, 0), '2026-11-30')?.gap).toBe('part-history');
-    });
-    it('a closed period inside the history is compared with zero', () => {
-      const closed = total(0, 0, 0);
-      expect(against(closed, '2026-11-01')).toBeNull();
-      Object.assign(closed.lines, { expenses: 900, net_profit: -900 });
-      expect(against(closed, '2026-01-01')).toBeNull();
-      // its imported days are zeros too: no cost is missing
-      expect(against(total(0, 0, 0, imported), '2026-01-01')).toBeNull();
-      expect(against(total(0, 0, 0, payroll), '2026-01-01')).toEqual({
-        gap: 'payroll',
+    it('with a branch that opened in between, the growth would be only its: it says the date', () => {
+      expect(against(whole, '2026-12-10')).toEqual({
+        gap: 'part-history',
         side: 'before',
+        since: '2026-12-10',
       });
+    });
+    it('the older period is the one looked at, whichever side it is on', () => {
+      const dates = { now: november, before: december };
+      expect(gapOf(whole, whole, '2026-11-15', dates)).toEqual({
+        gap: 'part-history',
+        side: 'now',
+        since: '2026-11-15',
+      });
+      expect(gapOf(total(0, 0, 0), whole, '2026-12-01', dates)).toEqual({
+        gap: 'no-data',
+        side: 'now',
+      });
+      expect(gapOf(total(0, 0, 0), whole, '2026-10-01', dates)).toBeNull();
+    });
+    it('a period before the date with nothing has no data; with costs it has no sales', () => {
+      expect(against(total(0, 0, 0), '2026-12-01')).toEqual({ gap: 'no-data', side: 'before' });
+      expect(against(costsOnly(), '2026-12-01')).toEqual({ gap: 'no-sales', side: 'before' });
+    });
+    it('a period without sales inside the history was closed: no sales, never a zero', () => {
+      for (const closed of [total(0, 0, 0), costsOnly(), total(0, 0, 0, payroll, imported)])
+        expect(against(closed, '2026-01-01')).toEqual({ gap: 'no-sales', side: 'before' });
+    });
+    it('counts every branch open by the end of either period', () => {
+      expect(sinceOf('2026-11-15', '2026-12-10')).toBe('2026-12-10');
+      expect(sinceOf('2026-12-10', null)).toBe('2026-12-10');
+      expect(sinceOf(undefined, null)).toBeNull();
     });
     it('the rest of the gaps stay inside the history', () => {
-      expect(against(total(1000, 0, 0, imported), '2026-01-01')).toEqual({
-        gap: 'no-costs',
-        side: 'before',
-      });
+      expect(against(total(1000, 0, 0, imported), '2026-01-01')?.gap).toBe('no-costs');
+      expect(against(total(1000, 300, 20, payroll), '2026-01-01')?.gap).toBe('payroll');
     });
   });
 });

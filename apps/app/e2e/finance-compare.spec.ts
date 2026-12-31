@@ -74,6 +74,16 @@ const NOTHING = {
   net_profit: 0,
   net_margin_pct: null,
 };
+/** The first day that the statements from 28 December on say. */
+const changeSince = (page: Page, date: string) =>
+  page.route(STATEMENT, async (route) => {
+    if (startOf(route.request().url()) < '2026-12-28') return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as Statement;
+    body.total.quality.missing_es = [];
+    body.data_since = date;
+    return route.fulfill({ response, json: body });
+  });
 const setNothing = ({ total, periods }: Statement) => {
   for (const { lines } of [total, ...periods]) Object.assign(lines, NOTHING);
 };
@@ -196,12 +206,9 @@ test('C4: a period with nothing recorded says "Sin datos", with no difference', 
   await expect(cells.last()).toHaveText('—');
 });
 
-test('without the first day, a period that only had costs says it sold nothing, with no difference', async ({
-  page,
-}) => {
-  await changeBefore(page, '2026-12-28', (body) => {
-    delete body.data_since;
-    Object.assign(body.total.lines, NOTHING, { expenses: 900_000, net_profit: -900_000 });
+test('a period that only had costs says it sold nothing, with no difference', async ({ page }) => {
+  await changeBefore(page, '2026-12-28', ({ total }) => {
+    Object.assign(total.lines, NOTHING, { expenses: 900_000, net_profit: -900_000 });
   });
   await openSummary(page);
   await compare(page);
@@ -253,25 +260,34 @@ test.describe('since when there is data (#2233)', () => {
       await shot('cuenta');
     });
 
-  test('C3: closed inside the history, it compares with zero', async ({ page }) => {
-    await changeBefore(page, '2026-12-28', (body) => {
-      setNothing(body);
-      body.data_since = '2026-11-15';
+  for (const [what, date, costs, notice] of [
+    ['closed inside the history', '2026-11-15', 0, 'Sin ventas: 21 – 23 dic 2026'],
+    ['only costs, before the first sale', '2026-12-28', 900_000, 'Sin ventas: 21 – 23 dic 2026'],
+  ] as const)
+    test(`C3: ${what}, it says it sold nothing and never compares with zero`, async ({ page }) => {
+      await changeBefore(page, '2026-12-28', (body) => {
+        setNothing(body);
+        Object.assign(body.total.lines, { payroll: costs, net_profit: -costs });
+        body.data_since = date;
+      });
+      await changeSince(page, date);
+      await openSummary(page);
+      await compare(page);
+      await expect(note(page)).toHaveText(notice);
+      await expect(said(page)).toHaveText(Array<string>(4).fill('Antes —'));
+      await expect(page.locator('.finance')).not.toContainText('Sin datos');
+      await expect(line(page)).toHaveCount(0);
     });
-    await openSummary(page);
-    await compare(page);
-    await expect(block(page, 'sales')).toHaveText('Antes $0 +$184,500');
-    await expect(profit(page)).toHaveText('Antes $0 +$79,523');
-    await expect(note(page)).toBeEmpty();
-    await expect(page.locator('.finance')).not.toContainText('Sin datos');
-    await expect(line(page)).toHaveCount(1);
-  });
 
-  test('C5: each choice of location goes by its own date', async ({ page }) => {
+  test('C5: a branch that opened in between blocks "Todas", not another branch', async ({
+    page,
+  }) => {
+    // the statement of the first period counts it; the compared one ended before it opened
     await changeBefore(page, '2026-12-28', (body) => {
       setTotal(body, 10_000_000, 3_000_000);
-      body.data_since = '2026-12-22';
+      body.data_since = '2026-12-01';
     });
+    await changeSince(page, '2026-12-28');
     await page.route(/income-statement\?.*location_id=/, async (route) => {
       const response = await route.fetch();
       const body = (await response.json()) as Statement;
@@ -281,7 +297,8 @@ test.describe('since when there is data (#2233)', () => {
     });
     await openSummary(page);
     await compare(page);
-    await expect(note(page)).toHaveText('Datos desde el 22 dic');
+    await expect(note(page)).toHaveText('Datos desde el 28 dic');
+    await expect(said(page).locator('b')).toHaveCount(0);
     await page.getByLabel('Sucursal', { exact: true }).selectOption({ index: 1 });
     await expect(profit(page)).toHaveText(/^Antes \$/);
     await expect(note(page)).toBeEmpty();
@@ -291,10 +308,13 @@ test.describe('since when there is data (#2233)', () => {
     test(`C6: ${since === null ? 'with nothing recorded' : 'an API without the date'} it is as before`, async ({
       page,
     }) => {
-      await changeBefore(page, '2026-12-28', (body) => {
-        setNothing(body);
+      await page.route(STATEMENT, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as Statement;
+        if (startOf(route.request().url()) < '2026-12-28') setNothing(body);
         if (since === null) body.data_since = null;
         else delete body.data_since;
+        await route.fulfill({ response, json: body });
       });
       await openSummary(page);
       await compare(page);

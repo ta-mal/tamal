@@ -48,9 +48,12 @@ export function comparedPoints(
 }
 
 /** Gaps that limit which figures can be compared. */
-type BlockingGap = 'part-history' | 'no-data' | 'no-sales' | 'no-costs' | 'part-costs';
-/** Missing payroll changes only the colour of the profit difference. */
-export type Gap = BlockingGap | 'payroll';
+type BlockingGap = 'no-data' | 'no-sales' | 'no-costs' | 'part-costs';
+/**
+ * 'part-history': the older period began before the first data (#2233). Missing payroll changes only
+ * the colour of the profit difference.
+ */
+export type Gap = BlockingGap | 'part-history' | 'payroll';
 
 export interface ComparisonGap {
   gap: Gap;
@@ -88,10 +91,14 @@ export function comparisonGap(total: StatementPeriod): BlockingGap | null {
   return cost_of_goods === 0 && card_fees === 0 ? 'no-costs' : 'part-costs';
 }
 
+/** The later of the first days the two statements say: every branch open by the end of either one. */
+export const sinceOf = (...days: (string | null | undefined)[]): string | null =>
+  days.reduce<string | null>((last, day) => (day != null && day > (last ?? '') ? day : last), null);
+
 /**
- * The first that applies, so there is one notice. A compared period that starts before `since` (the
- * first day with data, #2233) is not compared at all; inside the history, one that sold nothing was
- * closed: it compares with zero.
+ * The first that applies, so there is one notice. Before `since` (the first day of the last branch to
+ * start, #2233) the older period lacks days or a branch that the other has, so nothing is compared.
+ * One that sold nothing is never compared as a zero.
  * Missing costs on either side limit the comparison to sales. The current period can still
  * be compared without sales. If nothing blocks the comparison, report missing payroll for the
  * affected period or 'both' when neither period has complete payroll.
@@ -100,18 +107,21 @@ export function gapOf(
   now: StatementPeriod,
   before: StatementPeriod,
   since: string | null = null,
-  /** The compared dates as asked for. */
-  { start, end }: DateRange = before,
+  /** The dates as asked for. */
+  dates: { now: DateRange; before: DateRange } = { now, before },
 ): ComparisonGap | null {
-  const sold = before.lines.net_sales !== 0;
-  if (since !== null && start < since) {
-    // sold before `since`: with every branch, by one that started earlier than the last
-    return sold || end >= since
-      ? { gap: 'part-history', side: 'before', since }
-      : { gap: 'no-data', side: 'before' };
+  const side = dates.now.start < dates.before.start ? 'now' : 'before';
+  if (since !== null && dates[side].start < since) {
+    const { lines } = side === 'now' ? now : before;
+    if (lines.net_sales !== 0 || dates[side].end >= since)
+      return { gap: 'part-history', side, since };
+    const nothing = RECORDED.every((line) => lines[line] === 0);
+    return { gap: nothing ? 'no-data' : 'no-sales', side };
   }
-  const theirs = since !== null && !sold ? null : comparisonGap(before);
-  if (theirs !== null) return { gap: theirs, side: 'before' };
+  const theirs = comparisonGap(before);
+  // inside the history, nothing recorded is a closed branch
+  if (theirs !== null)
+    return { gap: theirs === 'no-data' && since !== null ? 'no-sales' : theirs, side: 'before' };
   const ours = comparisonGap(now);
   if (ours === 'no-costs' || ours === 'part-costs') return { gap: ours, side: 'now' };
 

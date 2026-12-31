@@ -28,7 +28,7 @@ import { AccountPanel } from './Breakdown';
 import { DailyEntry, DailySummary } from './DailySummary';
 import { type ClosedDays, dayGoal } from './goals';
 import { LostMoney, useLostMoney } from './LostMoney';
-import { chartUnit, comparedPoints, gapOf, datesText } from './periods';
+import { chartUnit, comparedPoints, gapOf, datesText, sinceOf } from './periods';
 import { SalesGoalsSheet } from './SalesGoalsSheet';
 import { dayBars, type DateRange, missingItems } from './summary';
 import { GoalsCard, Missing } from './SummaryBlocks';
@@ -182,13 +182,18 @@ function PeriodSummary({
   const found =
     before === null || current === null
       ? null
-      : gapOf(current.statement.total, before.total, before.data_since, compared);
+      : gapOf(
+          current.statement.total,
+          before.total,
+          sinceOf(current.statement.data_since, before.data_since),
+          { now: range, before: compared },
+        );
   const gap = found?.gap ?? null;
   const against: Against | null =
     mode === null || (before === null && past.failed !== null)
       ? null
       : { lines: before?.total.lines ?? null, gap, days };
-  const note = before === null ? null : comparisonNote(found, range, compared, days);
+  const note = before === null ? null : comparisonNote(found, range, compared, days, today);
   // the goals are apart from the figures: when they fail, there is just no card of them
   const fetchGoals = useCallback(async () => {
     const [weeks, places] = await Promise.all([
