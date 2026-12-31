@@ -175,7 +175,7 @@ def get_ingredient_price_history(
     id: UUID, limit: Limit = 100, cursor: CursorParam = None
 ) -> Page[f.IngredientPricePoint]:
     STATE.inventory.ingredient(id)
-    return page(demo.PRICE_HISTORY, limit, cursor)
+    return page([*demo.PRICE_HISTORY, *STATE.inventory.price_points(id)], limit, cursor)
 
 
 _RECIPES_ARE_COSTING = "Recipes are costing data: their quantities and costs need `costing.read`."
@@ -598,6 +598,13 @@ def list_purchases(
     location_id: OptionalLocation = None,
     status: Annotated[pu.PurchaseStatus | None, Query()] = None,
     supplier_id: Annotated[UUID | None, Query()] = None,
+    deliveries_for: Annotated[
+        UUID | None,
+        Query(
+            description="An invoice: only what was typed by hand of an order, still stands, and "
+            "may be its goods. Of its location, and of its supplier or of an order that names none."
+        ),
+    ] = None,
     start: Annotated[dt.date | None, Query()] = None,
     end: Annotated[dt.date | None, Query()] = None,
     limit: Limit = 50,
@@ -609,7 +616,8 @@ def list_purchases(
         for x in purchasing.summaries(held)
         if status in (None, x.status)
         and location_id in (None, x.location_id)
-        and supplier_id in (None, held.purchases[x.id].supplier_id)
+        and supplier_id in (None, x.supplier_id)
+        and (deliveries_for is None or purchasing.may_be(held, x.id, deliveries_for))
         and (start is None or x.document_date >= start)
         and (end is None or x.document_date <= end)
     ]
@@ -653,7 +661,8 @@ def update_purchase(id: UUID, body: pu.PurchaseUpdate) -> pu.Purchase:
     description="Adds stock, records the new ingredient prices and recosts the affected dishes. "
     "`body` says what each line is; without it every line must be matched (409 otherwise). A line "
     "that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in "
-    "`same_goods` are cancelled with it: all of it is saved, or nothing.",
+    "`same_goods` are cancelled with it, or only the part that this invoice brings, and what it "
+    "brings of `purchase_order` counts as received: all of it is saved, or nothing.",
     **perm(P.purchasing_write),
 )
 def confirm_purchase(

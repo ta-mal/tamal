@@ -184,6 +184,8 @@ class InventoryState:
         self.orders: dict[UUID, pu.PurchaseOrder] = {}
         self.deliveries: dict[UUID, list[tuple[UUID, Decimal]]] = {}
         self.replaced: dict[UUID, UUID] = {}
+        # The IVA of each line typed by hand, to split its total.
+        self.typed_tax: dict[UUID, int] = {}
         self.order_keys: dict[str, tuple[str, Model]] = {}
         self.suppliers: list[pu.Supplier] = list(demo.SUPPLIERS)
         self.categories: list[f.ExpenseCategory] = list(demo.EXPENSE_CATEGORIES)
@@ -662,11 +664,42 @@ class InventoryState:
             version=1,
         )
         self.purchases[id] = made
+        for line, x in zip(made.lines, goods, strict=True):
+            self.typed_tax[line.id] = x.paid - line.line_total
         for x, row, qty, net in came:
             price = _six(net / qty) if x.paid else row.current_cost
             self._set_price(id, row.id, price, x.includes_iva)
             self._move(inv.MovementKind.purchase, inv.MovementSource.purchase, id, row.id, qty)
         return made
+
+    def split(self, one: pu.Purchase, brings: set[UUID]) -> None:
+        """What an invoice does not bring of a delivery moves as it is to a purchase of its own."""
+        rest = [x for x in one.lines if x.ingredient_id not in brings]
+        if not rest:
+            return
+        id = uuid4()
+        for of, lines in ((id, rest), (one.id, [x for x in one.lines if x not in rest])):
+            net, tax = (
+                sum(x.line_total for x in lines),
+                sum(self.typed_tax.get(x.id, 0) for x in lines),
+            )
+            sums = {"lines": lines, "subtotal": net, "tax": tax, "total": net + tax}
+            self.purchases[of] = one.model_copy(update={"id": of, **sums})
+        moved = {x.ingredient_id for x in rest}
+        self.movements = [
+            x.model_copy(update={"source_id": id})
+            if x.source_id == one.id and x.ingredient_id in moved
+            else x
+            for x in self.movements
+        ]
+        for price in (p for i in moved if i for p in self.prices.get(i, [])):
+            if price.purchase_id == one.id:
+                price.purchase_id = id
+        mine = {x.id for o in self.orders.values() for x in o.lines if x.ingredient_id in moved}
+        for line_id in mine & self.deliveries.keys():
+            self.deliveries[line_id] = [
+                (id if by == one.id else by, qty) for by, qty in self.deliveries[line_id]
+            ]
 
     def _named(self, purchase: pu.Purchase) -> pu.Purchase:
         """The demo's purchase with what its lines say since v0.86.0."""
@@ -699,6 +732,30 @@ class InventoryState:
             self._set_price(purchase.id, id, cost)
             kind, source = inv.MovementKind.purchase, inv.MovementSource.purchase
             self._move(kind, source, purchase.id, id, qty)
+
+    def price_points(self, id: UUID) -> list[f.IngredientPricePoint]:
+        """What the purchases saved since the demo's own paid for it, the oldest first."""
+        points = []
+        for price in self.prices.get(id, []):
+            made = self.purchases.get(price.purchase_id)
+            own = any(x.id == price.purchase_id for x in demo.PURCHASES)
+            paid = made and any(x.ingredient_id == id and x.line_total for x in made.lines)
+            if made is None or own or not paid or price.after is None:
+                continue
+            points.append(
+                f.IngredientPricePoint(
+                    effective_from=made.document_date,
+                    unit_price=price.after,
+                    source=f.PriceSource(made.capture.value),
+                    supplier_id=made.supplier_id,
+                    supplier_name=made.supplier_name,
+                    purchase_id=made.id,
+                    change_pct=round((price.after / price.before - 1) * 100, 4)
+                    if price.before and price.after < price.before * 10
+                    else None,
+                )
+            )
+        return points
 
     def _price_after_cancel(self, purchase_id: UUID, id: UUID) -> Price | None:
         """The price to take back: the last one set, and nobody typed another since."""

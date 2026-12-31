@@ -47,6 +47,17 @@ def _not_same() -> ApiError:
     return _bad("not the same goods", says)
 
 
+TAKEN_ES = (
+    "Lo que anotaste a mano ya está en otra factura que se guardó mientras revisabas. "
+    "Revisa y guarda otra vez."
+)
+CANCELLED_ES = "Lo que anotaste a mano se canceló mientras revisabas. Revisa y guarda otra vez."
+
+
+def _conflict(message: str, message_es: str) -> ApiError:
+    return ApiError(409, ErrorCode.conflict, message, message_es)
+
+
 def _not_an_invoice() -> ApiError:
     return _bad(
         "not a CFDI 4.0 invoice",
@@ -246,12 +257,44 @@ def _decided(
     return blank.model_copy(update={"match": pu.LineMatch.unmatched})
 
 
-def _can_be_replaced(held: InventoryState, x: pu.Purchase, invoice: pu.Purchase) -> bool:
-    """Typed by hand at the same location, undone or not, and no other standing invoice took it."""
-    by = held.purchases.get(held.replaced.get(x.id, x.id))
-    return (x.capture, x.location_id) == (pu.CaptureMethod.manual, invoice.location_id) and (
-        by is None or by.id == x.id or by.status is not pu.PurchaseStatus.confirmed
+def may_be(held: InventoryState, id: UUID, invoice: UUID) -> bool:
+    """A standing delivery of an order, typed by hand, of the invoice's location and supplier."""
+    x, of = held.purchases[id], held.purchases.get(invoice)
+    return (
+        of is not None
+        and x.purchase_order_id is not None
+        and (x.capture, x.status) == (pu.CaptureMethod.manual, pu.PurchaseStatus.confirmed)
+        and x.location_id == of.location_id
+        and x.supplier_id in (None, of.supplier_id)
     )
+
+
+def _takes(
+    held: InventoryState, invoice: pu.Purchase, said: set[UUID], brings: set[UUID | None]
+) -> list[pu.Purchase]:
+    """What was typed by hand and this invoice takes with its save; not what it took before."""
+    hand = [x for x in held.purchases.values() if x.id in said]
+    known = len(hand) == len(said)
+    hand = [x for x in hand if held.replaced.get(x.id) != invoice.id]
+    if not known or any(
+        (x.capture, x.location_id) != (pu.CaptureMethod.manual, invoice.location_id)
+        or x.supplier_id not in (None, invoice.supplier_id)
+        for x in hand
+    ):
+        raise _not_same()
+    if any(_stands(held, x.id).id != x.id for x in hand):
+        raise _conflict("another invoice took it", TAKEN_ES)
+    if any(x.status is pu.PurchaseStatus.reversed for x in hand):
+        raise _conflict("it was cancelled", CANCELLED_ES)
+    if hand and invoice.status is pu.PurchaseStatus.confirmed:
+        raise _conflict(
+            "already saved",
+            "Esta factura ya se había guardado, y lo que anotaste a mano sigue igual. "
+            "Revisa las dos en Compras.",
+        )
+    if any(brings.isdisjoint(y.ingredient_id for y in x.lines) for x in hand):
+        raise _not_same()
+    return hand
 
 
 def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> pu.Purchase:
@@ -262,19 +305,16 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             "Esta factura se subió después en otra sucursal. Revísala ahí para guardarla.",
         )  # fmt: skip
     said = set(body.same_goods if body else [])
-    hand = [x for x in held.purchases.values() if x.id in said]
-    known = len(hand) == len(said)
-    typed = [x.id for x in hand if _can_be_replaced(held, x, draft)]
-    hand = [x for x in hand if x.status is not pu.PurchaseStatus.reversed]
     if draft.status is pu.PurchaseStatus.confirmed:
-        if not known:
-            raise _not_same()
-        if hand:
-            raise ApiError(
-                409, ErrorCode.conflict, "already saved",
-                "Esta factura ya se había guardado, y lo que anotaste a mano sigue igual. "
-                "Revisa las dos en Compras.",
-            )  # fmt: skip
+        _takes(held, draft, said, set())
+        if body is not None and body.purchase_order is not None:
+            asked = _order_of(held, draft, body.purchase_order.id)
+            took = {held.purchases[x].purchase_order_id for x in said}
+            if asked.id not in {draft.purchase_order_id, *took}:
+                raise _conflict(
+                    "already saved without this order",
+                    "Esta factura ya se había guardado sin este pedido. Revísala en Compras.",
+                )
         return draft
     if draft.status is pu.PurchaseStatus.reversed:
         raise ApiError(409, ErrorCode.conflict, "reversed", "Esa compra ya se canceló.")
@@ -290,13 +330,16 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
     if any(x.ingredient_id is not None and not (x.qty_base or 0) > 0 for x in lines):
         raise _bad("qty_per_unit is needed", "Escribe cuánto trae cada unidad.")
     brings = {x.ingredient_id for x in lines}
-    if not known or any(
-        (x.capture, x.status, x.location_id)
-        != (pu.CaptureMethod.manual, pu.PurchaseStatus.confirmed, draft.location_id)
-        or not {y.ingredient_id for y in x.lines} <= brings
-        for x in hand
-    ):
-        raise _not_same()
+    hand = _takes(held, draft, said, brings)
+    typed = [x.id for x in hand]
+    counts_for_an_order = any(x.purchase_order_id for x in hand)
+    order = None
+    if body is None or body.purchase_order is None:
+        pass
+    elif body.purchase_order.id in {x.purchase_order_id for x in hand}:
+        _still(order_shown(held, body.purchase_order.id), body.purchase_order)
+    else:
+        order = _asked_for(held, draft, body.purchase_order, brings, counts_for_an_order)
     spent = [x for x in lines if x.expense_category_id is not None]
     method = body.payment_method if body else None
     if spent and method is None:
@@ -310,6 +353,7 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             "confirmed_at": now,
             "received_at": now,
             "version": draft.version + 1,
+            "purchase_order_id": order.id if order else None,
         }
     )
     held.purchases[id] = made
@@ -345,10 +389,55 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
                 (id, first if clear else None)
             )
     for one in hand:
+        held.split(one, {x for x in brings if x is not None})
         held.reverse(one.id)
     held.replaced |= dict.fromkeys(typed, id)
     _count_what_nobody_typed(held, made, typed)
+    for asked_line in order.lines if order else []:
+        if asked_line.ingredient_id in brings:
+            came = _brings([made], asked_line.ingredient_id)
+            held.deliveries.setdefault(asked_line.id, []).append((id, came))
     return made
+
+
+def _order_of(held: InventoryState, invoice: pu.Purchase, id: UUID) -> pu.PurchaseOrder:
+    """Another location's or supplier's is as one that does not exist; one may name no supplier."""
+    mine = [
+        x
+        for x in held.orders.values()
+        if x.location_id == invoice.location_id and x.supplier_id in (None, invoice.supplier_id)
+    ]
+    return order_shown(held, find(mine, id, "purchase order").id)
+
+
+def _still(now: pu.PurchaseOrder, seen: pu.PurchaseConfirmOrder) -> None:
+    if now.status is pu.PurchaseOrderStatus.cancelled:
+        raise _conflict("cancelled", "Este pedido se canceló mientras revisabas.")
+    if {x.line_id: x.received_base for x in seen.lines} != {
+        x.id: x.received_base for x in now.lines
+    }:
+        raise _conflict("changed", "Este pedido cambió mientras revisabas.")
+
+
+def _asked_for(
+    held: InventoryState,
+    invoice: pu.Purchase,
+    seen: pu.PurchaseConfirmOrder,
+    brings: set[UUID | None],
+    counts_for_an_order: bool,
+) -> pu.PurchaseOrder:
+    now = _order_of(held, invoice, seen.id)
+    if counts_for_an_order:
+        raise _bad(
+            "the delivery it replaces already counts for an order",
+            "Lo que anotaste a mano ya cuenta para un pedido. Ábrela otra vez.",
+        )
+    _still(now, seen)
+    if now.status is not pu.PurchaseOrderStatus.pending:
+        raise _conflict("nothing is pending", "Este pedido ya se recibió completo.")
+    if brings.isdisjoint(x.ingredient_id for x in now.lines):
+        raise _bad("nothing of the order", "Esta factura no trae nada de ese pedido.")
+    return now
 
 
 def _count_what_nobody_typed(held: InventoryState, made: pu.Purchase, typed: list[UUID]) -> None:
@@ -381,6 +470,8 @@ def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:
         demo.purchase_summary(p).model_copy(
             update={
                 "folio": p.folio,
+                "supplier_id": p.supplier_id,
+                "purchase_order_id": p.purchase_order_id,
                 "ingredient_names": [x.ingredient_name for x in p.lines if x.ingredient_name],
                 "goods": [
                     pu.PurchasedGood(ingredient_id=id, qty=qty)

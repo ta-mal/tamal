@@ -6,6 +6,7 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `20261222160000_card_terminals.sql`; class L, `finance.read`, written with `settings.manage`, never deleted) waits on ERMO's approval; `sales_goal` (TM-1357, contract v0.70.0) waits on ERMO's approval; migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315; POS orders into the sales facts with TM-291 (#291), counting from each location's cut-over date (decided 2026-12-07). Contract v0.6 defines the routes that set the date and clear a hold; no real route serves them yet (#312).
 
+- 2026-12-30: TM-2232 (on main once its PR merges, migration `20261230190000_invoice_of_an_order.sql`): an invoice can be a delivery of an order, or take only a part of a delivery typed by hand; new column `purchase_doc.rest_of_purchase_id`. ERMO has not reviewed it. Entry below.
 - 2026-12-30: with TM-2233: migration `20261230180000_income_statement_data_since.sql` adds the internal function `app.first_data_on` (no client may call it) and one key to `app.read_income_statement`; no table, column or index. Entry in `product-scope.md`.
 - 2026-12-29: TM-2069 (in progress, branch `TM-2069`, migration `20261230102059_purchase_orders.sql`): `purchase_order` and `purchase_order_line` (94 tables now), four columns on `purchase_doc` and `purchase_line`; Arturo merges it without waiting for Guillermo, who has not reviewed it. Entry below.
 - 2026-12-29: with TM-2056 (Arturo merged it in #2145 without waiting for ERMO, who has not reviewed it): migration `20261230102056_expense_category_colors.sql` adds the enum `app.palette_color`, `expense_category.color` (not null; the trigger `fill_color` picks the least used one when a row comes without it) and the key `chart_colors` of `tenant.settings`. Entry in `contracts-api.md`.
@@ -49,6 +50,25 @@ Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `2026
 - 2026-12-08: DECIDED by ERMO, in chat (option `warn`, "Wait for date"): a branch with no cut-over date keeps tablet sales out of reports until the date is set, with a notice. `mermia_api.pos.sales_rules.NO_DATE = warn` is now his decision; "Decides: ERMO" above and the "proposed" and "Still open" lines are superseded.
 
 ## Decisions
+
+### 2026-12-30 · An invoice is a delivery of its order, or takes only its part of one typed by hand: TM-2232
+
+- Status: active for what the ticket says; the points marked (proposed) are the TM-2232 branch's and nobody has confirmed them.
+- Decided by: Arturo (issue #2232, its decisions and assumptions). ERMO has not reviewed it.
+- Why: an invoice saved with no delivery typed left its order "Por recibir", so receiving it later counted the goods twice; and an invoice of a part of a delivery needed three steps by hand.
+- What it means:
+  1. The person says which order it is, or that it is of none; nothing is chosen beforehand. One invoice, one order. Goods the order did not ask for enter the stock and count for nothing; more than what was asked is extra.
+  2. An invoice of a part of a delivery replaces only the lines it brings, each one whole. The rest moves, untouched, to a purchase of its own (`rest_of_purchase_id`): no stock movement, no price change.
+  3. (proposed) Reversing the invoice does not bring back the line typed by hand that it replaced, as with a whole delivery since #1469: its stock goes out and the order has it pending again. The rest stays. Bringing it back would guess that the goods did come.
+  4. (proposed) `same_goods` takes only a delivery that still stands. One that another standing invoice took, whole or in part, or that somebody cancelled meanwhile (also with the invoice that had taken it), is `409` and nothing is saved; the review asks again, and its order can be linked. Only the same save sent again answers as before. This changes TM-2069, where a delivery undone before the invoice was saved was still accepted and counted for its order: its tests expect the `409` now.
+  5. (proposed) An invoice that takes a delivery of an order counts for that order without asking. The app names it all the same (`purchase_order`, as the person saw it) while something of it is to come: received or cancelled meanwhile, the save is `409` and nothing is saved; another order there is `422`. Seen cancelled, it is not named: the invoice of goods that came before the cancellation is saved. So "cancelled while I looked" is told, once, and "already cancelled" is no obstacle. An app that does not name it saves as before, with no such check.
+  6. An order that names no supplier is offered to any invoice of its location with something in common, and is not given one when linked. It widens the ticket's "del mismo proveedor". Decided by Arturo (2026-12-30, in the session); ERMO has not reviewed it. An order of another known supplier is refused as one that does not exist, and a delivery of one is not the same goods (`422`). One received in part before can be linked when the person saw it so: the question shows what already came.
+  7. The total of a split delivery is conserved to the cent; the IVA of each part is worked out from its unit prices and can be a cent off the one typed, as it was never kept by line.
+  8. What was typed by hand of an order is asked about whatever its date, before the order is (`GET /v1/purchases?deliveries_for=`, the 100 newest); the 3 days (`NEAR_DAYS`) stay for goods typed with no order.
+  9. A save with no answer is sent again as it went only when the invoice is no longer a draft. While it is one nothing was saved, and the review reads and asks as usual. If the slow first save arrives after that, the second one is `409` while something it would cancel stands.
+  Known limits: an invoice over deliveries of two orders names, and checks, only one of them; goods of a second order in the same invoice enter without counting for it; an order made to a supplier written by hand with no RFC is of another supplier for the invoice when the names differ, so neither it nor its deliveries are asked about.
+- Replaces two known limits of TM-2069 (a delivery with an ingredient the invoice does not bring was `422`; an invoice imported again could not be linked) and point 7 of "Inventario orders and adds from the same page (TM-2070)".
+- Links: #2232, `supabase/migrations/20261230190000_invoice_of_an_order.sql`, `apps/api/tests/pos/test_purchase_orders_route_db.py`.
 
 ### 2026-12-29 · A purchase order is its own table and each delivery is a purchase: TM-2069
 

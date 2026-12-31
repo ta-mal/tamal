@@ -206,6 +206,7 @@ class PurchasedGood(Model):
 class PurchaseSummary(Model):
     id: UUID
     location_id: UUID
+    supplier_id: UUID | None = None
     supplier_name: str | None = None
     status: PurchaseStatus
     capture: CaptureMethod
@@ -218,6 +219,9 @@ class PurchaseSummary(Model):
     )
     goods: list[PurchasedGood] = Field(
         default=[], description="What it brings in, to see that the same goods are not saved twice."
+    )
+    purchase_order_id: UUID | None = Field(
+        default=None, description="As in `Purchase`: the order it is a delivery of."
     )
 
 
@@ -267,6 +271,25 @@ class PurchaseLineDecision(Model):
         return self
 
 
+class PurchaseConfirmOrderLine(Model):
+    line_id: UUID
+    received_base: Qty
+
+
+class PurchaseConfirmOrder(Model):
+    """The order an invoice is a delivery of, as the person saw it: `409` when it is not so now."""
+
+    id: UUID = Field(
+        description="With something pending, of the invoice's location and of its supplier or of "
+        "none. Any other is `404`."
+    )
+    lines: list[PurchaseConfirmOrderLine] = Field(
+        min_length=1,
+        max_length=500,
+        description="Every line of the order with the `received_base` it was read with.",
+    )
+
+
 class PurchaseConfirm(Model):
     """Everything the person decided, saved in one step and learned for the supplier's next one."""
 
@@ -285,9 +308,20 @@ class PurchaseConfirm(Model):
         default=[],
         max_length=100,
         description="Purchases typed by hand that brought these same goods: cancelled in the same "
-        "step, or nothing is saved. 409 when the invoice was already saved and one still stands. "
+        "step, or nothing is saved. 409 when the invoice was already saved and one still stands, "
+        "or one does not stand any more: cancelled meanwhile, or another invoice took it. 422 for "
+        "one of another supplier. Of a purchase that has more than this invoice brings, only "
+        "that part is cancelled: the rest stays as it was, as a purchase of its own. "
         "What this invoice brings counts for the orders they were deliveries of, "
         "also an ingredient of the order that nobody typed.",
+    )
+    purchase_order: PurchaseConfirmOrder | None = Field(
+        default=None,
+        description="The order this invoice is a delivery of: its goods that the order asked for "
+        "count as received, the others only enter the stock. Null = of none. With a `same_goods` "
+        "that is a delivery of an order, only that order (`422` for another): the invoice already "
+        "counts for it, and naming it is what makes a change of it meanwhile a `409`. One already "
+        "cancelled when the person saw it is not named.",
     )
 
 

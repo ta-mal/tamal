@@ -238,6 +238,21 @@
   background: var(--accent);
   color: var(--accent-foreground);
 }
+/* each order is a sentence: one under the other, and it may take two lines */
+/* what has the focus stops above the bar that saves, also with its longest notice on a phone */
+.buy-review :is(input, button) {
+  scroll-margin-bottom: 190px;
+}
+.buy-order .inv-pick {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.buy-order .inv-pick span {
+  justify-content: flex-start;
+  padding: 10px 18px;
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
 .inventory .buy-lines li {
   grid-template-columns: minmax(0, 1fr) auto;
   font-size: 16px;

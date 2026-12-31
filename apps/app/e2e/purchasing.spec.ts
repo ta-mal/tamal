@@ -517,7 +517,7 @@ const onHand = async (page: Page, { place, ingredient }: { place: string; ingred
   const { items } = (await answer.json()) as {
     items: { ingredient_id: string; on_hand: string }[];
   };
-  return Number(items.find((i) => i.ingredient_id === ingredient)?.on_hand);
+  return Number(items.find((i) => i.ingredient_id === ingredient)?.on_hand ?? 0);
 };
 
 test('what was typed by hand is asked, and the same goods come in once', async ({ page }) => {
@@ -792,58 +792,578 @@ test('a delivery of several goods is asked once, and its invoice takes its place
   expect([await onHand(page, came), await onHand(page, came.second)]).toEqual(had);
 });
 
-test('an invoice of a part of a delivery is asked, and cannot come in twice (TM-2070)', async ({
-  page,
-}) => {
+const AUTH = { Authorization: 'Bearer mock-owner' };
+const cost = async (page: Page, { ingredient }: { ingredient: string }) => {
+  const answer = await page.request.get(`/v1/ingredients/${ingredient}`, { headers: AUTH });
+  return Number(((await answer.json()) as { current_cost: string }).current_cost);
+};
+
+test('an invoice of a part of a delivery takes only that part (TM-2232)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await openPurchases(page);
+  const came = await deliver(page, 'Piña');
+  const had = [await onHand(page, came), await onHand(page, came.second)];
+  const paid = await cost(page, came.second);
+  await upload(page, dated(came.day));
+  await answerAll(page);
+  await expect(page.getByText(/^Hoy anotaste 20 kg de Jitomate y 1 insumo más por/)).toBeVisible();
+  await click(page, 'Sí, es lo mismo');
+  await expect(page.getByText(/anotaste a mano\. Piña se queda igual/)).toBeVisible();
+  await expect(page.getByText('¿Es de este pedido?')).toHaveCount(0); // it already counts for it
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+  await look(page, 'parte-lista');
+  await loseTheAnswer(page);
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
+  await page.unrouteAll();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect([await onHand(page, came), await onHand(page, came.second)]).toEqual(had);
+  expect(await cost(page, came.second)).toBe(paid);
+  expect(await came.pending()).toEqual([0, 0]);
+});
+
+test('a delivery that another invoice took is not taken again (TM-2232)', async ({ page }) => {
   await openPurchases(page);
   const came = await deliver(page, 'Piña');
   const had = await onHand(page, came);
   await upload(page, dated(came.day));
   await answerAll(page);
-  await expect(page.getByText(/^Hoy anotaste 20 kg de Jitomate y 1 insumo más por/)).toBeVisible();
   await click(page, 'Sí, es lo mismo');
-  const why = page.getByRole('alert').filter({ hasText: 'Esta factura no trae Piña' });
-  await expect(why).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Ver esa compra' })).toBeFocused();
-  await look(page, 'parte-1no-se-puede');
+  await page.route('**/v1/purchases/*/confirm', (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        error: {
+          code: 'conflict',
+          message: 'no',
+          message_es: 'Está en otra factura.',
+          details: null,
+        },
+      },
+    }),
+  );
+  await page.request.post(`/v1/purchases/${came.delivery}/reverse`, { headers: AUTH });
   await click(page, 'Guardar compra');
-  await expect(why).toBeVisible();
+  await expect(page.getByRole('alert').getByText('Está en otra factura.')).toBeVisible();
+  await page.unrouteAll();
+  await expect(page.getByText(/Se cancela lo que anotaste/)).toHaveCount(0);
+  // it is not the same goods any more, and nobody has its order now
+  await page.getByRole('radio', { name: 'Hoy: 20 kg de Jitomate' }).check();
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toBeVisible();
   expect(await onHand(page, came)).toBe(had);
+});
 
-  await click(page, 'Ver esa compra');
-  await click(page, 'Cancelar compra');
-  // as a real server: the question is still there when the window closes
-  await page.route(/\/v1\/purchases\?/, async (route) => {
-    await new Promise((done) => setTimeout(done, 600));
-    await route.continue();
+/** An order to who sends A-1042, to another or to nobody: `kilos` of Jitomate and 2 kg of Cebolla blanca, nothing received. */
+async function orderOf1042(
+  page: Page,
+  kilos: string,
+  who: 'its' | 'another' | null = 'its',
+  more: [name: string, kilos: string][] = [],
+) {
+  const get = async <T>(path: string) =>
+    ((await (await page.request.get(path, { headers: AUTH })).json()) as { items: T[] }).items;
+  const post = async (path: string, data: object) => {
+    const answer = await page.request.post(path, { headers: AUTH, data });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return (await answer.json()) as { id: string; created_at: string; lines: { id: string }[] };
+  };
+  const rfc = 'AAA010101AAA';
+  const sellers = await get<{ id: string; name: string; rfc?: string }>('/v1/suppliers?limit=200');
+  const seller =
+    sellers.find((s) => (who === 'another' ? s.rfc !== rfc : s.rfc === rfc))?.id ??
+    (await post('/v1/suppliers', { name: 'Verduras La Huerta', kind: 'cfdi', rfc })).id;
+  const place = (await get<{ id: string }>('/v1/locations'))[0]?.id ?? '';
+  const goods = await get<{ id: string; name: string }>('/v1/ingredients?limit=200');
+  const idOf = (name: string) => goods.find((i) => i.name === name)?.id ?? '';
+  const ingredient = idOf('Jitomate');
+  const order = await post('/v1/purchase-orders', {
+    location_id: place,
+    supplier_id: who === null ? null : seller,
+    lines: [
+      { ingredient_id: ingredient, qty: kilos, unit: 'kg' },
+      { ingredient_id: idOf('Cebolla blanca'), qty: '2', unit: 'kg' },
+      ...more.map(([name, qty]) => ({ ingredient_id: idOf(name), qty, unit: 'kg' })),
+    ],
   });
-  await click(page, 'Sí, cancelar compra');
-  await expect(page.getByText('Todo aclarado')).toBeVisible();
-  await expect(page.locator('.buy-pay input').first()).toBeFocused(); // what comes next
+  const cancel = () => post(`/v1/purchase-orders/${order.id}/cancel`, {});
+  const now = async () => {
+    const answer = await page.request.get(`/v1/purchase-orders/${order.id}`, { headers: AUTH });
+    const { status, lines } = (await answer.json()) as {
+      status: string;
+      lines: { received_base: string; pending_base: string }[];
+    };
+    return [status, Number(lines[0]?.received_base), Number(lines[0]?.pending_base)];
+  };
+  const receive = (qty: string) =>
+    post(`/v1/purchase-orders/${order.id}/receipts`, {
+      lines: [{ line_id: order.lines[0]?.id, qty, unit: 'kg', paid: 100 }],
+    });
+  const day = order.created_at.slice(0, 10);
+  return { place, ingredient, now, receive, cancel, day };
+}
+const CHANGED = 'Mientras revisabas cambiaron tus pedidos. Revisa y guarda otra vez.';
+const ASKED = 'Hoy: 25 kg de Jitomate, 2 kg de Cebolla blanca';
+const came = (qty: string) => `Hoy: 25 kg de Jitomate (recibido ${qty}), 2 kg de Cebolla blanca`;
+
+for (const [size, width, height] of [
+  ['cel', 390, 844],
+  ['chico', 320, 700],
+  ['tablet', 1180, 820],
+] as const) {
+  test(`${size}: an invoice is a delivery of its order (TM-2232)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openPurchases(page);
+    const order = await orderOf1042(page, '25');
+    const had = await onHand(page, order);
+    await upload(page, xml('1042'));
+    await expect(page.getByRole('heading', { name: 'Factura A-1042' })).toBeFocused();
+    await expect(page.getByText('¿Es de este pedido?')).toHaveCount(0); // not known yet what it is
+    await answerAll(page);
+    const asks = page.getByRole('radiogroup', { name: '¿Es de este pedido?' });
+    await expect(asks.getByRole('radio')).toHaveCount(2);
+    await expect(asks.locator(':checked')).toHaveCount(0);
+    await expect(page.getByText('Falta elegir su pedido')).toBeVisible();
+    await click(page, 'Guardar compra');
+    await expect(page.getByText('Responde esta pregunta para guardar.')).toBeVisible();
+    await expect(asks.getByRole('radio', { name: ASKED })).toBeFocused();
+    await asks.scrollIntoViewIfNeeded();
+    await look(page, `pedido-${size}-1pregunta`);
+    await asks.getByRole('radio', { name: ASKED }).check();
+    await expect(page.getByText('Todo aclarado')).toBeVisible();
+    await look(page, `pedido-${size}-2elegido`);
+
+    await loseTheAnswer(page);
+    await click(page, 'Guardar compra');
+    await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
+    await page.unrouteAll();
+    // also when the person comes back, and the order is not as it was offered
+    await openPlace(page, 'Reportes');
+    await openPlace(page, 'Inventario');
+    await click(page, 'Guardar compra');
+    await expect(page.getByText('Compra guardada')).toBeVisible();
+    expect(await onHand(page, order)).toBe(had + 20_000);
+    expect(await order.now()).toEqual(['pending', 20_000, 5_000]);
+    await click(page, 'Deshacer');
+    await expect(page.getByText('Compra deshecha')).toBeVisible();
+    expect(await onHand(page, order)).toBe(had);
+    expect(await order.now()).toEqual(['pending', 0, 25_000]);
+  });
+}
+
+test('an invoice of no order leaves the order as it was (TM-2232)', async ({ page }) => {
+  await openPurchases(page);
+  const order = await orderOf1042(page, '25');
+  const had = await onHand(page, order);
+  await upload(page, xml('1042'));
+  await answerAll(page);
+  await page.getByRole('radio', { name: 'No es de un pedido' }).check();
   await click(page, 'Guardar compra');
   await expect(page.getByText('Compra guardada')).toBeVisible();
-  expect(await onHand(page, came)).toBe(had);
-  expect(await came.pending()).toEqual([0, 10000]); // the pineapple can be received again
+  expect(await onHand(page, order)).toBe(had + 20_000);
+  expect(await order.now()).toEqual(['pending', 0, 25_000]);
 });
 
-test('a delivery cancelled elsewhere does not hold its invoice (TM-2070)', async ({ page }) => {
+test('an order that changed while the invoice is reviewed is asked again (TM-2232)', async ({
+  page,
+}) => {
   await openPurchases(page);
-  const came = await deliver(page, 'Piña');
-  await upload(page, dated(came.day));
+  const order = await orderOf1042(page, '25');
+  await upload(page, xml('1042'));
+  await answerAll(page);
+  await page.getByRole('radio', { name: ASKED }).check();
+  await order.receive('1');
+  const had = await onHand(page, order);
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(/se anotó a mano/)).toBeVisible();
+  expect(await onHand(page, order)).toBe(had);
+  await click(page, 'No, llegó aparte');
+  await expect(page.getByRole('radio', { name: came('1 kg') })).not.toBeChecked();
+  await page.getByRole('radio', { name: came('1 kg') }).check();
+
+  // and in the instant between that reading and the save: the server refuses it
+  await page.route('**/v1/purchases/*/confirm', async (route) => {
+    await order.receive('2');
+    await route.continue();
+  });
+  await click(page, 'Guardar compra');
+  await expect(
+    page.getByRole('alert').getByText('Este pedido cambió mientras revisabas.'),
+  ).toBeVisible();
+  await page.unrouteAll();
+  expect(await onHand(page, order)).toBe(had + 2_000);
+  await click(page, 'No, llegó aparte');
+  await expect(page.getByText('Falta elegir su pedido')).toBeVisible();
+  await page.getByRole('radio', { name: came('3 kg') }).check();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect(await order.now()).toEqual(['pending', 23_000, 2_000]);
+});
+
+for (const [size, width, height] of [
+  ['cel', 390, 844],
+  ['chico', 320, 700],
+  ['tablet', 1180, 820],
+] as const) {
+  test(`${size}: what came of the order is asked whatever its day (TM-2232)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openPurchases(page);
+    const order = await orderOf1042(page, '25');
+    await order.receive('20');
+    const had = await onHand(page, order);
+    await upload(page, xml('1042')); // of December 1st: weeks before
+    await answerAll(page);
+    await expect(page.getByText('Hoy anotaste 20 kg de Jitomate por $1.00.')).toBeVisible();
+    await expect(page.getByText('¿Es de este pedido?')).toHaveCount(0);
+    await page.getByText('¿Es lo mismo que ya anotaste a mano?').scrollIntoViewIfNeeded();
+    await look(page, `dos-${size}-1mismo`);
+    await click(page, 'No, llegó aparte');
+    await page.getByRole('radio', { name: 'No es de un pedido' }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('radio', { name: came('20 kg') })).toBeVisible();
+    await look(page, `dos-${size}-2pedido`);
+    await click(page, 'Cambiar JITOM SALAD 10K');
+    await click(page, 'Listo');
+    await click(page, 'Sí, es lo mismo');
+    await expect(page.getByText('¿Es de este pedido?')).toHaveCount(0);
+    await click(page, 'Guardar compra');
+    await expect(page.getByText('Compra guardada')).toBeVisible();
+    expect(await onHand(page, order)).toBe(had);
+    expect(await order.now()).toEqual(['pending', 20_000, 5_000]);
+  });
+}
+
+test('a delivery cancelled while its invoice is reviewed saves nothing (TM-2232)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  const order = await orderOf1042(page, '25');
+  const { id } = await order.receive('20');
+  await upload(page, xml('1042'));
   await answerAll(page);
   await click(page, 'Sí, es lo mismo');
-  const why = page.getByRole('alert').filter({ hasText: 'Esta factura no trae Piña' });
-  await expect(why).toBeVisible();
-  await page.request.post(`/v1/purchases/${came.delivery}/reverse`, {
-    headers: { Authorization: 'Bearer mock-owner' },
-  });
-  await click(page, 'Ver esa compra');
-  await expect(page.getByText('Compra cancelada')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByText('Todo aclarado')).toBeVisible();
-  await expect(why).toHaveCount(0);
+  await page.request.post(`/v1/purchases/${id}/reverse`, { headers: AUTH });
+  const had = await onHand(page, order);
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(/se canceló mientras revisabas/)).toBeVisible();
+  expect(await onHand(page, order)).toBe(had);
+  await expect(page.getByText('Falta elegir su pedido')).toBeVisible(); // nobody has it now
+  await page.getByRole('radio', { name: ASKED }).check();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect(await order.now()).toEqual(['pending', 20_000, 5_000]);
 });
+
+test('an order that names no supplier is asked too, and what came of it (TM-2232)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  const order = await orderOf1042(page, '25', null);
+  await order.receive('5');
+  const had = await onHand(page, order);
+  await upload(page, xml('1042'));
+  await answerAll(page);
+  await expect(page.getByText('Hoy anotaste 5 kg de Jitomate por $1.00.')).toBeVisible();
+  await click(page, 'No, llegó aparte');
+  const asks = page.getByRole('radiogroup', { name: '¿Es de este pedido?' });
+  await expect(asks.locator(':checked')).toHaveCount(0);
+  await asks.getByRole('radio', { name: came('5 kg') }).check();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect(await onHand(page, order)).toBe(had + 20_000);
+  expect(await order.now()).toEqual(['received', 25_000, 0]);
+});
+
+test('a delivery of another supplier is not asked about (TM-2232)', async ({ page }) => {
+  await openPurchases(page);
+  const order = await orderOf1042(page, '20', 'another');
+  await order.receive('20');
+  const had = await onHand(page, order);
+  await upload(page, dated(order.day));
+  await answerAll(page);
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect(await onHand(page, order)).toBe(had + 20_000);
+  expect(await order.now()).toEqual(['pending', 20_000, 0]);
+});
+
+/** Saves, and the request does not arrive: it comes back, to be sent late. */
+async function holdTheSave(page: Page) {
+  let slow = { url: '', data: {} };
+  await page.route('**/v1/purchases/*/confirm', (route) => {
+    slow = { url: route.request().url(), data: route.request().postDataJSON() as object };
+    return route.abort();
+  });
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
+  await page.unrouteAll();
+  return slow;
+}
+
+test('a save that did not arrive is not said, nor sent, as it is not (TM-2232)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  const first = await typeJitomate(page);
+  await page.request.post(`/v1/purchases/${first.id}/reverse`, { headers: AUTH });
+  const had = await onHand(page, first);
+  await upload(page, dated(first.day));
+  await answerAll(page);
+  const slow = await holdTheSave(page);
+  await openPlace(page, 'Reportes');
+  await typeJitomate(page); // somebody else
+  await openPlace(page, 'Inventario');
+  await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
+  await expect(page.getByText('Se cancela lo que anotaste a mano')).toHaveCount(0);
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(/se anotó a mano/)).toBeVisible();
+  expect(await onHand(page, first)).toBe(had + 20_000); // only what was typed
+  await click(page, 'Sí, es lo mismo');
+
+  // and the first one arrives now: nothing is added again, and it is said
+  await page.request.post(slow.url, { headers: AUTH, data: slow.data });
+  await click(page, 'Guardar compra');
+  await expect(
+    page.getByRole('alert').getByText(/lo que anotaste a mano sigue igual/),
+  ).toBeVisible();
+  expect(await onHand(page, first)).toBe(had + 40_000);
+});
+
+test('a save that did not arrive is saved once what was typed is answered (TM-2232)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  const typed = await typeJitomate(page);
+  const had = await onHand(page, typed);
+  await upload(page, dated(typed.day));
+  await answerAll(page);
+  await click(page, 'Sí, es lo mismo');
+  await page.route('**/v1/purchases/*/confirm', (route) => route.abort());
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
+  await page.unrouteAll();
+  await typeJitomate(page);
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(/se anotó a mano/)).toBeVisible();
+  await click(page, 'Sí, es lo mismo');
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect(await onHand(page, typed)).toBe(had);
+});
+
+for (const reads of [true, false]) {
+  test(`a late save and goods typed meanwhile are both said, ${reads ? 'read' : 'not read'} again (TM-2232)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPurchases(page);
+    const first = await typeJitomate(page);
+    await page.request.post(`/v1/purchases/${first.id}/reverse`, { headers: AUTH });
+    const had = await onHand(page, first);
+    await upload(page, dated(first.day));
+    await answerAll(page);
+    const slow = await holdTheSave(page);
+    await openPlace(page, 'Reportes');
+    await typeJitomate(page); // somebody else
+    const late = await page.request.post(slow.url, { headers: AUTH, data: slow.data });
+    expect(late.ok()).toBe(true);
+    await openPlace(page, 'Inventario');
+    await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
+    if (!reads) await page.route('**/v1/purchases?*', (route) => route.abort());
+    await click(page, 'Guardar compra');
+    await expect(page.getByText('Compra guardada')).toBeVisible();
+    expect(await onHand(page, first)).toBe(had + 40_000);
+    const both = page.getByText(
+      'Lo que se anotó a mano de Jitomate sigue igual, y la factura se sumó. Revísalo en Compras.',
+    );
+    if (!reads) {
+      await expect(both).toHaveCount(0);
+      return;
+    }
+    await expect(both).toBeVisible();
+    await look(page, 'tarde-cel');
+    await click(page, 'Entendido');
+    await expect(both).toHaveCount(0);
+  });
+}
+
+for (const retry of [false, true]) {
+  test(`the order of a delivery reads differently, ${retry ? 'after no answer' : 'at once'} (TM-2232)`, async ({
+    page,
+  }) => {
+    await openPurchases(page);
+    const order = await orderOf1042(page, '25');
+    const apart = await order.receive('1');
+    await order.receive('20');
+    await upload(page, xml('1042'));
+    await answerAll(page);
+    const asks = page.locator('.buy-ask');
+    await expect(asks).toContainText('anotaste 20 kg de Jitomate'); // the newest first
+    await click(page, 'Sí, es lo mismo');
+    await expect(asks).toContainText('anotaste 1 kg de Jitomate');
+    await click(page, 'No, llegó aparte');
+    if (retry) await holdTheSave(page);
+    await page.request.post(`/v1/purchases/${apart.id}/reverse`, { headers: AUTH });
+    const had = await onHand(page, order);
+    await click(page, 'Guardar compra');
+    await expect(page.getByRole('alert').getByText(CHANGED)).toBeVisible();
+    await expect(page.getByText('Todo aclarado')).toBeVisible();
+    expect(await order.now()).toEqual(['pending', 20_000, 5_000]);
+    await click(page, 'Guardar compra');
+    await expect(page.getByText('Compra guardada')).toBeVisible();
+    expect(await onHand(page, order)).toBe(had);
+  });
+}
+
+test('a save that did not arrive can be changed though the rest does not load (TM-2232)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  await upload(page, xml('1042'));
+  await answerAll(page);
+  await holdTheSave(page);
+  await page.route('**/v1/purchases?*', (route) => route.abort());
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('button', { name: 'Cambiar JITOM SALAD 10K' })).toBeEnabled();
+  await page.unrouteAll();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+});
+
+test('what changes in the order of a delivery is not saved over (TM-2232)', async ({ page }) => {
+  await openPurchases(page);
+  const order = await orderOf1042(page, '25');
+  await order.receive('20');
+  await upload(page, xml('1042'));
+  await answerAll(page);
+  await click(page, 'Sí, es lo mismo');
+  const had = await onHand(page, order);
+  const alert = page.getByRole('alert');
+  // in the instant of the save, somebody receives the rest
+  await page.route('**/v1/purchases/*/confirm', async (route) => {
+    await order.receive('1');
+    await route.continue();
+  });
+  await click(page, 'Guardar compra');
+  await expect(alert.getByText('Este pedido cambió mientras revisabas.')).toBeVisible();
+  await page.unrouteAll();
+  expect(await onHand(page, order)).toBe(had + 1_000);
+  await click(page, 'Sí, es lo mismo');
+  // and while it was open, somebody cancels it: it is said, there is nothing to answer
+  await order.cancel();
+  await click(page, 'Guardar compra');
+  await expect(alert.getByText(CHANGED)).toBeVisible();
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+  expect(await onHand(page, order)).toBe(had + 1_000);
+  await click(page, 'Guardar compra'); // the goods came before it was cancelled
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect(await onHand(page, order)).toBe(had);
+});
+
+test('with nothing left to answer, nobody is asked to answer (TM-2232)', async ({ page }) => {
+  await openPurchases(page);
+  const order = await orderOf1042(page, '25');
+  const had = await onHand(page, order);
+  await upload(page, xml('1042'));
+  await answerAll(page);
+  await page.getByRole('radio', { name: ASKED }).check();
+  await order.cancel();
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(CHANGED)).toBeVisible();
+  await expect(page.getByText('¿Es de este pedido?')).toHaveCount(0);
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+  await look(page, 'sin-pregunta');
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect(await onHand(page, order)).toBe(had + 20_000);
+});
+
+test('another invoice takes what was typed, and there is nothing to answer (TM-2232)', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  const typed = await typeJitomate(page);
+  await upload(page, dated(typed.day));
+  await answerAll(page);
+  await click(page, 'Sí, es lo mismo');
+  const other = dated(typed.day).toString().replace('5B8E1042', '5B8E9999');
+  const read = await page.request.post('/v1/purchases/import/cfdi', {
+    headers: AUTH,
+    multipart: {
+      location_id: typed.place,
+      file: { name: 'b.xml', mimeType: 'text/xml', buffer: Buffer.from(other) },
+    },
+  });
+  const { purchase } = (await read.json()) as { purchase: { id: string; lines: { id: string }[] } };
+  const lines = purchase.lines.map((l, n) =>
+    n === 1
+      ? { line_id: l.id, ingredient_id: typed.ingredient, qty_per_unit: '10000' }
+      : { line_id: l.id },
+  );
+  const taken = await page.request.post(`/v1/purchases/${purchase.id}/confirm`, {
+    headers: AUTH,
+    data: { lines, same_goods: [typed.id] },
+  });
+  expect(taken.ok(), await taken.text()).toBe(true);
+  await click(page, 'Guardar compra');
+  await expect(
+    page.getByRole('alert').getByText(/ya está en otra factura .*Revisa y guarda otra vez\.$/),
+  ).toBeVisible();
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+});
+
+for (const [size, width, height] of [
+  ['cel', 390, 844],
+  ['chico', 320, 700],
+  ['tablet', 1180, 820],
+] as const) {
+  test(`${size}: many orders are told apart, and the keyboard sees each (TM-2232)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openPurchases(page);
+    for (const kilos of ['21', '22', '23']) await orderOf1042(page, kilos);
+    await orderOf1042(page, '25');
+    await orderOf1042(page, '25', 'its', [
+      ['Piña', '40'],
+      ['Limón', '3'],
+    ]);
+    await orderOf1042(page, '26');
+    await page.waitForTimeout(1100); // these two only differ in the second
+    await orderOf1042(page, '26');
+    await upload(page, xml('1042'));
+    await answerAll(page);
+    const asks = page.getByRole('radiogroup', { name: '¿Es de este pedido?' });
+    const names = await asks.locator('label').allTextContents();
+    expect(new Set(names).size).toBe(8);
+    expect(names).toContain(ASKED);
+    expect(names.filter((x) => /^Hoy, \d\d:\d\d(:\d\d)?: 26 kg/.test(x))).toHaveLength(2);
+    expect(names.some((x) => x.endsWith('. Además 40 kg de Piña, 3 kg de Limón'))).toBe(true);
+
+    const seen = () =>
+      page.evaluate(() => {
+        const face = document.activeElement?.closest('label')?.getBoundingClientRect();
+        const bar = document.querySelector('.inv-bottom')?.getBoundingClientRect();
+        return face !== undefined && bar !== undefined && face.top >= 0 && face.bottom <= bar.top;
+      });
+    await click(page, 'Guardar compra');
+    await expect(asks.getByRole('radio').first()).toBeFocused();
+    expect(await seen()).toBe(true);
+    for (let n = 0; n < 8; n += 1) {
+      await page.keyboard.press('ArrowDown');
+      await expect.poll(seen, { message: `order ${String(n)}` }).toBe(true);
+      if (n === 4) await look(page, `iguales-${size}`);
+    }
+    // and with the notice of the bar, which makes it taller
+    await page.keyboard.press('Space');
+    await page.route('**/v1/purchases/*/confirm', (route) => route.abort());
+    await click(page, 'Guardar compra');
+    await expect(page.getByRole('alert').getByText(NO_ANSWER)).toBeVisible();
+    const bar = await page.locator('.inv-bottom').boundingBox();
+    expect(bar?.height).toBeLessThan(190);
+  });
+}
 
 test('a cancel with no answer is not known, and the stock is read again (TM-2070)', async ({
   page,

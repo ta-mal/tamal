@@ -1252,6 +1252,27 @@ it is compared with the recipe in effect today (no screen sends either).
 | PATCH | `/v1/suppliers/{id}` | Update a supplier | `purchasing.write` |
 | DELETE | `/v1/suppliers/{id}` | Archive a supplier | `purchasing.write` |
 
+Saving an invoice (`POST /v1/purchases/{id}/confirm`) can say what it is, and all of it is one
+transaction (TM-2232):
+
+- **`purchase_order`: a delivery of this order.** Its goods that the order asked for count as
+  received, in the base unit, also what is over (`extra_base`); the others only enter the stock. One
+  invoice is of one order. It carries the order's lines as the person saw them: when what came is
+  not that any more, or the order was cancelled or came whole, `409` and nothing is saved. An order
+  of another supplier, location or restaurant answers the same `404` as one that does not exist;
+  one that names no supplier can be of any invoice, and goes on naming none. Reversing the invoice makes what it brought pending again.
+- **`same_goods`: typed by hand before.** Only what the invoice brings is cancelled, each line whole
+  though the quantity is another. What it does not bring stays as it was (stock, price, day, order)
+  in a purchase of its own. One that does not stand any more is `409`:
+  another standing invoice took it, whole or in part, or somebody cancelled it. One of another
+  supplier is `422`. `GET /v1/purchases?deliveries_for={id}` lists what was typed of an order and
+  this invoice may be, whatever its date. Reversing the invoice does not bring back what was typed: its stock goes out, and an
+  order has it pending again.
+- Both together: a delivery of an order already counts for it, so `purchase_order` can only name
+  that same one (another is `422`). It links nothing: it makes a change of the order meanwhile a
+  `409`. An order the person saw cancelled is not named.
+- The same request again changes nothing. An invoice already saved without that order is `409`.
+
 **Costing**
 
 Each dish's `target_food_cost_pct` is its effective target and `target_source` says where it comes from: `dish` (its own, `PATCH /v1/menu/items/{id}`), `category` (its menu category's, `PATCH /v1/menu/categories/{id}`) or `restaurant` (`PATCH /v1/settings`, 32 when unset). `over_target` and `suggested_price` use it (since v0.83.0, #1236).

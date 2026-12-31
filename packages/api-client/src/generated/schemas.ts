@@ -3148,7 +3148,10 @@ export interface PurchaseSummary {
   /** To name and find a purchase with no supplier. */
   ingredient_names?: string[];
   location_id: string;
+  /** As in `Purchase`: the order it is a delivery of. */
+  purchase_order_id?: string | null;
   status: PurchaseStatus;
+  supplier_id?: string | null;
   supplier_name?: string | null;
   /** Centavos, >= 0. */
   total: Centavos;
@@ -3833,6 +3836,26 @@ export interface PurchaseLineDecision {
   qty_per_unit?: DecimalString | null;
 }
 
+export interface PurchaseConfirmOrderLine {
+  line_id: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  received_base: DecimalString;
+}
+
+/**
+ * The order an invoice is a delivery of, as the person saw it: `409` when it is not so now.
+ */
+export interface PurchaseConfirmOrder {
+  /** With something pending, of the invoice's location and of its supplier or of none. Any other is `404`. */
+  id: string;
+  /**
+   * Every line of the order with the `received_base` it was read with.
+   * @minItems 1
+   * @maxItems 500
+   */
+  lines: PurchaseConfirmOrderLine[];
+}
+
 /**
  * Everything the person decided, saved in one step and learned for the supplier's next one.
  */
@@ -3847,8 +3870,10 @@ export interface PurchaseConfirm {
   location_id?: string | null;
   /** How it was paid. Needed when a line is an expense. */
   payment_method?: PaymentMethod | null;
+  /** The order this invoice is a delivery of: its goods that the order asked for count as received, the others only enter the stock. Null = of none. With a `same_goods` that is a delivery of an order, only that order (`422` for another): the invoice already counts for it, and naming it is what makes a change of it meanwhile a `409`. One already cancelled when the person saw it is not named. */
+  purchase_order?: PurchaseConfirmOrder | null;
   /**
-   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.
+   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or one does not stand any more: cancelled meanwhile, or another invoice took it. 422 for one of another supplier. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.
    * @maxItems 100
    */
   same_goods?: string[];
@@ -5529,6 +5554,8 @@ export type ListPurchasesParams = {
   location_id?: string | null;
   status?: PurchaseStatus | null;
   supplier_id?: string | null;
+  /** An invoice: only what was typed by hand of an order, still stands, and may be its goods. Of its location, and of its supplier or of an order that names none. */
+  deliveries_for?: string | null;
   start?: string | null;
   end?: string | null;
   /**
