@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-27): the back office's sales are net of dish refunds, on the day of the refund (TM-1687); card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-30: #2238 (in progress, branch `TM-2238`, no migration): Reportes shows up to a year, by day, week or month (entry below).
 - 2026-12-30: #2237 (in progress, branch `TM-2237`): Reportes adds Forma de pago. All four tables date dish refunds by the same business day.
 - 2026-12-29: on main once #2216 (TM-2063) merges (no contract change, no migration): Reportes > Cortes in the back office ("Turnos de caja" until TM-2062) lists the closed cortes and opens each with the account its expected cash is summed from (entry below, proposed).
 - 2026-12-29: on main: #2096 (TM-2055, no contract change, no migration): the app and the assistant say "utilidad", never "ganancia" (entry below, proposed).
@@ -44,6 +45,20 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-30 · Sales by business day, up to a year (TM-2238)
+
+- Status: active
+- Decided by: Arturo (issue #2238, "Decisiones que aplican"). The points marked (proposed) are the ticket's assumptions or the branch's. ERMO has not reviewed the contract change.
+- Why: Reportes asked for one report per day or week, at most 14, so "Este año" stopped working in April.
+- What it means:
+  - `GET /v1/reports/sales?group_by=day` answers up to 366 days; hour, dish, waiter and payment method keep 7. Each day is what the report of that day alone says, to the centavo. The screen adds days into weeks or months, and the average ticket is the period's sales over its bills, never an average of averages.
+  - No migration. Up to 7 days it reads the documents, as the other groupings do; past 7 the server adds up the plain bills in the database from the POS tables and reads the documents only of the bills that need the rule (merged, dish refunds, partial voids). The sales facts were not used: they hold no open bill's tip, nothing before the cut-over, only the last clean version of a held bill, and no carried voids.
+  - Measured on a generated year of 73,200 bills: reading every document took about 170 µs and 27 KB each (over 13 s and about 2 GB); the facts answered in 0.05 s; the chosen way in about 0.6 s with 200 MB. Seven days of it (1,400 bills, read as documents) take 0.3 to 0.6 s.
+  - (proposed) Up to 14 days are drawn by day, up to 14 weeks of Monday by week (92 days always fit, 98 sometimes) and more by month, as Finanzas does.
+  - A stored bill outside today's contract: up to 7 days all the reports agree (it is left out and logged); in a longer period a plain one is counted, while the short reports leave it out. No push that makes one was found.
+  - It replaces point 3 of [Reportes: Ventas and Cortes by dates (TM-2062)](product-scope.md#2026-12-30--reportes-ventas-and-cortes-by-dates-tm-2062) (no figures by day, at most 92 days). The answer is read in one statement, so a push that lands meanwhile is all in or all out.
+- Links: [#2238](https://github.com/ta-mal/tamal/issues/2238), `apps/api/src/mermia_api/v1/sales_report.py`, `packages/pos-core/src/tamal_pos_core/day_sales.py`.
 
 ### 2026-12-30 · Sales by payment method and the day of a dish refund (TM-2237)
 

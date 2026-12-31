@@ -1,26 +1,28 @@
 /** The pure rules of Reportes › Ventas (#2062): what is asked for, and how its answers are said. */
 import { decimal, type SalesReport } from '@tamal/api-client';
 import { formatQty } from '@tamal/tickets';
-import { addDays, dateMs, type DateRange, daysIn } from '../../../ui/dates';
+import { addDays, dateMs, type DateRange, daysIn, isoDate } from '../../../ui/dates';
 import { hourLabel, soldOf } from '../../pos/today/todaySales';
-import { chartUnit, difference } from '../periods';
+import { chartUnit, difference, isFirst, monthOf, monthsBefore } from '../periods';
 
-/** The most days one request of `GET /v1/reports/sales` answers (`MAX_DAYS`, `sales_report.py`). */
+/** The most days a grouping other than by day takes (`MAX_DAYS`, `sales_report.py`). */
 export const ASK_DAYS = 7;
-/**
- * The most days the page shows: 92 touch at most 14 weeks, so at most 14 requests and 14 points.
- * shortcut: the API gives no figures by day, so there is a request per point; upgrade to one
- * `group_by=day` when the server answers it.
- */
-export const SEEN_DAYS = 92;
 
-/** The days or the weeks (Monday to Sunday) of a period, one per point: each one can be asked for. */
+/**
+ * The days, the weeks (Monday to Sunday) or the calendar months of a period, one per point, cut at
+ * its ends. A year is the most that can be chosen (`MAX_DAYS`, `ui/dates`).
+ */
 export function slots(range: DateRange): DateRange[] {
-  const byDay = chartUnit(range) === 'day';
+  const unit = chartUnit(range);
   const found: DateRange[] = [];
   for (let start = range.start; start <= range.end;) {
     const weekday = (new Date(dateMs(start)).getUTCDay() + 6) % 7;
-    const last = byDay ? start : addDays(start, 6 - weekday);
+    const last =
+      unit === 'day'
+        ? start
+        : unit === 'week'
+          ? addDays(start, 6 - weekday)
+          : isoDate(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)), 0));
     const end = last > range.end ? range.end : last;
     found.push({ start, end });
     start = addDays(end, 1);
@@ -29,28 +31,28 @@ export function slots(range: DateRange): DateRange[] {
 }
 
 /**
- * What the compared period is asked for: the same days of the period for each point (null past its
- * end), and then the days left over, which are in "Antes" but have no place in the line.
+ * The compared dates of each point, null past their end: the month as many months back when both
+ * periods go by month from a 1st, else the same days of the period.
  */
-export function comparedSlots(
-  now: readonly DateRange[],
-  before: DateRange,
-): { points: (DateRange | null)[]; rest: DateRange[] } {
+export function comparedSlots(now: readonly DateRange[], before: DateRange): (DateRange | null)[] {
   const from = now[0]?.start ?? before.start;
-  const back = daysIn({ start: before.start, end: from }) - 1;
-  const cut = (r: DateRange) => ({ ...r, end: r.end > before.end ? before.end : r.end });
-  const points = now.map(({ start, end }) => {
-    const first = addDays(start, -back);
-    return first > before.end ? null : cut({ start: first, end: addDays(end, -back) });
-  });
-  const rest: DateRange[] = [];
   const last = now.at(-1)?.end ?? from;
-  for (let start = addDays(last, 1 - back); start <= before.end; start = addDays(start, ASK_DAYS))
-    rest.push(cut({ start, end: addDays(start, ASK_DAYS - 1) }));
-  return { points, rest };
+  const months =
+    chartUnit({ start: from, end: last }) === 'month' && isFirst(from) && isFirst(before.start)
+      ? monthOf(from) - monthOf(before.start)
+      : null;
+  const days = daysIn({ start: before.start, end: from }) - 1;
+  const back = (date: string) =>
+    months === null ? addDays(date, -days) : monthsBefore(date, months);
+  return now.map(({ start, end }) => {
+    // a slot starts on a 1st or on the period's first day: its own day of the month stays
+    const first = back(start);
+    const to = back(end);
+    return first > before.end ? null : { start: first, end: to > before.end ? before.end : to };
+  });
 }
 
-/** Asks for a few at a time: each one adds up every bill of its days on the server. */
+/** Asks for a few at a time, to not send a list of requests at once. */
 export async function inBatches<A, B>(
   items: readonly A[],
   ask: (item: A) => Promise<B>,
@@ -71,6 +73,18 @@ export const soldIn = ({ total }: Pick<SalesReport, 'total'>): Sold => ({
   sales: soldOf(total),
   tickets: total.tickets ?? 0,
 });
+/** What each slot sold, out of an answer by day. */
+export const partsOf = (
+  { rows }: Pick<SalesReport, 'rows'>,
+  ranges: readonly DateRange[],
+): Sold[] =>
+  ranges.map((r) =>
+    added(
+      rows
+        .filter((row) => row.key >= r.start && row.key <= r.end)
+        .map((row) => soldIn({ total: row })),
+    ),
+  );
 /** Days that do not repeat: their totals add up to the total of all of them. */
 export const added = (parts: readonly Sold[]): Sold =>
   parts.reduce((sum, p) => ({ sales: sum.sales + p.sales, tickets: sum.tickets + p.tickets }), {

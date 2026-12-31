@@ -1202,7 +1202,9 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     "`item_refunds_by_date=true` and to `payment_method` (up to 7 days). The latter groups by "
     "payment method, with tips separate, each bill counted once per method its standing payments "
     "name and once in the total. `unpaid` has any unpaid balance and the $0 bills that no "
-    "standing payment names.",
+    "standing payment names. TM-2238 adds `day`, up to 366 days: one row for each business date "
+    "from `start` to `end`, days with nothing too (key and label the date), each what the report "
+    "of that day alone totals, without its voids.",
     responses={
         404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
         422: {"model": ErrorResponse, "description": "`validation_error`."},
@@ -1242,8 +1244,9 @@ def get_sales_report(
         raise ApiError(
             422,
             ErrorCode.validation_error,
-            "Only hour, staff, item and payment_method are grouped on this server for now.",
-            "Por ahora solo se agrupa por hora, por mesero, por platillo o por forma de pago.",
+            "Only day, hour, staff, item and payment_method are grouped on this server for now.",
+            "Por ahora solo se agrupa por día, por hora, por mesero, por platillo o por forma "
+            "de pago.",
             details=[ErrorDetail(field="group_by", message="refused")],
         )
     if location_id is not None and location_id != demo.LOC:
@@ -1251,12 +1254,13 @@ def get_sales_report(
     location = STATE.location[1]
     if start is None or end is None:
         start = end = business_date(_now(), location.timezone, location.business_day_cutoff)
-    if end < start or (end - start).days >= 7:
+    most = day_sales.MAX_DAYS_BY_DAY if group_by is f.SalesGroupBy.day else 7
+    if end < start or (end - start).days >= most:
         raise ApiError(
             422,
             ErrorCode.validation_error,
-            "The days must be in order and at most 7.",
-            "Pide de 1 a 7 días, la fecha final después de la inicial.",
+            f"The days must be in order and at most {most}.",
+            f"Pide de 1 a {most} días, la fecha final después de la inicial.",
             details=[ErrorDetail(field="end", message="refused")],
         )
     rows, total = day_sales.day_sales(

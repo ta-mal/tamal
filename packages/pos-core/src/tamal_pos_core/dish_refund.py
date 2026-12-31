@@ -273,6 +273,8 @@ class DayRefund:
     method: PaymentMethod
     order: Order
     refund: Refund
+    day: dt.date
+    """The business date it falls on."""
 
 
 def _facts(order: Order) -> tuple[dict[str, LineFact], dict[str, PaymentFact]]:

@@ -1,16 +1,13 @@
 import type { SalesReport } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { addDays, daysIn } from '../../../ui/dates';
-import { chartUnit } from '../periods';
 import {
   added,
-  ASK_DAYS,
   averageMore,
   averageOf,
   comparedSlots,
   inBatches,
+  partsOf,
   rowsOf,
-  SEEN_DAYS,
   slots,
 } from './sales';
 
@@ -32,48 +29,52 @@ describe('what is asked for', () => {
     ]);
   });
 
-  it('never asks for more than the API takes, nor for a day twice, nor over 14 times', () => {
-    for (let shift = 0; shift < 7; shift += 1)
-      for (const length of [1, 7, 14, 15, 60, SEEN_DAYS]) {
-        const start = addDays('2026-02-02', shift);
-        const range = { start, end: addDays(start, length - 1) };
-        expect(chartUnit(range)).not.toBe('month');
-        const asked = slots(range);
-        expect(asked.length).toBeLessThanOrEqual(14);
-        for (const before of [1, 6, 30, SEEN_DAYS]) {
-          const other = { start: '2025-03-05', end: addDays('2025-03-05', before - 1) };
-          const { points, rest } = comparedSlots(asked, other);
-          expect(points).toHaveLength(asked.length);
-          const all = [...points.filter((p) => p !== null), ...rest];
-          for (const each of [...asked, ...all]) {
-            expect(daysIn(each)).toBeGreaterThan(0);
-            expect(daysIn(each)).toBeLessThanOrEqual(ASK_DAYS);
-          }
-          // one after another, from its first day to its last
-          expect(all[0]?.start).toBe(other.start);
-          expect(all.at(-1)?.end).toBe(other.end);
-          expect(all.reduce((sum, r) => sum + daysIn(r), 0)).toBe(before);
-        }
-      }
+  it('goes by calendar month past 14 weeks, a year in 12 points', () => {
+    const year = slots({ start: '2026-01-01', end: '2026-12-30' });
+    expect(year).toHaveLength(12);
+    expect(year[0]).toEqual({ start: '2026-01-01', end: '2026-01-31' });
+    expect(year[1]).toEqual({ start: '2026-02-01', end: '2026-02-28' });
+    expect(year[11]).toEqual({ start: '2026-12-01', end: '2026-12-30' });
+    // 366 days that start mid month touch 13 months, under the 14 points of the chart
+    expect(slots({ start: '2025-12-30', end: '2026-12-30' })).toHaveLength(13);
+    expect(slots({ start: '2026-01-01', end: '2026-04-09' })).toHaveLength(4);
   });
 
-  it('puts each compared day on the one in its place, and leaves the rest out of the line', () => {
-    const now = slots({ start: '2026-12-28', end: '2026-12-29' });
-    expect(comparedSlots(now, { start: '2026-12-01', end: '2026-12-04' })).toEqual({
-      points: [day('2026-12-01'), day('2026-12-02')],
-      rest: [{ start: '2026-12-03', end: '2026-12-04' }],
-    });
-    expect(comparedSlots(now, day('2026-12-01'))).toEqual({
-      points: [day('2026-12-01'), null],
-      rest: [],
-    });
-    // later than the period too
-    expect(comparedSlots([day('2026-12-01')], day('2026-12-20')).points).toEqual([
-      day('2026-12-20'),
+  it('puts every day in one slot, days with nothing too, and adds its bills', () => {
+    const rows = [
+      { key: '2026-01-31', tickets: 2, net_sales: 30_000, dish_refunds: 0 },
+      { key: '2026-02-01', tickets: 1, net_sales: 5_000, dish_refunds: 8_500 },
+    ] as never;
+    expect(partsOf({ rows }, slots({ start: '2026-01-01', end: '2026-04-30' }))).toEqual([
+      { sales: 30_000, tickets: 2 },
+      { sales: -3_500, tickets: 1 },
+      { sales: 0, tickets: 0 },
+      { sales: 0, tickets: 0 },
     ]);
   });
 
-  it('asks six at a time and keeps the order', async () => {
+  it('puts each compared day on the one in its place; past its end there is none', () => {
+    const now = slots({ start: '2026-12-28', end: '2026-12-29' });
+    expect(comparedSlots(now, { start: '2026-12-01', end: '2026-12-04' })).toEqual([
+      day('2026-12-01'),
+      day('2026-12-02'),
+    ]);
+    expect(comparedSlots(now, day('2026-12-01'))).toEqual([day('2026-12-01'), null]);
+    // later than the period too
+    expect(comparedSlots([day('2026-12-01')], day('2026-12-20'))).toEqual([day('2026-12-20')]);
+  });
+
+  it('compares months with months, over a 29 February too', () => {
+    const now = slots({ start: '2029-01-01', end: '2029-12-30' });
+    const before = comparedSlots(now, { start: '2028-01-01', end: '2028-12-30' });
+    expect(before[1]).toEqual({ start: '2028-02-01', end: '2028-02-29' });
+    expect(before[2]).toEqual({ start: '2028-03-01', end: '2028-03-31' });
+    expect(before[11]).toEqual({ start: '2028-12-01', end: '2028-12-30' });
+  });
+});
+
+describe('a list of requests', () => {
+  it('goes six at a time and keeps the order', async () => {
     let on = 0;
     let most = 0;
     const got = await inBatches([...Array(14).keys()], async (n) => {

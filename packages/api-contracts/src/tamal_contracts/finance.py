@@ -560,7 +560,7 @@ class SalesGroupBy(StrEnum):
 
 
 class SalesRow(Model):
-    key: str
+    key: str = Field(description="For day, the business date (`2026-12-27`), as `label`.")
     label: str
     units: Qty | None = Field(
         default=None,
@@ -582,7 +582,7 @@ class SalesRow(Model):
     tips: NonNegativeCents | None = None
     dish_refunds: NonNegativeCents | None = Field(
         default=None,
-        description="Dish refunds in centavos, excluding returned tips. For hour, staff, "
+        description="Dish refunds in centavos, excluding returned tips. For day, hour, staff, "
         "payment_method and item with item_refunds_by_date=true, each row and the total "
         "keep sales in net_sales and refunds on their own business date here (bills up to "
         "7 days older). Here `net_sales - dish_refunds` is the corte's "

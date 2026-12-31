@@ -21,11 +21,6 @@
   padding: 16px;
   color: var(--muted-foreground);
 }
-.finance > .sales-limit {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-}
 .sales-by {
   min-width: 0;
   padding: 0;
