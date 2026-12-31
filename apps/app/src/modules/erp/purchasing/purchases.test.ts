@@ -5,6 +5,7 @@ import {
   type ExpenseCategory,
   type Ingredient,
   type PurchaseLine,
+  type PurchaseOrder,
   type PurchaseSummary,
 } from '@tamal/api-client';
 import {
@@ -14,8 +15,10 @@ import {
   comesIn,
   decision,
   notBrought,
+  offered,
   orderCategories,
   pick,
+  seenAs,
   split,
   startAnswer,
   twinsOf,
@@ -151,8 +154,11 @@ it('quantities read as people say them', () => {
   expect(T.unidad('2', 'costal')).toBe('2 costales');
   expect(T.unidad('10.5', 'kg')).toBe('10.5 kg');
   expect(T.unidad('3', 'l')).toBe('3 L');
-  expect(T.faltan(1, true)).toBe('Falta aclarar 1 producto y cómo la pagaste');
-  expect(T.faltan(0, true)).toBe('Falta elegir cómo la pagaste');
+  expect(T.faltan(1, true, false)).toBe('Falta aclarar 1 producto y cómo la pagaste');
+  expect(T.faltan(0, true, false)).toBe('Falta elegir cómo la pagaste');
+  expect(T.faltan(0, true, true)).toBe('Falta elegir su pedido y cómo la pagaste');
+  expect(T.faltan(0, false, true)).toBe('Falta elegir su pedido');
+  expect(T.faltan(0, false, false)).toBe('Todo aclarado');
 });
 
 describe('the same goods, typed by hand and in an invoice', () => {
@@ -189,7 +195,7 @@ describe('the same goods, typed by hand and in an invoice', () => {
   it('is asked once, and only of a line already known', () => {
     expect(asked([{ ...known, done: false }, known, known, { ...known, what: 'other' }])).toEqual([
       [],
-      ['hand'],
+      ['hand', 'several'],
       [],
       [],
     ]);
@@ -199,9 +205,36 @@ describe('the same goods, typed by hand and in an invoice', () => {
     expect(asked([known, soda])).toEqual([['hand', 'several'], []]);
     expect(asked([known, { ...soda, what: 'other' }])).toEqual([['hand', 'several'], []]);
     expect(asked([soda, known])).toEqual([['several'], ['hand']]);
-    expect(asked([soda, { ...known, done: false }])).toEqual([[], []]); // it may still bring all
+    expect(asked([soda, { ...known, done: false }])).toEqual([['several'], []]);
     const several = bought('several', { goods: two });
     expect(notBrought([known], several)).toEqual(['cola']);
     expect(notBrought([known, soda], several)).toEqual([]);
+  });
+});
+
+describe('the order an invoice may be a delivery of', () => {
+  const order = (id: string, received: string, ...goods: string[]) =>
+    ({
+      id,
+      lines: goods.map((g) => ({
+        id: `${id} ${g}`,
+        ingredient_id: g,
+        received_base: decimal(received),
+      })),
+    }) as PurchaseOrder;
+  const orders = [order('a', '0', 'jitomate', 'cola'), order('b', '0', 'cola')];
+  const known = said(line(), jitomate, { done: true });
+
+  it('asked for something that the invoice brings', () => {
+    expect(offered([known], orders).map((o) => o.id)).toEqual(['a']);
+    expect(offered([{ ...known, done: false }], orders)).toEqual([]);
+    expect(offered([{ ...known, what: 'other' }], orders)).toEqual([]);
+  });
+
+  it('is another answer when an order or what came of it is not the same', () => {
+    const now = seenAs(orders);
+    expect(seenAs([...orders])).toBe(now);
+    expect(seenAs(orders.slice(1))).not.toBe(now);
+    expect(seenAs([order('a', '5', 'jitomate', 'cola'), ...orders.slice(1)])).not.toBe(now);
   });
 });

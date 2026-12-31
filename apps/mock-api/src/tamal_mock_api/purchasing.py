@@ -47,6 +47,16 @@ def _not_same() -> ApiError:
     return _bad("not the same goods", says)
 
 
+TAKEN_ES = (
+    "Lo que anotaste a mano ya está en otra factura que se guardó mientras revisabas. "
+    "Contesta otra vez."
+)
+
+
+def _conflict(message: str, message_es: str) -> ApiError:
+    return ApiError(409, ErrorCode.conflict, message, message_es)
+
+
 def _not_an_invoice() -> ApiError:
     return _bad(
         "not a CFDI 4.0 invoice",
@@ -264,17 +274,28 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
     said = set(body.same_goods if body else [])
     hand = [x for x in held.purchases.values() if x.id in said]
     known = len(hand) == len(said)
+    taken = any(_taken(held, x, id) for x in hand)
     typed = [x.id for x in hand if _can_be_replaced(held, x, draft)]
+    counted = any(held.purchases[x].purchase_order_id for x in typed)
     hand = [x for x in hand if x.status is not pu.PurchaseStatus.reversed]
     if draft.status is pu.PurchaseStatus.confirmed:
         if not known:
             raise _not_same()
+        if taken:
+            raise _conflict("another invoice took it", TAKEN_ES)
         if hand:
-            raise ApiError(
-                409, ErrorCode.conflict, "already saved",
+            raise _conflict(
+                "already saved",
                 "Esta factura ya se había guardado, y lo que anotaste a mano sigue igual. "
                 "Revisa las dos en Compras.",
-            )  # fmt: skip
+            )
+        if body is not None and body.purchase_order is not None:
+            asked = _order_of(held, draft, body.purchase_order.id)
+            if asked.id != draft.purchase_order_id:
+                raise _conflict(
+                    "already saved without this order",
+                    "Esta factura ya se había guardado sin este pedido. Revísala en Compras.",
+                )
         return draft
     if draft.status is pu.PurchaseStatus.reversed:
         raise ApiError(409, ErrorCode.conflict, "reversed", "Esa compra ya se canceló.")
@@ -293,10 +314,15 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
     if not known or any(
         (x.capture, x.status, x.location_id)
         != (pu.CaptureMethod.manual, pu.PurchaseStatus.confirmed, draft.location_id)
-        or not {y.ingredient_id for y in x.lines} <= brings
+        or brings.isdisjoint(y.ingredient_id for y in x.lines)
         for x in hand
     ):
         raise _not_same()
+    if taken:
+        raise _conflict("another invoice took it", TAKEN_ES)
+    order = None
+    if body is not None and body.purchase_order is not None:
+        order = _asked_for(held, draft, body.purchase_order, brings, counted)
     spent = [x for x in lines if x.expense_category_id is not None]
     method = body.payment_method if body else None
     if spent and method is None:
@@ -310,6 +336,7 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             "confirmed_at": now,
             "received_at": now,
             "version": draft.version + 1,
+            "purchase_order_id": order.id if order else None,
         }
     )
     held.purchases[id] = made
@@ -345,10 +372,60 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
                 (id, first if clear else None)
             )
     for one in hand:
+        held.split(one, {x for x in brings if x is not None})
         held.reverse(one.id)
     held.replaced |= dict.fromkeys(typed, id)
     _count_what_nobody_typed(held, made, typed)
+    for asked_line in order.lines if order else []:
+        if asked_line.ingredient_id in brings:
+            came = _brings([made], asked_line.ingredient_id)
+            held.deliveries.setdefault(asked_line.id, []).append((id, came))
     return made
+
+
+def _taken(held: InventoryState, x: pu.Purchase, invoice: UUID) -> bool:
+    """Another standing invoice stands for it, or an invoice took a part of it."""
+    if held.replaced.get(x.id) == invoice:
+        return False
+    return _stands(held, x.id).id != x.id or x.id in held.rest_of.values()
+
+
+def _order_of(held: InventoryState, invoice: pu.Purchase, id: UUID) -> pu.PurchaseOrder:
+    """Another location's or supplier's is as one that does not exist."""
+    mine = [
+        x
+        for x in held.orders.values()
+        if x.location_id == invoice.location_id
+        and x.supplier_id is not None
+        and x.supplier_id == invoice.supplier_id
+    ]
+    return order_shown(held, find(mine, id, "purchase order").id)
+
+
+def _asked_for(
+    held: InventoryState,
+    invoice: pu.Purchase,
+    seen: pu.PurchaseConfirmOrder,
+    brings: set[UUID | None],
+    counted: bool,
+) -> pu.PurchaseOrder:
+    now = _order_of(held, invoice, seen.id)
+    if counted:
+        raise _bad(
+            "the delivery it replaces already counts for an order",
+            "Lo que anotaste a mano ya cuenta para un pedido. Ábrela otra vez.",
+        )
+    if now.status is pu.PurchaseOrderStatus.cancelled:
+        raise _conflict("cancelled", "Este pedido se canceló mientras revisabas.")
+    if {x.line_id: x.received_base for x in seen.lines} != {
+        x.id: x.received_base for x in now.lines
+    }:
+        raise _conflict("changed", "Este pedido cambió mientras revisabas.")
+    if now.status is not pu.PurchaseOrderStatus.pending:
+        raise _conflict("nothing is pending", "Este pedido ya se recibió completo.")
+    if brings.isdisjoint(x.ingredient_id for x in now.lines):
+        raise _bad("nothing of the order", "Esta factura no trae nada de ese pedido.")
+    return now
 
 
 def _count_what_nobody_typed(held: InventoryState, made: pu.Purchase, typed: list[UUID]) -> None:
@@ -381,6 +458,7 @@ def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:
         demo.purchase_summary(p).model_copy(
             update={
                 "folio": p.folio,
+                "purchase_order_id": p.purchase_order_id,
                 "ingredient_names": [x.ingredient_name for x in p.lines if x.ingredient_name],
                 "goods": [
                     pu.PurchasedGood(ingredient_id=id, qty=qty)

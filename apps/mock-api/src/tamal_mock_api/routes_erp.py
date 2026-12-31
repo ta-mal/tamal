@@ -653,7 +653,8 @@ def update_purchase(id: UUID, body: pu.PurchaseUpdate) -> pu.Purchase:
     description="Adds stock, records the new ingredient prices and recosts the affected dishes. "
     "`body` says what each line is; without it every line must be matched (409 otherwise). A line "
     "that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in "
-    "`same_goods` are cancelled with it: all of it is saved, or nothing.",
+    "`same_goods` are cancelled with it, or only the part that this invoice brings, and what it "
+    "brings of `purchase_order` counts as received: all of it is saved, or nothing.",
     **perm(P.purchasing_write),
 )
 def confirm_purchase(

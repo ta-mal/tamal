@@ -184,6 +184,10 @@ class InventoryState:
         self.orders: dict[UUID, pu.PurchaseOrder] = {}
         self.deliveries: dict[UUID, list[tuple[UUID, Decimal]]] = {}
         self.replaced: dict[UUID, UUID] = {}
+        # A delivery that only a part of an invoice replaced, by the purchase that kept the rest;
+        # and the IVA of each line typed by hand, to split its total.
+        self.rest_of: dict[UUID, UUID] = {}
+        self.typed_tax: dict[UUID, int] = {}
         self.order_keys: dict[str, tuple[str, Model]] = {}
         self.suppliers: list[pu.Supplier] = list(demo.SUPPLIERS)
         self.categories: list[f.ExpenseCategory] = list(demo.EXPENSE_CATEGORIES)
@@ -662,11 +666,43 @@ class InventoryState:
             version=1,
         )
         self.purchases[id] = made
+        for line, x in zip(made.lines, goods, strict=True):
+            self.typed_tax[line.id] = x.paid - line.line_total
         for x, row, qty, net in came:
             price = _six(net / qty) if x.paid else row.current_cost
             self._set_price(id, row.id, price, x.includes_iva)
             self._move(inv.MovementKind.purchase, inv.MovementSource.purchase, id, row.id, qty)
         return made
+
+    def split(self, one: pu.Purchase, brings: set[UUID]) -> None:
+        """What an invoice does not bring of a delivery moves as it is to a purchase of its own."""
+        rest = [x for x in one.lines if x.ingredient_id not in brings]
+        if not rest:
+            return
+        id = uuid4()
+        for of, lines in ((id, rest), (one.id, [x for x in one.lines if x not in rest])):
+            net, tax = (
+                sum(x.line_total for x in lines),
+                sum(self.typed_tax.get(x.id, 0) for x in lines),
+            )
+            sums = {"lines": lines, "subtotal": net, "tax": tax, "total": net + tax}
+            self.purchases[of] = one.model_copy(update={"id": of, **sums})
+        self.rest_of[id] = one.id
+        moved = {x.ingredient_id for x in rest}
+        self.movements = [
+            x.model_copy(update={"source_id": id})
+            if x.source_id == one.id and x.ingredient_id in moved
+            else x
+            for x in self.movements
+        ]
+        for price in (p for i in moved if i for p in self.prices.get(i, [])):
+            if price.purchase_id == one.id:
+                price.purchase_id = id
+        mine = {x.id for o in self.orders.values() for x in o.lines if x.ingredient_id in moved}
+        for line_id in mine & self.deliveries.keys():
+            self.deliveries[line_id] = [
+                (id if by == one.id else by, qty) for by, qty in self.deliveries[line_id]
+            ]
 
     def _named(self, purchase: pu.Purchase) -> pu.Purchase:
         """The demo's purchase with what its lines say since v0.86.0."""

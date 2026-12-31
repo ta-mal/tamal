@@ -6,6 +6,7 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `20261222160000_card_terminals.sql`; class L, `finance.read`, written with `settings.manage`, never deleted) waits on ERMO's approval; `sales_goal` (TM-1357, contract v0.70.0) waits on ERMO's approval; migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315; POS orders into the sales facts with TM-291 (#291), counting from each location's cut-over date (decided 2026-12-07). Contract v0.6 defines the routes that set the date and clear a hold; no real route serves them yet (#312).
 
+- 2026-12-30: TM-2232 (in progress, branch `TM-2232`, migration `20261230190000_invoice_of_an_order.sql`): an invoice can be a delivery of an order, or take only a part of a delivery typed by hand; new column `purchase_doc.rest_of_purchase_id`. ERMO has not reviewed it. Entry below.
 - 2026-12-29: TM-2069 (in progress, branch `TM-2069`, migration `20261230102059_purchase_orders.sql`): `purchase_order` and `purchase_order_line` (94 tables now), four columns on `purchase_doc` and `purchase_line`; Arturo merges it without waiting for Guillermo, who has not reviewed it. Entry below.
 - 2026-12-29: with TM-2056 (Arturo merged it in #2145 without waiting for ERMO, who has not reviewed it): migration `20261230102056_expense_category_colors.sql` adds the enum `app.palette_color`, `expense_category.color` (not null; the trigger `fill_color` picks the least used one when a row comes without it) and the key `chart_colors` of `tenant.settings`. Entry in `contracts-api.md`.
 - 2026-12-27: #1687 (in progress, branch `TM-1687-refunds-in-sales`, no contract change, migration `20261229050100_sales_dish_refunds.sql`): a dish refund is a `sale_ticket` of its own with negative amounts; the new column `sale_ticket.refund_of` names the ticket it refunds, and a refund never counts as a ticket. `app.v_item_sales_daily` gains `refunded_units` and `refunded_net` (positive; `units` and `net` are already net of them). Rules in `money.md`, entry "A dish refund is subtracted from the sales on the day it was refunded".
@@ -48,6 +49,23 @@ Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `2026
 - 2026-12-08: DECIDED by ERMO, in chat (option `warn`, "Wait for date"): a branch with no cut-over date keeps tablet sales out of reports until the date is set, with a notice. `mermia_api.pos.sales_rules.NO_DATE = warn` is now his decision; "Decides: ERMO" above and the "proposed" and "Still open" lines are superseded.
 
 ## Decisions
+
+### 2026-12-30 · An invoice is a delivery of its order, or takes only its part of one typed by hand: TM-2232
+
+- Status: active for what the ticket says; the points marked (proposed) are the TM-2232 branch's and nobody has confirmed them.
+- Decided by: Arturo (issue #2232, its decisions and assumptions). ERMO has not reviewed it.
+- Why: an invoice saved with no delivery typed left its order "Por recibir", so receiving it later counted the goods twice; and an invoice of a part of a delivery needed three steps by hand.
+- What it means:
+  1. The person says which order it is, or that it is of none; nothing is chosen beforehand. One invoice, one order. Goods the order did not ask for enter the stock and count for nothing; more than what was asked is extra.
+  2. An invoice of a part of a delivery replaces only the lines it brings, each one whole. The rest moves, untouched, to a purchase of its own (`rest_of_purchase_id`): no stock movement, no price change.
+  3. (proposed) Reversing the invoice does not bring back the line typed by hand that it replaced, as with a whole delivery since #1469: its stock goes out and the order has it pending again. The rest stays. Bringing it back would guess that the goods did come.
+  4. (proposed) A delivery that another standing invoice took, whole or in part, is `409` for a second one. Before, the second was accepted and its stock came in on top.
+  5. (proposed) A delivery of an order and `purchase_order` in one save is `422`, and the screen does not ask the order then: the invoice already counts for the order of that delivery.
+  6. (proposed) An order with no supplier is not offered, and is refused as one that does not exist. One received in part before can be linked when the person saw it so.
+  7. The total of a split delivery is conserved to the cent; the IVA of each part is worked out from its unit prices and can be a cent off the one typed, as it was never kept by line.
+  Known limits: goods of a second order in the same invoice enter without counting for it; a delivery typed more than 3 days from the invoice's date is not asked about (`NEAR_DAYS`).
+- Replaces two known limits of TM-2069 (a delivery with an ingredient the invoice does not bring was `422`; an invoice imported again could not be linked) and point 7 of "Inventario orders and adds from the same page (TM-2070)".
+- Links: #2232, `supabase/migrations/20261230190000_invoice_of_an_order.sql`, `apps/api/tests/pos/test_purchase_orders_route_db.py`.
 
 ### 2026-12-29 · A purchase order is its own table and each delivery is a purchase: TM-2069
 

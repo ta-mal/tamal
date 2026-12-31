@@ -4,6 +4,7 @@ import type {
   Purchase,
   PurchaseLine,
   PurchaseLineDecision,
+  PurchaseOrder,
   PurchaseSummary,
 } from '@tamal/api-client';
 import {
@@ -180,24 +181,33 @@ export const withInvoice = (all: readonly PurchaseSummary[]): Came[] =>
 
 const brought = (answers: readonly Answer[]) =>
   answers.map((a) => (a.done && a.what === 'ingredient' ? a.id : null));
-/** What a purchase has and the invoice does not: cancelling it for the invoice would lose them. */
+/** What a purchase has and the invoice does not: it stays when the invoice takes its place. */
 export const notBrought = (answers: readonly Answer[], purchase: PurchaseSummary): string[] =>
   (purchase.goods ?? []).map((g) => g.ingredient_id).filter((id) => !brought(answers).includes(id));
 
-/**
- * What was typed by hand and each line may be, line by line. Asked once per purchase, at the first
- * line that is of it; when the invoice brings only a part of it, once every line is answered.
- */
+/** What was typed by hand and each line may be, line by line. Asked once per purchase, at the first
+ * line that is of it. */
 export function twinsOf(answers: readonly Answer[], typed: readonly Came[]): Came[][] {
   const known = brought(answers);
-  const all = answers.every((a) => a.done);
   const asked = new Set<string>();
   return known.map((id) =>
     typed.filter(({ purchase, ingredientId }) => {
       if (ingredientId !== id || asked.has(purchase.id)) return false;
-      if (!all && notBrought(answers, purchase).length > 0) return false;
       asked.add(purchase.id);
       return true;
     }),
   );
 }
+
+/** The orders this invoice may be a delivery of: they asked for something that it brings. */
+export const offered = (
+  answers: readonly Answer[],
+  orders: readonly PurchaseOrder[],
+): PurchaseOrder[] =>
+  orders.filter((o) => o.lines.some((l) => brought(answers).includes(l.ingredient_id)));
+/** The lines of an order as the person saw them. */
+export const linesSeen = (o: PurchaseOrder) =>
+  o.lines.map((l) => ({ line_id: l.id, received_base: l.received_base }));
+/** Another order, or another thing received, and what was answered is asked again. */
+export const seenAs = (orders: readonly PurchaseOrder[]): string =>
+  JSON.stringify(orders.map((o) => [o.id, linesSeen(o)]));

@@ -402,7 +402,7 @@ def test_what_is_refused_saves_nothing(d: Desk) -> None:
     assert d.rows() == before
 
 
-def upload(d: Desk, *kilos: str) -> Any:
+def upload(d: Desk, *kilos: str, loc: UUID | None = None) -> Any:
     """The draft of an invoice with one line of tomato for each quantity, at $20 a kilo."""
     day = d.w.one("select app.price_today(%s)", d.w.mine.tenant)
     lines = "".join(
@@ -411,7 +411,7 @@ def upload(d: Desk, *kilos: str) -> Any:
     total = f"{sum(map(int, kilos)) * 20}.00"
     xml = cfdi(lines, uuid=str(uuid4()), subtotal=total, total=total, fecha=f"{day}T09:15:00")
     answer = d.call(
-        "POST", "/v1/purchases/import/cfdi", data={"location_id": str(d.w.loc)},
+        "POST", "/v1/purchases/import/cfdi", data={"location_id": str(loc or d.w.loc)},
         files={"file": ("factura.xml", xml, "text/xml")},
     )  # fmt: skip
     assert answer.status_code == 201, answer.text
@@ -529,8 +529,10 @@ def test_a_delivery_stays_with_the_invoice_that_stands_for_it(d: Desk) -> None:
     came = d.came(order, (0, "10", "kg", 20000))
     first, second = upload(d, "10"), upload(d, "3")
     assert confirm(d, first, came).status_code == 200
-    assert confirm(d, second, came).status_code == 200
-    assert d.left(order) == ("received", "10000", "0", "0")
+    before = d.rows()
+    taken = confirm(d, second, came)  # else the same goods would come in twice (TM-2232)
+    assert error(taken)[:2] == (409, "conflict") and "otra factura" in taken.text
+    assert d.rows() == before and d.left(order) == ("received", "10000", "0", "0")
     assert undo(d, first).status_code == 200
     assert d.left(order) == ("pending", "0", "10000", "0")
     third = upload(d, "10")  # the first one again, after it was undone
@@ -618,3 +620,419 @@ def test_the_list_is_newest_first_in_pages_and_filters(d: Desk) -> None:
     rest = d.ok("GET", URL, params={"limit": 2, "cursor": first["next_cursor"]})
     assert [x["id"] for x in first["items"] + rest["items"]] == ids()
     assert rest["next_cursor"] is None
+
+
+# TM-2232: the invoice of an order, or of a part of a delivery ------------------------------------
+
+
+def seller(d: Desk) -> str:
+    """Who the invoices of `upload` are from."""
+    return str(
+        d.w.one(
+            "insert into public.supplier (tenant_id, name, kind, rfc)"
+            " values (%s, 'Carnes Selectas', 'cfdi', 'CSB150301AB1') returning id",
+            d.w.mine.tenant,
+        )
+    )
+
+
+def priced_before(d: Desk) -> None:
+    """A cost typed the very day of an invoice stays over the invoice's: these are from before."""
+    d.w.admin.execute(
+        "update public.ingredient_price set effective_from = effective_from - 9"
+        " where tenant_id = %s",
+        (d.w.mine.tenant,),
+    )
+
+
+def save(d: Desk, draft: Any, *goods: str, order: Any = None, same: tuple[Any, ...] = (),
+         per: str = "1000", who: Any = None) -> Any:  # fmt: skip
+    """Saves the invoice: `goods` are its lines' ingredients, `order` as the person saw it."""
+    says = [
+        {"line_id": x["id"], "ingredient_id": i, "qty_per_unit": per}
+        for x, i in zip(draft["lines"], goods or [d.tomato] * len(draft["lines"]), strict=True)
+    ]
+    body: dict[str, Any] = {"lines": says, "same_goods": [x["id"] for x in same]}
+    if order is not None:
+        seen = [{"line_id": x["id"], "received_base": x["received_base"]} for x in order["lines"]]
+        body["purchase_order"] = {"id": order["id"], "lines": seen}
+    return d.call("POST", f"/v1/purchases/{draft['id']}/confirm", who, json=body)
+
+
+def saved(d: Desk, draft: Any, *goods: str, **more: Any) -> Any:
+    answer = save(d, draft, *goods, **more)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+@pytest.mark.parametrize(
+    ("kilos", "says"),
+    [
+        (("8",), ("received", "8000", "0", "0")),
+        (("5",), ("pending", "5000", "3000", "0")),
+        (("7", "4"), ("received", "11000", "0", "3000")),
+    ],
+)
+def test_2232_c1_the_invoice_of_an_order_receives_it(
+    d: Desk, kilos: tuple[str, ...], says: tuple[str, str, str, str]
+) -> None:
+    priced_before(d)
+    order = d.order((d.tomato, "8", "kg"), supplier_id=seller(d))
+    made = saved(d, upload(d, *kilos), order=order)
+    assert made["purchase_order_id"] == order["id"]
+    assert (d.on_hand(), d.cost(), d.left(order)) == (int(says[1]), "0.02", says)
+    [one] = d.read(order)["deliveries"]
+    assert (one["purchase_id"], one["status"]) == (made["id"], "confirmed")
+    # C5: cancelled, that quantity is still to come and the cost is the one before
+    assert undo(d, made).status_code == 200
+    assert (d.on_hand(), d.cost()) == (0, "0.015")
+    assert d.left(order) == ("pending", "0", "8000", "0")
+    assert d.w.audits(UUID(order["id"])) == ["purchase_order.created", "purchase_order.received"]
+
+
+def test_2232_c1_packs_count_in_the_base_unit_and_what_was_not_ordered_only_enters(
+    d: Desk,
+) -> None:
+    pack = [{"name": "caja", "qty_base": "4000", "is_default": True}]
+    chile, salt = d.ingredient("Chile", purchase_units=pack), d.ingredient("Sal")
+    order = d.order((chile, "2", "caja"), supplier_id=seller(d))
+    draft = upload(d, "5", "3")  # 5 units that hold 1 kg each, and salt
+    saved(d, draft, chile, salt, order=order)
+    assert d.left(order) == ("pending", "5000", "3000", "0")
+    assert (d.on_hand(chile), d.on_hand(salt)) == (5000, 3000)
+    assert len(d.read(order)["lines"]) == 1
+    low = saved(d, upload(d, "3"), chile, order=d.read(order))  # the rest, with its own invoice
+    assert d.left(order) == ("received", "8000", "0", "0") and d.on_hand(chile) == 8000
+    assert undo(d, low).status_code == 200  # gives back its own part, not the first one's
+    assert d.left(order) == ("pending", "5000", "3000", "0") and d.on_hand(chile) == 5000
+
+
+def test_2232_c1_a_part_received_by_hand_before_and_the_rest_by_invoice(d: Desk) -> None:
+    order = d.order((d.tomato, "8", "kg"), supplier_id=seller(d))
+    d.came(order, (0, "5", "kg", 10000))
+    made = saved(d, upload(d, "3"), order=d.read(order))
+    assert d.left(order) == ("received", "8000", "0", "0") and d.on_hand() == 8000
+    assert undo(d, made).status_code == 200
+    assert d.left(order) == ("pending", "5000", "3000", "0") and d.on_hand() == 5000
+
+
+def test_2232_c2_no_order_leaves_the_order_as_it_was(d: Desk) -> None:
+    order = d.order((d.tomato, "8", "kg"), supplier_id=seller(d))
+    made = saved(d, upload(d, "8"))
+    assert made["purchase_order_id"] is None
+    assert d.on_hand() == 8000 and d.read(order) == order
+
+
+def test_2232_c3_an_order_of_somebody_else_is_refused_and_not_told(d: Desk) -> None:
+    mine = seller(d)
+    draft = upload(d, "8")
+    here = d.w.member("manager", locations=[d.w.loc])
+    far = d.order(location_id=str(d.w.loc2), supplier_id=mine)
+    foreign = d.call(
+        "POST", "/v1/ingredients", d.w.other, json={"name": "Jitomate", "base_unit": "g"}
+    ).json()["id"]
+    loc = d.w.one(
+        "insert into public.location (tenant_id, name, timezone)"
+        " values (%s, 'Otra', 'America/Mexico_City') returning id",
+        d.w.other.tenant,
+    )
+    body = {
+        "location_id": str(loc),
+        "lines": [{"ingredient_id": foreign, "qty": "1", "unit": "kg"}],
+    }
+    other = d.call("POST", URL, d.w.other, json=body).json()
+    unknown = {"id": str(uuid4()), "lines": far["lines"]}
+    wrong = (d.order(supplier_id=d.supplier()), d.order(), far, other, unknown)
+    before = d.rows()
+    said = set()
+    for order in wrong:
+        for who in (None, here):
+            answer = save(d, draft, order=order, who=who)
+            assert answer.status_code == 404, answer.text
+            said.add((answer.json()["error"]["message"], answer.json()["error"]["message_es"]))
+    assert len(said) == 1  # whichever it is, the answer is the same
+    assert d.rows() == before and d.on_hand() == 0
+    assert d.ok("GET", f"/v1/purchases/{draft['id']}")["status"] == "draft"
+
+
+def test_2232_c3_an_order_that_changed_meanwhile_saves_nothing(d: Desk) -> None:
+    who = seller(d)
+
+    def changed(change: Callable[[Any], Any]) -> str:
+        order = d.order((d.tomato, "8", "kg"), supplier_id=who)
+        d.came(order, (0, "1", "kg", 100))
+        seen, draft = d.read(order), upload(d, "7")
+        change(seen)
+        before, now = d.rows(), d.read(order)
+        answer = save(d, draft, order=seen)
+        assert error(answer)[:2] == (409, "conflict"), answer.text
+        assert d.rows() == before and d.read(order) == now
+        assert d.ok("GET", f"/v1/purchases/{draft['id']}")["status"] == "draft"
+        return str(answer.json()["error"]["message_es"])
+
+    assert "cambió" in changed(lambda o: d.came(o, (0, "2", "kg", 100)))  # received in part
+    assert "cambió" in changed(lambda o: d.came(o, (0, "7", "kg", 100)))  # and whole
+    assert "canceló" in changed(lambda o: d.ok("POST", f"{URL}/{o['id']}/cancel"))
+    assert "cambió" in changed(lambda o: undo(d, {"id": o["deliveries"][0]["purchase_id"]}))
+    whole = d.order((d.tomato, "1", "kg"), supplier_id=who)
+    d.came(whole, (0, "1", "kg", 100))
+    late = save(d, upload(d, "1"), order=d.read(whole))
+    assert late.status_code == 409 and "completo" in late.text
+
+
+def test_2232_an_order_that_is_not_of_the_invoice_or_counts_twice_is_refused(d: Desk) -> None:
+    who, salt = seller(d), d.ingredient("Sal")
+    order = d.order((d.tomato, "8", "kg"), (salt, "2", "kg"), supplier_id=who)
+    came = d.came(order, (0, "8", "kg", 100))
+    now, draft = d.read(order), upload(d, "8")
+    before = d.rows()
+    pepper = d.ingredient("Pimienta")
+    assert save(d, draft, pepper, order=now).status_code == 422  # nothing in common
+    # the delivery that it replaces already counts for the order
+    assert save(d, draft, order=now, same=(came,)).status_code == 422
+    half = {**now, "lines": now["lines"][:1]}
+    assert save(d, draft, order=half).status_code == 409
+    assert d.rows() == before and d.on_hand() == 8000
+
+
+def test_2232_goods_typed_with_no_order_and_then_the_invoice_of_the_order(d: Desk) -> None:
+    order = d.order((d.tomato, "8", "kg"), supplier_id=seller(d))
+    body = {"location_id": str(d.w.loc), "ingredient_id": d.tomato, "qty": "8", "unit": "kg"}
+    loose = d.ok("POST", "/v1/inventory/receipts", 201, json=body | {"paid": 1})
+    draft = upload(d, "8")
+    for _ in "12":  # the first answer was lost
+        made = saved(d, draft, order=order, same=(loose,))
+        assert made["purchase_order_id"] == order["id"]
+        assert d.on_hand() == 8000 and d.left(order) == ("received", "8000", "0", "0")
+    assert undo(d, made).status_code == 200
+    assert d.on_hand() == 0 and d.left(order) == ("pending", "0", "8000", "0")
+
+
+def test_2232_c4_a_lost_answer_and_taps_at_once_raise_the_stock_once(d: Desk) -> None:
+    order = d.order((d.tomato, "8", "kg"), supplier_id=seller(d))
+    draft = upload(d, "8")
+    got = d.at_once(*[lambda: save(d, draft, order=order)] * 4)
+    assert [x.status_code for x in got] == [200] * 4
+    before = d.rows()
+    assert save(d, draft, order=order).json() == got[0].json()  # as it was sent, though it changed
+    assert d.rows() == before and d.on_hand() == 8000
+    assert d.left(order) == ("received", "8000", "0", "0")
+
+
+def test_2232_c4_somebody_saved_it_with_no_order_first(d: Desk) -> None:
+    order = d.order((d.tomato, "8", "kg"), supplier_id=seller(d))
+    draft = upload(d, "8")
+    saved(d, draft)
+    before = d.rows()
+    late = save(d, draft, order=order)
+    assert late.status_code == 409 and "ya se había guardado" in late.text
+    assert d.rows() == before and d.read(order) == order
+
+
+def test_2232_c4_two_invoices_or_two_ways_at_once_count_once(d: Desk) -> None:
+    who = seller(d)
+
+    def race(other: Callable[[Any], Callable[[], Any]]) -> tuple[list[int], int, Any]:
+        order, before = d.order((d.tomato, "8", "kg"), supplier_id=who), d.on_hand()
+        draft = upload(d, "8")
+        got = d.at_once(lambda: save(d, draft, order=order), other(order))
+        assert all(x.status_code < 500 for x in got), [x.text for x in got]
+        return sorted(x.status_code for x in got), d.on_hand() - before, d.left(order)
+
+    def another_invoice(order: Any) -> Callable[[], Any]:
+        return partial(save, d, upload(d, "8"), order=order)
+
+    done = ("received", "8000", "0", "0")
+    for _ in range(4):
+        assert race(another_invoice) == ([200, 409], 8000, done)
+        assert race(lambda o: lambda: d.send(o, (0, "8", "kg", 100))) in (
+            ([200, 409], 8000, done), ([201, 409], 8000, done),
+        )  # fmt: skip
+        codes, came, left = race(lambda o: lambda: d.call("POST", f"{URL}/{o['id']}/cancel"))
+        assert codes == [200, 409]
+        assert (came, left) in ((8000, done), (0, ("cancelled", "0", "0", "0")))
+
+
+def test_2232_c5_an_invoice_cancelled_and_sent_again_at_once(d: Desk) -> None:
+    order = d.order((d.tomato, "8", "kg"), supplier_id=seller(d))
+    draft = upload(d, "8")
+    saved(d, draft, order=order)
+    got = d.at_once(
+        *[partial(undo, d, draft)] * 2, *[lambda: save(d, draft, order=order)] * 2
+    )  # fmt: skip
+    assert all(x.status_code in (200, 409) for x in got)
+    assert d.on_hand() == 0 and d.left(order) == ("pending", "0", "8000", "0")
+
+
+class Part:
+    """10 kg of tomato for $116 with IVA and 6 kg of salt for $60 with none, typed in one delivery
+    of an order; a dish uses 100 g of each."""
+
+    def __init__(self, d: Desk) -> None:
+        self.d = d
+        self.salt = d.ingredient("Sal", unit_cost="0.005")
+        priced_before(d)
+        self.dish = d.w.one(
+            "insert into public.menu_item (tenant_id, name) values (%s, 'Salsa') returning id",
+            d.w.mine.tenant,
+        )
+        d.w.admin.execute(
+            "insert into public.menu_item_price (tenant_id, menu_item_id, location_id, price_gross,"
+            " effective_from) values (%s, %s, %s, 5000, app.price_today(%s) - 20)",
+            (d.w.mine.tenant, self.dish, d.w.loc, d.w.mine.tenant),
+        )
+        uses = [{"ingredient_id": i, "qty": "100", "unit": "g"} for i in (d.tomato, self.salt)]
+        d.ok("POST", "/v1/recipes", 201, json={
+            "target_kind": "menu_item", "target_id": str(self.dish), "yield_qty": "1",
+            "lines": uses})  # fmt: skip
+        self.order = d.order((d.tomato, "10", "kg"), (self.salt, "6", "kg"), supplier_id=seller(d))
+        lines = [
+            {"line_id": self.order["lines"][0]["id"], "qty": "10", "unit": "kg", "paid": 11600,
+             "includes_iva": True},
+            {"line_id": self.order["lines"][1]["id"], "qty": "6", "unit": "kg", "paid": 6000},
+        ]  # fmt: skip
+        url = f"{URL}/{self.order['id']}/receipts"
+        self.hand = d.ok("POST", url, 201, json={"lines": lines})
+
+    def now(self) -> tuple[Any, ...]:
+        """Stock and cost of each, what the dish costs, and what came and is pending."""
+        d = self.d
+        cost = d.w.one(
+            "select cost from public.dish_cost_snapshot where menu_item_id = %s"
+            " order by date desc limit 1",
+            self.dish,
+        )
+        came = [(x["received_base"], x["pending_base"]) for x in d.read(self.order)["lines"]]
+        return d.on_hand(), d.cost(), d.on_hand(self.salt), d.cost(self.salt), cost, came
+
+    def rest(self) -> Any:
+        """The delivery that stands with what the invoice did not bring."""
+        items = self.d.ok("GET", "/v1/purchases", params={"status": "confirmed"})["items"]
+        [one] = [x for x in items if x["capture"] == "manual"]
+        return one
+
+
+ALL = [("10000", "0"), ("6000", "0")]
+
+
+def test_2232_c6_an_invoice_of_a_part_replaces_only_what_it_brings(d: Desk) -> None:
+    p = Part(d)
+    assert p.now() == (10000, "0.01", 6000, "0.01", 200, ALL)
+    moved = "select count(*) from public.stock_movement where ingredient_id = %s"
+    draft = upload(d, "10")
+    for _ in "12":  # and again when the answer is lost
+        saved(d, draft, same=(p.hand,))
+        assert p.now() == (10000, "0.02", 6000, "0.01", 300, ALL)
+    assert d.w.one(moved, UUID(p.salt)) == 1  # the salt was not touched
+    rest = p.rest()
+    assert (rest["total"], rest["purchase_order_id"]) == (6000, p.order["id"])
+    assert rest["goods"] == [{"ingredient_id": p.salt, "qty": "6000"}]
+    full = d.ok("GET", f"/v1/purchases/{rest['id']}")
+    assert (full["subtotal"], full["tax"], full["received_at"]) == (6000, 0, p.hand["received_at"])
+    gone = d.ok("GET", f"/v1/purchases/{p.hand['id']}")
+    assert (gone["status"], gone["subtotal"], gone["tax"], gone["total"]) == (
+        "reversed", 10000, 1600, 11600)  # fmt: skip
+    assert [x["ingredient_id"] for x in gone["lines"]] == [d.tomato]
+    points = d.ok("GET", f"/v1/ingredients/{p.salt}/price-history")["items"]
+    assert [x["purchase_id"] for x in points] == [None, rest["id"]]  # and its history says where
+    ids = [x["purchase_id"] for x in d.read(p.order)["deliveries"]]
+    assert sorted(ids) == sorted([draft["id"], rest["id"]])
+    url = f"/v1/inventory/movements?location_id={d.w.loc}&ingredient_id={p.salt}"
+    assert [x["source_id"] for x in d.ok("GET", url)["items"]] == [rest["id"]]
+
+
+@pytest.mark.parametrize("counted", [False, True])
+def test_2232_c7_cancelling_what_is_left_of_the_delivery(d: Desk, counted: bool) -> None:
+    """Its movement was made by the delivery that it was a part of."""
+    p = Part(d)
+    if counted:
+        line = {"ingredient_id": p.salt, "entries": [{"qty": "5900", "unit": "g"}]}
+        d.ok("POST", "/v1/inventory/quick-counts", 201,
+             json={"location_id": str(d.w.loc), "lines": [line]})  # fmt: skip
+    saved(d, upload(d, "10"), same=(p.hand,))
+    has = 5900 if counted else 6000
+    assert p.now()[2:4] == (has, "0.01")
+    rest = p.rest()
+    said = d.ok("GET", f"/v1/purchases/{rest['id']}")["cancel"]
+    assert said["stock_stays"] == (["Sal"] if counted else []) and said["below_zero"] == []
+    assert [(c["name"], c["unit_cost"]) for c in said["costs"]] == [("Sal", "0.005")]
+    assert undo(d, rest).status_code == 200
+    assert p.now() == (10000, "0.02", 5900 if counted else 0, "0.005", 250,
+                       [("10000", "0"), ("0", "6000")])  # fmt: skip
+
+
+def test_2232_c7_the_invoice_of_a_part_is_cancelled(d: Desk) -> None:
+    p = Part(d)
+    draft = upload(d, "10")
+    saved(d, draft, same=(p.hand,))
+    assert undo(d, draft).status_code == 200
+    # what was typed does not come back with it, as when it replaced a whole delivery
+    none = (0, "0.015", 6000, "0.01", 250, [("0", "10000"), ("6000", "0")])
+    assert p.now() == none
+    assert undo(d, p.hand).status_code == 409 and p.now() == none
+    # and the invoice, uploaded again, is asked for the order as any other
+    saved(d, upload(d, "10"), order=d.read(p.order))
+    assert p.now() == (10000, "0.02", 6000, "0.01", 300, ALL)
+
+
+@pytest.mark.parametrize("first", ["tomato", "salt"])
+def test_2232_c7_an_invoice_for_each_part_and_both_cancelled(d: Desk, first: str) -> None:
+    p = Part(d)
+    one, two = upload(d, "10"), upload(d, "6")
+    saved(d, one, same=(p.hand,))
+    saved(d, two, p.salt, same=(p.rest(),))
+    assert p.now() == (10000, "0.02", 6000, "0.02", 400, ALL)
+    assert d.ok("GET", "/v1/purchases", params={"status": "confirmed"})["items"].__len__() == 2
+    tomato_gone = (0, "0.015", 6000, "0.02", 350, [("0", "10000"), ("6000", "0")])
+    salt_gone = (10000, "0.02", 0, "0.005", 250, [("10000", "0"), ("0", "6000")])
+    assert undo(d, one if first == "tomato" else two).status_code == 200
+    assert p.now() == (tomato_gone if first == "tomato" else salt_gone)
+    assert undo(d, two if first == "tomato" else one).status_code == 200
+    assert p.now() == (0, "0.015", 0, "0.005", 200, [("0", "10000"), ("0", "6000")])
+
+
+def test_2232_c7_what_was_seen_before_the_other_invoice_is_not_taken_again(d: Desk) -> None:
+    """Two people review an invoice each, of the same delivery, at the same time."""
+    p = Part(d)
+    tomato, both = upload(d, "10"), upload(d, "10", "6")
+    saved(d, tomato, same=(p.hand,))
+    before = d.rows()
+    late = save(d, both, d.tomato, p.salt, same=(p.hand,))
+    assert late.status_code == 409 and "otra factura" in late.text and d.rows() == before
+    assert undo(d, tomato).status_code == 200  # not now either: the salt is in another one
+    assert save(d, both, d.tomato, p.salt, same=(p.hand,)).status_code == 409
+    saved(d, both, d.tomato, p.salt, same=(p.rest(),))  # read again
+    assert p.now() == (10000, "0.02", 6000, "0.02", 400, ALL)
+
+
+def test_2232_c7_a_part_each_at_once_and_against_a_cancel(d: Desk) -> None:
+    p = Part(d)
+    one, two = upload(d, "10"), upload(d, "6")
+    got = d.at_once(
+        lambda: save(d, one, same=(p.hand,)), lambda: save(d, two, p.salt, same=(p.hand,))
+    )
+    assert sorted(x.status_code for x in got) == [200, 409], [x.text for x in got]
+    assert p.now()[0] == 10000 and p.now()[2] == 6000 and p.now()[5] == ALL
+    left = two if d.ok("GET", f"/v1/purchases/{two['id']}")["status"] == "draft" else one
+    goods, rest = p.salt if left is two else d.tomato, p.rest()
+    got = d.at_once(lambda: save(d, left, goods, same=(rest,)), lambda: undo(d, rest))
+    assert all(x.status_code in (200, 409) for x in got)
+    assert (p.now()[0], p.now()[2], p.now()[5]) == (10000, 6000, ALL)
+
+
+def test_2232_the_cents_of_a_part_add_up(d: Desk) -> None:
+    """3 lines that do not divide evenly, 2 with IVA: no centavo is lost between the two."""
+    goods = [d.tomato, d.ingredient("Sal"), d.ingredient("Chile")]
+    order = d.order(*[(i, "7", "kg") for i in goods])
+    url = f"{URL}/{order['id']}/receipts"
+    lines = [
+        {"line_id": x["id"], "qty": "6999", "unit": "g", "paid": paid, "includes_iva": iva}
+        for x, paid, iva in zip(order["lines"], (9999, 3333, 101), (True, False, True), strict=True)
+    ]
+    hand = d.ok("POST", url, 201, json={"lines": lines})
+    saved(d, upload(d, "7"), same=(hand,))
+    items = d.ok("GET", "/v1/purchases")["items"]
+    [rest] = [x for x in items if x["capture"] == "manual" and x["status"] == "confirmed"]
+    kept, gone = (d.ok("GET", f"/v1/purchases/{x['id']}") for x in (rest, hand))
+    assert (gone["total"], kept["total"]) == (9999, 3434)
+    assert (gone["tax"], kept["tax"]) == (1379, 14)

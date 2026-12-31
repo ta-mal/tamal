@@ -153,3 +153,108 @@ def test_two_amounts_that_do_not_fit_in_one_total_are_refused(shop: Shop) -> Non
         {"line_id": x["id"], "qty": "1", "unit": "kg", "paid": 2**53 - 1} for x in order["lines"]
     ]
     shop.call("POST", f"{URL}/{order['id']}/receipts", 422, json={"lines": came})
+
+
+# TM-2232: as the real API (test_purchase_orders_route_db.py) -------------------------------------
+LA_HUERTA = {"name": "Verduras La Huerta", "kind": "cfdi", "rfc": "AAA010101AAA"}
+ONION = "Cebolla blanca"
+
+
+def of_the_invoice(shop: Shop, *goods: tuple[str, str], seller: str | None = None) -> Any:
+    """An order to who sends A-1042, which brings 20 kg of tomato and 10 kg of onion."""
+    if seller is None:
+        found = shop.call("GET", "/suppliers?limit=200")["items"]
+        mine = [x for x in found if x["rfc"] == LA_HUERTA["rfc"]]
+        seller = (mine or [shop.call("POST", "/suppliers", 201, json=LA_HUERTA)])[0]["id"]
+    lines = [{"ingredient_id": ID[x], "qty": q, "unit": "kg"} for x, q in goods]
+    body = {"location_id": LOC, "supplier_id": seller, "lines": lines}
+    return shop.call("POST", URL, 201, json=body)
+
+
+def link(shop: Shop, read: Any, order: Any, status: int = 200, same: tuple[str, ...] = ()) -> Any:
+    seen = [{"line_id": x["id"], "received_base": x["received_base"]} for x in order["lines"]]
+    body = {
+        "lines": [{"line_id": x["id"], **y} for x, y in zip(read["lines"], SAYS, strict=True)],
+        "payment_method": "cash",
+        "same_goods": same,
+        "purchase_order": {"id": order["id"], "lines": seen},
+    }
+    return shop.call("POST", f"/purchases/{read['id']}/confirm", status, json=body)
+
+
+@pytest.mark.parametrize(
+    ("asked", "says"),
+    [
+        ("20", ("received", "20000", "0")),
+        ("25", ("pending", "20000", "5000")),
+        ("15", ("received", "20000", "0")),
+    ],
+)
+def test_2232_the_invoice_of_an_order_receives_it(
+    shop: Shop, asked: str, says: tuple[str, str, str]
+) -> None:
+    order, stock = of_the_invoice(shop, (NAME, asked)), shop.stock(NAME)
+    read = shop.upload("1042")["purchase"]
+    for _ in "12":  # and again when the answer is lost
+        assert link(shop, read, order)["purchase_order_id"] == order["id"]
+        assert left(shop, order) == says and shop.stock(NAME) == stock + 20000
+    shop.call("POST", f"/purchases/{read['id']}/reverse")
+    assert left(shop, order) == ("pending", "0", f"{asked}000") and shop.stock(NAME) == stock
+
+
+def test_2232_an_order_that_is_not_so_any_more_saves_nothing(shop: Shop) -> None:
+    order = of_the_invoice(shop, (NAME, "25"))
+    read = shop.upload("1042")["purchase"]
+    alone = of_the_invoice(shop, ("Limón", "1"))
+    other = shop.call("GET", "/suppliers")["items"][0]["id"]
+    stock = shop.stock(NAME)
+    link(shop, read, of_the_invoice(shop, (NAME, "1"), seller=other), 404)
+    link(shop, read, ask(shop), 404)
+    link(shop, read, alone, 422)
+    came = send(shop, order, "1")
+    link(shop, read, order, 409)
+    now = shop.call("GET", f"{URL}/{order['id']}")
+    link(shop, read, now, 422, (came["id"],))
+    shop.call("POST", f"{URL}/{order['id']}/cancel")
+    link(shop, read, now, 409)
+    assert shop.stock(NAME) == stock + 1000
+    assert shop.call("GET", f"/purchases/{read['id']}")["status"] == "draft"
+    shop.confirm(read, SAYS)
+    link(shop, read, of_the_invoice(shop, (NAME, "20")), 409)  # saved by somebody without it
+
+
+def test_2232_an_invoice_of_a_part_leaves_the_rest(shop: Shop) -> None:
+    lime = "Limón"
+    order = of_the_invoice(shop, (NAME, "20"), (lime, "6"))
+    had = shop.stock(NAME), shop.stock(lime)
+    was = shop.cost(lime)
+    lines = [
+        {"line_id": order["lines"][0]["id"], "qty": "20", "unit": "kg", "paid": 11600,
+         "includes_iva": True},
+        {"line_id": order["lines"][1]["id"], "qty": "6", "unit": "kg", "paid": 6000},
+    ]  # fmt: skip
+    hand = shop.call("POST", f"{URL}/{order['id']}/receipts", 201, json={"lines": lines})
+    read = shop.upload("1042")["purchase"]
+    for _ in "12":
+        shop.confirm(read, SAYS, same=(hand["id"],))
+        assert (shop.stock(NAME), shop.stock(lime)) == (had[0] + 20000, had[1] + 6000)
+    assert (shop.cost(NAME), shop.cost(lime)) == ("0.031", "0.01")
+
+    def came() -> list[str]:
+        now = shop.call("GET", f"{URL}/{order['id']}")
+        return [x["received_base"] for x in now["lines"]]
+
+    assert came() == ["20000", "6000"]
+    [rest] = [x for x in shop.call("GET", "/purchases")["items"]
+              if x["capture"] == "manual" and x["purchase_order_id"] == order["id"]
+              and x["status"] == "confirmed"]  # fmt: skip
+    assert rest["total"] == 6000
+    gone = shop.call("GET", f"/purchases/{hand['id']}")
+    assert (gone["status"], gone["tax"], gone["total"]) == ("reversed", 1600, 11600)
+    # somebody who saw the whole delivery does not take it for another invoice
+    second = shop.upload("1057")["purchase"]
+    shop.confirm(second, SAYS[1:], 409, (hand["id"],))
+    shop.call("POST", f"/purchases/{read['id']}/reverse")
+    assert came() == ["0", "6000"] and shop.stock(NAME) == had[0]
+    shop.call("POST", f"/purchases/{rest['id']}/reverse")
+    assert came() == ["0", "0"] and shop.stock(lime) == had[1] and shop.cost(lime) == was

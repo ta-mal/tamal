@@ -103,8 +103,11 @@ export const PURCHASING_ES = {
   guardar: 'Guardar compra',
   guardada: 'Compra guardada',
   deshecha: 'Compra deshecha',
-  faltan: (products: number, payment: boolean) => {
-    if (products === 0) return payment ? 'Falta elegir cómo la pagaste' : 'Todo aclarado';
+  faltan: (products: number, payment: boolean, order: boolean) => {
+    if (products === 0) {
+      const left = [...(order ? ['su pedido'] : []), ...(payment ? ['cómo la pagaste'] : [])];
+      return left.length === 0 ? 'Todo aclarado' : `Falta elegir ${left.join(' y ')}`;
+    }
     const left = pl(products, 'producto', 'productos');
     return `Falta aclarar ${left}${payment ? ' y cómo la pagaste' : ''}`;
   },
@@ -120,16 +123,23 @@ export const PURCHASING_ES = {
     no: 'No, llegó aparte',
     seCancela: 'Se cancela lo que anotaste a mano',
     seSuma: 'Se suma a lo que anotaste a mano',
-    /** The invoice brings `name` and not `missing`: cancelling the purchase would lose them. */
-    parte: (name: string, missing: readonly string[]) => {
-      const rest = new Intl.ListFormat('es-MX').format(missing.map(short));
-      return `Esta factura no trae ${rest}. Para que ${short(name)} no entre dos veces, cancela esa compra y después anota otra vez ${rest}.`;
+    /** What the invoice does not bring. A name is missing when the ingredient is not listed. */
+    seQueda: (names: readonly (string | undefined)[]) => {
+      const [name] = names;
+      return `${names.length === 1 && name !== undefined ? short(name) : 'Lo demás'} se queda igual`;
     },
-    otros: 'los demás insumos',
     nueva: 'Mientras revisabas se anotó a mano uno de estos productos. Contesta para guardar.',
     entendido: 'Entendido',
     contar: (names: readonly string[]) =>
       `Vuelve a contar ${new Intl.ListFormat('es-MX').format(names.map(short))}, porque la factura se sumó a tu último conteo.`,
+  },
+
+  suPedido: {
+    pregunta: '¿Es de este pedido?',
+    uno: (day: string, goods: readonly string[]) => `${day}: ${goods.join(', ')}`,
+    de: (qty: string, name: string) => `${qty} de ${short(name)}`,
+    ninguno: 'No es de un pedido',
+    cambio: 'Mientras revisabas cambiaron tus pedidos. Contesta para guardar.',
   },
 
   gasto: {

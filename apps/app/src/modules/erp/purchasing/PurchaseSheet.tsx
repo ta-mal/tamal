@@ -32,7 +32,7 @@ export function PurchaseSheet({
   id: string;
   name: string;
   /** It was cancelled, or may have been. `was`: what cancelling it would do, read just before. */
-  onChanged: (was: Purchase) => void;
+  onChanged: () => void;
   onClose: () => void;
 }) {
   const { api, onExpired, canReceive } = access;
@@ -94,13 +94,13 @@ export function PurchaseSheet({
               api.call('reversePurchase', { path: { id } }).catch((error: unknown) => {
                 // it may be cancelled, or already was
                 reload();
-                onChanged(fresh);
+                onChanged();
                 throw error;
               }),
             () => {
               dropUndo(id); // the Deshacer of saving it would undo it twice
               toast.success(K.hecha);
-              onChanged(fresh);
+              onChanged();
               onClose();
               return undefined;
             },

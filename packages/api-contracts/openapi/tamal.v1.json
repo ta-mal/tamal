@@ -12353,9 +12353,20 @@
             ],
             "description": "How it was paid. Needed when a line is an expense."
           },
+          "purchase_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseConfirmOrder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order this invoice is a delivery of: its goods that the order asked for count as received, the others only enter the stock. Null = of none. Not together with a `same_goods` that is a delivery of an order: that one already counts (`422`)."
+          },
           "same_goods": {
             "default": [],
-            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.",
+            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or another invoice took one. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -12369,6 +12380,59 @@
           "lines"
         ],
         "title": "PurchaseConfirm",
+        "type": "object"
+      },
+      "PurchaseConfirmOrder": {
+        "additionalProperties": false,
+        "description": "The order an invoice is a delivery of, as the person saw it: `409` when it is not so now.",
+        "properties": {
+          "id": {
+            "description": "Of the same supplier and location, with something pending. Any other is `404`.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "description": "Every line of the order with the `received_base` it was read with.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseConfirmOrderLine"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "lines"
+        ],
+        "title": "PurchaseConfirmOrder",
+        "type": "object"
+      },
+      "PurchaseConfirmOrderLine": {
+        "additionalProperties": false,
+        "properties": {
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "received_base": {
+            "description": "Quantity as a decimal string, up to 6 decimals.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Received Base",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "received_base"
+        ],
+        "title": "PurchaseConfirmOrderLine",
         "type": "object"
       },
       "PurchaseCreate": {
@@ -13238,6 +13302,19 @@
             "format": "uuid",
             "title": "Location Id",
             "type": "string"
+          },
+          "purchase_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As in `Purchase`: the order it is a delivery of.",
+            "title": "Purchase Order Id"
           },
           "status": {
             "$ref": "#/components/schemas/PurchaseStatus"
@@ -41178,7 +41255,7 @@
     },
     "/v1/purchases/{id}/confirm": {
       "post": {
-        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in `same_goods` are cancelled with it: all of it is saved, or nothing.",
+        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in `same_goods` are cancelled with it, or only the part that this invoice brings, and what it brings of `purchase_order` counts as received: all of it is saved, or nothing.",
         "operationId": "confirm_purchase",
         "parameters": [
           {
