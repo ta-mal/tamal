@@ -894,7 +894,7 @@ test.describe('Recetas (#184)', () => {
     target_id: string;
     target_name: string;
     yield_qty: string;
-    lines: { ingredient_id: string; qty: string; unit: string }[];
+    lines: { ingredient_id: string; qty: string; unit: string; yield_override_pct?: string }[];
   }
   const stored = async (page: Page) => {
     const answer = await page.request.get('/v1/recipes?limit=200', { headers: OWNER });
@@ -904,7 +904,7 @@ test.describe('Recetas (#184)', () => {
     return found;
   };
   const firstQty = async (page: Page) => Number((await stored(page)).lines[0]?.qty);
-  async function otherSaves(page: Page, qty: string) {
+  async function otherSaves(page: Page, qty: string, pct?: string) {
     const { target_id, yield_qty, lines } = await stored(page);
     const answer = await page.request.post('/v1/recipes', {
       headers: OWNER,
@@ -916,6 +916,7 @@ test.describe('Recetas (#184)', () => {
           ingredient_id,
           unit,
           qty: n === 0 ? qty : was,
+          yield_override_pct: n === 0 ? pct : undefined,
         })),
       },
     });
@@ -955,6 +956,83 @@ test.describe('Recetas (#184)', () => {
     await save.click();
     await expect(page.getByText(`Receta guardada: ${DISH}`)).toBeVisible();
     expect(await firstQty(page)).toBe(150);
+  });
+
+  /** Changes the next request of this kind, then lets the rest through. */
+  async function onRecipes(page: Page, method: string, times: readonly number[], lose: boolean) {
+    let n = 0;
+    await page.route(
+      (url) => url.pathname.endsWith('/v1/recipes'),
+      async (route) => {
+        if (route.request().method() !== method || !times.includes(++n)) return route.fallback();
+        if (lose) await route.fetch(); // stored, and its answer does not come back
+        return route.abort();
+      },
+    );
+  }
+  const CHANGED = 'Esta receta cambió desde que la viste';
+
+  test('after a conflict, putting the opened amount back and saving writes it', async ({
+    page,
+  }) => {
+    const { box, qty, save } = await openDishSheet(page);
+    const was = await qty.inputValue();
+    await qty.fill('150');
+    await otherSaves(page, '120');
+    await save.click();
+    await expect(box.getByRole('alert')).toContainText(CHANGED);
+    await qty.fill(was);
+    await save.click();
+    await expect(page.getByText(`Receta guardada: ${DISH}`)).toBeVisible();
+    expect(await firstQty(page)).toBe(Number(was));
+  });
+
+  test('a recipe that differs from a lost save only in the yield of a line is not taken as its own', async ({
+    page,
+  }) => {
+    const { box, qty, save } = await openDishSheet(page);
+    await onRecipes(page, 'POST', [1], false); // never arrives
+    await qty.fill('150');
+    await save.click();
+    await expect(box.getByRole('alert')).toBeVisible();
+    await otherSaves(page, '150', '50');
+    await save.click();
+    await expect(box.getByRole('alert')).toContainText(CHANGED);
+    expect((await stored(page)).lines[0]?.yield_override_pct).toBe('50');
+  });
+
+  test('a save over its own lost one whose answer is lost too blames nobody', async ({ page }) => {
+    const { box, qty, save } = await openDishSheet(page);
+    await onRecipes(page, 'POST', [1, 3], true); // the second POST is the 409, the third goes over it
+    await qty.fill('150');
+    await save.click();
+    await expect(box.getByRole('alert')).toBeVisible();
+    await qty.fill('160');
+    await save.click();
+    await expect.poll(() => firstQty(page)).toBe(160);
+    await expect(save).toBeEnabled();
+    await qty.fill('170');
+    await save.click();
+    await expect(page.getByText(`Receta guardada: ${DISH}`)).toBeVisible();
+    expect(await firstQty(page)).toBe(170);
+  });
+
+  test('a conflict is still told when the recipe cannot be read after it', async ({ page }) => {
+    const { box, qty, save } = await openDishSheet(page);
+    const was = await qty.inputValue();
+    await qty.fill('150');
+    await otherSaves(page, '120');
+    await onRecipes(page, 'GET', [1], false);
+    await save.click();
+    await expect(box.getByRole('alert')).toContainText(CHANGED);
+    // the opened amount put back is still something to save
+    await qty.fill(was);
+    await save.click();
+    await expect(box.getByRole('alert')).toContainText(CHANGED);
+    expect(await firstQty(page)).toBe(120);
+    await save.click();
+    await expect(page.getByText(`Receta guardada: ${DISH}`)).toBeVisible();
+    expect(await firstQty(page)).toBe(Number(was));
   });
 
   for (const [how, second] of [

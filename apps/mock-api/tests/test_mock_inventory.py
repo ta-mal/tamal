@@ -313,3 +313,27 @@ def test_a_recipe_someone_else_changed_is_not_written_over(room: Room) -> None:
     assert refused["error"]["code"] == "version_conflict"
     assert save("2", recipe_version=was) == theirs  # a retry of what is stored writes nothing
     assert save("3", recipe_version=was + 1)["recipe_version"] == was + 2
+
+
+def test_a_recipe_of_a_later_day_is_not_what_the_version_is_compared_with(room: Room) -> None:
+    """As `app.upsert_recipe`: the version is that of the recipe in effect today; a draft or a
+    recipe of a later day does not move it."""
+    made = room.call("POST", "/ingredients", 201, json={"name": "Masa futura", "base_unit": "g"})
+    later = str(dt.date.today() + dt.timedelta(days=400))
+
+    def save(qty: str, status_code: int = 201, **extra: Any) -> Any:
+        body = {"target_kind": "menu_item", "target_id": str(demo.MENU_ITEMS[1].id)}
+        lines = [{"ingredient_id": made["id"], "qty": qty, "unit": "g"}]
+        sent = {**body, "yield_qty": "1", "lines": lines, **extra}
+        return room.call("POST", "/recipes", status_code, json=sent)
+
+    first = save("1")["recipe_version"]
+    draft = save("2", status="draft", recipe_version=first)["recipe_version"]
+    today = save("3", recipe_version=first)["recipe_version"]  # the draft did not move it
+    assert (draft, today) == (first + 1, first + 2)
+    future = save("4", effective_from=later, recipe_version=today)["recipe_version"]
+    # a save that would start before the later one is refused, whatever it says it saw
+    for seen in (today, future):
+        assert save("5", 422, recipe_version=seen)["error"]["code"] == "validation_error"
+    save("5", 409, effective_from=later, recipe_version=future)
+    assert save("5", effective_from=later, recipe_version=today)["recipe_version"] == future + 1

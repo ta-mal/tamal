@@ -151,6 +151,8 @@ class InventoryState:
         self.ingredients: dict[UUID, inv.Ingredient] = {i.id: i for i in demo.INGREDIENTS}
         # The dish with no category costs what P002 does, so its recipe is that one's.
         self.recipes: dict[UUID, inv.Recipe] = dict(demo.RECIPE_OF)
+        # the version in effect today (0: none) of a target whose stored recipe is not the one
+        self.current_versions: dict[UUID, int] = {}
         self.recipes[demo.UNCATEGORIZED_DISH_ID] = demo.RECIPE_OF[demo.item_id("P002")].model_copy(
             update={
                 "id": demo.uid("recipe:uncategorized"),
@@ -458,7 +460,22 @@ class InventoryState:
             and key(was.lines) == key(lines)
         ):
             return self.shown(was)
-        if body.recipe_version not in (None, 0 if was is None else was.recipe_version):
+        if was is not None and was.status == "confirmed" and (was.effective_from or since) > since:
+            raise _refused(
+                "a later version of this recipe already starts after that date",
+                "Ya hay una versión de esta receta que empieza después de esa fecha.",
+            )
+        # as `app.recipe_of_record`: a draft or a later day leaves the one in effect where it was
+        today = _today()
+        now = 0
+        if was is not None:
+            starts = was.effective_from or today
+            if was.status == "confirmed" and starts <= today:
+                now = was.recipe_version
+            else:
+                unless = 0 if starts > today else was.recipe_version
+                now = self.current_versions.get(body.target_id, unless)
+        if body.recipe_version not in (None, now):
             raise ApiError(
                 409,
                 ErrorCode.version_conflict,
@@ -478,6 +495,10 @@ class InventoryState:
             lines=lines,
         )
         self.recipes[body.target_id] = recipe
+        if since > today or (body.status == "draft" and now and was and was.status == "confirmed"):
+            self.current_versions[body.target_id] = now
+        elif body.status != "draft" or body.target_id not in self.current_versions:
+            self.current_versions.pop(body.target_id, None)
         if body.target_kind is inv.RecipeTargetKind.ingredient:
             row = self.ingredients[body.target_id]
             self.ingredients[row.id] = row.model_copy(update={"is_prepared": True})

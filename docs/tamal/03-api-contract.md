@@ -1223,7 +1223,9 @@ had none. It is compared with the recipe in effect today, in the transaction tha
 its locks, so of two saves over the same version only one goes in. Another version is `409
 version_conflict` and nothing is saved; the same recipe again writes nothing and answers the
 stored one, whatever the number says. Not sent: saved as before. An ingredient's price, and the
-recipe of a preparation the recipe uses, are not changes of this recipe.
+recipe of a preparation the recipe uses, are not changes of this recipe. Limit: a draft over a
+confirmed recipe and a recipe that starts on a later day are not protected by the version, since
+it is compared with the recipe in effect today (no screen sends either).
 
 **Purchasing**
 
