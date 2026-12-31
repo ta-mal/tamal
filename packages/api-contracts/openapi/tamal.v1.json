@@ -5096,6 +5096,19 @@
       "IncomeStatement": {
         "additionalProperties": false,
         "properties": {
+          "data_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Business day of the first sale (imported ones too), expense or payroll, whatever the dates asked for. With several locations, of the one that started last; one with nothing recorded is left out. None = nothing recorded.",
+            "title": "Data Since"
+          },
           "end": {
             "format": "date",
             "title": "End",

@@ -180,7 +180,9 @@ function PeriodSummary({
   const past = useServerData(fetchBefore, beforeKey, onExpired, T.error);
   const before = past.data?.key === beforeKey ? past.data.statement : null;
   const found =
-    before === null || current === null ? null : gapOf(current.statement.total, before.total);
+    before === null || current === null
+      ? null
+      : gapOf(current.statement.total, before.total, before.data_since, compared);
   const gap = found?.gap ?? null;
   const against: Against | null =
     mode === null || (before === null && past.failed !== null)

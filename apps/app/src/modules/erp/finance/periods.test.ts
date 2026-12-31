@@ -278,4 +278,51 @@ describe('what is missing from either period', () => {
     // nothing sold yet is a figure, not a gap
     expect(gapOf(total(0, 0, 0), whole)).toBeNull();
   });
+  describe('since when there is data (#2233)', () => {
+    const november = r('2026-11-01', '2026-11-30');
+    const against = (before: StatementPeriod, since: string | null | undefined) =>
+      gapOf(whole, before, since, november);
+    it('without the date it is as before: zeros read as no history', () => {
+      for (const since of [null, undefined]) {
+        expect(against(total(0, 0, 0), since)).toEqual({ gap: 'no-data', side: 'before' });
+        expect(against(whole, since)).toBeNull();
+      }
+    });
+    it('a period that starts before the date is not compared, and says the date', () => {
+      const partial = { gap: 'part-history', side: 'before', since: '2026-11-15' };
+      expect(against(whole, '2026-11-15')).toEqual(partial);
+      // only a courtesy, or one branch of several before the last one opened
+      expect(against(total(0, 0, 0), '2026-11-15')).toEqual(partial);
+      expect(against(whole, '2026-12-01')).toEqual({ ...partial, since: '2026-12-01' });
+      // it goes before missing costs and payroll: one notice
+      expect(against(total(1000, 0, 0, payroll, imported), '2026-11-15')).toEqual(partial);
+      expect(against(whole, '2026-11-02')?.gap).toBe('part-history');
+      expect(against(whole, '2026-11-01')).toBeNull();
+    });
+    it('a period wholly before the date has no data, even with an old rent in it', () => {
+      const rent = total(0, 0, 0);
+      Object.assign(rent.lines, { expenses: 900, net_profit: -900 });
+      expect(against(total(0, 0, 0), '2026-12-01')).toEqual({ gap: 'no-data', side: 'before' });
+      expect(against(rent, '2026-12-01')).toEqual({ gap: 'no-data', side: 'before' });
+      expect(against(total(0, 0, 0), '2026-11-30')?.gap).toBe('part-history');
+    });
+    it('a closed period inside the history is compared with zero', () => {
+      const closed = total(0, 0, 0);
+      expect(against(closed, '2026-11-01')).toBeNull();
+      Object.assign(closed.lines, { expenses: 900, net_profit: -900 });
+      expect(against(closed, '2026-01-01')).toBeNull();
+      // its imported days are zeros too: no cost is missing
+      expect(against(total(0, 0, 0, imported), '2026-01-01')).toBeNull();
+      expect(against(total(0, 0, 0, payroll), '2026-01-01')).toEqual({
+        gap: 'payroll',
+        side: 'before',
+      });
+    });
+    it('the rest of the gaps stay inside the history', () => {
+      expect(against(total(1000, 0, 0, imported), '2026-01-01')).toEqual({
+        gap: 'no-costs',
+        side: 'before',
+      });
+    });
+  });
 });

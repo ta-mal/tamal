@@ -6,6 +6,7 @@ Owner: both founders.
 
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
+- 2026-12-30: Finanzas says "Datos desde el 15 nov" and no difference when the compared period starts before the first data (#2233, contract and migration, on main once its PR merges).
 - 2026-12-30: #2237 (in progress, branch `TM-2237`): Reportes adds Forma de pago and aligns Platillo with the sales total.
 - 2026-12-30: Finanzas flags missing payroll in either period and keeps the signed profit difference in neutral text (#2234, on main once its PR merges).
 - 2026-12-30: Reportes in the office has Ventas (sales, bills, average ticket) and Cortes under the same dates as Finanzas (TM-2062, on main once its PR merges); no "Forma de pago" and at most 92 days until the API answers by payment and by day.
@@ -83,6 +84,22 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   - Point 7 changes. "Platillo" now counts refunds on their own business date, like the sales total. "Vendidos" counts paid units sold in the selected dates less returns of those units in the same period. Refunding an earlier sale changes only the amount.
   - (proposed) Installed tablets keep the original "Lo más vendido hoy" ranking.
 - Links: [#2237](https://github.com/ta-mal/tamal/issues/2237), [money rules](money.md#2026-12-30--sales-by-payment-method-and-the-day-of-a-dish-refund-tm-2237).
+
+### 2026-12-30 · Finanzas does not compare with days before the first data (TM-2233)
+
+- Status: active
+- Decided by: Arturo (issue #2233). The points marked (assumed) are assumptions in the ticket; those marked (proposed) are the TM-2233 branch's. ERMO has not reviewed the contract change.
+- Why: a restaurant that started on 15 November seems to sell twice as much in December, because November holds half a month.
+- What it means:
+  1. The server says since when there is data (`IncomeStatement.data_since`), so "no history yet" and "closed" stop reading the same. This replaces point 5 of [TM-2059](#2026-12-30--finanzas-comparing-two-periods-tm-2059) while the API sends the date; without it, that point still holds.
+  2. (assumed) The first data of a location is its first sale (Soft Restaurant's too), expense or payroll, by business day. With every location it is the one that started last, among those the person can see; one with nothing recorded is left out.
+  3. (assumed) A compared period that starts before that date shows "Datos desde el 15 nov" and no difference. The page never cuts the period by itself.
+  4. A period wholly before it says "Sin datos". One inside the history that sold nothing was closed: it compares with zero, also when it had expenses.
+  5. (proposed) A sale is one the statement counts. An open, held, left-out, cancelled or voids-only bill is not one, nor is an imported day of zeros. Waste, counts and recurring expenses do not count either: a rent's start date can be years before Tamal, and would hide the notice.
+  6. (proposed) One notice at a time: this one, then missing costs, then payroll. The day counts are left out too, since nothing is compared.
+  7. (proposed) Each figure says "Antes —", not "Sin datos", because that period does have some.
+  8. (proposed) When a new location opens, "Todas las sucursales" is not compared with any period that starts before it did. If the others sold in that period it says "Datos desde", even when the period ended before the new one opened.
+- Links: #2233, #2059, #2234, `supabase/migrations/20261230180000_income_statement_data_since.sql`, `apps/app/src/modules/erp/finance/periods.ts`, `apps/api/tests/pos/test_income_statement_since_db.py`.
 
 ### 2026-12-30 · Finanzas warns of missing payroll when comparing periods (TM-2234)
 

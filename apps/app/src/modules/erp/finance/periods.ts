@@ -48,13 +48,15 @@ export function comparedPoints(
 }
 
 /** Gaps that limit which figures can be compared. */
-type BlockingGap = 'no-data' | 'no-sales' | 'no-costs' | 'part-costs';
+type BlockingGap = 'part-history' | 'no-data' | 'no-sales' | 'no-costs' | 'part-costs';
 /** Missing payroll changes only the colour of the profit difference. */
 export type Gap = BlockingGap | 'payroll';
 
 export interface ComparisonGap {
   gap: Gap;
   side: 'now' | 'before' | 'both';
+  /** The first day with data, with 'part-history'. */
+  since?: string;
 }
 
 /** How the API's sentence for imported days starts (`app.read_income_statement`). */
@@ -75,8 +77,8 @@ const RECORDED = [
  * From a period's total. The contract has no flag for imported days, so their sentence says it,
  * and zero cost and fees tell all from part.
  * shortcut: the sentence's wording is the rule; upgrade when `quality` carries a flag.
- * shortcut: nothing recorded reads as no history: the API answers zeros for both, so a branch
- * closed for the whole period is "no-data" too; upgrade when it says since when there is data.
+ * Nothing recorded reads as no history here; `gapOf` tells it from closed when the API says since
+ * when there is data.
  */
 export function comparisonGap(total: StatementPeriod): BlockingGap | null {
   const { net_sales, cost_of_goods, card_fees } = total.lines;
@@ -87,12 +89,28 @@ export function comparisonGap(total: StatementPeriod): BlockingGap | null {
 }
 
 /**
+ * The first that applies, so there is one notice. A compared period that starts before `since` (the
+ * first day with data, #2233) is not compared at all; inside the history, one that sold nothing was
+ * closed: it compares with zero.
  * Missing costs on either side limit the comparison to sales. The current period can still
  * be compared without sales. If nothing blocks the comparison, report missing payroll for the
  * affected period or 'both' when neither period has complete payroll.
  */
-export function gapOf(now: StatementPeriod, before: StatementPeriod): ComparisonGap | null {
-  const theirs = comparisonGap(before);
+export function gapOf(
+  now: StatementPeriod,
+  before: StatementPeriod,
+  since: string | null = null,
+  /** The compared dates as asked for. */
+  { start, end }: DateRange = before,
+): ComparisonGap | null {
+  const sold = before.lines.net_sales !== 0;
+  if (since !== null && start < since) {
+    // sold before `since`: with every branch, by one that started earlier than the last
+    return sold || end >= since
+      ? { gap: 'part-history', side: 'before', since }
+      : { gap: 'no-data', side: 'before' };
+  }
+  const theirs = since !== null && !sold ? null : comparisonGap(before);
   if (theirs !== null) return { gap: theirs, side: 'before' };
   const ours = comparisonGap(now);
   if (ours === 'no-costs' || ours === 'part-costs') return { gap: ours, side: 'now' };

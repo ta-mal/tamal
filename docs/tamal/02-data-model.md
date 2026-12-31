@@ -723,7 +723,8 @@ Functions to write with these tables (SQL, in centavos):
   `sales_goal` (`location_id`, `weekday` 1 to 7, `amount` centavos above 0; one per location and
   weekday; `finance.read`, TM-1357).
 - `income_statement(location, start, end, granularity)`. Gross profit is net sales less cost of
-  goods, less waste (TM-1356) and less what the counts found missing (TM-1375).
+  goods, less waste (TM-1356) and less what the counts found missing (TM-1375). It also says since
+  when there is data (`app.first_data_on`, TM-2233).
 - A count's variance (TM-208) is no function: `GET /v1/inventory/counts/{id}/variance` reads it as
   the caller, and row-level security keeps the ledger and `stock_count_expected` to `costing.read`,
   the tenant and the caller's locations. An ingredient's difference is the sum of the count's

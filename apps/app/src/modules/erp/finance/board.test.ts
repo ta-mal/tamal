@@ -317,6 +317,26 @@ describe('compared with another period', () => {
       'Falta nómina: 28 dic 2025 – 3 ene 2026 · 7 contra 3 días',
     );
   });
+  it('says since when there is data, alone, with the year only when it is another', () => {
+    const now = period('2026-12-01', '2026-12-30');
+    const before = period('2026-11-01', '2026-11-30');
+    const found = gapOf(now, before, '2026-11-15');
+    // no "30 contra 28 días" beside it: nothing is compared
+    expect(comparisonNote(found, now, before, [30, 28])).toBe('Datos desde el 15 nov');
+    const markup = renderToStaticMarkup(
+      createElement(Blocks, {
+        total: now,
+        against: { lines: before.lines, gap: found?.gap ?? null, days: null },
+        onAccount: () => undefined,
+      }),
+    );
+    expect(markup.match(/Antes —/g)).toHaveLength(4);
+    expect(markup).not.toMatch(/<b[ >]|Sin datos/);
+    const last = period('2025-11-01', '2025-11-30');
+    expect(comparisonNote(gapOf(now, last, '2025-11-15'), now, last, null)).toBe(
+      'Datos desde el 15 nov 2025',
+    );
+  });
   it('says the difference in whole pesos with its sign, and "Igual" when there is none', () => {
     expect(saidDifference(18_450_000, 17_120_000, null)).toBe('+$13,300');
     expect(saidDifference(100_000, 150_000, null)).toBe('−$500');

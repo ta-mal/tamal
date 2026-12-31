@@ -112,5 +112,19 @@ select ok((select bool_and((l ->> 'gross_profit')::bigint = (l ->> 'net_sales'):
 from unnest(array['day', 'week', 'month', 'total']) g;
 reset role;
 
+-- TM-2233: since when there is data. Each location its first ticket, expense or payroll; of several, the last to start.
+select ok(not has_function_privilege(r, 'app.first_data_on(uuid, uuid[])', 'execute'), 'the first day is not for ' || r)
+from unnest(array['anon', 'authenticated', 'service_role']) r;
+select is(app.first_data_on(:TA, array[:LOC, :LOC2]::uuid[]), '2099-03-15'::date, 'Norte has counts only, so it does not say when');
+select is(app.first_data_on(:TA, array[:LOC2]::uuid[]), null, 'nothing recorded, no date');
+insert into public.payroll_entry (tenant_id, location_id, period_start, period_end, amount) values (:TA, :LOC2, '2099-03-20', '2099-03-26', 100);
+select is(app.first_data_on(:TA, array[:LOC, :LOC2]::uuid[]), '2099-03-20'::date, 'the one that started last');
+select is(app.first_data_on(gen_random_uuid(), array[:LOC, :LOC2]::uuid[]), null, 'never of another restaurant');
+set local role authenticated;
+select is((select r ->> 'data_since' from (select app.read_income_statement('2099-01-01', '2099-01-31', null, g) as r) x), '2099-03-20',
+          'the statement says it whatever the dates: ' || g)
+from unnest(array['day', 'week', 'month', 'total']) g;
+reset role;
+
 select * from finish();
 rollback;
