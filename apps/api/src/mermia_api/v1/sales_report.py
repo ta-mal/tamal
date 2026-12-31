@@ -1,7 +1,7 @@
 """#1757 (v0.182.0, proposed, recommended default "ventas-hoy"; waiter loop r36): `GET
 /v1/reports/sales` by hour and by waiter, for a manager's "Ventas de hoy" on the tablet
 (docs/tamal/03-api-contract.md, "Today's sales"), and since TM-1859 by dish (#1859, proposed,
-"mas-vendido": "Lo más vendido hoy"). TM-2238 adds days, up to a year (most
+"mas-vendido": "Lo más vendido hoy"). TM-2238 adds days, up to a year (past `MAX_DAYS` with most
 bills added up by the database, `_BY_DAY`). TM-2237 adds payment methods and the office's dated
 dish refunds under the same permission and day. Signature copied from
 apps/mock-api `routes_erp.py`.
@@ -80,7 +80,8 @@ order by o.id
 # payment's tip but a `qr` in review (#950), and the sent dishes taken off the ended ones at their
 # gross. Never from the sales facts: a bill those could not take is here all the same.
 # One statement, so one snapshot: a push that lands meanwhile is all in or all out.
-# A row is a document (`id`) or a day's sums (`day`).
+# A row is a document (`id`) or a day's sums (`day`). A document outside the contract in `need`
+# is dropped and logged; a plain such bill is counted.
 _BY_DAY = f"""
 with bills as (
   select id, business_date, status, total, discount_total, flags, merged_into_order_id
@@ -219,7 +220,9 @@ def get_sales_report(
     }  # fmt: skip
     summed: dict[dt.date, day_sales.Summed] = {}
     try:
-        if group_by is f.SalesGroupBy.day:
+        # Up to MAX_DAYS `day` reads what the other groupings read, so they cannot disagree;
+        # past it there is no other table to disagree with.
+        if (end - start).days >= MAX_DAYS:  # only `day` gets this far
             # shortcut: these documents are held all at once (a few percent of the bills); read
             # them month by month if a place merges or partly voids most of its bills
             found = s.conn.cursor(row_factory=dict_row).execute(_BY_DAY, asked).fetchall()

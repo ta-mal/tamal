@@ -35,13 +35,6 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
 
 ## Open questions
 
-### 2026-12-30 · A stored bill outside the contract: two totals for the same dates (TM-2238)
-
-- Question: `group_by=day` counts such a bill when it needs no rule of its own (it is added up in the database); hour, dish, waiter and payment method read its document and leave it out (logged). The tables of Reportes then never match the figures for any period that holds it. Reproduced by setting `pos_check.in_split` to false by hand. No push that makes one was found (every pushed document is validated; the merge does not validate its result again, so none is not proven): a bill stored before a limit of the contract, or changed by hand, can be one.
-- Why not fixed: the database does not guarantee most of the contract (the JSON of modifiers, discounts, allergy and event data, the checks of a split, the upper bounds of money). Repeating it in SQL is a second contract to keep in step.
-- Options: A) read every document by day (measured 170 µs and 27 KB a bill: over 13 s and 2 GB for 73,200); B) route only the split's cross-row rules to the document path (cheap, catches the reproduced case, not the rest); C) a stored verdict written by the push and a backfill (a migration; does not see changes by hand); D) the answer says how many bills were left out and the screen says so instead of retrying (a contract change).
-- Who decides: Arturo.
-
 ### 2026-12-27 · A period that refunded more than it sold
 
 - A day with only a refund has negative sales, and the contract cannot say it: `StatementLines.net_sales` is `NonNegativeCents`. Today the income statement and the dashboard show such a period as $0 with the sentence "Se devolvió $25.86 sin IVA más de lo que se vendió: las ventas se muestran en $0"; the facts, and any longer period, are right. Options: (a) `net_sales` becomes `Cents` and the statement shows the negative figure, so its days always add up to its total (recommended; the $0 and its sentence go away in `app.read_income_statement`); (b) keep $0 and the sentence. Decides: both founders (a contract change). Discussed: #1687.
@@ -60,10 +53,10 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
 - Why: Reportes asked for one report per day or week, at most 14, so "Este año" stopped working in April.
 - What it means:
   - `GET /v1/reports/sales?group_by=day` answers up to 366 days; hour, dish, waiter and payment method keep 7. Each day is what the report of that day alone says, to the centavo. The screen adds days into weeks or months, and the average ticket is the period's sales over its bills, never an average of averages.
-  - No migration. The server adds up the plain bills in the database from the POS tables and reads the documents only of the bills that need the rule (merged, dish refunds, partial voids). The sales facts were not used: they hold no open bill's tip, nothing before the cut-over, only the last clean version of a held bill, and no carried voids.
-  - Measured on a generated year of 73,200 bills: reading every document took about 170 µs and 27 KB each (over 13 s and about 2 GB); the facts answered in 0.05 s; the chosen way in about 0.6 s with 200 MB.
+  - No migration. Up to 7 days it reads the documents, as the other groupings do; past 7 the server adds up the plain bills in the database from the POS tables and reads the documents only of the bills that need the rule (merged, dish refunds, partial voids). The sales facts were not used: they hold no open bill's tip, nothing before the cut-over, only the last clean version of a held bill, and no carried voids.
+  - Measured on a generated year of 73,200 bills: reading every document took about 170 µs and 27 KB each (over 13 s and about 2 GB); the facts answered in 0.05 s; the chosen way in about 0.6 s with 200 MB. Seven days of it (1,400 bills, read as documents) take 0.3 to 0.6 s.
   - (proposed) Up to 14 days are drawn by day, up to 14 weeks of Monday by week (92 days always fit, 98 sometimes) and more by month, as Finanzas does.
-  - Not accepted, open (see "Open questions"): a bill whose stored document is outside today's contract is left out of the other groupings, and by day a plain one is counted, so the two totals differ.
+  - A stored bill outside today's contract: up to 7 days all the reports agree (it is left out and logged); in a longer period a plain one is counted, while the short reports leave it out. No push that makes one was found.
   - It replaces point 3 of [Reportes: Ventas and Cortes by dates (TM-2062)](product-scope.md#2026-12-30--reportes-ventas-and-cortes-by-dates-tm-2062) (no figures by day, at most 92 days). The answer is read in one statement, so a push that lands meanwhile is all in or all out.
 - Links: [#2238](https://github.com/ta-mal/tamal/issues/2238), `apps/api/src/mermia_api/v1/sales_report.py`, `packages/pos-core/src/tamal_pos_core/day_sales.py`.
 

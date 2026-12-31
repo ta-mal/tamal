@@ -20,11 +20,12 @@ from pairing_rig import CENTRO, OWNER
 from pin_session_rig import error, pin_rig
 from push_rig import Rig, at
 from route_rig import auth
-from sales_rig import edited
+from sales_rig import admin, edited
 from test_dish_refund_db_1679 import _bill
 from test_qr_hold_repush_db import knows_qr  # noqa: F401 (fixture)
 from test_sales_facts_refund_db import DAY, Shop, shop  # noqa: F401 (the fixture)
 
+from mermia_api.v1 import sales_report as route
 from tamal_contracts import pos as p
 from tamal_contracts.finance import SalesReport
 from tamal_pos_core.copy_of import stable_id
@@ -33,7 +34,8 @@ pytestmark = pytest.mark.db
 
 PATH = "/v1/reports/sales"
 FIRST = dt.date(2026, 12, 3)  # `at(0)`, a Thursday at 14:00
-DAYS = 6
+DAYS = 10
+WEEK_ON = FIRST + dt.timedelta(days=7)  # 8 days from FIRST: the first period added up in SQL
 
 
 def _report(shop: Shop, first: dt.date, last: dt.date, group_by: str) -> SalesReport:  # noqa: F811
@@ -140,10 +142,13 @@ KINDS = ("plain", "plain", "late_discount", "reopened", "reversed", "voided", "p
          "refunded")  # fmt: skip
 
 
-def test_each_day_is_that_day_s_report_to_the_centavo(shop: Shop) -> None:  # noqa: F811
+def test_each_day_is_that_day_s_report_to_the_centavo(
+    shop: Shop,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     rng = random.Random(2238)
     last: p.Order | None = None
-    for n in range(56):
+    for n in range(90):
         # 14:00 to 22:00, or after midnight (still the evening's business day)
         late = 11 * 60 if n % 5 == 0 else rng.randrange(8 * 60)
         t = rng.randrange(DAYS) * DAY + late + n / 100
@@ -160,12 +165,14 @@ def test_each_day_is_that_day_s_report_to_the_centavo(shop: Shop) -> None:  # no
         assert row == alone.model_copy(
             update={"key": str(day), "label": str(day), "voids_count": 0, "voids_amount": 0}
         ), day
-    hours = _report(shop, FIRST, end, "hour").total
-    assert by_day.total == hours
     # from the third day on: the refunds of bills sold before `start` come off all the same
     later_on = _report(shop, days[2], end, "day")
-    assert later_on.total == _report(shop, days[2], end, "hour").total
     assert later_on.rows == by_day.rows[2:]
+    # the totals, against every bill's document read (as a period of up to 7 days is)
+    with monkeypatch.context() as m:
+        m.setattr(route, "MAX_DAYS", DAYS)
+        assert by_day == _report(shop, FIRST, end, "day")
+        assert later_on == _report(shop, days[2], end, "day")
     # the case really has what it says
     total = by_day.total
     assert total.voids_count and total.discounts and total.dish_refunds and total.tips
@@ -235,7 +242,7 @@ def test_a_take_off_carried_by_a_join_counts_once_by_day(shop: Shop) -> None:  #
     _carried(shop, 0)
     hours = _report(shop, FIRST, FIRST, "hour").total
     assert hours.voids_count == 1, "the case ties the carry to its take-off"
-    assert _report(shop, FIRST, FIRST, "day").total == hours
+    assert _report(shop, FIRST, WEEK_ON, "day").total == hours
 
 
 def _between_reads(monkeypatch: pytest.MonkeyPatch, write: Callable[[], None]) -> list[bool]:
@@ -258,17 +265,17 @@ def test_a_push_landing_while_the_report_reads_is_all_in_or_all_out(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bill = shop.sell(0)
-    before = _report(shop, FIRST, FIRST, "day")
+    before = _report(shop, FIRST, WEEK_ON, "day")
 
     def write() -> None:  # a new sale, and a dish of the first one given back
         shop.sell(5)
         shop.give_back(bill, [(0, "1")], 20, pay=0)
 
     ran = _between_reads(monkeypatch, write)
-    during = _report(shop, FIRST, FIRST, "day")
+    during = _report(shop, FIRST, WEEK_ON, "day")
     assert ran[0]
     monkeypatch.undo()
-    after = _report(shop, FIRST, FIRST, "day")
+    after = _report(shop, FIRST, WEEK_ON, "day")
     assert after != before
     assert during in (before, after)
 
@@ -283,7 +290,33 @@ def test_a_qr_payment_in_review_tips_nobody_by_day(shop: Shop) -> None:  # noqa:
     stored = shop.rows("select flags from public.pos_order where id = %s", bill.id)[0][0]
     assert "device_qr_fact" in stored
     hours = _report(shop, FIRST, FIRST, "hour").total
-    assert _report(shop, FIRST, FIRST, "day").total == hours
+    assert _report(shop, FIRST, WEEK_ON, "day").total == hours
+
+
+def test_seven_days_and_eight_say_the_same(shop: Shop) -> None:  # noqa: F811
+    for t in (0, 5):
+        shop.sell(t)
+    week = _report(shop, FIRST, WEEK_ON - dt.timedelta(days=1), "day")
+    longer = _report(shop, FIRST, WEEK_ON, "day")
+    assert week.total.tickets == 2
+    assert (longer.total, longer.rows[:-1]) == (week.total, week.rows)
+
+
+def test_a_stored_bill_outside_the_contract_is_out_of_every_short_report(shop: Shop) -> None:  # noqa: F811
+    shop.sell(0)
+    broken = shop.sell(5)
+    # one day and seven (the seed has bills of its own in the seven)
+    firsts = (FIRST, FIRST - dt.timedelta(days=6))
+    whole = {first: _report(shop, first, FIRST, "day").total for first in firsts}
+    # changed by hand: a split with no check in it, which the contract refuses
+    admin(shop.rig, "update public.pos_check set in_split = false where order_id = %s", broken.id)
+    for first in firsts:
+        totals = {
+            group: _report(shop, first, FIRST, group).total
+            for group in ("day", "hour", "staff", "item", "payment_method")
+        }
+        left = ((whole[first].tickets or 0) - 1, whole[first].net_sales - broken.totals.total)
+        assert {(t.tickets, t.net_sales) for t in totals.values()} == {left}, totals
 
 
 def test_a_year_is_asked_in_one_request_and_no_more(shop: Shop) -> None:  # noqa: F811
