@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   type ChartColors,
@@ -34,7 +34,17 @@ const inOrder = (all: readonly ExpenseCategory[]) =>
  * "Tipos de gasto y colores" (#2057): the restaurant's types of expense, and the colour of each
  * concept in the charts (`chart_colors`).
  */
-export function ExpenseColors({ admin }: { admin: AdminContextValue }) {
+export function ExpenseColors({
+  admin,
+  saved,
+  onPanel,
+}: {
+  admin: AdminContextValue;
+  /** The restaurant's settings, saved beside this: the colours are read again, on their version. */
+  saved: TenantSettings | null;
+  /** A panel is open over the page, or no more. */
+  onPanel: (open: boolean) => void;
+}) {
   const { api, onExpired } = admin;
   const [open, setOpen] = useState<'new' | ExpenseCategory | null>(null);
   const [concept, setConcept] = useState<Concept | null>(null);
@@ -46,10 +56,14 @@ export function ExpenseColors({ admin }: { admin: AdminContextValue }) {
       ]);
       return { categories, settings };
     },
-    null,
+    saved,
     onExpired,
     T.loadError,
   );
+  const typing = open !== null || concept !== null;
+  useEffect(() => {
+    onPanel(typing);
+  }, [typing, onPanel]);
   return (
     <section className="card card-glass stack type-colors" aria-labelledby="type-colors-title">
       <h2 id="type-colors-title" className="title">
@@ -143,6 +157,7 @@ export function ExpenseColors({ admin }: { admin: AdminContextValue }) {
           admin={admin}
           concept={concept}
           settings={data.settings}
+          saved={saved}
           onSaved={(settings) => {
             change((d) => ({ ...d, settings }));
             setConcept(null);
@@ -163,6 +178,7 @@ function ConceptPanel({
   admin,
   concept,
   settings: opened,
+  saved,
   onSaved,
   onStale,
   onClose,
@@ -170,13 +186,23 @@ function ConceptPanel({
   admin: AdminContextValue;
   concept: Concept;
   settings: TenantSettings;
+  /** The form beside, saved while this was open. */
+  saved: TenantSettings | null;
   onSaved: (settings: TenantSettings) => void;
   onStale: () => void;
   onClose: () => void;
 }) {
   const { api, onExpired } = admin;
   /** As the server has them: read again after a conflict. */
-  const [settings, setSettings] = useState(opened);
+  const [known, setKnown] = useState(opened);
+  // The form's own save only moved the version on. With other colours in it, someone else
+  // changed them: the old version stays, so the server refuses and it is told.
+  const settings =
+    saved !== null &&
+    saved.version > known.version &&
+    CONCEPTS.every((each) => saved.chart_colors[each] === known.chart_colors[each])
+      ? saved
+      : known;
   const [color, setColor] = useState<PaletteColor>(opened.chart_colors[concept]);
   const [saving, setSaving] = useState(false);
   /** The last save had no answer: it may be stored, so the same one goes again. */
@@ -210,7 +236,7 @@ function ConceptPanel({
             // theirs is shown, and nothing goes over it unseen
             if (doubt || now.chart_colors[concept] !== settings.chart_colors[concept])
               setColor(now.chart_colors[concept]);
-            setSettings(now);
+            setKnown(now);
             setDoubt(false);
             onStale();
           }

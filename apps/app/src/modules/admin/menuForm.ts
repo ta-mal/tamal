@@ -3,7 +3,6 @@ import {
   centavos,
   type Centavos,
   decimal,
-  isApiError,
   type MenuItem,
   type MenuItemCreate,
   type MenuItemUpdate,
@@ -456,6 +455,4 @@ export function afterDishRefusal(
 export const copyName = (name: string): string =>
   `${name.slice(0, MAX_NAME - COPY_SUFFIX.length).replace(/[\uD800-\uDBFF]$/, '')}${COPY_SUFFIX}`;
 
-/** It may be stored: nothing came back, it cannot be read, or a proxy answered for the server. */
-export const noAnswer = (error: unknown) =>
-  !isApiError(error) || error.unreachable || error.status >= 500 || error.code === 'bad_response';
+export { noAnswer } from '../../noAnswer';

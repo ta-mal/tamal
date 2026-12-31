@@ -65,7 +65,8 @@ test.describe('a person with no PIN is visible to a manager (#1884)', () => {
       await signInDemo(laura, 'gerente');
       await openPlace(laura, 'Personal');
       await expect(laura.getByText('Cargando el equipo…')).toHaveCount(0);
-      const form = laura.getByRole('form', { name: 'Agregar persona' });
+      await laura.getByRole('button', { name: 'Agregar persona' }).click();
+      const form = laura.getByRole('dialog', { name: 'Agregar persona' });
       await form.getByLabel('Nombre').fill('Pepe');
       await form.getByLabel('Rol').selectOption({ label: 'Mesero' });
       const made = laura.waitForResponse(
@@ -75,7 +76,7 @@ test.describe('a person with no PIN is visible to a manager (#1884)', () => {
       const answer = await made;
       expect(answer.status()).toBe(201);
       pepe = ((await answer.json()) as { id: string }).id;
-      const row: Locator = laura.locator('li', { hasText: 'Pepe' });
+      const row: Locator = laura.locator('.tablet-row', { hasText: 'Pepe' });
       await expect(row).toContainText('Sin PIN');
       await expect(row).toContainText('No puede entrar a la tablet sin un PIN.');
 
@@ -99,7 +100,7 @@ test.describe('a person with no PIN is visible to a manager (#1884)', () => {
 
       // Laura sets his PIN; he appears on "¿Quién eres?" with no tap on the tablet.
       await row.getByRole('button', { name: 'Poner PIN a Pepe' }).click();
-      const pin = laura.getByRole('form', { name: 'PIN de Pepe' });
+      const pin = laura.getByRole('dialog', { name: 'PIN de Pepe' });
       await pin.getByLabel('PIN nuevo (4 a 6 números)').fill(PIN);
       await pin.getByLabel('Repite el PIN').fill(PIN);
       await pin.getByRole('button', { name: 'Guardar PIN' }).click();

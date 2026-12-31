@@ -1,6 +1,5 @@
 /** The pure rules of Finanzas › Gastos y nómina › Nuevo gasto (#1115). */
 import {
-  isApiError,
   roleHasPermission,
   type ExpenseCategory,
   type PaletteColor,
@@ -102,9 +101,7 @@ export function leastUsedColor(categories: readonly { color: PaletteColor }[]): 
   return COLORS.reduce((least, color) => (uses(color) < uses(least) ? color : least));
 }
 
-/** A save may be stored: nothing came back, or a proxy answered for the server. */
-export const noAnswer = (error: unknown): boolean =>
-  !isApiError(error) || error.unreachable || error.status >= 500 || error.code === 'bad_response';
+export { noAnswer } from '../../../../noAnswer';
 
 /**
  * What the listed expenses add up to per category, in the API's order of categories, with a 0 for

@@ -98,7 +98,7 @@ async function openPrinters(page: Page): Promise<void> {
 
 async function addPrinter(page: Page, name: string, host: string, paper = '80 mm'): Promise<void> {
   await page.getByRole('button', { name: 'Agregar impresora' }).click();
-  const form = page.getByRole('form', { name: 'Agregar impresora' });
+  const form = page.getByRole('dialog', { name: 'Agregar impresora' });
   await form.getByLabel('Nombre', { exact: true }).fill(name);
   await form.getByLabel('Dirección (IP o nombre en la red)').fill(host);
   await form.getByLabel('Papel').selectOption({ label: paper });
@@ -113,14 +113,16 @@ test.describe('printers (#167)', () => {
 
     // A wrong address is refused in words and nothing is saved.
     await page.getByRole('button', { name: 'Agregar impresora' }).click();
-    const form = page.getByRole('form', { name: 'Agregar impresora' });
+    const form = page.getByRole('dialog', { name: 'Agregar impresora' });
     await form.getByLabel('Nombre', { exact: true }).fill('Cocina');
     await form.getByLabel('Dirección (IP o nombre en la red)').fill('http://cocina');
     await form.getByRole('button', { name: 'Guardar impresora' }).click();
     await expect(
       form.getByText('Escribe una dirección válida, como 192.168.1.50 o cocina.local.'),
     ).toBeVisible();
-    await form.getByRole('button', { name: 'Cancelar' }).click();
+    // What was typed is not dropped without asking (#2071).
+    await form.getByRole('button', { name: 'Cerrar' }).click();
+    await form.getByRole('button', { name: 'Salir sin guardar' }).click();
 
     await addPrinter(page, 'Cocina', '192.168.1.50');
     const row = page.locator('.printer-row', { hasText: 'Cocina' });
@@ -165,7 +167,7 @@ test.describe('printers (#167)', () => {
 
     const row = page.locator('.printer-row', { hasText: 'Caja' });
     await row.getByRole('button', { name: 'Editar' }).click();
-    const edit = page.getByRole('form', { name: 'Editar Caja' });
+    const edit = page.getByRole('dialog', { name: 'Editar Caja' });
     await edit.getByLabel('Dirección (IP o nombre en la red)').fill('caja.local');
     await edit.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(page.locator('.printer-row', { hasText: 'Caja' })).toContainText(
@@ -187,6 +189,28 @@ test.describe('printers (#167)', () => {
     await openPlace(page, 'Impresoras');
     await expect(page.getByText('Las impresoras se configuran en cada tablet.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Agregar impresora' })).toHaveCount(0);
+  });
+
+  test('at 320 px a long name cuts neither the list nor its buttons', async ({ page }) => {
+    await openPrinters(page);
+    await page.setViewportSize({ width: 320, height: 700 });
+    for (const name of ['Impresora de la cocina caliente del segundo piso', 'N'.repeat(60)]) {
+      await page.getByRole('button', { name: 'Agregar impresora' }).click();
+      const form = page.getByRole('dialog', { name: 'Agregar impresora' });
+      await form.getByLabel('Nombre', { exact: true }).fill(name);
+      await form.getByLabel('Dirección (IP o nombre en la red)').fill('192.168.1.50');
+      await form.getByRole('button', { name: 'Guardar impresora' }).click();
+      await page.getByRole('button', { name: 'Quitar' }).last().click();
+      const out = await page
+        .locator('.printers')
+        .evaluate((box) =>
+          [...box.querySelectorAll('*')]
+            .filter((el) => el.getBoundingClientRect().right > window.innerWidth)
+            .map((el) => el.outerHTML.slice(0, 80)),
+        );
+      expect(out, name).toEqual([]);
+      await page.getByRole('button', { name: 'Cancelar' }).click();
+    }
   });
 
   test('the screen has no accessibility violations', async ({ page }) => {
