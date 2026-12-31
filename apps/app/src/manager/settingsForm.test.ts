@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { decimal, type TenantSettings } from '@tamal/api-client';
-import { cleanReasons, parseTips, reasonCode, updateFrom, onlyRecolored } from './settingsForm';
+import {
+  cleanReasons,
+  isStored,
+  mergeTyped,
+  onlyRecolored,
+  parseTips,
+  reasonCode,
+  sameTyped,
+  typedFrom,
+  updateFrom,
+} from './settingsForm';
 
 describe('parseTips', () => {
   it('reads percentages separated by commas or spaces', () => {
@@ -113,5 +123,53 @@ describe('onlyRecolored', () => {
   });
   it('is false when something the form sends changed too', () => {
     expect(onlyRecolored(CURRENT, { ...now, tip_presets_pct: [decimal('12')] })).toBe(false);
+  });
+});
+
+describe('mergeTyped', () => {
+  const was = typedFrom(CURRENT);
+  it('keeps what was typed and takes the rest from the server', () => {
+    const typed = { ...was, tips: '7' };
+    const now = { ...was, rate: '0.08' };
+    expect(mergeTyped(was, typed, now)).toEqual({
+      form: { ...was, tips: '7', rate: '0.08' },
+      both: [],
+    });
+  });
+  it('names what changed on the two sides, unless they agree', () => {
+    const typed = { ...was, tips: '7', rate: '0.08' };
+    const now = { ...was, tips: '9', rate: '0.08' };
+    expect(mergeTyped(was, typed, now)).toEqual({ form: typed, both: ['tips'] });
+  });
+});
+
+describe('isStored', () => {
+  const form = {
+    rate: CURRENT.default_tax_rate,
+    tips: CURRENT.tip_presets_pct.map((t) => `${t}.0`),
+    voidReasons: CURRENT.void_reasons,
+    discountReasons: CURRENT.discount_reasons,
+  };
+  it('compares the numbers, not how they are written', () => {
+    expect(isStored(CURRENT, form)).toBe(true);
+    expect(isStored(CURRENT, { ...form, rate: '0.01' })).toBe(false);
+    expect(isStored(CURRENT, { ...form, voidReasons: [] })).toBe(false);
+  });
+});
+
+describe('sameTyped', () => {
+  const was = typedFrom(CURRENT);
+  const voids = (...rows: [string, string][]) => ({
+    ...was,
+    voids: rows.map(([code, label_es]) => ({ code, label_es })),
+  });
+  it('a new reason left blank, and spaces, are not a change', () => {
+    expect(sameTyped(voids(['a', 'A '], ['', '  ']), was)).toBe(true);
+    expect(sameTyped({ ...was, tips: '10,15  20' }, was)).toBe(true);
+  });
+  it('a reason emptied, taken away or added is', () => {
+    expect(sameTyped(voids(['a', '']), was)).toBe(false);
+    expect(sameTyped(voids(), was)).toBe(false);
+    expect(sameTyped(voids(['a', 'A'], ['', 'Nuevo']), was)).toBe(false);
   });
 });

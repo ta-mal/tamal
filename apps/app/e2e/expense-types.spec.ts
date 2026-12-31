@@ -20,6 +20,9 @@ const save = (of: Locator) => of.getByRole('button', { name: 'Guardar', exact: t
 async function openTypes(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
   await openPlace(page, 'Ajustes');
+  // On a narrow screen it is one tap from the top of the page (#2071).
+  const view = page.getByRole('button', { name: 'Tipos de gasto y colores' });
+  if ((page.viewportSize()?.width ?? 1280) <= 1100) await view.click();
   await expect(types(page).getByRole('listitem').first()).toBeVisible();
 }
 async function openExpense(page: Page): Promise<Locator> {

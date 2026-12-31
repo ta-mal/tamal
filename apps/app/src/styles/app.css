@@ -462,6 +462,7 @@ p {
 }
 .slide-panel-head .btn {
   flex: none;
+  min-height: 48px;
 }
 .slide-panel-head .icon {
   width: 20px;
@@ -485,6 +486,7 @@ p {
 }
 .slide-panel-foot .btn {
   flex: 1;
+  min-height: 48px;
 }
 .slide-panel-foot p {
   flex: 1 0 100%;

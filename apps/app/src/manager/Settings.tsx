@@ -1,4 +1,14 @@
-import { lazy, Suspense, type SyntheticEvent, useEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  type RefObject,
+  Suspense,
+  type SyntheticEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { toast } from 'sonner';
 import {
   type ApiClient,
   isApiError,
@@ -6,15 +16,22 @@ import {
   type TenantSettings,
 } from '@tamal/api-client';
 import { useAdmin } from '../modules/admin/AdminContext';
+import { noAnswer } from '../noAnswer';
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
+import { SlideTabs } from '../ui/SlideTabs';
 import {
   cleanReasons,
+  isStored,
   MAX_LABEL,
   MAX_REASONS,
+  mergeTyped,
   onlyRecolored,
   parseTips,
+  sameTyped,
   type SettingsForm,
+  typedFrom,
+  type TypedSettings,
   updateFrom,
 } from './settingsForm';
 
@@ -24,6 +41,24 @@ interface Props {
   onSaved: () => void;
   /** Leave without saving. */
   onCancel: () => void;
+  /** Something is typed and not saved: every other way out asks first. */
+  onUnsaved: (now: Unsaved) => void;
+}
+
+/** `sent`: it went to the server, and nobody knows yet if it is stored. */
+export type Unsaved = 'typed' | 'sent' | null;
+
+const FIELD: Record<keyof TypedSettings, string> = {
+  rate: S.settings.iva,
+  tips: S.settings.tips,
+  voids: S.settings.voidReasons,
+  discounts: S.settings.discountReasons,
+};
+
+/** `lost`: no answer came, so the same save goes again and nothing else can be typed. */
+interface SaveProblem {
+  text: string;
+  lost: boolean;
 }
 
 type Load = { k: 'loading' } | { k: 'error'; message: string } | { k: 'ready'; s: TenantSettings };
@@ -109,7 +144,7 @@ const ExpenseColors = lazy(() =>
 
 function NotDownloaded() {
   return (
-    <div className="module-error card card-glass" role="alert">
+    <div className="module-error card card-glass type-colors" role="alert">
       <h2 className="title">{S.shell.loadFailedTitle}</h2>
       <p>{S.shell.loadFailedBody}</p>
       <button
@@ -128,12 +163,55 @@ function NotDownloaded() {
 /** Ajustes: the restaurant's settings, and its types of expense with their colours (#2057). */
 export function Settings(props: Props) {
   const admin = useAdmin();
+  const [view, setView] = useState<'form' | 'colors'>('form');
+  const title = useRef<HTMLHeadingElement>(null);
+  /** Why the last save of the form did not go through. */
+  const [problem, setProblem] = useState<SaveProblem | null>(null);
+  /** The settings saved while a type or a colour was being typed over the page: it stays. */
+  const [stayed, setStayed] = useState<TenantSettings | null>(null);
+  const typing = useRef(false);
+  const onPanel = useCallback((open: boolean) => {
+    typing.current = open;
+  }, []);
   return (
-    <div className="settings-page">
-      <RestaurantForm {...props} />
+    <div className="settings-page" data-view={view}>
+      <header className="module-head">
+        <h1 id="settings-form-title" className="title" tabIndex={-1} ref={title}>
+          {S.settings.title}
+        </h1>
+      </header>
+      {/* Where both do not fit side by side. The other one is only hidden: nothing typed is lost. */}
+      {admin !== null && (
+        <div className="settings-views">
+          <SlideTabs
+            look="line"
+            label={S.settings.views}
+            options={[
+              { value: 'form', label: S.settings.restaurantView },
+              { value: 'colors', label: S.settings.colorsView },
+            ]}
+            value={view}
+            onChange={setView}
+          />
+          {/* the form is hidden, and its notice with it */}
+          {view === 'colors' && problem !== null && (
+            <p className="notice notice-error" role="alert">
+              {problem.text}
+            </p>
+          )}
+        </div>
+      )}
+      <RestaurantForm
+        {...props}
+        title={title}
+        problem={problem}
+        setProblem={setProblem}
+        stays={() => typing.current}
+        onStayed={setStayed}
+      />
       {admin !== null && (
         <Suspense fallback={<Spinner />}>
-          <ExpenseColors admin={admin} />
+          <ExpenseColors admin={admin} saved={stayed} onPanel={onPanel} />
         </Suspense>
       )}
     </div>
@@ -145,19 +223,75 @@ export function Settings(props: Props) {
  * cashier picks to cancel or discount. Saving them sends the whole form (the first save of a
  * restaurant stores everything) and goes back to the pairing screen.
  */
-function RestaurantForm({ api, onSaved, onCancel }: Props) {
+function RestaurantForm({
+  api,
+  onSaved,
+  onCancel,
+  onUnsaved,
+  title,
+  problem,
+  setProblem,
+  stays,
+  onStayed,
+}: Props & {
+  title: RefObject<HTMLHeadingElement | null>;
+  problem: SaveProblem | null;
+  setProblem: (now: SaveProblem | null) => void;
+  /** Something is open over the page: a save that lands does not take the person away from it. */
+  stays: () => boolean;
+  onStayed: (saved: TenantSettings) => void;
+}) {
   const [load, setLoad] = useState<Load>({ k: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [rate, setRate] = useState('0.16');
-  const [tipsText, setTipsText] = useState('');
-  const [voids, setVoids] = useState<ReasonOption[]>([]);
-  const [discounts, setDiscounts] = useState<ReasonOption[]>([]);
+  const [form, setForm] = useState<TypedSettings>({ rate: '', tips: '', voids: [], discounts: [] });
   const [bad, setBad] = useState<{ tips: boolean; voids: boolean; discounts: boolean } | null>(
     null,
   );
-  const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const title = useRef<HTMLHeadingElement>(null);
+  const doubt = problem?.lost === true;
+  const unsaved: Unsaved =
+    load.k !== 'ready'
+      ? null
+      : busy || doubt
+        ? 'sent'
+        : sameTyped(form, typedFrom(load.s))
+          ? null
+          : 'typed';
+
+  useEffect(() => {
+    onUnsaved(unsaved);
+    return () => {
+      onUnsaved(null);
+    };
+  }, [unsaved, onUnsaved]);
+
+  // They left while it was being saved: the answer is told where they are, and moves nobody.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const done = (saved: TenantSettings) => {
+    if (here.current && !stays()) {
+      onSaved();
+      return;
+    }
+    toast.success(S.settings.saved);
+    setForm(typedFrom(saved));
+    setLoad({ k: 'ready', s: saved });
+    onStayed(saved);
+  };
+
+  // The button was disabled while it saved, and the browser dropped the focus.
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const waited = useRef(false);
+  useEffect(() => {
+    if (!busy && waited.current && document.activeElement === document.body)
+      saveButton.current?.focus();
+    waited.current = busy;
+  }, [busy]);
 
   useEffect(() => {
     const run = { stopped: false };
@@ -166,10 +300,7 @@ function RestaurantForm({ api, onSaved, onCancel }: Props) {
       try {
         const s = await api.call('getSettings');
         if (run.stopped) return;
-        setRate(s.default_tax_rate);
-        setTipsText(s.tip_presets_pct.join(', '));
-        setVoids(s.void_reasons);
-        setDiscounts(s.discount_reasons);
+        setForm(typedFrom(s));
         setLoad({ k: 'ready', s });
       } catch (error) {
         if (!run.stopped) setLoad({ k: 'error', message: words(error, S.settings.loadError) });
@@ -182,12 +313,18 @@ function RestaurantForm({ api, onSaved, onCancel }: Props) {
 
   useEffect(() => {
     if (load.k === 'ready') title.current?.focus();
-  }, [load.k]);
+  }, [load.k, title]);
 
-  async function save(s: TenantSettings) {
-    const tips = parseTips(tipsText);
-    const voidReasons = cleanReasons(voids);
-    const discountReasons = cleanReasons(discounts);
+  const put = (next: Partial<TypedSettings>) => {
+    setForm((now) => ({ ...now, ...next }));
+    setBad(null);
+    setProblem(null);
+  };
+
+  async function save(s: TenantSettings, again = doubt) {
+    const tips = parseTips(form.tips);
+    const voidReasons = cleanReasons(form.voids);
+    const discountReasons = cleanReasons(form.discounts);
     const check = {
       tips: tips === null,
       voids: voidReasons.length === 0,
@@ -195,23 +332,46 @@ function RestaurantForm({ api, onSaved, onCancel }: Props) {
     };
     setBad(check);
     if (tips === null || voidReasons.length === 0 || discountReasons.length === 0) return;
-    const form: SettingsForm = { rate, tips, voidReasons, discountReasons };
+    const sent: SettingsForm = { rate: form.rate, tips, voidReasons, discountReasons };
     setBusy(true);
     setProblem(null);
     try {
-      await api.call('updateSettings', { body: updateFrom(s, form) });
-      onSaved();
+      done(await api.call('updateSettings', { body: updateFrom(s, sent) }));
     } catch (error) {
-      if (isApiError(error) && error.code === 'version_conflict') {
+      const lost = noAnswer(error);
+      if (!lost && isApiError(error) && error.code === 'version_conflict') {
         const now = await api.call('getSettings').catch(() => null);
-        if (now !== null && onlyRecolored(s, now)) {
-          await save(now);
+        if (now === null && again) {
+          setProblem({ text: S.settings.saveUnknown, lost: true });
           return;
         }
-        // Someone saved first: read the settings again, so the next save has their version.
-        setAttempt((n) => n + 1);
+        if (now !== null) {
+          // The save before this one had no answer, and it is what the server has.
+          if (again && isStored(now, sent)) {
+            done(now);
+            return;
+          }
+          if (onlyRecolored(s, now)) {
+            await save(now, again);
+            return;
+          }
+          // Someone saved first: the next save has their version, and what was typed stays.
+          const { form: merged, both } = mergeTyped(typedFrom(s), form, typedFrom(now));
+          setForm(merged);
+          setLoad({ k: 'ready', s: now });
+          const also = both.map((k) => FIELD[k]).join(', ');
+          if (!here.current) toast.error(error.messageEs);
+          setProblem({
+            text:
+              also === '' ? error.messageEs : `${error.messageEs} ${S.settings.alsoChanged(also)}`,
+            lost: false,
+          });
+          return;
+        }
       }
-      setProblem(words(error, S.settings.saveError));
+      const text = lost ? S.settings.saveUnknown : words(error, S.settings.saveError);
+      if (!here.current) toast.error(lost ? S.settings.leftUnknown : text);
+      setProblem({ text, lost });
     } finally {
       setBusy(false);
     }
@@ -219,7 +379,7 @@ function RestaurantForm({ api, onSaved, onCancel }: Props) {
 
   if (load.k === 'loading') {
     return (
-      <section className="card card-glass stack narrow" aria-busy="true">
+      <section className="card card-glass stack settings-form" aria-busy="true">
         <p>{S.settings.loading}</p>
         <Spinner />
       </section>
@@ -227,10 +387,10 @@ function RestaurantForm({ api, onSaved, onCancel }: Props) {
   }
   if (load.k === 'error') {
     return (
-      <section className="card card-glass stack narrow" aria-labelledby="settings-form-title">
-        <h1 id="settings-form-title" className="title">
-          {S.settings.title}
-        </h1>
+      <section
+        className="card card-glass stack settings-form"
+        aria-labelledby="settings-form-title"
+      >
         <p className="notice notice-error" role="alert">
           {load.message}
         </p>
@@ -255,92 +415,96 @@ function RestaurantForm({ api, onSaved, onCancel }: Props) {
   const s = load.s;
   function submit(e: SyntheticEvent) {
     e.preventDefault();
-    void save(s);
+    if (!busy) void save(s);
   }
   return (
     <form
-      className="card card-glass stack"
+      className="card card-glass stack settings-form"
       aria-labelledby="settings-form-title"
       onSubmit={submit}
       noValidate
     >
-      <h1 id="settings-form-title" className="title" tabIndex={-1} ref={title}>
-        {S.settings.title}
-      </h1>
       <p className="hint">{S.settings.intro}</p>
-      <fieldset className="reasons">
-        <legend>{S.settings.iva}</legend>
-        <div className="choice-row">
-          {(
-            [
-              ['0.16', S.settings.iva16],
-              ['0.08', S.settings.iva8],
-            ] as const
-          ).map(([value, label]) => (
-            <label key={value} className="choice">
-              <input
-                type="radio"
-                name="iva"
-                value={value}
-                checked={rate === value}
-                onChange={() => {
-                  setRate(value);
-                }}
-              />
-              <span>{label}</span>
-            </label>
-          ))}
+      <fieldset className="admin-fields" disabled={busy || doubt}>
+        <fieldset className="reasons">
+          <legend>{S.settings.iva}</legend>
+          <div className="choice-row">
+            {(
+              [
+                ['0.16', S.settings.iva16],
+                ['0.08', S.settings.iva8],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className="choice">
+                <input
+                  type="radio"
+                  name="iva"
+                  value={value}
+                  checked={form.rate === value}
+                  onChange={() => {
+                    put({ rate: value });
+                  }}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+          <span className="hint">{S.settings.ivaHint}</span>
+        </fieldset>
+        <div className="field">
+          <label htmlFor="tips">{S.settings.tips}</label>
+          <input
+            id="tips"
+            inputMode="decimal"
+            value={form.tips}
+            aria-invalid={bad?.tips === true}
+            aria-describedby="tips-hint"
+            onChange={(e) => {
+              put({ tips: e.target.value });
+            }}
+          />
+          <span id="tips-hint" className={bad?.tips === true ? 'field-error' : 'hint'}>
+            {bad?.tips === true ? S.settings.tipsError : S.settings.tipsHint}
+          </span>
         </div>
-        <span className="hint">{S.settings.ivaHint}</span>
-      </fieldset>
-      <div className="field">
-        <label htmlFor="tips">{S.settings.tips}</label>
-        <input
-          id="tips"
-          inputMode="decimal"
-          value={tipsText}
-          aria-invalid={bad?.tips === true}
-          aria-describedby="tips-hint"
-          onChange={(e) => {
-            setTipsText(e.target.value);
-            setBad(null);
+        <Reasons
+          id="void"
+          title={S.settings.voidReasons}
+          rows={form.voids}
+          invalid={bad?.voids === true}
+          onChange={(voids) => {
+            put({ voids });
           }}
         />
-        <span id="tips-hint" className={bad?.tips === true ? 'field-error' : 'hint'}>
-          {bad?.tips === true ? S.settings.tipsError : S.settings.tipsHint}
-        </span>
-      </div>
-      <Reasons
-        id="void"
-        title={S.settings.voidReasons}
-        rows={voids}
-        invalid={bad?.voids === true}
-        onChange={(rows) => {
-          setVoids(rows);
-          setBad(null);
-        }}
-      />
-      <Reasons
-        id="discount"
-        title={S.settings.discountReasons}
-        rows={discounts}
-        invalid={bad?.discounts === true}
-        onChange={(rows) => {
-          setDiscounts(rows);
-          setBad(null);
-        }}
-      />
+        <Reasons
+          id="discount"
+          title={S.settings.discountReasons}
+          rows={form.discounts}
+          invalid={bad?.discounts === true}
+          onChange={(discounts) => {
+            put({ discounts });
+          }}
+        />
+      </fieldset>
       {problem !== null && (
         <p className="notice notice-error" role="alert">
-          {problem}
+          {problem.text}
         </p>
       )}
       <div className="row">
-        <button type="submit" className="btn btn-primary btn-pos" disabled={busy}>
+        <button type="submit" ref={saveButton} className="btn btn-primary btn-pos" disabled={busy}>
           {busy && <Spinner />}
           {S.settings.save}
         </button>
-        <button type="button" className="btn btn-outline btn-pos" onClick={onCancel}>
+        <button
+          type="button"
+          className="btn btn-outline btn-pos"
+          disabled={busy}
+          onClick={() => {
+            if (doubt) toast.error(S.settings.leftUnknown);
+            onCancel();
+          }}
+        >
           {S.settings.cancel}
         </button>
       </div>

@@ -106,8 +106,9 @@ test.describe('a new person reaches the tablet within seconds (#1764)', () => {
       };
       await lauraTap(navigation(laura).getByRole('button', { name: 'Personal' }));
       await expect(laura.getByText('Cargando el equipo…')).toHaveCount(0);
-      const form = laura.getByRole('form', { name: 'Agregar persona' });
-      await lauraTap(form.getByLabel('Nombre'));
+      await lauraTap(laura.getByRole('button', { name: 'Agregar persona' }));
+      const form = laura.getByRole('dialog', { name: 'Agregar persona' });
+      await expect(form.getByLabel('Nombre')).toBeFocused(); // it opens there: no tap
       await form.getByLabel('Nombre').fill('Pepe');
       await form.getByLabel('Rol').selectOption({ label: 'Mesero' });
       lauraTaps += 1;
