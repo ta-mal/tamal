@@ -1217,6 +1217,16 @@ tenant at a location they can see: the count list answers
 `difference_value` null to the kitchen, and the variance route answers `403` without
 `costing.read`.
 
+**A recipe someone else changed is not written over** (#2231). `POST /v1/recipes` takes an
+optional `recipe_version`: the `recipe_version` of the recipe the sender saw, 0 when the target
+had none. It is compared with the recipe in effect today, in the transaction that saves and under
+its locks, so of two saves over the same version only one goes in. Another version is `409
+version_conflict` and nothing is saved; the same recipe again writes nothing and answers the
+stored one, whatever the number says. Not sent: saved as before. An ingredient's price, and the
+recipe of a preparation the recipe uses, are not changes of this recipe. Limit: a draft over a
+confirmed recipe and a recipe that starts on a later day are not protected by the version, since
+it is compared with the recipe in effect today (no screen sends either).
+
 **Purchasing**
 
 | Method | Path | What it does | Needs |
@@ -1372,7 +1382,17 @@ every standing payment of the days' bills to who held the table when it was take
 biggest sale first. Rows carry no voids, and a person's row no discounts; the total carries both, and on a day one shift sold
 the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte's. Needs `reports.read`: a manager's PIN session
 reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers these four groupings
-for at most 7 days. A longer period or another grouping gets `422`.
+for at most 7 days (`day`, below, for more). A longer period or another grouping gets `422`.
+
+TM-2238 adds `group_by=day`, for at most 366 days (`422` past it), with the same permission and location rules. One row for
+every business date from `start` to `end`, days with nothing too, `key` and `label` the date (`2026-12-27`). A row is what
+the report of that day alone totals (`net_sales`, `tickets`, `discounts`, `tips`, `dish_refunds`, the same rules as below),
+with no voids. The total is the range's, as the other groupings', voids included. Up to 7 days the server reads what the
+other groupings read, so they agree. For a longer period it adds up in the database the bills that need no rule of their
+own and reads the documents of the others (merged ones, dish refunds, partial voids), all in one statement, so a push
+that lands meanwhile is all in or all out; it never reads the sales facts, so a bill those could not take counts all the
+same. A plain bill whose stored document is outside the contract is counted there, while the reports of up to 7 days
+leave it out and log it.
 Since TM-1859 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
 permission and location rule. By default ("Lo más vendido hoy" on the tablet), one row per dish (`key` the menu item's id, `label` the
 name its latest line was sold under); `units` the units paid for on closed bills that count as tickets (a voided or replaced

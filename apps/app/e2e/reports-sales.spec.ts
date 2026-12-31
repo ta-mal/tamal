@@ -6,8 +6,8 @@ import { animationsEnded, openPlace, signInDemo } from './shell-helpers';
 
 /**
  * Reportes › Ventas in the back office (#2062). The mock has one bill, so the reports are answered
- * here from the days below, with the limits of the real server (`sales_report.py`): only by hour,
- * dish, waiter and payment method, and at most 7 days. Read only. Screenshots go where SHOTS says (not committed).
+ * here from the days below, with the limits of the real server (`sales_report.py`): by day up to
+ * 366 days; by hour, dish, waiter and payment method up to 7. Read only. Screenshots go where SHOTS says (not committed).
  */
 const SHOTS = process.env.TAMAL_SHOTS_DIR;
 const TODAY = '2026-12-30';
@@ -64,6 +64,18 @@ function report(group: string, start: string, end: string, dayOf: DayOf) {
     group_by: group,
     total: row({ tickets, net_sales: sales, tips, dish_refunds: refunds }),
   };
+  if (group === 'day') {
+    const rows = days.map((d) =>
+      row({
+        key: d.date,
+        label: d.date,
+        tickets: d.bills,
+        net_sales: d.bills * d.each,
+        dish_refunds: d.refund ?? 0,
+      }),
+    );
+    return { ...summary, rows };
+  }
   if (group === 'payment_method' && tickets > 0) {
     const cash = Math.min(18_000, sales);
     const rows = [
@@ -146,15 +158,15 @@ async function serve(page: Page, dayOf: DayOf = known) {
     ) as [string, string, string];
     const days = (Date.parse(end) - Date.parse(start)) / 86_400_000 + 1;
     if (
-      !['hour', 'item', 'staff', 'payment_method'].includes(group) ||
+      !['day', 'hour', 'item', 'staff', 'payment_method'].includes(group) ||
       (group === 'item' && url.searchParams.get('item_refunds_by_date') !== 'true') ||
-      !(days >= 1 && days <= 7)
+      !(days >= 1 && days <= (group === 'day' ? 366 : 7))
     ) {
       seen.refused.push(url.search);
       await route.fulfill({
         status: 422,
         json: {
-          error: { code: 'validation_error', message: 'x', message_es: 'Pide de 1 a 7 días' },
+          error: { code: 'validation_error', message: 'x', message_es: 'Pide menos días' },
         },
       });
       return;
@@ -247,7 +259,7 @@ test('a bill closed meanwhile: the figures, the charts and the table are of the 
     let held = 0;
     const hold = async (route: Route) => {
       const q = new URL(route.request().url()).searchParams;
-      if (q.get('start') === q.get('end')) {
+      if (q.get('group_by') === 'day') {
         held += 1;
         await gate;
       }
@@ -324,10 +336,10 @@ for (const name of ['Mesero', 'Hora', 'Platillo', 'Forma de pago'])
       const gate = new Promise<void>((done) => {
         release = done;
       });
-      // the figures ask day by day, the table for the whole period
+      // the figures ask by day, the table its own grouping
       const hold = async (route: Route) => {
         const q = new URL(route.request().url()).searchParams;
-        if (q.get('start') === q.get('end')) await gate;
+        if (q.get('group_by') === 'day') await gate;
         await route.fallback();
       };
       await page.route(SALES, hold);
@@ -402,7 +414,7 @@ test('C2: a day with no bills has "—" for average ticket, in the figure and in
   await expect(limit(page)).toHaveText('Sin ventas en estas fechas');
 });
 
-test('C3: a period longer than the API takes says how many days, and asks for nothing it refuses', async ({
+test('C3: a grouping other than by day says its 7 days, and asks for nothing it refuses', async ({
   page,
 }) => {
   const seen = await serve(page);
@@ -425,29 +437,72 @@ test('C3: a period longer than the API takes says how many days, and asks for no
   // the same choice answers as soon as the dates allow it
   await pickPeriod(page, 'Semana pasada');
   await expect(rows(page).first()).toContainText('Ana');
-  const asked = seen.asked.length;
-  await pickPeriod(page, 'Este año');
-  await expect(limit(page)).toHaveText('Se pueden ver hasta 92 días');
-  await expect(table(page)).toHaveCount(0);
-  expect(seen.asked).toHaveLength(asked);
   expect(seen.refused).toEqual([]);
 });
 
-test('92 days are 14 requests at most, and compared with 92 more, none is refused', async ({
+test('TM-2238: "Este año" is by month, asked once, with the months with nothing at $0', async ({
   page,
 }) => {
-  const seen = await serve(page);
-  await open(page, 'periodo=fechas&desde=2026-09-29&hasta=2026-12-29');
-  await expect(figure(page, 'tickets')).toHaveText(/\d/);
-  expect(different(seen.asked)).toBe(14);
+  // January and February sold nothing
+  const seen = await serve(page, (date) =>
+    date < '2026-03-01' && date > '2025-12-31' ? { bills: 0, each: 0 } : known(date),
+  );
+  await open(page, 'periodo=anio');
+  await expect(rows(page)).toHaveCount(12);
+  await expect(rows(page).nth(0)).toHaveText('Ene0$0');
+  await expect(rows(page).nth(1)).toHaveText('Feb0$0');
+  await expect(rows(page).nth(2)).toContainText('Mar62$9,300');
+  await expect(limit(page)).toHaveCount(0);
+  await expect(total(page)).toContainText(await figure(page, 'sales').innerText());
+  await expect(chart(page, 'Cuentas por mes').getByRole('img')).toHaveAccessibleName(
+    /^Ene: 0; Feb: 0; Mar: 62; /,
+  );
+  await expect(chart(page, 'Ticket promedio por mes').getByRole('img')).toHaveAccessibleName(
+    /^Ene: —; Feb: —; Mar: \$150; /,
+  );
+  expect(different(seen.asked)).toBe(1);
   await compareOn(page).click();
   await expect(before(page, 'tickets')).toHaveText(/^Antes \d/);
-  expect(different(seen.asked)).toBeLessThanOrEqual(28);
+  expect(different(seen.asked)).toBe(2);
+  expect(seen.asked.map((u) => u.searchParams.get('group_by'))).not.toContain('hour');
+  for (const [name, words] of [
+    ['Hora', 'Por hora se pueden ver hasta 7 días'],
+    ['Mesero', 'Por mesero se pueden ver hasta 7 días'],
+  ] as const) {
+    await by(page, name).click();
+    await expect(limit(page)).toHaveText(words);
+  }
   expect(seen.refused).toEqual([]);
-  await page.getByLabel('Comparar desde').fill('2026-01-01');
-  await expect(note(page)).toHaveText('Se pueden comparar hasta 92 días');
-  await expect(page.locator('.board-before')).toHaveCount(0);
+});
+
+test('TM-2238: more than 366 chosen days say the limit, and ask for nothing', async ({ page }) => {
+  const seen = await serve(page);
+  await open(page);
+  await expect(figure(page, 'sales')).toHaveText('$1,817');
+  await page.getByLabel('Desde', { exact: true }).fill('2025-01-01');
+  await expect(page.getByText('Elige 366 días como máximo')).toBeVisible();
+  await expect(figure(page, 'sales')).toHaveText('$1,817');
+  await expect(page.getByText('No pudimos cargar las ventas.')).toHaveCount(0);
   expect(seen.refused).toEqual([]);
+});
+
+test('TM-2238: a year the server takes too long to add up offers to try again', async ({
+  page,
+}) => {
+  await serve(page);
+  let slow = true;
+  await page.route(SALES, async (route) => {
+    if (!slow) return route.fallback();
+    await route.fulfill({
+      status: 503,
+      json: { error: { code: 'internal', message: 'x', message_es: 'Intenta de nuevo' } },
+    });
+  });
+  await open(page, 'periodo=anio');
+  await expect(page.getByRole('alert')).toHaveText('Intenta de nuevo');
+  slow = false;
+  await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+  await expect(rows(page)).toHaveCount(12);
 });
 
 test('C4: a manager sees the sales and no profit, and nothing of finance is asked for', async ({
@@ -591,7 +646,7 @@ test('TM-2237: a card refund without a new sale shows up on its own day', async 
           ? { key: 'g', label: 'Gringa', units: old ? '1' : '0' }
           : group === 'staff'
             ? { key: 'a', label: 'Ana' }
-            : { key: `${date}T14:00`, label: '14:00' };
+            : { key: group === 'day' ? date : `${date}T14:00`, label: '14:00' };
     await route.fulfill({
       json: {
         location_id: null,
@@ -634,7 +689,7 @@ test('TM-2237: beside the side menu no amount of the payment table is cut', asyn
             row({ ...amounts, key: 'cash', label: 'Efectivo' }),
             row({ ...none, key: 'transfer', label: 'Transferencia' }),
           ]
-        : [row({ ...amounts, key: `${start}T14:00`, label: '14:00' })];
+        : [row({ ...amounts, key: group === 'day' ? start : `${start}T14:00`, label: '14:00' })];
     await route.fulfill({
       json: {
         location_id: null,
@@ -848,7 +903,7 @@ for (const [name, size] of [
             rows:
               group === 'payment_method'
                 ? methods
-                : [{ ...summary, key: date + 'T14:00', label: '14:00' }],
+                : [{ ...summary, key: group === 'day' ? date : date + 'T14:00', label: '14:00' }],
           },
         });
       });

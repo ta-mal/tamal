@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { type BaseUnit, type Ingredient, newIdempotencyKey, type Recipe } from '@tamal/api-client';
+import {
+  type BaseUnit,
+  type Ingredient,
+  isApiError,
+  newIdempotencyKey,
+  type Recipe,
+  type RecipeUpsert,
+} from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
+import { noAnswer } from '../../admin/menuForm';
 import { pesos } from '../costing/costing';
 import { IngredientSheet } from './IngredientSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
@@ -36,6 +44,21 @@ const UNITS: readonly (readonly [BaseUnit, string])[] = [
 /** What a save would send, as text: equal to what was opened means nothing to save. */
 const picture = (lines: readonly Line[], makes: string) =>
   JSON.stringify([lines.map((l) => [l.ingredient.id, String(micro(l.qty)), l.unit]), makes]);
+
+/** All that is sent of a recipe, to tell whether the one stored is one this sheet sent. */
+const content = (r: Pick<Recipe | RecipeUpsert, 'status' | 'yield_qty' | 'lines'>) =>
+  JSON.stringify([
+    r.status,
+    String(micro(r.yield_qty)),
+    r.lines
+      .map((l) => [
+        l.ingredient_id,
+        String(micro(l.qty)),
+        l.unit,
+        l.yield_override_pct == null ? null : String(micro(l.yield_override_pct)),
+      ])
+      .sort(([a], [b]) => String(a).localeCompare(String(b))),
+  ]);
 
 /** The recipe of a dish or of a preparation; with no `row`, a new preparation. */
 export function RecipeSheet({
@@ -73,6 +96,14 @@ export function RecipeSheet({
   /** The new preparation, once its ingredient exists: a retry only saves the recipe. */
   const [made, setMade] = useState<Ingredient | null>(null);
   const [key] = useState(newIdempotencyKey);
+  /** The `recipe_version` what is typed goes over; 0: there was no recipe (#2231). */
+  const [seen, setSeen] = useState(saved?.recipe_version ?? 0);
+  /** What went out with no answer: it may be stored. */
+  const [unanswered, setUnanswered] = useState<readonly string[]>([]);
+  /** A save was refused: what is stored is not what was opened. */
+  const [refused, setRefused] = useState(false);
+  /** So what was opened, put back, is still something to save. */
+  const moved = refused || unanswered.length > 0;
   const { saving, failure, save } = useSave(onExpired);
   const write = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -131,13 +162,44 @@ export function RecipeSheet({
   };
   const error: Partial<typeof bad> = tried ? bad : {};
 
+  /** Saves over the version seen. A conflict is thrown, unless what is stored is this sheet's own
+   * save, whose answer never came: then it goes over that one. */
+  const store = async (body: RecipeUpsert) => {
+    const send = async (version: number) => {
+      try {
+        await api.call('upsertRecipe', { body: { ...body, recipe_version: version } });
+      } catch (error) {
+        if (noAnswer(error)) setUnanswered((sent) => [...sent, content(body)]);
+        throw error;
+      }
+    };
+    try {
+      await send(seen);
+    } catch (error) {
+      if (!isApiError(error) || error.code !== 'version_conflict') throw error;
+      setRefused(true);
+      const all = await api
+        .listAll('listRecipes', {
+          query: { target_kind: body.target_kind, target_id: body.target_id },
+        })
+        .catch(() => {
+          throw error; // the conflict is still what happened
+        });
+      const now = all.find((r) => r.target_id === body.target_id);
+      // what was typed stays, and the next save goes over this one
+      setSeen(now?.recipe_version ?? 0);
+      if (now === undefined || !unanswered.includes(content(now))) throw error;
+      await send(now.recipe_version); // nobody to blame
+    }
+  };
+
   const submit = () => {
     setTried(true);
     if (text.trim() !== '') {
       setWrong(T.errores.insumo);
       return;
     }
-    if (saved !== null && !changed) {
+    if (saved !== null && !changed && !moved) {
       onClose();
       return;
     }
@@ -168,19 +230,17 @@ export function RecipeSheet({
       }
       // A key of its own on each try (the client's): the same recipe twice is the same recipe,
       // and a retry may carry what was corrected meanwhile.
-      await api.call('upsertRecipe', {
-        body: {
-          target_kind: dish === null ? 'ingredient' : 'menu_item',
-          target_id: target,
-          yield_qty: wire(yieldQty),
-          status: 'confirmed',
-          lines: lines.map((l) => ({
-            ingredient_id: l.ingredient.id,
-            qty: wire(micro(l.qty) ?? 0n),
-            unit: l.unit,
-            yield_override_pct: l.yieldPct,
-          })),
-        },
+      await store({
+        target_kind: dish === null ? 'ingredient' : 'menu_item',
+        target_id: target,
+        yield_qty: wire(yieldQty),
+        status: 'confirmed',
+        lines: lines.map((l) => ({
+          ingredient_id: l.ingredient.id,
+          qty: wire(micro(l.qty) ?? 0n),
+          unit: l.unit,
+          yield_override_pct: l.yieldPct,
+        })),
       });
       toast.success(T.avisos.recetaGuardada(row?.name ?? cleanName));
       onSaved();
@@ -200,7 +260,7 @@ export function RecipeSheet({
       <FormSheet
         title={row?.name ?? T.receta.tituloNueva}
         main={T.receta.guardar}
-        dirty={changed || text !== '' || name !== ''}
+        dirty={changed || text !== '' || name !== '' || moved}
         saving={saving}
         failure={failure}
         onSubmit={submit}
@@ -212,7 +272,8 @@ export function RecipeSheet({
               .call('archiveIngredient', { path: { id: made.id } })
               .catch(() => undefined)
               .then(onSaved);
-          } else if (added.length > 0) onSaved(); // the list behind does not have them yet
+            // the list behind does not have them yet, or a recipe that may be stored
+          } else if (added.length > 0 || moved) onSaved();
         }}
       >
         {row === null && (

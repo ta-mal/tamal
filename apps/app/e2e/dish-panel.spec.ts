@@ -762,6 +762,49 @@ test('two people change the same recipe: the second one is told and nothing is l
   expect((await recipeOf(page, dish))?.lines).toHaveLength(2);
 });
 
+/** Someone else saves after the panel read the recipe again and before its own save arrives. */
+const beforeTheSave = (page: Page, other: () => Promise<unknown>) =>
+  once(page, 'POST', RECIPES, async (route) => {
+    await other();
+    await route.fallback();
+  });
+
+test('a save that arrives after someone else saved is refused: theirs stays, mine stays typed, and saving again writes it', async ({
+  page,
+}) => {
+  const { dish, name, meat, made } = await openWithRecipe(page);
+  await qtyOf(page, meat).fill('150');
+  await beforeTheSave(page, () => giveRecipe(page, dish, [[made.id, '120']]));
+  await saveButton(page).click();
+  await expect(alert(page)).toContainText(CHANGED);
+  await expect(qtyOf(page, meat)).toHaveValue('150');
+  expect((await recipeOf(page, dish))?.lines[0]?.qty).toBe('120');
+  await saveButton(page).click();
+  await said(page, `“${name}” se guardó.`);
+  expect((await recipeOf(page, dish))?.lines[0]?.qty).toBe('150');
+});
+
+test('the first recipe someone else made while mine was typed is not replaced', async ({
+  page,
+}) => {
+  const name = unique('Sin receta');
+  const [dish = ''] = await makeDishes(page, [name], { price: 5000, tax_rate: '0.16' });
+  const made = await stock(page, `Chorizo ${name.slice(-5)}`, '0.1');
+  await openMenu(page, 'dueño');
+  await openDish(page, name);
+  await toRecipe(page);
+  await search(page).fill(`60 g chorizo ${name.slice(-5)}`);
+  await search(page).press('Enter');
+  await beforeTheSave(page, () => giveRecipe(page, dish, [[made.id, '90']]));
+  await saveButton(page).click();
+  await expect(alert(page)).toContainText(CHANGED);
+  await expect(qtyOf(page, `Chorizo ${name.slice(-5)}`)).toHaveValue('60');
+  expect((await recipeOf(page, dish))?.lines[0]?.qty).toBe('90');
+  await saveButton(page).click();
+  await said(page, `“${name}” se guardó.`);
+  expect((await recipeOf(page, dish))?.lines[0]?.qty).toBe('60');
+});
+
 test('C6: without permission to see costs there is no Receta, and no cost in any answer', async ({
   page,
 }) => {

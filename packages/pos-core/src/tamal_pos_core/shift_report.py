@@ -136,6 +136,7 @@ UNKNOWN_CASHIER = "?"
 """`cashier_name` of a person the server does not know (the mock prints the same)."""
 
 
+# `_BY_DAY` (apps/api, v1/sales_report.py) repeats this rule in SQL: change both.
 def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool:
     """False for an order merged into another with no line that counts and no live payment: it
     stays only for its voids (#337); and for a merged-away order in `voids_only`, the server's
@@ -621,6 +622,7 @@ def shift_report(
     return report
 
 
+# `_BY_DAY` (apps/api, v1/sales_report.py) repeats this rule in SQL: change both.
 def _in_review_ids(orders: Iterable[Order]) -> set[UUID]:
     """The ids of the `qr` payments of the orders marked `device_qr_fact` (#950): a device made a
     QR fact on the order, and the mark cannot say which payment, so every `qr` payment of it is

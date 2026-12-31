@@ -227,9 +227,36 @@ def test_sales_accepts_one_to_seven_business_days_in_order(group: str) -> None:
         assert error["details"] == [{"field": "end", "message": "refused"}]
 
 
-@pytest.mark.parametrize("group", ["day", "category", "channel"])
+@pytest.mark.parametrize("group", ["category", "channel"])
 def test_sales_refuses_unsupported_groupings(group: str) -> None:
     manager = _bearer(_pin_token(demo.MARISOL))
     answer = client.get(PATH, params={"group_by": group}, headers=manager)
     assert answer.status_code == 422, answer.text
     assert answer.json()["error"]["details"] == [{"field": "group_by", "message": "refused"}]
+
+
+def test_by_day_each_row_is_that_day_alone_and_up_to_366_days(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """TM-2238: a row per business date, days with nothing too."""
+    first = dt.date(2026, 3, 3)
+    after = first + dt.timedelta(days=2)
+    _push(
+        _bill(demo.ANA, _local(first, 16), _local(first, 17), tip=500),
+        _bill(demo.BETO, _local(after + dt.timedelta(days=1), 0, 30),
+              _local(after + dt.timedelta(days=1), 1)),  # after midnight: still `after`
+    )  # fmt: skip
+    manager = _pin_token(demo.MARISOL)
+    report = _report(manager, group_by="day", start=str(first), end=str(after))
+    assert [r.key for r in report.rows] == [str(first + dt.timedelta(days=i)) for i in range(3)]
+    for row in report.rows:
+        alone = _report(manager, group_by="hour", start=row.key, end=row.key).total
+        assert row == alone.model_copy(update={"key": row.key, "label": row.key})
+    assert [r.tickets for r in report.rows] == [1, 0, 1]
+
+    ask = {"group_by": "day", "end": str(after)}
+    for days, status in ((366, 200), (367, 422)):
+        start = after - dt.timedelta(days=days - 1)
+        answer = client.get(PATH, params=ask | {"start": str(start)}, headers=_bearer(manager))
+        assert answer.status_code == status, answer.text
+    assert "1 a 366" in answer.json()["error"]["message_es"]

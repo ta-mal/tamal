@@ -5,6 +5,7 @@ restaurant and lives in `state.PosState`, so it resets with it. A caller that se
 """
 
 import datetime as dt
+from collections.abc import Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -150,6 +151,8 @@ class InventoryState:
         self.ingredients: dict[UUID, inv.Ingredient] = {i.id: i for i in demo.INGREDIENTS}
         # The dish with no category costs what P002 does, so its recipe is that one's.
         self.recipes: dict[UUID, inv.Recipe] = dict(demo.RECIPE_OF)
+        # the version in effect today (0: none) of a target whose stored recipe is not the one
+        self.current_versions: dict[UUID, int] = {}
         self.recipes[demo.UNCATEGORIZED_DISH_ID] = demo.RECIPE_OF[demo.item_id("P002")].model_copy(
             update={
                 "id": demo.uid("recipe:uncategorized"),
@@ -443,22 +446,59 @@ class InventoryState:
             )
         was = self.recipes.get(body.target_id)
         since = body.effective_from or _today()
-        again = (
-            was is not None and was.effective_from == since
-        )  # the same day: the version is replaced
+
+        def key(of: Sequence[inv.RecipeLine]) -> list[tuple[str, Decimal, Decimal]]:
+            return sorted(
+                (str(x.ingredient_id), x.qty_base, x.yield_override_pct or Decimal(0)) for x in of
+            )
+
+        # as `app.upsert_recipe`: the same recipe again writes nothing, then the version seen
+        if (
+            was is not None
+            and (was.status, was.yield_qty) == (body.status, body.yield_qty)
+            and (was.effective_from or since) <= since
+            and key(was.lines) == key(lines)
+        ):
+            return self.shown(was)
+        if was is not None and was.status == "confirmed" and (was.effective_from or since) > since:
+            raise _refused(
+                "a later version of this recipe already starts after that date",
+                "Ya hay una versión de esta receta que empieza después de esa fecha.",
+            )
+        # as `app.recipe_of_record`: a draft or a later day leaves the one in effect where it was
+        today = _today()
+        now = 0
+        if was is not None:
+            starts = was.effective_from or today
+            if was.status == "confirmed" and starts <= today:
+                now = was.recipe_version
+            else:
+                unless = 0 if starts > today else was.recipe_version
+                now = self.current_versions.get(body.target_id, unless)
+        if body.recipe_version not in (None, now):
+            raise ApiError(
+                409,
+                ErrorCode.version_conflict,
+                "The recipe changed since it was read.",
+                "Esta receta cambió desde que la viste. No se guardó.",
+            )
         recipe = inv.Recipe(
-            id=was.id if was is not None and again else uuid4(),
+            id=uuid4(),
             target_kind=body.target_kind,
             target_id=body.target_id,
             target_name=name,
-            recipe_version=1 if was is None else was.recipe_version + (0 if again else 1),
+            recipe_version=1 if was is None else was.recipe_version + 1,
             effective_from=since,
             yield_qty=body.yield_qty,
             status=body.status,
-            version=1 if was is None or not again else was.version + 1,
+            version=1,
             lines=lines,
         )
         self.recipes[body.target_id] = recipe
+        if since > today or (body.status == "draft" and now and was and was.status == "confirmed"):
+            self.current_versions[body.target_id] = now
+        elif body.status != "draft" or body.target_id not in self.current_versions:
+            self.current_versions.pop(body.target_id, None)
         if body.target_kind is inv.RecipeTargetKind.ingredient:
             row = self.ingredients[body.target_id]
             self.ingredients[row.id] = row.model_copy(update={"is_prepared": True})
