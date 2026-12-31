@@ -1344,7 +1344,15 @@ moved with no price, and how many sold lines were not taken from stock. So is wh
 (TM-1377): the pesos of confirmed purchase lines with no ingredient, never subtracted (a purchase
 also recorded as an expense would count twice), and how many closed orders held for review add no
 sale and no cost. `tips` and
-`discounts` are memo lines. The dashboard's `net_profit` and `gross_margin_pct` are the
+`discounts` are memo lines. `data_since` (TM-2233) is the business day of a location's first sale,
+so a client can tell "no history yet" from "closed", which are both zeros. Its first expense or
+payroll says it only when it never sold; a recurring expense, waste or a count never do. A sale is one
+this statement counts: a paid bill of Tamal, or a day or dish with sales imported from Soft
+Restaurant; an open, held, left-out, cancelled or voids-only bill is not one. With several locations it
+is the day of the last one to start by `end`, among those the caller sees: one that starts later is
+left out, so a new location does not reach periods from before it. It is null when none had started by
+`end`, and absent from an older server. A client that compares two periods takes the later of their
+two dates, and does not compare when the older period starts before it. The dashboard's `net_profit` and `gross_margin_pct` are the
 statement's.
 
 Sales goals (v0.70.0, TM-1357): at most one per branch and weekday (`weekday` 1 = Monday ... 7 =

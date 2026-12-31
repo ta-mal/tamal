@@ -18,6 +18,7 @@ export const SUMMARY_ES = {
   before: {
     was: (value: string) => `Antes ${value}`,
     noData: 'Sin datos',
+    notCompared: 'Antes —',
     same: 'Igual',
     perDay: 'por día',
     points: 'puntos',
@@ -32,6 +33,7 @@ export const SUMMARY_ES = {
   newExpense: '+ Nuevo gasto',
   // a compared period that cannot be compared in full (#1374)
   gap: {
+    'part-history': (day: string) => `Datos desde el ${day}`,
     'no-data': (dates: string) => `Sin datos: ${dates}`,
     'no-sales': (dates: string) => `Sin ventas: ${dates}`,
     'no-costs': (dates: string) => `Sin costos: ${dates}`,

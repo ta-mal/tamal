@@ -1359,6 +1359,10 @@ def _spread(value: int, days: list[dt.date]) -> list[int]:
     return parts
 
 
+# The demo has figures for any dates, so its history starts before any a screen compares.
+DATA_SINCE = dt.date(2020, 1, 1)
+
+
 def income_statement(
     granularity: f.Granularity = f.Granularity.total,
     start: dt.date | None = None,
@@ -1435,6 +1439,7 @@ def income_statement(
         granularity=granularity,
         periods=periods,
         total=total,
+        data_since=DATA_SINCE,
     )
 
 
