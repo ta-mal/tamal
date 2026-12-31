@@ -14437,6 +14437,19 @@
             "title": "Lines",
             "type": "array"
           },
+          "recipe_version": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `recipe_version` the sender saw (0: the target had no recipe). When the recipe is now another one the answer is `409 version_conflict` and nothing is saved. Not sent: saved as before. The same recipe again writes nothing and answers the stored one, whatever this says.",
+            "title": "Recipe Version"
+          },
           "status": {
             "$ref": "#/components/schemas/RecipeStatus",
             "default": "confirmed"

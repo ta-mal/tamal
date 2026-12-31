@@ -888,6 +888,173 @@ test.describe('Recetas (#184)', () => {
     await expect.poll(() => recipe(page, DISH).innerText()).toBe(before);
   });
 
+  /** The recipe of `DISH` on the server, and a save of it as another person would. */
+  const OWNER = { Authorization: 'Bearer mock-owner' };
+  interface Stored {
+    target_id: string;
+    target_name: string;
+    yield_qty: string;
+    lines: { ingredient_id: string; qty: string; unit: string; yield_override_pct?: string }[];
+  }
+  const stored = async (page: Page) => {
+    const answer = await page.request.get('/v1/recipes?limit=200', { headers: OWNER });
+    const { items } = (await answer.json()) as { items: Stored[] };
+    const found = items.find((r) => r.target_name === DISH);
+    if (found === undefined) throw new Error('no recipe');
+    return found;
+  };
+  const firstQty = async (page: Page) => Number((await stored(page)).lines[0]?.qty);
+  async function otherSaves(page: Page, qty: string, pct?: string) {
+    const { target_id, yield_qty, lines } = await stored(page);
+    const answer = await page.request.post('/v1/recipes', {
+      headers: OWNER,
+      data: {
+        target_kind: 'menu_item',
+        target_id,
+        yield_qty,
+        lines: lines.map(({ ingredient_id, unit, qty: was }, n) => ({
+          ingredient_id,
+          unit,
+          qty: n === 0 ? qty : was,
+          yield_override_pct: n === 0 ? pct : undefined,
+        })),
+      },
+    });
+    expect(answer.ok()).toBe(true);
+  }
+  async function openDishSheet(page: Page) {
+    await openRecipes(page);
+    await recipe(page, DISH).click();
+    const box = sheet(page, DISH);
+    return {
+      box,
+      qty: box.getByLabel(/^Cantidad de /).first(),
+      save: box.getByRole('button', { name: 'Guardar receta' }),
+    };
+  }
+  /** The next save goes in and its answer does not come back. */
+  async function loseNextSave(page: Page) {
+    let lost = false;
+    await page.route('**/v1/recipes', async (route) => {
+      if (lost || route.request().method() !== 'POST') return route.fallback();
+      lost = true;
+      await route.fetch();
+      return route.abort();
+    });
+  }
+
+  test('a recipe someone else changed is not written over: what was typed stays, and saving again writes it', async ({
+    page,
+  }) => {
+    const { box, qty, save } = await openDishSheet(page);
+    await qty.fill('150');
+    await otherSaves(page, '120');
+    await save.click();
+    await expect(box.getByRole('alert')).toContainText('Esta receta cambió desde que la viste');
+    await expect(qty).toHaveValue('150');
+    expect(await firstQty(page)).toBe(120);
+    await save.click();
+    await expect(page.getByText(`Receta guardada: ${DISH}`)).toBeVisible();
+    expect(await firstQty(page)).toBe(150);
+  });
+
+  /** Changes the next request of this kind, then lets the rest through. */
+  async function onRecipes(page: Page, method: string, times: readonly number[], lose: boolean) {
+    let n = 0;
+    await page.route(
+      (url) => url.pathname.endsWith('/v1/recipes'),
+      async (route) => {
+        if (route.request().method() !== method || !times.includes(++n)) return route.fallback();
+        if (lose) await route.fetch(); // stored, and its answer does not come back
+        return route.abort();
+      },
+    );
+  }
+  const CHANGED = 'Esta receta cambió desde que la viste';
+
+  test('after a conflict, putting the opened amount back and saving writes it', async ({
+    page,
+  }) => {
+    const { box, qty, save } = await openDishSheet(page);
+    const was = await qty.inputValue();
+    await qty.fill('150');
+    await otherSaves(page, '120');
+    await save.click();
+    await expect(box.getByRole('alert')).toContainText(CHANGED);
+    await qty.fill(was);
+    await save.click();
+    await expect(page.getByText(`Receta guardada: ${DISH}`)).toBeVisible();
+    expect(await firstQty(page)).toBe(Number(was));
+  });
+
+  test('a recipe that differs from a lost save only in the yield of a line is not taken as its own', async ({
+    page,
+  }) => {
+    const { box, qty, save } = await openDishSheet(page);
+    await onRecipes(page, 'POST', [1], false); // never arrives
+    await qty.fill('150');
+    await save.click();
+    await expect(box.getByRole('alert')).toBeVisible();
+    await otherSaves(page, '150', '50');
+    await save.click();
+    await expect(box.getByRole('alert')).toContainText(CHANGED);
+    expect((await stored(page)).lines[0]?.yield_override_pct).toBe('50');
+  });
+
+  test('a save over its own lost one whose answer is lost too blames nobody', async ({ page }) => {
+    const { box, qty, save } = await openDishSheet(page);
+    await onRecipes(page, 'POST', [1, 3], true); // the second POST is the 409, the third goes over it
+    await qty.fill('150');
+    await save.click();
+    await expect(box.getByRole('alert')).toBeVisible();
+    await qty.fill('160');
+    await save.click();
+    await expect.poll(() => firstQty(page)).toBe(160);
+    await expect(save).toBeEnabled();
+    await qty.fill('170');
+    await save.click();
+    await expect(page.getByText(`Receta guardada: ${DISH}`)).toBeVisible();
+    expect(await firstQty(page)).toBe(170);
+  });
+
+  test('a conflict is still told when the recipe cannot be read after it', async ({ page }) => {
+    const { box, qty, save } = await openDishSheet(page);
+    const was = await qty.inputValue();
+    await qty.fill('150');
+    await otherSaves(page, '120');
+    await onRecipes(page, 'GET', [1], false);
+    await save.click();
+    await expect(box.getByRole('alert')).toContainText(CHANGED);
+    // the opened amount put back is still something to save
+    await qty.fill(was);
+    await save.click();
+    await expect(box.getByRole('alert')).toContainText(CHANGED);
+    expect(await firstQty(page)).toBe(120);
+    await save.click();
+    await expect(page.getByText(`Receta guardada: ${DISH}`)).toBeVisible();
+    expect(await firstQty(page)).toBe(Number(was));
+  });
+
+  for (const [how, second] of [
+    ['corrected', '160'],
+    ['put back', null],
+  ] as const) {
+    test(`a save whose answer is lost, then ${how}: it is saved and nobody is blamed`, async ({
+      page,
+    }) => {
+      const { box, qty, save } = await openDishSheet(page);
+      const was = await qty.inputValue();
+      await loseNextSave(page);
+      await qty.fill('150');
+      await save.click();
+      await expect(box.getByRole('alert')).toBeVisible();
+      await qty.fill(second ?? was);
+      await save.click();
+      await expect(page.getByText(`Receta guardada: ${DISH}`)).toBeVisible();
+      expect(await firstQty(page)).toBe(Number(second ?? was));
+    });
+  }
+
   test('a recipe nobody touched is not written again', async ({ page }) => {
     await openRecipes(page);
     let writes = 0;

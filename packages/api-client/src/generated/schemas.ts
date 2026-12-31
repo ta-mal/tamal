@@ -4137,6 +4137,8 @@ export interface RecipeUpsert {
   effective_from?: string | null;
   /** @minItems 1 */
   lines: RecipeLineInput[];
+  /** The `recipe_version` the sender saw (0: the target had no recipe). When the recipe is now another one the answer is `409 version_conflict` and nothing is saved. Not sent: saved as before. The same recipe again writes nothing and answers the stored one, whatever this says. */
+  recipe_version?: number | null;
   status?: RecipeStatus;
   target_id: string;
   target_kind: RecipeTargetKind;

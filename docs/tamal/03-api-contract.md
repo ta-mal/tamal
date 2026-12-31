@@ -1217,6 +1217,16 @@ tenant at a location they can see: the count list answers
 `difference_value` null to the kitchen, and the variance route answers `403` without
 `costing.read`.
 
+**A recipe someone else changed is not written over** (#2231). `POST /v1/recipes` takes an
+optional `recipe_version`: the `recipe_version` of the recipe the sender saw, 0 when the target
+had none. It is compared with the recipe in effect today, in the transaction that saves and under
+its locks, so of two saves over the same version only one goes in. Another version is `409
+version_conflict` and nothing is saved; the same recipe again writes nothing and answers the
+stored one, whatever the number says. Not sent: saved as before. An ingredient's price, and the
+recipe of a preparation the recipe uses, are not changes of this recipe. Limit: a draft over a
+confirmed recipe and a recipe that starts on a later day are not protected by the version, since
+it is compared with the recipe in effect today (no screen sends either).
+
 **Purchasing**
 
 | Method | Path | What it does | Needs |
