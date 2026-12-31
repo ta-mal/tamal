@@ -232,7 +232,7 @@ def test_lines_and_targets_the_catalog_refuses(i: Inv) -> None:
 
 
 # Two people with the same recipe open (#2231): `recipe_version` is the one the sender saw.
-STALE = (409, "version_conflict", [])
+STALE: tuple[int, str, list[str]] = (409, "version_conflict", [])
 
 
 def versions(i: Inv) -> list[int]:
@@ -240,9 +240,9 @@ def versions(i: Inv) -> list[int]:
     return [x["recipe_version"] for x in got]
 
 
-def tacos(i: Inv, tortilla: str, qty: str, seen: int | None = None, **kw: Any) -> Any:
-    extra = {} if seen is None else {"recipe_version": seen}
-    return recipe(i, "menu_item", i.m.fish, [line(tortilla, qty, "pza")], **kw, **extra)
+def tacos(i: Inv, tortilla: str, qty: str, seen: int | None = None, key: str | None = None) -> Any:
+    extra: dict[str, Any] = {} if seen is None else {"recipe_version": seen}
+    return recipe(i, "menu_item", i.m.fish, [line(tortilla, qty, "pza")], key, **extra)
 
 
 def test_a_recipe_someone_else_changed_is_not_written_over_and_is_saved_on_the_new_one(

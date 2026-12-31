@@ -297,7 +297,11 @@ def test_a_recipe_someone_else_changed_is_not_written_over(room: Room) -> None:
     made = room.call("POST", "/ingredients", 201, json={"name": "Masa 2231", "base_unit": "g"})
 
     def save(qty: str, status: int = 201, **seen: int) -> Any:
-        body = {"target_kind": "menu_item", "target_id": str(demo.MENU_ITEMS[0].id), "yield_qty": "1"}
+        body = {
+            "target_kind": "menu_item",
+            "target_id": str(demo.MENU_ITEMS[0].id),
+            "yield_qty": "1",
+        }
         lines = [{"ingredient_id": made["id"], "qty": qty, "unit": "g"}]
         return room.call("POST", "/recipes", status, json={**body, "lines": lines, **seen})
 
