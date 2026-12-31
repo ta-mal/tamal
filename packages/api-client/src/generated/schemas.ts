@@ -3868,7 +3868,7 @@ export interface PurchaseConfirm {
   location_id?: string | null;
   /** How it was paid. Needed when a line is an expense. */
   payment_method?: PaymentMethod | null;
-  /** The order this invoice is a delivery of: its goods that the order asked for count as received, the others only enter the stock. Null = of none. Not together with a `same_goods` that is a delivery of an order: that one already counts (`422`). */
+  /** The order this invoice is a delivery of: its goods that the order asked for count as received, the others only enter the stock. Null = of none. With a `same_goods` that is a delivery of an order, only that order (`422` for another): the invoice already counts for it, and naming it is what makes a change of it meanwhile a `409`. One already cancelled when the person saw it is not named. */
   purchase_order?: PurchaseConfirmOrder | null;
   /**
    * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or one does not stand any more: cancelled meanwhile, or another invoice took it. 422 for one of another supplier. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.

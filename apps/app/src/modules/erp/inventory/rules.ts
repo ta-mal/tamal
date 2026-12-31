@@ -341,12 +341,15 @@ export function countFindings(lines: readonly VarianceLine[]) {
 /* ---- days ---- */
 
 const DAY = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const HOUR = new Intl.DateTimeFormat('es-MX', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-  timeZone: ZONE,
-});
+/** "09:05", or "09:05:12". */
+export const hourText = (instant: string, seconds = false): string =>
+  new Date(instant).toLocaleTimeString('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: seconds ? '2-digit' : undefined,
+    hourCycle: 'h23',
+    timeZone: ZONE,
+  });
 
 /** "2026-12-19" is "19 dic". */
 export const shortDay = (date: string): string =>
@@ -360,7 +363,7 @@ export function countNames(closed: readonly string[], today: string): string[] {
     const year = day.slice(0, 4);
     const name = year === today.slice(0, 4) ? shortDay(day) : `${shortDay(day)} ${year}`;
     const twice = days.indexOf(day) !== days.lastIndexOf(day);
-    return twice ? `${name}, ${HOUR.format(new Date(closed[n] ?? ''))}` : name;
+    return twice ? `${name}, ${hourText(closed[n] ?? '')}` : name;
   });
 }
 

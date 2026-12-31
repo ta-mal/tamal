@@ -18,10 +18,14 @@ import {
   offered,
   ofSupplier,
   orderCategories,
+  orderOf,
   pick,
   seenAs,
   split,
+  type Same,
   startAnswer,
+  taken,
+  tellApart,
   twinsOf,
   typedByHand,
   withInvoice,
@@ -162,18 +166,19 @@ it('quantities read as people say them', () => {
   expect(T.faltan(0, false, false)).toBe('Todo aclarado');
 });
 
+const bought = (id: string, more: Partial<PurchaseSummary> = {}): PurchaseSummary => ({
+  id,
+  location_id: 'centro',
+  status: 'confirmed',
+  capture: 'manual',
+  document_date: '2026-12-01',
+  total: centavos(62000),
+  unmatched_lines: 0,
+  goods: [{ ingredient_id: 'jitomate', qty: decimal('20000') }],
+  ...more,
+});
+
 describe('the same goods, typed by hand and in an invoice', () => {
-  const bought = (id: string, more: Partial<PurchaseSummary> = {}): PurchaseSummary => ({
-    id,
-    location_id: 'centro',
-    status: 'confirmed',
-    capture: 'manual',
-    document_date: '2026-12-01',
-    total: centavos(62000),
-    unmatched_lines: 0,
-    goods: [{ ingredient_id: 'jitomate', qty: decimal('20000') }],
-    ...more,
-  });
   const two = [...(bought('x').goods ?? []), { ingredient_id: 'cola', qty: decimal('24') }];
   const list = [
     bought('hand'),
@@ -243,5 +248,40 @@ describe('the order an invoice may be a delivery of', () => {
     expect(seenAs([...orders])).toBe(now);
     expect(seenAs(orders.slice(1))).not.toBe(now);
     expect(seenAs([order('a', '5', 'jitomate', 'cola'), ...orders.slice(1)])).not.toBe(now);
+  });
+
+  it('counts for the order of what it cancels, not of what nobody answered about', () => {
+    const typed = typedByHand([
+      bought('one', { purchase_order_id: 'a' }),
+      bought('two', { purchase_order_id: 'b' }),
+      bought('loose'),
+    ]);
+    const cancels = (same: Same) => taken(typed, same).map((t) => t.purchase.id);
+    expect(cancels({})).toEqual([]);
+    expect(cancels({ one: 'apart', loose: 'same' })).toEqual(['loose']);
+    expect(cancels({ two: 'order' })).toEqual(['two']);
+    expect(orderOf(taken(typed, { one: 'apart', two: 'order' }), orders)?.id).toBe('b');
+    expect(orderOf(taken(typed, { loose: 'same' }), orders)).toBeUndefined();
+    expect(orderOf(taken(typed, { one: 'order' }), orders.slice(1))).toBeUndefined();
+  });
+
+  it('is told from another that reads the same with as little as it takes', () => {
+    expect(tellApart([['a', 'a, x', 'a 9:00']])).toEqual(['a']);
+    expect(
+      tellApart([
+        ['a', 'a, x', 'a 9:00'],
+        ['a', 'a', 'a 9:01'],
+        ['b', 'b', 'b 9:02'],
+      ]),
+    ).toEqual(['a, x', 'a', 'b']);
+    expect(
+      tellApart([
+        ['a', 'a', 'a 9:00', 'a 9:00:01'],
+        ['a', 'a', 'a 9:00', 'a 9:00:02'],
+        ['a', 'a', 'a 9:05', 'a 9:05:00'],
+      ]),
+    ).toEqual(['a 9:00:01', 'a 9:00:02', 'a 9:05']);
+    const more = T.suPedido.ademas(['3 kg de Sal', '1 kg de Ajo', 'x', 'y']);
+    expect(more).toBe('. Además 3 kg de Sal, 1 kg de Ajo y 2 más');
   });
 });

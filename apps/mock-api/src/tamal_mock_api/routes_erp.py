@@ -175,7 +175,7 @@ def get_ingredient_price_history(
     id: UUID, limit: Limit = 100, cursor: CursorParam = None
 ) -> Page[f.IngredientPricePoint]:
     STATE.inventory.ingredient(id)
-    return page(demo.PRICE_HISTORY, limit, cursor)
+    return page([*demo.PRICE_HISTORY, *STATE.inventory.price_points(id)], limit, cursor)
 
 
 _RECIPES_ARE_COSTING = "Recipes are costing data: their quantities and costs need `costing.read`."

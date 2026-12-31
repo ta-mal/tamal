@@ -185,6 +185,13 @@ const brought = (answers: readonly Answer[]) =>
 export const notBrought = (answers: readonly Answer[], purchase: PurchaseSummary): string[] =>
   (purchase.goods ?? []).map((g) => g.ingredient_id).filter((id) => !brought(answers).includes(id));
 
+/** By the id of what was typed by hand: is it the same goods as the invoice's? 'order': it is, and
+ * it was a delivery of an order, so the invoice already counts for that one. */
+export type Same = Readonly<Record<string, 'apart' | 'same' | 'order'>>;
+/** What the invoice cancels: only what somebody said is the same. */
+export const taken = (typed: readonly Came[], same: Same): Came[] =>
+  typed.filter(({ purchase: { id } }) => same[id] === 'same' || same[id] === 'order');
+
 /** What was typed by hand and each line may be, line by line. Asked once per purchase, at the first
  * line that is of it. */
 export function twinsOf(answers: readonly Answer[], typed: readonly Came[]): Came[][] {
@@ -216,3 +223,18 @@ export const linesSeen = (o: PurchaseOrder) =>
 /** Another order, or another thing received, and what was answered is asked again. */
 export const seenAs = (orders: readonly PurchaseOrder[]): string =>
   JSON.stringify(orders.map((o) => [o.id, linesSeen(o)]));
+
+/** The order that what the invoice cancels was a delivery of, while something of it is to come: a
+ * cancelled or complete one takes nothing more, so nothing of it can change.
+ * shortcut: the first one, when they are of two orders; name them all if one invoice of two is asked for. */
+export const orderOf = (cancels: readonly Came[], orders: readonly PurchaseOrder[]) =>
+  orders.find((o) => cancels.some((t) => t.purchase.purchase_order_id === o.id));
+
+/** Of the ways to say each thing, from the shortest: the first that no other shares. */
+export const tellApart = (ways: readonly (readonly string[])[]): string[] =>
+  ways.map(
+    (own, n) =>
+      own.find((text, way) => ways.every((other, m) => m === n || other[way] !== text)) ??
+      own.at(-1) ??
+      '',
+  );

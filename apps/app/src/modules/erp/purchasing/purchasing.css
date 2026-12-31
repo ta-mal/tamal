@@ -239,6 +239,10 @@
   color: var(--accent-foreground);
 }
 /* each order is a sentence: one under the other, and it may take two lines */
+/* what has the focus stops above the bar that saves, also with its longest notice on a phone */
+.buy-review :is(input, button) {
+  scroll-margin-bottom: 190px;
+}
 .buy-order .inv-pick {
   flex-direction: column;
   align-items: flex-start;

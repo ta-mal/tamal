@@ -733,6 +733,30 @@ class InventoryState:
             kind, source = inv.MovementKind.purchase, inv.MovementSource.purchase
             self._move(kind, source, purchase.id, id, qty)
 
+    def price_points(self, id: UUID) -> list[f.IngredientPricePoint]:
+        """What the purchases saved since the demo's own paid for it, the oldest first."""
+        points = []
+        for price in self.prices.get(id, []):
+            made = self.purchases.get(price.purchase_id)
+            own = any(x.id == price.purchase_id for x in demo.PURCHASES)
+            paid = made and any(x.ingredient_id == id and x.line_total for x in made.lines)
+            if made is None or own or not paid or price.after is None:
+                continue
+            points.append(
+                f.IngredientPricePoint(
+                    effective_from=made.document_date,
+                    unit_price=price.after,
+                    source=f.PriceSource(made.capture.value),
+                    supplier_id=made.supplier_id,
+                    supplier_name=made.supplier_name,
+                    purchase_id=made.id,
+                    change_pct=round((price.after / price.before - 1) * 100, 4)
+                    if price.before and price.after < price.before * 10
+                    else None,
+                )
+            )
+        return points
+
     def _price_after_cancel(self, purchase_id: UUID, id: UUID) -> Price | None:
         """The price to take back: the last one set, and nobody typed another since."""
         last = self.prices[id][-1] if self.prices.get(id) else None

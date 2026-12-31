@@ -30,7 +30,7 @@ import {
   sayWithUndo,
   useSave,
 } from '../inventory/kit';
-import { big, micro, qtyText } from '../inventory/rules';
+import { big, hourText, micro, qtyText } from '../inventory/rules';
 import {
   type Answer,
   asksHolds,
@@ -44,9 +44,13 @@ import {
   notBrought,
   offered,
   ofSupplier,
+  orderOf,
   pick,
+  type Same,
   seenAs,
   startAnswer,
+  taken,
+  tellApart,
   twinsOf,
   typedByHand,
 } from './purchases';
@@ -55,10 +59,8 @@ import { Sums } from './Sums';
 
 const G = T.gasto;
 const M = T.mismo;
-/** By the id of what was typed by hand: is it the same goods as the invoice's? 'order': it is, and
- * it was a delivery of an order, so the invoice already counts for that one. */
-type Same = Readonly<Record<string, 'apart' | 'same' | 'order'>>;
-/** The order the invoice is a delivery of (null: of none), and what was offered when it was said. */
+/** The order the invoice is a delivery of (null: of none), and what was offered when it was said:
+ * '' when it was not asked, as the invoice takes a delivery of it. */
 interface OfOrder {
   id: string | null;
   lines: ReturnType<typeof linesSeen>;
@@ -225,25 +227,42 @@ export function Review({
       : offered(answers, now.orders);
   const orders = askable(near.data);
   /** "Ayer: 8 kg de Jitomate": when it was made, and what it asked for of what the invoice brings;
-   * with "(recibido 5 kg)", so that what already came is not linked again. */
-  const orderText = (o: PurchaseOrder) => {
-    const goods = o.lines.flatMap((l) => {
-      const i = rows.find((r) => r.a.what === 'ingredient' && r.a.id === l.ingredient_id)?.i;
-      if (i === undefined) return [];
-      const [asked, came] = [l.qty_base, l.received_base].map((q) => micro(q) ?? 0n);
-      const text = (q = 0n) => qtyText(q, i.base_unit);
-      return [T.suPedido.de(text(asked), i.name, came === 0n ? null : text(came))];
-    });
-    return T.suPedido.uno(dayText(businessDay(o.created_at), today), goods);
-  };
+   * with "(recibido 5 kg)", so that what already came is not linked again. Of two that read the
+   * same, also what else they asked for, or the hour. */
+  const orderTexts = tellApart(
+    orders.map((o) => {
+      const says = (lines: PurchaseOrder['lines']) =>
+        lines.map((l) => {
+          const [asked, came] = [l.qty_base, l.received_base].map((q) => micro(q) ?? 0n);
+          const text = (q = 0n) => qtyText(q, l.base_unit);
+          return T.suPedido.de(text(asked), l.ingredient_name, came === 0n ? null : text(came));
+        });
+      const brings = (l: PurchaseOrder['lines'][number]) =>
+        rows.some(({ a }) => a.what === 'ingredient' && a.id === l.ingredient_id);
+      const goods = says(o.lines.filter(brings));
+      const rest = says(o.lines.filter((l) => !brings(l)));
+      const day = dayText(businessDay(o.created_at), today);
+      const short = T.suPedido.uno(day, goods);
+      return [
+        short,
+        rest.length === 0 ? short : short + T.suPedido.ademas(rest),
+        T.suPedido.uno(`${day}, ${hourText(o.created_at)}`, goods),
+        T.suPedido.uno(`${day}, ${hourText(o.created_at, true)}`, goods),
+      ];
+    }),
+  );
   /** What the invoice does not bring of what it cancels. */
   const stays = (typed: readonly Came[]) => {
-    const rest = typed
-      .filter((t) => same[t.purchase.id] !== 'apart')
-      .flatMap((t) => notBrought(answers, t.purchase));
+    const rest = taken(typed, same).flatMap((t) => notBrought(answers, t.purchase));
     return rest.length === 0 ? [] : [M.seQueda([...new Set(rest)].map((x) => pool.get(x)?.name))];
   };
   const said = ofOrder !== null && ofOrder.offered === seenAs(orders) ? ofOrder : null;
+  /** Not asked: the order of what the invoice takes. It is said as it was seen, so that nobody
+   * receives it or cancels it meanwhile without it being known. */
+  const ofTaken = (now: Near | null): OfOrder | null => {
+    const o = now === null ? undefined : orderOf(taken(now.typed, same), now.orders);
+    return o === undefined ? null : { id: o.id, lines: linesSeen(o), offered: '' };
+  };
   const unordered = orders.length > 0 && said === null && !doubt;
 
   /** The next question, or the button that saves when there is none. */
@@ -274,23 +293,45 @@ export function Review({
     save(async () => {
       const { id } = purchase;
       const counted = { ...recount };
-      // a save in doubt goes again as it went, though the order it was for is not the same by now
-      const sent = doubt || orders.length > 0 ? ofOrder : null;
-      if (!doubt) {
+      let sent = doubt || orders.length > 0 ? ofOrder : ofTaken(near.data);
+      // A save in doubt that did arrive goes again as it went, though things are not the same by
+      // now. One that did not is saved as any other; if it arrives late, the server refuses the
+      // second one while something that it cancels still stands.
+      const again =
+        doubt &&
+        (await api.call('getPurchase', { path: { id } }).then(
+          (p) => p.status !== 'draft',
+          (error: unknown) => {
+            if (noAnswer(error)) throw error;
+            return true; // refused: the save says why
+          },
+        ));
+      if (!again) {
         const now = await readNear();
         const typedNow = twinsOf(answers, now.typed).flat();
         const repeats = typedNow.some((t) => same[t.purchase.id] === undefined);
-        if (repeats || seenAs(askable(now)) !== seenAs(orders)) {
+        const cancelled =
+          sent?.offered === '' &&
+          taken(now.typed, same).some((t) => t.purchase.purchase_order_id === sent?.id) &&
+          !now.orders.some((o) => o.id === sent?.id);
+        if (
+          repeats ||
+          cancelled ||
+          seenAs(askable(now)) !==
+            (sent === null || sent.offered === '' ? seenAs([]) : sent.offered)
+        ) {
           near.change(() => now);
+          keep({ doubt: false });
           setLate(repeats ? M.nueva : T.suPedido.cambio);
           throw new Error('something changed while this was open');
         }
+        if (sent?.offered === '') sent = ofTaken(now);
         // What was counted since already has these goods, and the invoice adds them to it.
         for (const typedId of repeated) {
           const typed = await api.call('getPurchase', { path: { id: typedId } });
           if (typed.status === 'confirmed') counted[typedId] = typed.cancel?.stock_stays ?? [];
         }
-        keep({ recount: counted, ofOrder: sent });
+        keep({ recount: counted, ofOrder: sent, doubt: false });
       }
       try {
         await api.call('confirmPurchase', {
@@ -331,11 +372,11 @@ export function Review({
         );
       }
       const names = new Set(rows.map(({ i }) => i?.name));
-      const again = new Set(
+      const toCount = new Set(
         repeated.flatMap((typedId) => counted[typedId] ?? []).filter((x) => names.has(x)),
       );
-      if (again.size > 0) {
-        toast.warning(M.contar([...again]), {
+      if (toCount.size > 0) {
+        toast.warning(M.contar([...toCount]), {
           duration: Infinity,
           action: { label: M.entendido, onClick: () => undefined },
         });
@@ -479,7 +520,7 @@ export function Review({
               <Pick
                 label={T.suPedido.pregunta}
                 options={[
-                  ...orders.map((o) => [o.id, orderText(o)] as const),
+                  ...orders.map((o, n) => [o.id, orderTexts[n] ?? ''] as const),
                   ['', T.suPedido.ninguno] as const,
                 ]}
                 value={said === null ? null : (said.id ?? '')}
@@ -569,7 +610,10 @@ export function Review({
 
 /** What happens to what was typed by hand. */
 function told(typed: readonly Came[], same: Same): string[] {
-  const says = typed.map((t) => (same[t.purchase.id] === 'apart' ? M.seSuma : M.seCancela));
+  const says = typed.flatMap((t) => {
+    if (same[t.purchase.id] === 'apart') return [M.seSuma];
+    return taken([t], same).length === 0 ? [] : [M.seCancela];
+  });
   return [...new Set(says)];
 }
 

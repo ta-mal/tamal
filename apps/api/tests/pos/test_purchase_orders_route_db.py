@@ -791,8 +791,10 @@ def test_2232_an_order_that_is_not_of_the_invoice_or_counts_twice_is_refused(d: 
     before = d.rows()
     pepper = d.ingredient("Pimienta")
     assert save(d, draft, pepper, order=now).status_code == 422  # nothing in common
-    # the delivery that it replaces already counts for the order
-    assert save(d, draft, order=now, same=(came,)).status_code == 422
+    # the delivery that it replaces already counts for its own order
+    other = d.order((d.tomato, "8", "kg"), supplier_id=who)
+    before = d.rows()
+    assert save(d, draft, order=other, same=(came,)).status_code == 422
     half = {**now, "lines": now["lines"][:1]}
     assert save(d, draft, order=half).status_code == 409
     assert d.rows() == before and d.on_hand() == 8000
@@ -1112,3 +1114,70 @@ def test_2232_the_list_finds_what_was_typed_and_an_invoice_may_be(d: Desk, known
 
     assert ids() == {typed[2]["id"]: None} | ({typed[0]["id"]: mine} if known else {})
     assert ids(d.w.other) == {}
+
+
+def two_of_three(d: Desk) -> tuple[str, str, Any, Any, Any]:
+    """8 kg each of three goods ordered; 4 kg of the first two typed; an invoice of the first (4 kg)
+    and the third (8 kg)."""
+    salt, pepper = d.ingredient("Sal " + uuid4().hex), d.ingredient("Pimienta " + uuid4().hex)
+    order = d.order(*[(i, "8", "kg") for i in (d.tomato, salt, pepper)])
+    hand = d.came(order, (0, "4", "kg", 4000), (1, "4", "kg", 4000))
+    return salt, pepper, d.read(order), hand, upload(d, "4", "8")
+
+
+def test_2232_what_the_order_received_while_its_delivery_was_reviewed(d: Desk) -> None:
+    _, pepper, seen, hand, draft = two_of_three(d)
+    d.came(seen, (2, "8", "kg", 8000))
+    before, had = d.rows(), d.on_hand()
+    late = save(d, draft, d.tomato, pepper, order=seen, same=(hand,))
+    assert error(late)[:2] == (409, "conflict") and "cambió" in late.text
+    assert (d.rows(), d.on_hand(), d.on_hand(pepper)) == (before, had, 8000)
+    assert d.ok("GET", f"/v1/purchases/{draft['id']}")["status"] == "draft"
+    now = d.read(seen)
+    for _ in "12":  # seen as it is, and again when the answer is lost
+        saved(d, draft, d.tomato, pepper, order=now, same=(hand,))
+        assert d.on_hand(pepper) == 16000 and d.on_hand() == had
+
+
+def test_2232_the_order_of_a_delivery_is_received_or_cancelled_at_once(d: Desk) -> None:
+    """The invoice completes the order, so whoever comes second is refused."""
+    pepper, had = d.ingredient("Pimienta"), 0
+    for n in range(12):
+        order = d.order((d.tomato, "4", "kg"), (pepper, "8", "kg"))
+        hand = d.came(order, (0, "4", "kg", 4000))
+        seen, draft = d.read(order), upload(d, "4", "8")
+        invoice = partial(save, d, draft, d.tomato, pepper, order=seen, same=(hand,))
+        receipt = partial(d.send, seen, (1, "8", "kg", 4000))
+        cancel = partial(d.call, "POST", f"{URL}/{seen['id']}/cancel")
+        got = d.at_once(invoice, cancel if n % 2 else receipt)
+        assert sorted(x.status_code // 100 for x in got) == [2, 4], [x.text for x in got]
+        now = d.read(order)
+        assert now["status"] == "received" or (n % 2 and now["status"] == "cancelled")
+        came = int(now["lines"][1]["received_base"])
+        assert came == (0 if now["status"] == "cancelled" else 8000)
+        assert d.on_hand(pepper) - had == came and d.on_hand() == 4000 * (n + 1)
+        had += came
+
+
+def test_2232_the_order_of_a_delivery_is_cancelled_meanwhile(d: Desk) -> None:
+    salt, pepper, seen, hand, draft = two_of_three(d)
+    d.ok("POST", f"{URL}/{seen['id']}/cancel")
+    before, had = d.rows(), d.on_hand()
+    late = save(d, draft, d.tomato, pepper, order=seen, same=(hand,))
+    assert error(late)[:2] == (409, "conflict") and "se canceló" in late.text
+    assert (d.rows(), d.on_hand(), d.on_hand(pepper)) == (before, had, 0)
+    # seen cancelled, it is not named: what came before that day is still invoiced
+    for _ in "12":
+        saved(d, draft, d.tomato, pepper, same=(hand,))
+        assert (d.on_hand(), d.on_hand(salt), d.on_hand(pepper)) == (had, 4000, 8000)
+    assert d.read(seen)["status"] == "cancelled"
+
+
+def test_2232_the_same_save_again_though_its_order_changed(d: Desk) -> None:
+    _, pepper, seen, hand, draft = two_of_three(d)
+    sent = partial(save, d, draft, d.tomato, pepper, order=seen, same=(hand,))
+    assert [x.status_code for x in d.at_once(*[sent] * 4)] == [200] * 4
+    d.came(seen, (1, "1", "kg", 100))
+    d.ok("POST", f"{URL}/{seen['id']}/cancel")
+    before = d.rows()
+    assert sent().status_code == 200 and d.rows() == before and d.on_hand(pepper) == 8000

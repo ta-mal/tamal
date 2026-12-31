@@ -33,6 +33,7 @@ from .errors import ApiError, not_found
 from .files import Capped
 from .inventory import _RESPONSES, _refused
 from .pages import CursorParam, Limit, after, page
+from .purchase_orders import _order
 from .session import Session, UserSession
 from .stock import _see_location
 from .stock_entries import ORDER_OF, _ask, _purchase
@@ -51,9 +52,11 @@ SAVED_ES = (
 NOT_SAME_ES = "Lo que anotaste a mano no viene en esta factura. Ábrela otra vez."
 TAKEN_ES = (
     "Lo que anotaste a mano ya está en otra factura que se guardó mientras revisabas. "
-    "Contesta otra vez."
+    "Revisa y guarda otra vez."
 )
 CANCELLED_ES = "Lo que anotaste a mano se canceló mientras revisabas. Revisa y guarda otra vez."
+ORDER_CANCELLED_ES = "Este pedido se canceló mientras revisabas."
+ORDER_CHANGED_ES = "Este pedido cambió mientras revisabas."
 OTHER_BUYER_ES = "Esta factura no está a nombre de tu restaurante: trae el RFC de otro."
 
 # Newest first; the cursor is the last purchase of the page before.
@@ -121,6 +124,11 @@ select t.id, t.replaced_by_purchase_id is not distinct from d.id,
 from public.purchase_doc d join public.purchase_doc t on t.tenant_id = d.tenant_id
 where d.tenant_id = %s and d.id = %s and t.id = any(%s)
 order by t.id
+"""
+_DELIVERED = """
+select exists (select 1 from public.purchase_line l join public.purchase_order_line o
+  on o.tenant_id = l.tenant_id and o.id = l.purchase_order_line_id
+  where l.tenant_id = %s and l.purchase_doc_id = any(%s) and o.purchase_order_id = %s)
 """
 _COUNTED = """
 select i.name from public.purchase_doc d
@@ -386,24 +394,26 @@ def confirm_purchase(
     # takes the whole write back.
     if body is not None and body.location_id not in (None, saved.location_id):
         raise ApiError(409, ErrorCode.conflict, "The draft moved to another location.", MOVED_ES)
-    if body is not None and body.same_goods:
-        _cancel_same(s, id, body.same_goods)
-    if body is not None and body.purchase_order is not None:
+    order = None if body is None else body.purchase_order
+    if body is not None and body.same_goods and _cancel_same(s, id, body.same_goods, order):
+        order = None  # it counts for it already
+    if order is not None:
         call = "select app.link_invoice_order(%s, %s, %s)"
-        order = body.purchase_order
         args = (id, Jsonb(order.model_dump(mode="json")), s.request_id)
         _ask(s, P.purchasing_write, "purchase order", call, args, order.id)
         return _purchase(s, id)
     return saved
 
 
-def _cancel_same(s: Session, id: UUID, typed: list[UUID]) -> None:
-    """All of it with the save, or nothing."""
+def _cancel_same(
+    s: Session, id: UUID, typed: list[UUID], order: pu.PurchaseConfirmOrder | None
+) -> bool:
+    """All of it with the save, or nothing. True: `order` is the one that these came of."""
     rows = s.conn.execute(_SAME, (s.caller.tenant_id, id, typed)).fetchall()
     if len(rows) != len(set(typed)):
         raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
     rows = [r for r in rows if not r[1]]  # this invoice took it: its answer was lost
-    for hand, _, may, taken, cancelled, saved_now, common in rows:
+    for _, _, may, taken, cancelled, saved_now, common in rows:
         if not may:
             raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
         if taken:
@@ -414,6 +424,17 @@ def _cancel_same(s: Session, id: UUID, typed: list[UUID]) -> None:
             raise ApiError(409, ErrorCode.conflict, "The invoice was already saved.", SAVED_ES)
         if not common:
             raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
+    args = (s.caller.tenant_id, typed, order and order.id)
+    [theirs] = s.conn.execute(_DELIVERED, args).fetchone() or [False]
+    if rows and order is not None and theirs:  # as it is before this invoice changes it
+        now = _order(s, order.id)
+        if now.status is pu.PurchaseOrderStatus.cancelled:
+            raise ApiError(409, ErrorCode.conflict, "It was cancelled.", ORDER_CANCELLED_ES)
+        if {x.line_id: x.received_base for x in order.lines} != {
+            x.id: x.received_base for x in now.lines
+        }:
+            raise ApiError(409, ErrorCode.conflict, "The order changed.", ORDER_CHANGED_ES)
+    for hand, *_ in rows:
         call = "select app.split_delivery(%s, %s, %s)"  # what the invoice does not bring stays
         _ask(s, P.purchasing_write, NOUN, call, (hand, id, s.request_id), hand)
         call = "select app.reverse_purchase(%s, %s)"
@@ -421,3 +442,4 @@ def _cancel_same(s: Session, id: UUID, typed: list[UUID]) -> None:
     if rows:  # what came for an order still came, as this invoice says
         call = "select app.replace_deliveries(%s, %s, %s)"
         _ask(s, P.purchasing_write, NOUN, call, (typed, id, s.request_id), id)
+    return bool(theirs)

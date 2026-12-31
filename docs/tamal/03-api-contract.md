@@ -1268,8 +1268,9 @@ transaction (TM-2232):
   supplier is `422`. `GET /v1/purchases?deliveries_for={id}` lists what was typed of an order and
   this invoice may be, whatever its date. Reversing the invoice does not bring back what was typed: its stock goes out, and an
   order has it pending again.
-- Both together only when what was typed is of no order: a delivery of an order already counts for
-  it, so `purchase_order` is then `422`.
+- Both together: a delivery of an order already counts for it, so `purchase_order` can only name
+  that same one (another is `422`). It links nothing: it makes a change of the order meanwhile a
+  `409`. An order the person saw cancelled is not named.
 - The same request again changes nothing. An invoice already saved without that order is `409`.
 
 **Costing**

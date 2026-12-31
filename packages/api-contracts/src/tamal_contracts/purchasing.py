@@ -318,8 +318,10 @@ class PurchaseConfirm(Model):
     purchase_order: PurchaseConfirmOrder | None = Field(
         default=None,
         description="The order this invoice is a delivery of: its goods that the order asked for "
-        "count as received, the others only enter the stock. Null = of none. Not together with a "
-        "`same_goods` that is a delivery of an order: that one already counts (`422`).",
+        "count as received, the others only enter the stock. Null = of none. With a `same_goods` "
+        "that is a delivery of an order, only that order (`422` for another): the invoice already "
+        "counts for it, and naming it is what makes a change of it meanwhile a `409`. One already "
+        "cancelled when the person saw it is not named.",
     )
 
 

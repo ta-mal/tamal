@@ -49,7 +49,7 @@ def _not_same() -> ApiError:
 
 TAKEN_ES = (
     "Lo que anotaste a mano ya está en otra factura que se guardó mientras revisabas. "
-    "Contesta otra vez."
+    "Revisa y guarda otra vez."
 )
 CANCELLED_ES = "Lo que anotaste a mano se canceló mientras revisabas. Revisa y guarda otra vez."
 
@@ -309,7 +309,8 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
         _takes(held, draft, said, set())
         if body is not None and body.purchase_order is not None:
             asked = _order_of(held, draft, body.purchase_order.id)
-            if asked.id != draft.purchase_order_id:
+            took = {held.purchases[x].purchase_order_id for x in said}
+            if asked.id not in {draft.purchase_order_id, *took}:
                 raise _conflict(
                     "already saved without this order",
                     "Esta factura ya se había guardado sin este pedido. Revísala en Compras.",
@@ -333,7 +334,11 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
     typed = [x.id for x in hand]
     counts_for_an_order = any(x.purchase_order_id for x in hand)
     order = None
-    if body is not None and body.purchase_order is not None:
+    if body is None or body.purchase_order is None:
+        pass
+    elif body.purchase_order.id in {x.purchase_order_id for x in hand}:
+        _still(order_shown(held, body.purchase_order.id), body.purchase_order)
+    else:
         order = _asked_for(held, draft, body.purchase_order, brings, counts_for_an_order)
     spent = [x for x in lines if x.expense_category_id is not None]
     method = body.payment_method if body else None
@@ -405,6 +410,15 @@ def _order_of(held: InventoryState, invoice: pu.Purchase, id: UUID) -> pu.Purcha
     return order_shown(held, find(mine, id, "purchase order").id)
 
 
+def _still(now: pu.PurchaseOrder, seen: pu.PurchaseConfirmOrder) -> None:
+    if now.status is pu.PurchaseOrderStatus.cancelled:
+        raise _conflict("cancelled", "Este pedido se canceló mientras revisabas.")
+    if {x.line_id: x.received_base for x in seen.lines} != {
+        x.id: x.received_base for x in now.lines
+    }:
+        raise _conflict("changed", "Este pedido cambió mientras revisabas.")
+
+
 def _asked_for(
     held: InventoryState,
     invoice: pu.Purchase,
@@ -418,12 +432,7 @@ def _asked_for(
             "the delivery it replaces already counts for an order",
             "Lo que anotaste a mano ya cuenta para un pedido. Ábrela otra vez.",
         )
-    if now.status is pu.PurchaseOrderStatus.cancelled:
-        raise _conflict("cancelled", "Este pedido se canceló mientras revisabas.")
-    if {x.line_id: x.received_base for x in seen.lines} != {
-        x.id: x.received_base for x in now.lines
-    }:
-        raise _conflict("changed", "Este pedido cambió mientras revisabas.")
+    _still(now, seen)
     if now.status is not pu.PurchaseOrderStatus.pending:
         raise _conflict("nothing is pending", "Este pedido ya se recibió completo.")
     if brings.isdisjoint(x.ingredient_id for x in now.lines):

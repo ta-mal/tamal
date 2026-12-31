@@ -210,7 +210,7 @@ def test_2232_an_order_that_is_not_so_any_more_saves_nothing(shop: Shop) -> None
     came = send(shop, order, "1")
     link(shop, read, order, 409)
     now = shop.call("GET", f"{URL}/{order['id']}")
-    link(shop, read, now, 422, (came["id"],))
+    link(shop, read, of_the_invoice(shop, (NAME, "25")), 422, (came["id"],))
     shop.call("POST", f"{URL}/{order['id']}/cancel")
     link(shop, read, now, 409)
     assert shop.stock(NAME) == stock + 1000
@@ -290,3 +290,61 @@ def test_2232_an_order_that_names_no_supplier_can_be_of_any_invoice(shop: Shop) 
     assert link(shop, read, order)["purchase_order_id"] == order["id"]
     assert left(shop, order) == ("pending", "20000", "5000")
     assert shop.call("GET", f"{URL}/{order['id']}")["supplier_id"] is None
+
+
+@pytest.mark.parametrize("change", ["received", "cancelled"])
+def test_2232_the_order_of_a_delivery_changes_meanwhile(shop: Shop, change: str) -> None:
+    order = of_the_invoice(shop, (NAME, "25"), ("Aguacate Hass", "9"))
+    came, read = send(shop, order, "20"), shop.upload("1042")["purchase"]
+    seen = shop.call("GET", f"{URL}/{order['id']}")
+    if change == "received":
+        line = {"line_id": order["lines"][1]["id"], "qty": "9", "unit": "kg", "paid": 100}
+        shop.call("POST", f"{URL}/{order['id']}/receipts", 201, json={"lines": [line]})
+    else:
+        shop.call("POST", f"{URL}/{order['id']}/cancel")
+    stock = shop.stock(NAME), shop.stock("Aguacate Hass")
+    no = link(shop, read, seen, 409, (came["id"],))
+    assert ("cambió" if change == "received" else "se canceló") in no["error"]["message_es"]
+    assert (shop.stock(NAME), shop.stock("Aguacate Hass")) == stock
+    assert shop.call("GET", f"/purchases/{read['id']}")["status"] == "draft"
+    for _ in "12":  # as it is seen now: with what it received, or not named when it is cancelled
+        if change == "received":
+            link(shop, read, shop.call("GET", f"{URL}/{order['id']}"), 200, (came["id"],))
+        else:
+            shop.confirm(read, SAYS, same=(came["id"],))
+        assert (shop.stock(NAME), shop.stock("Aguacate Hass")) == (stock[0], stock[1] + 9000)
+
+
+def test_2232_the_same_save_again_though_its_order_changed(shop: Shop) -> None:
+    order = of_the_invoice(shop, (NAME, "25"), ("Aguacate Hass", "9"))
+    came, read = send(shop, order, "20"), shop.upload("1042")["purchase"]
+    seen = shop.call("GET", f"{URL}/{order['id']}")
+    link(shop, read, seen, 200, (came["id"],))
+    shop.call("POST", f"{URL}/{order['id']}/cancel")
+    stock = shop.stock("Aguacate Hass")
+    link(shop, read, seen, 200, (came["id"],))
+    assert shop.stock("Aguacate Hass") == stock
+
+
+def test_2232_the_price_history_says_which_purchase_it_came_from(shop: Shop) -> None:
+    lime = "Limón"
+
+    def points(name: str) -> list[Any]:
+        found = shop.call("GET", f"/ingredients/{ID[name]}/price-history")["items"]
+        return [(x["purchase_id"], x["source"], x["unit_price"]) for x in found if x["purchase_id"]]
+
+    had = points(NAME)
+    order = of_the_invoice(shop, (NAME, "20"), (lime, "6"))
+    lines = [
+        {"line_id": x["id"], "qty": q, "unit": "kg", "paid": 6000}
+        for x, q in zip(order["lines"], ("20", "6"), strict=True)
+    ]
+    hand = shop.call("POST", f"{URL}/{order['id']}/receipts", 201, json={"lines": lines})
+    assert points(NAME) == [*had, (hand["id"], "manual", "0.003")]
+    read = shop.upload("1042")["purchase"]
+    shop.confirm(read, SAYS, same=(hand["id"],))
+    [rest] = shop.call("GET", f"/purchases?deliveries_for={read['id']}")["items"]
+    assert points(NAME) == [*had, (read["id"], "cfdi", "0.031")]
+    assert points(lime)[-1] == (rest["id"], "manual", "0.01")
+    shop.call("POST", f"/purchases/{read['id']}/reverse")
+    assert points(NAME) == had

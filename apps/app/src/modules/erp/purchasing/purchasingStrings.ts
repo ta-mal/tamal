@@ -139,8 +139,12 @@ export const PURCHASING_ES = {
     uno: (day: string, goods: readonly string[]) => `${day}: ${goods.join(', ')}`,
     de: (qty: string, name: string, came: string | null) =>
       `${qty} de ${short(name)}${came === null ? '' : ` (recibido ${came})`}`,
+    ademas: (goods: readonly string[]) => {
+      const more = goods.length - 2;
+      return `. Además ${goods.slice(0, 2).join(', ')}${more > 0 ? ` y ${num.format(more)} más` : ''}`;
+    },
     ninguno: 'No es de un pedido',
-    cambio: 'Mientras revisabas cambiaron tus pedidos. Contesta para guardar.',
+    cambio: 'Mientras revisabas cambiaron tus pedidos. Revisa y guarda otra vez.',
   },
 
   gasto: {
