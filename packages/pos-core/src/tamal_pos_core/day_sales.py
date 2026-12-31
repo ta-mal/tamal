@@ -49,13 +49,20 @@ days, by hour, waiter, dish or payment method, from the POS documents (`GET /v1/
   money from each row. Only its total carries `dish_refunds`. The office opts into dated
   refunds. Other groupings ignore `item_refunds_by_date`.
 
+- **By day** (TM-2238): one row for each business date from `start` to `end`, days with nothing
+  too, `key` and `label` the date: the total the report of that day alone answers (refunds on the
+  day they were made, tips less the ones given back that day), without its voids. The total is the
+  range's, as every other grouping's. A day's plain bills may come added up (`Summed`), so a
+  server never reads a year of documents: the bills given as documents must not be in it.
+
 Rows carry no voids (`0`): they are counted on the total only. A waiter's row carries no
 discounts either. Every sum is capped (`money_cap.capped`). Pure.
 """
 
 import datetime as dt
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -75,9 +82,33 @@ UNKNOWN_NAME = "?"
 """The `label` of a person `names` does not have."""
 
 GROUPS = frozenset(
-    {SalesGroupBy.hour, SalesGroupBy.staff, SalesGroupBy.item, SalesGroupBy.payment_method}
+    {
+        SalesGroupBy.day,
+        SalesGroupBy.hour,
+        SalesGroupBy.staff,
+        SalesGroupBy.item,
+        SalesGroupBy.payment_method,
+    }
 )
 """The groupings worked out from the POS documents (`item` since #1859: `item_sales`)."""
+
+
+MAX_DAYS_BY_DAY = 366
+"""The most business days one request by `day` asks for (TM-2238); the other groupings read a
+whole document per bill, and ask for up to 7."""
+
+
+@dataclass(frozen=True, slots=True)
+class Summed:
+    """One business day's plain bills, added up where they are stored: tickets, their totals and
+    discounts, the tips of the standing payments and the voids of the ended bills."""
+
+    tickets: int = 0
+    net_sales: int = 0
+    discounts: int = 0
+    tips: int = 0
+    voids_count: int = 0
+    voids_amount: int = 0
 
 
 def _row(key: str, label: str, *, net: int, tickets: int, discounts: int = 0,
@@ -153,6 +184,7 @@ def day_refunds(
                     method=pay.method,
                     order=o,
                     refund=r,
+                    day=day,
                 )
             )
     return out
@@ -169,40 +201,26 @@ def day_sales(
     voids_only: Collection[UUID] = (),
     cutoff: dt.time = dt.time(0),
     item_refunds_by_date: bool = False,
+    summed: Mapping[dt.date, Summed] | None = None,
 ) -> tuple[list[SalesRow], SalesRow]:
     """The rows and the total of the orders of business dates `start` to `end` among `orders`
     (one location's; see the module). `voids_only` as `shift_report`'s. `orders` may hold
     bills of earlier dates: only their dish refunds that fall on these dates count, by the
-    location's `business_day_cutoff` (`cutoff`). Only groupings in `GROUPS` are supported;
+    location's `business_day_cutoff` (`cutoff`). `summed` (by `day` only): see
+    the module. Only groupings in `GROUPS` are supported;
     any other is a `ValueError`."""
     if group_by not in GROUPS:
         raise ValueError(f"unsupported day_sales grouping: {group_by.value}")
     listed = list(orders)
+    summed = summed or {}
     ours = [o for o in listed if start <= o.business_date <= end]
-    closed = [
-        o
-        for o in ours
-        if o.status is OrderStatus.closed and counts_as_ticket(o, voids_only=voids_only)
-    ]
-    standing = _standing(ours)
     refunds = day_refunds(listed, start=start, end=end, timezone=timezone, cutoff=cutoff)
-    ended = [o for o in ours if o.status is not OrderStatus.open]
-    voids_count, voids_amount = kitchen_voids(ended, ended)
-    total = SalesRow(
-        key="total",
-        label="Total",
-        tickets=len(closed),
-        net_sales=capped(o.totals.total for o in closed),
-        discounts=capped(o.totals.discount for o in closed),
-        voids_count=voids_count,
-        voids_amount=capped([voids_amount]),
-        # TM-2030: less the tips the days' refunds gave back (the corte's `dish_refund_tips`)
-        tips=max(0, capped(pay.tip for _, pay in standing) - capped(r.tip for r in refunds)),
-    )
+    closed, standing, total = _total(ours, refunds, voids_only, list(summed.values()))
+    if group_by is SalesGroupBy.day:
+        return _by_day(ours, refunds, voids_only, summed, start, end), total
     if group_by is SalesGroupBy.item and not item_refunds_by_date:
         rows, refunded = tablet_items(closed)
         return rows, total.model_copy(update={"dish_refunds": refunded})
-    total = total.model_copy(update={"dish_refunds": capped(r.amount for r in refunds)})
     if group_by is SalesGroupBy.item:
         return items_by_refund_date(closed, refunds), total
     if group_by is SalesGroupBy.hour:
@@ -210,6 +228,65 @@ def day_sales(
     if group_by is SalesGroupBy.payment_method:
         return _by_method(closed, standing, refunds), total
     return _by_staff(closed, standing, refunds, names or {}), total
+
+
+def _total(
+    ours: list[Order],
+    refunds: list[DayRefund],
+    voids_only: Collection[UUID],
+    summed: Sequence[Summed],
+) -> tuple[list[Order], list[tuple[Order, Payment]], SalesRow]:
+    """The closed bills that count and the standing payments of `ours`, and the total of them,
+    of `summed` and of `refunds`."""
+    closed = [
+        o
+        for o in ours
+        if o.status is OrderStatus.closed and counts_as_ticket(o, voids_only=voids_only)
+    ]
+    standing = _standing(ours)
+    ended = [o for o in ours if o.status is not OrderStatus.open]
+    voids_count, voids_amount = kitchen_voids(ended, ended)
+    tips = capped([*(pay.tip for _, pay in standing), *(s.tips for s in summed)])
+    total = SalesRow(
+        key="total",
+        label="Total",
+        tickets=len(closed) + sum(s.tickets for s in summed),
+        net_sales=capped([*(o.totals.total for o in closed), *(s.net_sales for s in summed)]),
+        discounts=capped([*(o.totals.discount for o in closed), *(s.discounts for s in summed)]),
+        voids_count=voids_count + sum(s.voids_count for s in summed),
+        voids_amount=capped([voids_amount, *(s.voids_amount for s in summed)]),
+        # TM-2030: less the tips the days' refunds gave back (the corte's `dish_refund_tips`)
+        tips=max(0, tips - capped(r.tip for r in refunds)),
+        dish_refunds=capped(r.amount for r in refunds),
+    )
+    return closed, standing, total
+
+
+def _by_day(
+    ours: list[Order],
+    refunds: list[DayRefund],
+    voids_only: Collection[UUID],
+    summed: Mapping[dt.date, Summed],
+    start: dt.date,
+    end: dt.date,
+) -> list[SalesRow]:
+    bills: dict[dt.date, list[Order]] = {}
+    back: dict[dt.date, list[DayRefund]] = {}
+    for o in ours:
+        bills.setdefault(o.business_date, []).append(o)
+    for r in refunds:
+        back.setdefault(r.day, []).append(r)
+    rows = []
+    for n in range((end - start).days + 1):
+        day = start + dt.timedelta(days=n)
+        plain = [summed[day]] if day in summed else []
+        _, _, total = _total(bills.get(day, []), back.get(day, []), voids_only, plain)
+        rows.append(
+            total.model_copy(
+                update={"key": str(day), "label": str(day), "voids_count": 0, "voids_amount": 0}
+            )
+        )
+    return rows
 
 
 def _by_hour(closed: list[Order], refunds: list[DayRefund], zone: ZoneInfo) -> list[SalesRow]:

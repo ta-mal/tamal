@@ -1,7 +1,8 @@
 """#1757 (v0.182.0, proposed, recommended default "ventas-hoy"; waiter loop r36): `GET
 /v1/reports/sales` by hour and by waiter, for a manager's "Ventas de hoy" on the tablet
 (docs/tamal/03-api-contract.md, "Today's sales"), and since TM-1859 by dish (#1859, proposed,
-"mas-vendido": "Lo más vendido hoy"). TM-2237 adds payment methods and the office's dated
+"mas-vendido": "Lo más vendido hoy"). TM-2238 adds days, up to a year (most
+bills added up by the database, `_SUMS`). TM-2237 adds payment methods and the office's dated
 dish refunds under the same permission and day. Signature copied from
 apps/mock-api `routes_erp.py`.
 
@@ -18,7 +19,7 @@ apps/mock-api `routes_erp.py`.
 
 import datetime as dt
 import logging
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
@@ -46,7 +47,8 @@ BACKEND_ROLE = "service_role"
 STATEMENT_TIMEOUT = "10s"
 RETRY_AFTER = 5
 MAX_DAYS = 7
-"""The most business days one answer reads the bills of (each bill is a whole document)."""
+"""The most business days one answer reads the bills of (each bill is a whole document). By
+`day`, `day_sales.MAX_DAYS_BY_DAY`."""
 
 # TM-2030 (proposed): also the location's bills of a business date up to `REFUND_REACH_DAYS`
 # before `start` with a dish refund (`dish_refunded`), as the corte reads them: a dish refunded
@@ -65,6 +67,75 @@ where o.tenant_id = %(tenant)s and o.location_id = %(location)s
                   where e.tenant_id = o.tenant_id and e.order_id = o.id
                     and e.kind = 'dish_refunded'))
 order by o.id
+"""
+
+# TM-2238: by day, a year is too many documents (about 170 microseconds and 27 KB each, 73,000 of
+# them at a busy place). Only the bills that need the rule in `day_sales` are read: merged ones
+# and the ones merged into (tickets and carried voids), dish refunds (of up to
+# `REFUND_REACH_DAYS` before `start` too) and partial voids. `_SUMS` adds up the rest where they
+# are stored, never from the sales facts: a bill those could not take is here all the same.
+_NEED_DOCUMENT = f"""
+with bills as (
+  select id, merged_into_order_id from public.pos_order
+  where tenant_id = %(tenant)s and location_id = %(location)s
+    and business_date between %(start)s and %(end)s
+)
+select id from bills where merged_into_order_id is not null
+union
+select e.order_id from bills b
+join public.pos_order_event e on e.tenant_id = %(tenant)s and e.order_id = b.id
+where e.kind in ('merged_in', 'dish_refunded')
+union
+select x.order_id from bills b
+join public.pos_order_line x on x.tenant_id = %(tenant)s and x.order_id = b.id
+where x.void_at is not null and x.sent_at is not null
+  and exists (select 1 from public.pos_order_line r
+              where r.tenant_id = x.tenant_id and r.order_id = x.order_id and r.id <> x.id
+                and r.sent_at = x.sent_at and r.round_id is not distinct from x.round_id
+                and r.menu_item_id = x.menu_item_id and r.created_by = x.void_by
+                and r.created_at_device = x.void_at)
+union
+select o.id from public.pos_order o
+where o.tenant_id = %(tenant)s and o.location_id = %(location)s
+  and o.business_date >= %(start)s::date - {REFUND_REACH_DAYS} and o.business_date < %(start)s
+  and exists (select 1 from public.pos_order_event e
+              where e.tenant_id = o.tenant_id and e.order_id = o.id and e.kind = 'dish_refunded')
+"""
+
+_DOCUMENTS = """
+select o.id, app.pos_order_document(o.tenant_id, o.id)::text,
+       exists (select 1 from public.sale_ticket t
+               where t.tenant_id = o.tenant_id and t.voids_only
+                 and t.id = app.pos_sales_fact_id(o.tenant_id, 'order', o.id))
+from public.pos_order o
+where o.tenant_id = %(tenant)s and o.id = any(%(ids)s)
+order by o.id
+"""
+
+# The bills `_NEED_DOCUMENT` left out, by business date, as `day_sales` counts each: a closed one
+# is a ticket, every standing payment's tip but a `qr` in review (#950), and the sent dishes taken
+# off the ended ones at their gross.
+_SUMS = """
+with bills as (
+  select id, business_date, status, total, discount_total, flags from public.pos_order
+  where tenant_id = %(tenant)s and location_id = %(location)s
+    and business_date between %(start)s and %(end)s and id <> all(%(ids)s)
+)
+select day, sum(tickets), sum(net), sum(discounts), sum(tips), sum(voids), sum(voided)
+from (
+  select business_date as day, 1 as tickets, total as net, discount_total as discounts,
+         0 as tips, 0 as voids, 0 as voided
+  from bills where status = 'closed'
+  union all
+  select b.business_date, 0, 0, 0, y.tip, 0, 0 from bills b
+  join public.pos_payment y on y.tenant_id = %(tenant)s and y.order_id = b.id
+  where y.reversal_at is null and not (y.method::text = 'qr' and 'device_qr_fact' = any(b.flags))
+  union all
+  select b.business_date, 0, 0, 0, 0, 1, x.gross from bills b
+  join public.pos_order_line x on x.tenant_id = %(tenant)s and x.order_id = b.id
+  where b.status <> 'open' and x.void_at is not null and x.sent_at is not null
+) each
+group by day
 """
 
 
@@ -124,25 +195,38 @@ def get_sales_report(
     if group_by not in day_sales.GROUPS:
         raise _refused(
             "group_by",
-            "Only hour, staff, item and payment_method are grouped on this server for now.",
-            "Por ahora solo se agrupa por hora, por mesero, por platillo o por forma de pago.",
+            "Only day, hour, staff, item and payment_method are grouped on this server for now.",
+            "Por ahora solo se agrupa por día, por hora, por mesero, por platillo o por forma "
+            "de pago.",
         )
     location, zone, cutoff = _location(s, location_id)
     if start is None or end is None:
         start = end = business_date(_now(), zone, cutoff)
-    if end < start or (end - start).days >= MAX_DAYS:
+    most = day_sales.MAX_DAYS_BY_DAY if group_by is f.SalesGroupBy.day else MAX_DAYS
+    if end < start or (end - start).days >= most:
         raise _refused(
             "end",
-            f"The days must be in order and at most {MAX_DAYS}.",
-            f"Pide de 1 a {MAX_DAYS} días, la fecha final después de la inicial.",
+            f"The days must be in order and at most {most}.",
+            f"Pide de 1 a {most} días, la fecha final después de la inicial.",
         )
     s.conn.execute(f"set local role {BACKEND_ROLE}")
     s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+    asked: dict[str, Any] = {
+        "tenant": s.caller.tenant_id, "location": location, "start": start, "end": end,
+    }  # fmt: skip
+    summed: dict[dt.date, day_sales.Summed] = {}
     try:
-        rows = s.conn.execute(
-            _ORDERS,
-            {"tenant": s.caller.tenant_id, "location": location, "start": start, "end": end},
-        ).fetchall()
+        if group_by is f.SalesGroupBy.day:
+            # shortcut: these documents are held all at once (a few percent of the bills); read
+            # them month by month if a place merges or partly voids most of its bills
+            asked["ids"] = [r[0] for r in s.conn.execute(_NEED_DOCUMENT, asked).fetchall()]
+            rows = s.conn.execute(_DOCUMENTS, asked).fetchall()
+            summed = {
+                r[0]: day_sales.Summed(*map(int, r[1:]))
+                for r in s.conn.execute(_SUMS, asked).fetchall()
+            }
+        else:
+            rows = s.conn.execute(_ORDERS, asked).fetchall()
         orders = [o for r in rows if (o := order_reads._parsed(Order, r[0], r[1])) is not None]
         names = order_reads.staff_names(s.conn, s.caller.tenant_id, sorted(_people(orders)))
     except psycopg.errors.QueryCanceled:
@@ -159,6 +243,7 @@ def get_sales_report(
         names=names,
         voids_only={r[0] for r in rows if r[2]},
         cutoff=cutoff,
+        summed=summed,
     )
     return f.SalesReport(
         location_id=location, start=start, end=end, group_by=group_by, rows=lines, total=total

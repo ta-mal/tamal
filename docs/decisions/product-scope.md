@@ -6,6 +6,7 @@ Owner: both founders.
 
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
+- 2026-12-30: #2238 (in progress, branch `TM-2238`): Reportes shows up to 366 days (by day, week or month) with one request per period; the 92-day limit of TM-2062 is gone ([money](money.md)).
 - 2026-12-30: #2237 (in progress, branch `TM-2237`): Reportes adds Forma de pago and aligns Platillo with the sales total.
 - 2026-12-30: Finanzas flags missing payroll in either period and keeps the signed profit difference in neutral text (#2234, on main once its PR merges).
 - 2026-12-30: Reportes in the office has Ventas (sales, bills, average ticket) and Cortes under the same dates as Finanzas (TM-2062, on main once its PR merges); no "Forma de pago" and at most 92 days until the API answers by payment and by day.

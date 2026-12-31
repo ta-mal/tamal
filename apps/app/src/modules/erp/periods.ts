@@ -57,7 +57,7 @@ export const wholeMonths = (r: DateRange): number =>
   isFirst(r.start) && isLast(r.end) ? monthsIn(r) : 0;
 
 /** The same date `n` months before; the last day of a month gives the last one of the other. */
-function monthsBefore(date: string, n: number): string {
+export function monthsBefore(date: string, n: number): string {
   const last = isoDate(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - n, 0));
   const same = last.slice(0, 8) + date.slice(8);
   return isLast(date) || same > last ? last : same;

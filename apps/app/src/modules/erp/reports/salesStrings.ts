@@ -25,10 +25,8 @@ export const SALES_ES = {
   total: 'Total',
   tips: 'Propina',
   empty: 'Sin ventas en estas fechas',
-  tooLong: (days: number) => `Se pueden ver hasta ${days} días`,
   tooLongBy: (group: Group, days: number) =>
     `Por ${{ hour: 'hora', item: 'platillo', staff: 'mesero', payment_method: 'forma de pago' }[group]} se pueden ver hasta ${days} días`,
-  tooLongBefore: (days: number) => `Se pueden comparar hasta ${days} días`,
   loading: 'Cargando las ventas…',
   error: 'No pudimos cargar las ventas.',
   errorBefore: 'No pudimos cargar la comparación',

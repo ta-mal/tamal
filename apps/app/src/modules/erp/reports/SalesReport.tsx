@@ -26,11 +26,10 @@ import {
   comparedSlots,
   countText,
   type Group,
-  inBatches,
   isSame,
+  partsOf,
   rowsOf,
   type SalesRow,
-  SEEN_DAYS,
   slots,
   type Sold,
   soldIn,
@@ -70,9 +69,8 @@ export function SalesReport({ admin, place, dates, picker }: ReportProps) {
   const { today, range, mode, compared, uneven, row } = dates;
   const [by, setBy] = useUrlParam<By | ''>('por', parseBy, '');
   const unit = chartUnit(range);
-  const tooLong = daysIn(range) > SEEN_DAYS;
-  const asked = tooLong ? [] : slots(range);
-  const ask = (r: DateRange, group: Group = 'hour'): Promise<Answer> =>
+  const asked = slots(range);
+  const ask = (r: DateRange, group: Group | 'day'): Promise<Answer> =>
     api.call('getSalesReport', {
       query: {
         group_by: group,
@@ -82,34 +80,30 @@ export function SalesReport({ admin, place, dates, picker }: ReportProps) {
         ...(place === '' ? {} : { location_id: place }),
       },
     });
-  // any group has the days' total; the hours are the lightest answer
-  const totals = async (ranges: readonly DateRange[]) =>
-    (await inBatches(ranges, (r) => ask(r))).map(soldIn);
+  // one request for the period: the days, added into the points of the chart and the table
+  const totals = async () => partsOf(await ask(range, 'day'), asked);
 
   const key = [range.start, range.end, place].join(':');
-  const main = useServerData(
-    async () => ({ key, parts: await totals(asked) }),
-    key,
-    onExpired,
-    T.error,
-  );
+  const main = useServerData(async () => ({ key, parts: await totals() }), key, onExpired, T.error);
   const parts = main.data?.key === key ? main.data.parts : null;
 
   // the compared period is read apart, so turning it on or off never takes the figures away
-  const beforeLong = daysIn(compared) > SEEN_DAYS;
-  const compares = mode !== null && !tooLong && !beforeLong;
+  const compares = mode !== null;
   const beforeKey = compares ? [key, compared.start, compared.end].join(':') : '';
   const past = useServerData(
     async () => {
       if (!compares) return null;
-      const { points, rest } = comparedSlots(asked, compared);
-      const placed = points.filter((p) => p !== null);
-      const found = await totals([...placed, ...rest]);
+      const dates = comparedSlots(asked, compared);
+      const answer = await ask(compared, 'day');
+      const found = partsOf(
+        answer,
+        dates.filter((d) => d !== null),
+      );
       return {
         key: beforeKey,
-        all: added(found),
-        points: points.map((p) => (p === null ? null : (found[placed.indexOf(p)] ?? null))),
-        dates: points,
+        all: soldIn(answer),
+        points: dates.map((d) => (d === null ? null : (found.shift() ?? null))),
+        dates,
       };
     },
     beforeKey,
@@ -119,13 +113,11 @@ export function SalesReport({ admin, place, dates, picker }: ReportProps) {
   const before = compares && past.data?.key === beforeKey ? past.data : null;
   const noData = before !== null && before.all.tickets === 0 && before.all.sales === 0;
   const note =
-    mode !== null && !tooLong && beforeLong
-      ? T.tooLongBefore(SEEN_DAYS)
-      : before === null
-        ? null
-        : noData
-          ? F.gap['no-data'](datesText(compared))
-          : uneven && F.before.days(...uneven);
+    before === null
+      ? null
+      : noData
+        ? F.gap['no-data'](datesText(compared))
+        : uneven && F.before.days(...uneven);
 
   const sold = parts && added(parts);
   const comparing = compares && past.failed === null ? { all: before?.all ?? null, noData } : null;
@@ -134,83 +126,75 @@ export function SalesReport({ admin, place, dates, picker }: ReportProps) {
       <DateRow today={today} period={row.period} compare={{ ...row.compare, note }}>
         {picker}
       </DateRow>
-      {tooLong ? (
-        <p className="sales-limit">{T.tooLong(SEEN_DAYS)}</p>
+      {parts === null || sold === null ? (
+        main.failed === null ? (
+          <Loading />
+        ) : (
+          <Failed text={main.failed} onRetry={main.reload} />
+        )
       ) : (
         <>
-          {parts === null || sold === null ? (
-            main.failed === null ? (
-              <Loading />
-            ) : (
-              <Failed text={main.failed} onRetry={main.reload} />
-            )
-          ) : (
-            <>
-              <Figures now={sold} before={comparing} days={uneven} />
-              {compares && past.failed !== null && (
-                <Failed text={past.failed} onRetry={past.reload} />
-              )}
-              {parts.length > 1 && sold.tickets > 0 && (
-                <Charts
-                  key={key}
-                  slots={asked}
-                  parts={parts}
-                  unit={unit}
-                  today={today}
-                  before={noData ? null : before}
-                />
-              )}
-            </>
+          <Figures now={sold} before={comparing} days={uneven} />
+          {compares && past.failed !== null && <Failed text={past.failed} onRetry={past.reload} />}
+          {parts.length > 1 && sold.tickets > 0 && (
+            <Charts
+              key={key}
+              slots={asked}
+              parts={parts}
+              unit={unit}
+              today={today}
+              before={noData ? null : before}
+            />
           )}
-          <section className="card card-glass sales-by">
-            <div className="sales-by-head">
-              <h2 id="sales-by">{T.by}</h2>
-              <SlideTabs
-                label={T.by}
-                options={[
-                  { value: '' as const, label: T.units[unit] },
-                  ...BYS.map((value) => ({ value, label: T.groups[BY[value]] })),
-                ]}
-                value={by}
-                onChange={setBy}
-              />
-            </div>
-            {by !== '' && daysIn(range) > ASK_DAYS ? (
-              <p className="sales-limit">{T.tooLongBy(BY[by], ASK_DAYS)}</p>
-            ) : (
-              parts !== null &&
-              sold !== null &&
-              (by !== '' ? (
-                <Grouped
-                  key={by}
-                  group={BY[by]}
-                  sold={sold}
-                  ask={() => ask(range, BY[by])}
-                  askSold={() => totals(asked)}
-                  onSold={(next) => {
-                    main.change((d) => (d.key === key ? { key, parts: next } : d));
-                    // it may share days with the period, or have got the same late bills
-                    if (compares) past.reload();
-                  }}
-                  onExpired={onExpired}
-                />
-              ) : (
-                <SalesTable
-                  name={T.units[unit]}
-                  count={T.tickets}
-                  rows={periodLabels(asked, unit, today).map((name, i) => ({
-                    key: asked[i]?.start ?? name,
-                    name,
-                    count: countText(parts[i]?.tickets ?? 0),
-                    sales: parts[i]?.sales ?? 0,
-                  }))}
-                  total={{ count: countText(sold.tickets), sales: sold.sales }}
-                />
-              ))
-            )}
-          </section>
         </>
       )}
+      <section className="card card-glass sales-by">
+        <div className="sales-by-head">
+          <h2 id="sales-by">{T.by}</h2>
+          <SlideTabs
+            label={T.by}
+            options={[
+              { value: '' as const, label: T.units[unit] },
+              ...BYS.map((value) => ({ value, label: T.groups[BY[value]] })),
+            ]}
+            value={by}
+            onChange={setBy}
+          />
+        </div>
+        {by !== '' && daysIn(range) > ASK_DAYS ? (
+          <p className="sales-limit">{T.tooLongBy(BY[by], ASK_DAYS)}</p>
+        ) : (
+          parts !== null &&
+          sold !== null &&
+          (by !== '' ? (
+            <Grouped
+              key={by}
+              group={BY[by]}
+              sold={sold}
+              ask={() => ask(range, BY[by])}
+              askSold={totals}
+              onSold={(next) => {
+                main.change((d) => (d.key === key ? { key, parts: next } : d));
+                // it may share days with the period, or have got the same late bills
+                if (compares) past.reload();
+              }}
+              onExpired={onExpired}
+            />
+          ) : (
+            <SalesTable
+              name={T.units[unit]}
+              count={T.tickets}
+              rows={periodLabels(asked, unit, today).map((name, i) => ({
+                key: asked[i]?.start ?? name,
+                name,
+                count: countText(parts[i]?.tickets ?? 0),
+                sales: parts[i]?.sales ?? 0,
+              }))}
+              total={{ count: countText(sold.tickets), sales: sold.sales }}
+            />
+          ))
+        )}
+      </section>
     </div>
   );
 }
@@ -371,7 +355,7 @@ function Charts({
 const TRIES = 3;
 
 /**
- * The API answers each grouping for up to a week. If a bill closed or a refund came in
+ * By hour, dish, waiter or method the API answers up to a week. If a bill closed or a refund came in
  * since the figures loaded, read them again (`onSold`) so the page shows one total. When the
  * figures are the newer ones, the table is read again, once each time they change: never a loop.
  * Changing dates removes the old table while the new figures load.

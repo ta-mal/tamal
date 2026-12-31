@@ -560,7 +560,7 @@ class SalesGroupBy(StrEnum):
 
 
 class SalesRow(Model):
-    key: str
+    key: str = Field(description="For day, the business date (`2026-12-27`), as `label`.")
     label: str
     units: Qty | None = Field(
         default=None,
