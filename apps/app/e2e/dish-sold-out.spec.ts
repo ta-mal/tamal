@@ -151,14 +151,30 @@ test.describe('a dish sold out from the tablet (#1244)', () => {
     const id = await makeDish(page, name);
     try {
       const a = await tablet(browser, baseURL, name);
-      const box = await face(a, name).boundingBox();
-      if (box === null) throw new Error('The dish has no box.');
-      await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await a.mouse.down();
-      await a.waitForTimeout(1_000);
-      await a.mouse.up();
+      // Other tests add and take away dishes of the shared menu: a dish that moved during the
+      // press was not the one pressed all along, so only a press where it stayed put counts.
+      const where = async () => {
+        const now = await face(a, name).boundingBox();
+        if (now === null) throw new Error('The dish has no box.');
+        return now;
+      };
+      let box = await where();
+      for (let left = 5; ; left -= 1) {
+        await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await a.mouse.down();
+        await a.waitForTimeout(1_000);
+        await a.mouse.up();
+        const after = await where();
+        const stayed = after.x === box.x && after.y === box.y;
+        box = after;
+        if (stayed) break;
+        expect(left, 'the dish never stayed put for a whole press').toBeGreaterThan(1);
+        // What moved under the mouse may have opened its own sheet: not this dish's.
+        if ((await sheet(a).count()) > 0) await a.keyboard.press('Escape');
+        await expect(sheet(a)).toHaveCount(0);
+      }
       // A slow click is a tap: the dish is added, and nothing else opened.
-      await expect(a.getByText('El pedido está vacío')).toHaveCount(0);
+      await expect(a.locator('.pos-tline', { hasText: name })).toBeVisible();
       await expect(sheet(a)).toHaveCount(0);
       await a.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
       await a.waitForTimeout(700);

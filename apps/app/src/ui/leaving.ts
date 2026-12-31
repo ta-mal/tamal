@@ -19,6 +19,9 @@ export function pictureOf(element: HTMLElement): HTMLElement {
   picture.querySelectorAll('*').forEach((copy, n) => {
     const original = originals[n];
     if (original === undefined) return;
+    // a secret never travels in a copy; as many dots are seen
+    if (copy instanceof HTMLInputElement && copy.type === 'password')
+      copy.value = '•'.repeat(copy.value.length);
     if (copy instanceof HTMLSelectElement && original instanceof HTMLSelectElement)
       copy.selectedIndex = original.selectedIndex;
     const { scrollTop, scrollLeft } = original;

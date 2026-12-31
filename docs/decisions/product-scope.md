@@ -6,6 +6,7 @@ Owner: both founders.
 
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
+- 2026-12-30: #2237 (in progress, branch `TM-2237`): Reportes adds Forma de pago and aligns Platillo with the sales total.
 - 2026-12-30: Finanzas flags missing payroll in either period and keeps the signed profit difference in neutral text (#2234, on main once its PR merges).
 - 2026-12-30: Reportes in the office has Ventas (sales, bills, average ticket) and Cortes under the same dates as Finanzas (TM-2062, on main once its PR merges); no "Forma de pago" and at most 92 days until the API answers by payment and by day.
 - 2026-12-25: Cuenta and Cobrado tell the waiter what to do when a guest asks for a factura (#1558, on main once PR #1561 merges); the real flow is the CFDI epic #215.
@@ -28,6 +29,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: the inventory "Existencias" screen (stock by storage area, "Bajo mínimo" filter, movements per ingredient) is on main once TM-185's first PR merges; tablet access and movements for the kitchen (#851) remain on #185.
 - 2026-12-15: "Existencias" also opens on a PIN tablet for sessions that hold `inventory.read` (stock without costs); movements by date and movements for the kitchen (#851) remain on #185.
 - 2026-12-16: "Enviar" returns to Mesas with a toast, can send only some dishes, asks before leaving with unsent dishes and asks "¿Salió la comanda?" after a printer timeout (#1038, on main once its PR merges); rerouting to another printer, rush and the rail's Mesas warning remain on #1038.
+- 2026-12-30: Personal, Salón y mesas, Estaciones, Dispositivos, Impresoras and Ajustes have the redesign: what is added or changed opens in a panel, and a table's panel has its seats, its order and its QR code (#2071, on main once its PR merges).
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
 - 2026-12-14: pay-at-table QR is in launch scope (M2), decided by ERMO after meeting Arturo; epic TM-868, plan `docs/tamal/09-pay-at-table.md` (on main once TM-868's plan PR merges). Its twelve questions have recommended defaults, proposed (entries below). Nothing built; no provider account exists. Waiting on the founder steps of TM-868 (Stripe sales' answer, platform account, lawyer's check of the 2026-12-02 CNBV/Banxico rules).
@@ -71,6 +73,17 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ## Decisions
 
+### 2026-12-30 · Reportes by payment method and dish (TM-2237)
+
+- Status: active
+- Decided by: Arturo (issue #2237, "Decisiones que aplican", separate tips and the refund date, and in chat on 2026-12-30 for "Vendidos"). The tablet behavior is proposed.
+- Why: owners need sales by payment method and the same sales total in every table.
+- What it means:
+  - Point 5 of [TM-2062](#2026-12-30--reportes-ventas-and-cortes-by-dates-tm-2062) changes. Reportes offers "Forma de pago" for up to seven days with a separate "Propina" column.
+  - Point 7 changes. "Platillo" now counts refunds on their own business date, like the sales total. "Vendidos" counts paid units sold in the selected dates less returns of those units in the same period. Refunding an earlier sale changes only the amount.
+  - (proposed) Installed tablets keep the original "Lo más vendido hoy" ranking.
+- Links: [#2237](https://github.com/ta-mal/tamal/issues/2237), [money rules](money.md#2026-12-30--sales-by-payment-method-and-the-day-of-a-dish-refund-tm-2237).
+
 ### 2026-12-30 · Finanzas warns of missing payroll when comparing periods (TM-2234)
 
 - Status: active
@@ -82,6 +95,28 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   3. (proposed) The board and “Cuenta completa” keep the signed profit difference without green or red while either period lacks payroll.
   4. (proposed) When missing costs limit the comparison to sales, only the costs notice appears.
 - Links: #2234, #2059, `apps/app/src/modules/erp/finance/periods.ts`, `apps/app/e2e/finance-compare.spec.ts`.
+
+### 2026-12-30 · Personal and the pages of "Más" in panels (TM-2071)
+
+- Status: proposed; ERMO has not reviewed it
+- Decided by: Arturo (2026-12-30, in chat, recorded by his agent): the true words about a table's code, and that "Imprimir códigos" asks before it closes
+- Recorded by: ticket #2071 (Arturo), built by his agent, for the rest
+- Why: these pages had a form open inside the page for each thing, and leaving could drop what was typed or a table's QR code.
+- What it means:
+  - A person, an area, a table, a station and a printer are added and changed in a `SlidePanel`. Archiving and "Dar de baja" keep asking where they were.
+  - A table is a tile; its panel has number and seats, Subir and Bajar, its QR code and "Archivar mesa".
+  - A table's panel shows its code, with its own "Imprimir", while the page holds it: until the person leaves Salón y mesas or changes the location. To print one table again, open it again: the other tables' codes are not touched. Every way of closing with a code on screen asks first and says so, and saving the table keeps the panel open.
+  - A code that this page may have killed is dropped, not shown: when it is turned off, and when the answer to a new code or to turning it off is lost. One that another person replaced meanwhile is not noticed.
+  - "Imprimir códigos" prints every table of the location. It uses the codes that the page holds and makes new ones for the rest; if some of those already had a code, it asks first and says how many will stop working. No text says "una sola vez".
+  - Closing "Imprimir códigos" (its button, Escape, Back, a tap outside) asks first, each time, while it has codes.
+  - Ajustes asks before leaving with something typed: another page, Salir, the system Back, a reload. "Volver sin guardar" leaves at once, as its name says. It asked nothing before.
+  - A write with no answer says that nobody knows if it was stored, locks its fields and sends the same request again.
+  - One write at a time in a panel: nothing is archived, and no code is made, while the form is being saved.
+  - A panel with something typed saves over the row that it showed, even if the list under it was read again: another person's change is told before it is replaced.
+  - Settings saved while a type of expense or a colour is open over the page leave the person there.
+  - A change refused because someone else saved first keeps what was typed (before, Personal closed the form and Ajustes read everything again over it).
+  - Below 1100 px Ajustes has two views at its top, "Restaurante" and "Tipos de gasto y colores".
+- Links: https://github.com/ta-mal/tamal/issues/2071
 
 ### 2026-12-30 · A dish's recipe and its cost in the dish's panel (#2066)
 

@@ -24,6 +24,10 @@ async function openFloor(page: Page): Promise<void> {
   await expect(page.getByText('Cargando el salón…')).toHaveCount(0);
 }
 
+/** A table on the floor: its panel has the QR code (#2071). */
+const tile = (page: Page, label: string) =>
+  page.getByRole('button', { name: new RegExp(`^Mesa ${label}( |$)`) });
+
 /** This browser's table of a pair (see above). */
 const mine = (project: string, pair: [string, string]) =>
   project === 'firefox' ? pair[1] : pair[0];
@@ -36,7 +40,10 @@ async function tokenOf(response: Response): Promise<Token> {
 
 /** The dark squares of the QR on screen, as the app drew them. */
 async function drawn(page: Page, what: string): Promise<string> {
-  const path = page.getByRole('img', { name: `Código QR de ${what}` }).locator('path');
+  const path = page
+    .getByRole('dialog')
+    .getByRole('img', { name: `Código QR de ${what}` })
+    .locator('path');
   return (await path.getAttribute('d')) ?? '';
 }
 
@@ -47,10 +54,9 @@ test.describe('table QR codes (#873)', () => {
     const label = mine(info.project.name, ['2', '3']);
     const what = `mesa ${label}`;
     await openFloor(page);
-    const button = page.getByRole('button', { name: `Código QR de ${what}`, exact: true });
-    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    const button = tile(page, label);
     await button.click();
-    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('dialog', { name: `Mesa ${label}`, exact: true })).toBeVisible();
     // A fresh mock has no code here. A mock that served an earlier run has one the screen
     // cannot show again, and the first code of this test is then a rotation.
     const first_ = page.getByRole('button', { name: 'Generar código' });
@@ -73,7 +79,7 @@ test.describe('table QR codes (#873)', () => {
       ),
     ).toBeVisible();
     await expect(page.getByRole('img', { name: `Código QR de ${what}` })).toBeVisible();
-    await expect(page.getByText('tamal.app', { exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('tamal.app', { exact: true })).toBeVisible();
     const before = await drawn(page, what);
     // It is the QR of the address the server gave.
     expect(before).toBe(qrPath(first.url).path);
@@ -125,7 +131,7 @@ test.describe('table QR codes (#873)', () => {
     const label = mine(info.project.name, ['5', '6']);
     const what = `mesa ${label}`;
     await openFloor(page);
-    await page.getByRole('button', { name: `Código QR de ${what}`, exact: true }).click();
+    await tile(page, label).click();
     // #1754: as above, a mock that served an earlier run (or a test that stopped before its
     // "Desactivar") may hold a code here already: this test's code is then a rotation.
     const first_ = page.getByRole('button', { name: 'Generar código' });
@@ -140,7 +146,7 @@ test.describe('table QR codes (#873)', () => {
 
     // Reload: the server shows a token once, so the screen only knows the table has one.
     await openFloor(page);
-    await page.getByRole('button', { name: `Código QR de ${what}`, exact: true }).click();
+    await tile(page, label).click();
     await expect(page.getByRole('img', { name: `Código QR de ${what}` })).toHaveCount(0);
     await expect(
       page.getByText('Por seguridad no se puede volver a mostrar', { exact: false }),
@@ -154,11 +160,7 @@ test.describe('table QR codes (#873)', () => {
     await page.getByRole('button', { name: 'Sí, desactivar' }).click();
     await sent;
     await expect(page.getByText(`Código de Mesa ${label} desactivado.`)).toBeVisible();
-    // Back to the table's own button, and it has no code now.
-    await expect(
-      page.getByRole('button', { name: `Código QR de ${what}`, exact: true }),
-    ).toBeFocused();
-    await page.getByRole('button', { name: `Código QR de ${what}`, exact: true }).click();
+    // The panel stays, and the table has no code now.
     await expect(page.getByText('Esta mesa todavía no tiene código QR.')).toBeVisible();
   });
 
@@ -192,7 +194,7 @@ test.describe('table QR codes (#873)', () => {
       };
     });
     await openFloor(page);
-    const rows = await page.locator('li.tablet-row').count();
+    const rows = await page.locator('li.table-tile:not(.table-tile-new)').count();
     expect(rows).toBeGreaterThan(1);
 
     await page.getByRole('button', { name: 'Imprimir códigos' }).click();
@@ -225,8 +227,9 @@ test.describe('table QR codes (#873)', () => {
     const axe = await new AxeBuilder({ page }).include('.qr-sheet').analyze();
     expect(axe.violations).toEqual([]);
 
-    // Making them again is not needed: the codes are in hand. Escape closes the sheet.
+    // Making them again is not needed: the codes are in hand. Escape asks first (#2071).
     await page.keyboard.press('Escape');
+    await sheet.getByRole('button', { name: 'Cerrar códigos' }).click();
     await expect(sheet).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toBeFocused();
     await page.getByRole('button', { name: 'Imprimir códigos' }).click();
@@ -243,9 +246,7 @@ test.describe('table QR codes (#873)', () => {
     await openFloor(page);
     await page.getByRole('button', { name: 'Imprimir códigos' }).click();
     await expect(
-      page.getByText(
-        /Para imprimir hay que generar un código nuevo en \d+ mesas que ya tenían uno\./,
-      ),
+      page.getByText(/\d+ ya tienen un código que no se puede volver a mostrar/),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Cancelar' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -281,7 +282,7 @@ test.describe('table QR codes (#873)', () => {
       ),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toBeVisible();
-    await page.getByRole('button', { name: `Código QR de mesa ${label}`, exact: true }).click();
+    await tile(page, label).click();
     const made = page.waitForResponse(isCreate);
     await page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }).click();
     if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
@@ -312,12 +313,10 @@ test.describe('table QR codes (#873)', () => {
     await expect(page.getByText('El pago por QR está encendido en esta sucursal.')).toBeVisible();
     await expect(page.getByText('No se puede ver si')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Código QR de mesa 1', exact: true }),
-    ).toBeVisible();
+    await expect(tile(page, '1')).toBeVisible();
   });
 
-  test('a refused rotation is said in plain words and leaves the old code', async ({
+  test('a rotation with no good answer says nobody knows what became of it', async ({
     page,
   }, info) => {
     const label = mine(info.project.name, ['2', '3']);
@@ -337,13 +336,14 @@ test.describe('table QR codes (#873)', () => {
             },
           }),
     );
-    await page.getByRole('button', { name: `Código QR de mesa ${label}`, exact: true }).click();
+    await tile(page, label).click();
     await page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }).click();
     if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
       await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
     }
     await expect(
-      page.getByRole('alert').getByText('El servicio no responde. Intenta en un momento.'),
+      // A 5xx may have come after the change: nobody knows, and the old code may be dead (#2071).
+      page.getByRole('dialog').getByRole('alert').getByText('No sabemos si se generó'),
     ).toBeVisible();
   });
 });

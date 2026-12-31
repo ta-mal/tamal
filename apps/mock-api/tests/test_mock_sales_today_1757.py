@@ -156,4 +156,80 @@ def test_one_date_without_the_other_is_refused() -> None:
     manager = _bearer(_pin_token(demo.MARISOL))
     answer = client.get(PATH, params={"group_by": "hour", "start": "2026-03-10"}, headers=manager)
     assert answer.status_code == 422, answer.text
-    assert answer.json()["error"]["details"][0]["field"] == "end"
+    assert answer.json()["error"]["details"] == [{"field": "end", "message": "refused"}]
+
+
+def test_refund_of_an_earlier_card_sale_in_reports_and_on_an_installed_tablet() -> None:
+    day = dt.date(2026, 3, 24)
+    later = day + dt.timedelta(days=1)
+    doc = _bill(demo.ANA, _local(day, 16), _local(day, 17))
+    price = doc.lines[0].price
+    data = p.DishRefundData(
+        payment_id=doc.payments[0].id,
+        shift_id=demo.SHIFT,
+        items=[p.RefundItem(line_id=doc.lines[0].id, qty=D(1))],
+        amount=price,
+        tip=0,
+        cycle=0,
+    )
+    refund = p.OrderEvent(
+        id=uuid4(),
+        kind=p.OrderEventKind.dish_refunded,
+        at=_local(later, 13),
+        by=demo.ANA,
+        device_id=demo.DEVICE_2,
+        data=data.model_dump(mode="json"),
+    )
+    _push(doc.model_copy(update={"events": [*doc.events, refund], "updated_at": refund.at}))
+    manager = _pin_token(demo.MARISOL)
+    before = {"start": str(day), "end": str(day)}
+    today = {"start": str(later), "end": str(later)}
+    legacy = _report(manager, group_by="item", **before)
+    assert [(r.units, r.net_sales) for r in legacy.rows] == [(D(1), price)]
+    assert _report(manager, group_by="item", **today).rows == []
+    for group in ("hour", "staff", "payment_method", "item"):
+        query = {"group_by": group}
+        if group == "item":
+            query["item_refunds_by_date"] = "true"
+        old = _report(manager, **query, **before)
+        assert (old.total.net_sales, old.total.dish_refunds) == (2 * price, 0)
+        now = _report(manager, **query, **today)
+        assert [(r.net_sales, r.dish_refunds) for r in now.rows] == [(0, price)]
+        assert now.total.dish_refunds == price
+        if group == "payment_method":
+            assert now.rows[0].label == "Tarjeta"
+
+
+def test_payment_method_enforces_access() -> None:
+    query = {"group_by": "payment_method"}
+    manager = _bearer(_pin_token(demo.MARISOL))
+    assert client.get(PATH, params=query, headers=_bearer(_pin_token(demo.ANA))).status_code == 403
+    assert (
+        client.get(PATH, params={**query, "location_id": str(uuid4())}, headers=manager).status_code
+        == 404
+    )
+
+
+@pytest.mark.parametrize("group", ["hour", "staff", "item", "payment_method"])
+def test_sales_accepts_one_to_seven_business_days_in_order(group: str) -> None:
+    manager = _bearer(_pin_token(demo.MARISOL))
+    query = {"group_by": group, "start": "2026-03-02"}
+    for end in ("2026-03-02", "2026-03-08"):
+        answer = client.get(PATH, params=query | {"end": end}, headers=manager)
+        assert answer.status_code == 200, answer.text
+    for end in ("2026-03-01", "2026-03-09"):
+        answer = client.get(PATH, params=query | {"end": end}, headers=manager)
+        assert answer.status_code == 422, answer.text
+        error = answer.json()["error"]
+        assert error["code"] == "validation_error"
+        assert error["message"] == "The days must be in order and at most 7."
+        assert error["message_es"] == "Pide de 1 a 7 días, la fecha final después de la inicial."
+        assert error["details"] == [{"field": "end", "message": "refused"}]
+
+
+@pytest.mark.parametrize("group", ["day", "category", "channel"])
+def test_sales_refuses_unsupported_groupings(group: str) -> None:
+    manager = _bearer(_pin_token(demo.MARISOL))
+    answer = client.get(PATH, params={"group_by": group}, headers=manager)
+    assert answer.status_code == 422, answer.text
+    assert answer.json()["error"]["details"] == [{"field": "group_by", "message": "refused"}]

@@ -1364,8 +1364,8 @@ day, else the general `card_fee_pct`).
 Today's sales (v0.182.0, #1757, proposed, recommended default "ventas-hoy", waiter loop r36): `GET /v1/reports/sales` takes
 `start` and `end` together, or neither; one alone is `422 validation_error`. With neither, the days are the location's business
 day now: the server's clock in the location's time zone with its `business_day_cutoff` (the corte's boundary, so 1 a.m. is still
-the evening before), never a device's clock; the answer's `start` and `end` name it. For `hour` and `staff`, a caller who can
-see more than one location names one (`location_id`, else `422`). `group_by` `hour` and `staff` are worked out from the POS bills whose server-set
+the evening before), never a device's clock; the answer's `start` and `end` name it. For `hour`, `staff`, `item` and
+`payment_method`, a caller who sees several locations names one (`location_id`, else `422`). `group_by` `hour` and `staff` are worked out from the POS bills whose server-set
 `business_date` is in the days (`tamal_pos_core.day_sales`, held bills included, as on the corte): a closed bill that counts as
 a ticket is a sale of its `totals.total` (no tip). `hour`: one row per local hour a bill closed in, `key` `2026-12-27T23:00`,
 `label` `23:00`, in time order across midnight, no `tips`. `staff`: the bill's total split by who held the table at each payment
@@ -1373,10 +1373,10 @@ a ticket is a sale of its `totals.total` (no tip). `hour`: one row per local hou
 every standing payment of the days' bills to who held the table when it was taken; `key` the person's id, `label` the name; the
 biggest sale first. Rows carry no voids, and a person's row no discounts; the total carries both, and on a day one shift sold
 the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte's. Needs `reports.read`: a manager's PIN session
-reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers `hour` and `staff` for
-at most 7 days and refuses the other groupings with `422` until they are built.
+reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers these four groupings
+for at most 7 days. A longer period or another grouping gets `422`.
 Since TM-1859 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
-permission and location rule ("Lo más vendido hoy" on the tablet): one row per dish (`key` the menu item's id, `label` the
+permission and location rule. By default ("Lo más vendido hoy" on the tablet), one row per dish (`key` the menu item's id, `label` the
 name its latest line was sold under); `units` the units paid for on closed bills that count as tickets (a voided or replaced
 line, the units a courtesy freed, all of a bill a courtesy freed or that was left at $0.00 (#1854's close, a staff meal) and the units a dish refund the rule accepts gave back are
 out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own discount and their share of the bill's out)
@@ -1393,6 +1393,24 @@ the server reads those older bills only for their refunds. `hour`: the local hou
 `tickets` 0, `net_sales` 0). `staff`: who held the table when the payment it gives back was taken (whom that payment's sale is
 credited to), else who held the bill when it closed; rows sort by `net_sales - dish_refunds`. The tip a refund gave back comes
 off the total's `tips` and that waiter's on the refund's day (the corte's `dish_refund_tips`), never below 0.
+
+TM-2237 adds `group_by=payment_method` and the optional query parameter `item_refunds_by_date=true` for `group_by=item`.
+Both follow the same `day_refunds` rule as hour and waiter above. For every row and total, subtract `dish_refunds` from
+`net_sales` once. A refund alone has zero sales and positive refunds. The amount returned excludes tips.
+
+- `payment_method` keys rows by payment method (the corte's Spanish labels). Each standing payment of a closed
+  ticket contributes its `amount`, excluding change and tips. Reversals and QR in review contribute nothing.
+  Payments count in time and id order up to the discounted bill total. `unpaid` ("Sin cobro") appears for a
+  shortfall or for a closed $0 bill (a courtesy) that no standing payment names: one ticket and $0.
+  `tickets` counts each bill once per method that a standing payment names, even when a late discount leaves that
+  payment no sale, and once in the total. A refund follows its `payment_id`.
+  `tips` includes standing payments of open bills too, less tips returned, floored at zero per method and independently
+  for the total, as for waiters.
+- `item` with the flag counts paid units sold in the requested business dates, less units from those sales returned
+  within the same dates. A refund of an earlier bill affects only `dish_refunds`, leaving the period's units intact.
+  The row keeps its sales before refunds. A refund alone has zero units and zero sales. The parts of one whole-bill refund
+  share one list of dishes. Amounts without a reliable dish (over the rule or only some payment parts in the period)
+  go under `unassigned` ("Sin platillo"). Omitting the flag preserves the tablet ranking and totals described above.
 
 Today's voids (#1970, note `changes/contract/TM-1970.md`, proposed, recommended default "anulaciones-del-dia", waiter loop r90): `GET /v1/reports/voids`
 takes `start` and `end` as `GET /v1/reports/sales` does (together or neither; neither is the location's business day now, by
