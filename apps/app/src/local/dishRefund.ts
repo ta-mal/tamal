@@ -35,14 +35,28 @@ export const isWhole = (value: bigint): boolean => value % SCALE === 0n;
 const unitsOf = (value: bigint): number => Number(value / SCALE);
 
 /**
- * What the rule reads of a line: its quantity, its `amounts.net`, whether it counts, and how many
- * of its units a courtesy freed (`Discount.qty`, #1744; none when absent or the whole line).
+ * What the rule reads of a line: its quantity, its `amounts.net`, whether it counts, how many of
+ * its units a courtesy freed (`Discount.qty`, #1744; none when absent or the whole line), and
+ * whether a courtesy freed the whole line (`comped`, #1750).
  */
 export interface LineFact {
   qty: string;
   net: number;
   live: boolean;
   free?: number;
+  comped?: boolean;
+}
+
+/**
+ * #1750 (proposed, "devolver-sin-cortesia"): `qty` of the line, after `done` of it was refunded,
+ * names a unit a courtesy freed: any of a line made free whole, or one past the units paid for (a
+ * refund takes those first). It cost the guest nothing: never offered, and a refund that names it
+ * is over (stored and flagged, never refused). `tamal_pos_core.dish_refund.takes_free`'s twin.
+ */
+function takesFree(line: LineFact, qtyLine: bigint, done: bigint, qty: bigint): boolean {
+  if (line.comped === true) return true;
+  const free = BigInt(line.free ?? 0) * SCALE;
+  return free > 0n && done + qty > qtyLine - free;
 }
 
 /** What the rule reads of a payment: its amount and tip, and whether it was reversed. */
@@ -95,7 +109,8 @@ export function unitShare(
 /**
  * Each refund's amount by the rule and whether it went over, in the order of (`atMs`, id). What a
  * refund that went over asked of a dish is not taken from that dish, so a later honest one still
- * finds it; its money is taken from its payment (it was given back).
+ * finds it; its money is taken from its payment (it was given back). #1750: one over only because
+ * it names a freed unit still takes the units paid for it covers.
  *
  * #1851 (proposed, "devolver-toda"): the parts of one "Devolver toda la cuenta" (the same
  * `whole`) are one refund, worked out where its first part falls: every part names the same
@@ -109,6 +124,18 @@ export function workOut(
   asked: Iterable<Asked>,
 ): Worked[] {
   return work(lines, payments, asked).worked;
+}
+
+/**
+ * Of `qty` of the line after `done`, the units paid for it covers (skeptic review round 1): a
+ * refund that also names a freed unit still uses them up, so they are never given back twice (a
+ * 0.29.0 tablet wrote "2 of 2" for a line with 1 free, honest then). `_paid_part`'s twin.
+ */
+function paidPart(line: LineFact, qtyLine: bigint, done: bigint, qty: bigint): bigint {
+  if (!takesFree(line, qtyLine, done, qty)) return qty;
+  const paid = line.comped === true ? 0n : qtyLine - BigInt(line.free ?? 0) * SCALE;
+  const left = paid - done;
+  return left <= 0n ? 0n : left < qty ? left : qty;
 }
 
 /**
@@ -173,6 +200,7 @@ export function work(
     const lead = group[0];
     if (lead === undefined) continue;
     let over = !group.every((r) => sameDishes(r.items, lead.items));
+    let free = false;
     let computed = 0;
     const took = new Map<string, bigint>();
     for (const item of lead.items) {
@@ -184,12 +212,14 @@ export function work(
         line === undefined || qty === null || qtyLine === null
           ? null
           : unitShare(line, qtyLine, before, qty);
-      if (share === null || qty === null) {
+      if (line === undefined || qtyLine === null || share === null || qty === null) {
         over = true;
         continue;
       }
       computed += share;
-      took.set(item.lineId, (took.get(item.lineId) ?? 0n) + qty);
+      // #1750: the rule gives only what the units paid for are worth
+      free = free || takesFree(line, qtyLine, before, qty);
+      took.set(item.lineId, (took.get(item.lineId) ?? 0n) + paidPart(line, qtyLine, before, qty));
     }
     for (const r of group) {
       const pay = payments.get(r.paymentId);
@@ -207,7 +237,7 @@ export function work(
     }
     if (group.reduce((sum, r) => sum + r.amount, 0) !== computed) over = true;
     if (!over) for (const [id, qty] of took) done.set(id, (done.get(id) ?? 0n) + qty);
-    for (const r of group) worked.push({ id: r.id, computed, over });
+    for (const r of group) worked.push({ id: r.id, computed, over: over || free });
   }
   return { worked, done, left, tipsBack };
 }
@@ -287,6 +317,7 @@ export interface Refund {
   over: boolean;
 }
 
+// TODO: #1785 a courtesy on the whole order frees every line too: read it as `comped`.
 export function factsOf(order: Order): {
   lines: Map<string, LineFact>;
   payments: Map<string, PaymentFact>;
@@ -295,7 +326,13 @@ export function factsOf(order: Order): {
     lines: new Map(
       (order.lines ?? []).map((l) => [
         l.id,
-        { qty: l.qty, net: l.amounts.net, live: counts(l), free: courtesyUnitsOf(l) ?? 0 },
+        {
+          qty: l.qty,
+          net: l.amounts.net,
+          live: counts(l),
+          free: courtesyUnitsOf(l) ?? 0,
+          comped: l.discount?.kind === 'courtesy' && courtesyUnitsOf(l) === null,
+        },
       ]),
     ),
     payments: new Map(
@@ -329,7 +366,10 @@ export function askedOf(order: Order): Asked[] {
   }));
 }
 
-/** #1851: what the order's refunds took of each line, the dishes of a whole bill once. */
+/**
+ * #1851: what the order's refunds took of each line, the dishes of a whole bill once (#1750: what
+ * a new refund finds taken, the units paid for an over-only-because-free refund covers included).
+ */
 function takenOf(order: Order): Map<string, bigint> {
   const asked = askedOf(order);
   if (asked.length === 0) return new Map<string, bigint>();
@@ -386,17 +426,23 @@ export function qtyText(value: bigint): string {
   return decimals === '' ? whole.toString() : `${whole.toString()}.${decimals}`;
 }
 
-/** Each live dish of `order` with something left to refund, in the order's order. */
-// TODO: #1750 leave out the units a courtesy freed once the paid ones are refunded.
+/**
+ * Each live dish of `order` with something left to refund, in the order's order. #1750: never
+ * the units a courtesy freed (they cost nothing): a line made free whole is left out, and a line
+ * with some free offers only the units paid for that are not back yet.
+ */
 export function refundableLines(order: Order): RefundableLine[] {
   const taken = takenOf(order);
+  const { lines } = factsOf(order);
   const out: RefundableLine[] = [];
   for (const line of order.lines ?? []) {
     const qty = micro(line.qty);
-    if (!counts(line) || qty === null || qty <= 0n) continue;
+    const fact = lines.get(line.id);
+    if (!counts(line) || qty === null || qty <= 0n || fact === undefined) continue;
+    if (fact.comped === true) continue;
     const done = taken.get(line.id) ?? 0n;
     if (isWhole(qty)) {
-      const left = qty - done;
+      const left = qty - BigInt(fact.free ?? 0) * SCALE - done;
       if (left <= 0n || !isWhole(left)) continue;
       out.push({ lineId: line.id, unitsLeft: unitsOf(left), whole: false, qtyLeft: qtyText(left) });
     } else if (done === 0n) {
@@ -422,8 +468,9 @@ export function refundAmount(
     const qty = micro(item.qty);
     const qtyLine = line === undefined ? null : micro(line.qty);
     if (line === undefined || qty === null || qtyLine === null) return null;
-    const share = unitShare(line, qtyLine, done.get(item.lineId) ?? 0n, qty);
-    if (share === null) return null;
+    const before = done.get(item.lineId) ?? 0n;
+    const share = unitShare(line, qtyLine, before, qty);
+    if (share === null || takesFree(line, qtyLine, before, qty)) return null;
     total += share;
     done.set(item.lineId, (done.get(item.lineId) ?? 0n) + qty);
   }

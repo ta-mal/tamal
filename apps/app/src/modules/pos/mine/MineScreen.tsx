@@ -8,6 +8,7 @@ import { handedInLine, mineHandIn } from '../../../stringsDollars';
 import { useCajaStamps } from '../cash/ShiftHead';
 import { HandOverNames } from '../floor/HandOverNames';
 import { HandedAwayList } from './HandedAwayList';
+import { ReadyAlertSwitch } from './ReadyAlertSwitch';
 import { usePosContext } from '../PosContext';
 import { orderTitle } from '../orders';
 import { messageOf } from '../useOrderActions';
@@ -294,6 +295,8 @@ export function MineScreen() {
 
       {/* #1806: the tables she handed on, and whose their tips are from now on */}
       <HandedAwayList rows={shift.handedAway} />
+
+      <ReadyAlertSwitch />
 
       <div
         className={

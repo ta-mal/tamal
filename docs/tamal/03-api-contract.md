@@ -1433,7 +1433,8 @@ line, the units a courtesy freed, all of a bill a courtesy freed or that was lef
 out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own discount and their share of the bill's out)
 less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
 (the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,
-to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish.
+to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish, except one over only
+because it names a unit a courtesy freed (#1750): it takes the units paid for it covers.
 Since TM-2030 (proposed, recommended default, waiter loop r105), `hour` and `staff` say the dish refunds too, as the corte's
 "Devoluciones": the total and every row carry `dish_refunds`, and `net_sales` keeps the sale (the corte's), so
 `net_sales - dish_refunds` is the corte's "Venta neta (con IVA)" and the screen's "Vendido", and the rows' add up to the total's.
@@ -2315,6 +2316,7 @@ Everything else is stored and flagged:
 | `sold_out_sent` | happened | Since v0.134.0 (#1626, proposed): a line reached the kitchen while its dish was agotado at the order's location: the server first learned it was sent (new with `sent_at`, or held unsent until this push) and its `sent_at` is at or after the instant of the mark the server holds as the push arrives (`menu_item_location.availability_changed_at`; any send when the mark has no instant). A tablet offline, or one whose menu had not caught up. Stored as sent, never refused; a void of the line changes nothing (the kitchen got it). A join's copies are not checked (the line they copy is, on its own order). Holds nothing. The Cocina screen marks the dish while the menu still holds it agotado. Accepted (proposed, #1639): two tablets sending the same line can end differently by arrival order (a later `sent_at` that arrives first flags the order; the earlier one arriving after it does not clear it). |
 | `hand_over_unverified` | describes | Since v0.127.0 (#1602, proposed): the order has a `waiter_changed` the server does not count toward who held it (marked `unproven`: no PIN session of its maker, or a maker who was neither its `from`, its `to` nor a manager with `pos.reopen`, and not vouched for; or its `from` did not hold the order by the hand-overs counted before it, chained from `opened_by`), or its `assigned_to` is not who the counted ones leave holding it (a reassign with no hand-over). Worked out on every push; it goes when a manager's `event_vouched` makes the history whole. Holds and refuses nothing: card tips follow the counted hand-overs only, and a payout of a tip they leave in doubt is flagged `tip_not_theirs` (`CashMovement.covers_payment_ids`). A `waiter_changed` dated later than the server's clock past the clock skew tolerance is marked `unproven` as it arrives. |
 | `dollar_rate_mismatch` | happened | Since TM-2105 (proposed): a new dollar payment (`Payment.usd`) whose rate is not one the location's dollar rate for the order's business date stood at within the clock skew tolerance of its `created_at` (none set, turned off, an old one), or whose `tendered` is not its dollars' peso value at its own rate (section 5.20). Stored and counted as it came; holds nothing. |
+| `held_on_closed_bill` | describes | Since #2170 (proposed, recommended default, waiter loop r134): a line held "En espera" (`held: true`) that its closed bill did not settle. Either it was sent (`sent_at`) while the order was closed: at or after a `closed` event, or `closed_at`, with no `reopened` event between that close and the send (an older tablet's close; the kitchen may cook for a table that left; a void of the line changes nothing); or the order is `closed` with the line still on hold (unsent, not voided, not superseded: the guests paid for a dish nobody makes; another tablet held it while the pay sheet was open). A closed bill never sends a held dish (5.13). Stored as pushed, never refused. Worked out from the document on every push (the hold, the send, the void, the close and reopen events), so any order of arrival ends the same. Holds nothing: a manager looks. Accepted: the send and the close may be dated by two devices' clocks, so a send just before the close from a tablet whose clock runs ahead can be flagged too. |
 | `table_cash_cleared` | happened | Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect). It tells the device its copy differs (the next pull brings the server's); it holds nothing. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
@@ -3265,7 +3267,11 @@ Since v0.181.0 (#1744, proposed) a courtesy on some of a line's units (`Discount
 its row's `qty` is the units freed and its `amount` the courtesy's own money (without the line's share of
 an order discount), and `courtesies` sums those (case `courtesy_units`). A dish refund (`dish_refunded`)
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
-back nothing (`vectors/dish_refund.json`).
+back nothing (`vectors/dish_refund.json`). #1750 (proposed): a refund that names a freed unit (one past the
+units paid for, or any unit of a line freed whole) is over: stored, never refused, the order flagged
+`sync_conflict`, its corte row marked `over`, and the rule gives the freed unit nothing; a tablet never
+offers it. Unless it is over for another reason too, it still uses up the units paid for it covers, so they are
+never given back twice.
 
 **Discounts on the corte** (since TM-1800, #1800, proposed, "descuentos-en-corte"). `discounts` counts
 every discount of the shift's closed tickets, the courtesies included. `ShiftReport.discount_items` lists
@@ -3447,6 +3453,21 @@ finishes each remake it names in `remake_ids`, and the first ticket of each dish
 `line_ids` and names no remake of in `remake_ids` (then it served that REHACER, not the first
 ticket). So a remake of a dish already served is a dish of its own. Ids count only in their
 canonical spelling. The server stores `remake_ids` as sent and flags nothing for it.
+
+**One ticket per dish, however many tablets tapped "Enviar"** (TM-2126, proposed, recommended
+default, waiter loop r122). Two tablets that send one table's dishes before either pulls the other's
+send leave two `sent` events naming the same line (events are a union by id), while the line keeps
+its earliest `sent_at` and `round_id`. At each station a line is drawn by the earliest `sent` event
+of that station naming it (by the event's `at` to the microsecond, then the smaller id): the send the
+line keeps. A later event draws only the lines no earlier event of its station named, and an event
+whose lines were all named draws nothing: no ticket, no "Adición", no print (a held ticket printed at
+its time, "Reimprimir comanda"). Another station's event is its own (a combo's part, rule 4 below).
+Every screen that makes a kitchen ticket from `sent` events reads it so: Cocina and Barra, "Listas"
+and the table's tile. `tamal_pos_core.kitchen_tickets.ticket_lines` and the tablet's
+`apps/app/src/local/firstSends.ts` read the same cases (`packages/pos-core/tests/vectors/kitchen_tickets.json`).
+No field changes; the server stores both events as before. A slip the second tablet printed at its
+own "Enviar", before it knew of the first send, is not recalled; that tablet says
+"Mesa 6: Ana ya envió esto." when the pull brings the earlier send.
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),
@@ -4301,13 +4322,20 @@ A waiter keeps a dish back from the send (the mains while the starters go): the 
 3. **What the device does**: Enviar sends the dishes not on hold; "Enviar en espera" sends the
    held ones, worked out from the order as saved when the tap's turn comes (a dish let go or added
    just before goes instead, and the note says the held ones are still waiting; Enviar just after
-   the last dish to go was held sends nothing and says so); "Enviar y cobrar" and closing a paid bill send all. Leaving the order asks about
+   the last dish to go was held sends nothing and says so); "Enviar y cobrar" sends all. Since #2170 (proposed, recommended
+   default, waiter loop r134) closing a paid bill sends only the dishes not on hold, and a send never takes a held dish of
+   a closed order: Cobrar and Cuenta on a table with held dishes, when the payment can close the bill (at most one check
+   still owes), ask first ("Hay 2 platillos en espera · $110.00"), and either send them ("Enviar y cobrar") or take them
+   off the bill as unsent lines ("Quitar y cobrar", offered only when every one can come off); "Cobrar sin enviar" is not
+   offered for them. Leaving the order asks about
    unsent dishes not on hold only, and that sheet's Enviar sends those. A changed dish (`replaces_line_id`)
    keeps the hold of the line it replaces; a tap of the same dish is a line of its own, never
    joined to a held one. A join's copy keeps `held` and its clock (a hold the other tablet taps
    after the joining tablet took its copy is not carried over yet, #1719).
-4. **The server** stores and merges it, and never refuses or flags a line for it; the hold says
-   nothing about money, the corte or the kitchen.
+4. **The server** stores and merges it, and never refuses a line for it; the hold says nothing
+   about money or the corte. One flag (#2170): a held line sent while its order was closed, or
+   still on hold on a closed order (`held_on_closed_bill`, section 5.2,
+   `tamal_pos_core.line_hold.on_closed_bill`), is stored as pushed and flagged for a manager.
 5. The tablet reads the same rule (`apps/app/src/local/lineHold.ts`, vectors
    `packages/pos-core/tests/vectors/line_hold.json`).
 
@@ -4433,6 +4461,42 @@ has not gone yet.
 
 Shared cases: `packages/pos-core/tests/vectors/dollars.json` (rounding and corte), read by the
 server's tests and the tablet's.
+
+### 5.23 A station that reads on the Cocina screen (TM-2116, proposed, recommended default "recibe-en-pantalla")
+
+A restaurant that reads its tickets on the Cocina screen and owns no printer heard #1130's "No se
+imprimió ... avísale a cocina a mano" at every send.
+
+1. **The setting.** `Station.receives_on_screen` ("Recibe en pantalla"), off by default. Only
+   `PATCH /v1/stations/{id}` changes it, and that needs `catalog.write` (owner, admin, manager on
+   their own account; never a PIN session). The server refuses anyone else (`403`). Not in
+   `StationCreate`: a station starts off. The real API refuses the field (`422`) until #2124
+   adds its column; nothing is silently dropped.
+2. **The screen says so.** A device showing the Cocina screen sends the station it shows on every
+   pull: `GET /v1/pos/sync/pull?screen_station_id=`. The server notes, per device, that station
+   and its own clock (a clock that went back never moves it back); a pull of that device with
+   another station or none ends its sighting of the old one at once. It is not a change: no
+   cursor moves.
+3. **Every tablet hears it.** Every pull answers `station_screens`: for each station a device
+   still shows, `seen_at`, the server's clock of the latest such pull. The real API keeps only the
+   device's location's active stations (#2124); the mock, whose stations are fixed, keeps any.
+4. **Reached.** `tamal_pos_core.station_screen.screen_reaches` and the tablet's
+   `apps/app/src/local/stationScreens.ts` (vectors `packages/pos-core/tests/vectors/station_screen.json`):
+   a send to a station with no printer on the tablet counts as reached when the setting is on,
+   the tablet is online with its pushes going through (the send goes up, the screen gets it on
+   its next pull; a push the server keeps failing counts as offline here) and `seen_at` is
+   less than 2 minutes before the server's clock (the tablet: its estimate of it, from
+   `server_time`). Then the order returns to Mesas with "enviado a Cocina" and no banner, and the
+   Enviar button's second line says where it goes instead of "Sin impresora".
+5. **Otherwise, #1130 as before.** No screen for 2 minutes, the setting off, the tablet offline,
+   or the server's clock not known yet since the app started: the lines are marked sent and the
+   waiter gets "avísale a cocina a mano". A printer that fails (`paper_out`, `offline`,
+   `cover_open`, `timeout`) keeps its banner and Reimprimir whatever the setting: it is something
+   to fix.
+
+Nothing is stored on the order: a send with no printer records no `print_failed` either way, so
+the order's documents are the same as before. An older app ignores both fields and keeps #1130's
+warning.
 
 ## 6. Alert data
 

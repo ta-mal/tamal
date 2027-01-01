@@ -996,6 +996,15 @@ class SyncFlag(StrEnum):
     # dish that comes back does not clear it) and holds nothing. Shown to the kitchen (Cocina)
     # and managers, never to the waiter.
     sold_out_sent = "sold_out_sent"
+    # Since #2170 (proposed, recommended default, waiter loop r134): a line held "En espera"
+    # (`OrderLine.held`) that a closed bill did not settle. Either it was sent (`sent_at`) while
+    # the order was closed: at or after a `closed` event (or `closed_at`) with no `reopened` event
+    # between the two (an older tablet's close; the kitchen may cook for a table that left); or
+    # the order is closed with it still on the bill, unsent (not voided, not superseded): the
+    # guests paid for a dish nobody makes. A closed bill never sends a held dish (Cobrar asks
+    # first: "Enviar y cobrar" or "Quitar y cobrar"). Stored as pushed, never refused; worked out
+    # from the document on every push and holds nothing: a manager looks.
+    held_on_closed_bill = "held_on_closed_bill"
     # Since TM-2105 (proposed): a new dollar payment (`Payment.usd`) whose `usd.rate` is not a
     # rate the location's dollar rate for the order's `business_date` stood at within the clock
     # skew tolerance of the payment's `created_at` (none set, turned off, or another such as an
