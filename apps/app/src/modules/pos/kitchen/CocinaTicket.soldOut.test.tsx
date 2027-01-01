@@ -21,6 +21,7 @@ const lineView = (id: string, name: string, extra: Partial<KitchenLineView>): Ki
   done: false,
   doneBy: [],
   plates: 4,
+  change: null,
   ...extra,
 });
 
@@ -41,6 +42,7 @@ const ticket = (lines: KitchenLineView[]): KitchenTicketView => ({
   remakeIds: [],
   remake: null,
   pickupMs: null,
+  noteNewAt: null,
 });
 
 const html = (view: KitchenTicketView) =>
@@ -56,6 +58,8 @@ const html = (view: KitchenTicketView) =>
       nameOf={(staffId) => (staffId === 'ana' ? 'Ana' : 'Alguien')}
       canVouch={false}
       checking={false}
+      noteNew={false}
+      onNoteSeen={() => undefined}
       onDish={() => undefined}
       onReady={() => undefined}
       onCheck={() => undefined}

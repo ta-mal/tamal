@@ -848,7 +848,7 @@ export interface ShiftClose {
   at: string;
   /** Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, `counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One that does not check is stored, held and flagged `identity_unverified`. */
   authorization_proof?: string | null;
-  /** Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by the closer or by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0. */
+  /** Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Since TM-2264 (proposed, "recuento-marcado"): the closer herself, when the server's staff records show no other active person of the location with a PIN who may reopen and she may reopen; the recount then stands and the corte says so. Allowed by herself otherwise, the shift is refused `needs_second_manager` and nothing of it is stored. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0. */
   authorized_by?: string | null;
   by: string;
   counted?: DenominationCount[];
@@ -2925,6 +2925,33 @@ export interface OrderSummary {
   voided_lines: number;
 }
 
+/**
+ * Since TM-2168 (proposed, recommended default; #1991): one closed bill of the shift's sales
+ * that still owes: a dish another tablet rang after the bill was charged and closed (the server
+ * keeps it and flags the order `sync_conflict`, 5.3), or a take-out handed out with "Entregar
+ * sin cobrar". Its sale counts in `net_sales`; only what was paid is in the money. Read as the
+ * order is now, so a bill charged later drops off a reprint.
+ */
+export interface OwingOrder {
+  channel: OrderChannel;
+  /** The order's `closed_at`. */
+  closed_at?: string | null;
+  /** The order's `totals.due` now, above 0. */
+  due: Centavos;
+  folio: string;
+  /** A take-out with a `picked_up` event: it went to its guest unpaid. */
+  handed_out?: boolean;
+  /** The order's, as it is now. */
+  name?: string | null;
+  order_id: string;
+  /** The order's `totals.paid` now. */
+  paid: Centavos;
+  /** The order's, as it is now. */
+  table_label?: string | null;
+  /** The order's `totals.total` now. */
+  total: Centavos;
+}
+
 export interface PageAlert {
   items: Alert[];
   next_cursor?: string | null;
@@ -4022,10 +4049,12 @@ export interface PurchaseUpdate {
 export type PushEntity = 'pin_session' | 'order' | 'shift' | 'cash_movement';
 export type PushOutcome = 'applied' | 'merged' | 'unchanged' | 'rejected';
 /**
- * Why a pushed document was not stored. Each one is a bug in the client or a device in
- * the wrong place, never a sale the server did not like.
+ * Why a pushed document was not stored. Each one is a bug in the client, a device in the
+ * wrong place or a manager's act the server does not allow yet, never a sale the server did
+ * not like.
  */
-export type PushRejection = 'wrong_location' | 'wrong_device' | 'out_of_range' | 'invalid';
+export type PushRejection =
+  'wrong_location' | 'wrong_device' | 'out_of_range' | 'invalid' | 'needs_second_manager';
 /**
  * The envelope is checked strictly: an error in it, or a document with no readable `id`,
  * answers 422 for the whole push. Each document is then checked on its own: one that does
@@ -4611,6 +4640,19 @@ export interface ShiftReport {
   orders_cancelled: number;
   orders_closed: number;
   orders_reopened: number;
+  /**
+   * Since TM-2168 (proposed; #1991): the shift's closed bills that still owe (`OwingOrder`), by `closed_at` then id. Printed "Cuentas cerradas con saldo". At most 50, the biggest `due` kept, listed in order; `owing_orders_count` counts every one.
+   * @maxItems 50
+   */
+  owing_orders?: OwingOrder[];
+  /**
+   * Since TM-2168: how many such bills, listed or not.
+   * @minimum 0
+   * @maximum 9999
+   */
+  owing_orders_count?: number;
+  /** Since TM-2168: the `due` of every such bill, listed or not. Already in `net_sales`; in no sum of the money. */
+  owing_orders_due?: Centavos;
   /**
    * Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too. Since v0.12 (#384) at most 50, the biggest `amount`, then the earliest; `paid_into_closed_omitted` counts the rest.
    * @maxItems 50
