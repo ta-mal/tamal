@@ -1,7 +1,7 @@
 """#1829 (proposed, recommended default "cambiar-forma-de-pago", waiter loop r51): "Cambiar forma
 de pago" on a closed bill, with one manager's PIN and no reopening.
 
-The tablet adds two facts, never rewriting any (contract section 5.16):
+The tablet adds two facts, never rewriting any (contract section 5.19):
 
 - the payment's `reversal`, with the reason `change_method` and a manager in `authorized_by`
   (the PIN proof is the usual reversal proof, `pin.authorization_message(..., "reversal", ...)`);

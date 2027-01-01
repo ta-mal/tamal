@@ -4328,7 +4328,7 @@ has not gone yet.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
 
-### 5.16 Cambiar forma de pago on a closed bill (#1829, proposed, recommended default "cambiar-forma-de-pago")
+### 5.19 Cambiar forma de pago on a closed bill (#1829, proposed, recommended default "cambiar-forma-de-pago")
 
 A guest paid in cash and then wants to pay by card (or the other way round). Before, a manager
 reopened the bill, reversed the payment and charged again: 17 taps and two PINs. Now one manager's

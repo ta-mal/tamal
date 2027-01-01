@@ -558,7 +558,7 @@ class Payment(Model):
         "`amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's "
         "own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. "
         "Such a whole change is no payment reversed while the order stood closed "
-        "(`sync_conflict`); anything short of it still is (section 5.16). Set once with the "
+        "(`sync_conflict`); anything short of it still is (section 5.19). Set once with the "
         "payment. Null: a payment that replaces none.",
     )
     created_at: AwareDatetime

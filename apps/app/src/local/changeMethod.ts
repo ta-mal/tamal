@@ -8,7 +8,7 @@ import { isBigTipOn, referenceFor, type TakenMethod } from './paymentDocs';
 /**
  * #1829 (proposed, recommended default "cambiar-forma-de-pago", waiter loop r51): "Cambiar forma
  * de pago" on a closed bill, with one manager's PIN and no reopening. Two facts, nothing rewritten
- * (contract section 5.16): the payment's reversal (reason `change_method`, the manager in
+ * (contract section 5.19): the payment's reversal (reason `change_method`, the manager in
  * `authorized_by`; its `at` and `by` say when and who) and a new payment of the same check, amount,
  * tip and drawer with another method, naming the one it replaces (`replaces_payment_id`) and dated
  * its `created_at` (the guest paid then: the day, the waiter's tip and sale stay as they were).
