@@ -16,7 +16,7 @@ describe('the place a lock holds (TM-2046)', () => {
     expect(heldDestination('beto')).toBeNull();
     expect(claimOrder('beto')).toBeNull();
     expect(heldDestination('ana')).toBe('pos.floor');
-    expect(claimOrder('ana')).toBe(ORDER);
+    expect(claimOrder('ana')).toMatchObject(ORDER);
     // handed over once
     expect(claimOrder('ana')).toBeNull();
   });
@@ -27,5 +27,21 @@ describe('the place a lock holds (TM-2046)', () => {
     dropHeld();
     expect(heldDestination('ana')).toBeNull();
     expect(claimOrder('ana')).toBeNull();
+  });
+});
+
+// D27: an idle lock brings the same person back to the order they had open, never to a sheet a
+// tap opened (Cobrar, Dividir, #2168's reopen-to-charge), which could act on a bill twice.
+describe('where an idle lock returns a person (D27, #2168)', () => {
+  it('keeps the order but not the sheet a tap opened on it', () => {
+    noteWhere({
+      order: { orderId: 'o-1', tableId: null, pay: true, split: true, reopenToPay: true },
+    });
+    holdFor('ana');
+    const back = claimOrder('ana');
+    expect(back?.orderId).toBe('o-1');
+    expect(back?.pay).toBe(false);
+    expect(back?.split).toBe(false);
+    expect(back?.reopenToPay).toBe(false);
   });
 });

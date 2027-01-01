@@ -221,6 +221,16 @@ describe('a transfer payment (#173)', () => {
     }
   });
 
+  // TM-1895 (waiter loop r66): one letter ("A") closed the sale; a key has at least 4 characters.
+  it('refuses a key under 4 characters and keeps one of 4', () => {
+    const order = orderOf90();
+    for (const short of ['A', '7', 'AB', 'A1 ', ' 123 ']) {
+      expect(refusal(() => transfer(order, short))).toBe('transfer_reference_invalid');
+    }
+    expect(transfer(order, 'AB12').payments?.[0]?.reference).toBe('AB12');
+    expect(transfer(order, ' 1234 ').payments?.[0]?.reference).toBe('1234');
+  });
+
   it('never keeps a card number or a CLABE, or anything that is not a short key', () => {
     const order = orderOf90();
     for (const bad of [

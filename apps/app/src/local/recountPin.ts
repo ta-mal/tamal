@@ -13,7 +13,13 @@ export { firstCount };
 
 export const RECOUNT_APPROVER = 'pos.reopen';
 
-export type RecountApproval = 'not_needed' | 'approved' | 'missing' | 'not_allowed';
+/**
+ * TM-2264 (proposed, "recuento-marcado"): `self_approved` is the closer who may reopen allowing
+ * her own; it stands only when nobody else with a PIN here may (the server checks that from its
+ * own staff records and refuses the recount otherwise: `needs_second_manager`).
+ */
+export type RecountApproval =
+  'not_needed' | 'approved' | 'missing' | 'not_allowed' | 'self_approved';
 
 /** Only the closer, who saw the result of their own count, needs a manager's PIN. */
 export function recountNeedsManager(recounter: string, closer: string): boolean {
@@ -28,10 +34,8 @@ export function recountApproval(
 ): RecountApproval {
   if (!recountNeedsManager(recounter, closer)) return 'not_needed';
   if (approver === null) return 'missing';
-  if (approver.id === closer || !approver.permissions.includes(RECOUNT_APPROVER)) {
-    return 'not_allowed';
-  }
-  return 'approved';
+  if (!approver.permissions.includes(RECOUNT_APPROVER)) return 'not_allowed';
+  return approver.id === closer ? 'self_approved' : 'approved';
 }
 
 /**
@@ -44,8 +48,10 @@ export function closerOf(shift: Shift): string | null {
 }
 
 /**
- * Whose PIN the tablet offers for this person's recount: everyone who may reopen but the closer.
- * Null: no PIN is needed (not the closer).
+ * Whose PIN the tablet offers for this person's recount: everyone who may reopen but the closer;
+ * TM-2264: when nobody else may and the closer may herself, the closer alone (`recountAlone`).
+ * `reopeners` are the active people with a PIN who may reopen. Null: no PIN is needed (not the
+ * closer).
  */
 export function recountApprovers(
   shift: Shift,
@@ -54,5 +60,21 @@ export function recountApprovers(
 ): readonly PosStaff[] | null {
   const closer = closerOf(shift);
   if (closer === null || !recountNeedsManager(staffId, closer)) return null;
-  return reopeners.filter((p) => p.id !== closer);
+  const others = reopeners.filter((p) => p.id !== closer);
+  return others.length > 0 ? others : reopeners.filter((p) => p.id === closer);
+}
+
+/**
+ * TM-2264 (proposed, "recuento-marcado"): this person closed the shift, may reopen and has a PIN,
+ * and nobody else here with a PIN may: she saves her recount with her own PIN, and the corte says
+ * "Recontado sin segundo gerente". The server decides it again from its own records.
+ */
+export function recountAlone(
+  shift: Shift,
+  staffId: string,
+  reopeners: readonly PosStaff[],
+): boolean {
+  const closer = closerOf(shift);
+  if (closer === null || !recountNeedsManager(staffId, closer)) return false;
+  return reopeners.length > 0 && reopeners.every((p) => p.id === closer);
 }
