@@ -2,7 +2,7 @@
 import type { Role } from '@tamal/api-client';
 import { ADMIN_ES } from './modules/admin/strings';
 import { COSTING_ES } from './modules/costingStrings';
-import type { ModuleGroup, ModuleId } from './modules/types';
+import type { ModuleId } from './modules/types';
 
 interface ModuleText {
   /** Its name in the navigation and at the top of its screen. */
@@ -38,20 +38,14 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
   },
   reports: {
     label: 'Reportes',
-    description: 'Lo que se vendió, pedido por pedido y turno por turno.',
+    description: 'Lo que se vendió y los cortes de caja.',
     sections: {
       sales: {
         label: 'Ventas',
-        description:
-          'Las ventas del periodo, agrupadas por día, por platillo, por mesero o por forma de pago.',
-      },
-      orders: {
-        label: 'Pedidos',
-        description:
-          'Cada pedido con su historial completo: qué se agregó, qué se canceló y quién lo autorizó.',
+        description: 'Las ventas del periodo, por día, por hora, por platillo y por mesero.',
       },
       shifts: {
-        label: 'Turnos de caja',
+        label: 'Cortes',
         description: 'El corte de cada turno: lo que debía haber contra lo que se contó.',
       },
     },
@@ -71,17 +65,6 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
       counts: {
         label: 'Conteos',
         description: 'Lo que faltó cada vez que contaste y cuánto dinero es.',
-      },
-    },
-  },
-  purchasing: {
-    label: 'Compras',
-    description: 'Lo que compras, a quién y a qué precio.',
-    sections: {
-      purchases: {
-        label: 'Compras recibidas',
-        description:
-          'Las compras del restaurante. Se capturan a mano, con la factura (CFDI) o con una foto de la nota.',
       },
     },
   },
@@ -127,14 +110,26 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
   },
   catalog: {
     label: 'Menú',
-    description: 'El menú, el salón y las estaciones que usa el punto de venta.',
+    description: 'Los platillos que vende el punto de venta, con sus modificadores.',
     sections: {
       menu: {
         label: 'Platillos y modificadores',
         description: 'Las categorías, los platillos con su precio y sus modificadores.',
       },
-      floor: { label: 'Salón y mesas', description: 'Las áreas del restaurante y sus mesas.' },
-      stations: { label: 'Estaciones', description: 'Dónde se prepara cada cosa: cocina, barra.' },
+    },
+  },
+  floor: {
+    label: 'Salón y mesas',
+    description: 'Las áreas del restaurante y sus mesas.',
+    sections: {
+      areas: { label: 'Salón y mesas', description: 'Las áreas del restaurante y sus mesas.' },
+    },
+  },
+  stations: {
+    label: 'Estaciones',
+    description: 'Dónde se prepara cada cosa: cocina, barra.',
+    sections: {
+      list: { label: 'Estaciones', description: 'Dónde se prepara cada cosa: cocina, barra.' },
     },
   },
   staff: {
@@ -205,12 +200,6 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
       },
     },
   },
-};
-
-const GROUPS_ES: Readonly<Record<ModuleGroup, string>> = {
-  pos: 'Punto de venta',
-  erp: 'Negocio',
-  admin: 'Administración',
 };
 
 export const ROLE_ES: Record<Role, string> = {
@@ -294,6 +283,14 @@ function elapsedSpokenText(minutes: number): string {
 }
 
 export const S = {
+  /** A panel over the page (`ui/SlidePanel`). */
+  panel: {
+    close: 'Cerrar',
+    leaveTitle: '¿Salir sin guardar?',
+    leaveText: 'Se perderá lo que escribiste.',
+    leave: 'Salir sin guardar',
+    stay: 'Seguir aquí',
+  },
   welcome: {
     title: 'Esta tablet todavía no está vinculada',
     body: 'Pide al gerente que abra Tamal en su teléfono y te muestre el QR para vincularla.',
@@ -528,6 +525,9 @@ export const S = {
       counter: 'Venta rápida',
       delivery: 'A domicilio',
       noTable: 'Sin mesa',
+      // DECISION (proposed, recommended default (waiter loop r71), TM-1907): a guest with no table
+      // is called by the order's number, on Cobrado and on the Cocina ticket.
+      pickup: (number: string) => `Pedido ${number}`,
     },
     elapsed: elapsedText,
     elapsedSpoken: elapsedSpokenText,
@@ -651,9 +651,26 @@ export const S = {
       // DECISION (proposed, 2026-12-14, #727): the closed checks of the last 12 hours, where a
       // manager finds one to reopen.
       closedChecks: 'Cuentas cerradas',
-      closedChecksHint: 'Las últimas 12 horas',
-      closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
+      // DECISION (proposed, recommended default, TM-1844, waiter loop r56): the list keeps 7 days
+      // (was 12 hours) and is searched by table, waiter or total.
+      closedChecksHint: 'Los últimos 7 días',
+      closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en los últimos 7 días.',
+      closedChecksSearch: 'Buscar por mesa, mesero o total',
+      // DECISION (proposed, recommended default (waiter loop r93), #1983): the heading counts
+      // every bill of the 7 days (never just the drawn page), 30 are drawn at a time and "Ver
+      // 30 más" draws the next 30; a list past the read cap says "Más de".
+      closedChecksCount: (count: number, capped: boolean) =>
+        `${capped ? 'Más de ' : ''}${count.toLocaleString('en-US')} ${
+          count === 1 ? 'cuenta' : 'cuentas'
+        } · últimos 7 días`,
+      closedChecksMore: (shown: number, total: number, searching: boolean) =>
+        `Se muestran ${shown.toLocaleString('en-US')} de ${total.toLocaleString('en-US')}${
+          searching ? ' que coinciden' : ''
+        }.`,
+      closedChecksShowMore: (count: number) => `Ver ${String(count)} más`,
+      closedChecksNoMatch: 'Ninguna cuenta coincide con la búsqueda.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      closedOnDay: (day: string, time: string) => `Cerrada el ${day} a las ${time}`,
       // DECISION (approved by ERMO 2026-12-27, waiter loop r49, #1817 "para-llevar-en-mesas"): a
       // take-out paid before pickup waits near the top of Mesas until "Entregar".
       pickupRow: 'Para llevar',
@@ -679,6 +696,8 @@ export const S = {
       pickupHandedOutPart: (name: string) =>
         `${name}: entregado. Una de sus cuentas se reabrió y sigue en Sin mesa.`,
       handedOutAt: (time: string) => `Entregada a las ${time}`,
+      /** #1817 with TM-1844's week: a take-out handed over on an earlier day. */
+      handedOutOnDay: (day: string, time: string) => `Entregada el ${day} a las ${time}`,
       // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
       // owes is marked on its card, so a manager on Mesas sees it without opening it.
       closedDue: (amount: string) => `Falta cobrar ${amount}`,
@@ -693,7 +712,7 @@ export const S = {
       reprintOffline: (folio: string) =>
         `Sin internet: no salió el recibo de ${folio}. Toca Reimprimir recibo cuando vuelva.`,
       noAreasTitle: 'Todavía no hay mesas',
-      noAreasBody: 'Un gerente puede crear las áreas y las mesas en Administración.',
+      noAreasBody: 'Un gerente puede crear las áreas y las mesas en Más, Salón y mesas.',
       noDataTitle: 'Esta tablet aún no tiene las mesas',
       noDataBody: 'Conéctala a internet una vez para descargar las mesas y los pedidos.',
       readFailedTitle: 'No se pudieron abrir las mesas de esta tablet',
@@ -769,6 +788,9 @@ export const S = {
         move: 'Cambiar de mesa',
         merge: 'Unir',
         waiter: 'Cambiar mesero',
+        // DECISION (proposed, recommended default, waiter loop r135, TM-2172): the count of
+        // people can be changed from the table's actions too.
+        guests: 'Personas',
         noLines: 'Todavía no tiene platillos.',
         paidAll: 'Ya está pagada.',
         noSell: 'Tu rol no puede mover ni dividir cuentas.',
@@ -1669,6 +1691,9 @@ export const S = {
       short: (missing: string) => `Faltan ${missing}`,
       confirm: (amount: string) => `Cobrar ${amount}`,
       doneTitle: 'Cobrado',
+      // DECISION (proposed, recommended default (waiter loop r71), TM-1907): the number of a sale
+      // with no table, big on Cobrado.
+      pickupTell: 'Dile este número al cliente.',
       // DECISION (proposed, recommended default, 2026-12-21, #1287): after a whole cash payment
       // closes the check, its taker may take it back for 10 seconds with no PIN.
       undo: {
@@ -2143,6 +2168,23 @@ export const S = {
       billRefundedReview: 'Devuelto · revisar',
       billNow: 'Total actual',
     },
+    // DECISION (proposed, recommended default, TM-1844, waiter loop r56): a closed bill has "Pedir
+    // lo mismo": the waiter picks a table and every dish with its extras and notes comes back as
+    // an unsent order at today's prices. Text: "¿En qué mesa?", "Sin mesa (para llevar)",
+    // "Se copiaron 3 platillos. No se copió: Pozole (agotado).".
+    same: {
+      button: 'Pedir lo mismo',
+      title: '¿En qué mesa?',
+      subtitle: 'Se copian los platillos de esta cuenta, con sus extras y notas, a precios de hoy.',
+      noTable: 'Sin mesa (para llevar)',
+      noFreeTables: 'No hay mesas libres. Puedes pedirlo para llevar.',
+      copied: (n: number) =>
+        n === 1 ? 'Se copió 1 platillo' : `Se copiaron ${String(n)} platillos`,
+      nothing: 'No se copió nada',
+      nothingBecause: (items: string) => `No se copió nada: ${items}`,
+      notCopied: (items: string) => `No se copió: ${items}`,
+      why: { sold_out: 'agotado', gone: 'ya no está en el menú', other: 'no se puede copiar' },
+    },
     // DECISION (proposed, recommended default "devolver-toda", 2026-12-27, #1851, waiter loop
     // r57): a closed bill is given back whole with one reason and one PIN; the sheet says one
     // amount per payment, tip included; a bill worth $0.00 offers neither refunds nor Reabrir.
@@ -2239,6 +2281,15 @@ export const S = {
       // two rows of numbers are told apart: "Personas" and "Asiento".
       guestsAskShort: 'Personas',
       guestsMore: 'Más personas',
+      // DECISION (proposed, recommended default, waiter loop r135, TM-2172): after the first
+      // send the folded title "Mesa 2 · 4 pers." reopens the count as a sheet; with no count a
+      // dashed "+ Personas" chip takes its place.
+      guestsSheet: {
+        title: 'Personas',
+        add: '+ Personas',
+        change: 'Cambiar personas',
+        done: 'Listo',
+      },
       guestsChip: (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`,
       // DECISION (proposed, recommended default, #1246, D5): an order with no table takes an
       // optional name (up to 40 characters, free text), never required. Text: "Nombre
@@ -2945,7 +2996,7 @@ export const S = {
       not_saved:
         'Esta pestaña no guarda los pedidos. Cierra las otras pestañas de Tamal y recarga; si sigue igual, usa Chrome.',
       no_stations:
-        'Este restaurante no tiene estaciones (cocina, barra). Un gerente puede agregarlas en Menú, Estaciones.',
+        'Este restaurante no tiene estaciones (cocina, barra). Un gerente puede agregarlas en Más, Estaciones.',
       device_not_ready: 'La tablet todavía no descarga el menú. Espera un momento.',
       no_open_shift: 'No hay un turno de caja abierto. Abre el turno en Caja antes de cobrar.',
       // DECISION (proposed, recommended default, 2026-12-24, #1449): a waiter's cash is handed to
@@ -3057,6 +3108,16 @@ export const S = {
     loading: 'Cargando los ajustes…',
     loadError: 'No se pudieron cargar los ajustes.',
     saveError: 'No se pudieron guardar los ajustes.',
+    // No answer came: they may be stored.
+    saveUnknown: 'No sabemos si se guardaron los ajustes. Revisa tu conexión e intenta de nuevo.',
+    leftUnknown: 'No sabemos si se guardaron los ajustes. Ábrelos para revisarlos.',
+    leaveSent: 'Lo que escribiste ya se envió, pero todavía no sabemos si se guardó.',
+    saved: 'Ajustes guardados.',
+    alsoChanged: (what: string) =>
+      `También cambió: ${what}. Aquí sigue lo que escribiste; si guardas, se queda lo tuyo.`,
+    views: 'Partes de Ajustes',
+    restaurantView: 'Restaurante',
+    colorsView: 'Tipos de gasto y colores',
     retry: 'Intentar de nuevo',
     iva: 'IVA',
     iva16: '16 % (general)',
@@ -3087,6 +3148,8 @@ export const S = {
     confirmYes: 'Sí, desvincular',
     cancel: 'Cancelar',
     unpaired: (name: string) => `“${name}” quedó desvinculada.`,
+    unpairUnknown: (name: string) =>
+      `No sabemos si “${name}” quedó desvinculada. Revisa la lista e intenta de nuevo.`,
     paired: (name: string) => `“${name}” quedó vinculada.`,
     isNew: 'Nueva',
   },
@@ -3102,11 +3165,12 @@ export const S = {
     empty: 'Todavía no hay platillos. Crea el primero.',
     emptySearch: 'Ningún platillo coincide con lo que buscas.',
     listLabel: 'Platillos del menú',
+    noCategory: 'Sin categoría',
     soldOut: 'Agotado',
-    editTitle: 'Editar platillo',
     createTitle: 'Nuevo platillo',
     name: 'Nombre',
     nameError: 'Escribe un nombre de hasta 120 letras.',
+    nameTaken: 'Ya existe un platillo con ese nombre.',
     category: 'Categoría',
     pickCategory: 'Elige una categoría',
     categoryArchived: (name: string) => `${name} (archivada)`,
@@ -3114,7 +3178,6 @@ export const S = {
     newCategory: 'Nueva categoría',
     newCategoryName: 'Nombre de la categoría nueva',
     price: 'Precio con IVA',
-    priceHint: 'En pesos, por ejemplo 85 u 85.50.',
     // DECISION (proposed, 2026-12-14, TM-820): with several locations, an existing dish's price
     // is edited for "Todas las sucursales" (the default, as before) or for one location. Picking
     // another replaces the price shown with the one that place sells at; the label and the hint
@@ -3147,11 +3210,9 @@ export const S = {
     tax: 'IVA',
     taxDefault: 'Como el restaurante',
     taxOption: (percent: string) => (percent === '0' ? 'Sin IVA (0 %)' : `IVA ${percent} %`),
-    taxHint: 'El precio de arriba ya lleva el IVA incluido.',
     station: 'Estación',
     stationNone: 'Ninguna: no se imprime',
     stationArchived: 'Estación archivada',
-    stationHint: 'Dónde se imprime el ticket de este platillo.',
     // DECISION (proposed, 2026-12-14, TM-743): when the server refuses a dish for every location
     // (a manager limited to one of several), the dish is made for that location and the notice
     // says so.
@@ -3160,39 +3221,89 @@ export const S = {
     // every location's, so it is refused too and the text says who can make it.
     placeNeeded:
       'Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál se venderá.',
-    // DECISION (proposed, 2026-12-14, TM-772): after a refused copy the text says to press
-    // "Duplicar" again (also when "Guardar cambios" is pressed with nothing changed), and the
-    // category text names owners and admins: "Pídele a un dueño o administrador que la cree."
-    placeNeededCopy:
-      'Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál va la copia y presiona “Duplicar” otra vez.',
-    pressDuplicate: 'Para hacer la copia, elige la sucursal y presiona “Duplicar” otra vez.',
-    // DECISION (proposed, 2026-12-14, TM-799): once the location is picked, "Guardar cambios" with
-    // nothing changed says only to press "Duplicar": "Ya elegiste la sucursal. Presiona “Duplicar”
-    // para hacer la copia."
-    pressDuplicatePicked: 'Ya elegiste la sucursal. Presiona “Duplicar” para hacer la copia.',
     placeLabel: 'Sucursal del platillo',
     placePick: 'Elige una sucursal',
     categoryLimited:
       'Una categoría nueva es de todo el restaurante y tu cuenta solo ve algunas sucursales. Pídele a un dueño o administrador que la cree.',
     createdHere: (name: string, place: string) => `“${name}” quedó en el menú, solo en ${place}.`,
-    duplicatedHere: (name: string, place: string) =>
-      `Se creó “${name}”, solo en ${place}. Cámbiale lo que haga falta.`,
     create: 'Crear platillo',
     save: 'Guardar cambios',
     cancel: 'Cancelar',
     nothingChanged: 'No cambiaste nada.',
     duplicate: 'Duplicar',
+    duplicateUnsaved: 'Guarda tus cambios antes de duplicar.',
     archive: 'Archivar',
     archiveTitle: (name: string) => `¿Archivar “${name}”?`,
     archiveBody: 'Ya no se podrá vender, pero sigue en los reportes de lo que ya se vendió.',
     archiveYes: 'Sí, archivar',
     created: (name: string) => `“${name}” quedó en el menú.`,
     saved: (name: string) => `“${name}” se guardó.`,
-    duplicated: (name: string) => `Se creó “${name}”. Cámbiale lo que haga falta.`,
     archived: (name: string) => `“${name}” se archivó.`,
     saveError: 'No se pudo guardar. Intenta de nuevo.',
     changedMeanwhile:
       'Este platillo cambió desde que lo viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
+    noAnswer: 'No llegó la respuesta: puede que sí se haya guardado. Intenta de nuevo.',
+    sentBefore: 'Lo que mandaste antes sí se guardó.',
+    saveOrClose: 'Guarda otra vez para dejarlo como lo ves aquí, o cierra.',
+    restNotSaved: 'Lo demás no se guardó.',
+    restNotRead: 'Lo demás no se guardó. Intenta de nuevo.',
+    unread:
+      'Sigue sin saberse si se guardó lo que mandaste. Intenta de nuevo, o cierra y revísalo en la lista.',
+    markChanged:
+      '“Agotado” cambió desde que abriste el platillo y quedó como está ahora. Revisa y guarda otra vez.',
+    bothChanged:
+      'El platillo y su “Agotado” cambiaron desde que lo viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
+    archivedMeanwhile: (name: string) =>
+      `“${name}” ya no está en el menú: se archivó mientras lo editabas.`,
+    changesNotSaved: 'Tus cambios no se guardaron.',
+    notArchived: 'No se archivó: el platillo sigue en el menú. Intenta de nuevo.',
+    notReread: 'No se pudo leer cómo está el platillo y no se guardó nada. Intenta de nuevo.',
+    panelTabs: 'Secciones del platillo',
+    tabInfo: 'Datos',
+    tabRecipe: 'Receta',
+    // #2066: the recipe and the cost of a dish, in its panel. Facts only: no target, no advice.
+    recipe: {
+      loading: 'Cargando la receta…',
+      loadError: 'No se pudo cargar la receta.',
+      search: 'Agregar insumo',
+      already: 'Ya está en la receta',
+      unpriced: 'Sin precio',
+      usable: (pct: string) => `se aprovecha ${pct} %`,
+      qtyOf: (name: string) => `Cantidad de ${name}`,
+      unitOf: (name: string) => `Unidad de ${name}`,
+      priceOf: (name: string, unit: string) => `Precio de ${name} por ${unit}`,
+      price: 'Precio',
+      portions: 'Porciones que salen',
+      portionsError: 'Escribe cuántas porciones salen.',
+      perPortion: 'por porción',
+      none: 'Sin receta',
+      withCard: 'Utilidad con tarjeta',
+      failed: (why: string) => `La receta no se guardó. ${why}`,
+      priceFailed: (name: string, why: string, recipe: boolean) =>
+        recipe
+          ? `El precio de ${name} y la receta no se guardaron. ${why}`
+          : `El precio de ${name} no se guardó. ${why}`,
+      noAnswer:
+        'No llegó la respuesta de la receta: puede que sí se haya guardado. Intenta de nuevo.',
+      priceNoAnswer: (name: string, recipe: boolean) =>
+        `No llegó la respuesta del precio de ${name}: puede que sí se haya guardado. ${recipe ? 'La receta todavía no se guarda. ' : ''}Intenta de nuevo.`,
+      priceSaved: (name: string, price: string) => `El precio de ${name} se guardó: ${price}.`,
+      review: 'Revisa y guarda otra vez.',
+      costChanged: (cost: string | null) =>
+        `El costo cambió mientras editabas: ahora ${cost === null ? 'está incompleto' : `es ${cost}`}. Revisa y guarda otra vez.`,
+      archivedLine: (name: string) => `${name} está archivado: así no se puede guardar la receta.`,
+      unitGone: (name: string, unit: string) =>
+        `${name} ya no tiene la unidad “${unit}”: así no se puede guardar la receta.`,
+      unread: (what: string) =>
+        `Sigue sin saberse si se guardó ${what}. Intenta de nuevo, o cierra y revísalo después.`,
+      theRecipe: 'la receta',
+      thePrice: (name: string) => `el precio de ${name}`,
+      notRead: 'No se pudo leer cómo está la receta y no se guardó nada. Intenta de nuevo.',
+      changed:
+        'Esta receta cambió desde que la viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
+      priced: (name: string, price: string) =>
+        `${name} ya tiene otro precio: ${price}. Revisa y guarda otra vez.`,
+    },
     tabsLabel: 'Qué quieres editar',
     tabDishes: 'Platillos',
     tabGroups: 'Modificadores',
@@ -3239,12 +3350,11 @@ export const S = {
     groupArchived: 'archivado',
     groupOrder: (n: number) => `Se pregunta en el lugar ${String(n)}`,
     soldOutTitle: 'Agotado',
-    soldOutNow: 'Agotado hoy: no se puede vender.',
-    onSale: 'A la venta.',
+    onSale: 'A la venta',
     markSoldOut: 'Marcar como agotado',
     backOnSale: 'Volver a vender',
     soldOutLocation: 'Sucursal',
-    soldOutChanged: 'Este platillo cambió desde que lo viste. Ya está al día: intenta de nuevo.',
+    soldOutReadError: 'No se pudo leer si está agotado en esa sucursal.',
     soldOutDone: (name: string) => `“${name}” quedó agotado.`,
     backOnSaleDone: (name: string) => `“${name}” se vende otra vez.`,
     // #1967 (proposed, recommended default "agotados", waiter loop r88)
@@ -3305,17 +3415,20 @@ export const S = {
   shell: {
     /** The navigation's name, read by screen readers. */
     nav: 'Secciones',
-    groups: GROUPS_ES,
     more: 'Más',
-    moreTitle: 'Más secciones',
+    /** From the office to the tables, and back to the page that was open. */
+    toPos: 'Punto de venta',
+    back: 'Volver',
+    backLabel: 'Volver a administración',
+    /** The way to the office for who started on the tables (a manager's PIN). */
+    toOffice: 'Negocio',
     pending: 'pendientes',
-    close: 'Cerrar',
     // TM-2140 (proposed, recommended default; waiter loop r127): the first system Back on a place
     exitHint: 'Toca Atrás otra vez para salir',
     building: 'En construcción',
     notYet: 'Esta pantalla todavía no existe. Aquí va a estar:',
     // #1859 (proposed, "mas-vendido"; waiter loop r59): Reportes on a PIN tablet is no dead end
-    reportsOnTablet: 'Reportes completos: en Tamal web (próximamente).',
+    reportsOnTablet: 'Reportes completos: en Tamal web.',
     reportsToday: 'Lo vendido hoy, por hora, por mesero y por platillo, está en Ventas de hoy.',
     reportsOpenToday: 'Ver Ventas de hoy',
     sectionsOf: (module: string) => `Secciones de ${module}`,

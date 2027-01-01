@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ApiClient, type Device, isApiError, type LocationRef } from '@tamal/api-client';
+import { noAnswer } from '../noAnswer';
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
 import {
@@ -183,7 +184,11 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
         gone = true;
       } else {
         const text = problem(error, S.pairing.offline);
-        if (text !== null) setNote({ text, tone: 'error' });
+        if (text !== null)
+          setNote({
+            text: noAnswer(error) ? S.tablets.unpairUnknown(tablet.name) : text,
+            tone: 'error',
+          });
       }
     }
     if (!mounted.current) return;

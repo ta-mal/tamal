@@ -1,6 +1,15 @@
 import { expect, test } from './base';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openOrder, pairByLink } from './helpers';
+import { createDish, openDish, openMenu, said } from './menu-helpers';
+import {
+  floorAsAna,
+  makeDishes,
+  menu as tabletMenu,
+  OWNER,
+  openOwnTable,
+  tapFace,
+  ticket,
+} from './r6-helpers';
 
 /**
  * #158, "a new item appears on a paired POS after the next sync": a dish made in the manager's
@@ -35,17 +44,8 @@ test('a dish made in the menu editor reaches an open tablet on its next sync', a
   });
   try {
     const mp = await manager.newPage();
-    await signInDemo(mp, 'gerente');
-    await navigation(mp).getByRole('button', { name: 'Menú' }).click();
-    // The form's category list comes with the list: opened before it, the select has only
-    // "new category" at index 1 and the dish is never made.
-    await expect(mp.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
-    await mp.getByRole('button', { name: /Nuevo platillo/ }).click();
-    await mp.getByLabel('Nombre', { exact: true }).fill(name);
-    await mp.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
-    await mp.getByLabel('Precio con IVA').fill('64.00');
-    await mp.getByRole('button', { name: 'Crear platillo' }).click();
-    await expect(mp.locator('p[role="status"]')).toContainText(`“${name}” quedó en el menú.`);
+    await openMenu(mp);
+    await createDish(mp, name, '64.00');
   } finally {
     await manager.close();
   }
@@ -53,4 +53,74 @@ test('a dish made in the menu editor reaches an open tablet on its next sync', a
   // The tablet pulls every few seconds: no reload, no new pairing.
   await expect(dish).toBeVisible({ timeout: 30_000 });
   await expect(dish).toContainText('$64.00');
+});
+
+test('a change in the panel reaches an open tablet, and an archived dish keeps its line in the order (C5)', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const name = unique('Huarache');
+  const [id = ''] = await makeDishes(page, [name]);
+  // What each pull told the tablet about this dish, the newest last.
+  const told: Record<string, unknown>[] = [];
+  page.on('response', (answer) => {
+    if (!answer.url().includes('/v1/pos/sync/pull')) return;
+    void answer
+      .text()
+      .then((text) => {
+        const find = (value: unknown): void => {
+          if (typeof value !== 'object' || value === null) return;
+          if ('id' in value && value.id === id && 'price' in value) {
+            told.push(value);
+          }
+          Object.values(value).forEach(find);
+        };
+        find(JSON.parse(text));
+      })
+      .catch(() => undefined);
+  });
+  const label = await floorAsAna(page);
+  await openOwnTable(page, label);
+  await tapFace(page, name);
+  const face = tabletMenu(page).getByRole('button', { name: new RegExp(name) });
+  await expect(face).toContainText('$45.00');
+
+  const manager = await browser.newContext({
+    ...(baseURL === undefined ? {} : { baseURL }),
+    locale: 'es-MX',
+    viewport: { width: 1180, height: 820 },
+  });
+  try {
+    const mp = await manager.newPage();
+    await openMenu(mp);
+    await openDish(mp, name);
+    await mp.getByLabel('Precio con IVA').fill('52.50');
+    await mp.getByLabel('IVA', { exact: true }).selectOption('0.08');
+    const station = await mp
+      .getByLabel('Estación')
+      .selectOption({ label: 'Cocina' })
+      .then(([value]) => value);
+    await mp.getByRole('button', { name: 'Marcar como agotado' }).click();
+    await mp.getByRole('button', { name: 'Guardar cambios' }).click();
+    await said(mp, `“${name}” se guardó.`);
+    await expect(face).toContainText('Agotado', { timeout: 30_000 });
+    await expect
+      .poll(() => told.at(-1))
+      .toMatchObject({ price: 5250, tax_rate: '0.08', station_id: station, is_available: false });
+
+    await openDish(mp, name);
+    await mp.getByRole('button', { name: 'Archivar' }).click();
+    await mp.getByRole('button', { name: 'Sí, archivar' }).click();
+    await said(mp, `“${name}” se archivó.`);
+  } finally {
+    await manager.close();
+  }
+  await expect(face).toHaveCount(0, { timeout: 30_000 });
+  await openOrder(page);
+  await expect(ticket(page)).toContainText(name);
+  await expect(ticket(page)).toContainText('$45.00');
+  const kept = await page.request.get(`/v1/menu/items/${id}`, { headers: OWNER });
+  expect(((await kept.json()) as { is_active: boolean }).is_active).toBe(false);
 });

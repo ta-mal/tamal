@@ -192,11 +192,7 @@ test.describe('Ventas de hoy takes a refunded dish off, as the corte does (TM-20
       await navigation(page).getByRole('button', { name: 'Caja' }).click();
       await page.getByRole('button', { name: 'Cerrar turno' }).click();
       const counting = page.getByRole('dialog', { name: 'Contar el cajón' });
-      // the shared mock holds other tests' open tables, and the close warns about them first (as
-      // `own-shift.ts` `closeOwnShift` answers it)
-      const anyway = page.getByRole('button', { name: 'Cerrar de todos modos' });
-      await counting.or(anyway).first().waitFor();
-      if (await anyway.isVisible()) await anyway.click();
+      // the suite's own handler answers the question about other tests' open tables (`base.ts`)
       await expect(counting).toBeVisible();
       await counting.getByLabel('Cuántos $100.00').fill('1');
       await counting.getByRole('button', { name: 'Cerrar y ver el corte' }).click();

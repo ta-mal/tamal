@@ -4,8 +4,11 @@ Owners: Arturo for ERP purchasing, including the CFDI XML import into a draft pu
 
 ## Now
 
-Status (2026-12-26): goods typed by hand and then invoiced come in once (#1469); the suggested order per supplier is built (#204); supplier CFDI lines become price proposals (#110); keeping the invoice record moved to #201; the same-day gap is open (#285).
+Status (2026-12-30): suppliers are written on the real API (#2223); goods typed by hand and then invoiced come in once (#1469); the suggested order goes by each ingredient's own supplier (#2070); supplier CFDI lines become price proposals (#110); keeping the invoice record moved to #201; the same-day gap is open (#285).
 
+- 2026-12-30: #2232 (on main once its PR merges): the review of an invoice asks "¿Es de este pedido?" when one of its supplier, or of none, is pending with something of it, and "Sí, es lo mismo" also works when the invoice brings a part of what was typed. Entry in [data-model](data-model.md).
+- 2026-12-30: #2070: the suggested order uses the ingredient's own supplier, else the one of its last purchase, and never an archived one; invoices and purchases are in Inventario > Agregar > Compras; the review of an invoice also asks about a delivery of several goods, once (on main once its PR merges). Open: a supplier made by hand while its invoice is a draft ends up twice (needs a change to `app.confirm_purchase`).
+- 2026-12-30: #2223: `/v1/suppliers` is on the real API (list, read, create, change, archive; on main once its PR merges), with no Proveedores page: a supplier is made from the ingredient's form (#2068) and from invoices. Entry below.
 - 2026-12-26: #1469: the review of an invoice asks whether goods typed by hand are the same (entry below); a draft uploaded again at another location is not saved from the first one; cancelling says which stock stays because it was counted since. Open in #1469: itemized IEPS, undoing a count that is not the last, the purchases list by dates.
 - 2026-12-26: #204: the suggested order, per supplier, from Inventario (`GET /v1/purchasing/reorder-suggestions`), shared by WhatsApp or copy.
 - 2026-12-24: #202 (in progress, branch `TM-202-supplier-invoices`, contract v0.86.0): in Compras an uploaded XML becomes a draft purchase; confirming it adds stock, costs and expenses, and cancelling takes them back (`money.md`, "An invoice line can be saved as an expense"). The XML is not kept.
@@ -21,6 +24,20 @@ Status (2026-12-26): goods typed by hand and then invoiced come in once (#1469);
 - Options: defer, or fix now. The fix needs invoice times stored, which ties to #201 (formerly #112). Arturo's review of #110 said "Open edge cases moved to #285, fine as follow-up". No recommendation or decider is recorded in #285. Discussed: issue #285.
 
 ## Decisions
+
+### 2026-12-30 · Suppliers are written from the back office; still no Proveedores page: TM-2223
+
+- Status: active
+- Decided by: Arturo, 2026-12-30 (issue #2223, "Decisiones que aplican", with its assumptions). The points marked * are his agent's choice.
+- Why: "Nuevo insumo" (#2068) and the order by supplier (#2070) need to choose and make suppliers, and the routes answered only in the mock. It reverses Arturo's decision of 2026-12-24 not to build #200's API (recorded only in that issue's comments); the other half of that one stands: Proveedores is not in the menu.
+- What it means:
+  - Two active suppliers do not share a name, whatever its capitals, accents or spaces: `409`, on a create, a rename and a return from the archive. Those already repeated stay, and can be edited and archived. Names are compared as an invoice's texts are, so parentheses do not count either.
+  - The rule is in the functions, under the tenant's inventory lock that a confirmed invoice also takes, and not a unique index*: invoices make suppliers by RFC, so two companies with one name exist and may come again, and an index would stop the migration or an invoice.
+  - Archiving is never refused. Purchases, orders, expenses and ingredients keep the supplier, and its next invoice is still filed under it, archived. An archived one holds no name: if another is then made with it, an invoice of that name whose RFC is on neither finds two, picks none and makes its own, as it always did with two.
+  - Linking an ingredient to a supplier that is not the restaurant's is `404` (it was `422`); to an archived one, still `422`.
+  - The audit rows say that the RFC, the contact, the phone or the notes changed, not their text*.
+  - `delivery_days` takes the seven days, as the contract says*: the table's check allowed at most six.
+- Links: issues #2223, #200, #202; `supabase/migrations/20261230160000_supplier_writes.sql`, `apps/api/tests/pos/test_suppliers_route_db.py`.
 
 ### 2026-12-26 · The same goods, typed by hand and in an invoice, come in once
 
