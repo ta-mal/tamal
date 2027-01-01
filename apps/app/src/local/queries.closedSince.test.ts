@@ -6,13 +6,13 @@ import { applyPull, applySnapshot } from './apply';
 import { doubleCharges } from './doubleCharge';
 import { billOf, instant } from './doubleCharge.testing';
 import { id, pullOf, snapshotOf } from './fixtures.testing';
-import { readClosedChecks, readClosedSince } from './queries';
+import { readClosedSince } from './queries';
 
 /**
  * TM-2151: a check charged twice stays in Alertas and Caja until its extra payment is taken back,
  * however many bills close after it: `readClosedSince` reads every bill with two payments or more
- * closed in the last 12 hours (the floor's "Cuentas cerradas" shows only the newest 30), paid
- * take-outs included.
+ * closed in the last 12 hours, paid take-outs included, whatever the floor's "Cuentas cerradas"
+ * lists (a week of bills since TM-1844, so no longer a reason the check would drop off it).
  */
 const pay = (t: number, by: string, amount = 13000) => ({
   amount,
@@ -53,8 +53,6 @@ describe('readClosedSince (TM-2151)', () => {
     await applyPull(db, pullOf('1', { orders: [twice, ...later, takeout, noPayments] }));
     const now = Date.parse(instant(300));
 
-    const floor = await readClosedChecks(db, now);
-    expect(floor.map((o) => o.id)).not.toContain(twice.id);
     const all = await readClosedSince(db, now);
     expect(all).toHaveLength(22);
     expect(all.every((o) => (o.payments ?? []).length > 1)).toBe(true);

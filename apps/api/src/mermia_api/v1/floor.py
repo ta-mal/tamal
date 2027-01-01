@@ -449,6 +449,8 @@ def create_station(
     **perm(P.catalog_write),
 )
 def update_station(id: UUID, body: c.StationUpdate, s: UserSession) -> c.Station:
+    # TODO: #2124 keep `receives_on_screen` (TM-2116): `app.update_prep_station` refuses the
+    # field today (`422`), so it is never silently dropped, and `STATION` reads it as off.
     got: c.Station = _update(STATION, id, body, s)
     return got
 

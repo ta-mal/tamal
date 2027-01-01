@@ -132,13 +132,14 @@ test('a rush of 15 tickets on a tablet: short cards, 6 or more on screen, Listo 
   await settle(page);
   const barBottom = (await boxOf(bar)).y + (await boxOf(bar)).height;
 
-  // Tapping Listo adds an undo pill: it scrolls with the tickets, the pinned bar stays one row.
+  // Tapping Listo shows the undo pill floating over the bottom (TM-2122): the pinned bar stays
+  // one row.
   const before = (await boxOf(bar)).height;
   await cards
     .filter({ hasText: sales[14]?.[0] ?? '' })
     .getByRole('button', { name: /^Listo/ })
     .click();
-  await expect(page.locator('.cocina-undos .cocina-undo').first()).toBeVisible();
+  await expect(page.locator('.cocina-toasts .cocina-undo').first()).toBeVisible();
   expect((await boxOf(bar)).height).toBe(before);
 
   await page.locator('.panel').evaluate((el) => {
