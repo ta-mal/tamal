@@ -153,10 +153,12 @@ function TerminalSheet({
   const ids = useId();
   const [name, setName] = useState(row?.name ?? '');
   const [fee, setFee] = useState<string>(row?.fee_pct ?? '');
-  const [place, setPlace] = useState(
+  const [firstPlace] = useState(
     row?.location_id ?? (locations.length === 1 ? (locations[0]?.id ?? '') : ''),
   );
-  const [from, setFrom] = useState(row?.starts_on ?? today);
+  const [place, setPlace] = useState(firstPlace);
+  const [firstFrom] = useState(row?.starts_on ?? today);
+  const [from, setFrom] = useState(firstFrom);
   const [endsOn, setEndsOn] = useState(row?.ends_on ?? '');
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
@@ -195,6 +197,13 @@ function TerminalSheet({
   return (
     <LedgerSheet
       title={row === null ? T.terminals.add : T.terminals.edit}
+      dirty={
+        name !== (row?.name ?? '') ||
+        fee !== (row?.fee_pct ?? '') ||
+        place !== firstPlace ||
+        from !== firstFrom ||
+        endsOn !== (row?.ends_on ?? '')
+      }
       ready={ready}
       saving={saving}
       failure={failure}

@@ -1,4 +1,5 @@
 import {
+  type Centavos,
   hasPermission,
   type LineAllergy,
   type Location,
@@ -10,6 +11,7 @@ import {
   type Station,
   type Table,
 } from '@tamal/api-client';
+import { discountAmount, orderDiscountBase } from '@tamal/money';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { lineStationsOf, partLine, partSent, partStationsOf, unsentStationsOf } from './comboParts'; // #1725
 import type { LocalDb, SqlStatement } from '../db/types';
@@ -60,7 +62,7 @@ import {
   voidLine,
   recordRemake,
 } from './orderDocs';
-import { repeatLines, type RepeatOptions, type RepeatResult } from './orderRepeat';
+import { copyBillInto, repeatLines, type RepeatOptions, type RepeatResult } from './orderRepeat';
 import {
   type PinKeys,
   proveAuthorization,
@@ -108,6 +110,7 @@ import { kitchenWaitOf } from '../modules/pos/floor/kitchenWait';
 import { type WholePart, wholeBillRefund } from './wholeBill';
 import {
   type Catalog,
+  type ClosedCheck,
   readAwaitingPickup,
   readCatalog,
   readClosedChecks,
@@ -239,6 +242,17 @@ export interface OrderCommands {
     lineIds: readonly string[],
     checkId?: string | null,
     options?: RepeatOptions,
+  ): Promise<RepeatResult>;
+  /**
+   * TM-1844 "Pedir lo mismo": every live dish of the bill `fromOrderId` (a closed one) comes back
+   * as new unsent lines, with the same options, note and seat, at today's menu price, on the
+   * order of `target.tableId` (a free table opens one; none: takeout, with the optional name). A
+   * dish sold out or gone is skipped and named; with nothing copied no order is opened and
+   * `order` is the old bill. Nothing is sent and the old bill is never touched.
+   */
+  orderSame(
+    fromOrderId: string,
+    target: { tableId: string | null; name?: string | null },
   ): Promise<RepeatResult>;
   /**
    * #169 (proposed): a discount (percent or amount) or a courtesy on one dish, sent or not, with
@@ -1988,6 +2002,70 @@ export function createOrderCommands(
         return { added: [], pieces: 0, skipped: [], ...held.result, order };
       }),
 
+    orderSame: (fromOrderId, target) =>
+      selling(() =>
+        serially(async () => {
+          const db = await writable(database);
+          const now = clock();
+          const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
+          const from = await readOrder(db, fromOrderId);
+          if (from === null) throw new PosError('not_found', `order ${fromOrderId} not found`);
+          const [open] =
+            target.tableId === null
+              ? []
+              : await db.query(`SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`, [
+                  target.tableId,
+                ]);
+          const existing = open === undefined ? null : await readOrder(db, String(open.id));
+          const build = (input: DishInput, at: Actor) => lineInput(db, input, at);
+          if (existing !== null) {
+            const made = await copyBillInto(existing, from, actor, build);
+            if (made.added.length > 0) {
+              await db.batch(saveOrder(made.order, now));
+              notifyWrite();
+            }
+            return made.added.length > 0 ? made : { ...made, order: from };
+          }
+          const location = await readState<Location>(db, 'location');
+          if (location === null) {
+            throw new PosError('device_not_ready', 'the device has no snapshot yet');
+          }
+          const table =
+            target.tableId === null
+              ? null
+              : await readDoc<Table>(db, 'floor_table', target.tableId);
+          if (target.tableId !== null && table === null) {
+            throw new PosError('not_found', `table ${target.tableId} is not on this device`);
+          }
+          const [counter] = await db.query(`SELECT value FROM folio_counter WHERE id = 1`);
+          const next = Number(counter?.value ?? 0) + 1;
+          const folio = `${who.folioPrefix}-${String(next).padStart(4, '0')}`;
+          const empty = openOrder(
+            {
+              location,
+              folio,
+              table: table === null ? null : { id: table.id, label: table.label },
+              guests: null,
+              name: table === null ? (target.name ?? null) : null,
+            },
+            actor,
+          );
+          const made = await copyBillInto(empty, from, actor, build);
+          // Nothing copied: no order, no folio used, the table stays free.
+          if (made.added.length === 0) return { ...made, order: from };
+          await db.batch([
+            {
+              sql: `INSERT INTO folio_counter (id, value) VALUES (1, ?)
+                  ON CONFLICT (id) DO UPDATE SET value = excluded.value`,
+              params: [next],
+            },
+            ...saveOrder(made.order, now),
+          ]);
+          notifyWrite();
+          return made;
+        }),
+      ),
+
     removeDish: (orderId, lineId, options) =>
       selling(() =>
         onOrder(orderId, (order, actor) => {
@@ -2563,6 +2641,59 @@ export function createOrderCommands(
           const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
           const block = mergeBlock(source, target);
           if (block !== null) throw block;
+          /**
+           * TM-2111 (proposed): a join #2001 allowed gives the whole-bill percent to the dishes
+           * that come in, so a percent held at its cap is given again at what it is worth now: on
+           * the joiner's own name if they may discount (no cap), else on the PIN of the manager
+           * who allowed the join (a new cap, signed). The join sheet says the discount covers them.
+           */
+          const recapAtJoin = async (kept: Order): Promise<Order> => {
+            const held = kept.discount;
+            const mayGive = hasPermission(who.permissions, 'pos.discount');
+            if (
+              held?.kind !== 'percent' ||
+              held.cap == null ||
+              held.percent == null ||
+              !spreadsBillDiscount(source, target) ||
+              (!mayGive && authorizer === undefined)
+            ) {
+              return kept;
+            }
+            const asked: DiscountInput = {
+              kind: 'percent',
+              percent: held.percent,
+              reasonCode: held.reason_code,
+              note: held.note ?? null,
+            };
+            if (mayGive || authorizer === undefined) return discountOrder(kept, asked, actor);
+            // The PIN allows the percent of the dishes that come in, never of dishes rung on the
+            // bill since the first PIN (the old cap held those back; "Pedir PIN para ampliar"
+            // gives them): the old cap plus the percent of what the join brought.
+            const brought = (orderDiscountBase(kept) - orderDiscountBase(target)) as Centavos;
+            const added = brought > 0 ? discountAmount(brought, { ...held, cap: null }) : 0;
+            const signing = {
+              ...asked,
+              authorizedBy: authorizer.staffId,
+              cap: (held.cap + added) as Centavos,
+            };
+            const draft = discountOrder(
+              kept,
+              { ...signing, authorizationProof: 'checking' },
+              actor,
+            );
+            const given = draft.discount;
+            if (given == null) throw new PosError('invalid', 'the discount to prove was not made');
+            const proof = await proveDiscountAuthorization(
+              { proofKey: authorizer.keys.proofKey.slice() },
+              authorizer.staffId,
+              actor.deviceId,
+              'order_discount',
+              kept.id,
+              Date.parse(given.at),
+              discountSignedOf(given),
+            );
+            return discountOrder(kept, { ...signing, authorizationProof: proof }, actor);
+          };
           const plan = await copyPlan(source, target);
           let input: Parameters<typeof mergeOrders>[3] = {};
           const sent = sentToMove(source);
@@ -2671,7 +2802,8 @@ export function createOrderCommands(
           }
           // #1440: each copy's id is made from its dish and the target, as every fold's is, so a
           // dish two tablets folded once into each of the two bills goes over once.
-          const joined = mergeOrders(source, target, actor, { ...input, plan });
+          const merged = mergeOrders(source, target, actor, { ...input, plan });
+          const joined = { ...merged, target: await recapAtJoin(merged.target) };
           // Both orders are queued at the same time (the older one), and the outbox keeps orders joined by
           // `merged_into_order_id` together in one push (`outbox.nextBatch`, TM-850).
           await db.batch([
@@ -3735,10 +3867,10 @@ export function useAwaitingPickup(): Order[] {
   return orders;
 }
 
-/** The checks closed in the last 12 hours on this tablet's location (#727), read again on a change. */
-export function useClosedChecks(): Order[] {
+/** The checks closed in the last 7 days on this tablet's location (#727, TM-1844), read again on a change. */
+export function useClosedChecks(): ClosedCheck[] {
   const changes = useChanges();
-  const [checks, setChecks] = useState<Order[]>([]);
+  const [checks, setChecks] = useState<ClosedCheck[]>([]);
   useEffect(() => {
     let stopped = false;
     void localDb()

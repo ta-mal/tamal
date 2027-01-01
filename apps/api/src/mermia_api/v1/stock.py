@@ -92,8 +92,11 @@ _MOVEMENT = """
 select m.id, m.location_id, m.ingredient_id, m.kind::text, trim_scale(m.qty_delta)::text,
   trim_scale(m.unit_cost)::text, m.value, m.occurred_at, m.business_date,
   case m.source_type when 'stock_count' then 'count' else m.source_type end,
-  m.source_id, m.created_by, m.note
+  coalesce(l.purchase_doc_id, m.source_id), m.created_by, m.note
 from public.stock_movement m
+-- the line may be in another purchase now (`app.split_delivery`), and the ledger is append-only
+left join public.purchase_line l on m.source_type = 'purchase' and m.kind = 'purchase'
+  and l.tenant_id = m.tenant_id and l.id = m.source_line_id
 where m.tenant_id = %(tenant)s and m.id > %(after)s
 """
 

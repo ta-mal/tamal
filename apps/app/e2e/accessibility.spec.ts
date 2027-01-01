@@ -1,6 +1,13 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { navigation, openTabletAs, signInDemo, SIZE_NAMES, SIZES } from './shell-helpers';
+import {
+  navigation,
+  openTabletAs,
+  signInDemo,
+  SIZE_NAMES,
+  SIZES,
+  openPlace,
+} from './shell-helpers';
 
 /**
  * Automated accessibility checks (axe-core) of every kind of screen the shell has, at the four
@@ -64,7 +71,7 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
     go: async (page) => {
       await openTabletAs(page, 'Marisol', '1111');
       // The whole navigation, once the server answered for this PIN.
-      await expect(navigation(page).getByRole('button', { name: 'Reportes' })).toBeVisible();
+      await expect(navigation(page).getByRole('button', { name: 'Negocio' })).toBeVisible();
     },
   },
   {
@@ -79,6 +86,7 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
     name: 'the owner pairing a tablet',
     go: async (page) => {
       await signInDemo(page, 'dueño');
+      await openPlace(page, 'Dispositivos');
       await expect(page.getByRole('button', { name: 'Crear QR' })).toBeVisible();
     },
   },
@@ -111,7 +119,7 @@ test('the sheet of more places has no accessibility violation', async ({ page })
   await page.setViewportSize(SIZES.phone);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await signInDemo(page, 'dueño');
-  await navigation(page).getByRole('button', { name: 'Más' }).click();
-  await expect(page.getByRole('dialog', { name: 'Más secciones' })).toBeVisible();
+  await navigation(page).getByRole('button', { name: /^Más/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Más' })).toBeVisible();
   await expectNoViolations(page, 'more, phone');
 });

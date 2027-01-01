@@ -16,7 +16,7 @@ import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { type JoinedInto, joinedTablesOf } from './joinedTables';
 import { readTopSellersOfDay } from './topSellers';
-import { awaitingPickup } from './handedOut';
+import { awaitingPickup, handedOutAtMs } from './handedOut';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
 
@@ -31,6 +31,8 @@ export interface MenuEntry {
   soldOut?: SoldOut;
   /** #1877: what the menu says about the dish; Cocina's search finds an ingredient in it. */
   description?: string;
+  /** TM-2191: the station its ticket goes to; "Agotar" opens on the screen's own station's dishes. */
+  stationId?: string;
 }
 
 export interface MenuSection {
@@ -71,6 +73,7 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
       price: m.price,
       available,
       ...(m.description != null && m.description !== '' ? { description: m.description } : {}),
+      ...(m.station_id != null ? { stationId: m.station_id } : {}),
       // #1728: who marked it, since when, and when "Por hoy" ends (the "Agotados" list)
       ...(!available && m.sold_out != null ? { soldOut: m.sold_out } : {}),
     });
@@ -180,40 +183,132 @@ async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
 }
 
 /** The stations of this location in their order: where the kitchen's tickets go. */
-/** How far back the floor lists closed checks to reopen: a shift's worth, not the whole day. */
+/**
+ * How far back the floor lists closed checks (TM-1844, was 12 hours with #727): a week, so a
+ * regular's last order is found. The tablet keeps that many business days (`apply.ts`).
+ */
+export const CLOSED_CHECKS_DAYS = 7;
+/** #1817: how far back "Para llevar" on Mesas lists the paid take-outs waiting for "Entregar". */
 export const CLOSED_CHECKS_HOURS = 12;
-/** How many closed checks the floor lists, newest first. */
-const CLOSED_CHECKS_SHOWN = 30;
-/** #1817: rows read past those, for the bags waiting on "Para llevar" that the list leaves out. */
+/**
+ * #1817: rows read past the cap, for the bags waiting on "Para llevar" that the list leaves out
+ * (they are on Mesas instead), so the cap and its "Más de" still count closed checks only.
+ */
 const CLOSED_CHECKS_READ_AHEAD = 200;
 
 /**
- * The closed checks of this location that closed within the last 12 hours (before `nowMs`),
- * newest first, at most 30 (#727). A check reopened is open again, so it is not here.
+ * The most closed checks the list holds: a week of a very busy room (500 a day), never unbounded.
+ * A list that reaches it says "Más de 3,500 cuentas" (#1983): nothing is cut without saying so.
  */
-export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Order[]> {
+export const CLOSED_CHECKS_CAP = 3500;
+
+/**
+ * What "Cuentas cerradas" draws and searches of a closed check (#1983): a card, not the whole
+ * document. A week of a busy room is 1,000 bills of about 5 KB each, read again on every change
+ * of Mesas; the card is a few hundred bytes. The bill itself is read when it is opened.
+ */
+export interface ClosedCheck {
+  id: string;
+  folio: string;
+  channel: Order['channel'];
+  table_id: string | null;
+  table_label: string | null;
+  name: string | null;
+  assigned_to: string;
+  opened_by: string;
+  closed_at: string;
+  /** #1817: when a take-out was handed over ("Entregar"), ISO; null for any other bill or not yet. */
+  handed_out_at: string | null;
+  /** `due` is what a closed bill still owes (#1988, "Falta cobrar"); 0 when nothing is. */
+  totals: { total: number; due: number };
+}
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+/**
+ * The closed checks of this location that closed within the last 7 days (before `nowMs`),
+ * newest first (#727, TM-1844), as cards (#1983). A check reopened is open again, so it is not
+ * here. At most one more than `CLOSED_CHECKS_CAP`: that one is never drawn, it only tells the
+ * list to say "Más de 3,500".
+ */
+export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<ClosedCheck[]> {
+  const since = nowMs - CLOSED_CHECKS_DAYS * 24 * 3600_000;
+  const pickupSince = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
   const rows = await db.query(
-    `SELECT doc FROM pos_order WHERE status = 'closed'
+    `SELECT id,
+            json_extract(doc, '$.folio') AS folio,
+            json_extract(doc, '$.channel') AS channel,
+            json_extract(doc, '$.table_id') AS table_id,
+            json_extract(doc, '$.table_label') AS table_label,
+            json_extract(doc, '$.name') AS name,
+            json_extract(doc, '$.assigned_to') AS assigned_to,
+            json_extract(doc, '$.opened_by') AS opened_by,
+            json_extract(doc, '$.closed_at') AS closed_at,
+            json_extract(doc, '$.totals.total') AS total,
+            json_extract(doc, '$.totals.due') AS due,
+            -- #1817: a take-out's "Entregar" instants (the card says when it went out).
+            CASE WHEN json_extract(doc, '$.channel') = 'takeout' THEN
+              (SELECT json_group_array(json_extract(e.value, '$.at')) FROM json_each(doc, '$.events') e
+                WHERE json_extract(e.value, '$.kind') = 'picked_up') END AS picked_up_ats,
+            -- #1817: only a take-out not handed over, closed within "Para llevar"'s 12 hours, may
+            -- wait there: only its whole bill is read (as text, a day earlier, as
+            -- readAwaitingPickup; the exact window is read below on the instants).
+            CASE WHEN json_extract(doc, '$.channel') = 'takeout'
+                  AND json_extract(doc, '$.closed_at') >= ?
+                  AND NOT EXISTS (SELECT 1 FROM json_each(doc, '$.events') e
+                                   WHERE json_extract(e.value, '$.kind') = 'picked_up')
+                 THEN doc END AS waiting_doc
+       FROM pos_order WHERE status = 'closed'
         AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
+        AND julianday(json_extract(doc, '$.closed_at')) >= julianday(?)
       ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ?`,
-    // #1817: read past the 30 shown, so the bags waiting on "Para llevar" (dropped below) never
-    // leave "Cuentas cerradas" with fewer than 30 checks.
-    [CLOSED_CHECKS_SHOWN + CLOSED_CHECKS_READ_AHEAD],
+    // #1817: read past the cap, so the bags waiting on "Para llevar" (dropped below) never cut
+    // the closed checks short of it.
+    [
+      new Date(pickupSince - 24 * 3600_000).toISOString(),
+      new Date(since).toISOString(),
+      CLOSED_CHECKS_CAP + 1 + CLOSED_CHECKS_READ_AHEAD,
+    ],
   );
-  const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
   return (
     rows
-      .map((row) => JSON.parse(String(row.doc)) as Order)
-      .filter((order) => Date.parse(order.closed_at ?? '') >= since)
-      // #1817: a paid take-out not handed over yet is on Mesas' "Para llevar" instead.
-      .filter((order) => !awaitingPickup(order))
-      .slice(0, CLOSED_CHECKS_SHOWN)
+      // #1817: a paid take-out not handed over yet is on Mesas' "Para llevar" instead, while
+      // "Para llevar" lists it (its 12 hours); an older one stays here, so no bill is lost.
+      .filter((row) => {
+        if (typeof row.waiting_doc !== 'string') return true;
+        const order = JSON.parse(row.waiting_doc) as Order;
+        return !(Date.parse(order.closed_at ?? '') >= pickupSince && awaitingPickup(order));
+      })
+      .map((row): ClosedCheck => {
+        const ats =
+          typeof row.picked_up_ats === 'string' ? (JSON.parse(row.picked_up_ats) as unknown[]) : [];
+        // The same rule as `handedOutAtMs`: the earliest instant that reads.
+        const out = handedOutAtMs({
+          events: ats.map((at) => ({ kind: 'picked_up', at: typeof at === 'string' ? at : '' })),
+        } as unknown as Pick<Order, 'events'>);
+        return {
+          id: text(row.id),
+          folio: text(row.folio),
+          channel: text(row.channel) as Order['channel'],
+          table_id: textOrNull(row.table_id),
+          table_label: textOrNull(row.table_label),
+          name: textOrNull(row.name),
+          assigned_to: text(row.assigned_to),
+          opened_by: text(row.opened_by),
+          closed_at: text(row.closed_at),
+          handed_out_at: out === null ? null : new Date(out).toISOString(),
+          totals: { total: Number(row.total ?? 0), due: Number(row.due ?? 0) },
+        };
+      })
+      .filter((check) => Date.parse(check.closed_at) >= since)
+      .slice(0, CLOSED_CHECKS_CAP + 1)
   );
 }
 
 /**
  * #1817 "para-llevar-en-mesas": this location's take-outs paid before pickup and not handed over
- * yet ("Entregar"), closed within the same 12 hours as the closed checks, oldest first.
+ * yet ("Entregar"), closed within the last 12 hours, oldest first.
  */
 export async function readAwaitingPickup(db: LocalDb, nowMs: number): Promise<Order[]> {
   const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
