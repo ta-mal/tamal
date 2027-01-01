@@ -48,7 +48,9 @@ import { ChecksStrip, ChecksStripSpace, isSplit, splitWords } from './ChecksStri
 import { CancelOrderSheet } from './CancelOrderSheet';
 import { DiscountSheet } from './DiscountSheet';
 import { orderBase, totalWith } from './discount';
+import { OrderSameSheet } from './OrderSameSheet';
 import { ReopenSheet } from './ReopenSheet';
+import { askSame } from './sameNotice';
 import { RefundSheet } from './RefundSheet';
 import { WholeRefundSheet } from './WholeRefundSheet';
 import { standingFixOf } from '../../../local/changeFix';
@@ -69,6 +71,7 @@ import { releasedOn, releasedOverALine, undoDishes } from '../../../local/releas
 import { orderTitle } from '../orders';
 import type { ReleasedNotice } from '../ReleasedToast';
 import { AddedToast, type AddedNotice } from './AddedToast';
+import { JoinedToast, type JoinedNotice } from './JoinedToast';
 import { checkPickable, newDishCheck, seatHome } from '../../../local/activeCheck';
 import { rowWhere } from './checkNames';
 import { repeatNotice } from './rounds';
@@ -104,6 +107,7 @@ import { joinMarksOf } from '../floor/otherJoins';
 import { appsFor } from '../../../local/deliveryApps';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
+import { GuestsSheet } from './GuestsSheet';
 import { TableNoteSheet } from './TableNoteSheet';
 import { useTableNote } from './useTableNote';
 import { useOrderName } from './useOrderName';
@@ -215,14 +219,24 @@ export function OrderScreen({
   const { catalog } = useLocalCatalog();
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
+  const [joined, setJoined] = useState<JoinedNotice | null>(null);
+  const clearJoined = useCallback(() => {
+    setJoined(null);
+  }, []);
   const [paying, setPaying] = useState(target.pay === true);
   const [splitting, setSplitting] = useState(target.split === true);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
   // #1597: the sent dish being remade.
   const [remaking, setRemaking] = useState<OrderLine | null>(null);
   // #169: the dish (or null: the whole order) the discount sheet is open on.
-  const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
+  // TM-2111: `widen`, "Pedir PIN para ampliar" on a whole-bill percent held at its pesos.
+  const [discounting, setDiscounting] = useState<{
+    line: OrderLine | null;
+    widen?: boolean;
+  } | null>(null);
   const [reopening, setReopening] = useState(false);
+  // TM-1844: "Pedir lo mismo" is choosing the table the closed bill's dishes go to.
+  const [orderingSame, setOrderingSame] = useState(false);
   // #1679: "Devolver un platillo" open on a closed account
   const [refundingDish, setRefundingDish] = useState(false);
   const [refundingWhole, setRefundingWhole] = useState(false);
@@ -307,6 +321,8 @@ export function OrderScreen({
   // #1883: "Nota de mesa", the note of a table's order.
   const tableNoteState = useTableNote(nameState.target, order);
   const [notingTable, setNotingTable] = useState(false);
+  // TM-2172: the guests sheet, reopened from the folded title after the first send.
+  const [guestsOpen, setGuestsOpen] = useState(false);
   // #1649: "¿Para cuándo?" of a take-out.
   const pickupState = usePickup(nameState.target, order);
   // #1194: set while "Enviar y cobrar" waits for its send: the pay sheet follows, not Mesas.
@@ -748,6 +764,7 @@ export function OrderScreen({
       transferring ||
       naming ||
       notingTable ||
+      guestsOpen ||
       cancelling ||
       leaving ||
       billing !== null ||
@@ -1085,6 +1102,18 @@ export function OrderScreen({
       order={shown}
       pending={provisional !== null}
       foldGuests={!guestState.offered}
+      onGuests={
+        // TM-2172: after the first send the folded count can still be changed (open table order).
+        canSell &&
+        provisional === null &&
+        order?.status === 'open' &&
+        order.table_id != null &&
+        !guestState.offered
+          ? () => {
+              setGuestsOpen(true);
+            }
+          : undefined
+      }
       fallbackTitle={
         nameState.name === null ? fallbackTitle : `${nameState.name} · ${fallbackTitle}`
       }
@@ -1208,10 +1237,34 @@ export function OrderScreen({
     : null;
   const lostUnderSheet =
     paying && !paidHere.current && (order === null || order.status === 'cancelled');
+  // TM-1844: "Pedir lo mismo" on a closed bill (this screen's early return below) picks a table.
+  const sameSheet =
+    orderingSame && order !== null && commands !== null && floor !== null ? (
+      <OrderSameSheet
+        floor={floor}
+        onClose={() => {
+          setOrderingSame(false);
+        }}
+        onPick={async (tableId) => {
+          const went = await askSame(
+            (from, target) => commands.orderSame(from, target),
+            order.id,
+            tableId,
+          );
+          // Nothing came back (all sold out or gone): no order was opened, say why and stay.
+          if ('stay' in went) return went.stay;
+          // The screen follows the dishes: the new unsent order, ready to edit and send.
+          setSoldOut(went.notice);
+          setOrderId(went.orderId);
+          return null;
+        }}
+      />
+    ) : null;
   if (unavailable !== null) {
     return (
       <div className="pos-order">
         {header}
+        {sameSheet}
         {lostUnderSheet && (
           <div className="pos-empty" role="alert">
             <b>
@@ -1303,6 +1356,9 @@ export function OrderScreen({
                     })}
                 onReopen={() => {
                   setReopening(true);
+                }}
+                onSame={() => {
+                  setOrderingSame(true);
                 }}
               />
             </>
@@ -1429,6 +1485,12 @@ export function OrderScreen({
       }
     />
   );
+  // TM-2111: "Pedir PIN para ampliar" opens the sheet on the bill's own percent and reason.
+  const billOff = order?.discount;
+  const widening =
+    discounting?.widen === true && billOff?.kind === 'percent' && billOff.percent != null
+      ? { percent: String(Number(billOff.percent)), reasonCode: billOff.reason_code }
+      : null;
   return (
     <div className="pos-order">
       {header}
@@ -1452,6 +1514,15 @@ export function OrderScreen({
         <p role="alert" className="pos-detail-empty">
           {guestState.error ?? nameState.error ?? pickupState.error ?? tableNoteState.error}
         </p>
+      )}
+      {guestsOpen && (
+        <GuestsSheet
+          guests={guestState.guests}
+          onChoose={guestState.choose}
+          onClose={() => {
+            setGuestsOpen(false);
+          }}
+        />
       )}
       {notingTable && (
         <TableNoteSheet
@@ -1636,6 +1707,13 @@ export function OrderScreen({
           onDiscount={(line) => {
             setDiscounting({ line });
           }}
+          {...(canSell && order?.status === 'open'
+            ? {
+                onWidenDiscount: () => {
+                  setDiscounting({ line: null, widen: true });
+                },
+              }
+            : {})}
           onRemoveDiscount={(line) => {
             void actions.removeDiscount(line);
           }}
@@ -1797,6 +1875,8 @@ export function OrderScreen({
             // The screen follows the dishes: the bill that stays has them now (this one, when it
             // had a payment and the other joined into it, #1996).
             setOrderId(target.id);
+            // TM-2197: a join has no Deshacer, and the toast says so.
+            setJoined({ from: orderTitle(source), to: orderTitle(target) });
           }}
         />
       )}
@@ -1810,14 +1890,17 @@ export function OrderScreen({
             discounting.line === null ? null : totalWith(order, discounting.line.id, value)
           }
           canGive={hasPermission(pos.permissions, 'pos.discount')}
+          initial={widening}
           authority={pos.authority}
           reasons={voidInfo.discountReasons}
           onClose={() => {
             setDiscounting(null);
           }}
           onConfirm={async (input) => {
+            // TM-2111: asked again with the same percent, reason and note, at what it is worth now
+            const note = widening === null ? {} : { note: order.discount?.note ?? null };
             await (discounting.line === null
-              ? actions.discountOrder(input)
+              ? actions.discountOrder({ ...input, ...note })
               : actions.discountLine(discounting.line, input));
             setDiscounting(null);
           }}
@@ -1994,6 +2077,7 @@ export function OrderScreen({
           setSheet(null);
         }}
       />
+      <JoinedToast notice={joined} onGone={clearJoined} />
       <AddedToast
         // Gone with its line: once it is sent (or taken off), "Otro extra" has nothing to change.
         notice={

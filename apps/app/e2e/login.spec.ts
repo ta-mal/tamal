@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './base';
+import { navigation } from './shell-helpers';
 
 /**
  * The manager's own account (#140): stays signed in across a restart, asks for the location when
@@ -70,10 +71,10 @@ test.describe('the manager signs in with their account', () => {
   test('closing the app and opening it again keeps them signed in', async ({ page }) => {
     const grants = await fakeAuth(page);
     await signIn(page);
-    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect(navigation(page)).toBeVisible();
 
     await page.reload();
-    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect(navigation(page)).toBeVisible();
     expect(grants.refreshed).toEqual(['r1']);
 
     // Only the refresh token is on the device, never the access token or the password.
@@ -92,7 +93,7 @@ test.describe('the manager signs in with their account', () => {
       return route.fulfill({ status: 204 });
     });
     await signIn(page);
-    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect(navigation(page)).toBeVisible();
     const cancelled = page.waitForResponse('**/auth/v1/logout*');
     await page.getByRole('button', { name: 'Salir' }).click();
     // The session is cancelled at the server too, for this device only.
@@ -112,7 +113,7 @@ test.describe('the manager signs in with their account', () => {
     await signIn(page);
     await expect(page.getByRole('heading', { name: '¿En qué sucursal trabajas?' })).toBeVisible();
     await page.getByRole('button', { name: 'Sucursal Providencia' }).click();
-    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect(navigation(page)).toBeVisible();
     // the bar says it once, and on a phone it all fits (#1398)
     await expect(page.locator('.shell-branch')).toHaveText('Sucursal Providencia');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -123,7 +124,7 @@ test.describe('the manager signs in with their account', () => {
 
     // The pick is kept across a restart.
     await page.reload();
-    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect(navigation(page)).toBeVisible();
 
     await page.getByRole('button', { name: 'Cambiar sucursal' }).click();
     await expect(page.getByRole('heading', { name: '¿En qué sucursal trabajas?' })).toBeVisible();
@@ -134,7 +135,7 @@ test.describe('the manager signs in with their account', () => {
   }) => {
     await fakeAuth(page, { refuse: true });
     await signIn(page);
-    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect(navigation(page)).toBeVisible();
     // Something the tablet side keeps for its own sync (not the manager's to touch).
     await page.evaluate(() => {
       window.localStorage.setItem('tamal.test.unsent', 'a sale not yet sent');
@@ -151,7 +152,7 @@ test.describe('the manager signs in with their account', () => {
   test('no internet when opening keeps the session and offers to try again', async ({ page }) => {
     await fakeAuth(page);
     await signIn(page);
-    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect(navigation(page)).toBeVisible();
 
     await page.unroute('**/auth/v1/token*');
     await page.route('**/auth/v1/token*', (route) => route.abort('internetdisconnected'));
@@ -163,7 +164,7 @@ test.describe('the manager signs in with their account', () => {
     await page.unroute('**/auth/v1/token*');
     await fakeAuth(page);
     await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
-    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect(navigation(page)).toBeVisible();
   });
 
   test('entering with the password while offline still cancels the old session later', async ({
@@ -171,7 +172,7 @@ test.describe('the manager signs in with their account', () => {
   }) => {
     await fakeAuth(page);
     await signIn(page);
-    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect(navigation(page)).toBeVisible();
 
     await page.unroute('**/auth/v1/token*');
     await page.route('**/auth/v1/token*', (route) => route.abort('internetdisconnected'));
@@ -188,7 +189,7 @@ test.describe('the manager signs in with their account', () => {
     await page.getByLabel('Correo').fill('marisol@example.test');
     await page.getByLabel('Contraseña').fill('not-a-real-password');
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect(navigation(page)).toBeVisible();
     await expect.poll(() => grants.refreshed.length).toBe(1);
     await expect
       .poll(() => page.evaluate(() => Object.keys(window.localStorage)))

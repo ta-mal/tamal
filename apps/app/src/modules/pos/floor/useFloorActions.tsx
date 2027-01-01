@@ -7,7 +7,9 @@ import { dropHeldServe, PAGE, putHeldServe } from '../../../local/heldServes';
 import { useOrderCommands } from '../../../local/orderStore';
 import { localDb } from '../../../local/store';
 import { S } from '../../../strings';
+import { orderTitle } from '../orders';
 import { BillSheet } from '../order/BillSheet';
+import { GuestsSheet } from '../order/GuestsSheet';
 import { TransferSheet } from '../order/TransferSheet';
 import { usePosContext } from '../PosContext';
 import { messageOf, type OrderTarget } from '../useOrderActions';
@@ -17,7 +19,9 @@ import { servedTargets } from './kitchenWait';
 import { handedToast } from './tipRuleText';
 import { createServeQueue, servedIds, untakenTargets } from './serveQueue';
 import { isFree, undoStillApplies } from './tableActions';
+import type { HeldSend } from './heldAge';
 import { useFloorBill } from './useFloorBill';
+import { useSendHeld } from './useSendHeld';
 import { useJoinBills } from './useJoinBills';
 import '../floorActions.css';
 
@@ -53,6 +57,7 @@ export function useFloorActions({
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   const [tableId, setTableId] = useState<string | null>(null);
   const [joining, setJoining] = useState<string | null>(null);
+  const [guesting, setGuesting] = useState<string | null>(null);
   const [moving, setMoving] = useState<{ order: Order; label: string } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -177,6 +182,14 @@ export function useFloorActions({
     },
     [serveNow],
   );
+  // TM-2169: "Mandar 1 en espera" sends the held dishes of a table whose sent dishes are all done.
+  const sendHeldNow = useSendHeld({ commands, say, fail: setFailure });
+  const sendHeld = useCallback(
+    (each: FloorTable, targets: HeldSend[]) => {
+      void sendHeldNow(each, targets);
+    },
+    [sendHeldNow],
+  );
 
   /** The new table was tapped while "Cambiar de mesa" is picking. */
   const moveTo = useCallback(
@@ -281,10 +294,14 @@ export function useFloorActions({
   );
 
   const act = useCallback(
-    (action: 'free' | 'bill' | 'split' | 'move' | 'merge', order: Order) => {
+    (action: 'free' | 'bill' | 'split' | 'move' | 'merge' | 'guests', order: Order) => {
       if (floorTable === null) return;
       setTableId(null);
-      if (action === 'free') {
+      if (action === 'guests') {
+        // TM-2172: the count of people, set from the table's actions (any seller, any waiter's table).
+        setFailure(null);
+        setGuesting(order.id);
+      } else if (action === 'free') {
         // #1922 (proposed, "liberar-mesa"): the empty bill is cancelled as a release. Nothing is
         // lost, so there is no Deshacer: a tap on the free table opens it again.
         const label = S.pos.release.done(S.pos.orderTitle.table(floorTable.table.label));
@@ -313,6 +330,7 @@ export function useFloorActions({
 
   const billOrder = allOrders.find((each) => each.id === bill.shown) ?? null;
   const joinOrder = allOrders.find((each) => each.id === joining) ?? null;
+  const guestOrder = allOrders.find((each) => each.id === guesting) ?? null;
 
   const undo = toast?.undo;
   const node: ReactNode = (
@@ -355,6 +373,19 @@ export function useFloorActions({
           onClose={closeSheet}
         />
       )}
+      {guestOrder !== null && commands !== null && (
+        <GuestsSheet
+          guests={guestOrder.guests ?? null}
+          onChoose={(next) => {
+            commands.setGuests(guestOrder.id, next).catch((error: unknown) => {
+              setFailure(messageOf(error));
+            });
+          }}
+          onClose={() => {
+            setGuesting(null);
+          }}
+        />
+      )}
       {billOrder !== null && (
         <BillSheet
           order={billOrder}
@@ -387,6 +418,9 @@ export function useFloorActions({
           }}
           onMerge={async (source, target, authorizer) => {
             await commands.mergeOrders(source.id, target.id, authorizer);
+            // TM-2197: a join has no Deshacer, and the toast says so.
+            const T = S.pos.transferSheet;
+            say({ text: T.joinedToast(orderTitle(source), orderTitle(target)) });
           }}
         />
       )}
@@ -429,6 +463,8 @@ export function useFloorActions({
     bandOf: joiner.bandOf,
     /** #1543: "Lista para servir" tapped, and the lines waiting out its "Deshacer". */
     serve: canSell ? serve : undefined,
+    /** TM-2169: "Mandar N en espera"; undefined without `pos.sell`. */
+    sendHeld: canSell ? sendHeld : undefined,
     held,
   };
 }

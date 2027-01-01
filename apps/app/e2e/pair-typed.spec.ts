@@ -1,4 +1,5 @@
 import { expect, test } from './scoped';
+import { openPlace } from './shell-helpers';
 
 /**
  * #319: a register with no camera pairs with a code the manager's phone shows (contract 5.8,
@@ -14,6 +15,7 @@ test.describe('pairing a register that has no camera (#319)', () => {
     const name = `Caja ${Math.random().toString(36).slice(2, 6)}`;
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
     await expect(page.getByText('Cargando las tablets…')).toHaveCount(0);
 

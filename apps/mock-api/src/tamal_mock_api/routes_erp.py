@@ -5,11 +5,13 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials
 
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
-from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page, PaletteColor
+from tamal_contracts.catalog import MenuItem
+from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import alerts, costs, demo, ingredient_import, losses, purchasing
 from tamal_mock_api.costs import SeesCosts, Spends
@@ -59,11 +61,12 @@ crud(
     resource=inv.StorageArea,
     create=inv.StorageAreaCreate,
     update=inv.StorageAreaUpdate,
-    items=lambda: demo.STORAGE_AREAS,
+    items=lambda: STATE.inventory.areas,
     read=P.inventory_read,
     write=P.inventory_write,
     what_es="storage area",
-    build=lambda b: inv.StorageArea(id=uuid4(), version=1, **b.model_dump()),
+    build=lambda b: STATE.inventory.create_area(b),
+    once=lambda *a: purchasing.once(STATE.inventory, *a),
 )
 IMPORT = "/ingredients/import"
 _FILE_REFUSED: dict[int | str, dict[str, Any]] = {
@@ -155,6 +158,7 @@ crud(
     write=P.inventory_write,
     what_es="ingredient",
     build=lambda b: STATE.inventory.create(b),
+    once=lambda *a: purchasing.once(STATE.inventory, *a),
     patch=lambda old, b: STATE.inventory.update(old, b),
     archive=lambda row: STATE.inventory.archive(row),
     shown=costs.ingredient,
@@ -171,7 +175,7 @@ def get_ingredient_price_history(
     id: UUID, limit: Limit = 100, cursor: CursorParam = None
 ) -> Page[f.IngredientPricePoint]:
     STATE.inventory.ingredient(id)
-    return page(demo.PRICE_HISTORY, limit, cursor)
+    return page([*demo.PRICE_HISTORY, *STATE.inventory.price_points(id)], limit, cursor)
 
 
 _RECIPES_ARE_COSTING = "Recipes are costing data: their quantities and costs need `costing.read`."
@@ -302,7 +306,9 @@ def list_stock_movements(
 def create_stock_adjustment(
     body: inv.AdjustmentCreate, idempotency_key: IdempotencyKey = None
 ) -> inv.AdjustmentResult:
-    return inv.AdjustmentResult(movements=demo.MOVEMENTS[:1])
+    held = STATE.inventory
+    said = f"adjustment {body.model_dump_json()}"
+    return purchasing.once(held, idempotency_key, said, lambda: held.adjust(body))
 
 
 @router.get(
@@ -345,7 +351,8 @@ def create_production_batch(
     **perm(P.purchasing_write),
 )
 def create_receipt(body: inv.ReceiptCreate, idempotency_key: IdempotencyKey = None) -> pu.Purchase:
-    return STATE.inventory.receive(body)
+    held, said = STATE.inventory, f"receipt {body.model_dump_json()}"
+    return purchasing.once(held, idempotency_key, said, lambda: held.receive(body))
 
 
 _WASTE_VALUE = "`value` is null for a caller without `costing.read`."
@@ -551,6 +558,19 @@ def get_count_variance(id: UUID) -> inv.Variance:
 
 PURCHASING = "Purchasing"
 
+
+def _new_supplier(body: pu.SupplierCreate) -> pu.Supplier:
+    row = pu.Supplier(id=uuid4(), version=1, **body.model_dump())
+    purchasing.own_name(STATE.inventory.suppliers, row)
+    return STATE.inventory.create_supplier(body)
+
+
+def _may_write_suppliers(auth: HTTPAuthorizationCredentials | None) -> None:
+    """TM-2223, as the real API: a supplier is written only with `purchasing.write`."""
+    if P.purchasing_write not in me_of(auth.credentials if auth else "").permissions:
+        raise forbidden()
+
+
 crud(
     router,
     "/suppliers",
@@ -560,11 +580,16 @@ crud(
     resource=pu.Supplier,
     create=pu.SupplierCreate,
     update=pu.SupplierUpdate,
-    items=lambda: demo.SUPPLIERS,
+    items=lambda: STATE.inventory.suppliers,
     read=P.purchasing_read,
     write=P.purchasing_write,
+    guard=_may_write_suppliers,
+    settle=lambda _, row: purchasing.own_name(STATE.inventory.suppliers, row),
+    changed=lambda row: STATE.inventory.keep_supplier(row),
+    archive=lambda row: STATE.inventory.keep_supplier(row.model_copy(update={"is_active": False})),
     what_es="supplier",
-    build=lambda b: pu.Supplier(id=uuid4(), version=1, **b.model_dump()),
+    build=_new_supplier,
+    once=lambda *a: purchasing.once(STATE.inventory, *a),
 )
 
 
@@ -573,6 +598,13 @@ def list_purchases(
     location_id: OptionalLocation = None,
     status: Annotated[pu.PurchaseStatus | None, Query()] = None,
     supplier_id: Annotated[UUID | None, Query()] = None,
+    deliveries_for: Annotated[
+        UUID | None,
+        Query(
+            description="An invoice: only what was typed by hand of an order, still stands, and "
+            "may be its goods. Of its location, and of its supplier or of an order that names none."
+        ),
+    ] = None,
     start: Annotated[dt.date | None, Query()] = None,
     end: Annotated[dt.date | None, Query()] = None,
     limit: Limit = 50,
@@ -584,7 +616,8 @@ def list_purchases(
         for x in purchasing.summaries(held)
         if status in (None, x.status)
         and location_id in (None, x.location_id)
-        and supplier_id in (None, held.purchases[x.id].supplier_id)
+        and supplier_id in (None, x.supplier_id)
+        and (deliveries_for is None or purchasing.may_be(held, x.id, deliveries_for))
         and (start is None or x.document_date >= start)
         and (end is None or x.document_date <= end)
     ]
@@ -628,7 +661,8 @@ def update_purchase(id: UUID, body: pu.PurchaseUpdate) -> pu.Purchase:
     description="Adds stock, records the new ingredient prices and recosts the affected dishes. "
     "`body` says what each line is; without it every line must be matched (409 otherwise). A line "
     "that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in "
-    "`same_goods` are cancelled with it: all of it is saved, or nothing.",
+    "`same_goods` are cancelled with it, or only the part that this invoice brings, and what it "
+    "brings of `purchase_order` counts as received: all of it is saved, or nothing.",
     **perm(P.purchasing_write),
 )
 def confirm_purchase(
@@ -707,21 +741,110 @@ def get_capture_usage() -> pu.CaptureUsage:
     tags=[PURCHASING],
     summary="What to order, grouped by supplier",
     description="Every ingredient under its minimum, with the quantity that takes it to its "
-    "maximum.",
+    "maximum once what is on order comes; one that needs no more is left out.",
     **perm(P.purchasing_read),
 )
 def get_reorder_suggestions(location_id: LocationId) -> pu.ReorderSuggestions:
-    return demo.reorder()
+    return purchasing.reorder(STATE.inventory, location_id)
+
+
+@router.get(
+    "/purchase-orders",
+    tags=[PURCHASING],
+    summary="List purchase orders",
+    description="The newest first.",
+    **perm(P.purchasing_read),
+)
+def list_purchase_orders(
+    location_id: OptionalLocation = None,
+    status: Annotated[pu.PurchaseOrderStatus | None, Query()] = None,
+    supplier_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 50,
+    cursor: CursorParam = None,
+) -> Page[pu.PurchaseOrder]:
+    held = STATE.inventory
+    rows = [
+        x
+        for x in (purchasing.order_shown(held, id) for id in reversed(held.orders))
+        if status in (None, x.status)
+        and location_id in (None, x.location_id)
+        and supplier_id in (None, x.supplier_id)
+    ]
+    return page(rows, limit, cursor)
+
+
+@router.post(
+    "/purchase-orders",
+    tags=[PURCHASING],
+    status_code=201,
+    summary="Save a purchase order",
+    description="Only saves what was asked for: it is not sent to the supplier, and it moves no "
+    "stock, no cost and no expense.",
+    **perm(P.purchasing_write),
+)
+def create_purchase_order(
+    body: pu.PurchaseOrderCreate, idempotency_key: IdempotencyKey = None
+) -> pu.PurchaseOrder:
+    held, said = STATE.inventory, body.model_dump_json()
+    return purchasing.once(held, idempotency_key, said, lambda: purchasing.order(held, body))
+
+
+@router.get(
+    "/purchase-orders/{id}",
+    tags=[PURCHASING],
+    summary="Read a purchase order",
+    **perm(P.purchasing_read),
+)
+def get_purchase_order(id: UUID) -> pu.PurchaseOrder:
+    return purchasing.order_shown(STATE.inventory, id)
+
+
+@router.post(
+    "/purchase-orders/{id}/receipts",
+    tags=[PURCHASING],
+    status_code=201,
+    summary="Receive a delivery of an order",
+    description="Saved as a confirmed purchase: stock rises and each ingredient's cost becomes "
+    "what was paid, without IVA, over the quantity. More than what was ordered can come. An order "
+    "with nothing pending takes no more (`409`). Undo it with `POST /v1/purchases/{id}/reverse`.",
+    **perm(P.purchasing_write),
+)
+def receive_purchase_order(
+    id: UUID, body: pu.PurchaseOrderReceipt, idempotency_key: IdempotencyKey = None
+) -> pu.Purchase:
+    held, said = STATE.inventory, f"{id} {body.model_dump_json()}"
+    return purchasing.once(held, idempotency_key, said, lambda: purchasing.deliver(held, id, body))
+
+
+@router.post(
+    "/purchase-orders/{id}/cancel",
+    tags=[PURCHASING],
+    summary="Cancel what is pending of an order",
+    description="What came stays, with its purchases. Cancelling twice does nothing; an order that "
+    "came whole has nothing to cancel (`409`).",
+    **perm(P.purchasing_write),
+)
+def cancel_purchase_order(id: UUID) -> pu.PurchaseOrder:
+    return purchasing.cancel_order(STATE.inventory, id)
 
 
 # Costing -------------------------------------------------------------------------------------
 
 
+def _made_dishes() -> dict[UUID, MenuItem]:
+    """The dishes created since the mock started that are on the menu."""
+    return {m.id: m for m in STATE.full_menu() if m.id not in demo.ITEM and m.is_active}
+
+
 def _dish_costs(category_id: UUID | None = None) -> list[f.DishCost]:
-    return [
-        STATE.inventory.dish_cost(r.menu_item_id, r, demo.ITEM.get(r.menu_item_id))
-        for r in demo.dish_costs(category_id, lambda m: STATE.target_of(m.id))
+    made = _made_dishes()
+    rows = demo.dish_costs(category_id, lambda m: STATE.target_of(m.id)) + [
+        demo.dish_at_cost(m, None, STATE.target_of(m.id))
+        for m in made.values()
+        if category_id is None or m.category_id == category_id
     ]
+    items = demo.ITEM | made
+    return [STATE.inventory.dish_cost(r.menu_item_id, r, items.get(r.menu_item_id)) for r in rows]
 
 
 @router.get(
@@ -756,20 +879,20 @@ def get_dish_cost(
     location_id: LocationId,
     as_of: Annotated[dt.date | None, Query(description="None = today.")] = None,
 ) -> f.DishCostDetail:
-    detail = demo.dish_cost_detail_of(menu_item_id, lambda m: STATE.target_of(m.id))
-    if detail is None:
+    made = _made_dishes().get(menu_item_id)
+    if made is not None:
+        bare = demo.dish_at_cost(made, None, STATE.target_of(made.id))
+        detail = f.DishCostDetail(**bare.model_dump(), as_of=demo.TODAY, components=[])
+        return STATE.inventory.dish_detail(detail, made)
+    found = demo.dish_cost_detail_of(menu_item_id, lambda m: STATE.target_of(m.id))
+    if found is None:
         raise not_found("menu item")
-    return STATE.inventory.dish_detail(detail)
+    return STATE.inventory.dish_detail(found, demo.ITEM.get(menu_item_id))
 
 
 # Finance -------------------------------------------------------------------------------------
 
 FINANCE = "Finance"
-
-
-def _least_used_color() -> PaletteColor:
-    used = [c.color for c in demo.EXPENSE_CATEGORIES]
-    return min(PaletteColor, key=used.count)
 
 
 crud(
@@ -781,13 +904,13 @@ crud(
     resource=f.ExpenseCategory,
     create=f.ExpenseCategoryCreate,
     update=f.ExpenseCategoryUpdate,
-    items=lambda: demo.EXPENSE_CATEGORIES,
+    items=lambda: STATE.inventory.categories,
     read=P.finance_read,
     write=P.finance_write,
     what_es="expense category",
-    build=lambda b: f.ExpenseCategory(
-        id=uuid4(), version=1, **{**b.model_dump(), "color": b.color or _least_used_color()}
-    ),
+    build=lambda b: STATE.inventory.create_category(b),
+    patch=lambda old, body: STATE.inventory.edit_category(old, body),
+    once=lambda *a: purchasing.once(STATE.inventory, *a),
 )
 
 
@@ -923,13 +1046,8 @@ crud(
     write=P.finance_write,
     listed=False,
     what_es="expense",
-    build=lambda b: f.Expense(
-        id=uuid4(),
-        version=1,
-        created_by=demo.MARISOL,
-        created_at=_now(),
-        **{**b.model_dump(), "business_date": b.business_date or demo.TODAY},
-    ),
+    build=lambda b: STATE.inventory.create_expense(b),
+    patch=lambda old, body: STATE.inventory.patch_expense(old, body),
 )
 crud(
     router,
@@ -1072,15 +1190,15 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     '"ventas-hoy"): `start` and `end` go together, or neither: then the days are the '
     "location's business day now (the server's clock, the location's time zone and "
     "`business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. "
-    "For `hour`, `staff` and `item`, a caller who can see more than one location names one "
-    "(`location_id`, else `422`). `group_by` "
-    "`hour`, `staff` and `item` are worked out from the POS bills of those business days "
-    "(`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each "
-    "by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter "
-    "who held the table at each payment (key the person's id, label the name), with `tickets` "
-    "the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, proposed, "
-    'recommended default "mas-vendido"), `item` keys each dish by its menu item (label the '
-    "name its latest line was sold under), `units` the units paid for (voided, courtesy and "
+    "For `hour`, `staff`, `payment_method` and `item`, a caller who can see more than one "
+    "location names one (`location_id`, else `422`). `group_by` "
+    "`hour`, `staff`, `payment_method` and `item` are worked out from the POS bills of those "
+    "business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` "
+    "keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the "
+    "waiter who held the table at each payment (key the person's id, label the name), with "
+    "`tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, "
+    'proposed, recommended default "mas-vendido"), `item` keys each dish by its menu item (label '
+    "the name its latest line was sold under), `units` the units paid for (voided, courtesy and "
     "refunded units out) and `net_sales` what they sold for, most units first, then the most "
     "money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the "
     "rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on "
@@ -1089,7 +1207,13 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     "those days gave back (the corte's rule, a dish refunded today of a bill up to 7 days old "
     "included), in the local hour of the refund and off the waiter who held the table when "
     "the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta "
-    "neta (con IVA)\" and the rows add up to the total's.",
+    "neta (con IVA)\" and the rows add up to the total's. TM-2237 extends this to `item` with "
+    "`item_refunds_by_date=true` and to `payment_method` (up to 7 days). The latter groups by "
+    "payment method, with tips separate, each bill counted once per method its standing payments "
+    "name and once in the total. `unpaid` has any unpaid balance and the $0 bills that no "
+    "standing payment names. TM-2238 adds `day`, up to 366 days: one row for each business date "
+    "from `start` to `end`, days with nothing too (key and label the date), each what the report "
+    "of that day alone totals, without its voids.",
     responses={
         404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
         422: {"model": ErrorResponse, "description": "`validation_error`."},
@@ -1108,6 +1232,13 @@ def get_sales_report(
         Query(description="Last business date, inclusive. Left out with `start`: today."),
     ] = None,
     location_id: OptionalLocation = None,
+    item_refunds_by_date: Annotated[
+        bool,
+        Query(
+            description="For item, report refunds on their business date separately "
+            "from sales. Default keeps the tablet ranking. Other groupings ignore this flag."
+        ),
+    ] = False,
 ) -> f.SalesReport:
     me = me_of(auth.credentials if auth else "")
     if P.reports_read not in me.permissions:
@@ -1116,18 +1247,34 @@ def get_sales_report(
         raise ApiError(
             422, ErrorCode.validation_error, "Send start and end together, or neither.",
             "Indica las dos fechas, o ninguna para hoy.",
-            details=[ErrorDetail(field="start" if start is None else "end", message="missing")],
+            details=[ErrorDetail(field="start" if start is None else "end", message="refused")],
         )  # fmt: skip
+    if group_by not in day_sales.GROUPS:
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "Only day, hour, staff, item and payment_method are grouped on this server for now.",
+            "Por ahora solo se agrupa por día, por hora, por mesero, por platillo o por forma "
+            "de pago.",
+            details=[ErrorDetail(field="group_by", message="refused")],
+        )
     if location_id is not None and location_id != demo.LOC:
         raise not_found("location")
     location = STATE.location[1]
     if start is None or end is None:
         start = end = business_date(_now(), location.timezone, location.business_day_cutoff)
-    if group_by not in day_sales.GROUPS:
-        stub = demo.sales_report(group_by)
-        return stub.model_copy(update={"start": start, "end": end})
+    most = day_sales.MAX_DAYS_BY_DAY if group_by is f.SalesGroupBy.day else 7
+    if end < start or (end - start).days >= most:
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            f"The days must be in order and at most {most}.",
+            f"Pide de 1 a {most} días, la fecha final después de la inicial.",
+            details=[ErrorDetail(field="end", message="refused")],
+        )
     rows, total = day_sales.day_sales(
         (order for _, order in STATE.orders.values() if order.location_id == demo.LOC),
+        item_refunds_by_date=item_refunds_by_date,
         group_by=group_by,
         start=start,
         end=end,

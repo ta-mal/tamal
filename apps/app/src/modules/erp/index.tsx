@@ -1,23 +1,20 @@
 import { type ReactNode, useMemo } from 'react';
-import { roleHasPermission } from '@tamal/api-client';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { useAdmin } from '../admin/AdminContext';
 import { AlertsHome } from './alerts/AlertsHome';
 import { DishCosting } from './costing/DishCosting';
-import { ExpensesHome } from './finance/expenses/ExpensesHome';
-import { FinanceSummary } from './finance/FinanceSummary';
-import { PurchasingHome } from './purchasing/PurchasingHome';
+import { FinanceHome } from './finance/FinanceHome';
 import { ReportsOnTablet } from './ReportsOnTablet';
+import { ReportsHome } from './reports/ReportsHome';
 import { InventoryHome } from './inventory/InventoryHome';
-import type { InventoryAccess } from './inventory/kit';
-import { askNewExpense, canRecordExpense } from './finance/expenses/expenses';
+import { accessOf, type InventoryAccess } from './inventory/kit';
 import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletErp';
 
 const noop = () => undefined;
 
 /**
- * The business family (reports, inventory, purchasing, costs, finance, alerts). The screens
+ * The business family (reports, inventory, costs, finance, alerts). The screens
  * that exist are listed by module and section; the rest still show their placeholder.
  *
  * Most screens need the signed-in account's API client (`AdminContext`), so a tablet shows
@@ -28,18 +25,7 @@ export default function ErpModule(props: ModuleScreenProps) {
   const admin = useAdmin();
   const tablet = useTabletErp();
   const stock = useMemo<InventoryAccess | null>(() => {
-    if (admin !== null) {
-      return {
-        api: admin.api,
-        locations: admin.locations,
-        onExpired: admin.onExpired,
-        canSeeCosts: roleHasPermission(admin.role, 'costing.read'),
-        canWrite: roleHasPermission(admin.role, 'inventory.write'),
-        canWaste: roleHasPermission(admin.role, 'inventory.waste'),
-        canReceive: roleHasPermission(admin.role, 'purchasing.write'),
-        canOrder: roleHasPermission(admin.role, 'purchasing.read'),
-      };
-    }
+    if (admin !== null) return accessOf(admin);
     if (tablet !== null && canOpenStock(tablet.permissions)) {
       return {
         api: tablet.api,
@@ -52,50 +38,52 @@ export default function ErpModule(props: ModuleScreenProps) {
         canWaste: false,
         canReceive: false,
         canOrder: false,
+        canSpend: false,
       };
     }
     return null;
   }, [admin, tablet]);
   const built: Record<string, ReactNode> = {};
   if (admin !== null && props.moduleId === 'costing') {
-    built.dishes = <DishCosting admin={admin} />;
+    const costing = (
+      <DishCosting admin={admin} section={props.section} onSection={props.onSection} />
+    );
+    built.dishes = costing;
+    built.prices = costing;
   }
   if (admin !== null && props.moduleId === 'finance') {
-    const canOpenExpenses = props.sections.some((s) => s.id === 'expenses');
-    built.summary = (
-      <FinanceSummary
+    // one screen with its own tabs; the navigation only says which of its two sections is on
+    const home = (
+      <FinanceHome
         admin={admin}
-        onOpenExpenses={
-          canOpenExpenses && props.onSection ? () => props.onSection?.('expenses') : undefined
-        }
-        onNewExpense={
-          canOpenExpenses && props.onSection && canRecordExpense(admin.role)
-            ? () => {
-                askNewExpense();
-                props.onSection?.('expenses');
-              }
-            : undefined
-        }
-        onInventory={props.toModule?.('inventory')}
-        onAlerts={props.toModule?.('alerts')}
+        section={props.section}
+        onSection={props.onSection}
+        toModule={props.toModule}
       />
     );
-    built.expenses = <ExpensesHome admin={admin} />;
+    built.summary = home;
+    built.expenses = home;
   }
   if (stock !== null && props.moduleId === 'inventory') {
-    const home = <InventoryHome access={stock} sections={props.sections} />;
+    const home = (
+      <InventoryHome
+        access={stock}
+        sections={props.sections}
+        section={props.section}
+        onSection={props.onSection}
+      />
+    );
     built.stock = home;
     built.recipes = home;
     built.counts = home;
   }
-  if (admin !== null && stock !== null && props.moduleId === 'purchasing') {
-    built.purchases = (
-      <PurchasingHome access={stock} canSpend={roleHasPermission(admin.role, 'finance.write')} />
-    );
+  if (admin !== null && props.moduleId === 'reports') {
+    const home = <ReportsHome admin={admin} section={props.section} onSection={props.onSection} />;
+    built.sales = home;
+    built.shifts = home;
   }
   // #1859: on a PIN tablet Reportes says where the full reports will be and opens Ventas de hoy
-  const reportsNote = admin === null && tablet !== null && props.moduleId === 'reports';
-  if (reportsNote) {
+  if (admin === null && tablet !== null && props.moduleId === 'reports') {
     const note = <ReportsOnTablet onToday={props.toModule?.('today')} />;
     for (const section of props.sections) built[section.id] = note;
   }
@@ -115,21 +103,17 @@ export default function ErpModule(props: ModuleScreenProps) {
       built={built}
       untitled={[
         'summary',
+        'expenses',
         'dishes',
+        'prices',
         'stock',
         'recipes',
         'counts',
-        'purchases',
         'inbox',
-        ...(reportsNote ? props.sections.map((s) => s.id) : []),
+        'sales',
+        'shifts',
       ]}
-      bare={[
-        'costing',
-        'inventory',
-        'purchasing',
-        'alerts',
-        ...(reportsNote ? ['reports' as const] : []),
-      ]}
+      bare={['costing', 'finance', 'inventory', 'alerts', 'reports']}
     />
   );
 }
