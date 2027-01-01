@@ -20,7 +20,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID, uuid4
 
-from tamal_contracts.catalog import MenuCategory, MenuItem, ModifierGroup
+from tamal_contracts.catalog import MenuCategory, MenuItem, ModifierGroup, Station
 from tamal_contracts.finance import CardTerminal
 from tamal_contracts.identity import Location, TenantSettings
 from tamal_contracts.permissions import Permission, Role
@@ -146,6 +146,13 @@ class PosState:
         # TM-1934: every category the menu editor made or changed, with the number of its last
         # change: the devices get it in their pull (the snapshot lists them all).
         self.category_marks: dict[UUID, tuple[int, MenuCategory]] = {}
+        # TM-2116: per device, the station its Cocina screen shows and the mock's clock of its
+        # last pull (`tamal_pos_core.station_screen`). Not a change: it bumps no sequence number.
+        self.screens: dict[UUID, tuple[UUID, dt.datetime]] = {}
+        # TM-2116: the demo stations whose "Recibe en pantalla" a manager changed, with the number
+        # of that change: the devices get it in their pull. Only that setting is kept; a name or
+        # kind is still echoed and forgotten, as the floor admin's specs expect (#159).
+        self.station_marks: dict[UUID, tuple[int, Station]] = {}
         # #1244: the clock of the change that stands for each dish's `is_available` (a manager's
         # mark from a tablet, or the back office's PATCH at the mock's clock); none until set.
         self.availability_clock: dict[UUID, dt.datetime] = {}
@@ -404,6 +411,20 @@ class PosState:
                 return category.target_food_cost_pct, "category"
         return self.settings[1].target_food_cost_pct, "restaurant"
 
+    def stations(self) -> list[Station]:
+        """The demo's stations, with the "Recibe en pantalla" a manager set (TM-2116)."""
+        return [self.station_marks.get(s.id, (0, s))[1] for s in demo.STATIONS]
+
+    def keep_screen_setting(self, row: Station) -> None:
+        """TM-2116: of a station's update, only `receives_on_screen` is kept and synced."""
+        old = next((s for s in self.stations() if s.id == row.id), None)
+        if old is None or old.receives_on_screen == row.receives_on_screen:
+            return
+        kept = old.model_copy(
+            update={"receives_on_screen": row.receives_on_screen, "version": old.version + 1}
+        )
+        self.station_marks[row.id] = (self._next(), kept)
+
     def change_location(self, location: Location) -> None:
         self.location = (self._next(), location)
 
@@ -628,6 +649,7 @@ class PosState:
             *self.cash.values(),
             *self.menu.values(),
             *self.category_marks.values(),
+            *self.station_marks.values(),
             *self.groups.values(),
             self.location,
             self.settings,
@@ -652,6 +674,7 @@ class PosState:
             modifier_groups=Changes[ModifierGroup](
                 upserts=[x for x in sent if isinstance(x, ModifierGroup)]
             ),
+            stations=Changes[Station](upserts=[x for x in sent if isinstance(x, Station)]),
             orders=[x for x in sent if isinstance(x, Order)],
             shifts=[x for x in sent if isinstance(x, Shift)],
             cash_movements=[x for x in sent if isinstance(x, CashMovement)],

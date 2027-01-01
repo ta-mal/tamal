@@ -50,6 +50,14 @@ export function afterWrong(tries: Tries, clock: Clock): Tries {
   return { wrong, lastAt: clock.wall, waitMs, origin: clock.origin, mono: clock.mono };
 }
 
+/**
+ * #2190: the wait one more wrong PIN would cost, to warn once a lock has ended (0: the free tries
+ * are not used up yet, so there is nothing to warn of).
+ */
+export function nextWaitMs(tries: Tries): number {
+  return tries.wrong < FREE_TRIES ? 0 : afterWrong(tries, { wall: 0, mono: 0, origin: 0 }).waitMs;
+}
+
 /** Milliseconds this person still waits (0: they may type). */
 export function waitLeft(tries: Tries, clock: Clock): number {
   if (tries.waitMs === 0) return 0;

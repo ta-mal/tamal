@@ -1,4 +1,5 @@
 import {
+  type Centavos,
   hasPermission,
   type LineAllergy,
   type Location,
@@ -10,6 +11,7 @@ import {
   type Station,
   type Table,
 } from '@tamal/api-client';
+import { discountAmount, orderDiscountBase } from '@tamal/money';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { lineStationsOf, partLine, partSent, partStationsOf, unsentStationsOf } from './comboParts'; // #1725
 import type { LocalDb, SqlStatement } from '../db/types';
@@ -101,7 +103,9 @@ import {
   recordKitchenReady,
   recordServed,
   replacementsAt,
+  stationOf,
 } from './kitchenDocs';
+import { bySend, ticketLines } from './firstSends';
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund, recordWholeBillRefund, refundSigned } from './refundDocs';
 import { billNow } from './dishRefund';
@@ -1445,9 +1449,9 @@ export function createOrderCommands(
         const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
         const target = station ?? fallback;
         if (target === undefined) return null;
-        const ids = new Set(
-          Array.isArray(event.data?.line_ids) ? event.data.line_ids.map(String) : [],
-        );
+        // TM-2126: only what this send drew: a dish another tablet sent earlier is its ticket.
+        // TODO: #2136 that tablet prints it; if it is off at the fire time, no slip prints.
+        const ids = new Set(ticketLines(order, (e) => stationOf(e, stations)).get(event.id) ?? []);
         // #1673: a dish remade once the hold ended (another tablet's "Mandar ya", or the fire time
         // before this tablet woke) went out on its REHACER, which replaces this ticket's dish.
         // TODO: #1652 also leave out dishes a counted "Listo"/"Lista para servir" names, and read remakes through `replacementsOf`.
@@ -2768,6 +2772,59 @@ export function createOrderCommands(
           const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
           const block = mergeBlock(source, target);
           if (block !== null) throw block;
+          /**
+           * TM-2111 (proposed): a join #2001 allowed gives the whole-bill percent to the dishes
+           * that come in, so a percent held at its cap is given again at what it is worth now: on
+           * the joiner's own name if they may discount (no cap), else on the PIN of the manager
+           * who allowed the join (a new cap, signed). The join sheet says the discount covers them.
+           */
+          const recapAtJoin = async (kept: Order): Promise<Order> => {
+            const held = kept.discount;
+            const mayGive = hasPermission(who.permissions, 'pos.discount');
+            if (
+              held?.kind !== 'percent' ||
+              held.cap == null ||
+              held.percent == null ||
+              !spreadsBillDiscount(source, target) ||
+              (!mayGive && authorizer === undefined)
+            ) {
+              return kept;
+            }
+            const asked: DiscountInput = {
+              kind: 'percent',
+              percent: held.percent,
+              reasonCode: held.reason_code,
+              note: held.note ?? null,
+            };
+            if (mayGive || authorizer === undefined) return discountOrder(kept, asked, actor);
+            // The PIN allows the percent of the dishes that come in, never of dishes rung on the
+            // bill since the first PIN (the old cap held those back; "Pedir PIN para ampliar"
+            // gives them): the old cap plus the percent of what the join brought.
+            const brought = (orderDiscountBase(kept) - orderDiscountBase(target)) as Centavos;
+            const added = brought > 0 ? discountAmount(brought, { ...held, cap: null }) : 0;
+            const signing = {
+              ...asked,
+              authorizedBy: authorizer.staffId,
+              cap: (held.cap + added) as Centavos,
+            };
+            const draft = discountOrder(
+              kept,
+              { ...signing, authorizationProof: 'checking' },
+              actor,
+            );
+            const given = draft.discount;
+            if (given == null) throw new PosError('invalid', 'the discount to prove was not made');
+            const proof = await proveDiscountAuthorization(
+              { proofKey: authorizer.keys.proofKey.slice() },
+              authorizer.staffId,
+              actor.deviceId,
+              'order_discount',
+              kept.id,
+              Date.parse(given.at),
+              discountSignedOf(given),
+            );
+            return discountOrder(kept, { ...signing, authorizationProof: proof }, actor);
+          };
           const plan = await copyPlan(source, target);
           let input: Parameters<typeof mergeOrders>[3] = {};
           const sent = sentToMove(source);
@@ -2876,7 +2933,8 @@ export function createOrderCommands(
           }
           // #1440: each copy's id is made from its dish and the target, as every fold's is, so a
           // dish two tablets folded once into each of the two bills goes over once.
-          const joined = mergeOrders(source, target, actor, { ...input, plan });
+          const merged = mergeOrders(source, target, actor, { ...input, plan });
+          const joined = { ...merged, target: await recapAtJoin(merged.target) };
           // Both orders are queued at the same time (the older one), and the outbox keeps orders joined by
           // `merged_into_order_id` together in one push (`outbox.nextBatch`, TM-850).
           await db.batch([
@@ -3174,15 +3232,20 @@ export function createOrderCommands(
           const station = stations.find((s) => s.id === stationId);
           // A dish with no station is cooked where "enviar" sends it: the first kitchen station.
           const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+          // TM-2126: the last ticket the station drew; a send of dishes another tablet had
+          // already sent drew none, and a ticket shows only the dishes its send drew.
+          const drawn = ticketLines(first, (e) => stationOf(e, stations));
           const sent = [...(first.events ?? [])]
-            .filter((e) => e.kind === 'sent' && e.data?.station_id === stationId)
-            .sort((a, b) => a.at.localeCompare(b.at))
+            .filter(
+              (e) =>
+                e.kind === 'sent' &&
+                e.data?.station_id === stationId &&
+                (drawn.get(e.id)?.length ?? 0) > 0,
+            )
+            .sort(bySend)
             .at(-1);
           // #1302: a dish part-voided since stands as the line that holds the rest.
-          const wanted = liveLineIds(
-            first,
-            Array.isArray(sent?.data?.line_ids) ? (sent.data.line_ids as string[]) : [],
-          );
+          const wanted = liveLineIds(first, sent === undefined ? [] : (drawn.get(sent.id) ?? []));
           // #1130: dishes sent anyway whose ticket never came out go on the copy too, and the
           // copy says the first may be missing: "a REIMPRESIÓN with no original is the order".
           const owedIds = unprintedKitchenLines(first, stationId);
@@ -3471,8 +3534,13 @@ export function createOrderCommands(
         };
         // #1714: a plain Enviar never takes a dish "En espera"; "Enviar en espera" takes only those.
         // A combo part still owed (its line was sent: the hold is spent) goes with any Enviar.
-        const picked = (line: OrderLine) =>
-          line.sent_at != null || which === 'all' || (which === 'waiting') === (line.held === true);
+        // #2170: a closed bill never sends a dish "En espera", whatever was asked (the guests paid
+        // and left; the server flags one sent anyway, `held_on_closed_bill`).
+        const picked = (order: Order, line: OrderLine) =>
+          line.sent_at != null ||
+          (order.status === 'closed' && line.held === true
+            ? false
+            : which === 'all' || (which === 'waiting') === (line.held === true));
         // TM-2129: the lines picked, by the ids they have after the reprice below.
         let onlyIds = only;
         const unsentOf = (order: Order, stations: readonly Station[]) =>
@@ -3481,7 +3549,7 @@ export function createOrderCommands(
             .filter(
               (line) =>
                 (line.sent_at == null || unsentAt(order, line, stations).length > 0) &&
-                picked(line) &&
+                picked(order, line) &&
                 (onlyIds === undefined || onlyIds.includes(line.id)),
             );
         const setup = await serially(async () => {

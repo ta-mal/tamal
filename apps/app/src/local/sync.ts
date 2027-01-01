@@ -22,6 +22,7 @@ import { type OutboxReport, outboxQuery, outboxReport } from './outboxReport';
 import { type PushApi, pushOutbox, StalledPushError } from './push';
 import { expireMarks } from './availability';
 import { noteServerTime, onServerClock, resetServerClock } from './serverClock';
+import { noteScreens, resetScreens, shownStation } from './stationScreens';
 
 /**
  * Keeps the local database in step with the server (contract section 5, #142, #143): every
@@ -54,6 +55,8 @@ export interface SyncApi extends PushApi {
    * it only while the answer's run is still the current one (#1776): never after `forget()`.
    */
   noteServerTime?: (serverTime: string) => void;
+  /** TM-2116: a page's `station_screens`, under the same rule as `noteServerTime`. */
+  noteScreens?: (screens: PullResponse['station_screens'], serverTime: string) => void;
 }
 
 /** The app's client, with the tablet's device token, as the engine calls it. */
@@ -62,12 +65,24 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
     deviceId,
     snapshot: (locationId) =>
       api.call('getPosSnapshot', { query: { location_id: locationId }, timeoutMs: 30_000 }),
-    pull: (locationId, cursor, limit, outbox) =>
-      api.call('pullPosChanges', {
-        query: { location_id: locationId, cursor, limit, ...outboxQuery(outbox) },
-      }),
+    pull: (locationId, cursor, limit, outbox) => {
+      // TM-2116: a device showing the Cocina screen names its station, so the server knows it.
+      const screen = shownStation();
+      return api.call('pullPosChanges', {
+        query: {
+          location_id: locationId,
+          cursor,
+          limit,
+          ...outboxQuery(outbox),
+          ...(screen === null ? {} : { screen_station_id: screen }),
+        },
+      });
+    },
     noteServerTime: (serverTime) => {
       noteServerTime(serverTime);
+    },
+    noteScreens: (screens, serverTime) => {
+      noteScreens(screens, serverTime);
     },
     push: (locationId, orders, key) =>
       api.call('pushPosChanges', {
@@ -529,6 +544,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         // #1776: a page of a run `forget()` ended sets no clock: the reset stays
         if (!stillMine()) return;
         run.api.noteServerTime?.(page.server_time);
+        // TM-2116: which Cocina screens the server saw, and when (its clock).
+        run.api.noteScreens?.(page.station_screens, page.server_time);
         if (page.reset_required === true) {
           // The cursor is too old: take a snapshot and pull from its cursor (contract 5).
           if (snapshots > 0) throw new Error('The server asks for a snapshot right after one.');
@@ -701,6 +718,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
     async forget() {
       current = null;
       resetServerClock();
+      resetScreens();
       generation += 1;
       const mine = generation;
       stuckOrders = new Map();
