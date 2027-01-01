@@ -50,17 +50,25 @@ create index pos_kitchen_state_changed_by_idx on public.pos_kitchen_state (tenan
 select app.finish_table('public.pos_kitchen_state', 'location', 'location_id');
 revoke truncate, trigger on public.pos_kitchen_state from service_role;
 
--- As 20261226170000_pos_sold_out_sent.sql, plus the flag at the end.
-create or replace function app.sync_flags() returns text[]
+-- The flag goes at the end of the function's current list, built from that list so every flag an
+-- earlier migration added (main's held_on_closed_bill, 20261230192170_pos_held_on_closed_bill.sql,
+-- and any other branch's, whatever order they land in) stays. test_sync_flags_db.py checks it.
+do $flags$
+declare
+  cur constant text[] := app.sync_flags();
+begin
+  if 'kitchen_closed_sent' = any (cur) then
+    raise exception 'sync_flags: kitchen_closed_sent is already there';
+  end if;
+  execute format($f$create or replace function app.sync_flags() returns text[]
 language sql immutable set search_path = ''
-as $$
-  select array[
-    'totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing',
-    'business_date_adjusted', 'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict',
-    'identity_unverified', 'price_changed', 'reference_redacted', 'device_qr_fact',
-    'table_cash_cleared', 'duplicate_hand_in', 'tip_not_theirs', 'tip_amount_mismatch',
-    'tip_paid_self', 'hand_over_unverified', 'sold_out_sent', 'kitchen_closed_sent']
-$$;
+as $body$
+  select array[%s]
+$body$$f$,
+    (select string_agg(quote_literal(f), ', ' order by n)
+     from unnest(cur || 'kitchen_closed_sent'::text) with ordinality u(f, n)));
+end
+$flags$;
 
 alter type app.order_event_kind add value if not exists 'kitchen_closed_allowed';
 
