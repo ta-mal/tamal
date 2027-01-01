@@ -142,6 +142,7 @@ function LineBody({
 }) {
   const modifiers = line.modifiers ?? [];
   const subs = modifiers.map(modifierText);
+  // TODO: #2014 group a seated order's lines by seat ("Asiento 5" header), here and on Cuenta.
   if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
   // #1306: a phone's open sheet also shows only the selected line's buttons, so four lines fit.
   const pick = pickOnTablet;

@@ -1982,6 +1982,28 @@ class OpenOrder(Model):
     due: NonNegativeCents = Field(description="`total` - `paid`, never below 0.")
 
 
+class OwingOrder(Model):
+    """Since TM-2168 (proposed, recommended default; #1991): one closed bill of the shift's sales
+    that still owes: a dish another tablet rang after the bill was charged and closed (the server
+    keeps it and flags the order `sync_conflict`, 5.3), or a take-out handed out with "Entregar
+    sin cobrar". Its sale counts in `net_sales`; only what was paid is in the money. Read as the
+    order is now, so a bill charged later drops off a reprint."""
+
+    order_id: UUID
+    folio: str
+    channel: OrderChannel
+    table_label: Text | None = Field(default=None, description="The order's, as it is now.")
+    name: OrderName | None = Field(default=None, description="The order's, as it is now.")
+    closed_at: AwareDatetime | None = Field(default=None, description="The order's `closed_at`.")
+    total: NonNegativeCents = Field(description="The order's `totals.total` now.")
+    paid: NonNegativeCents = Field(description="The order's `totals.paid` now.")
+    due: NonNegativeCents = Field(description="The order's `totals.due` now, above 0.")
+    handed_out: bool = Field(
+        default=False,
+        description="A take-out with a `picked_up` event: it went to its guest unpaid.",
+    )
+
+
 SHIFT_REPORT_LIST_MAX = 50
 """Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
 list at most this many rows, still in the list's own order; the `*_omitted` count says how many
@@ -2400,6 +2422,22 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.205.0 (#1822): the `due` of every such order, listed or not: "
         "what is still to charge. In no sum of the money.",
+    )
+    owing_orders: list[OwingOrder] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since TM-2168 (proposed; #1991): the shift's closed bills that still owe "
+        '(`OwingOrder`), by `closed_at` then id. Printed "Cuentas cerradas con saldo". At most '
+        "50, the biggest `due` kept, listed in order; `owing_orders_count` counts every one.",
+    )
+    owing_orders_count: CountOrZero = Field(
+        default=0,
+        description="Since TM-2168: how many such bills, listed or not.",
+    )
+    owing_orders_due: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2168: the `due` of every such bill, listed or not. Already in "
+        "`net_sales`; in no sum of the money.",
     )
 
 

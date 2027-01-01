@@ -346,6 +346,12 @@ agent knows the contract part). "Today" names the file it changes.
   counter with nothing left in the kitchen, it is handed over with the payment (proposed,
   recommended default). An unpaid take-out stays in "Sin mesa" as before. Rules:
   `docs/decisions/entries/pos-sync/TM-1817.md`, contract section 5.15.
+  Addition (#2168, proposed, recommended default): a bag whose card says "Falta cobrar $120.00"
+  (#1988) asks once on Entregar, "Falta cobrar $120.00. ¿Cobrar ahora o entregar sin cobrar?":
+  **Cobrar** reopens that bill (a manager's PIN, as any closed bill) and opens Cobrar; **Entregar
+  sin cobrar** hands it out and leaves it owing in Cuentas cerradas, in "Ventas por revisar" and
+  on the corte ("Cuentas cerradas con saldo", §6.2). A paid or $0.00 bag still goes in one tap.
+  Entry: `docs/decisions/entries/pos-sync/TM-2168.md`.
 
 ### 5.2 Add dishes (rows 3 to 8)
 
@@ -778,6 +784,18 @@ more than 4 dish rows takes two columns of the wall with its dishes in two colum
 ticket and **Listo** fit a 1024x768 tablet; **Listo** sticks to the bottom of the screen. Dish
 names read 26 px (the count 30 px). The same dish is one row with its count ("2 Pastor"); one tap
 marks all its plates.
+
+Change (#2004, waiter loop r102, proposed, recommended default "cocina-agrupa"). The same dish
+with the same options, note and allergy is one row across seats too, in the order of its first
+line: a table of 12 reads "9 × Gringa" and "3 × Gringa" with its note "SIN CEBOLLA" under it,
+not 12 rows in rung order. A whole count reads "9 × ". A row of two seats or more lists them in
+order under it, as buttons (48 px) after "Asientos" ("Mesa" for a dish with no seat): one tap on a
+seat marks that seat's plate done or takes it back, as the dish's own button did; the row's tap
+marks every plate still to make (its spoken name counts them: "Hecho: 2 Gringa") or, all done,
+takes them all back. Such a row stays one row while some of its plates are done, the seat buttons
+showing which; a row with no seat buttons puts its done plates on a row of their own, as before.
+Each line keeps its own state (only the view groups). A row of one seat keeps "Asiento 3" as
+text. The waiter's order and Cuenta by seat are #2014.
 
 Addition (#1883, proposed, recommended default "nota-de-mesa"): a ticket of a table with a note
 (§5.1 "Nota de mesa") shows "Nota de mesa: Silla para bebé" in bold on a quiet band under its

@@ -60,6 +60,11 @@ export interface OrderTarget {
   note?: string | null;
   /** Open the order with the pay sheet already up: "Cobrar" from the table's sheet (#1136). */
   pay?: boolean;
+  /**
+   * #2168: "Cobrar" from Entregar's question on a closed take-out that still owes: the bill is
+   * reopened first (reason and a manager's PIN, as any closed bill, #1988), then Cobrar opens.
+   */
+  reopenToPay?: boolean;
   /** Open the order with the split sheet already up: "Dividir" from the table's actions (#1242). */
   split?: boolean;
 }
