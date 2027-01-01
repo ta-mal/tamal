@@ -1394,6 +1394,7 @@ export function recordBillShown(order: Order, actor: Actor, checkId?: string): O
  * out (`print_failed`, not `timeout`) and that no later `print_rerouted` or copy covered. Such a
  * line may still be sent to another printer.
  */
+// TODO: #2136 a dish an earlier send of the station drew and printed is not owed (two tablets' sends).
 export function unprintedKitchenLines(order: Order, stationId: string): Set<string> {
   const open = new Set<string>();
   const events = [...(order.events ?? [])].sort((a, b) => a.at.localeCompare(b.at));

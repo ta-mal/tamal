@@ -48,14 +48,16 @@ def _items(orders: list[p.Order], day: dt.date = DAY) -> tuple[list[SalesRow], S
 
 def _refund(doc: p.Order, n: int, items: list[tuple[UUID, str]], *, amount: int | None = None,
             t: float = 60) -> p.Order:  # fmt: skip
-    """`doc` with a dish refund of `items` on its first payment (the rule's amount, or `amount`)."""
+    """`doc` with a dish refund of `items` on its first payment (the rule's amount, or `amount`:
+    #1750, the rule has none for a unit a courtesy freed, so an older tablet's refund of one names
+    what it wrote)."""
     asked = [(line_id, D(qty)) for line_id, qty in items]
-    worth = refund_amount(doc, asked)
+    worth = refund_amount(doc, asked) if amount is None else amount
     assert worth is not None
     data = p.DishRefundData(
         payment_id=doc.payments[0].id, shift_id=doc.payments[0].shift_id,
         items=[p.RefundItem(line_id=line_id, qty=qty) for line_id, qty in asked],
-        amount=worth if amount is None else amount, tip=0, cycle=doc.reopen_count,
+        amount=worth, tip=0, cycle=doc.reopen_count,
     ).model_dump(mode="json")  # fmt: skip
     ev = event(100 + n, "dish_refunded", t=t, authorized_by=MANAGER)
     return doc.model_copy(update={"events": [*doc.events, ev.model_copy(update={"data": data})]})
@@ -247,7 +249,8 @@ def test_tablet_only_lists_what_remains_of_today_s_bills() -> None:
 
 def test_returning_a_free_unit_never_removes_another_bill_s_paid_dish() -> None:
     pair = line(1, 3000, "2", item=1).model_copy(update={"discount": _courtesy(1)})
-    first = _refund(_closed(1, [pair]), 1, [(pair.id, "2")])
+    # #1750: an older tablet's "2 of 2, $30.00" names the free unit, so it is over
+    first = _refund(_closed(1, [pair]), 1, [(pair.id, "2")], amount=3000)
     other = _closed(2, [line(2, 3000, item=1)])
     rows, total = day_sales(
         [first, other],
@@ -257,7 +260,11 @@ def test_returning_a_free_unit_never_removes_another_bill_s_paid_dish() -> None:
         timezone=ZONE,
         item_refunds_by_date=True,
     )
-    assert [(r.units, r.net_sales, r.dish_refunds) for r in rows] == [(D(1), 6000, 3000)]
+    # Over, so it has no reliable dish: "Sin platillo", and both bills' paid units stay (#1785).
+    assert [(r.label, r.units, r.net_sales, r.dish_refunds) for r in rows[1:]] == [
+        ("Sin platillo", D(0), 0, 3000)
+    ]
+    assert [(r.units, r.net_sales, r.dish_refunds) for r in rows[:1]] == [(D(2), 6000, 0)]
     assert total.dish_refunds == 3000
 
 
@@ -296,7 +303,8 @@ def test_partial_returns_of_an_older_bill_leave_today_s_paid_units_intact() -> N
     three = line(1, 3000, "3", item=1).model_copy(update={"discount": _courtesy(1)})
     old = _closed(1, [three], day=DAY - dt.timedelta(days=1), t=-86400)
     old = _refund(old, 1, [(three.id, "1")], t=-86000)
-    old = _refund(old, 2, [(three.id, "2")])  # one paid, one free
+    # one paid, one free: an older tablet's $30.00, over since #1750
+    old = _refund(old, 2, [(three.id, "2")], amount=3000)
     today = _closed(2, [line(2, 3000, "2", item=1)])
     rows, _ = day_sales(
         [old, today],
@@ -306,4 +314,8 @@ def test_partial_returns_of_an_older_bill_leave_today_s_paid_units_intact() -> N
         timezone=ZONE,
         item_refunds_by_date=True,
     )
-    assert [(r.units, r.net_sales, r.dish_refunds) for r in rows] == [(D(2), 6000, 3000)]
+    # #1750: the refund of today is over, so "Sin platillo" takes it and today's 2 stay
+    assert [(r.label, r.units, r.net_sales, r.dish_refunds) for r in rows[1:]] == [
+        ("Sin platillo", D(0), 0, 3000)
+    ]
+    assert [(r.units, r.net_sales, r.dish_refunds) for r in rows[:1]] == [(D(2), 6000, 0)]
