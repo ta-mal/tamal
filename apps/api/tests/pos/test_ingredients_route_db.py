@@ -297,7 +297,7 @@ def test_the_lists_are_checked_before_anything_is_written(i: Inv) -> None:
     bad = i.create(
         INGREDIENTS, {"name": i.name("Mala"), "base_unit": "g", "default_supplier_id": str(uuid4())}
     )
-    assert error(bad) == (422, "validation_error", ["default_supplier_id"])
+    assert error(bad)[:2] == (404, "not_found")  # TM-2223: as another restaurant's
 
 
 def test_an_ingredient_a_live_recipe_uses_and_an_area_with_ingredients_are_409(i: Inv) -> None:

@@ -138,6 +138,36 @@ export function useFocusReturn(
   };
 }
 
+/**
+ * The save can move the row whose button opened the panel, and the browser drops the focus: it
+ * goes back to that button, or to the screen when the row left the list. `opener`: the id of the
+ * button of the open panel, null while none is open.
+ */
+export function useFocusKept(opener: string | null, fallback: RefObject<HTMLElement | null>): void {
+  const was = useRef(opener);
+  useEffect(() => {
+    const id = was.current;
+    was.current = opener;
+    if (opener !== null || id === null || document.activeElement !== document.body) return;
+    (document.getElementById(id) ?? fallback.current)?.focus();
+  }, [opener, fallback]);
+}
+
+/** The list could not be read, and the way to try again. */
+export function LoadFailed({ failed, onRetry }: { failed: string | null; onRetry: () => void }) {
+  if (failed === null) return null;
+  return (
+    <div className="stack">
+      <p className="notice notice-error" role="alert">
+        {failed}
+      </p>
+      <button type="button" className="btn btn-outline" onClick={onRetry}>
+        {S.admin.common.retry}
+      </button>
+    </div>
+  );
+}
+
 /** Said after a write, and read out by screen readers. */
 export function Notes({ note, busy = false }: { note: Note | null; busy?: boolean }) {
   return (
@@ -210,6 +240,7 @@ export function ConfirmArchive({
   title,
   body,
   busy,
+  locked = false,
   onYes,
   onCancel,
   yes = S.admin.common.confirmYes,
@@ -217,6 +248,8 @@ export function ConfirmArchive({
   title: string;
   body: string;
   busy: boolean;
+  /** Something else is being written: not yet. */
+  locked?: boolean;
   onYes: () => void;
   onCancel: () => void;
   /** The button that does it. Default: "Sí, archivar". */
@@ -250,7 +283,12 @@ export function ConfirmArchive({
         {body}
       </p>
       <div className="row">
-        <button type="button" className="btn btn-destructive" disabled={busy} onClick={onYes}>
+        <button
+          type="button"
+          className="btn btn-destructive"
+          disabled={busy || locked}
+          onClick={onYes}
+        >
           {busy && <Spinner />}
           {yes}
         </button>

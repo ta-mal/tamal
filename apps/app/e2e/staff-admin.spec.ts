@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, type Request } from './base';
 import { test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * The manager's team (#159): people, roles and PINs, against the mock API. The mock echoes a
@@ -14,9 +14,8 @@ import { navigation, signInDemo } from './shell-helpers';
 
 async function openTeam(page: Page, who: 'gerente' | 'dueño' = 'gerente'): Promise<void> {
   await signInDemo(page, who);
-  await navigation(page).getByRole('button', { name: 'Personal' }).click();
-  await page.getByRole('button', { name: 'Equipo', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Equipo', level: 2 })).toBeVisible();
+  await openPlace(page, 'Personal');
+  await expect(page.getByRole('heading', { name: 'Personal', level: 1 })).toBeVisible();
   await expect(page.getByText('Cargando el equipo…')).toHaveCount(0);
 }
 
@@ -26,6 +25,13 @@ const row = (page: Page, name: string) =>
   team(page)
     .getByRole('listitem')
     .filter({ has: page.locator('.tablet-name', { hasText: new RegExp(`^${name}(\\s|Tú|$)`) }) });
+
+/** "Agregar persona" opens a panel (#2071): its button is in the panel's foot, not in the form. */
+async function openNew(page: Page) {
+  await page.getByRole('button', { name: 'Agregar persona' }).click();
+  return page.getByRole('dialog', { name: 'Agregar persona' });
+}
+const panel = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 
 const isStaffWrite = (method: string, suffix: RegExp) => (r: Request) =>
   r.method() === method && suffix.test(new URL(r.url()).pathname);
@@ -84,7 +90,7 @@ test.describe('the team (#159)', () => {
 
   test('adds a person with a role and a PIN; the PIN is never shown back', async ({ page }) => {
     await openTeam(page);
-    const form = page.getByRole('form', { name: 'Agregar persona' });
+    const form = await openNew(page);
     // A manager gives only the POS roles.
     await expect(form.getByLabel('Rol').locator('option')).toHaveText(['Caja', 'Mesero', 'Cocina']);
     const pin = form.getByLabel('PIN (opcional, 4 a 6 números)');
@@ -110,17 +116,19 @@ test.describe('the team (#159)', () => {
     await expect(page.getByText('Se agregó a Lupita al equipo.')).toBeVisible();
     await expect(row(page, 'Lupita')).toContainText('Mesero');
     await expect(row(page, 'Lupita')).toContainText('Con PIN');
-    await expect(form.getByLabel('Nombre')).toHaveValue('');
-    await expect(pin).toHaveValue('');
-    await expect(form.getByLabel('Repite el PIN')).toHaveValue('');
+    await expect(form).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText('5678');
+    // The next one starts empty.
+    const next = await openNew(page);
+    await expect(next.getByLabel('Nombre')).toHaveValue('');
+    await expect(next.getByLabel('PIN (opcional, 4 a 6 números)')).toHaveValue('');
   });
 
   test('adds a person with no PIN, and refuses a PIN typed wrong before asking the server', async ({
     page,
   }) => {
     await openTeam(page);
-    const form = page.getByRole('form', { name: 'Agregar persona' });
+    const form = await openNew(page);
     const posts: string[] = [];
     page.on('request', (r) => {
       if (r.method() === 'POST') posts.push(r.url());
@@ -148,7 +156,7 @@ test.describe('the team (#159)', () => {
   test('changes a person’s role', async ({ page }) => {
     await openTeam(page);
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    const form = panel(page, 'Editar a Beto');
     await expect(form.getByLabel('Nombre')).toBeFocused();
     const sent = page.waitForRequest(isStaffWrite('PATCH', /\/v1\/staff\/[^/]+$/));
     await form.getByLabel('Rol').selectOption({ label: 'Mesero' });
@@ -166,7 +174,7 @@ test.describe('the team (#159)', () => {
   test('sets a PIN, write-only, and clears it from the screen', async ({ page }) => {
     await openTeam(page);
     await row(page, 'Ana').getByRole('button', { name: 'Cambiar PIN de Ana' }).click();
-    const form = page.getByRole('form', { name: 'PIN de Ana' });
+    const form = panel(page, 'PIN de Ana');
     const pin = form.getByLabel('PIN nuevo (4 a 6 números)');
     await expect(pin).toBeFocused();
     await expect(pin).toHaveAttribute('type', 'password');
@@ -198,7 +206,7 @@ test.describe('the team (#159)', () => {
       });
     });
     await row(page, 'Chuy').getByRole('button', { name: 'Cambiar PIN de Chuy' }).click();
-    const form = page.getByRole('form', { name: 'PIN de Chuy' });
+    const form = panel(page, 'PIN de Chuy');
     const pin = form.getByLabel('PIN nuevo (4 a 6 números)');
     await pin.fill('3333');
     await form.getByLabel('Repite el PIN').fill('3333');
@@ -231,14 +239,14 @@ test.describe('the team (#159)', () => {
         return route.fallback();
       },
     );
-    const form = page.getByRole('form', { name: 'Agregar persona' });
+    const form = await openNew(page);
     const pin = form.getByLabel('PIN (opcional, 4 a 6 números)');
     await form.getByLabel('Nombre').fill('Paco');
     await pin.fill('2468');
     await form.getByLabel('Repite el PIN').fill('2468');
     await form.getByRole('button', { name: 'Agregar persona' }).click();
     await expect(
-      form.getByText('No se pudo guardar. Revisa tu conexión e intenta de nuevo.'),
+      form.getByText('No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.'),
     ).toBeVisible();
     await expect(pin).toHaveValue('2468');
     await form.getByRole('button', { name: 'Agregar persona' }).click();
@@ -246,7 +254,7 @@ test.describe('the team (#159)', () => {
     expect(sent).toHaveLength(2);
     expect(sent[1]).toEqual(sent[0]);
     expect(sent[0]?.key).toBeTruthy();
-    await expect(pin).toHaveValue('');
+    await expect(form).toHaveCount(0);
   });
 
   test('a create refused for a taken PIN clears it, and the next try is a new request', async ({
@@ -274,7 +282,7 @@ test.describe('the team (#159)', () => {
         });
       },
     );
-    const form = page.getByRole('form', { name: 'Agregar persona' });
+    const form = await openNew(page);
     const pin = form.getByLabel('PIN (opcional, 4 a 6 números)');
     await form.getByLabel('Nombre').fill('Paco');
     await pin.fill('3333');
@@ -316,7 +324,7 @@ test.describe('the team (#159)', () => {
     );
     const sent = page.waitForRequest(isStaffWrite('PUT', /\/v1\/staff\/[^/]+\/pin$/));
     await row(page, 'Beto').getByRole('button', { name: 'Cambiar PIN de Beto' }).click();
-    const form = page.getByRole('form', { name: 'PIN de Beto' });
+    const form = panel(page, 'PIN de Beto');
     await form.getByLabel('PIN nuevo (4 a 6 números)').fill('8642');
     await form.getByLabel('Repite el PIN').fill('8642');
     await form.getByRole('button', { name: 'Guardar PIN' }).click();
@@ -339,7 +347,7 @@ test.describe('the team (#159)', () => {
       },
     );
     await row(page, 'Beto').getByRole('button', { name: 'Cambiar PIN de Beto' }).click();
-    const pinForm = page.getByRole('form', { name: 'PIN de Beto' });
+    const pinForm = panel(page, 'PIN de Beto');
     await pinForm.getByLabel('PIN nuevo (4 a 6 números)').fill('8642');
     await pinForm.getByLabel('Repite el PIN').fill('8642');
     await pinForm.getByRole('button', { name: 'Guardar PIN' }).click();
@@ -347,7 +355,7 @@ test.describe('the team (#159)', () => {
 
     const sent = page.waitForRequest(isStaffWrite('PATCH', /\/v1\/staff\/[^/]+$/));
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    const form = panel(page, 'Editar a Beto');
     await form.getByLabel('Rol').selectOption({ label: 'Cocina' });
     await form.getByRole('button', { name: 'Guardar' }).click();
     expect((await sent).postDataJSON()).toMatchObject({ role: 'kitchen', version: 2 });
@@ -376,15 +384,13 @@ test.describe('the team (#159)', () => {
       },
     );
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    const form = panel(page, 'Editar a Beto');
     await form.getByLabel('Rol').selectOption({ label: 'Mesero' });
     await form.getByRole('button', { name: 'Guardar' }).click();
-    // The list is read again and the row may leave it: the words stay on the screen.
-    await expect(form).toHaveCount(0);
-    await expect(
-      page.getByRole('alert').filter({ hasText: 'Esta persona cambió desde que la viste.' }),
-    ).toBeVisible();
-    await expect(page.locator('.admin-screen')).toBeFocused();
+    // The list is read again, and the panel stays with what was typed (#2071).
+    await expect(form.getByRole('alert')).toContainText('Esta persona cambió desde que la viste.');
+    await expect(form.getByLabel('Rol')).toHaveValue('waiter');
+    await expect(form.getByRole('button', { name: 'Guardar' })).toBeFocused();
   });
 
   test('an edit form refused with a PIN detail shows the words in its alert, not under a PIN field', async ({
@@ -410,7 +416,7 @@ test.describe('the team (#159)', () => {
       },
     );
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    const form = panel(page, 'Editar a Beto');
     await expect(form.getByLabel('PIN', { exact: true })).toHaveCount(0);
     await form.getByLabel('Rol').selectOption({ label: 'Mesero' });
     await form.getByRole('button', { name: 'Guardar' }).click();
@@ -434,7 +440,7 @@ test.describe('the team (#159)', () => {
 
   test('an owner gives every role but support and changes a manager', async ({ page }) => {
     await openTeam(page, 'dueño');
-    const form = page.getByRole('form', { name: 'Agregar persona' });
+    const form = await openNew(page);
     await expect(form.getByLabel('Rol').locator('option')).toHaveText([
       'Dueño',
       'Admin',
@@ -503,7 +509,7 @@ test.describe('the team (#159)', () => {
     await withInactive(page);
     await openTeam(page);
     await expect(row(page, 'Rosa')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Dados de baja' }).click();
+    await page.getByRole('tab', { name: 'Dados de baja' }).click();
     await expect(team(page).getByRole('listitem')).toHaveCount(2);
     await expect(row(page, 'Rosa')).toContainText('Dado de baja');
     await expect(row(page, 'Rosa').getByRole('button')).toHaveCount(1);
@@ -531,14 +537,14 @@ test.describe('the team (#159)', () => {
       page.getByText('Se reactivó a Rosa. Su PIN anterior no se conserva: ponle uno nuevo.'),
     ).toBeVisible();
     // Back among the active people, with the form for a new PIN open (no PIN is shown or kept).
-    await page.getByRole('button', { name: 'Activos' }).waitFor();
-    await expect(page.getByRole('form', { name: 'PIN de Rosa' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Activos', selected: true }).waitFor();
+    await expect(panel(page, 'PIN de Rosa')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reactivar a Rosa' })).toHaveCount(0);
   });
 
   test('says there is nobody given up when that is so', async ({ page }) => {
     await openTeam(page);
-    await page.getByRole('button', { name: 'Dados de baja' }).click();
+    await page.getByRole('tab', { name: 'Dados de baja' }).click();
     await expect(page.getByText('Nadie está dado de baja en esta sucursal.')).toBeVisible();
   });
 
@@ -572,7 +578,7 @@ test.describe('the team (#159)', () => {
     await twoPlaces(page);
     await openTeam(page);
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    const form = panel(page, 'Editar a Beto');
     await expect(form.getByRole('checkbox', { name: 'Centro' })).toBeChecked();
     await form.getByRole('checkbox', { name: 'Polanco' }).check();
     const writes: string[] = [];
@@ -592,7 +598,7 @@ test.describe('the team (#159)', () => {
     // Cancel: back to the form with what was picked, and still nothing sent.
     await page.getByRole('button', { name: 'Cancelar' }).click();
     await expect(
-      page.getByRole('form', { name: 'Editar a Beto' }).getByRole('checkbox', { name: 'Polanco' }),
+      panel(page, 'Editar a Beto').getByRole('checkbox', { name: 'Polanco' }),
     ).toBeChecked();
     expect(writes).toEqual([]);
 
@@ -613,17 +619,14 @@ test.describe('the team (#159)', () => {
       });
     });
     const sent = page.waitForRequest(isStaffWrite('PATCH', /\/v1\/staff\/[^/]+$/));
-    await page
-      .getByRole('form', { name: 'Editar a Beto' })
-      .getByRole('button', { name: 'Guardar' })
-      .click();
+    await panel(page, 'Editar a Beto').getByRole('button', { name: 'Guardar' }).click();
     await page.getByRole('button', { name: 'Sí, guardar y borrar el PIN' }).click();
     const body = (await sent).postDataJSON() as { location_ids: string[] };
     expect(body.location_ids).toHaveLength(2);
     await expect(
       page.getByText('Se guardaron los cambios de Beto. Su PIN se borró: ponle uno nuevo.'),
     ).toBeVisible();
-    await expect(page.getByRole('form', { name: 'PIN de Beto' })).toBeVisible();
+    await expect(panel(page, 'PIN de Beto')).toBeVisible();
   });
 
   test('moving a person with a PIN to another place says their PIN is gone and where to set it (TM-717)', async ({
@@ -635,7 +638,7 @@ test.describe('the team (#159)', () => {
       const body = route.request().postDataJSON() as { location_ids: string[] };
       await route.fulfill({
         json: {
-          id: '1',
+          id: route.request().url().split('/').at(-1),
           display_name: 'Beto',
           role: 'cashier',
           location_ids: body.location_ids,
@@ -648,7 +651,7 @@ test.describe('the team (#159)', () => {
     });
     await openTeam(page);
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    const form = panel(page, 'Editar a Beto');
     await form.getByRole('checkbox', { name: 'Polanco' }).check();
     await form.getByRole('checkbox', { name: 'Centro' }).uncheck();
     await form.getByRole('button', { name: 'Guardar' }).click();
@@ -658,18 +661,18 @@ test.describe('the team (#159)', () => {
         'Se guardaron los cambios de Beto, que ya no está en esta sucursal. Su PIN se borró: ponle uno nuevo desde su otra sucursal.',
       ),
     ).toBeVisible();
-    await expect(page.getByRole('form', { name: 'PIN de Beto' })).toHaveCount(0);
+    await expect(panel(page, 'PIN de Beto')).toHaveCount(0);
     // The row is gone from this list: focus is on the screen, not lost (TM-737).
     await expect(page.locator('.admin-screen')).toBeFocused();
   });
 
-  test('a place change refused as stale closes the form, says so, and does not come back (TM-737)', async ({
+  test('a place change refused as stale says so in the panel, and dropped it does not come back (TM-737)', async ({
     page,
   }) => {
     await twoPlaces(page);
     await openTeam(page);
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    const form = panel(page, 'Editar a Beto');
     await form.getByRole('checkbox', { name: 'Polanco' }).check();
     await form.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('¿Agregar otra sucursal a Beto?')).toBeVisible();
@@ -690,11 +693,13 @@ test.describe('the team (#159)', () => {
     await page.getByRole('button', { name: 'Sí, guardar y borrar el PIN' }).click();
     await expect(page.getByText('Esta persona cambió mientras la editabas.')).toBeVisible();
     await expect(page.getByText('¿Agregar otra sucursal a Beto?')).toHaveCount(0);
-    await expect(page.getByRole('form', { name: 'Editar a Beto' })).toHaveCount(0);
-    await expect(page.locator('.admin-screen')).toBeFocused();
+    await expect(form.getByRole('checkbox', { name: 'Polanco' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await form.getByRole('button', { name: 'Salir sin guardar' }).click();
+    await expect(form).toHaveCount(0);
     // Editing again starts from what the list says, not from the refused change.
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const again = page.getByRole('form', { name: 'Editar a Beto' });
+    const again = panel(page, 'Editar a Beto');
     await expect(again.getByRole('checkbox', { name: 'Centro' })).toBeChecked();
     await expect(again.getByRole('checkbox', { name: 'Polanco' })).not.toBeChecked();
   });
@@ -705,20 +710,17 @@ test.describe('the team (#159)', () => {
     await twoPlaces(page);
     await openTeam(page);
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    await page
-      .getByRole('form', { name: 'Editar a Beto' })
-      .getByRole('checkbox', { name: 'Polanco' })
-      .check();
-    await page
-      .getByRole('form', { name: 'Editar a Beto' })
-      .getByRole('button', { name: 'Guardar' })
-      .click();
+    await panel(page, 'Editar a Beto').getByRole('checkbox', { name: 'Polanco' }).check();
+    await panel(page, 'Editar a Beto').getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('¿Agregar otra sucursal a Beto?')).toBeVisible();
-    // Leave through the place picker, come back, and open the edit again.
+    // Leave the panel, look at the other place, come back, and open the edit again.
+    await page.keyboard.press('Escape'); // the question
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Salir sin guardar' }).click();
     await page.getByLabel('Sucursal', { exact: true }).selectOption({ label: 'Polanco' });
     await page.getByLabel('Sucursal', { exact: true }).selectOption({ label: 'Centro' });
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    const form = panel(page, 'Editar a Beto');
     await expect(form.getByRole('checkbox', { name: 'Centro' })).toBeChecked();
     await expect(form.getByRole('checkbox', { name: 'Polanco' })).not.toBeChecked();
   });
@@ -739,7 +741,7 @@ test.describe('the team (#159)', () => {
     );
     await openTeam(page);
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    const form = panel(page, 'Editar a Beto');
     await form.getByRole('checkbox', { name: 'Polanco' }).check();
     const sent = page.waitForRequest(isStaffWrite('PATCH', /\/v1\/staff\/[^/]+$/));
     await form.getByRole('button', { name: 'Guardar' }).click();
@@ -753,7 +755,7 @@ test.describe('the team (#159)', () => {
     await twoPlaces(page);
     await openTeam(page);
     await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
-    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    const form = panel(page, 'Editar a Beto');
     await form.getByRole('checkbox', { name: 'Centro' }).uncheck();
     await form.getByRole('button', { name: 'Guardar' }).click();
     await expect(form.getByText('Elige al menos una sucursal.')).toBeVisible();

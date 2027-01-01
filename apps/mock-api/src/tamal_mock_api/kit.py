@@ -134,6 +134,7 @@ def crud(
     patch: Callable[[Any, Any], Any] = patched,
     archive: Callable[[Any], None] | None = None,
     guard: Callable[[HTTPAuthorizationCredentials | None], None] | None = None,
+    once: Callable[[str | None, str, Callable[[], Any]], Any] | None = None,
 ) -> None:
     """Register list, create, read, update and archive for one resource.
 
@@ -147,7 +148,8 @@ def crud(
     `listed=False` leaves out the list route: the caller registers its own, with filters;
     `can_read=False` the read by id, for a resource the contract only lists. `patch` is for an
     update with a field the resource does not have (an ingredient's `unit_cost`). `archive` is
-    for a resource the mock remembers as archived: it is given the row.
+    for a resource the mock remembers as archived: it is given the row. `once` answers a create
+    again for the same `Idempotency-Key`, as the real API does.
     """
     label = noun.replace("_", " ")
 
@@ -185,7 +187,10 @@ def crud(
     def create_(body: create, auth: UserAuth, idempotency_key: IdempotencyKey = None) -> resource:  # type: ignore[valid-type]
         if guard is not None:
             guard(auth)
-        return show(build(body), auth)
+        if once is None:
+            return show(build(body), auth)
+        said = f"{path} {body.model_dump_json()}"  # type: ignore[attr-defined]
+        return show(once(idempotency_key, said, lambda: build(body)), auth)
 
     if can_read:
 

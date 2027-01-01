@@ -419,6 +419,328 @@ p {
   }
 }
 
+/* ---- a panel over the page (SlidePanel) --------------------------------------------------- */
+
+.slide-panel {
+  --slide-away: translateX(100%);
+  width: min(540px, 100%);
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-panel) 0 0 var(--radius-panel);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-lift);
+  overflow: hidden;
+}
+.slide-panel::backdrop,
+.slide-panel-out {
+  background: rgba(11, 31, 23, 0.28);
+}
+.slide-panel-box {
+  height: 100%;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+.slide-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(16px, env(safe-area-inset-top)) 12px 12px 24px;
+  border-bottom: 1px solid var(--border);
+}
+.slide-panel-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere; /* a dish's name can be one long word */
+  font-size: 21px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.slide-panel-head .btn {
+  flex: none;
+  min-height: 48px;
+}
+.slide-panel-head .icon {
+  width: 20px;
+  height: 20px;
+}
+.slide-panel-body {
+  --panel-body-top: 20px; /* what sticks to its top goes up by this, or the rest shows above it */
+  padding: var(--panel-body-top) 24px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.slide-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 24px max(20px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+.slide-panel-foot[hidden] {
+  display: none;
+}
+.slide-panel-foot .btn {
+  flex: 1;
+  min-height: 48px;
+}
+.slide-panel-foot p {
+  flex: 1 0 100%;
+}
+@media (max-width: 719px) {
+  .slide-panel {
+    --slide-away: translateY(100%);
+    width: 100%;
+    height: 92%;
+    margin: auto 0 0;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  }
+  .slide-panel-head {
+    padding: 10px 4px 10px 16px;
+  }
+  .slide-panel-body {
+    --panel-body-top: 16px;
+    padding: 16px;
+  }
+  .slide-panel-foot {
+    padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+  }
+}
+/* Its picture on the way out: over the page, which can already be used. */
+.slide-panel-out {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  overflow: hidden;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slide-panel[data-arriving] {
+    animation: slide-panel-in 0.34s var(--ease-slide);
+  }
+  .slide-panel[data-arriving]::backdrop {
+    animation: slide-fade-in 0.34s ease-out;
+  }
+  .slide-panel-out {
+    animation: slide-fade-out 0.28s ease-in forwards;
+  }
+  .slide-panel-out > .slide-panel {
+    animation: slide-panel-out 0.28s cubic-bezier(0.4, 0, 0.6, 1) forwards;
+  }
+}
+@keyframes slide-panel-in {
+  from {
+    transform: var(--slide-away);
+  }
+}
+@keyframes slide-panel-out {
+  from {
+    transform: var(--slide-from);
+  }
+  to {
+    transform: var(--slide-away);
+  }
+}
+@keyframes slide-fade-in {
+  from {
+    background: transparent;
+  }
+}
+@keyframes slide-fade-out {
+  to {
+    background: transparent;
+  }
+}
+
+/* ---- options with a mark that travels (SlideTabs) ----------------------------------------- */
+
+.slide-tabs {
+  position: relative; /* the strip is what its options measure from */
+  isolation: isolate;
+  display: flex;
+}
+.slide-tab {
+  position: relative;
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: 600 15px/1.2 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.slide-tab > span:last-child {
+  position: relative;
+  z-index: 1; /* a mark passing by goes under the words */
+}
+.slide-tabs-mark {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.slide-tab:is([aria-selected='true'], [aria-pressed='true']) .slide-tabs-mark {
+  opacity: 1;
+}
+.slide-tabs.is-line {
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px var(--border);
+}
+.slide-tabs.is-line::-webkit-scrollbar {
+  display: none;
+}
+.is-line > .slide-tab {
+  min-height: 48px;
+}
+.is-line > .slide-tab:focus-visible {
+  outline-offset: -3px; /* the strip scrolls: outside it would be cut */
+}
+.is-line > .slide-tab[aria-selected='true'] {
+  color: var(--foreground);
+}
+.is-line .slide-tabs-mark {
+  top: auto;
+  height: 3px;
+  background: var(--primary);
+}
+.slide-tabs.is-pill {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.is-pill > .slide-tab {
+  flex: 0 1 auto;
+  padding-block: 8px;
+  color: var(--foreground);
+  white-space: normal; /* a long name wraps inside its pill */
+  overflow-wrap: anywhere;
+}
+.is-pill > .slide-tab,
+.is-pill > .slide-tab::before,
+.is-pill .slide-tabs-mark {
+  border-radius: 999px;
+}
+.is-pill > .slide-tab::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.is-pill .slide-tabs-mark {
+  background: var(--selected);
+}
+.is-pill > .slide-tab:is([aria-selected='true'], [aria-pressed='true']) {
+  color: var(--selected-foreground);
+}
+.slide-tabs,
+.slide-tabs-host {
+  min-width: 0; /* in a grid, as wide as the page and not as its widest row */
+}
+.slide-tabs-host {
+  position: relative;
+}
+/* only while two views share the place: at rest a clip would cut a button's focus ring */
+.slide-tabs-host:has(> .slide-tabs-pane[inert]) {
+  overflow: clip;
+}
+.slide-tabs-pane[inert] {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+
+@media (max-width: 719px) {
+  .is-line > .slide-tab {
+    padding: 0 12px;
+  }
+}
+
+/* ---- a bar that grows (GrowBar) ------------------------------------------------------------ */
+
+.grow-bar {
+  position: relative;
+  --grow-height: 14px;
+}
+.grow-bar.is-split {
+  --grow-height: 26px;
+}
+.grow-bar-track {
+  display: flex;
+  height: var(--grow-height);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bar-track);
+}
+.is-split > .grow-bar-track {
+  border-radius: 8px;
+}
+.grow-bar-part {
+  flex: none;
+  transition:
+    width 0.7s var(--ease-slide),
+    min-width 0.7s var(--ease-slide),
+    opacity 0.25s ease-out;
+}
+/* the smallest part can still be seen; the large ones give it the room */
+.is-split .grow-bar-part {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.is-split .grow-bar-part.is-some {
+  min-width: 6px;
+}
+.grow-bar-part.is-dim {
+  opacity: 0.25;
+}
+.grow-bar-part + .grow-bar-part {
+  box-shadow: inset 2px 0 var(--card);
+}
+.grow-bar-mark {
+  position: absolute;
+  inset-block: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--foreground);
+  transition: left 0.7s var(--ease-slide);
+}
+@media (forced-colors: active) {
+  .slide-tabs-mark,
+  .grow-bar-part,
+  .grow-bar-mark {
+    forced-color-adjust: none; /* a background is all they are */
+  }
+  .slide-tabs .slide-tabs-mark {
+    background: Highlight;
+  }
+  .is-pill > .slide-tab:is([aria-selected='true'], [aria-pressed='true']) > span:last-child {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+  .grow-bar-mark {
+    background: CanvasText;
+  }
+  .grow-bar-track {
+    outline: 1px solid CanvasText;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slide-tab,
+  .grow-bar-part,
+  .grow-bar-mark {
+    transition: none;
+  }
+}
+
 /* the branch on screen; on a phone it takes the place of the person's name */
 .shell-branch {
   padding: 5px 12px;

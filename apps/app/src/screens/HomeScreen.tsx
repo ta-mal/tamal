@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tamal/api-client';
 import type { Paired, Tablet } from '../device/tablet';
 import { createAuthority } from '../pin/authority';
-import { heldDestination, noteWhere } from '../pin/resume';
+import { heldDestination, heldOffice, noteWhere } from '../pin/resume';
 import { destinationsFor, landingFor, posOnly, withoutTokenPlaces } from '../modules/access';
 import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
 import { useWaitersCollect, withWaiterCollect } from '../modules/pos/waiterCollect';
@@ -164,17 +164,22 @@ export function HomeScreen({
   }, [held, person.permissions, clockOff]);
   // D27: after an idle lock the same person's PIN returns to the place they had open.
   const [backTo] = useState(() => heldDestination(person.id) ?? undefined);
+  const [officeWas] = useState(() => heldOffice(person.id));
   // TM-1441: a cook with no earlier place lands on Cocina, not on the first stock screen.
   // The place the person held before the lock wins once it is on offer (the list is shorter until
   // `GET /v1/me` answers); until then a cook is on Cocina.
   const preferred = destinations.some((d) => d.key === backTo) ? backTo : landingFor(destinations);
-  const { current, go, moved } = useDestination(destinations, preferred);
+  const { current, go, moved, section, goSection, left, office } = useDestination(
+    destinations,
+    preferred,
+    officeWas,
+  );
   // TM-2140: the system Back steps back inside the POS; a second one in a row leaves.
   useBackGuard();
   const currentKey = current?.key ?? null;
   useEffect(() => {
-    noteWhere({ destination: currentKey });
-  }, [currentKey]);
+    noteWhere({ destination: currentKey, office });
+  }, [currentKey, office]);
   // What every order the POS writes records: this person, on this tablet.
   // The server's word once it answered; until then what the snapshot gave this person. Keyed by
   // its content: the check repeats every minute and a same list must not rebuild the context
@@ -274,6 +279,7 @@ export function HomeScreen({
         <Navigation
           destinations={destinations}
           current={current}
+          left={left}
           onGo={(key) => {
             // #1806: the place already on screen takes its screen back to its start
             goTo(key, current?.key ?? null, go);
@@ -313,6 +319,8 @@ export function HomeScreen({
               destination={current}
               headingLevel={2}
               focus={moved}
+              section={section}
+              onSection={goSection}
               toModule={(id) => {
                 // #1740: Mesas' notice goes to Cocina ("kitchen.screen"); #1859: Reportes goes to
                 // Ventas de hoy ("today.screen"). Only those places, and only for who has them.

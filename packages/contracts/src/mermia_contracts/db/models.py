@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: be14807bf0ef62f0711bfd18116342db3940b589f3fa28e2f61787836279660f
+migrations_sha256: e78e47e754831773eacaf5e452be14da577ebe1969ec8182a7d33ef3ee1d29c5
 """
 
 import datetime as dt
@@ -182,7 +182,6 @@ class OrderEventKind(StrEnum):
     change_corrected = "change_corrected"
     table_allergy = "table_allergy"
     picked_up = "picked_up"
-    kitchen_closed_allowed = "kitchen_closed_allowed"
 
 
 class OrderStatus(StrEnum):
@@ -1203,22 +1202,6 @@ class PosDeviceRow(RowModel):
     outbox_reported_at: AwareDatetime | None = None
 
 
-class PosKitchenStateRow(RowModel):
-    """Row of public.pos_kitchen_state. rls_class=L;loc_col=location_id."""
-
-    id: UUID
-    tenant_id: UUID
-    location_id: UUID
-    state: str
-    minutes: int | None = None
-    changed_at: AwareDatetime
-    changed_by: UUID | None = None
-    ends_at: AwareDatetime
-    created_at: AwareDatetime
-    updated_at: AwareDatetime
-    version: int
-
-
 class PosOrderRow(RowModel):
     """Row of public.pos_order. rls_class=L;loc_col=location_id;perm=reports.read."""
 
@@ -1631,6 +1614,8 @@ class PurchaseDocRow(RowModel):
     folio: str | None = None
     issuer_name: str | None = None
     issuer_rfc: str | None = None
+    replaced_by_purchase_id: UUID | None = None
+    rest_of_purchase_id: UUID | None = None
 
 
 class PurchaseLineRow(RowModel):
@@ -1652,6 +1637,40 @@ class PurchaseLineRow(RowModel):
     match: str
     expense_category_id: UUID | None = None
     unit_code: str | None = None
+    purchase_order_line_id: UUID | None = None
+    includes_iva: bool | None = None
+    invoiced_qty_base: Quantity | None = None
+
+
+class PurchaseOrderRow(RowModel):
+    """Row of public.purchase_order. rls_class=L;loc_col=location_id;perm=purchasing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    supplier_id: UUID | None = None
+    created_by: UUID
+    cancelled_at: AwareDatetime | None = None
+    cancelled_by: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PurchaseOrderLineRow(RowModel):
+    """Row of public.purchase_order_line. rls_class=L;loc_col=location_id;perm=purchasing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    purchase_order_id: UUID
+    ingredient_id: UUID
+    qty: Quantity
+    unit: str
+    qty_base: Quantity
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
 
 
 class RawFileRow(RowModel):

@@ -1,6 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
+import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, signInDemo, openPlace } from './shell-helpers';
 
 /**
  * The manager sets up the floor and the stations (#159), against the mock API. The mock does
@@ -10,13 +11,19 @@ import { navigation, signInDemo } from './shell-helpers';
 
 async function openSection(page: Page, section: string): Promise<void> {
   await signInDemo(page, 'gerente');
-  await navigation(page).getByRole('button', { name: 'Menú' }).click();
-  await page.getByRole('button', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { name: section, level: 2 })).toBeVisible();
+  await openPlace(page, section);
+  await expect(page.getByRole('heading', { name: section, level: 1 })).toBeVisible();
 }
 
 const area = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
-const areaNames = (page: Page) => page.getByRole('heading', { level: 3 }).allInnerTexts();
+/** A table on the floor, and the panel it opens (#2071). */
+const tile = (of: Page | Locator, label: string) =>
+  of.getByRole('button', { name: new RegExp(`^Mesa ${label}( |$)`) });
+const panel = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
+const tiles = (of: Locator) => of.locator('.table-tile:not(.table-tile-new)');
+const saveIn = (of: Locator) => of.getByRole('button', { name: 'Guardar', exact: true });
+
+const areaNames = (page: Page) => page.getByRole('heading', { level: 2 }).allInnerTexts();
 
 test.describe('areas and tables (#159)', () => {
   test.beforeEach(async ({ page }) => {
@@ -27,44 +34,49 @@ test.describe('areas and tables (#159)', () => {
   test('shows the areas in order, each with its tables and seats', async ({ page }) => {
     expect(await areaNames(page)).toEqual(['Salón', 'Terraza']);
     const salon = area(page, 'Salón');
-    await expect(salon.getByRole('listitem')).toHaveCount(6);
-    await expect(salon.getByRole('listitem').first()).toContainText('Mesa 1');
-    await expect(salon.getByRole('listitem').first()).toContainText('4 lugares');
-    await expect(area(page, 'Terraza').getByRole('listitem').first()).toContainText('Mesa T1');
+    await expect(tiles(salon)).toHaveCount(6);
+    await expect(salon).toContainText('6 mesas');
+    await expect(tile(salon, '1')).toContainText('4 lugares');
+    await expect(tiles(area(page, 'Terraza')).first()).toContainText('T1');
   });
 
   test('renames an area, asking nothing it can know itself', async ({ page }) => {
-    const salon = area(page, 'Salón');
-    await salon.getByRole('button', { name: 'Editar Salón' }).click();
-    const name = salon.getByLabel('Nombre del área');
+    await page.getByRole('button', { name: 'Editar Salón' }).click();
+    const form = panel(page, 'Editar Salón');
+    const name = form.getByLabel('Nombre del área');
     await expect(name).toBeFocused();
     await expect(name).toHaveValue('Salón');
     await name.fill('   ');
-    await salon.getByRole('button', { name: 'Guardar' }).click();
-    await expect(salon.getByText('Escribe un nombre de hasta 120 caracteres.')).toBeVisible();
+    await saveIn(form).click();
+    await expect(form.getByText('Escribe un nombre de hasta 120 caracteres.')).toBeVisible();
 
     const sent = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/areas/'));
     await name.fill('Salón principal');
-    await salon.getByRole('button', { name: 'Guardar' }).click();
+    await saveIn(form).click();
     const body = (await sent).postDataJSON() as { name: string; version: number };
     expect(body).toMatchObject({ name: 'Salón principal', version: 1 });
     await expect(page.getByText('Área “Salón principal” guardada.')).toBeVisible();
+    await expect(form).toHaveCount(0);
     expect(await areaNames(page)).toEqual(['Salón principal', 'Terraza']);
     // Focus returns to where the manager was.
-    await expect(
-      area(page, 'Salón principal').getByRole('button', { name: 'Editar Salón principal' }),
-    ).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Editar Salón principal' })).toBeFocused();
   });
 
-  test('adds an area, last in the list', async ({ page }) => {
-    const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/areas'));
-    await page.getByLabel('Nombre del área').fill('Patio');
+  test('adds an area, last in the list; a double tap adds one', async ({ page }) => {
+    const sent: { name: string; sort_order: number }[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/areas'))
+        sent.push(r.postDataJSON() as { name: string; sort_order: number });
+    });
     await page.getByRole('button', { name: 'Agregar área' }).click();
-    const body = (await sent).postDataJSON() as { name: string; sort_order: number };
-    expect(body).toMatchObject({ name: 'Patio', sort_order: 3 });
+    const form = panel(page, 'Agregar área');
+    await form.getByLabel('Nombre del área').fill('Patio');
+    await form.getByRole('button', { name: 'Agregar área' }).dblclick();
     await expect(page.getByText('Área “Patio” agregada.')).toBeVisible();
+    await expect(form).toHaveCount(0);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ name: 'Patio', sort_order: 3 });
     expect(await areaNames(page)).toEqual(['Salón', 'Terraza', 'Patio']);
-    await expect(page.getByLabel('Nombre del área')).toHaveValue('');
   });
 
   test('adds a table with its seats, and refuses a label the place already has', async ({
@@ -75,64 +87,71 @@ test.describe('areas and tables (#159)', () => {
     page.on('request', (r) => {
       if (r.method() === 'POST') posts.push(r.url());
     });
-    // "1" exists already: refused here, before asking the server.
-    await salon.getByLabel('Número o nombre de la mesa').fill('1');
     await salon.getByRole('button', { name: 'Agregar mesa' }).click();
+    const form = panel(page, 'Agregar mesa');
+    const add = form.getByRole('button', { name: 'Agregar mesa' });
+    // "1" exists already: refused here, before asking the server.
+    await form.getByLabel('Número o nombre de la mesa').fill('1');
+    await add.click();
     await expect(
-      salon.getByText('Ya hay una mesa “1” en esta sucursal. Usa otro número o nombre.'),
+      form.getByText('Ya hay una mesa “1” en esta sucursal. Usa otro número o nombre.'),
     ).toBeVisible();
     // Seats that are not a whole number.
-    await salon.getByLabel('Número o nombre de la mesa').fill('9');
-    await salon.getByLabel('Lugares (opcional)').fill('dos');
-    await salon.getByRole('button', { name: 'Agregar mesa' }).click();
+    await form.getByLabel('Número o nombre de la mesa').fill('9');
+    await form.getByLabel('Lugares (opcional)').fill('dos');
+    await add.click();
     await expect(
-      salon.getByText('Los lugares son un número entero de 1 a 999, o déjalo vacío.'),
+      form.getByText('Los lugares son un número entero de 1 a 999, o déjalo vacío.'),
     ).toBeVisible();
     expect(posts).toEqual([]);
 
     const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/tables'));
-    await salon.getByLabel('Lugares (opcional)').fill('6');
-    await salon.getByRole('button', { name: 'Agregar mesa' }).click();
+    await form.getByLabel('Lugares (opcional)').fill('6');
+    await add.click();
     const body = (await sent).postDataJSON() as Record<string, unknown>;
     expect(body).toMatchObject({ label: '9', seats: 6, sort_order: 7 });
     await expect(page.getByText('Mesa “9” agregada.')).toBeVisible();
-    await expect(salon.getByRole('listitem').last()).toContainText('Mesa 9');
-    await expect(salon.getByRole('listitem').last()).toContainText('6 lugares');
+    await expect(tiles(salon).last()).toContainText('9');
+    await expect(tiles(salon).last()).toContainText('6 lugares');
   });
 
   test('edits a table', async ({ page }) => {
     const terraza = area(page, 'Terraza');
-    await terraza.getByRole('button', { name: 'Editar mesa T2' }).click();
-    const form = terraza.getByRole('form', { name: 'Editar mesa T2' });
+    await tile(terraza, 'T2').click();
+    const form = panel(page, 'Mesa T2');
     await form.getByLabel('Número o nombre de la mesa').fill('T2 bis');
     await form.getByLabel('Lugares (opcional)').fill('');
     const sent = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/tables/'));
-    await form.getByRole('button', { name: 'Guardar' }).click();
+    await saveIn(form).click();
     // Emptying the seats sends a null, which clears them on the server.
     expect((await sent).postDataJSON()).toMatchObject({ label: 'T2 bis', seats: null });
     await expect(page.getByText('Mesa “T2 bis” guardada.')).toBeVisible();
-    await expect(terraza.getByRole('listitem').nth(1)).toContainText('Mesa T2 bis');
-    await expect(terraza.getByRole('listitem').nth(1)).not.toContainText('lugares');
+    await expect(tiles(terraza).nth(1)).toContainText('T2 bis');
+    await expect(tiles(terraza).nth(1)).not.toContainText('lugares');
+    await expect(tile(terraza, 'T2 bis')).toBeFocused();
   });
 
   test('archiving asks first; Escape and Cancelar keep the table', async ({ page }) => {
     const terraza = area(page, 'Terraza');
-    const archive = terraza.getByRole('button', { name: 'Archivar mesa T3' });
+    await tile(terraza, 'T3').click();
+    const form = panel(page, 'Mesa T3');
+    const archive = form.getByRole('button', { name: 'Archivar mesa' });
     await archive.click();
-    await expect(terraza.getByText('¿Archivar la mesa “T3”?')).toBeVisible();
-    await expect(terraza.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+    await expect(form.getByText('¿Archivar la mesa “T3”?')).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(archive).toBeFocused();
     await archive.click();
-    await terraza.getByRole('button', { name: 'Cancelar' }).click();
-    await expect(terraza.getByRole('listitem')).toHaveCount(3);
+    await form.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(tiles(terraza)).toHaveCount(3);
 
     await archive.click();
     const sent = page.waitForRequest((r) => r.method() === 'DELETE');
-    await terraza.getByRole('button', { name: 'Sí, archivar' }).click();
+    await form.getByRole('button', { name: 'Sí, archivar' }).click();
     expect((await sent).url()).toContain('/tables/');
     await expect(page.getByText('Mesa “T3” archivada.')).toBeVisible();
-    await expect(terraza.getByRole('listitem')).toHaveCount(2);
+    await expect(form).toHaveCount(0);
+    await expect(tiles(terraza)).toHaveCount(2);
   });
 
   test('moving an area down sends the new order and the list follows', async ({ page }) => {
@@ -192,17 +211,17 @@ test.describe('areas and tables (#159)', () => {
       }
       return route.fallback();
     });
-    await page.getByLabel('Nombre del área').fill('Patio');
     await page.getByRole('button', { name: 'Agregar área' }).click();
+    const form = panel(page, 'Agregar área');
+    const add = form.getByRole('button', { name: 'Agregar área' });
+    await form.getByLabel('Nombre del área').fill('Patio');
+    await add.click();
     await expect(
-      page.getByText('No se pudo guardar. Revisa tu conexión e intenta de nuevo.'),
+      form.getByText('No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.'),
     ).toBeVisible();
-    // The list changes before the retry (the last area goes): the number the new area asks for
-    // would now be lower, but a retry must send the very same request.
-    await area(page, 'Terraza').getByRole('button', { name: 'Archivar Terraza' }).click();
-    await area(page, 'Terraza').getByRole('button', { name: 'Sí, archivar' }).click();
-    await expect(page.getByText('Área “Terraza” archivada.')).toBeVisible();
-    await page.getByRole('button', { name: 'Agregar área' }).click();
+    // Nobody knows if it is stored: nothing else is typed over it.
+    await expect(form.getByLabel('Nombre del área')).toBeDisabled();
+    await add.click();
     await expect(page.getByText('Área “Patio” agregada.')).toBeVisible();
     // The server stores one area for one key, so a retry never makes a second "Patio".
     expect(keys).toHaveLength(2);
@@ -232,11 +251,15 @@ test.describe('areas and tables (#159)', () => {
       });
     });
     const before = reads;
-    await area(page, 'Terraza').getByRole('button', { name: 'Archivar mesa T3' }).click();
-    await area(page, 'Terraza').getByRole('button', { name: 'Sí, archivar' }).click();
+    await tile(page, 'T3').click();
+    const form = panel(page, 'Mesa T3');
+    await form.getByRole('button', { name: 'Archivar mesa' }).click();
+    await form.getByRole('button', { name: 'Sí, archivar' }).click();
+    // In the panel, over the page, and the table stays (C3 of #2071).
     await expect(
-      page.getByRole('alert').filter({ hasText: 'Esta mesa tiene una cuenta abierta.' }),
+      form.getByRole('alert').filter({ hasText: 'Esta mesa tiene una cuenta abierta.' }),
     ).toBeVisible();
+    await expect(tiles(area(page, 'Terraza'))).toHaveCount(3);
     await expect.poll(() => reads).toBeGreaterThan(before);
   });
 
@@ -263,13 +286,14 @@ test.describe('areas and tables (#159)', () => {
       });
     });
     const before = reads;
-    const salon = area(page, 'Salón');
-    await salon.getByRole('button', { name: 'Editar Salón' }).click();
-    await salon.getByLabel('Nombre del área').fill('Salón nuevo');
-    await salon.getByRole('button', { name: 'Guardar' }).click();
+    await page.getByRole('button', { name: 'Editar Salón' }).click();
+    const form = panel(page, 'Editar Salón');
+    await form.getByLabel('Nombre del área').fill('Salón nuevo');
+    await saveIn(form).click();
     await expect(
-      salon.getByText('Esta área cambió desde que la viste. Revísala otra vez.'),
+      form.getByText('Esta área cambió desde que la viste. Revísala otra vez.'),
     ).toBeVisible();
+    await expect(form.getByLabel('Nombre del área')).toHaveValue('Salón nuevo');
     await expect.poll(() => reads).toBeGreaterThan(before);
   });
 
@@ -297,9 +321,11 @@ test.describe('areas and tables (#159)', () => {
       });
     });
     const before = reads;
-    await area(page, 'Salón').getByRole('button', { name: 'Bajar mesa 3' }).click();
+    await tile(page, '3').click();
+    await panel(page, 'Mesa 3').getByRole('button', { name: 'Bajar' }).click();
+    // A 5xx may have come after the write: nobody knows, and the list is read again.
     await expect(
-      page.getByRole('alert').filter({ hasText: 'No pudimos guardar el cambio.' }),
+      panel(page, 'Mesa 3').getByRole('alert').filter({ hasText: 'No sabemos si se movió.' }),
     ).toBeVisible();
     expect(writes).toBe(2);
     await expect.poll(() => reads).toBeGreaterThan(before);
@@ -321,10 +347,10 @@ test.describe('areas and tables (#159)', () => {
         }),
       });
     });
-    const salon = area(page, 'Salón');
-    await salon.getByRole('button', { name: 'Editar Salón' }).click();
-    await salon.getByLabel('Nombre del área').fill('Otro nombre');
-    await salon.getByRole('button', { name: 'Guardar' }).click();
+    await page.getByRole('button', { name: 'Editar Salón' }).click();
+    const form = panel(page, 'Editar Salón');
+    await form.getByLabel('Nombre del área').fill('Otro nombre');
+    await saveIn(form).click();
     await expect(page.getByRole('button', { name: 'Probar como gerente' })).toBeVisible();
     await expect(page.getByText('Salón', { exact: true })).toHaveCount(0);
   });
@@ -335,12 +361,12 @@ test.describe('areas and tables (#159)', () => {
       await new Promise((done) => setTimeout(done, 700));
       return route.fallback();
     });
-    const salon = area(page, 'Salón');
-    await salon.getByRole('button', { name: 'Editar Salón' }).click();
-    await salon.getByLabel('Nombre del área').fill('Salón dos');
-    await salon.getByRole('button', { name: 'Guardar' }).click();
+    await page.getByRole('button', { name: 'Editar Salón' }).click();
+    const form = panel(page, 'Editar Salón');
+    await form.getByLabel('Nombre del área').fill('Salón dos');
+    await saveIn(form).click();
     await page.keyboard.press('Escape');
-    await expect(salon.getByLabel('Nombre del área')).toBeVisible();
+    await expect(form.getByLabel('Nombre del área')).toBeVisible();
     await expect(page.getByText('Área “Salón dos” guardada.')).toBeVisible();
   });
 
@@ -359,40 +385,39 @@ test.describe('areas and tables (#159)', () => {
     await expect(page.getByRole('button', { name: 'Bajar Salón' })).toBeFocused();
   });
 
-  test('moving a row in the middle of a list keeps the keyboard on its arrow', async ({ page }) => {
-    const salon = area(page, 'Salón');
-    const labels = () => salon.locator('.tablet-name').allInnerTexts();
-    await salon.getByRole('button', { name: 'Bajar mesa 2' }).focus();
-    await page.keyboard.press('Enter');
-    await expect.poll(labels).toEqual(['Mesa 1', 'Mesa 3', 'Mesa 2', 'Mesa 4', 'Mesa 5', 'Mesa 6']);
-    // The row moved in the page; the arrow just pressed still has the focus, ready for the next.
-    await expect(salon.getByRole('button', { name: 'Bajar mesa 2' })).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect.poll(labels).toEqual(['Mesa 1', 'Mesa 3', 'Mesa 4', 'Mesa 2', 'Mesa 5', 'Mesa 6']);
-    await expect(salon.getByRole('button', { name: 'Bajar mesa 2' })).toBeFocused();
-  });
-
-  test('after a move on a small screen, the arrow that holds the focus is in view', async ({
+  test('a table moves one place at a time from its panel, and the keyboard stays on the button', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 600, height: 360 });
-    const arrow = area(page, 'Salón').getByRole('button', { name: 'Bajar mesa 2' });
-    await arrow.focus();
-    // Put the arrow at the very bottom edge of the screen: the row moving down takes it out.
-    await arrow.evaluate((el) => {
-      const gap = window.innerHeight - el.getBoundingClientRect().bottom;
-      window.scrollBy(0, -gap);
-    });
-    await expect(arrow).toBeInViewport({ ratio: 1 });
+    const labels = () => tiles(area(page, 'Salón')).locator('b').allTextContents();
+    await tile(page, '2').click();
+    const down = panel(page, 'Mesa 2').getByRole('button', { name: 'Bajar' });
+    await down.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByText('Mesa “2” movida.')).toBeVisible();
-    await expect(arrow).toBeFocused();
-    await expect(arrow).toBeInViewport({ ratio: 1 });
+    await expect.poll(labels).toEqual(['Mesa 1', 'Mesa 3', 'Mesa 2', 'Mesa 4', 'Mesa 5', 'Mesa 6']);
+    await expect(down).toBeFocused();
+    await expect(down).toBeEnabled();
+    await page.keyboard.press('Enter');
+    await expect.poll(labels).toEqual(['Mesa 1', 'Mesa 3', 'Mesa 4', 'Mesa 2', 'Mesa 5', 'Mesa 6']);
+    await expect(down).toBeFocused();
+  });
+
+  test('an area that moves on a small screen keeps its arrow in view', async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 360 });
+    const arrow = page.getByRole('button', { name: 'Subir Terraza' });
+    await arrow.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Área “Terraza” movida.')).toBeVisible();
+    // It is the first one now: the focus goes to the arrow that still has a place to go.
+    const other = page.getByRole('button', { name: 'Bajar Terraza' });
+    await expect(other).toBeFocused();
+    await expect(other).toBeInViewport({ ratio: 1 });
   });
 
   test('has no accessibility violations', async ({ page }) => {
-    await area(page, 'Salón').getByRole('button', { name: 'Editar Salón' }).click();
-    await area(page, 'Terraza').getByRole('button', { name: 'Archivar mesa T1' }).click();
+    await page.getByRole('button', { name: 'Archivar Salón' }).click();
+    await tile(page, 'T1').click();
+    await panel(page, 'Mesa T1').getByRole('button', { name: 'Archivar mesa' }).click();
+    await animationsEnded(page);
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
       .analyze();
@@ -419,28 +444,30 @@ test.describe('stations (#159)', () => {
     const created = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().endsWith('/stations'),
     );
-    await page.getByLabel('Nombre de la estación').fill('Parrilla');
-    await page.getByLabel('Tipo').selectOption('other');
     await page.getByRole('button', { name: 'Agregar estación' }).click();
+    const form = panel(page, 'Agregar estación');
+    await form.getByLabel('Nombre de la estación').fill('Parrilla');
+    await form.getByLabel('Tipo').selectOption('other');
+    await form.getByRole('button', { name: 'Agregar estación' }).click();
     expect((await created).postDataJSON() as Record<string, unknown>).toMatchObject({
       name: 'Parrilla',
       kind: 'other',
     });
     await expect(page.getByText('Estación “Parrilla” agregada.')).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Parrilla' })).toContainText('Otra');
+    await expect(page.locator('.tablet-row', { hasText: 'Parrilla' })).toContainText('Otra');
 
-    const cocina = page.getByRole('listitem').filter({ hasText: 'Cocina' });
+    const cocina = page.locator('.tablet-row', { hasText: 'Cocina' });
     await cocina.getByRole('button', { name: 'Editar Cocina' }).click();
-    await cocina.getByLabel('Nombre de la estación').fill('Cocina caliente');
-    await cocina.getByRole('button', { name: 'Guardar' }).click();
+    await panel(page, 'Editar Cocina').getByLabel('Nombre de la estación').fill('Cocina caliente');
+    await saveIn(panel(page, 'Editar Cocina')).click();
     await expect(page.getByText('Estación “Cocina caliente” guardada.')).toBeVisible();
 
-    const barra = page.getByRole('listitem').filter({ hasText: 'Barra' });
+    const barra = page.locator('.tablet-row', { hasText: 'Barra' });
     await barra.getByRole('button', { name: 'Archivar Barra' }).click();
     await expect(barra.getByText('¿Archivar la estación “Barra”?')).toBeVisible();
     await barra.getByRole('button', { name: 'Sí, archivar' }).click();
     await expect(page.getByText('Estación “Barra” archivada.')).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Barra' })).toHaveCount(0);
+    await expect(page.locator('.tablet-row', { hasText: 'Barra' })).toHaveCount(0);
   });
 });
 
@@ -466,20 +493,16 @@ async function openTwoPlaces(page: Page): Promise<void> {
     },
   );
   await signInDemo(page, 'gerente');
-  await navigation(page).getByRole('button', { name: 'Menú' }).click();
-  await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+  await openPlace(page, 'Salón y mesas');
   await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible();
 }
 
 /** Where the area's and the first table's buttons are: what a tap would hit. */
 async function spots(page: Page) {
-  const row = page
-    .getByRole('region', { name: 'Salón', exact: true })
-    .getByRole('listitem')
-    .first();
+  await animationsEnded(page);
   const places = {
     area: await page.getByRole('button', { name: 'Editar Salón' }).boundingBox(),
-    table: await row.getByRole('button', { name: /^Editar mesa/ }).boundingBox(),
+    table: await tile(page, '1').boundingBox(),
   };
   return JSON.stringify(places);
 }
@@ -496,9 +519,8 @@ test.describe('the floor shows at once and does not move (#987)', () => {
       });
     });
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
-    // The screen narrows once the section is open (the menu is a side bar only when wide).
+    await openPlace(page, 'Salón y mesas');
+    // The screen narrows once the section is open.
     await page.setViewportSize({ width: 420, height: 900 });
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
     // The status (2.5 s) is not in yet: the starting position is measured without it.
@@ -527,8 +549,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
       });
     });
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await page.setViewportSize({ width: 420, height: 900 });
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
     // The failure (2.5 s) is not in yet: the starting position is measured without it.
@@ -564,8 +585,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
       });
     });
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await page.setViewportSize({ width: 420, height: 900 });
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
     await expect(page.getByRole('alert')).toHaveCount(0);
@@ -618,26 +638,24 @@ test.describe('the floor shows at once and does not move (#987)', () => {
           }),
     );
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
-    const opener = page.getByRole('button', { name: /^Código QR de mesa/ });
+    const form = panel(page, 'Mesa T2');
     const print = page.getByRole('button', { name: 'Imprimir códigos' });
     await expect(print).toBeEnabled();
-    await opener.first().click();
+    await tile(page, 'T2').click();
     phase = 'slow';
     await page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }).click();
     if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
       await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
     }
     // Being asked again (slow): the buttons are there and cannot be tapped.
-    const failure = page.getByRole('alert').getByText('No se pudo ver el pago por QR.');
+    const failure = form.getByRole('alert').getByText('No se pudo ver el pago por QR.');
     await expect(page.getByText('Esto cambió mientras lo mirabas.')).toBeVisible();
     // The status call is held for 1.5 s: here it has not failed yet, so "off" is not "off
     // because it failed". Short waits only, so a late disabling cannot pass for this one.
     await expect(print).toBeVisible({ timeout: 300 });
     await expect(print).toBeDisabled({ timeout: 300 });
-    await expect(opener.last()).toBeDisabled({ timeout: 300 });
     await expect(
       page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }),
     ).toBeDisabled({ timeout: 300 });
@@ -645,69 +663,14 @@ test.describe('the floor shows at once and does not move (#987)', () => {
     // The answer failed: still off, next to the retry.
     await expect(failure).toBeVisible();
     await expect(print).toBeDisabled();
-    await expect(opener.last()).toBeDisabled();
     // The retry answers: on again.
     phase = 'ok';
-    await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await form.getByRole('button', { name: 'Intentar de nuevo' }).click();
     await expect(print).toBeEnabled();
-    await expect(opener.last()).toBeEnabled();
     // The button the refused write was made from is back under the keyboard, not the page.
     await expect(
       page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }),
     ).toBeFocused();
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
-  });
-
-  test('closing a table QR panel while the status is asked again gives its button the keyboard back', async ({
-    page,
-  }) => {
-    let phase: 'first' | 'slow' | 'ok' = 'first';
-    await page.route('**/v1/locations/*/qr-pay', async (route) => {
-      if (phase !== 'slow') return route.fallback();
-      phase = 'ok';
-      await new Promise((done) => setTimeout(done, 1500));
-      return route.fallback();
-    });
-    await page.route('**/v1/locations/*/tables/*/pay-token', (route) =>
-      route.request().method() !== 'POST'
-        ? route.fallback()
-        : route.fulfill({
-            status: 409,
-            json: {
-              error: {
-                code: 'conflict',
-                message: 'changed',
-                message_es: 'Esto cambió mientras lo mirabas.',
-                details: [],
-              },
-            },
-          }),
-    );
-    await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
-    const opener = page.getByRole('button', { name: /^Código QR de mesa/ }).first();
-    await expect(opener).toBeEnabled();
-    await opener.click();
-    phase = 'slow';
-    await page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }).click();
-    if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
-      await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
-    }
-    await expect(page.getByText('Esto cambió mientras lo mirabas.')).toBeVisible();
-    // The status is being asked again; the open table's own button still closes its panel, and
-    // the other tables' buttons are off.
-    await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toBeDisabled({
-      timeout: 300,
-    });
-    await opener.focus();
-    await opener.press('Enter');
-    await expect(opener).toHaveAttribute('aria-expanded', 'false');
-    // Off while the status is asked again, then the keyboard is back on it, not on the page.
-    await expect(opener).toBeDisabled({ timeout: 300 });
-    await expect(opener).toBeEnabled();
-    await expect(opener).toBeFocused();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
@@ -725,8 +688,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
       answered();
     });
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     // Well before the 4 s of the status.
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toHaveCount(0);
@@ -794,13 +756,9 @@ test.describe('the floor shows at once and does not move (#987)', () => {
           }),
     );
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
-    await page
-      .getByRole('button', { name: /^Código QR de mesa/ })
-      .first()
-      .click();
+    await tile(page, 'T2').click();
     slow = true;
     await page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }).click();
     if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
@@ -808,7 +766,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
     }
     // The note above the list is in; the status is being asked again (slowly).
     await expect(
-      page.getByRole('alert').getByText('Esto cambió mientras lo mirabas.'),
+      panel(page, 'Mesa T2').getByRole('alert').getByText('Esto cambió mientras lo mirabas.'),
     ).toBeVisible();
     const during = await spots(page);
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
@@ -831,8 +789,7 @@ test.describe('the floor does not move under a tap (#973)', () => {
       return route.fallback();
     });
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     const edit = page.getByRole('button', { name: 'Editar Salón' });
     await expect(edit).toBeVisible({ timeout: 10_000 });
     const before = await edit.boundingBox();
@@ -902,24 +859,21 @@ test.describe('the QR panel gives the keyboard back (#1013)', () => {
 
   async function openQr(page: Page, label: string) {
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
-    const opener = page.getByRole('button', { name: `Código QR de mesa ${label}`, exact: true });
-    await expect(opener).toBeEnabled();
-    await opener.click();
-    return opener;
+    await tile(page, label).click();
+    return panel(page, `Mesa ${label}`);
   }
 
   /** The table has a live code: made now, so the panel offers "Generar uno nuevo" and "Desactivar". */
   async function withLiveCode(page: Page, label: string) {
-    const opener = await openQr(page, label);
+    const form = await openQr(page, label);
     await page.getByRole('button', { name: make }).click();
     if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
       await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
     }
     await expect(page.getByRole('button', { name: 'Desactivar código' })).toBeVisible();
-    return opener;
+    return form;
   }
 
   test('Cancelar on the "generar uno nuevo" question gives its button the keyboard back', async ({
@@ -942,14 +896,14 @@ test.describe('the QR panel gives the keyboard back (#1013)', () => {
     await expect(page.getByRole('button', { name: 'Desactivar código' })).toBeFocused();
   });
 
-  test('after a desactivar the panel closes and its table button has the keyboard', async ({
+  test('after a desactivar the panel stays, and the button to make another has the keyboard', async ({
     page,
   }, info) => {
-    const opener = await withLiveCode(page, own(info.project.name, 2));
+    const form = await withLiveCode(page, own(info.project.name, 2));
     await page.getByRole('button', { name: 'Desactivar código' }).click();
     await page.getByRole('button', { name: 'Sí, desactivar' }).click();
-    await expect(opener).toHaveAttribute('aria-expanded', 'false');
-    await expect(opener).toBeFocused();
+    await expect(form.getByRole('button', { name: 'Generar código' })).toBeFocused();
+    await expect(form.getByRole('img')).toHaveCount(0);
   });
 
   test('Cancelar on the "Imprimir códigos" question, and a refused print, give its button the keyboard back', async ({
@@ -959,8 +913,7 @@ test.describe('the QR panel gives the keyboard back (#1013)', () => {
     // A new page forgets the code it showed, so the table now needs a new one to be printed.
     await page.reload();
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await openPlace(page, 'Salón y mesas');
     const print = page.getByRole('button', { name: 'Imprimir códigos' });
     await expect(print).toBeEnabled();
     await print.click();

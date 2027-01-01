@@ -410,7 +410,7 @@ function FloorBody({
         />
       )}
 
-      <ClosedChecks onOrder={onOrder} />
+      <ClosedChecks onOrder={onOrder} names={floor.names} />
 
       <FloorSheet
         picked={picked}
