@@ -152,7 +152,9 @@ def _carried_as_it_was(
     checked when it arrived; what the server holds wins over a pushed copy of it), or a new line
     of this push whose own discount is a new act, checked here. A line that names itself, a loop
     or a chain that ends nowhere is no carry. Another dish, count or price is a new discount on a
-    new line, and needs a proof for that line (contract 5.7)."""
+    new line, and needs a proof for that line (contract 5.7). TM-2184: `pushed` holds the lines
+    as merged when the merge is known, so a version whose own discount lost to its source's
+    later one (`carry_follow`) is read with the discount it ends with, never the one it brought."""
     if line.id in had:
         return False
     seen = {line.id}
@@ -185,13 +187,37 @@ def void_act(line_id: UUID, void: LineVoid) -> Act:
     return Act(void.by, void.at, void.authorized_by, void.authorization_proof, "void", line_id)
 
 
+def lost_line_discounts(pushed: Order, merged: Order) -> frozenset[UUID]:
+    """TM-2184: the lines whose pushed discount the merge did not keep: a stale copy that lost
+    to the server's later clock, or a carried one that lost to its source's later change
+    (`carry_follow`). Of an id pushed twice, its first copy, the one the merge keeps. Worked out
+    once, on the document as held (far-off instants at the calendar's edge, #1023), like
+    `merged`."""
+    kept = {line.id: line for line in merged.lines}
+    first: dict[UUID, OrderLine] = {}
+    for line in pushed.lines:
+        first.setdefault(line.id, line)
+    return frozenset(
+        line_id
+        for line_id, line in first.items()
+        if line.discount is not None and line_id in kept and kept[line_id].discount != line.discount
+    )
+
+
 def new_acts_of_order(
-    stored: Order | None, pushed: Order, *, typed: Order | None = None
+    stored: Order | None,
+    pushed: Order,
+    *,
+    typed: Order | None = None,
+    merged: Order | None = None,
+    lost: frozenset[UUID] = frozenset(),
 ) -> list[Act]:
     """What the pushed order says people did that the server did not have. `typed` (#931):
     `pushed` before its free texts were masked (#862). What is new is chosen on the masked
     `pushed`, against the masked `stored`; a discount's proof is checked against the words as
-    sent, so a discount with a masked note is no new act on every push."""
+    sent, so a discount with a masked note is no new act on every push. TM-2184: `merged` is the
+    order the merge made, whose lines a carry is read from, and `lost` the lines whose pushed
+    discount it did not keep (`lost_line_discounts`), which are no act."""
     sent = typed or pushed
     # Masking keeps the lines in order and count; paired by place, not id, since a modified
     # device may repeat an id and the merge keeps the first.
@@ -207,6 +233,9 @@ def new_acts_of_order(
     pushed_lines: dict[UUID, OrderLine] = {}
     for line in pushed.lines:
         pushed_lines.setdefault(line.id, line)
+    # TM-2184: the lines as the merge left them, when it is known.
+    kept = {line.id: line for line in merged.lines} if merged is not None else {}
+    read_as = kept or pushed_lines
     for line, written in zip(pushed.lines, sent_lines, strict=True):
         had = had_lines.get(line.id)
         if had is None:
@@ -231,7 +260,10 @@ def new_acts_of_order(
         if (
             line.discount is not None
             and (had is None or had.discount != line.discount)
-            and not _carried_as_it_was(line, had_lines, pushed_lines)  # TM-2117
+            # TM-2184: a discount the merge did not keep (a stale copy that lost to a later clock,
+            # a carried one that lost to its source's later change) is no act.
+            and line.id not in lost
+            and not _carried_as_it_was(line, had_lines, read_as)  # TM-2117
         ):
             acts += _discount(line.discount, "line_discount", line.id, written.discount)
 
@@ -314,16 +346,32 @@ def removed_without_a_trail(stored: Order | None, merged: Order) -> bool:
             gone.append((line.id, kept.changed_at.discount))
     # #931: the event is the removal's own, so its `at` is the clock the removal took
     # (`changed_at.discount`); one dated otherwise, earlier or later, is no trail of this one.
+    # TM-2184: a carried discount that followed its source's removal (`carry_follow`) has the
+    # source's clock, so the trail of a line it comes from is its trail too.
     return any(
         removed_at is None
         or not any(
             event.kind is OrderEventKind.discount_removed
-            and event.data.get("line_id") == (None if line_id is None else str(line_id))
+            and event.data.get("line_id") in _trail_ids(line_id, now)
             and event.at == removed_at
             for event in merged.events
         )
         for line_id, removed_at in gone
     )
+
+
+def _trail_ids(line_id: UUID | None, lines: Mapping[UUID, OrderLine]) -> set[str | None]:
+    """The ids whose `discount_removed` is the trail of `line_id`'s removal: its own, and those of
+    the lines it comes from (`replaces_line_id`), up to a loop or a line the order lacks."""
+    if line_id is None:
+        return {None}
+    ids: set[str | None] = set()
+    current: UUID | None = line_id
+    while current is not None and str(current) not in ids:
+        ids.add(str(current))
+        line = lines.get(current)
+        current = None if line is None else line.replaces_line_id
+    return ids
 
 
 def new_acts_of_shift(stored: Shift | None, pushed: Shift) -> list[Act]:
