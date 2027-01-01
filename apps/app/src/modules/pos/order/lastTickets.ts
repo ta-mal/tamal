@@ -1,7 +1,7 @@
 import type { Order, Station } from '@tamal/api-client';
 import { bySend, ticketLines } from '../../../local/firstSends';
 import { stationOf } from '../../../local/kitchenDocs';
-import { changeOf } from '../../../local/orderDocs';
+import { changeOf, liveLineIds } from '../../../local/orderDocs';
 
 /** The last kitchen ticket a station got for an order: what "Reimprimir comanda" copies. */
 export interface LastTicket {
@@ -64,7 +64,10 @@ export function roundTickets(
         (e) =>
           e.kind === 'sent' &&
           e.data?.station_id === station.id &&
-          (drawn.get(e.id) ?? []).some((id) => inRound.has(id) && live.has(id)),
+          // #1302: a dish part-voided since stands as the line that holds the rest.
+          [...liveLineIds(order, drawn.get(e.id) ?? [])].some(
+            (id) => inRound.has(id) && live.has(id),
+          ),
       )
       .sort(bySend)
       .at(-1);
