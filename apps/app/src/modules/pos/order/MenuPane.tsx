@@ -430,7 +430,9 @@ export function MenuPane({
       ),
     [ranked, sections],
   );
-  const onTop = top.length > 0 && (sectionId === null || sectionId === TOP_TAB);
+  // TM-2248: a tab with nothing that can be sold is not shown (its count would read 0).
+  const hasTop = top.some(isAvailable);
+  const onTop = hasTop && (sectionId === null || sectionId === TOP_TAB);
   const current = onTop
     ? undefined
     : (sections.find((section) => section.id === sectionId) ?? sections[0]);
@@ -502,7 +504,7 @@ export function MenuPane({
       {sections.length > 0 && (
         <div className="pos-cats-bar">
           <div ref={catsRow} className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
-            {top.length > 0 && (
+            {hasTop && (
               <button
                 type="button"
                 className="pos-chip"

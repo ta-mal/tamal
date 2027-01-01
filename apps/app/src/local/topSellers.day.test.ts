@@ -92,7 +92,7 @@ describe('Lo más pedido keeps its order through the business day (#1770)', () =
         news.map((item, n) => ({ item, qty: String(n + 1), at: THIS_MORNING })),
       ),
     ]);
-    const got = await readTopSellersOfDay(db, NOW);
+    const got = (await readTopSellersOfDay(db, NOW)).slice(0, 12);
     // 12 slots: 9 ranked, then the 3 new dishes that sold most today (4, 3, 2 pieces)
     expect(got).toEqual([
       ...ranked.slice(0, 9).map((i) => i.id),
@@ -100,6 +100,20 @@ describe('Lo más pedido keeps its order through the business day (#1770)', () =
       news[2]?.id,
       news[1]?.id,
     ]);
+  });
+
+  it('the rest of the history follows the new dishes, so an archived dish leaves room (TM-2248)', async () => {
+    const ranked = Array.from({ length: 14 }, (_, n) => ({ id: id(700 + n) }));
+    const db = await tablet([
+      sold(
+        611,
+        ranked.map((item, n) => ({ item, qty: String(20 - n), at: YESTERDAY })),
+      ),
+      sold(612, [{ item: SPECIAL, qty: '1', at: THIS_MORNING }]),
+    ]);
+    const got = await readTopSellersOfDay(db, NOW);
+    expect(got.slice(0, 12)).toEqual([...ranked.slice(0, 11).map((i) => i.id), SPECIAL.id]);
+    expect(got.slice(12)).toEqual(ranked.slice(11).map((i) => i.id));
   });
 
   it("a location's first day ranks what it has sold today", async () => {

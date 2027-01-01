@@ -75,7 +75,10 @@ function withNewToday(history: string[], today: string[]): string[] {
   const known = new Set(history);
   const fresh = today.filter((id) => !known.has(id)).slice(0, NEW_TODAY_MAX);
   if (fresh.length === 0) return history;
-  return [...history.slice(0, TOP_SELLERS_SHOWN - fresh.length), ...fresh];
+  // The new dishes sit before the tail of the history, not after it: the reader returns more than
+  // the tab shows so an archived dish leaves room, and the tail still fills what is left.
+  const at = TOP_SELLERS_SHOWN - fresh.length;
+  return [...history.slice(0, at), ...fresh, ...history.slice(at)];
 }
 
 async function rankSold(db: LocalDb, sinceMs: number, beforeMs: number | null): Promise<string[]> {
