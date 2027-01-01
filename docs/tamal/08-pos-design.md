@@ -1068,6 +1068,13 @@ cajón."; never a drawer figure, 6.2). The bill stays closed and lists "Devuelto
 the corte prints **Devoluciones**. 5 taps and one PIN, where reopening, reversing, voiding and
 charging again took 24 taps and three PINs. Entry in `docs/decisions/pos-sync.md`.
 
+A dish a courtesy freed is never offered (#1750 "devolver-sin-cortesia", proposed, 2026-12-27): it
+cost the guest nothing. With 1 of 2 Gringas free, the sheet offers one Gringa (no "×2", no
+"¿Cuántos?"); once it is back, only the other dishes; a dish free whole is not on the sheet, and
+with nothing else left the bill shows no **Devolver un platillo**. On the corte each courtesy
+prints the units it freed beside the dish, as a void does: "A-0003 1 Gringa $65.00" (#1751).
+**Devolver toda la cuenta** gives back only the units paid for, too.
+
 On a bill split into checks (#2019 "devolver-por-cuenta", proposed, recommended default, waiter
 loop r104): each dish chip has a second line with its seat and check ("Asiento 5 · Cuenta 2") and
 each payment chip its check ("Cuenta 2"); choosing a dish preselects the payment of its own check

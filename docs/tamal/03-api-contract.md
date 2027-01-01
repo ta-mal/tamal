@@ -1425,7 +1425,8 @@ line, the units a courtesy freed, all of a bill a courtesy freed or that was lef
 out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own discount and their share of the bill's out)
 less what those refunds gave back; most units first, then the most money, then the label. The total is the other groupings'
 (the corte's `net_sales`), plus `dish_refunds`: what those refunds gave back, so the rows' `net_sales` plus it are the total's,
-to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish.
+to the centavo (while no sum reaches the cap). A refund the rule does not accept (`over`) takes no dish, except one over only
+because it names a unit a courtesy freed (#1750): it takes the units paid for it covers.
 Since TM-2030 (proposed, recommended default, waiter loop r105), `hour` and `staff` say the dish refunds too, as the corte's
 "Devoluciones": the total and every row carry `dish_refunds`, and `net_sales` keeps the sale (the corte's), so
 `net_sales - dish_refunds` is the corte's "Venta neta (con IVA)" and the screen's "Vendido", and the rows' add up to the total's.
@@ -3253,7 +3254,11 @@ Since v0.181.0 (#1744, proposed) a courtesy on some of a line's units (`Discount
 its row's `qty` is the units freed and its `amount` the courtesy's own money (without the line's share of
 an order discount), and `courtesies` sums those (case `courtesy_units`). A dish refund (`dish_refunded`)
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
-back nothing (`vectors/dish_refund.json`).
+back nothing (`vectors/dish_refund.json`). #1750 (proposed): a refund that names a freed unit (one past the
+units paid for, or any unit of a line freed whole) is over: stored, never refused, the order flagged
+`sync_conflict`, its corte row marked `over`, and the rule gives the freed unit nothing; a tablet never
+offers it. Unless it is over for another reason too, it still uses up the units paid for it covers, so they are
+never given back twice.
 
 **Discounts on the corte** (since TM-1800, #1800, proposed, "descuentos-en-corte"). `discounts` counts
 every discount of the shift's closed tickets, the courtesies included. `ShiftReport.discount_items` lists
