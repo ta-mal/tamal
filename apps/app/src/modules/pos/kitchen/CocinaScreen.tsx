@@ -477,6 +477,9 @@ export function CocinaScreen() {
             {K.late(lateCount)}
           </button>
         )}
+      </div>
+      {/* TM-2254: the undo pills scroll with the tickets; only the chips and count are pinned. */}
+      <div className="cocina-undos">
         {recalled !== null && (
           <p className="cocina-undo" role="status" data-testid="cocina-recalled">
             <span>{recalled}</span>

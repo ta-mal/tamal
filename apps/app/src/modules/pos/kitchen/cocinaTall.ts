@@ -33,7 +33,12 @@ export function useTallTicket(ref: RefObject<HTMLElement | null>): boolean {
     const watcher = new ResizeObserver(measure);
     watcher.observe(ticket);
     const { scroller } = roomOf(ticket);
-    if (scroller !== null) watcher.observe(scroller);
+    if (scroller !== null) {
+      watcher.observe(scroller);
+      // The bar's height is part of the room: watch it too.
+      const bar = scroller.querySelector('.cocina-bar');
+      if (bar !== null) watcher.observe(bar);
+    }
     return () => {
       watcher.disconnect();
     };

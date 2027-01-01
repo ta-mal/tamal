@@ -20,6 +20,14 @@
   gap: 12px;
   justify-content: space-between;
 }
+.cocina-undos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.cocina-undos:empty {
+  display: none;
+}
 .cocina-stations {
   display: flex;
   flex-wrap: wrap;

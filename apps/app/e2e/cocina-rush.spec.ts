@@ -132,6 +132,20 @@ test('a rush of 15 tickets on a tablet: short cards, 6 or more on screen, Listo 
   await settle(page);
   const barBottom = (await boxOf(bar)).y + (await boxOf(bar)).height;
 
+  // Tapping Listo adds an undo pill: it scrolls with the tickets, the pinned bar stays one row.
+  const before = (await boxOf(bar)).height;
+  await cards
+    .filter({ hasText: sales[14]?.[0] ?? '' })
+    .getByRole('button', { name: /^Listo/ })
+    .click();
+  await expect(page.locator('.cocina-undos .cocina-undo').first()).toBeVisible();
+  expect((await boxOf(bar)).height).toBe(before);
+
+  await page.locator('.panel').evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await settle(page);
+
   // A one-dish ticket is short, and a rush shows 6 or more tickets whole.
   const oneDish = cards.filter({ hasText: sales[0]?.[0] ?? '' });
   expect((await boxOf(oneDish)).height).toBeLessThan(260);
