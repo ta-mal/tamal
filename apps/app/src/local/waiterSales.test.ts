@@ -111,4 +111,10 @@ describe('#1640 whose sale a closed bill is', () => {
     expect(holderAtClose(nobody)).toBeNull();
     expect(plain(salesByWaiter(nobody))).toEqual({});
   });
+
+  it('TM-2043: a tip added after the charge, stamped first, does not end the split', () => {
+    const tipFirst = pay(9, 5, 0, ANA, { tip: 1500 });
+    const bill = table([tipFirst, pay(1, 10, TOTAL, ANA)], [move(1, 20, ANA, BETO)]);
+    expect(plain(salesByWaiter(bill))).toEqual({ [ANA]: TOTAL });
+  });
 });

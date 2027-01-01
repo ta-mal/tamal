@@ -10777,9 +10777,9 @@
         "description": "Money received for one check. Never edited: a mistake is fixed with a reversal.",
         "properties": {
           "amount": {
-            "description": "Applied to the check. Does not include the tip.",
-            "exclusiveMinimum": 0.0,
+            "description": "Applied to the check. Does not include the tip. Since TM-2043 (proposed, recommended default \"propina-despues\"): 0 only for a tip-only payment (`tip` above 0), a tip the guest adds after the bill was charged: charged as its own payment, linked to the check, it adds nothing to the sale (`Totals.paid`, `due`, the bill stays closed) and its tip counts like any payment's (the corte's `tips`, the waiter's tips). Its `shift_id` is the shift open on the device when it was taken; the server flags `shift_closed` when it names a shift the server already holds closed, whatever its `created_at` says.",
             "maximum": 9007199254740991.0,
+            "minimum": 0.0,
             "title": "Amount",
             "type": "integer"
           },

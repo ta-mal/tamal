@@ -41,6 +41,8 @@ def sales_by_waiter(order: Order) -> dict[UUID, int]:
         key=lambda pay: (_ms(pay.created_at), str(pay.id)),
     )
     for pay in standing:
+        if pay.tip_only:  # TM-2043: a tip added after the charge carries no sale
+            continue
         part = min(pay.amount, left)
         if part <= 0:
             break

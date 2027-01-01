@@ -175,8 +175,12 @@ function readLine(line: OrderLine): LineFacts {
 
 function readPayment(payment: Payment): PaymentFacts {
   const where = `payment ${payment.id}`;
-  const amount = integer(payment.amount, `${where}: amount`, 1n);
+  // TM-2043: 0 only for a tip-only payment, a tip added after the charge (its tip above 0)
+  const amount = integer(payment.amount, `${where}: amount`, 0n);
   const tip = integer(orDefault(payment.tip, 0), `${where}: tip`, 0n);
+  if (amount === 0n && tip === 0n) {
+    throw new MoneyError(`${where}: a payment with no amount is a tip-only payment, tip above 0`);
+  }
   const change = payment.change == null ? 0n : integer(payment.change, `${where}: change`, 0n);
   if (payment.tendered != null) {
     const tendered = integer(payment.tendered, `${where}: tendered`, 1n);

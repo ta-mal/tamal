@@ -2191,6 +2191,8 @@ export const S = {
       // #1787: a QR payment's own words, with what it charged when it has a tip
       closedQr: (text: string, charged: string | null) =>
         charged === null ? text : `${text} = ${charged} cobrados`,
+      // DECISION (proposed, 2026-12-29, #2043): a payment of only a tip, "Propina · Tarjeta $32.25"
+      tipOnly: (method: string, tip: string) => `Propina · ${method} ${tip}`,
       undoneReason: 'Cobro deshecho',
       undone: 'Cobro deshecho.',
       otherReason: 'Otro motivo',
@@ -2364,6 +2366,26 @@ export const S = {
       sale: (folio: string, total: string, change: string) =>
         `${folio} · ${total} · cambio ${change}`,
       ledger: (folio: string, amount: string) => `Cambio corregido · ${folio} · ${amount}`,
+    },
+    // DECISION (proposed, 2026-12-29, #2043): "Agregar propina" on a closed bill and on Cobrado:
+    // the tip the guest adds after the charge is one more payment of only the tip, by card or
+    // cash, with no reopen and no PIN; percents of the bill. Over 30 % goes through Reabrir.
+    tipAfter: {
+      button: 'Agregar propina',
+      title: 'Agregar propina',
+      subtitle: (folio: string) => `Cuenta ${folio}`,
+      // "Tarjeta $215.00 · sin propina"
+      charged: (what: string, tip: string | null) =>
+        tip === null ? `${what} · sin propina` : `${what} · propina ${tip}`,
+      tips: (total: string) => `Propina sobre la cuenta de ${total}`,
+      method: 'Cómo la paga',
+      charge: (tip: string) => `Cobrar propina ${tip}`,
+      pick: 'Elige la propina',
+      cardFirst: 'Cobra la propina primero en la terminal. Aquí solo se anota.',
+      over: (room: string) => `La propina no puede pasar de ${room}.`,
+      bigTip: 'Una propina de más del 30 % necesita a un gerente: usa «Reabrir cuenta».',
+      noShift: 'Abre la caja para cobrar la propina.',
+      done: (tip: string) => `Propina cobrada: ${tip}`,
     },
     reopen: {
       button: 'Reabrir cuenta',
@@ -3146,6 +3168,10 @@ export const S = {
       // DECISION (proposed, recommended default "devolver-platillo", 2026-12-26, #1679): a refund
       // of a dish of a closed bill is paid from this tablet's drawer, so it needs its open shift.
       no_open_shift_refund: 'Abre turno primero: la devolución sale del cajón de esta caja.',
+      // DECISION (proposed, 2026-12-29, #2043): a tip added after the charge goes into this
+      // tablet's open shift; one over 30 % is a manager's, through "Reabrir cuenta".
+      no_open_shift_tip: 'Abre la caja para cobrar la propina.',
+      big_tip_after: 'Una propina de más del 30 % necesita a un gerente: usa «Reabrir cuenta».',
       dish_not_refundable: 'Ese platillo ya no se puede devolver. Revisa la cuenta.',
       refund_over_payment: 'Es más de lo que queda por devolver en ese cobro.',
       // #1851: another tablet's refund arrived while the sheet was open

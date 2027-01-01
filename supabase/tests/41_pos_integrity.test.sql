@@ -415,7 +415,11 @@ begin
   end;
 end $$;
 select is(pg_temp.pay('{"method": "card", "tendered": null, "change": null, "reference": "4242"}'), 'OK', 'a card payment with its last digits');
-select is(pg_temp.pay('{"amount": 0}'), 'ERR 23514', 'a payment is above 0');
+select is(pg_temp.pay('{"amount": 0, "tip": 0, "tendered": null, "change": null}'), 'ERR 23514', 'a payment is above 0');
+-- TM-2043: a tip added after the charge is its own payment, of its tip alone
+select is(pg_temp.pay('{"method": "card", "amount": 0, "tip": 2150, "tendered": null, "change": null}'), 'OK', 'a tip-only payment has no amount and a tip');
+select is(pg_temp.pay('{"amount": 0, "tip": 2150, "tendered": 2150, "change": 0}'), 'OK', 'a cash tip-only payment: what was handed over is the tip');
+select is(pg_temp.pay('{"amount": -1, "tip": 2150, "tendered": null, "change": null}'), 'ERR 23514', 'an amount is never negative');
 select is(pg_temp.pay('{"tip": -1}'), 'ERR 23514', 'a tip is not negative');
 select is(pg_temp.pay('{"tendered": 4999}'), 'ERR 23514', 'tendered = amount + tip + change');
 select is(pg_temp.pay('{"tendered": 3000, "change": null}'), 'OK', 'no change means zero change');
