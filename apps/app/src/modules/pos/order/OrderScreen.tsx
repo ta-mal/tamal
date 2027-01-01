@@ -29,7 +29,7 @@ import {
 import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
-import { toTabletClock } from '../../../local/serverClock';
+import { stampNow, toTabletClock } from '../../../local/serverClock';
 import { screenOnline } from '../../../local/screenOnline';
 import { soldOutSentLines } from '../../../local/soldOutSent';
 import { screenReaches, useScreensVersion } from '../../../local/stationScreens';
@@ -283,7 +283,7 @@ export function OrderScreen({
   const tipPaidOut = useTipPaidOut(order, reversing?.id ?? null);
   // TM-1895: no internet or unsent changes: the ticket never says "Todo enviado".
   const syncState = useSyncState();
-  const pending = sendPending(syncState, Date.now());
+  const pending = sendPending(syncState, stampNow());
   const now = useNow();
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
   // #1854: why "Cerrar cuenta · $0.00" did not close, on the ticket.
