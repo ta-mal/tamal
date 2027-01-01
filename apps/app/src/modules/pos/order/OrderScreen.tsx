@@ -80,6 +80,7 @@ import { checkPickable, newDishCheck, seatHome } from '../../../local/activeChec
 import { rowWhere } from './checkNames';
 import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
+import { useKitchenClosedSend } from './KitchenClosedSend';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
 import { leaveAsks, othersDrafts } from './leaveUnsent';
@@ -721,9 +722,28 @@ export function OrderScreen({
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all, those "En
   // espera" too (#1714: the bill is being paid). #1626: a sold-out one never goes and comes off
   // the bill before the pay sheet (`dropSoldOut`).
+  // #1837: once the kitchen reads closed, a kitchen dish asks a manager's PIN before it goes
+  // ("La cocina cerró"); every Enviar below passes through it. "Cancelar" ends an "Enviar y
+  // cobrar" still waiting for its send.
+  const disarmRef = useRef<() => void>(() => undefined);
+  const closedSend = useKitchenClosedSend({
+    orderId: order?.id ?? null,
+    rows,
+    stations,
+    commands,
+    authority: pos?.authority,
+    send: actions.send,
+    soldOutKeys,
+    onCancel: () => {
+      disarmRef.current();
+    },
+  });
+  const guardedSend = closedSend.send;
+  // Only Cobrar and Cuenta send through `sendAll`: its sheet has no "Enviar solo barra".
+  const sendForPay = closedSend.sendForPay;
   const sendAll = useCallback(() => {
-    actions.send(soldOutKeys, 'all');
-  }, [actions, soldOutKeys]);
+    sendForPay(soldOutKeys, 'all');
+  }, [sendForPay, soldOutKeys]);
   const { drop } = actions;
   const dropSoldOut = useCallback(() => drop(droppableKeys), [drop, droppableKeys]);
   // #2170: "Quitar y cobrar" takes the held dishes off, after the sold-out ones.
@@ -756,8 +776,10 @@ export function OrderScreen({
     setPaying,
     showBill,
     payAfterSend,
+    kitchenHeld: closedSend.held,
   });
   const { disarm } = payAsk;
+  disarmRef.current = disarm;
   // #2170 (skeptic round 2): a payment on the last check that owes while a dish is still "En
   // espera" goes back to the question first. A counter order sends everything at Cobrar (#1594).
   const askPay = payAsk.ask;
@@ -866,8 +888,8 @@ export function OrderScreen({
   // waiting (#1194).
   const sendNow = useCallback(() => {
     disarm();
-    actions.send(soldOutKeys, readyCount > 0 ? 'ready' : 'waiting');
-  }, [readyCount, soldOutKeys, actions, disarm]);
+    guardedSend(soldOutKeys, readyCount > 0 ? 'ready' : 'waiting');
+  }, [readyCount, soldOutKeys, guardedSend, disarm]);
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
@@ -1849,11 +1871,12 @@ export function OrderScreen({
             if (othersKeys.size === 0) sendNow();
             else {
               disarm();
-              actions.send(soldOutKeys, 'ready', othersKeys);
+              guardedSend(soldOutKeys, 'ready', othersKeys);
             }
           }}
         />
       )}
+      {closedSend.node}
       {billing !== null && order !== null && (
         <BillSheet
           order={order}

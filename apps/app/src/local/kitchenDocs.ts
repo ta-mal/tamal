@@ -10,6 +10,7 @@ import {
   vouchedIds,
 } from '../modules/pos/order/allergy';
 import { partLine } from './comboParts';
+import { allowedLines } from './kitchenAllowed';
 import { remadeLine } from './corteRemakes';
 import { bySend, ticketLines } from './firstSends';
 import { lateNoteAt } from './kitchenNote';
@@ -181,6 +182,12 @@ export interface KitchenLineView {
    * before the mark or after it (the server's `sold_out_sent`).
    */
   soldOut: boolean;
+  /**
+   * #1837: the server flagged the order `kitchen_closed_sent` (a dish reached the kitchen after it
+   * closed with no manager's PIN) and no counted allowance names this dish: "Llegó con la cocina
+   * cerrada". Never on a bar's ticket. Absent: no.
+   */
+  closedSent?: boolean;
   /**
    * #1673: a "Rehacer" replaced the dish while this ticket was still open: the cook sees it struck,
    * "REEMPLAZADO · ver REHACER", and makes the REHACER instead.
@@ -495,6 +502,14 @@ export function kitchenTickets(
     // never says "Agotado" of a dish a closed order or a served dish holds.
     const marked = new Set(soldOutSentLines(order, soldOutItems, kitchen).map((line) => line.id));
     const soldOutOf = (line: OrderLine) => marked.has(line.id);
+    // #1837: the server's `kitchen_closed_sent`, on a kitchen station's ticket, for a dish no
+    // counted manager's PIN let through.
+    // TODO: #1872 mark only the dishes the server learned after the close (the tablet lacks it).
+    const closedFlag =
+      (order.flags ?? []).includes('kitchen_closed_sent') &&
+      stations.find((s) => s.id === stationId)?.kind !== 'bar';
+    const allowed = closedFlag ? allowedLines(order) : new Set<string>();
+    const closedOf = (line: OrderLine) => closedFlag && !allowed.has(line.id.toLowerCase());
     // TM-2126: a dish two tablets sent is drawn once, by its station's earliest send; a send
     // with nothing new is no ticket and makes no later one an "Adición".
     // TODO: #2136 draw only among sends inside the window (a far-behind clock hides the dish).
@@ -550,6 +565,7 @@ export function kitchenTickets(
             voided,
             // #1903: never a dish already done (it was made before it ran out) or struck.
             soldOut: !voided && !struck && doneBy.length === 0 && soldOutOf(line),
+            closedSent: !voided && closedOf(line),
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,

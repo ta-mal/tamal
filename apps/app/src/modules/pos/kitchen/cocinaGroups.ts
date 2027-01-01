@@ -56,6 +56,8 @@ function sameKey(line: KitchenLineView): string | null {
     line.replaced,
     // #1831: "CAMBIO: sin aguacate" is one dish's, never a row's
     line.change,
+    // #1837: "Llegó con la cocina cerrada" is a mark of its own line.
+    line.closedSent === true,
   ]);
 }
 

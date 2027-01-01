@@ -1,4 +1,5 @@
 import type { KitchenLineView } from '../../../local/kitchenDocs';
+import { KC } from './closeStrings';
 import { type SeatPart, tapLines } from './cocinaGroups';
 import { K } from './kitchenStrings';
 
@@ -59,6 +60,11 @@ export function LineBody({
       {line.soldOut && !done && (
         <span className="cocina-void" data-testid="cocina-sold-out">
           {K.soldOut}
+        </span>
+      )}
+      {line.closedSent === true && !line.voided && (
+        <span className="cocina-closed-sent" data-testid="cocina-closed-sent">
+          {KC.closedSent}
         </span>
       )}
       {line.modifiers.map((modifier) => (

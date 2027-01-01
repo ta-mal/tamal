@@ -81,6 +81,10 @@ AVAILABILITY = Limit("availability", most=60, window_s=60)
 """#1244: a manager's "agotado" mark from a tablet; a tablet that was offline sends the marks it
 kept one after the other when it is back."""
 
+KITCHEN = Limit("kitchen", most=60, window_s=60)
+"""#1837: the kitchen's last call, close or reopening from a tablet; as the "agotado" marks, a
+tablet that was offline sends the ones it kept one after the other."""
+
 
 def rate_limited(retry_after: int) -> ApiError:
     """`429`: nothing was read or stored; send the same request again after `retry_after`."""
@@ -168,7 +172,7 @@ class DeviceLimiter:
 
 _LIMITERS = {
     limit.name: DeviceLimiter(limit)
-    for limit in (SNAPSHOT, PULL, PUSH, REPORT, SESSIONS, AVAILABILITY)
+    for limit in (SNAPSHOT, PULL, PUSH, REPORT, SESSIONS, AVAILABILITY, KITCHEN)
 }
 
 
@@ -214,3 +218,4 @@ PushingDevice = Annotated[PosDevice, Depends(_limited_device(PUSH))]
 ReportDevice = Annotated[PosDevice, Depends(_limited_device(REPORT))]
 SessionsDevice = Annotated[PosDevice, Depends(_limited_device(SESSIONS))]
 AvailabilityDevice = Annotated[PosDevice, Depends(_limited_device(AVAILABILITY))]
+KitchenDevice = Annotated[PosDevice, Depends(_limited_device(KITCHEN))]

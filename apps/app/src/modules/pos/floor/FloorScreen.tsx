@@ -17,6 +17,7 @@ import { PickupRow } from './PickupRow';
 import { TableTile } from './TableTile';
 import { takeoutsReadyFirst } from './takeoutCard';
 import { WaitingLine } from '../../../shell/WaitingLine';
+import { KitchenBar } from '../kitchen/KitchenBar';
 import { JoinNotice, useFloorJoinWatch, useJoinNotice, useSentTwiceWatch } from './JoinNotice';
 import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, isFree, mineFirst } from './tableActions';
@@ -285,6 +286,7 @@ function FloorBody({
       data-settled={settled ? 'true' : 'false'}
     >
       {actions.node}
+      <KitchenBar />
       <JoinNotice text={joinNotice.text} />
       <WaitingLine />
       <NewOrderButtons onOrder={onOrder} />

@@ -49,6 +49,11 @@ describe('groupLines (#1924)', () => {
     expect(rows).toHaveLength(7);
   });
 
+  it('keeps a dish sent after the kitchen closed apart, so its mark shows on its own row (#1837)', () => {
+    const rows = groupLines([line('a'), line('b', { closedSent: true })]);
+    expect(rows.map((r) => r.line.closedSent === true)).toEqual([false, true]);
+  });
+
   // #1831 with #1924: "CAMBIO: sin aguacate" belongs to the one dish whose extras changed; a
   // dish that now reads alike but never changed is its own row.
   it('keeps a dish whose extras changed apart from one that did not', () => {

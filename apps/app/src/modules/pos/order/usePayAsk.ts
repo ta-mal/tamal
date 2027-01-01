@@ -50,7 +50,16 @@ export function usePayAsk({
   setPaying,
   showBill,
   payAfterSend,
+  kitchenHeld = 0,
 }: {
+  /**
+   * #1837: unsent dishes for a kitchen station while the kitchen reads closed (in pieces; 0 when
+   * open). They never go without a manager's allowance, and nobody pays for a dish the kitchen
+   * will not make: "Cobrar sin enviar" and a counter's second Cobrar ask "La cocina cerró"
+   * first (the send path; in the pay flow that sheet offers only the PIN and "Cancelar"), and
+   * the pay sheet opens only once every dish went (or the waiter took the dish off the bill).
+   */
+  kitchenHeld?: number;
   order: Order | null;
   canSell: boolean;
   /** #1594: Venta rápida or Para llevar: Cobrar sends the dishes and opens the pay sheet. */
@@ -123,14 +132,14 @@ export function usePayAsk({
     // #1594: an order with no table is paid now: nothing to ask, the dishes go out first. When
     // that send was refused, the next Cobrar goes on to the pay sheet as "Cobrar sin enviar" did
     // (the dishes are then sent when the check closes), so a refusing store never stops a sale.
-    const goOn = counterSends && mustAsk && refused.current;
+    const goOn = counterSends && mustAsk && refused.current && kitchenHeld === 0;
     refused.current = false;
     setPaySend(counterSends && mustAsk && !goOn);
     if (goOn) setPaying(true);
     else if (mustAsk && counterSends) startSend({ kind: 'pay' });
     else if (mustAsk) setAsking({ kind: 'pay' });
     else setPaying(true);
-  }, [armed, sending, mustAsk, counterSends, startSend, setPaying, disarm]);
+  }, [armed, sending, mustAsk, counterSends, kitchenHeld, startSend, setPaying, disarm]);
 
   /** Cuenta from the order screen (the whole order, or one check of a split). */
   const askBill = useCallback(
@@ -171,19 +180,23 @@ export function usePayAsk({
   const answer = useCallback(
     (wanted: UnsentAsk, send: boolean) => {
       setAsking(null);
+      // #1837: a kitchen dish held by the closed kitchen is never charged unasked: "Cobrar sin
+      // enviar" opens the sheet (a manager's PIN or "Cancelar") before it goes on. #1875
+      // (proposed, chosen by supervisor): "Ver cuenta sin enviar" only shows the bill, no PIN.
+      const asks = send || (kitchenHeld > 0 && wanted.kind === 'pay');
       const dropsHeld = !send && held > 0;
       if (soldOut === 0 && !dropsHeld) {
-        if (send) startSend(wanted);
+        if (asks) startSend(wanted);
         else go(wanted);
         return;
       }
-      const mine = { wanted, send, held: dropsHeld, done: false };
+      const mine = { wanted, send: asks, held: dropsHeld, done: false };
       setDropping(mine);
       void (dropsHeld ? dropHeld() : dropSoldOut()).then((ok) => {
         setDropping((now) => (now !== mine ? now : ok ? { ...mine, done: true } : null));
       });
     },
-    [soldOut, held, startSend, go, dropSoldOut, dropHeld],
+    [soldOut, kitchenHeld, held, startSend, go, dropSoldOut, dropHeld],
   );
 
   // #1626: the sold-out dishes (#2170: and the held ones dropped) are off the order on screen:

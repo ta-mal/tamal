@@ -46,7 +46,12 @@ export async function closeSteps(
       // #2170 (proposed, recommended default, waiter loop r134): a closed bill never sends a dish
       // "En espera": Cobrar asked about it first ("Enviar y cobrar" or "Quitar y cobrar").
       // TODO: #2187 a dish another tablet held while the pay sheet was open stays on the bill.
-      const sent = await run.sendOrder(orderId, undefined, undefined, 'ready');
+      // #1837: the bill is already paid, so every other dish goes even if the kitchen closed
+      // meanwhile (a sale that happened is never lost); the server flags those dishes
+      // `kitchen_closed_sent` for the kitchen and the manager.
+      const sent = await run.sendOrder(orderId, undefined, undefined, 'ready', {
+        afterPayment: true,
+      });
       const [bad] = sent.failed;
       // #1130: a ticket that did not come out still counts as sent; the alert names every such
       // station, to tell the kitchen by hand.

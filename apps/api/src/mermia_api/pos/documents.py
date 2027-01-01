@@ -24,6 +24,7 @@ What a device at the location sees of each thing:
   `staff_location.pin_lookup` is never read.
 - Orders, shifts and cash movements: the documents `app.pos_*_document` build, as the push stores
   them.
+- #1837: the kitchen mark that stands at the location (`kitchen_reads`), whatever changed.
 """
 
 import logging
@@ -35,10 +36,12 @@ from uuid import UUID
 import psycopg
 from pydantic import BaseModel, ValidationError
 
+from mermia_api.pos import kitchen_reads
 from mermia_api.server_secret import ServerSecrets
 from tamal_contracts import catalog as c
 from tamal_contracts import identity as i
 from tamal_contracts import pin
+from tamal_contracts.kitchen import KitchenStatus
 from tamal_contracts.permissions import Role, pin_session_permissions
 from tamal_contracts.pos import CashMovement, Order, Shift
 from tamal_contracts.sync import PosSettings
@@ -178,6 +181,10 @@ class Reader:
             receipt=i.ReceiptHeader.model_validate(row[6]), version=row[7],
             quick_notes=list(row[8]), seats_enabled=row[9], waiters_collect=row[10],
         )  # fmt: skip
+
+    def kitchen(self) -> KitchenStatus:
+        """#1837: the location's kitchen mark that stands (open with none)."""
+        return kitchen_reads.read_document(self.conn, self.tenant_id, self.location_id)
 
     def settings(self, min_app_version: str) -> PosSettings:
         row = self.conn.execute(

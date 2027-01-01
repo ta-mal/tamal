@@ -761,6 +761,16 @@ class OrderEventKind(StrEnum):
     # on such an order may carry `data.add_on_of`, that order's id in canonical form: a bill of
     # its own, paid on its own, that goes out with it. Stored as sent; only the tablet reads it.
     picked_up = "picked_up"
+    # Since #1837 (proposed, "ultima-llamada"): "Enviar" of dishes for a kitchen station
+    # while the kitchen is closed, allowed by a manager's PIN. `data` is `{line_ids, cycle}`: the
+    # lines it lets through (each id in its canonical form) and the order's `reopen_count`; the
+    # manager's PIN proof signs both (`pin.kitchen_allowed_authorization_message`, section 5.18;
+    # the v3 event proof does not check for this kind). Its `by` needs `pos.sell`; its
+    # `authorized_by` needs `pos.sold_out` when it arrives. Added like any event (union by id).
+    # One the server could not prove, or with no `authorized_by` or one without `pos.sold_out`, is
+    # stored, marked `unproven` and lets nothing through: the lines it names flag the order
+    # `kitchen_closed_sent`.
+    kitchen_closed_allowed = "kitchen_closed_allowed"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
@@ -984,6 +994,15 @@ class SyncFlag(StrEnum):
     # first: "Enviar y cobrar" or "Quitar y cobrar"). Stored as pushed, never refused; worked out
     # from the document on every push and holds nothing: a manager looks.
     held_on_closed_bill = "held_on_closed_bill"
+    # Since #1837 (proposed, "ultima-llamada"): a line that goes to a kitchen station
+    # (its own station or a part's is not a bar; no station counts as kitchen) reached the
+    # kitchen, as the server first learned it was sent, while the location's kitchen was closed
+    # by the server's own clock (`tamal_pos_core.kitchen`), and no counted
+    # `kitchen_closed_allowed` event of the order names it. The tablet's clock never decides: a
+    # dish sent offline before the close that arrives after it is flagged too. Stored as sent,
+    # never refused; it stays (reopening does not clear it) and holds nothing. Shown to the
+    # kitchen and managers.
+    kitchen_closed_sent = "kitchen_closed_sent"
 
 
 class OrderChangedAt(Model):

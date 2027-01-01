@@ -45,6 +45,7 @@ import {
   writtenReadyId,
 } from './cocinaTaps';
 import { K } from './kitchenStrings';
+import { KitchenClose } from './KitchenClose';
 import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
 import { StationChip } from './StationChip';
@@ -539,6 +540,7 @@ export function CocinaScreen() {
           </b>
         </button>
         <KitchenSoldOut stationId={station.id} />
+        <KitchenClose />
         <span className="cocina-count" role="status">
           {K.count(shown.length)}
         </span>

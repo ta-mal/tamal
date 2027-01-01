@@ -82,6 +82,8 @@ import type {
   IngredientUpdate,
   ItemAvailability,
   ItemAvailabilityRequest,
+  KitchenMarkResult,
+  KitchenStateRequest,
   ListAlertsParams,
   ListAreasParams,
   ListCardTerminalsParams,
@@ -3868,6 +3870,30 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  setKitchenState: {
+    operationId: 'set_kitchen_state',
+    operationName: 'setKitchenState',
+    method: 'PUT',
+    path: '/v1/pos/kitchen',
+    url: '/v1/pos/kitchen',
+    route: 'PUT /v1/pos/kitchen',
+    tag: 'pos-sync',
+    tags: ['POS sync'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   setStaffPin: {
     operationId: 'set_staff_pin',
     operationName: 'setStaffPin',
@@ -5797,6 +5823,14 @@ export type OperationTypes = {
     body: ItemAvailabilityRequest;
     headers: never;
     response: ItemAvailability;
+    error: ErrorResponse;
+  };
+  setKitchenState: {
+    pathParams: never;
+    query: never;
+    body: KitchenStateRequest;
+    headers: never;
+    response: KitchenMarkResult;
     error: ErrorResponse;
   };
   setStaffPin: {

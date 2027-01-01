@@ -18,7 +18,9 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ValidationError
 
+from mermia_api.pos import kitchen_reads
 from mermia_api.pos.sales_facts import TicketFacts
+from tamal_contracts.catalog import StationKind
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
 from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
 from tamal_contracts.sync import PushResponse
@@ -117,6 +119,10 @@ class Known:
     joined_tables: dict[UUID, tuple[UUID, dt.datetime]] = field(default_factory=dict)
     """TM-1830: each table of the location another open bill took in, with that bill's id and the
     instant of the join (`PushContext.joined_tables`)."""
+    kitchen: kitchen_reads.Standing | None = None
+    """#1837: the location's kitchen mark that stands, with when it ends; None: open."""
+    station_kinds: dict[UUID, StationKind] = field(default_factory=dict)
+    """#1837: each station of the location and its kind (`PushContext.station_kinds`)."""
 
 
 def forget_outbox_report(conn: Conn, device_id: UUID, token_hash: str) -> None:
@@ -483,6 +489,8 @@ def load_known(
         "sold_out": {},  # #1626: agotado at the location, with the instant of the mark
         "sold_out_until": {},  # #1728: when a mark "Por hoy" of those ends by itself
         "joined_table": {},  # TM-1830: `<holding bill> <instant of the join>` by table
+        "kitchen": {},  # #1837: the location's kitchen mark, as JSON
+        "station": {},  # #1837: each station of the location, with its kind
     }
     unknown: set[str] = set()
     for kind, row_id, value in rows:
@@ -525,6 +533,8 @@ def load_known(
                 (table, value.split(" ", 1)) for table, value in found["joined_table"].items()
             )
         },
+        kitchen=kitchen_reads.from_context(found["kitchen"]),
+        station_kinds=kitchen_reads.station_kinds(found["station"]),
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
         pin_sessions=sessions,
     )

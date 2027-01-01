@@ -99,6 +99,7 @@ describe('permissions', () => {
       'pushPosChanges',
       'refundQrPayment',
       'setItemAvailability',
+      'setKitchenState', // #1837: PUT /v1/pos/kitchen
       'startPinSession',
     ]);
     // #870: the guest page's routes and the provider's webhook are not the app's.

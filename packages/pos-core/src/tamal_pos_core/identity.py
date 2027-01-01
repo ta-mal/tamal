@@ -45,6 +45,7 @@ from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.cancel_cycle import event_cycle
 from tamal_pos_core.change_fix import fix_data
 from tamal_pos_core.dish_refund import refund_data
+from tamal_pos_core.kitchen import allowance_line_ids
 from tamal_pos_core.qr import QR_REFUND_REASON
 
 
@@ -92,6 +93,9 @@ class Act:
     close: ShiftClose | None = None
     """#175: a `shift_recount` authorization signs the recount's person, count and reason, read
     from here (`subject_id` is the shift)."""
+    line_ids: tuple[UUID, ...] | None = None
+    """#1837 (proposed): a `kitchen_closed_allowed` event's authorization signs the dishes it lets
+    through, read from here (`kitchen.allowance_line_ids`; None: unreadable, so unproven)."""
 
 
 def signed_times(acts: Iterable[Act]) -> dict[tuple[str, UUID], dt.datetime]:
@@ -320,6 +324,11 @@ def new_acts_of_order(
                     refund=refund_data(event),
                     change_fix=fix_data(event),
                     reason_code=event.reason_code,
+                    line_ids=(
+                        allowance_line_ids(event)
+                        if event.kind is OrderEventKind.kitchen_closed_allowed
+                        else None
+                    ),
                 )
             )
     return acts
@@ -574,6 +583,26 @@ def all_proven(
                     payment_id=fix.payment_id,
                     shift_id=fix.shift_id,
                     change_given=fix.change_given,
+                )
+            except ValueError:
+                return False
+        elif (
+            act.subject == "event" and act.event_kind == OrderEventKind.kitchen_closed_allowed.value
+        ):
+            # #1837 (proposed): only the message that signs the dishes it lets through, its
+            # order and cycle. A v3 event proof, or `line_ids` not read, does not check: the
+            # event is kept, marked unproven, and lets nothing past a closed kitchen.
+            if act.line_ids is None or act.order_id is None or act.cycle is None:
+                return False
+            try:
+                message = pin.kitchen_allowed_authorization_message(
+                    act.authorized_by,
+                    device_id,
+                    act.subject_id,
+                    signed_at,
+                    order_id=act.order_id,
+                    cycle=act.cycle,
+                    line_ids=act.line_ids,
                 )
             except ValueError:
                 return False

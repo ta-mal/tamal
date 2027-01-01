@@ -169,6 +169,7 @@ export const OPERATION_ACCESS = {
   saveCountLines: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: false },
   setCutover: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: false },
   setItemAvailability: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
+  setKitchenState: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   setStaffPin: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
   startCount: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: true },
   startPinSession: { auth: 'deviceAuth', permission: null, idempotencyKey: false },

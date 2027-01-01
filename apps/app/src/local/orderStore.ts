@@ -79,6 +79,7 @@ import {
   proveChangeFixAuthorization,
   proveDiscountAuthorization,
   proveDishRefundAuthorization,
+  proveKitchenAllowedAuthorization,
   proveEventAuthorization,
   discountSignedOf,
   provePriceAuthorization,
@@ -113,6 +114,9 @@ import {
   replacementsAt,
   stationOf,
 } from './kitchenDocs';
+import { allowanceIds, allowedLines, recordKitchenClosedAllowed } from './kitchenAllowed';
+import { kitchenNow, lineStationKinds, needsManagerPin } from './kitchenClose';
+import { readKitchen } from './kitchenCloseDb';
 import { bySend, ticketLines } from './firstSends';
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund, recordWholeBillRefund, refundSigned } from './refundDocs';
@@ -364,6 +368,12 @@ export interface OrderCommands {
      * and closed leaves nothing waiting, `closeSteps`).
      */
     which?: SendWhich,
+    /**
+     * #1837: `afterPayment` (only `closeSteps`, the send of a bill already paid) sends every
+     * dish even while the kitchen reads closed; any other send holds back a kitchen dish no
+     * manager's allowance names, and says which in `SendResult.heldBack`.
+     */
+    options?: { afterPayment?: boolean },
   ): Promise<SendResult>;
   /**
    * #1714 "En espera": holds the unsent dishes named (`held` true) to send later, or lets them
@@ -493,6 +503,16 @@ export interface OrderCommands {
   vouchEvent(
     orderId: string,
     eventId: string,
+    authorizer: { staffId: string; keys: PinKeys },
+  ): Promise<Order>;
+  /**
+   * #1837: Enviar after the kitchen closed: a manager (`pos.sold_out`) lets these kitchen lines
+   * go with their PIN (`authorizer.keys` makes the one proof and is zeroed whatever happens):
+   * adds `kitchen_closed_allowed` naming them, with the order's cycle. The send follows it.
+   */
+  allowKitchenClosed(
+    orderId: string,
+    lineIds: readonly string[],
     authorizer: { staffId: string; keys: PinKeys },
   ): Promise<Order>;
   /**
@@ -776,6 +796,11 @@ export interface SendResult {
    * ticket comes out when it is time. `text` is what the person is told ("Programado: ...").
    */
   held?: { text: string };
+  /**
+   * #1837: the unsent kitchen dishes (line ids) this send left alone because the kitchen read
+   * closed when it ran and no manager's allowance names them. They are still unsent.
+   */
+  heldBack?: string[];
 }
 
 export type Who = Pick<
@@ -2698,6 +2723,38 @@ export function createOrderCommands(
       }
     },
 
+    allowKitchenClosed: async (orderId, lineIds, { staffId, keys }) => {
+      try {
+        return await selling(() =>
+          onOrder(
+            orderId,
+            async (order, actor) => {
+              const eventId = uuidv7(actor.now);
+              // The proof signs exactly the ids, in the order, the event writes to `line_ids`.
+              const proof = await proveKitchenAllowedAuthorization(
+                keys,
+                staffId,
+                actor.deviceId,
+                eventId,
+                actor.now,
+                order.id,
+                cancelCycle(order), // the cycle its `data.cycle` names, as a cancel's
+                allowanceIds(lineIds),
+              );
+              return recordKitchenClosedAllowed(
+                order,
+                { eventId, lineIds, authorizedBy: staffId, proof },
+                actor,
+              );
+            },
+            false,
+          ),
+        );
+      } finally {
+        keys.proofKey.fill(0);
+      }
+    },
+
     markServed: (orderId, lineIds, tappedAt, remakeIds, eventId) =>
       selling(() =>
         onOrder(
@@ -3567,7 +3624,7 @@ export function createOrderCommands(
     holdDishes: (orderId, lineIds, held) =>
       selling(() => onOrder(orderId, (order, actor) => holdLines(order, lineIds, held, actor))),
 
-    sendOrder: async (orderId, only, onPrinting, which = 'ready') => {
+    sendOrder: async (orderId, only, onPrinting, which = 'ready', options) => {
       requireSell(who);
       // #1725: a line is unsent while any of its parts is (a combo's drink at Barra goes on its
       // own); `unsentAt` says which stations still owe it.
@@ -3584,6 +3641,22 @@ export function createOrderCommands(
         (order.status === 'closed' && line.held === true
           ? false
           : which === 'all' || (which === 'waiting') === (line.held === true));
+      // #1837: while the kitchen reads closed (set at the start of this send), an unsent dish for
+      // a kitchen station goes only when a manager's allowance names it, whoever asks, a send
+      // after a payment included. It stays unsent; the screen asks again at the next Enviar.
+      // The one exception is the send of a bill already paid (`afterPayment`, `closeSteps`): the
+      // sale happened, so every dish goes and the server flags the kitchen ones
+      // `kitchen_closed_sent` for the kitchen and the manager.
+      let kitchenClosed = false;
+      const heldBack = (order: Order, line: OrderLine, stations: readonly Station[]) =>
+        kitchenClosed &&
+        options?.afterPayment !== true &&
+        line.sent_at == null &&
+        needsManagerPin(
+          'closed',
+          lineStationKinds(line, new Map(stations.map((s) => [s.id, s.kind]))),
+        ) &&
+        !allowedLines(order).has(line.id);
       const unsentOf = (order: Order, stations: readonly Station[]) =>
         ticketRows(order)
           .map((row) => row.line)
@@ -3591,8 +3664,10 @@ export function createOrderCommands(
             (line) =>
               (line.sent_at == null || unsentAt(order, line, stations).length > 0) &&
               picked(order, line) &&
+              !heldBack(order, line, stations) &&
               (only === undefined || only.includes(line.id)),
           );
+      let heldIds: string[] = [];
       const setup = await serially(async () => {
         const db = await writable(database);
         const first = await readOrder(db, orderId);
@@ -3603,6 +3678,18 @@ export function createOrderCommands(
           throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
         }
         const stations = await readStations(db);
+        const standing = kitchenNow(await readKitchen(db), onServerClock(clock()));
+        kitchenClosed = standing.state === 'closed';
+        // The dishes this send would take but for the closed kitchen: the screen is told.
+        heldIds = ticketRows(first)
+          .map((row) => row.line)
+          .filter(
+            (line) =>
+              picked(first, line) &&
+              (only === undefined || only.includes(line.id)) &&
+              heldBack(first, line, stations),
+          )
+          .map((line) => line.id);
         if (unsentOf(first, stations).length === 0) {
           // #1148: nothing to send, but a ticket that is on paper whose save failed is saved now.
           await settlePrinted(db, orderId);
@@ -3631,10 +3718,12 @@ export function createOrderCommands(
         const tap = { roundId, rounds: rememberTap(first, tapped, roundId) };
         return { stations, fallback, context, wanted, tapped, tap };
       });
-      if (setup === null) return { sent: [], failed: [], unprinted: [] };
+      // `heldBack` is there only when the closed kitchen held something back.
+      const heldNote = heldIds.length > 0 ? { heldBack: heldIds } : {};
+      if (setup === null) return { sent: [], failed: [], unprinted: [], ...heldNote };
       const { stations, fallback, context, wanted, tapped, tap } = setup;
       {
-        const result: SendResult = { sent: [], failed: [], unprinted: [] };
+        const result: SendResult = { sent: [], failed: [], unprinted: [], ...heldNote };
         let saveFailure: Error | undefined;
         const driver = printer();
         // The kitchen first: it is the slow one.
