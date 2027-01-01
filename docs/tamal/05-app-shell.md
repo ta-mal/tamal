@@ -3,21 +3,22 @@
 Date: 2026-12-13. Ticket: #139 (epic #137). Status: **proposed**. Built on `main`'s tablet
 client (pairing #141, device admin #159, settings #621, same-origin serving #618). It replaces
 PR #252, which rebuilt `apps/app` on the old spike and could not be merged; this PR reuses its
-module registry, its four layouts, its connectivity store, its accessibility and layout tests
+module registry, its layouts, its connectivity store, its accessibility and layout tests
 and the five decisions of section 9.
 
 ## 1. Where things are (`apps/app/src`)
 
 | Path | What it is |
 |---|---|
-| `modules/registry.ts` | Every module, its group (`pos`, `erp`, `admin`), its sections and the contract permissions that open each one. |
-| `modules/access.ts` | Pure functions: which places a list of permissions opens (`destinationsFor`), and `posOnly` for a tablet before the server answers. |
+| `modules/registry.ts` | Every module in the navigation's order, its group (`pos`, `erp`, `admin`), its sections, the contract permissions that open each one, and whether it lives in "Más" (`more`: always, or only on a phone). |
+| `modules/access.ts` | Pure functions: which places a list of permissions opens (`destinationsFor`; `accountDestinations` for an account), and `posOnly` for a tablet before the server answers. |
 | `modules/pos`, `modules/erp`, `modules/admin` | One file per family, downloaded the first time one of its modules opens (`React.lazy`). Today each shows `ModulePlaceholder`. |
-| `shell/Navigation.tsx` | The rail (tablet and up) and the bottom bar with "Más" (phone). |
+| `shell/Navigation.tsx` | The rail (tablet and up) and the bottom bar (phone), the "Más" panel and the button to the other side. |
+| `shell/fit.ts` | What each side shows in the rail, in the bar and in "Más" (`sideOf`). |
 | `shell/ModuleView.tsx` | The chosen place's screen, with its download error ("No se pudo cargar esta sección"). |
-| `shell/useDestination.ts` | Which place is on screen; a place the person can no longer see falls back to the first. |
+| `shell/useDestination.ts` | Which place is on screen, and which office page "Volver" goes back to; a place the person can no longer see falls back to the first. |
 | `connectivity/` | The connectivity store: what the device says and what the last API call showed; every client from `makeApi` reports to it. |
-| `styles/frame.css` | The four layouts, by container query on the shell. |
+| `styles/frame.css` | The two layouts, by container query on the shell. |
 | `strings.ts` | Every word, in Mexican Spanish: `S.modules` (each module and section) and `S.shell`. |
 
 Sign-in, the PIN session, tokens and routing are `main`'s, unchanged: `/gerente` is the
@@ -29,60 +30,77 @@ What the navigation shows comes from `GET /v1/me` (`Me.permissions`) for the ses
 A section shows when the person holds one of its permissions; a module when one of its sections
 shows. The API checks every call again: the shell only hides what a person cannot use.
 
-| Session | Navigation |
-|---|---|
-| Account: owner, admin | Mesas, Caja, Reportes, Inventario, Compras, Costos, Finanzas, Alertas, Menú, Personal, Dispositivos, Ajustes |
-| Account: manager | the same without Finanzas and Ajustes |
-| PIN: manager | Mesas, Caja, Reportes, Inventario, Alertas (a PIN session holds no admin, finance, cost or purchasing permission; purchases since contract v0.32, #648) |
-| PIN: cashier | Mesas, Caja |
-| PIN: waiter | Mesas |
-| PIN: kitchen | Inventario |
+The navigation has two sides that never mix (#2054):
+
+- **The office** (administration): Finanzas, Reportes, Inventario, Costos, Menú, Personal, "Más",
+  and Punto de venta at the very bottom. "Más" is a panel with Alertas (and how many wait, also on
+  the button), Salón y mesas, Estaciones, Dispositivos, Impresoras and Ajustes. Purchases
+  and orders open over Inventario, with its buttons "Pedir" and "Agregar".
+- **The point of sale**: Mesas, Caja, Mi turno, Ventas de hoy, Impresoras (paired tablets only),
+  Cocina, and at the bottom the way to the office: "Volver", to the page and section they were on,
+  or "Negocio" when they have not been there yet. Whoever has no office page has no such button.
+
+| Session | Starts on | Office | Point of sale |
+|---|---|---|---|
+| Account: owner, admin | Finanzas | everything above | Mesas, Caja, Mi turno, Ventas de hoy, Cocina |
+| Account: manager | Reportes | the same without Finanzas and Ajustes | the same |
+| Account: support | Reportes | Reportes, Inventario, Costos, Alertas | none |
+| PIN: manager | Mesas | Reportes, Inventario, Alertas (a PIN session holds no admin, finance, cost or purchasing permission; purchases since contract v0.32, #648) | everything, Impresoras too |
+| PIN: cashier | Mesas | none | Mesas, Caja, Mi turno, Cocina |
+| PIN: waiter | Mesas | none | Mesas, Mi turno, Cocina |
+| PIN: kitchen | Cocina | Inventario | Cocina |
+
+An account starts on the first page it may see, so nobody lands on one that refuses them. A PIN
+starts on the first place of the POS (TM-1441).
 
 On a tablet, until `GET /v1/me` answers for that PIN (or with no network), the navigation shows
 only the POS places the staff list allows (`posOnly`): the POS works without the server, the
-rest needs it. A person with no POS place (the kitchen) reads "Tus secciones aparecen cuando la
-tablet se conecte con Tamal." until then.
+rest needs it.
 
-The manager's side opens on Dispositivos (pairing a tablet, what it is for). Dispositivos and
-Ajustes open `main`'s existing screens, and "Menú" opens the floor (Salón y mesas) and the
-stations (Estaciones, #159); every other place shows what it will have. An account
-that may not pair tablets (no `devices.manage`) gets its own places instead of main's old "Tu
-cuenta no puede vincular tablets" notice. A QR on screen stays alive while the manager looks at
-another place, except Ajustes, which ends it as before.
+A QR on screen (Dispositivos) stays alive while the manager looks at another place, except
+Ajustes, which ends it.
 
-## 3. The four layouts
+## 3. The two layouts
 
 Chosen by the width of the shell (a container query), so a split-screen tablet or a resized
 window gets the right one.
 
 | Width | Layout |
 |---|---|
-| under 600 px | phone: a bar at the bottom with five slots; past five places, the fifth is "Más", a sheet with the rest |
-| 600 to 959 | tablet portrait: a rail of icons with short names; a module's sections beside its content |
-| 960 to 1279 | tablet landscape: a rail with names and icons, in groups (Punto de venta, Negocio, Administración) |
-| 1280 and up | desktop: the same rail at 232 px |
+| under 600 px | phone: a bar at the bottom. In the office: Finanzas, Reportes, Inventario, Costos and "Más", which also holds Menú, Personal and Punto de venta. In the POS: its places, with "Más" when they do not fit, and the way back |
+| 600 and up | a rail of icons with their names, 88 px wide (76 px on a paired tablet, D26) |
+
+Where the rail is too short (a phone on its side) its places scroll, and "Más" and the button to
+the other side stay in view. Turning the phone with "Más" open closes it.
+
+Every icon has one size and one stroke. When the page changes the rail stays still, the mark
+travels to the new place (0.3 s) and the page comes in 24 px with a fade (0.22 s): from below or
+above beside the rail, from the side on a phone. The POS's pages do not move (#1332: a tap on a
+moving screen gets lost). With `prefers-reduced-motion` everything is immediate.
 
 Only the panel scrolls; the bar and the rail never cover it. Every navigation target is at
 least 48 px each way.
 
-DESIGN.md puts the phone bar at 820 px and under. This shell gives a portrait tablet (820 px)
-an icon rail instead, as PR #252 did; the design system (#132, #134) may move the line.
-
 ## 4. To add a module or a screen
 
 1. Add its id to `ModuleId` (`modules/types.ts`) and an entry to `MODULES`, with its group and,
-   per section, the permissions that open it.
+   per section, the permissions that open it. Its place in the list is its place in the rail; `more`
+   puts it in "Más".
 2. Add its texts to `S.modules` in `strings.ts` (a test fails if a section has none).
 3. Its screens go in its family's folder; the family file receives `ModuleScreenProps`.
 4. Update the role table in `modules/access.test.ts`: it is the product decision, written out.
 
 ## 5. Tests
 
+- `modules/whoSeesWhat.test.ts`: which screens each role sees, wherever they are: moving one never
+  gives it or takes it away.
 - `modules/access.test.ts`: each role of the contract against its navigation; the registry.
-- `shell/fit.test.ts`: the phone bar and "Más".
+- `shell/fit.test.ts`: the two sides of each role: the rail, the phone bar and "Más".
 - `connectivity/connectivity.test.ts`: the store and the client wrapper.
-- `e2e/shell.spec.ts`: each demo person's navigation, lazy loading, a module that cannot load.
-- `e2e/frame.spec.ts`: the four layouts, no sideways scroll, 48 px targets, keyboard, "Más".
+- `e2e/shell-helpers.ts`: `openPlace(page, name)` opens a page from anywhere; use it, never the
+  rail's buttons, so the next move of a page breaks no test.
+- `e2e/shell.spec.ts`: each demo person's navigation, the two sides and "Volver", lazy loading, a module that cannot load.
+- `e2e/frame.spec.ts`: the two layouts, no sideways scroll, the movement, 48 px targets, keyboard, "Más".
 - `e2e/accessibility.spec.ts`: axe-core (WCAG 2.2 AA) on each kind of screen at four sizes.
 
 ## 6. Not in this PR
@@ -97,9 +115,8 @@ an icon rail instead, as PR #252 did; the design system (#132, #134) may move th
 1. **Cashier and waste.** Either the cashier's navigation stays "Mesas, Caja" and recording
    waste becomes a button inside the POS (built this way), or "Inventario" appears for
    cashiers with only "Merma" in it.
-2. **Where an owner starts.** Either everyone who can sell opens in "Mesas" (built this way:
-   a POS device must), or an account login on a laptop opens in "Finanzas" or "Reportes".
-   On `main` the manager's side opens on "Dispositivos" (section 2).
+2. **Where an owner starts.** Decided by Arturo in #2054: an account starts on the first page of the
+   office it may see (Finanzas for an owner); a PIN starts in the POS.
 3. **Typefaces.** Either the mock's two fonts are packaged in the app (built this way: 90 kB,
    the mock's look), or the app uses each system's own font (zero bytes, looks native on each
    platform, loses the mock's character). On `main` the packaged font is Plus Jakarta Sans,

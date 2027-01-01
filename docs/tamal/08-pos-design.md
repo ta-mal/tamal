@@ -16,7 +16,7 @@ This file builds on what exists and does not replace it:
 - `DESIGN.md` is the visual system (tokens, sheets, buttons) and its
   section "POS Flows (TM-135)" chose **tiles with shortcuts**: a tile face adds the dish,
   **+ Extras** and **Nota** sit under it. This file keeps that choice and goes further on taps.
-- `docs/tamal/05-app-shell.md` is the frame (rail, phone bar, the four layouts).
+- `docs/tamal/05-app-shell.md` is the frame (rail, phone bar, the two layouts).
 - `docs/tamal/03-api-contract.md` section 5 is the law for what a device may write. Every flow
   here fits it; where a flow would need a contract change it says so, it is decided in
   section 11, and the contract change is a separate ticket.
@@ -184,7 +184,7 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   is a shortcut, never the only way.
 - **POS mode rail.** On a paired POS device the rail shrinks to icons (76 px) so the menu gets
   the width; names show under the icons at 12 px, as the phone bar does. Owner and manager
-  sessions on a laptop keep the 232 px rail. (Open question 8.)
+  sessions on a laptop have the office's 88 px rail (#2054). (Open question 8.)
 
 ## 4. Tap counts
 
@@ -266,6 +266,13 @@ agent knows the contract part). "Today" names the file it changes.
   fine. "+" adds one from 7 (up to 99); tapping the chosen chip again clears it. Before the order
   exists the tap is held and goes in with the first dish. ERMO decided 2026-12-19 (#1134): optional,
   like Toast, never a sheet or a keyboard.
+- **The count after the first send (#2172, proposed, recommended default (waiter loop r135)):**
+  the folded title "Mesa 7 · 4 pers." is a button: one tap opens the chips as a small sheet
+  "Personas" (a number or a clear saves and closes it: 2 taps in all; "+" goes on from 7, "Listo"
+  closes). With no count, a dashed chip "+ Personas" stands beside the folio and does the same.
+  The table's actions (⋯ on Mesas) offer "Personas" too, for a manager covering the floor. Same
+  `guests` fact and `changed_at.guests` clock, open table orders only. Rules:
+  `docs/decisions/entries/pos-sync/TM-2172.md`.
 - **Nota de mesa (design addition, #1883, proposed, recommended default "nota-de-mesa"; waiter
   loop r62):** a table's order bar has one chip, **Nota de mesa** (dashed while empty), for what
   the whole floor must know and is no dish's business ("Silla para bebé", "Cumpleaños",
@@ -309,6 +316,14 @@ agent knows the contract part). "Today" names the file it changes.
   for a reservation or put out of service", contract section 5.16. A reservations book is v1.1.
 - **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
   table, as today.
+- **Pedido C-6 (design addition, TM-1907, proposed, recommended default (waiter loop r71)):** an
+  order with no table is called by a short number, taken from its folio with the zeros dropped
+  and the device's prefix and dash kept ("C-0006" is **Pedido C-6**; the prefix keeps two tablets
+  from giving the same number). **Cobrado** shows it first, big, with "Dile este número al
+  cliente.", and stays until **Listo** (no auto-leave); the Cocina and Barra ticket, the Listas
+  panel and the recall notices head with it ("Pedido C-6", or "Pedido C-6 · Luis" when a name was
+  given). An exact quick-cash sale with no table takes one **Listo** tap, which it did not before
+  (the number must be read). The name stays optional, one tap away on the order's bar as before.
 - **Pedido de app (design addition, #1888, proposed, recommended default (waiter loop r64)):**
   on an order with no table, "Nombre del pedido" shows a second chip row, **Apps de reparto**:
   `Rappi · Uber Eats · DiDi Food` after `Barra 1 · Barra 2 · Barra 3`. A tap picks the app (the
@@ -653,6 +668,20 @@ From Mesas, long press (or **⋯**) on the table:
 
 - **Receipt of a closed check:** Mesas, Cuentas cerradas, the check's **Reimprimir recibo**
   (2 taps). Unchanged.
+- **Closed bill, "Pedir lo mismo"** (TM-1844, waiter loop r56, proposed, recommended default;
+  ERMO did not answer): a regular's last order. **Cuentas cerradas** keeps **7 days** (was 12
+  hours), each card says the day when it is not today, and a search box ("Buscar por mesa,
+  mesero o total") narrows it. #1983 (waiter loop r93, proposed, recommended default): the
+  heading counts every bill of the 7 days ("150 cuentas · últimos 7 días"), the list draws the
+  newest 30 with "Se muestran 30 de 150." and **Ver 30 más** draws the next 30, so every bill is
+  reachable without a search; a search reads the whole week, never only the drawn page. The closed bill has a primary **Pedir lo mismo** (for anyone who
+  may sell, no PIN): it asks **¿En qué mesa?** with the free tables and "Sin mesa (para llevar)";
+  one tap on a table copies every live dish, with its extras, notes and seat, into a new
+  **unsent** order on that table, which opens ready to edit and send: bill, button, table = 3
+  taps from Mesas (the card, the button, the table; 2 inside the bill). Prices are today's menu; a dish sold out or gone is
+  skipped with "No se copió: Pozole (agotado)." (or "ya no está en el menú"); if nothing can be
+  copied no order is opened and the sheet says so. Guest names and history stay with the
+  planned guest-profile work (roadmap v1.1+). Entry `docs/decisions/entries/pos-sync/TM-1844.md`.
 - **Kitchen ticket:** in the order, the sent group's header has **⋯**, **Reimprimir comanda**
   (a copy marked REIMPRESIÓN that goes through the queue, `07-printing.md` section 4). 2 taps
   from inside the order.

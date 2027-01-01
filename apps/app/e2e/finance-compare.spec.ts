@@ -1,423 +1,702 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { viewPill } from './finance-helpers';
-import { animationsEnded, navigation } from './shell-helpers';
+import {
+  cutFields,
+  goFinance,
+  openAccount,
+  openSummary,
+  outsideOf,
+  pageOverflow,
+  periodSelect,
+  pickPeriod,
+  type Statement,
+  wideRowLines,
+} from './finance-helpers';
+import { animationsEnded } from './shell-helpers';
 
 /**
- * Finanzas: any period against any other (#1373), with the mock API. Read only. The demo day is
- * Tuesday 2026-12-01. Screenshots go where SHOTS says (not committed).
+ * Finanzas: two periods side by side, only when it is asked for (#2059), against the mock API.
+ * The mock says the same figures for any dates, so each test gives the compared ones their own.
+ * Read only. Screenshots go where SHOTS says (not committed).
  */
 const SHOTS = process.env.TAMAL_SHOTS_DIR;
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00-06:00'));
+  await page.clock.setFixedTime(new Date('2026-12-30T12:00:00-06:00'));
+  await changeBefore(page, '9999', () => undefined);
 });
-
-async function goFinance(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Probar como dueño' }).click();
-  await expect(navigation(page)).toBeVisible();
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
-  await expect(page.getByTestId('profit')).toBeVisible();
-}
-
-async function openFinance(page: Page, query = ''): Promise<void> {
-  await page.goto(query === '' ? '/gerente' : `/gerente?${query}`);
-  await goFinance(page);
-}
-
 // a request still on its way when a test ends must not fail it
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-/**
- * The mock answers the same figures for any range: here what starts before 2026 sold 6% less, so a
- * comparison has something to say.
- */
-async function soldLessBefore2026(page: Page): Promise<void> {
-  await page.route(/\/v1\/(reports\/dashboard|finance\/income-statement)\?/, async (route) => {
-    const res = await route.fetch();
-    const start = new URL(route.request().url()).searchParams.get('start') ?? '';
-    if (start >= '2026') {
-      await route.fulfill({ response: res });
+const STATEMENT = '**/v1/finance/income-statement?*';
+const startOf = (url: string) => new URL(url).searchParams.get('start') ?? '';
+/** The figures of the statements that start before `date`, with nothing missing. */
+const changeBefore = (page: Page, date: string, change: (body: Statement) => void) =>
+  page.route(STATEMENT, async (route) => {
+    if (startOf(route.request().url()) >= date) {
+      await route.fallback();
       return;
     }
-    const body: unknown = JSON.parse(await res.text(), (key, value: unknown) =>
-      typeof value === 'number' && (key === 'net_sales' || key === 'net_profit')
-        ? Math.round(value * 0.94)
-        : typeof value === 'object' && value !== null && key.startsWith('net_') && 'value' in value
-          ? { ...value, value: Math.round(Number(value.value) * 0.94) }
-          : value,
-    );
-    await route.fulfill({ response: res, json: body });
+    const response = await route.fetch();
+    const body = (await response.json()) as Statement;
+    body.total.quality.missing_es = [];
+    change(body);
+    await route.fulfill({ response, json: body });
   });
-}
-
-const panel = (page: Page) => page.getByRole('dialog', { name: 'Periodo' });
-const comparePill = (page: Page) => page.getByRole('button', { name: /^Comparar con / });
-const overflow = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-/** No name or figure of the chart is wider than its column, so none runs into the next one. */
-const clipped = (page: Page) =>
-  page
-    .locator('.finance-cmp:not(.is-dense) .finance-cmp-col')
-    .evaluateAll((columns) =>
-      columns.flatMap((c) =>
-        [...c.querySelectorAll('span:not([class*="plot"]):not([class*="fill"])')]
-          .filter((t) => t.getBoundingClientRect().width > c.getBoundingClientRect().width + 1)
-          .map((t) => t.textContent),
-      ),
-    );
-/** The app scrolls inside its pane: a tall window shows the whole screen in the picture. */
-/** No column's bars are wider than the column, so they never cover the next one's. */
-const spilled = (page: Page) =>
-  page
-    .locator('.finance-cmp-col')
-    .evaluateAll(
-      (columns) =>
-        columns.filter(
-          (c) =>
-            (c.querySelector('.finance-cmp-plot')?.getBoundingClientRect().width ?? 0) >
-            c.getBoundingClientRect().width + 1,
-        ).length,
-    );
-const shot = async (page: Page, name: string) => {
-  const size = page.viewportSize();
-  if (SHOTS === undefined || size === null) return;
-  const dialog = await page.getByRole('dialog').count();
-  if (dialog === 0) await page.setViewportSize({ width: size.width, height: 1900 });
-  await page.screenshot({ path: `${SHOTS}/1373-${name}.png`, animations: 'disabled' });
-  await page.setViewportSize(size);
+/** Sales, costs and profit that add up. */
+const setTotal = ({ total: { lines } }: Statement, sales: number, supplies: number) =>
+  Object.assign(lines, {
+    net_sales: sales,
+    cost_of_goods: supplies,
+    waste_value: 0,
+    inventory_shortage: 0,
+    gross_profit: sales - supplies,
+    payroll: 0,
+    expenses: 0,
+    expenses_by_category: [],
+    card_fees: 0,
+    card_fees_by_terminal: [],
+    net_profit: sales - supplies,
+    net_margin_pct: (((sales - supplies) / sales) * 100).toFixed(4),
+  });
+const NOTHING = {
+  net_sales: 0,
+  cost_of_goods: 0,
+  waste_value: 0,
+  inventory_shortage: 0,
+  gross_profit: 0,
+  payroll: 0,
+  expenses: 0,
+  expenses_by_category: [],
+  card_fees: 0,
+  card_fees_by_terminal: [],
+  net_profit: 0,
+  net_margin_pct: null,
+};
+/** The first day that the statements from 28 December on say. */
+const changeSince = (page: Page, date: string) =>
+  page.route(STATEMENT, async (route) => {
+    if (startOf(route.request().url()) < '2026-12-28') return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as Statement;
+    body.total.quality.missing_es = [];
+    body.data_since = date;
+    return route.fulfill({ response, json: body });
+  });
+const setNothing = ({ total, periods }: Statement) => {
+  for (const { lines } of [total, ...periods]) Object.assign(lines, NOTHING);
 };
 
+const from = (page: Page) => page.getByLabel('Desde', { exact: true });
+const to = (page: Page) => page.getByLabel('Hasta', { exact: true });
+const otherFrom = (page: Page) => page.getByLabel('Comparar desde');
+const otherTo = (page: Page) => page.getByLabel('Comparar hasta');
+const compareSelect = (page: Page) => page.getByRole('combobox', { name: 'Comparar con' });
+const turnOn = (page: Page) => page.getByRole('button', { name: 'Comparar', exact: true });
+const turnOff = (page: Page) => page.getByRole('button', { name: 'Quitar comparación' });
+const profit = (page: Page) => page.locator('.board-block.is-profit .board-before');
+const block = (page: Page, key: string) => page.locator(`[data-figure="${key}"] .board-before`);
+const said = (page: Page) => page.locator('.board-before');
+const note = (page: Page) => page.locator('.date-row [role="status"]');
+const line = (page: Page) => page.getByTestId('before-line');
+
+async function compare(page: Page): Promise<void> {
+  await turnOn(page).click();
+  await expect(compareSelect(page)).toBeVisible();
+}
+/** Signs in on the page already there, so its address stays. */
+async function openThere(page: Page, query: string): Promise<void> {
+  await page.goto(`/gerente?${query}`);
+  await page.getByRole('button', { name: 'Probar como dueño' }).click();
+  await goFinance(page);
+  await expect(page.getByTestId('profit')).toBeVisible();
+}
+/** What leaves its block, its card or the row of dates. */
+const outside = (page: Page) =>
+  outsideOf(page, '.board-block, .board-chart, .board-costs, .date-row');
+
+test('C1: nothing is compared, nor asked for, until it is', async ({ page }) => {
+  const starts: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('income-statement')) starts.push(startOf(r.url()));
+  });
+  await openSummary(page);
+  await expect(turnOn(page)).toBeVisible();
+  await expect(compareSelect(page)).toBeHidden();
+  await expect(otherFrom(page)).toBeHidden();
+  await expect(said(page)).toHaveCount(0);
+  await expect(line(page)).toHaveCount(0);
+  await expect(page.locator('.finance')).not.toContainText(/Antes|contra \d/);
+  // the shortcut and its dates are in sight
+  await expect(from(page)).toHaveValue('2026-12-28');
+  await expect(to(page)).toHaveValue('2026-12-30');
+  expect(starts).not.toContain('2026-12-21');
+  await compare(page);
+  await expect(otherFrom(page)).toHaveValue('2026-12-21');
+  await expect(otherTo(page)).toHaveValue('2026-12-23');
+  await expect(profit(page)).toHaveText(/^Antes \$/);
+  expect(starts).toContain('2026-12-21');
+});
+
+test('C2: a whole month against another goes by total', async ({ page }) => {
+  // November has 30 days and October 31
+  await changeBefore(page, '2026-11-02', (body) => setTotal(body, 18_450_000, 10_497_662));
+  await changeBefore(page, '2026-11-01', (body) => setTotal(body, 17_120_000, 9_120_000));
+  await openSummary(page);
+  await pickPeriod(page, 'Mes pasado');
+  await expect(from(page)).toHaveValue('2026-11-01');
+  await expect(to(page)).toHaveValue('2026-11-30');
+  await compare(page);
+  await expect(otherFrom(page)).toHaveValue('2026-10-01');
+  await expect(otherTo(page)).toHaveValue('2026-10-31');
+  // $184,500 and $79,523.38 against $171,200 and $80,000
+  await expect(block(page, 'sales')).toHaveText('Antes $171,200 +$13,300');
+  await expect(profit(page)).toHaveText('Antes $80,000 −$477');
+  await expect(block(page, 'costs')).toHaveText('Antes $91,200 +$13,777');
+  await expect(block(page, 'margin')).toHaveText('Antes 46.7% −3.6 puntos');
+  await expect(note(page)).toHaveText('');
+  await expect(page.locator('.finance')).not.toContainText(/\d por día/);
+  // last year, November had as many days
+  await compareSelect(page).selectOption({ label: 'Año pasado' });
+  await expect(otherFrom(page)).toHaveValue('2025-11-01');
+  await expect(otherTo(page)).toHaveValue('2025-11-30');
+});
+
+test('C3: 28 days against 31 go per day, and it says so', async ({ page }) => {
+  await changeBefore(page, '2026-11-03', (body) => setTotal(body, 18_450_000, 10_497_662));
+  await changeBefore(page, '2026-11-02', (body) => setTotal(body, 20_427_140, 10_000_000));
+  await openThere(page, 'periodo=fechas&desde=2026-11-02&hasta=2026-11-29');
+  await compare(page);
+  await otherFrom(page).fill('2026-10-01');
+  await otherTo(page).fill('2026-10-31');
+  await expect(compareSelect(page)).toHaveValue('custom');
+  await expect(note(page)).toHaveText('28 contra 31 días');
+  // 184,500 / 28 is 6,589.29 a day; 204,271.40 / 31 is 6,589.40: eleven centavos are the same
+  await expect(block(page, 'sales')).toHaveText('Antes $204,271 Igual');
+  // 79,523.38 / 28 − 104,271.40 / 31 = 2,840.12 − 3,363.59
+  await expect(profit(page)).toHaveText('Antes $104,271 −$523 por día');
+  await expect(profit(page).locator('b')).toHaveClass('tone-bad');
+  await openAccount(page);
+  await expect(page.locator('.finance-table thead th')).toHaveText([
+    'Concepto',
+    'Importe',
+    'Diferencia por día',
+  ]);
+  await expect(page.getByRole('dialog')).toContainText('28 contra 31 días');
+  await expect(page.locator('[data-row="net_profit"] td').last()).toHaveText('−$523');
+});
+
+test('C4: a period with nothing recorded says "Sin datos", with no difference', async ({
+  page,
+}) => {
+  await changeBefore(page, '2026-12-28', (body) => {
+    setNothing(body);
+    body.data_since = '2026-12-28';
+  });
+  await openSummary(page);
+  await compare(page);
+  await expect(note(page)).toHaveText('Sin datos: 21 – 23 dic 2026');
+  await expect(said(page)).toHaveText(Array<string>(4).fill('Sin datos'));
+  await expect(said(page).locator('b')).toHaveCount(0);
+  await expect(line(page)).toHaveCount(0);
+  await openAccount(page);
+  const cells = page.locator('[data-row="net_sales"] td');
+  await expect(cells.first()).toContainText('Sin datos');
+  await expect(cells.last()).toHaveText('—');
+});
+
+test('a period that only had costs says it sold nothing, with no difference', async ({ page }) => {
+  await changeBefore(page, '2026-12-28', ({ total }) => {
+    Object.assign(total.lines, NOTHING, { expenses: 900_000, net_profit: -900_000 });
+  });
+  await openSummary(page);
+  await compare(page);
+  await expect(note(page)).toHaveText('Sin ventas: 21 – 23 dic 2026');
+  await expect(said(page).locator('b')).toHaveCount(0);
+});
+
+test.describe('since when there is data (#2233)', () => {
+  for (const [width, height] of [
+    [1180, 820],
+    [390, 844],
+    [320, 640],
+  ] as const)
+    test(`C1: a month that began before it says the date and no difference, at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await changeBefore(page, '2026-12-01', (body) => {
+        setTotal(body, 9_000_000, 3_000_000);
+        body.data_since = '2026-11-15';
+        // only one notice: not the payroll too
+        body.total.quality.missing_es = ['Falta la nómina del 15 al 30 de noviembre'];
+      });
+      await openSummary(page);
+      await pickPeriod(page, 'Este mes');
+      await compare(page);
+      await expect(note(page)).toHaveText('Datos desde el 15 nov');
+      await expect(said(page)).toHaveText(Array<string>(4).fill('Antes —'));
+      await expect(said(page).locator('b')).toHaveCount(0);
+      await expect(line(page)).toHaveCount(0);
+      await expect(otherFrom(page)).toHaveValue('2026-11-01');
+      await animationsEnded(page);
+      expect(await outside(page)).toEqual([]);
+      expect(await cutFields(page)).toEqual([]);
+      expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      const shot = async (what: string) => {
+        if (SHOTS !== undefined)
+          await page.screenshot({ path: `${SHOTS}/2233-${what}-${width}.png` });
+      };
+      await shot('datos-desde');
+      await openAccount(page);
+      await expect(page.getByRole('dialog')).toContainText('Datos desde el 15 nov');
+      const table = page.locator('.finance-table');
+      await expect(table.locator('[data-row="net_sales"] td').first()).toContainText('Antes —');
+      for (const row of ['net_sales', 'net_profit'])
+        await expect(table.locator(`[data-row="${row}"] td`).last()).toHaveText('—');
+      await expect(table).not.toContainText(/Antes [$−]|[+−]\$/);
+      await shot('cuenta');
+    });
+
+  for (const [what, date, costs, notice] of [
+    ['closed inside the history', '2026-11-15', 0, 'Sin ventas: 21 – 23 dic 2026'],
+    ['only costs, before the first sale', '2026-12-28', 900_000, 'Sin ventas: 21 – 23 dic 2026'],
+  ] as const)
+    test(`C3: ${what}, it says it sold nothing and never compares with zero`, async ({ page }) => {
+      await changeBefore(page, '2026-12-28', (body) => {
+        setNothing(body);
+        Object.assign(body.total.lines, { payroll: costs, net_profit: -costs });
+        body.data_since = date;
+      });
+      await changeSince(page, date);
+      await openSummary(page);
+      await compare(page);
+      await expect(note(page)).toHaveText(notice);
+      await expect(said(page)).toHaveText(Array<string>(4).fill('Antes —'));
+      await expect(page.locator('.finance')).not.toContainText('Sin datos');
+      await expect(line(page)).toHaveCount(0);
+    });
+
+  test('C5: a branch that opened in between blocks "Todas", not another branch', async ({
+    page,
+  }) => {
+    // the statement of the first period counts it; the compared one ended before it opened
+    await changeBefore(page, '2026-12-28', (body) => {
+      setTotal(body, 10_000_000, 3_000_000);
+      body.data_since = '2026-12-01';
+    });
+    await changeSince(page, '2026-12-28');
+    await page.route(/income-statement\?.*location_id=/, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as Statement;
+      body.total.quality.missing_es = [];
+      body.data_since = '2026-12-01';
+      await route.fulfill({ response, json: body });
+    });
+    await openSummary(page);
+    await compare(page);
+    await expect(note(page)).toHaveText('Datos desde el 28 dic');
+    await expect(said(page).locator('b')).toHaveCount(0);
+    await page.getByLabel('Sucursal', { exact: true }).selectOption({ index: 1 });
+    await expect(profit(page)).toHaveText(/^Antes \$/);
+    await expect(note(page)).toBeEmpty();
+  });
+
+  for (const since of [null, undefined])
+    test(`C6: ${since === null ? 'with nothing recorded' : 'an API without the date'} it is as before`, async ({
+      page,
+    }) => {
+      await page.route(STATEMENT, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as Statement;
+        if (startOf(route.request().url()) < '2026-12-28') setNothing(body);
+        if (since === null) body.data_since = null;
+        else delete body.data_since;
+        await route.fulfill({ response, json: body });
+      });
+      await openSummary(page);
+      await compare(page);
+      await expect(note(page)).toHaveText('Sin datos: 21 – 23 dic 2026');
+      await expect(said(page)).toHaveText(Array<string>(4).fill('Sin datos'));
+    });
+});
+
+test.describe('missing payroll (#2234)', () => {
+  const now = 'Falta la nómina del 28 de diciembre';
+  const before = 'Falta la nómina de Norte del 21 al 22 de diciembre';
+  const accountChange = (page: Page) => page.locator('[data-row="net_profit"] td').last();
+
+  async function checkNeutralChange(page: Page, change: string, warning: string) {
+    await expect(note(page)).toHaveText(warning);
+    await animationsEnded(page);
+    await expect(profit(page).locator('b')).toHaveText(change);
+    const ink = await block(page, 'sales')
+      .locator('b')
+      .evaluate((el) => getComputedStyle(el).color);
+    await expect(profit(page).locator('b')).toHaveCSS('color', ink);
+    if (SHOTS !== undefined)
+      await page.screenshot({
+        path: `${SHOTS}/2234-nomina-${page.viewportSize()?.width ?? 0}.png`,
+      });
+    await openAccount(page);
+    await expect(page.getByRole('dialog')).toContainText(warning);
+    await expect(accountChange(page)).toHaveText(change);
+    await expect(accountChange(page)).toHaveCSS('color', ink);
+    await page.keyboard.press('Escape');
+    await animationsEnded(page);
+  }
+
+  test('C1, C6: only this period, and Para revisar stays when turned off', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await changeBefore(page, '9999', ({ total }) => total.quality.missing_es.push(now));
+    await changeBefore(page, '2026-12-28', (body) => setTotal(body, 10_000_000, 3_000_000));
+    await openSummary(page);
+    const review = page.getByRole('region', { name: 'Para revisar' });
+    await expect(review.getByText(now)).toBeVisible();
+    await expect(note(page)).toBeEmpty();
+    await compare(page);
+    await checkNeutralChange(page, '+$9,523', 'Falta nómina: 28 – 30 dic 2026');
+    await turnOff(page).click();
+    await expect(page.getByText(/Falta nómina/)).toHaveCount(0);
+    await expect(review.getByRole('button', { name: `Capturar: ${now}` })).toBeVisible();
+  });
+
+  test('C2, C5, C4: one location before, then a different period with payroll', async ({
+    page,
+  }) => {
+    await changeBefore(page, '2026-12-28', (body) => {
+      setTotal(body, 10_000_000, 2_000_000);
+      body.total.quality.missing_es = [before];
+    });
+    await changeBefore(page, '2026-01-01', (body) => {
+      setTotal(body, 10_000_000, 2_000_000);
+      body.total.quality.missing_es = ['Falta el recibo de nómina'];
+    });
+    await openSummary(page);
+    await expect(page.getByLabel('Sucursal', { exact: true })).toHaveValue('');
+    await compare(page);
+    await checkNeutralChange(page, '−$477', 'Falta nómina: 21 – 23 dic 2026');
+    await compareSelect(page).selectOption({ label: 'Año pasado' });
+    await expect(profit(page).locator('b')).toHaveClass('tone-bad');
+    await expect(note(page)).toBeEmpty();
+    await openAccount(page);
+    await expect(accountChange(page)).toHaveClass(/tone-bad/);
+  });
+
+  test('C3, C7: both periods in one readable status at 320 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await changeBefore(page, '9999', ({ total }) => total.quality.missing_es.push(now));
+    await changeBefore(page, '2026-12-28', (body) => {
+      setTotal(body, 10_000_000, 3_000_000);
+      body.total.quality.missing_es = [before];
+    });
+    await openSummary(page);
+    await compare(page);
+    const status = page.getByRole('status').filter({ hasText: 'Falta nómina' });
+    await expect(status).toHaveText('Falta nómina: 28 – 30 dic 2026 y 21 – 23 dic 2026');
+    await animationsEnded(page);
+    await status.scrollIntoViewIfNeeded();
+    await expect(status).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/Falta nómina/)).toHaveCount(1);
+    await expect(profit(page).locator('b')).toHaveText('+$9,523');
+    await expect(profit(page).locator('b')).not.toHaveClass(/tone-/);
+    expect(
+      await status.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      ),
+    ).toBe(true);
+    expect(await outside(page)).toEqual([]);
+    expect(await cutFields(page)).toEqual([]);
+    expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+  });
+});
+
+test('sales without costs compare only the sales (#1374)', async ({ page }) => {
+  await changeBefore(page, '2026-12-28', ({ total }) => {
+    Object.assign(total.lines, { cost_of_goods: 0, card_fees: 0 });
+    total.quality.missing_es = [
+      'Falta la nómina del 21 al 23 de diciembre',
+      'Sin costo de lo vendido ni comisiones del 21 al 23 de diciembre (ventas importadas de Soft Restaurant)',
+    ];
+  });
+  await openSummary(page);
+  await compare(page);
+  await expect(note(page)).toHaveText('Sin costos: 21 – 23 dic 2026');
+  await expect(block(page, 'sales')).toHaveText(/^Antes \$/);
+  await expect(profit(page)).toHaveText('Sin datos');
+  await expect(block(page, 'costs')).toHaveText('Sin datos');
+  await expect(line(page)).toHaveCount(1);
+  await openAccount(page);
+  await expect(page.locator('[data-row="net_sales"] td').last()).toHaveText('Igual');
+  await expect(page.locator('[data-row="payroll"] td').last()).toHaveText('—');
+});
+
+test('sales without costs on this side compare only the sales too', async ({ page }) => {
+  await page.route(STATEMENT, async (route) => {
+    if (startOf(route.request().url()) < '2026-12-28') return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as Statement;
+    Object.assign(body.total.lines, { cost_of_goods: 0, card_fees: 0 });
+    body.total.quality.missing_es = [
+      'Sin costo de lo vendido ni comisiones del 28 al 30 de diciembre (ventas importadas de Soft Restaurant)',
+    ];
+    return route.fulfill({ response, json: body });
+  });
+  await openSummary(page);
+  await compare(page);
+  await expect(note(page)).toHaveText('Sin costos: 28 – 30 dic 2026');
+  await expect(block(page, 'sales')).toHaveText(/^Antes \$/);
+  await expect(profit(page)).toHaveText('Sin datos');
+});
+
+test('C5: an end before the start is not asked for, and its field says so', async ({ page }) => {
+  await openThere(page, 'periodo=fechas&desde=2026-12-10&hasta=2026-12-20');
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/v1/')) asked.push(r.url());
+  });
+  await to(page).fill('2026-12-09');
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText('La fecha final no puede ser anterior a la inicial');
+  await expect(to(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(to(page)).toHaveAccessibleDescription(await alert.innerText());
+  await expect(from(page)).toHaveAttribute('aria-invalid', 'false');
+  expect(asked).toEqual([]);
+  expect(new URL(page.url()).searchParams.get('hasta')).toBe('2026-12-20');
+  await to(page).fill('2026-12-31');
+  await expect(alert).toHaveText('No se pueden elegir fechas futuras');
+  await from(page).fill('2025-12-01');
+  await to(page).fill('2026-12-30');
+  await expect(alert).toHaveText('Elige 366 días como máximo');
+  expect(asked).toEqual([]);
+  await from(page).fill('2025-12-30');
+  await expect(alert).toHaveCount(0);
+  await expect.poll(() => asked.some((u) => u.includes('start=2025-12-30'))).toBe(true);
+  // the other period has the same rules
+  await compare(page);
+  await expect(profit(page)).toHaveText(/\$/);
+  asked.length = 0;
+  await otherTo(page).fill('2020-01-01');
+  await expect(otherTo(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(alert).toHaveText('La fecha final no puede ser anterior a la inicial');
+  expect(asked).toEqual([]);
+});
+
+test('C6: turned off, the options fold and the page is as it began', async ({ page }) => {
+  await openSummary(page);
+  await animationsEnded(page);
+  const finance = page.locator('.finance');
+  const before = { text: await finance.innerText(), url: page.url() };
+  const boxes = () =>
+    page
+      .locator('.board-block, .board-charts > *, .date-row')
+      .evaluateAll((all) => all.map((e) => JSON.stringify(e.getBoundingClientRect())));
+  const at = await boxes();
+  await compare(page);
+  await expect(profit(page)).toHaveText(/\$/);
+  await expect(turnOff(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(compareSelect(page)).toBeHidden();
+  await animationsEnded(page);
+  await expect(turnOn(page)).toBeFocused();
+  expect(await finance.innerText()).toBe(before.text);
+  expect(page.url()).toBe(before.url);
+  expect(await boxes()).toEqual(at);
+});
+
+test('the options take 0.4 s to unfold, and none with reduced motion', async ({ page }) => {
+  await openSummary(page);
+  const more = page.locator('.date-row-more');
+  await expect(more).toHaveCSS('transition-duration', '0.4s');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // the whole app's rule: a hundredth of a millisecond
+  await expect(more).toHaveCSS('transition-duration', /^(1e-05|0\.00001)s$/);
+  await compare(page);
+  await expect(line(page)).toHaveCSS('animation-name', 'none');
+});
+
+test('the figures stay while the other period is read, and a slow answer never lands on a new choice', async ({
+  page,
+}) => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((done) => {
+    release = done;
+  });
+  await changeBefore(page, '2025-12-31', (body) => setTotal(body, 2_000_000, 1_000_000));
+  await page.route(STATEMENT, async (route) => {
+    if (startOf(route.request().url()) !== '2026-12-21') {
+      await route.fallback();
+      return;
+    }
+    const response = await route.fetch();
+    const body = (await response.json()) as Statement;
+    body.total.quality.missing_es = [];
+    setTotal(body, 9_900_000, 900_000);
+    await gate;
+    await route.fulfill({ response, json: body });
+  });
+  await openSummary(page);
+  await compare(page);
+  await expect(page.getByTestId('profit')).toHaveText('$79,523');
+  await expect(profit(page)).toHaveText('Antes …');
+  // The live region must already exist when the comparison arrives.
+  await expect(page.locator('.date-row').getByRole('status')).toHaveCount(1);
+  await compareSelect(page).selectOption({ label: 'Año pasado' });
+  await expect(block(page, 'sales')).toContainText('Antes $20,000');
+  const late = page.waitForResponse((r) => startOf(r.url()) === '2026-12-21');
+  release();
+  await (await late).finished();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+  await expect(block(page, 'sales')).toContainText('Antes $20,000');
+  await expect(otherFrom(page)).toHaveValue('2025-12-29');
+});
+
+test('the other period failing keeps the figures and offers a retry', async ({ page }) => {
+  let fail = true;
+  await page.route(STATEMENT, (route) =>
+    fail && startOf(route.request().url()) === '2026-12-21'
+      ? route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: '{"error":{"code":"internal","message":"x","message_es":"Algo falló"}}',
+        })
+      : route.fallback(),
+  );
+  await openSummary(page);
+  await compare(page);
+  await expect(page.getByText('No pudimos cargar el detalle')).toBeVisible();
+  await expect(page.getByTestId('profit')).toHaveText('$79,523');
+  await expect(said(page)).toHaveCount(0);
+  fail = false;
+  await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+  await expect(profit(page)).toHaveText(/^Antes \$/);
+});
+
+test('"Elegir fechas" goes to the first date with the ones on screen', async ({ page }) => {
+  await openSummary(page);
+  await pickPeriod(page, 'Elegir fechas');
+  await expect(from(page)).toBeFocused();
+  await expect(from(page)).toHaveValue('2026-12-28');
+  // a date typed on a shortcut makes it chosen dates
+  await pickPeriod(page, 'Este mes');
+  await expect(from(page)).toHaveValue('2026-12-01');
+  await from(page).fill('2026-12-02');
+  await expect(periodSelect(page)).toHaveValue('custom');
+});
+
+test('the dashed line names only the days it draws', async ({ page }) => {
+  // 10 days against 14: the last four are in "Antes", per day, but have no place in the chart
+  await openThere(
+    page,
+    'periodo=fechas&desde=2026-12-10&hasta=2026-12-19&comparar=otras&contra=2026-11-01&contrahasta=2026-11-14',
+  );
+  await expect(page.locator('.board-chart-head .is-before')).toHaveText('Ventas, 1 – 10 nov 2026');
+  await expect(note(page)).toContainText('10');
+});
+
+test('the dashed line says the dates of each week, and its panel too', async ({ page }) => {
+  await openSummary(page);
+  await pickPeriod(page, 'Este mes');
+  await compare(page);
+  await expect(otherTo(page)).toHaveValue('2026-11-30');
+  await expect(line(page)).toHaveCount(1);
+  const chart = page.getByRole('region', { name: 'Ventas y utilidad por semana' });
+  await expect(chart.locator('.board-chart-head .is-before')).toHaveText('Ventas, 1 – 30 nov 2026');
+  await expect(chart.getByRole('button').last()).toHaveAccessibleName(
+    /^28–30 dic: ventas \$[\d,]+, utilidad \$[\d,]+\. Antes, 28–30 nov: ventas \$[\d,]+$/,
+  );
+  await chart.getByRole('button').nth(1).click();
+  const panel = page.getByRole('dialog', { name: '7 – 13 dic 2026' });
+  await expect(panel.locator('.board-rows > div').nth(1)).toContainText('Ventas antes7–13 nov$');
+});
+
+test.describe('a browser in another timezone', () => {
+  test.use({ timezoneId: 'Asia/Tokyo' });
+  test('goes by the business day, which changes at 05:00 in the restaurant', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-30T04:59:00-06:00'));
+    await openSummary(page);
+    await expect(to(page)).toHaveValue('2026-12-29');
+    await compare(page);
+    await expect(otherFrom(page)).toHaveValue('2026-12-21');
+    await expect(otherTo(page)).toHaveValue('2026-12-22');
+    await pickPeriod(page, 'Este mes');
+    await expect(otherFrom(page)).toHaveValue('2026-11-01');
+    await expect(otherTo(page)).toHaveValue('2026-11-29');
+  });
+});
+
 for (const [name, size] of [
+  ['small-phone', { width: 320, height: 640 }],
+  ['android', { width: 360, height: 740 }],
   ['phone', { width: 390, height: 844 }],
-  ['laptop', { width: 1280, height: 800 }],
+  ['tablet', { width: 1180, height: 820 }],
 ] as const) {
   test.describe(`comparing at ${name}`, () => {
     test.use({ viewport: size });
-
-    test('a year against last year, said before it is applied and kept in the address', async ({
-      page,
-    }) => {
-      await soldLessBefore2026(page);
-      await openFinance(page);
-      await shot(page, `default-${name}`);
-      await viewPill(page).click();
-      await panel(page).getByRole('button', { name: 'Año', exact: true }).click();
-      await expect(panel(page)).toContainText('1 ene – 1 dic 2026');
-      await expect(
-        panel(page).getByRole('radio', { name: 'Periodo anterior 31 ene – 31 dic 2025' }),
-      ).toBeChecked();
-      const lastYear = panel(page).getByRole('radio', {
-        name: 'Mismo periodo del año pasado 1 ene – 1 dic 2025',
+    test('everything fits, per day and in millions too', async ({ page }) => {
+      await page.route(STATEMENT, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as Statement;
+        const times = startOf(route.request().url()) < '2026-11-02' ? 80 : 100;
+        body.total.quality.missing_es = [];
+        for (const { lines } of [body.total, ...body.periods])
+          for (const key of Object.keys(lines))
+            if (typeof lines[key] === 'number') lines[key] = lines[key] * times;
+        await route.fulfill({ response, json: body });
       });
-      await lastYear.check();
-      await shot(page, `panel-year-${name}`);
-      await panel(page).getByRole('button', { name: 'Ver comparación' }).click();
-
-      await expect(viewPill(page)).toHaveAccessibleName('Ver Año');
-      await expect(comparePill(page)).toHaveAccessibleName('Comparar con Año pasado');
-      expect(new URL(page.url()).searchParams.get('periodo')).toBe('anio');
-      expect(new URL(page.url()).searchParams.get('comparar')).toBe('anio');
-      const hero = page.getByRole('region', { name: 'Utilidad de operación' });
-      await expect(hero).toContainText('1 ene – 1 dic 2026');
-      await expect(hero).toContainText('contra 2025');
-      await expect(page.locator('[data-figure="sales"]')).toContainText('subió 6.4%');
-      await expect(page.locator('[data-figure="sales"]')).toContainText('2025: $');
-      await expect(page.getByText('Ventas netas por mes')).toBeVisible();
-      await expect(page.getByTestId('chart-key')).toHaveText('20252026');
-      await expect(page.locator('.finance-cmp-col')).toHaveCount(12);
-      await expect(page.getByTestId('chart-days').locator('li').first()).toContainText(
-        /^Ene: \$[\d,]+, 2025: \$[\d,]+, subió/,
-      );
-      // goals only in Semana and Mes
-      await expect(page.getByTestId('chart-goals')).toHaveCount(0);
-      expect(await overflow(page)).toBeLessThanOrEqual(0);
-      expect(await clipped(page)).toEqual([]);
-      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-      await shot(page, `year-vs-last-year-${name}`);
-
-      await page.getByRole('tab', { name: 'Desglose' }).click();
-      await expect(page.locator('.finance-table thead th').nth(1)).toHaveText('2026');
-      await expect(page.locator('.finance-table thead th').nth(3)).toHaveText('2025');
-      await expect(page.getByRole('region', { name: 'Utilidad de operación' })).toContainText(
-        'contra 2025',
-      );
-      expect(await overflow(page)).toBeLessThanOrEqual(0);
-      await shot(page, `desglose-year-${name}`);
-
-      await page.reload();
-      await goFinance(page).catch(() => undefined);
-      await expect(viewPill(page)).toHaveAccessibleName('Ver Año');
-      await expect(comparePill(page)).toHaveAccessibleName('Comparar con Año pasado');
-    });
-
-    for (const [mode, radio, contra] of [
-      ['previous', 'Periodo anterior', 'contra 1 – 15 oct 2026'],
-      ['year', 'Mismo periodo del año pasado', 'contra 2025'],
-      ['other', 'Otras fechas', 'contra 1 – 15 nov 2024'],
-    ] as const) {
-      test(`chosen dates against ${mode}`, async ({ page }) => {
-        await soldLessBefore2026(page);
-        await openFinance(page);
-        await viewPill(page).click();
-        await panel(page).getByRole('button', { name: 'Elegir fechas' }).click();
-        await panel(page).getByLabel('Desde').fill('2026-11-01');
-        await panel(page).getByLabel('Hasta').fill('2026-11-15');
-        await panel(page)
-          .getByRole('radio', { name: new RegExp(`^${radio}`) })
-          .check();
-        if (mode === 'other') {
-          await panel(page).getByLabel('Empieza el').fill('2024-11-01');
-          await expect(panel(page)).toContainText('Termina el 15 nov 2024: los mismos 15 días.');
-        }
-        await shot(page, `panel-custom-${mode}-${name}`);
-        await panel(page).getByRole('button', { name: 'Ver comparación' }).click();
-        const hero = page.getByRole('region', { name: 'Utilidad de operación' });
-        await expect(hero).toContainText('1 – 15 nov 2026');
-        await expect(hero).toContainText(contra);
-        await expect(page.getByText('Ventas netas por día')).toBeVisible();
-        await expect(page.locator('.finance-cmp-col')).toHaveCount(15);
-        expect(await spilled(page)).toBe(0);
-        expect(await overflow(page)).toBeLessThanOrEqual(0);
-        await shot(page, `custom-vs-${mode}-${name}`);
-      });
-    }
-
-    test('by week up to 92 days, and a week against last year', async ({ page }) => {
-      await soldLessBefore2026(page);
-      await openFinance(page, 'periodo=fechas&desde=2026-09-01&hasta=2026-11-30&comparar=anio');
-      await expect(page.getByText('Ventas netas por semana')).toBeVisible();
-      expect(await overflow(page)).toBeLessThanOrEqual(0);
-      expect(await clipped(page)).toEqual([]);
-      await shot(page, `by-week-${name}`);
-    });
-
-    test('a year against the previous period has one bar per month and no second period', async ({
-      page,
-    }) => {
-      await openFinance(page, 'periodo=anio');
-      await expect(page.getByText('Ventas netas por mes')).toBeVisible();
-      await expect(page.locator('.finance-cmp-col')).toHaveCount(12);
-      await expect(page.getByTestId('chart-key')).toHaveCount(0);
-      await expect(page.locator('.finance-cmp-fill.is-past')).toHaveCount(0);
-      await expect(page.getByRole('region', { name: 'Utilidad de operación' })).toContainText(
-        'contra 31 ene – 31 dic 2025',
-      );
-      expect(await clipped(page)).toEqual([]);
-      await shot(page, `year-vs-previous-${name}`);
-    });
-
-    test('a week against last year keeps its goals', async ({ page }) => {
-      await soldLessBefore2026(page);
-      await openFinance(page, 'comparar=anio');
-      await expect(page.locator('.finance-cmp-col')).toHaveCount(2);
-      await expect(page.getByTestId('chart-key')).toContainText('Meta del día');
-      await expect(page.locator('.finance-cmp-goal').first()).toBeVisible();
-      await expect(page.getByTestId('chart-goals')).toHaveCount(0);
-      expect(await clipped(page)).toEqual([]);
-      await shot(page, `week-vs-year-${name}`);
-    });
-  });
-}
-
-/** The compared statement (it starts before `period` does) says what `change` leaves in it. */
-async function comparedStatement(
-  page: Page,
-  change: (lines: Record<string, number>, quality: { missing_es: string[] }) => void,
-  period = '2026-11-30',
-): Promise<void> {
-  await page.route('**/v1/finance/income-statement*', async (route) => {
-    const res = await route.fetch();
-    if ((new URL(route.request().url()).searchParams.get('start') ?? '') >= period) {
-      await route.fulfill({ response: res });
-      return;
-    }
-    const body = (await res.json()) as {
-      total: { lines: Record<string, number>; quality: { missing_es: string[] } };
-    };
-    change(body.total.lines, body.total.quality);
-    await route.fulfill({ response: res, json: body });
-  });
-}
-const IMPORTED =
-  'Sin costo de lo vendido ni comisiones del 1 al 15 de diciembre (ventas importadas de Soft Restaurant)';
-const COST_ROWS = [
-  'cost_of_goods',
-  'waste_value',
-  'gross_profit',
-  'payroll',
-  'fixed',
-  'variable',
-  'card_fees',
-  'net_profit',
-];
-
-for (const [name, size] of [
-  ['phone', { width: 390, height: 844 }],
-  ['laptop', { width: 1280, height: 800 }],
-] as const) {
-  test.describe(`a compared period without costs at ${name}`, () => {
-    test.use({ viewport: size });
-
-    test('compares only net sales and the average ticket, and says why', async ({ page }) => {
-      await comparedStatement(
+      await openThere(
         page,
-        (lines, quality) => {
-          lines.cost_of_goods = 0;
-          lines.card_fees = 0;
-          quality.missing_es = [IMPORTED];
-        },
-        '2026-01-01',
+        'periodo=fechas&desde=2026-11-02&hasta=2026-11-29&comparar=otras&contra=2026-10-01&contrahasta=2026-10-31',
       );
-      await openFinance(page, 'periodo=anio&comparar=anio');
-      const notice = page.locator('.finance-gap');
-      await expect(notice).toHaveText(
-        '2025 no tiene costos. Esas ventas vienen de Soft Restaurant, así que solo comparamos ventas y ticket promedio.',
-      );
-      const hero = page.getByRole('region', { name: 'Utilidad de operación' });
-      await expect(hero).toContainText('sin costos de 2025 para comparar');
-      await expect(hero).not.toContainText('contra');
-      for (const id of ['margin', 'prime']) {
-        const figure = page.locator(`[data-figure="${id}"]`);
-        await expect(figure).toContainText('Sin comparación');
-        await expect(figure.locator('[data-tone]')).toHaveCount(0);
-      }
-      await expect(page.locator('[data-figure="sales"] [data-tone]')).toHaveCount(1);
-      await expect(page.locator('[data-figure="ticket"] [data-tone]')).toHaveCount(1);
-      // the profit of a year without costs is not drawn beside this one
-      await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
-      await expect(page.locator('.finance-cmp-fill.is-past')).toHaveCount(0);
-      await expect(page.getByTestId('chart-key')).toHaveCount(0);
-      await page.getByRole('button', { name: 'Ventas', exact: true }).click();
-      await expect(page.locator('.finance-cmp-fill.is-past')).toHaveCount(12);
-      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      await expect(profit(page)).toContainText('por día');
+      await expect(profit(page).locator('b')).toHaveClass('tone-good');
+      await animationsEnded(page);
+      expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+      expect(await outside(page)).toEqual([]);
+      expect(await cutFields(page)).toEqual([]);
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-      await shot(page, `no-costs-resumen-${name}`);
+      await openAccount(page);
+      expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
 
-      await page.getByRole('tab', { name: 'Desglose' }).click();
-      await expect(page.locator('.finance-table thead th').last()).toHaveText('Cambio');
-      for (const key of COST_ROWS) {
-        const effect = page.locator(`[data-row="${key}"] td`).last();
-        await expect(effect).toHaveText('—');
-        await expect(effect).toHaveClass(/tone-neutral/);
-        await expect(page.locator(`[data-row="${key}"] td.finance-previous`)).toHaveText(
-          'sin dato',
-        );
-      }
-      await expect(page.locator('[data-row="net_sales"] td').last()).toHaveText(/^\+\$/);
-      // this year keeps its own costs
-      await expect(page.locator('[data-row="cost_of_goods"] td').first()).not.toContainText(/^\$0/);
-      await expect(page.locator('.finance-card').last()).not.toContainText(/\bantes\b/);
-      await expect(notice).toBeVisible();
-      expect(await overflow(page)).toBeLessThanOrEqual(0);
-      await shot(page, `no-costs-desglose-${name}`);
+    test('pictures of the page off, on and by month', async ({ page }) => {
+      await changeBefore(page, '2026-01-01', (body) => {
+        for (const { lines } of [body.total, ...body.periods])
+          Object.assign(lines, {
+            net_sales: Math.round(lines.net_sales * 0.9),
+            net_profit: Math.round(lines.net_profit * 0.8),
+          });
+      });
+      await openSummary(page);
+      const shot = async (what: string) => {
+        await animationsEnded(page);
+        if (name === 'tablet') {
+          // one line, off and on: "+ Nuevo gasto" does not jump when the comparison is turned on
+          const tops = await page
+            .locator('.date-row-toggle, .date-row-end')
+            .evaluateAll((e) => e.map((x) => Math.round(x.getBoundingClientRect().top)));
+          expect(new Set(tops).size).toBe(1);
+          expect(await wideRowLines(page)).toBe(1);
+        }
+        expect(await outside(page)).toEqual([]);
+        expect(await cutFields(page)).toEqual([]);
+        if (SHOTS !== undefined)
+          await page.screenshot({ path: `${SHOTS}/2059-${what}-${name}.png` });
+      };
+      await shot('apagado');
+      await compare(page);
+      await expect(profit(page)).toHaveText(/\$/);
+      await shot('semana');
+      await pickPeriod(page, 'Este año');
+      await compareSelect(page).selectOption({ label: 'Año pasado' });
+      await expect(profit(page)).toHaveText(/\$/);
+      await expect(line(page)).toHaveCount(1);
+      await shot('anio');
+      await openAccount(page);
+      await shot('cuenta');
     });
   });
 }
-
-test('a compared period with only part of its days without costs says so', async ({ page }) => {
-  await comparedStatement(page, (_, quality) => {
-    quality.missing_es = [IMPORTED];
-  });
-  await openFinance(page);
-  await expect(page.locator('.finance-gap')).toContainText(
-    'Parte de la semana pasada no tiene costos.',
-  );
-  await expect(page.locator('[data-figure="margin"]')).toContainText('Sin comparación');
-});
-
-test('a compared period without sales says so and compares nothing', async ({ page }) => {
-  await comparedStatement(page, (lines) => {
-    lines.net_sales = 0;
-  });
-  await openFinance(page);
-  await expect(page.locator('.finance-gap')).toContainText(
-    'La semana pasada: sin ventas en ese periodo.',
-  );
-  await expect(page.getByRole('region', { name: 'Utilidad de operación' })).toContainText(
-    'sin ventas en ese periodo',
-  );
-  await expect(page.locator('.finance-figure [data-tone]')).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Desglose' }).click();
-  await expect(page.locator('[data-row="net_sales"] td').last()).toHaveText('—');
-  await expect(page.locator('.finance-table .tone-good, .finance-table .tone-bad')).toHaveCount(0);
-});
-
-test('a bad value in the address is Semana and Periodo anterior', async ({ page }) => {
-  for (const query of [
-    'periodo=fechas&desde=2026-02-30&hasta=2026-11-30&comparar=ayer',
-    'periodo=fechas&desde=2025-01-01&hasta=2026-11-30&comparar=otras',
-    'periodo=trimestre&comparar=otras&contra=2027-01-01',
-  ]) {
-    await openFinance(page, query);
-    await expect(viewPill(page)).toHaveAccessibleName('Ver Semana');
-    await expect(comparePill(page)).toHaveAccessibleName('Comparar con Periodo anterior');
-    await expect(page.getByTestId('profit')).toHaveText('$79,523');
-  }
-});
-
-test('the panel works from the keyboard and refuses dates it cannot ask for', async ({ page }) => {
-  await openFinance(page);
-  await viewPill(page).press('Enter');
-  await panel(page).getByRole('button', { name: 'Elegir fechas' }).press('Space');
-  await panel(page).getByLabel('Desde').fill('2025-11-30');
-  await panel(page).getByLabel('Hasta').fill('2026-12-01');
-  await expect(panel(page).getByRole('alert')).toHaveText('Elige 366 días como máximo.');
-  await expect(panel(page).getByRole('button', { name: 'Ver comparación' })).toBeDisabled();
-  await panel(page).getByLabel('Desde').fill('2025-12-01');
-  await expect(panel(page).getByRole('button', { name: 'Ver comparación' })).toBeEnabled();
-  await panel(page)
-    .getByRole('radio', { name: /^Periodo anterior/ })
-    .press('ArrowDown');
-  await expect(panel(page).getByRole('radio', { name: /año pasado/ })).toBeChecked();
-  // #1754: axe reads the colours of the moment; the sheet fading in reads as low contrast
-  await animationsEnded(page);
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.keyboard.press('Escape');
-  await expect(panel(page)).toHaveCount(0);
-  await expect(viewPill(page)).toHaveAccessibleName('Ver Semana');
-});
-
-const flat = (texts: string[]) => texts.map((t) => t.replace(/\s+/g, ' ').trim());
-
-// Characterization: the default view (Semana, Periodo anterior) says what it said before #1373.
-test('the default view keeps its figures and words', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await openFinance(page);
-  const hero =
-    'Utilidad de operación · lun 30 nov – mar 1 dic $79,523 43.1% de tus ventas · +$523 contra la semana pasada';
-  await expect(page.locator('.finance-figure')).toHaveCount(4);
-  expect(flat(await page.locator('.finance-hero').allInnerTexts())).toEqual([hero]);
-  expect(flat(await page.locator('.finance-figure').allInnerTexts())).toEqual([
-    'Ventas netas $184,500 ▲ subió 7.8% antes $171,200 · sin IVA',
-    'Ticket promedio $141 ▲ subió 1.9% antes $138 · 1,312 cuentas',
-    'Margen bruto 65.5% ▼ bajó 1.1 pts · Revisa antes 66.6%',
-    'Costo primo 50.0% ▲ subió 2.7 pts lo normal: 55–65%',
-  ]);
-  await page.getByRole('tab', { name: 'Desglose' }).click();
-  await expect(page.getByTestId('breakdown')).toBeVisible();
-  expect(flat(await page.locator('.finance-hero').allInnerTexts())).toEqual([
-    `${hero} Cómo se reparten tus ventas Insumos y merma 34.5% Nómina 15.4% Gastos 5.3% Comisiones 1.7% Utilidad 43.1%`,
-  ]);
-  expect(flat(await page.getByTestId('breakdown').locator('tr').allInnerTexts())).toEqual([
-    'Concepto Esta semana % de ventas Semana pasada Efecto',
-    'Ventas netas sin IVA $184,500 100.0% $171,200 +$13,300',
-    'Costo de insumos $62,800 34.0% $56,500 −$6,300',
-    'Merma $860 0.5% $720 −$140',
-    'Utilidad bruta ventas − insumos − merma − faltantes $120,840 65.5% $113,980 +$6,860',
-    'Nómina $28,500 15.4% $23,780 −$4,720',
-    'Gastos fijos ▸ renta, luz, agua y gas $8,517 4.6% $8,517 $0',
-    'Gastos variables ▸ mantenimiento $1,200 0.7% $383 −$817',
-    'Comisiones de tarjeta $3,100 1.7% $2,300 −$800',
-    'Utilidad de operación antes de impuestos $79,523 43.1% $79,000 +$523',
-  ]);
-});

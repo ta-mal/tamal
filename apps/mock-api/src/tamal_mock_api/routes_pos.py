@@ -379,6 +379,9 @@ def list_shifts(
         s
         for _, s in STATE.shifts.values()
         if (status is None or s.status is status)
+        and (location_id is None or s.location_id == location_id)
+        and (start is None or s.business_date >= start)
+        and (end is None or s.business_date <= end)
         and may_see_drawer_cash(held, counted=s.close is not None)
     ]
     return page(shifts, limit, cursor)
