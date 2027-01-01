@@ -60,7 +60,7 @@ import {
   voidLine,
   recordRemake,
 } from './orderDocs';
-import { repeatLines, type RepeatResult } from './orderRepeat';
+import { copyBillInto, repeatLines, type RepeatResult } from './orderRepeat';
 import {
   type PinKeys,
   proveAuthorization,
@@ -108,6 +108,7 @@ import { kitchenWaitOf } from '../modules/pos/floor/kitchenWait';
 import { type WholePart, wholeBillRefund } from './wholeBill';
 import {
   type Catalog,
+  type ClosedCheck,
   readAwaitingPickup,
   readCatalog,
   readClosedChecks,
@@ -237,6 +238,17 @@ export interface OrderCommands {
     orderId: string,
     lineIds: readonly string[],
     checkId?: string | null,
+  ): Promise<RepeatResult>;
+  /**
+   * TM-1844 "Pedir lo mismo": every live dish of the bill `fromOrderId` (a closed one) comes back
+   * as new unsent lines, with the same options, note and seat, at today's menu price, on the
+   * order of `target.tableId` (a free table opens one; none: takeout, with the optional name). A
+   * dish sold out or gone is skipped and named; with nothing copied no order is opened and
+   * `order` is the old bill. Nothing is sent and the old bill is never touched.
+   */
+  orderSame(
+    fromOrderId: string,
+    target: { tableId: string | null; name?: string | null },
   ): Promise<RepeatResult>;
   /**
    * #169 (proposed): a discount (percent or amount) or a courtesy on one dish, sent or not, with
@@ -1984,6 +1996,70 @@ export function createOrderCommands(
         });
         return { added: [], pieces: 0, skipped: [], ...held.result, order };
       }),
+
+    orderSame: (fromOrderId, target) =>
+      selling(() =>
+        serially(async () => {
+          const db = await writable(database);
+          const now = clock();
+          const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
+          const from = await readOrder(db, fromOrderId);
+          if (from === null) throw new PosError('not_found', `order ${fromOrderId} not found`);
+          const [open] =
+            target.tableId === null
+              ? []
+              : await db.query(`SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`, [
+                  target.tableId,
+                ]);
+          const existing = open === undefined ? null : await readOrder(db, String(open.id));
+          const build = (input: DishInput, at: Actor) => lineInput(db, input, at);
+          if (existing !== null) {
+            const made = await copyBillInto(existing, from, actor, build);
+            if (made.added.length > 0) {
+              await db.batch(saveOrder(made.order, now));
+              notifyWrite();
+            }
+            return made.added.length > 0 ? made : { ...made, order: from };
+          }
+          const location = await readState<Location>(db, 'location');
+          if (location === null) {
+            throw new PosError('device_not_ready', 'the device has no snapshot yet');
+          }
+          const table =
+            target.tableId === null
+              ? null
+              : await readDoc<Table>(db, 'floor_table', target.tableId);
+          if (target.tableId !== null && table === null) {
+            throw new PosError('not_found', `table ${target.tableId} is not on this device`);
+          }
+          const [counter] = await db.query(`SELECT value FROM folio_counter WHERE id = 1`);
+          const next = Number(counter?.value ?? 0) + 1;
+          const folio = `${who.folioPrefix}-${String(next).padStart(4, '0')}`;
+          const empty = openOrder(
+            {
+              location,
+              folio,
+              table: table === null ? null : { id: table.id, label: table.label },
+              guests: null,
+              name: table === null ? (target.name ?? null) : null,
+            },
+            actor,
+          );
+          const made = await copyBillInto(empty, from, actor, build);
+          // Nothing copied: no order, no folio used, the table stays free.
+          if (made.added.length === 0) return { ...made, order: from };
+          await db.batch([
+            {
+              sql: `INSERT INTO folio_counter (id, value) VALUES (1, ?)
+                  ON CONFLICT (id) DO UPDATE SET value = excluded.value`,
+              params: [next],
+            },
+            ...saveOrder(made.order, now),
+          ]);
+          notifyWrite();
+          return made;
+        }),
+      ),
 
     removeDish: (orderId, lineId, options) =>
       selling(() =>
@@ -3737,10 +3813,10 @@ export function useAwaitingPickup(): Order[] {
   return orders;
 }
 
-/** The checks closed in the last 12 hours on this tablet's location (#727), read again on a change. */
-export function useClosedChecks(): Order[] {
+/** The checks closed in the last 7 days on this tablet's location (#727, TM-1844), read again on a change. */
+export function useClosedChecks(): ClosedCheck[] {
   const changes = useChanges();
-  const [checks, setChecks] = useState<Order[]>([]);
+  const [checks, setChecks] = useState<ClosedCheck[]>([]);
   useEffect(() => {
     let stopped = false;
     void localDb()

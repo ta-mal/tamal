@@ -1,20 +1,31 @@
 import { useShowBranch } from '../../../shell/branch';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import {
-  type KeyboardEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
-import type { DishCost, MenuCategory } from '@tamal/api-client';
+  type DishCost,
+  type MenuCategory,
+  type MenuItem,
+  type PaletteColor,
+  roleHasPermission,
+} from '@tamal/api-client';
 import { S } from '../../../strings';
 import { Spinner } from '../../../ui/Shell';
+import { SlideTabs } from '../../../ui/SlideTabs';
+import { useMedia } from '../../../ui/useMedia';
 import type { AdminContextValue } from '../../admin/AdminContext';
+import { DishPanel } from '../../admin/DishPanel';
 import { useServerData } from '../../admin/kit';
+import { type MenuData, readMenu } from '../../admin/menuList';
+import '../../admin/menu.css';
+import { accessOf } from '../inventory/kit';
 import './costing.css';
-import { filterDishes, reachCount, type Segment, segmentCounts, sortByUrgency } from './costing';
+import {
+  filterDishes,
+  type Segment,
+  segmentCounts,
+  sortByProfit,
+  type WithRecipe,
+} from './costing';
 import { DishDetail } from './DishDetail';
 import { DishRows } from './DishRows';
 
@@ -23,74 +34,46 @@ interface Loaded {
   locationId: string;
   dishes: DishCost[];
   categories: MenuCategory[];
+  /** What the dish's panel needs; null when the account cannot change a dish. */
+  menu: MenuData | null;
+  recipes: WithRecipe;
+  /** The colour of the cost, as CSS. */
+  color: string;
 }
 
-const SEGMENTS: readonly Segment[] = ['all', 'over', 'norecipe'];
+const SEGMENTS: readonly Segment[] = ['all', 'norecipe'];
 const TABS = ['dishes', 'prices'] as const;
-
-/** A media query as state; `window.matchMedia` is the one source. */
-function useMedia(query: string): boolean {
-  const subscribe = useCallback(
-    (cb: () => void) => {
-      const q = window.matchMedia(query);
-      q.addEventListener('change', cb);
-      return () => {
-        q.removeEventListener('change', cb);
-      };
-    },
-    [query],
-  );
-  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
-}
+const STARTER_COLOR: PaletteColor = 'naranja';
 
 /**
- * Costos (#1237, "Lista clara"): the screen's two sections as pill tabs, a one-line toolbar, a
- * strip with how many dishes reach their margin goal and a lean list, furthest below first. Tapping a
- * dish opens its detail beside the list on a laptop and over it on a phone. The numbers are the
- * API's (`GET /v1/costing/dishes`); this screen only orders and filters them.
+ * Costos (#2064): what each dish costs and leaves, in pesos and as parts of its price without IVA,
+ * what leaves the most first. Tapping a dish opens where its cost comes from in a panel. The
+ * numbers are the API's (`GET /v1/costing/dishes`); this screen only orders and filters them.
  */
-export function DishCosting({ admin }: { admin: AdminContextValue }) {
+export function DishCosting({
+  admin,
+  section,
+  onSection,
+}: {
+  admin: AdminContextValue;
+  /** The tab to open on, and where the choice is told: "Volver" comes back to it. */
+  section: string | undefined;
+  onSection: ((id: string) => void) | undefined;
+}) {
   const T = S.dishCosts;
-  const [tab, setTab] = useState<(typeof TABS)[number]>('dishes');
-  const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const onTabKey = (e: KeyboardEvent) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const next = tab === 'dishes' ? 'prices' : 'dishes';
-    setTab(next);
-    tabs.current[next]?.focus();
-  };
+  const [tab, setTab] = useState(TABS.find((t) => t === section) ?? 'dishes');
   return (
     <div className="costing">
-      <div className="costing-head">
-        <div
-          role="tablist"
-          aria-label={T.tabsLabel}
-          className="finance-tabs finance-tabs-pill"
-          onKeyDown={onTabKey}
-        >
-          {TABS.map((t) => (
-            <button
-              key={t}
-              ref={(el) => {
-                tabs.current[t] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`costing-tab-${t}`}
-              aria-selected={tab === t}
-              aria-controls="costing-panel"
-              tabIndex={tab === t ? 0 : -1}
-              className="finance-tab"
-              onClick={() => {
-                setTab(t);
-              }}
-            >
-              {T.tabs[t]}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div role="tabpanel" id="costing-panel" aria-labelledby={`costing-tab-${tab}`}>
+      <SlideTabs
+        look="line"
+        label={T.tabsLabel}
+        options={TABS.map((value) => ({ value, label: T.tabs[value] }))}
+        value={tab}
+        onChange={(t) => {
+          setTab(t);
+          onSection?.(t);
+        }}
+      >
         {tab === 'dishes' ? (
           <Dishes admin={admin} />
         ) : (
@@ -99,7 +82,7 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
             <p>{T.pricesWhat}</p>
           </>
         )}
-      </div>
+      </SlideTabs>
     </div>
   );
 }
@@ -116,34 +99,51 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
   const [page, setPage] = useState(0);
   const [categoryId, setCategoryId] = useState('');
   const [segment, setSegment] = useState<Segment>('all');
-  const [open, setOpen] = useState<DishCost | null>(null);
+  const [open, setOpen] = useState<
+    { dish: DishCost } | { item: MenuItem; source: null } | { item: null; source: MenuItem } | null
+  >(null);
+  const canEdit = roleHasPermission(admin.role, 'catalog.write');
   const phone = useMedia('(max-width: 719px)');
-  const wide = useMedia('(min-width: 1024px)');
-  // The dish whose detail was just closed: the keyboard goes back to its row.
-  const [back, setBack] = useState<string | null>(null);
-  useEffect(() => {
-    if (open !== null || back === null) return;
-    document.querySelector<HTMLElement>(`[data-dish="${back}"]`)?.focus();
-    setBack(null);
-  }, [open, back]);
 
   const fetchAll = useCallback(async (): Promise<Loaded> => {
-    const [dishes, categories] = await Promise.all([
+    const [dishes, categories, recipes, color, menu] = await Promise.all([
       api.listAll('listDishCosts', { query: { location_id: locationId } }),
       // The filter is a help: the list still works if the categories can't be read.
       api.listAll('listMenuCategories').catch((): MenuCategory[] => []),
+      api.listAll('listRecipes', { query: { target_kind: 'menu_item' } }),
+      api.call('getSettings').then(
+        (settings) => settings.chart_colors.dish_cost,
+        () => STARTER_COLOR,
+      ),
+      canEdit ? readMenu(api) : null,
     ]);
-    return { dishes, categories, locationId };
-  }, [api, locationId]);
-  const { data, failed, reload } = useServerData(fetchAll, locationId, onExpired, T.loadError);
+    return {
+      dishes,
+      categories,
+      menu,
+      recipes: new Set(recipes.map((r) => r.target_id)),
+      color: `var(--palette-${color})`,
+      locationId,
+    };
+  }, [api, locationId, canEdit]);
+  const { data, failed, reload, change } = useServerData(
+    fetchAll,
+    locationId,
+    onExpired,
+    T.loadError,
+  );
 
   const shown = useMemo(
     () =>
-      data === null ? [] : sortByUrgency(filterDishes(data.dishes, { text, categoryId, segment })),
+      data === null
+        ? []
+        : sortByProfit(filterDishes(data.dishes, data.recipes, { text, categoryId, segment })),
     [data, text, categoryId, segment],
   );
-  const counts = useMemo(() => segmentCounts(data?.dishes ?? []), [data]);
-  const goals = useMemo(() => reachCount(data?.dishes ?? []), [data]);
+  const counts = useMemo(
+    () => segmentCounts(data?.dishes ?? [], data?.recipes ?? new Set()),
+    [data],
+  );
   const categoryNames = useMemo(
     () => new Map((data?.categories ?? []).map((c) => [c.id, c.name])),
     [data],
@@ -159,24 +159,6 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
   const onPage = shown.slice(at * PAGE, (at + 1) * PAGE);
 
   if (locationId === '') return <p className="hint">{T.noPlace}</p>;
-
-  const close = () => {
-    if (open !== null) setBack(open.menu_item_id);
-    setOpen(null);
-  };
-  const detail =
-    open === null ? null : (
-      <DishDetail
-        key={open.menu_item_id}
-        admin={admin}
-        locationId={locationId}
-        dish={open}
-        onBack={close}
-        side={wide}
-      />
-    );
-  // Full screen (phone, tablet): the detail replaces the list, as before.
-  if (detail !== null && !wide) return detail;
 
   return (
     <div className="stack costing-body">
@@ -195,12 +177,6 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
         </p>
       ) : (
         <>
-          {goals.total > 0 && (
-            <p className="costing-strip">
-              <span className="costing-strip-n">{T.reachN(goals.reach, goals.total)}</span>
-              {T.reachWords(goals.total)}
-            </p>
-          )}
           <div className="costing-toolbar">
             <div className="field costing-search">
               <label htmlFor="costing-search" className="sr-only">
@@ -217,24 +193,15 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
                 }}
               />
             </div>
-            <div className="costing-seg" role="group" aria-label={T.segmentsLabel}>
-              {SEGMENTS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={segment === s}
-                  data-segment={s}
-                  onClick={() => {
-                    setSegment(s);
-                  }}
-                >
-                  {T.segments[s]}
-                  <span className="costing-seg-n" data-over={s === 'over' && counts.over > 0}>
-                    {counts[s]}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <SlideTabs
+              label={T.segmentsLabel}
+              options={SEGMENTS.map((value) => ({
+                value,
+                label: `${T.segments[value]} (${String(counts[value])})`,
+              }))}
+              value={segment}
+              onChange={setSegment}
+            />
             <div className="field finance-pill costing-cat-pick">
               <label htmlFor="costing-category" className="sr-only">
                 {T.category}
@@ -265,7 +232,6 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
                   onChange={(e) => {
                     setLocationId(e.target.value);
                     setCategoryId('');
-                    setOpen(null);
                   }}
                 >
                   {locations.map((l) => (
@@ -285,16 +251,18 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
           ) : shown.length === 0 ? (
             <p className="hint">{T.emptyFilter}</p>
           ) : (
-            <div className={detail !== null ? 'costing-split costing-split-open' : 'costing-split'}>
-              <DishRows
-                rows={onPage}
-                mode={phone ? 'cards' : 'table'}
-                categoryNames={categoryNames}
-                selectedId={open?.menu_item_id ?? null}
-                onOpen={setOpen}
-              />
-              {detail !== null && <aside className="costing-side card">{detail}</aside>}
-            </div>
+            <DishRows
+              rows={onPage}
+              phone={phone}
+              recipes={data.recipes}
+              color={data.color}
+              categoryNames={categoryNames}
+              onOpen={(dish) => {
+                // one that is not in the menu can only be looked at
+                const item = data.menu?.items.find((i) => i.id === dish.menu_item_id);
+                setOpen(item === undefined ? { dish } : { item, source: null });
+              }}
+            />
           )}
           {pages > 1 && (
             <nav className="costing-pages" aria-label="Páginas de platillos">
@@ -323,8 +291,56 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
               </button>
             </nav>
           )}
-          {shown.length > 0 && <p className="hint">{T.explain}</p>}
         </>
+      )}
+      {/* outside: a list that cannot be read again does not take away what is being typed */}
+      {open !== null && data !== null && 'dish' in open && (
+        <DishDetail
+          admin={admin}
+          locationId={locationId}
+          dish={open.dish}
+          hasRecipe={data.recipes.has(open.dish.menu_item_id)}
+          color={data.color}
+          onClose={() => {
+            setOpen(null);
+          }}
+        />
+      )}
+      {open !== null && data?.menu != null && 'item' in open && (
+        <DishPanel
+          key={open.item?.id ?? `new-${open.source?.id ?? ''}`}
+          api={api}
+          access={accessOf(admin)}
+          first={open.item === null ? 'info' : 'recipe'}
+          at={locationId}
+          item={open.item}
+          source={open.source}
+          menu={data.menu.items}
+          categories={data.menu.categories}
+          groups={data.menu.groups}
+          locations={data.menu.locations}
+          limited={!admin.allLocations}
+          stations={data.menu.stations}
+          onDone={(message) => {
+            setOpen(null);
+            toast.success(message);
+            reload();
+          }}
+          onClose={() => {
+            setOpen(null);
+          }}
+          onDuplicate={(source) => {
+            setOpen({ item: null, source });
+          }}
+          onChanged={reload}
+          onCategory={(made) => {
+            change((d) =>
+              d.menu === null || d.menu.categories.some((c) => c.id === made.id)
+                ? d
+                : { ...d, menu: { ...d.menu, categories: [...d.menu.categories, made] } },
+            );
+          }}
+        />
       )}
     </div>
   );

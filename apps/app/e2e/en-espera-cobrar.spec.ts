@@ -1,5 +1,12 @@
 import { expect, type Page, test } from './base';
-import { closeSheet, enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import {
+  closeSheet,
+  enter,
+  floorDrawn,
+  giveOwnTable,
+  keepSalesOnTablet,
+  pairByLink,
+} from './helpers';
 import { makeDishes, OWNER, openOwnTable, ticket, unique } from './r6-helpers';
 import { addDish } from './ticket-helpers';
 
@@ -19,7 +26,12 @@ async function cocina(page: Page): Promise<string> {
   return kitchen.id;
 }
 
-/** A printer that records each ticket's station, as the native shell's driver would. */
+/**
+ * A printer that records each ticket's station, as the native shell's driver would. Like a real
+ * printer it answers a moment after it took the job: the ticket is counted at once, but the send
+ * (and Enviar's return to Mesas) lands only on the answer, so no test can read the count as
+ * "the send landed" (CI run 52652572627 did, on a slow runner).
+ */
 async function plugPrinter(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const w = window as unknown as { printed: string[]; tamalPrinter: unknown };
@@ -28,7 +40,11 @@ async function plugPrinter(page: Page): Promise<void> {
       print: (job: { stationName: string; document?: string }) => {
         // A bill or a receipt names a document; a kitchen ticket does not.
         if (job.document === undefined) w.printed.push(job.stationName);
-        return Promise.resolve({ ok: true });
+        return new Promise((done) => {
+          setTimeout(() => {
+            done({ ok: true });
+          }, 300);
+        });
       },
     };
   });
@@ -64,10 +80,10 @@ async function heldMainThenCobrar(page: Page): Promise<{ starter: string; main: 
     .getByRole('button', { name: /Enviar \(1\) · 1 en espera/ })
     .click();
   await expect.poll(() => kitchenTickets(page)).toBe(1);
-  // Enviar goes back to Mesas: open the table again, settled on its held main.
-  if (!(await page.getByRole('heading', { name: `Mesa ${label}` }).isVisible())) {
-    await openOwnTable(page, label);
-  }
+  // Enviar goes back to Mesas once the printer answered, a moment after the ticket is counted:
+  // wait for the floor, then open the table again, settled on its held main.
+  await floorDrawn(page);
+  await openOwnTable(page, label);
   await expect(line(page, main).getByTestId('line-waiting')).toHaveText('En espera');
   await expect(total(page)).toHaveText('$90.00');
   await ticket(page)

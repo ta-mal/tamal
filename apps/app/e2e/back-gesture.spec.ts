@@ -67,26 +67,22 @@ test.describe('the system Back (TM-2140)', () => {
     expect(page.url()).not.toBe('about:blank');
   });
 
-  test('the "Bloquear" question closes first too, and the order stays', async ({ page }) => {
-    await unsentOrder(page);
-    await page.getByRole('button', { name: 'Bloquear' }).click();
-    await expect(page.getByTestId('leave-sheet')).toBeVisible();
-    await page.goBack();
-    await expect(page.getByTestId('leave-sheet')).toBeHidden();
-    await expect(ticket(page)).toBeVisible();
-    await expect(question(page)).toHaveCount(0);
-  });
+  // #2201: "Bloquear" asks nothing since TM-2046 (it locks at once), so there is no sheet of its
+  // own for Back to close; idle-lock-resume.spec.ts covers that lock.
 
   test('on Mesas the first Back hints and a second one in a row leaves', async ({ page }) => {
     await giveOwnTable(page);
     await keepSalesOnTablet(page);
+    // A page to leave to: Firefox keeps no history entry for the blank page a tab starts on.
+    await page.goto('/icon-192.png');
+    const before = page.url();
     await pairByLink(page);
     await enter(page, 'Beto', '2222');
     await expect(page.locator('.pos-table').first()).toBeVisible();
     await page.goBack();
     await expect(hint(page)).toBeVisible();
-    expect(page.url()).not.toBe('about:blank');
+    expect(page.url()).not.toBe(before);
     await page.goBack();
-    await expect.poll(() => page.url()).toBe('about:blank');
+    await expect.poll(() => page.url()).toBe(before);
   });
 });

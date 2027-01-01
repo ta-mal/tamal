@@ -18,11 +18,12 @@ export type ModuleId =
   | 'pos'
   | 'reports'
   | 'inventory'
-  | 'purchasing'
   | 'costing'
   | 'finance'
   | 'alerts'
   | 'catalog'
+  | 'floor'
+  | 'stations'
   | 'staff'
   | 'devices'
   | 'settings'
@@ -47,7 +48,7 @@ export interface ModuleScreenProps {
   headingLevel: 1 | 2;
   /** True when the person just chose this place: the keyboard moves to its title. */
   focus: boolean;
-  /** The section on screen, when the navigation also chooses it (`railSections`). */
+  /** The section on screen; undefined until the person chooses one: the first. */
   section?: string | undefined;
   onSection?: ((id: string) => void) | undefined;
   /** Goes to another module of the navigation; undefined when this person cannot open it. */
@@ -65,8 +66,8 @@ export interface ModuleDefinition {
    *   (the POS: tables, cash).
    */
   navigation: 'module' | 'sections';
-  /** The rail lists the sections under the module while it is the one on screen. */
-  railSections?: true;
+  /** In "Más" (`true`), or only where a phone's bar has no room for it (`'phone'`). */
+  more?: true | 'phone';
   sections: readonly SectionDefinition[];
   /** Its code, in its family's own file (pos, erp, admin), downloaded when first opened. */
   load: () => Promise<{ default: ComponentType<ModuleScreenProps> }>;
