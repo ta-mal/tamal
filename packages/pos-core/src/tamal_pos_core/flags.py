@@ -42,6 +42,7 @@ from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.joined_discount import joins_under_discount
 from tamal_pos_core.joined_table import on_joined_table
 from tamal_pos_core.left_cash import left_by_close
+from tamal_pos_core.line_hold import on_closed_bill
 from tamal_pos_core.release import released_over_a_line
 from tamal_pos_core.remake_after_void import remade_after_void
 from tamal_pos_core.replaced import families_with_two_standing
@@ -426,6 +427,8 @@ def state_flags_of_order(
         flags.add(SyncFlag.unknown_menu_item)
     if hand_over_unverified(order):  # #1602: a hand-over or reassign that moves no tip
         flags.add(SyncFlag.hand_over_unverified)
+    if on_closed_bill(order):  # #2170: a dish "En espera" a closed bill did not settle
+        flags.add(SyncFlag.held_on_closed_bill)
     # TM-2195 (proposed): a Rehacer of a dish another tablet had voided: kept, the void stands.
     if remade_after_void(order):
         flags.add(SyncFlag.remake_after_void)

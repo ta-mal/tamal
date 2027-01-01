@@ -227,6 +227,8 @@ def _refund_facts(order: Order) -> tuple[RefundFact, ...]:
             groups.setdefault(r.data.whole_bill_id or r.event.id, []).append(r)
     facts = []
     for parts in groups.values():
+        # TODO: #1785 one over only because it names a freed unit (#1750) took its paid dishes
+        # back (`dish_refund._paid_part`): take those off the product mix too.
         by_the_rule = not parts[0].over
         rows: dict[str, RefundLineFact] = {}
         for line_id, qty, share in parts[0].shares if by_the_rule else ():

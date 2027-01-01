@@ -98,6 +98,24 @@ describe('a dish held back stays held (#1714)', () => {
     expect(now === null ? [''] : waitingLines(now)).toEqual([]);
   });
 
+  it('a closed bill never sends a held dish, even when asked for "all" (#2170)', async () => {
+    const { db, commands, order, main } = await tableWithTwo();
+    const held = await commands.holdDishes(order.id, [main.id], true);
+    // Another tablet charged and closed the bill: this one only has its copy, closed.
+    const closed = { ...held, status: 'closed' as const, closed_at: '2026-12-13T18:30:00.000Z' };
+    await db.batch([
+      {
+        sql: `UPDATE pos_order SET status = ?, doc = ? WHERE id = ?`,
+        params: ['closed', JSON.stringify(closed), order.id],
+      },
+    ]);
+    await commands.sendOrder(order.id, undefined, undefined, 'all');
+    const now = await readOrder(db, order.id);
+    const lines = now?.lines ?? [];
+    expect(lines.find((l) => l.menu_item_id === AGUA.id)?.sent_at).not.toBeNull();
+    expect(lines.find((l) => l.id === main.id)?.sent_at).toBeNull();
+  });
+
   it('lets it go with a later clock', async () => {
     const { commands, order, main } = await tableWithTwo();
     const on = await commands.holdDishes(order.id, [main.id], true);
