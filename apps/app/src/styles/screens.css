@@ -1065,6 +1065,18 @@
   width: 22px;
   height: 22px;
 }
+/* TM-2116: "Recibe en pantalla" in a station's row: a thumb-sized tap. */
+.admin-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font-weight: 600;
+}
+.admin-check input {
+  width: 22px;
+  height: 22px;
+}
 
 /* ---- small screens ------------------------------------------------------------------------ */
 

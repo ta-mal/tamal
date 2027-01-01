@@ -103,6 +103,52 @@
 .pos-table-serve:active .pos-pill {
   filter: brightness(0.92);
 }
+/* TM-2169: "Mandar 1 en espera" is a button of its own in a row under the tile's foot (the tile
+   grows by that row only while the chip shows); "Lista para servir" moves up above it. */
+.pos-table-wrap.has-held-chip .pos-table {
+  padding-block-end: 48px;
+}
+.pos-table-wrap.has-held-chip .pos-table-serve {
+  inset-block-end: 44px;
+}
+.pos-table-send-held {
+  position: absolute;
+  inset: auto auto 0 2px;
+  block-size: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px 0 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.pos-table-send-held .pos-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pos-table-send-held .icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+.pos-table-send-held:focus-visible {
+  outline: 2px solid var(--ring, var(--primary));
+  outline-offset: -2px;
+}
+.pos-table-send-held:active .pos-pill {
+  filter: brightness(0.92);
+}
+.pos-table.is-dimmed ~ .pos-table-send-held {
+  filter: grayscale(1);
+}
+/* TM-2169: amber, the tiles' warning wash: the guests wait for a dish nobody sent. */
+.pos-pill.is-late {
+  border: 1px solid var(--warning-line);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}
 /* Another waiter's table in "Mis mesas": its chip is as quiet as its tile; a runner may still serve it. */
 .pos-table.is-dimmed ~ .pos-table-serve {
   filter: grayscale(1);
