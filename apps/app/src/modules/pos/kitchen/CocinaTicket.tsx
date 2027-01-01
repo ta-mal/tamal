@@ -42,6 +42,10 @@ interface CocinaTicketProps {
   checking: boolean;
   /** #1924: the lines of the row tapped (more than one when the same dish is grouped). */
   onDish: (lines: KitchenLineView[]) => void;
+  /** TM-2156: the table's note changed after this ticket was sent and the cook has not seen it. */
+  noteNew: boolean;
+  /** TM-2156: the cook tapped the new note: it reads as seen on this screen. */
+  onNoteSeen: () => void;
   onReady: () => void;
   onCheck: () => void;
   onVouch: (ask: VouchAsk) => void;
@@ -69,6 +73,8 @@ export function CocinaTicket({
   nameOf,
   canVouch,
   checking,
+  noteNew,
+  onNoteSeen,
   onDish,
   onReady,
   onCheck,
@@ -118,12 +124,27 @@ export function CocinaTicket({
           </span>
         )}
       </header>
-      {(ticket.order.note?.trim() ?? '') !== '' && (
-        // #1883 "Nota de mesa": the table's note above the dishes, read before them.
-        <p className="cocina-table-note" data-testid="cocina-table-note">
-          {K.tableNote(ticket.order.note?.trim() ?? '')}
-        </p>
-      )}
+      {(ticket.order.note?.trim() ?? '') !== '' &&
+        (noteNew ? (
+          // TM-2156: a note saved after Enviar: tagged "Nota nueva" until the cook taps it.
+          <button
+            type="button"
+            className="cocina-table-note is-new"
+            data-testid="cocina-table-note"
+            aria-label={K.noteNewFor(title, ticket.order.note?.trim() ?? '')}
+            onClick={onNoteSeen}
+          >
+            <span className="cocina-tag is-new-note" data-testid="cocina-note-new">
+              {K.noteNew}
+            </span>
+            {K.tableNote(ticket.order.note?.trim() ?? '')}
+          </button>
+        ) : (
+          // #1883 "Nota de mesa": the table's note above the dishes, read before them.
+          <p className="cocina-table-note" data-testid="cocina-table-note">
+            {K.tableNote(ticket.order.note?.trim() ?? '')}
+          </p>
+        ))}
       {ticket.remake?.replaces === true && (
         <p className="cocina-remake-replaces" data-testid="cocina-remake-replaces">
           {K.remakeReplaces}

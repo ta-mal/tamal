@@ -50,6 +50,7 @@ function ticketOf(lines: KitchenLineView[]): KitchenTicketView {
     remakeIds: [],
     remake: null,
     pickupMs: null,
+    noteNewAt: null,
   };
 }
 
@@ -71,6 +72,8 @@ function render(
         nameOf={() => 'Beto'}
         canVouch={false}
         checking={false}
+        noteNew={false}
+        onNoteSeen={() => undefined}
         onDish={() => undefined}
         onReady={() => undefined}
         onCheck={() => undefined}
