@@ -753,7 +753,7 @@ class OrderEventKind(StrEnum):
     # Since #1837 (proposed, "ultima-llamada"): "Enviar" of dishes for a kitchen station
     # while the kitchen is closed, allowed by a manager's PIN. `data` is `{line_ids, cycle}`: the
     # lines it lets through (each id in its canonical form) and the order's `reopen_count`; the
-    # manager's PIN proof signs both (`pin.kitchen_allowed_authorization_message`, section 5.16;
+    # manager's PIN proof signs both (`pin.kitchen_allowed_authorization_message`, section 5.18;
     # the v3 event proof does not check for this kind). Its `by` needs `pos.sell`; its
     # `authorized_by` needs `pos.sold_out` when it arrives. Added like any event (union by id).
     # One the server could not prove, or with no `authorized_by` or one without `pos.sold_out`, is

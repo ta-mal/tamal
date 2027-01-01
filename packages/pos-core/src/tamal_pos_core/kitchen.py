@@ -1,5 +1,5 @@
 """#1837 (proposed, recommended default "ultima-llamada"): the kitchen's last call and its close
-(contract section 5.16, `tamal_contracts.kitchen`).
+(contract section 5.18, `tamal_contracts.kitchen`).
 
 The kitchen mark of a location is one changeable fact with its own clock (`changed_at`), like a
 dish's sold-out mark (`availability`): the latest clock stands; at an equal clock "closed" beats

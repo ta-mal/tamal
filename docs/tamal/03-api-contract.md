@@ -4327,7 +4327,7 @@ has not gone yet.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
 
-### 5.16 The kitchen's last call and its close (#1837, proposed, recommended default "ultima-llamada")
+### 5.18 The kitchen's last call and its close (#1837, proposed, recommended default "ultima-llamada")
 
 Stopping the kitchen at closing was "Agotar" dish by dish (about 78 taps for the demo menu) and the
 floor was never told. Now the kitchen of a location has one state, `KitchenState`: `open`,
