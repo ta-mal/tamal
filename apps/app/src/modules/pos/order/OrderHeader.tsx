@@ -12,6 +12,12 @@ interface OrderHeaderProps {
   onBack: () => void;
   /** The chips are gone (the first send): the count of people is folded into the title (5.1). */
   foldGuests?: boolean;
+  /**
+   * TM-2172: the folded count can be changed (an open table order, a seller): the "4 pers." of
+   * the title opens the guests sheet, and with no count a dashed "+ Personas" chip does. Left
+   * out: plain text, no chip.
+   */
+  onGuests?: (() => void) | undefined;
   headingLevel: 1 | 2;
   /** #1246: the optional name chip of an order with no table; left out: no chip. */
   nameChip?: { name: string | null; onOpen: () => void } | undefined;
@@ -38,6 +44,7 @@ export function OrderHeader({
   fallbackTitle,
   onBack,
   foldGuests = false,
+  onGuests,
   headingLevel,
   nameChip,
   pickup,
@@ -49,6 +56,7 @@ export function OrderHeader({
 }: OrderHeaderProps) {
   const Title = headingLevel === 1 ? 'h1' : 'h2';
   const people = foldGuests && order?.guests != null ? ` · ${S.pos.guests(order.guests)}` : '';
+  const dineIn = order?.table_id != null;
   return (
     <header
       className={`pos-order-head${nameChip?.name != null ? ' has-name' : ''}${pickup != null ? ' has-pickup' : ''}`}
@@ -58,8 +66,41 @@ export function OrderHeader({
         <Icon name="back" />
         <span>{S.pos.orderScreen.back}</span>
       </button>
-      <Title>{order === null ? fallbackTitle : orderTitle(order) + people}</Title>
+      <Title className={onGuests !== undefined && people !== '' ? 'pos-title-split' : undefined}>
+        {order === null ? (
+          fallbackTitle
+        ) : onGuests !== undefined && people !== '' ? (
+          <>
+            {/* The name is cut with "…" when the bar is tight; the count never is (TM-2172). */}
+            <span className="pos-title-text">{orderTitle(order)}</span>
+            <button
+              type="button"
+              className="pos-title-people"
+              disabled={pending}
+              title={S.pos.orderScreen.guestsSheet.change}
+              onClick={onGuests}
+            >
+              {people.trim()}
+            </button>
+          </>
+        ) : (
+          orderTitle(order) + people
+        )}
+      </Title>
       {order !== null && <small className="pos-folio">{order.folio}</small>}
+      {onGuests !== undefined && foldGuests && order !== null && dineIn && order.guests == null && (
+        // TM-2172: no count was set before the first send: a dashed chip, as "Nota de mesa" is.
+        <button
+          type="button"
+          className="pos-guests-chip"
+          disabled={pending}
+          title={S.pos.orderScreen.guestsSheet.add}
+          onClick={onGuests}
+        >
+          <Icon name="users" />
+          <span>{S.pos.orderScreen.guestsSheet.add}</span>
+        </button>
+      )}
       {nameChip !== undefined && (
         // #1328: a pencil is "the name" and two arrows are "move or join", each with its words as
         // its name and as a tip, so the two never read alike when the bar shows only icons.
