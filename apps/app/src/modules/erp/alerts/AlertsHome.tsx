@@ -14,6 +14,7 @@ import { alertsAt, opens, pendingIn, tell } from './alerts';
 import './alerts.css';
 import { ALERTS_ES as T } from './alertsStrings';
 import { SoldOutAlerts } from './SoldOutAlerts';
+import { DoubleChargeAlerts } from '../../pos/DoubleChargeList';
 
 const ICONS: Record<Alert['kind'], IconName> = {
   low_stock: 'boxOpen',
@@ -233,6 +234,8 @@ export function AlertsHome({
             </details>
           )}
           <SoldOutAlerts api={api} place={place} />
+          {/* TM-2151: checks charged twice, from the bills this tablet holds */}
+          <DoubleChargeAlerts />
         </div>
       )}
       {shown !== undefined && (
