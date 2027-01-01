@@ -91,6 +91,16 @@ test('120 typed characters: the counter, "Nota llena", one tap to the table note
     const overflow = `${first}${rest}`.slice(80) + 'e'.repeat(20);
     await expect(chip).toHaveText(`Silla para bebé, ${overflow}`);
 
+    // Text that waits again is guarded again: the first Escape keeps the sheet, the tap moves it.
+    await field.click();
+    await field.press('End');
+    await field.pressSequentially('z');
+    await expect(full).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeVisible();
+    await full.click();
+    await expect(chip).toHaveText(`Silla para bebé, ${overflow}, z`);
+
     await sheet.locator('button[type="submit"]').click();
     await expect(sheet).toBeHidden();
     const order = page.getByRole('region', { name: 'Pedido', exact: true });

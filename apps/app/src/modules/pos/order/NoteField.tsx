@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { S } from '../../../strings';
 import { countShown, moveOverflow, typeNote } from './noteParts';
 
@@ -19,8 +19,11 @@ export const spillId = (id: string) => `${id}-spill`;
  */
 export function useCloseGuard(held: boolean, id: string, onClose: () => void): () => void {
   const warned = useRef(false);
-  return () => {
+  // Once the text moved, the next text that waits is warned about again.
+  useEffect(() => {
     if (!held) warned.current = false;
+  }, [held]);
+  return () => {
     if (held && !warned.current) {
       warned.current = true;
       document.getElementById(spillId(id))?.focus();
