@@ -254,6 +254,12 @@ export const paper = {
     openOrders: (count: number, due: string) => `Mesas abiertas: ${count} · ${due} pendientes`,
     openOrderPaid: (paid: string, total: string) => `Cobrado ${paid} de ${total}`,
     openOrdersNote: 'Su venta cuenta en el corte en que se cierren.',
+    // DECISION (proposed, recommended default, 2026-12-29, #2168): the closed bills that still
+    // owe (a dish rung after the bill was charged, a take-out handed out unpaid), after the open
+    // tables.
+    owingOrders: (count: number, due: string) => `Cuentas cerradas con saldo: ${count} · ${due}`,
+    owingHandedOut: 'Entregada sin cobrar',
+    owingOrdersNote: 'Ya cuentan en la venta; falta cobrarlas.',
     paidOnOpenOrders: 'Cobros a cuenta de mesas abiertas',
     closedSales: 'Ventas de cuentas cerradas',
     taxClosedSales: 'IVA de cuentas cerradas',
