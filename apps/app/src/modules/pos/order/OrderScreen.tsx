@@ -71,6 +71,7 @@ import { releasedOn, releasedOverALine, undoDishes } from '../../../local/releas
 import { orderTitle } from '../orders';
 import type { ReleasedNotice } from '../ReleasedToast';
 import { AddedToast, type AddedNotice } from './AddedToast';
+import { JoinedToast, type JoinedNotice } from './JoinedToast';
 import { checkPickable, newDishCheck, seatHome } from '../../../local/activeCheck';
 import { rowWhere } from './checkNames';
 import { repeatNotice } from './rounds';
@@ -218,6 +219,10 @@ export function OrderScreen({
   const { catalog } = useLocalCatalog();
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
+  const [joined, setJoined] = useState<JoinedNotice | null>(null);
+  const clearJoined = useCallback(() => {
+    setJoined(null);
+  }, []);
   const [paying, setPaying] = useState(target.pay === true);
   const [splitting, setSplitting] = useState(target.split === true);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
@@ -1853,6 +1858,8 @@ export function OrderScreen({
             // The screen follows the dishes: the bill that stays has them now (this one, when it
             // had a payment and the other joined into it, #1996).
             setOrderId(target.id);
+            // TM-2197: a join has no Deshacer, and the toast says so.
+            setJoined({ from: orderTitle(source), to: orderTitle(target) });
           }}
         />
       )}
@@ -2050,6 +2057,7 @@ export function OrderScreen({
           setSheet(null);
         }}
       />
+      <JoinedToast notice={joined} onGone={clearJoined} />
       <AddedToast
         // Gone with its line: once it is sent (or taken off), "Otro extra" has nothing to change.
         notice={

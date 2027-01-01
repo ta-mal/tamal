@@ -1903,7 +1903,15 @@ export const S = {
       noOthers: 'No hay otras cuentas abiertas.',
       // #1327: with a manager's PIN to type, the chosen order stands alone so the keys fit.
       mergeChange: 'Elegir otra cuenta',
+      // The button's name for screen readers; its words are `mergeYes` (TM-2197).
       mergeConfirm: (name: string) => `Unir con ${name}`,
+      // DECISION (proposed, recommended default, 2026-12-29, TM-2197, waiter loop r141): a join
+      // has no Deshacer, so the pair is named before the button and the toast says it again.
+      mergeAsk: (first: string, second: string) =>
+        `¿Unir ${first} con ${second}? No se puede deshacer.`,
+      mergeYes: 'Unir',
+      mergeCancel: 'Cancelar',
+      joinedToast: (from: string, to: string) => `${from} pasó a ${to}. Unir no se puede deshacer.`,
       // DECISION (proposed, recommended default "unir-con-cobros", 2026-12-28, #1996): a bill
       // with a payment stays and the other bill joins into it; a payment never moves.
       mergeHintStays:
