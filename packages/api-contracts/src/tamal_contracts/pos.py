@@ -760,7 +760,7 @@ wrong, it was dropped. Another code is stored as sent and printed as it is."""
 CHANGE_EXTRAS_REASON: Final = "cambio_extras"
 """Since #1831 (proposed, recommended default "cambiar-extras"): the reason code of the
 void "Cambiar extras" writes on a sent dish, next to the line of the same dish and quantity with
-the new extras (section 5.16; `tamal_pos_core.voided_qty.change_of` finds that line by its facts,
+the new extras (section 5.21; `tamal_pos_core.voided_qty.change_of` finds that line by its facts,
 not by this code). The corte lists such a void only when the price went down."""
 
 REFUND_REASONS = ("no_llego", "calidad", "cobro_de_mas", "otro")

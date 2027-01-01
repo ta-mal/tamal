@@ -2585,7 +2585,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      price it gets the discount again, with a manager's proof for the new line (section 5.7).
    - **of a line a station received**: void it, which needs the permission, and add another
      without `replaces_line_id`. Since #1831 (proposed) a change of only the options
-     of such a line ("Cambiar extras") is the void and the new line of section 5.16: it needs
+     of such a line ("Cambiar extras") is the void and the new line of section 5.21: it needs
      the permission only when the price goes down.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
      permission and is not counted as a void.
@@ -4329,7 +4329,7 @@ has not gone yet.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
 
-### 5.16 Cambiar extras on a sent dish (#1831, proposed, recommended default "cambiar-extras")
+### 5.21 Cambiar extras on a sent dish (#1831, proposed, recommended default "cambiar-extras")
 
 A guest drops the avocado (+$20) from a dish the kitchen already has. "Rehacer" never changes the
 price, so the change of extras is its own action, made only of facts rule 2 of section 5.3 already
