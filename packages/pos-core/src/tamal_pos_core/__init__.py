@@ -30,6 +30,7 @@ from tamal_pos_core.kitchen_recall import (
     line_stations,
     recalled_ready_events,
 )
+from tamal_pos_core.kitchen_tickets import ticket_lines
 from tamal_pos_core.merge import (
     Merged,
     merge_cash_movement,
@@ -106,5 +107,6 @@ __all__ = [
     "standing_count",
     "standing_float",
     "table_allergy",
+    "ticket_lines",
     "values_of",
 ]

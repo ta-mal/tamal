@@ -169,12 +169,12 @@ def test_a_whole_courtesy_on_the_corte_is_unchanged() -> None:
 
 
 def test_the_gringa_paid_for_is_refunded_at_its_whole_price() -> None:
-    """A dish refund takes the units paid for first: the free one gives back nothing."""
+    """A dish refund takes the units paid for first; the free one is never offered (#1750)."""
     doc = _closed_with(_comp(1, by=MANAGER))
     assert refund_amount(doc, [(GRINGAS.id, Decimal(1))]) == 8500
-    assert refund_amount(doc, [(GRINGAS.id, Decimal(2))]) == 8500
+    assert refund_amount(doc, [(GRINGAS.id, Decimal(2))]) is None
     whole = _closed_with(_comp(None, by=MANAGER))
-    assert refund_amount(whole, [(GRINGAS.id, Decimal(1))]) == 0
+    assert refund_amount(whole, [(GRINGAS.id, Decimal(1))]) is None
 
 
 def test_a_free_unit_shares_nothing_of_odd_centavos() -> None:

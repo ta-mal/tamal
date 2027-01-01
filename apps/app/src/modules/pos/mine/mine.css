@@ -51,6 +51,17 @@
   color: var(--muted-foreground);
   font-size: 14px;
 }
+/* TM-2108: the switch for the ready chime; a 44 px row so a thumb finds it */
+.mine-alert-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 44px;
+}
+.mine-alert-row input {
+  inline-size: 24px;
+  block-size: 24px;
+}
 /* #1576: what of her money is hers, one line each, read at a glance under the hand-in */
 .mine-hand-in h3 .mine-hint {
   display: block;

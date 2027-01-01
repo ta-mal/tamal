@@ -14,7 +14,10 @@ document, so any order of arrival ends the same.
   (`Discount.qty`, #1744, proposed) are worth nothing and come last: `net` is shared by the units
   paid for, which a refund takes first.
 - **Over** (`standing_refunds`): a refund that names an unknown, voided or replaced dish, more of
-  a dish than is left of it, an unknown or reversed payment, more than is left on its payment
+  a dish than is left of it, a unit a courtesy freed (#1750, proposed, `takes_free`: a line made
+  free whole, or one past the units paid for; the rule gives it nothing, and unless it is over
+  for another reason too it still uses up the units paid for it covers), an unknown or reversed
+  payment, more than is left on its payment
   (amount plus tip, less the earlier refunds on it), a tip that is not the payment's whole tip
   (or one already given back), or an `amount` that is not the rule's. It is stored and counted as
   given (the money went); `refunds_off` makes the order `sync_conflict`, for a person.
@@ -42,6 +45,7 @@ from pydantic import ValidationError
 from tamal_contracts.money import counts, courtesy_units
 from tamal_contracts.pin import instant_ms
 from tamal_contracts.pos import (
+    DiscountKind,
     DishRefund,
     DishRefundData,
     Order,
@@ -58,13 +62,35 @@ counted on the bill, but no drawer's corte lists it."""
 
 @dataclass(frozen=True)
 class LineFact:
-    """What the rule reads of a line: its quantity, its `amounts.net`, whether it counts, and how
-    many of its units a courtesy freed (`Discount.qty`, #1744; 0 when none or the whole line)."""
+    """What the rule reads of a line: its quantity, its `amounts.net`, whether it counts, how
+    many of its units a courtesy freed (`Discount.qty`, #1744; 0 when none or the whole line),
+    and whether a courtesy freed the whole line (`comped`, #1750)."""
 
     qty: Decimal
     net: int
     live: bool
     free: int = 0
+    comped: bool = False
+
+
+def takes_free(line: LineFact, done: Decimal, qty: Decimal) -> bool:
+    """#1750 (proposed, "devolver-sin-cortesia"): `qty` of `line`, after `done` of it was
+    refunded, names a unit a courtesy freed: any of a line made free whole, or one past the
+    units paid for (a refund takes those first). It cost the guest nothing: the tablet never
+    offers it, and a refund that names it is over (stored and flagged, never refused)."""
+    if line.comped:
+        return True
+    return line.free > 0 and done + qty > line.qty - line.free
+
+
+def _paid_part(line: LineFact, done: Decimal, qty: Decimal) -> Decimal:
+    """Of `qty` of `line` after `done`, the units paid for it covers (skeptic review round 1):
+    a refund that also names a freed unit still uses them up, so they are never given back twice
+    (a 0.29.0 tablet wrote "2 of 2" for a line with 1 free, honest then)."""
+    if not takes_free(line, done, qty):
+        return qty
+    paid = Decimal(0) if line.comped else line.qty - line.free
+    return max(Decimal(0), min(qty, paid - done))
 
 
 @dataclass(frozen=True)
@@ -132,13 +158,15 @@ def work_out(
 ) -> list[Worked]:
     """Each refund's amount by the rule and whether it went over, in the order of (`at_ms`, id).
     What a refund that went over asked of a dish is not taken from that dish, so a later honest
-    one still finds it; its money is taken from its payment (it was given back).
+    one still finds it; its money is taken from its payment (it was given back). #1750: one over
+    only because it names a freed unit still takes the units paid for it covers.
 
     #1851 (proposed, "devolver-toda"): the parts of one "Devolver toda la cuenta" (the same
     `whole`) are one refund, worked out where its first part falls: every part names the same
     dishes (else all are over), the dishes are taken once, each part's money is checked on its
     own payment, and their `amount`s add up to the dishes' worth. If one part is over, all are,
-    and none of the dishes is taken; each part's `computed` is the dishes' worth."""
+    and none of the dishes is taken (unless, #1750, a freed unit is the only reason); each
+    part's `computed` is the dishes' worth."""
     return _work(lines, payments, asked).worked
 
 
@@ -184,6 +212,7 @@ def _work(
     for group in _groups(asked):
         lead = group[0]
         over = not all(_same_dishes(r.items, lead.items) for r in group)
+        free = False
         computed = 0
         took: dict[str, Decimal] = {}
         shares: list[tuple[str, Decimal, int]] = []
@@ -191,12 +220,14 @@ def _work(
             line = lines.get(line_id)
             before = done.get(line_id, Decimal(0)) + took.get(line_id, Decimal(0))
             share = None if line is None else unit_share(line, before, qty)
-            if share is None:
+            if line is None or share is None:
                 over = True
                 continue
             computed += share
             shares.append((line_id, qty, share))
-            took[line_id] = took.get(line_id, Decimal(0)) + qty
+            # #1750: the rule gives only what the units paid for are worth
+            free = free or takes_free(line, before, qty)
+            took[line_id] = took.get(line_id, Decimal(0)) + _paid_part(line, before, qty)
         for r in group:
             pay = payments.get(r.payment_id)
             if pay is None:
@@ -215,7 +246,8 @@ def _work(
             for line_id, qty in took.items():
                 done[line_id] = done.get(line_id, Decimal(0)) + qty
         worked.extend(
-            Worked(id=r.id, computed=computed, over=over, shares=tuple(shares)) for r in group
+            Worked(id=r.id, computed=computed, over=over or free, shares=tuple(shares))
+            for r in group
         )
     return Ledger(worked=worked, done=done, left=left, tips_back=frozenset(tips_back))
 
@@ -277,6 +309,7 @@ class DayRefund:
     """The business date it falls on."""
 
 
+# TODO: #1785 a courtesy on the whole order frees every line too: read it as `comped`.
 def _facts(order: Order) -> tuple[dict[str, LineFact], dict[str, PaymentFact]]:
     lines = {
         str(line.id): LineFact(
@@ -284,6 +317,9 @@ def _facts(order: Order) -> tuple[dict[str, LineFact], dict[str, PaymentFact]]:
             net=line.amounts.net,
             live=counts(line),
             free=courtesy_units(line.discount, line.qty) or 0,
+            comped=line.discount is not None
+            and line.discount.kind is DiscountKind.courtesy
+            and courtesy_units(line.discount, line.qty) is None,
         )
         for line in order.lines
     }
@@ -363,16 +399,18 @@ def refunds_off(order: Order) -> bool:
 
 def refund_amount(order: Order, items: Sequence[tuple[UUID, Decimal]]) -> int | None:
     """What a new refund of `items` is worth on `order` after its standing refunds (a device asks
-    this before it writes one), or None when the dishes do not allow it. #1851: the dishes of a
-    whole-bill refund count once, not once per part (`ledger`)."""
+    this before it writes one), or None when the dishes do not allow it, or when they name a
+    unit a courtesy freed (#1750). #1851: the dishes of a whole-bill refund count once, not once
+    per part (`ledger`)."""
     lines, _ = _facts(order)
     done = dict(ledger(order).done)
     total = 0
     for line_id, qty in items:
         key = str(line_id)
         line = lines.get(key)
-        share = None if line is None else unit_share(line, done.get(key, Decimal(0)), qty)
-        if share is None:
+        before = done.get(key, Decimal(0))
+        share = None if line is None else unit_share(line, before, qty)
+        if share is None or (line is not None and takes_free(line, before, qty)):
             return None
         total += share
         done[key] = done.get(key, Decimal(0)) + qty

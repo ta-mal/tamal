@@ -11,6 +11,7 @@ import {
 } from '../modules/pos/order/allergy';
 import { partLine, partStationsOf } from './comboParts';
 import { remadeLine } from './corteRemakes';
+import { bySend, ticketLines } from './firstSends';
 import type { LineMove } from './kitchenMoves';
 import { movesOf, namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
@@ -610,20 +611,28 @@ export function kitchenTickets(
       const move = moves.get(id);
       return move !== undefined && move.stationId !== stationId;
     };
-    const sentEvents = (order.events ?? [])
-      .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
-      .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
     const sentHere = new Set<unknown>(
-      sentEvents.flatMap((event): unknown[] =>
-        Array.isArray(event.data?.line_ids) ? (event.data.line_ids as unknown[]) : [],
-      ),
+      (order.events ?? [])
+        .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
+        .flatMap((event): unknown[] =>
+          Array.isArray(event.data?.line_ids) ? (event.data.line_ids as unknown[]) : [],
+        ),
     );
+    // TM-2126: a dish two tablets sent is drawn once, by its station's earliest send; a send
+    // with nothing new is no ticket and makes no later one an "Adición".
+    // TODO: #2136 draw only among sends inside the window (a far-behind clock hides the dish).
+    const drawn = ticketLines(order, (event) => stationOf(event, stations));
+    const sentEvents = (order.events ?? [])
+      .filter(
+        (event) =>
+          event.kind === 'sent' &&
+          stationOf(event, stations) === stationId &&
+          (drawn.get(event.id)?.length ?? 0) > 0,
+      )
+      .sort(bySend);
     sentEvents.forEach((event, index) => {
       if (Date.parse(event.at) < since) return;
-      const listed = event.data?.line_ids;
-      const ids = Array.isArray(listed)
-        ? listed.filter((id): id is string => typeof id === 'string' && !movedAway(id))
-        : [];
+      const ids = (drawn.get(event.id) ?? []).filter((id) => !movedAway(id));
       // TM-1960: a voided dish is not waited for while another dish of the ticket is live.
       const named = new Set(readyIdsOf(order, ids));
       const open = ids.filter((id) => !replaced.firstTickets.has(id) && named.has(id));

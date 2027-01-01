@@ -47,6 +47,28 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* TM-2122: the "Listo" / "Deshacer" notice floats over the bottom of the screen, one at a time,
+   so the tickets never move under the cook's thumb. A phone's tab bar is at the bottom: the
+   pill sits over it (as the other POS notices, floor.css). */
+.cocina-toasts {
+  position: fixed;
+  inset: auto 16px 16px 16px;
+  z-index: 40;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.cocina-toasts .cocina-undo {
+  pointer-events: auto;
+  max-inline-size: 100%;
+  min-block-size: 56px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+@media (max-width: 599px) {
+  .cocina-toasts {
+    inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
+  }
+}
 .cocina-undo {
   display: flex;
   align-items: center;
@@ -102,7 +124,8 @@
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 12px;
   margin: 0;
-  padding: 0;
+  /* TM-2122: the bottom ticket's "Listo" can be scrolled above the floating pill. */
+  padding: 0 0 96px;
   list-style: none;
 }
 .cocina-ticket {
@@ -460,7 +483,11 @@
 .cocina-ready {
   /* #1924: bottom of the ticket, and stuck to the screen's bottom while a tall ticket scrolls. */
   position: sticky;
-  inset-block-end: 8px;
+  /* TM-2122: 80 px of room under it for the floating "Deshacer" pill, so the stuck "Listo" is never
+     under the pill and does not move when the pill comes. From 600 px wide the pill is 72 px from
+     the screen's bottom; on a phone it sits above the tab bar, which is outside this scroll area.
+     The last ticket is never lifted: .cocina-list keeps 96 px of padding under it. */
+  inset-block-end: 80px;
   margin-block-start: auto;
   box-shadow: 0 0 0 6px var(--card);
   min-block-size: 64px;
@@ -499,6 +526,9 @@
   background: var(--muted);
   color: var(--foreground);
   font-variant-numeric: tabular-nums;
+}
+.cocina-listas-count[data-empty='true'] {
+  visibility: hidden;
 }
 .cocina-listas-chip[aria-pressed='true'] .cocina-listas-count {
   background: var(--primary-foreground);

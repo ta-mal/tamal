@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Asked, AskedAny, Authority } from '../../../pin/authority';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import { readClock } from '../../../pin/throttle';
+import { nextWaitLine } from '../../../screens/forgotPin';
 import { S } from '../../../strings';
 import { messageOf } from '../useOrderActions';
 
@@ -28,8 +29,12 @@ export function useManagerPin(
   const [message, setMessage] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
   const [waitUntil, setWaitUntil] = useState(0);
+  // #2190: what one more wrong PIN would cost; said once the lock has ended.
+  const [nextMs, setNextMs] = useState(0);
   const [now, setNow] = useState(Date.now());
   const digits = useRef<number[]>([]);
+  // Who is picked now: an answer about the person picked before is dropped (#2190).
+  const pickedNow = useRef<PosStaff | null>(manager);
   const waitMs = Math.max(0, waitUntil - now);
   const anyone = byPin && manager === null;
   const ready = formReady && (manager !== null || anyone);
@@ -83,12 +88,19 @@ export function useManagerPin(
     digits.current = [];
     setTyped(0);
     setMessage(null);
+    setNextMs(0);
+    pickedNow.current = manager;
     if (manager === null && !anyone) return;
     let stopped = false;
     void (manager === null ? authority.waitOfAny() : authority.waitOf(manager)).then((left) => {
       if (stopped) return;
       startWait(Date.now(), left);
     });
+    void (manager === null ? authority.nextWaitOfAny() : authority.nextWaitOf(manager)).then(
+      (next) => {
+        if (!stopped) setNextMs(next);
+      },
+    );
     return () => {
       stopped = true;
     };
@@ -98,6 +110,12 @@ export function useManagerPin(
     async (entered: number[]) => {
       if (manager === null && !anyone) return;
       setBusy(true);
+      const refreshNext = async () => {
+        const next = await (manager === null
+          ? authority.nextWaitOfAny()
+          : authority.nextWaitOf(manager));
+        if (pickedNow.current === manager) setNextMs(next);
+      };
       try {
         const asked: Asked | AskedAny =
           manager === null
@@ -111,10 +129,12 @@ export function useManagerPin(
         } else if (asked.kind === 'blocked') {
           startWait(readClock().wall, asked.waitMs);
           setMessage(null);
+          await refreshNext();
         } else if (asked.kind === 'wrong') {
           setShake(true);
           startWait(Date.now(), asked.waitMs);
           setMessage(asked.waitMs > 0 ? null : S.lock.wrong(asked.triesLeft));
+          await refreshNext();
         } else if (who === null) {
           asked.keys.proofKey.fill(0);
         } else {
@@ -170,7 +190,8 @@ export function useManagerPin(
     padSize,
     typed,
     busy,
-    message,
+    // #2190: once a lock has ended and nothing else is said, what one more wrong PIN costs.
+    message: message ?? (waitMs === 0 ? nextWaitLine(nextMs) : null),
     shake,
     waitMs,
     onDigit,
