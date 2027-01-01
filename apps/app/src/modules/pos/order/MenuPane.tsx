@@ -513,7 +513,7 @@ export function MenuPane({
                   setQuery('');
                 }}
               >
-                {S.pos.menu.topSellers} <small>{top.length}</small>
+                {S.pos.menu.topSellers} <small>{top.filter(isAvailable).length}</small>
               </button>
             )}
             {sections.map((section) => (

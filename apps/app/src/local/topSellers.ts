@@ -57,9 +57,25 @@ export async function readTopSellersOfDay(db: LocalDb, tabletNowMs: number): Pro
         );
   if (start !== null) {
     const ranked = await rankSold(db, start - TOP_SELLERS_DAYS * 86_400_000, start);
-    if (ranked.length > 0) return ranked;
+    if (ranked.length > 0) return withNewToday(ranked, await rankSold(db, start, null));
   }
   return readTopSellers(db, nowMs);
+}
+
+/** TM-2248: at most this many dishes new today hold a place of the tab's `TOP_SELLERS_SHOWN`. */
+const NEW_TODAY_MAX = 3;
+
+/**
+ * TM-2248 (waiter loop r146, proposed, recommended default): a dish with no sale in the 14 days
+ * before today (a new dish, tonight's special) that has sold today goes at the end of the tab, the
+ * one sold most today first, so it is one tap from its second ring on. The dishes ranked by the
+ * 14 days keep their order (#1770); the new ones take at most three of the tab's places.
+ */
+function withNewToday(history: string[], today: string[]): string[] {
+  const known = new Set(history);
+  const fresh = today.filter((id) => !known.has(id)).slice(0, NEW_TODAY_MAX);
+  if (fresh.length === 0) return history;
+  return [...history.slice(0, TOP_SELLERS_SHOWN - fresh.length), ...fresh];
 }
 
 async function rankSold(db: LocalDb, sinceMs: number, beforeMs: number | null): Promise<string[]> {
