@@ -28,6 +28,7 @@ from test_recount_pin_175 import (
     ctx,
     merged,
     recount,
+    recount_proof,
 )
 
 from tamal_contracts import pos as p
@@ -127,6 +128,21 @@ def test_the_self_recount_stays_stood_after_a_second_manager_is_hired() -> None:
     assert standing_count(again) == RECOUNTED
     assert again.flags == []
     assert len(recounted_alone(again)) == 1
+
+
+def test_a_stood_self_recount_with_a_masked_reason_is_not_taken_for_a_new_one() -> None:
+    """#912: the server keeps the reason masked and the tablet sends it as typed; sent again after
+    a second manager is hired, it is the same close, never refused."""
+    typed = own()
+    assert typed.close is not None
+    with_card = typed.close.model_copy(update={"recount_reason": "Tarjeta 4242 4242 4242 4242"})
+    signed = with_card.model_copy(update={"authorization_proof": recount_proof(MANAGER, with_card)})
+    pushed = typed.model_copy(update={"close": signed})
+    after = merged(closed(MANAGER), pushed, alone(21))
+    assert standing_count(after) == RECOUNTED
+    again = merge_shift(after, pushed, with_second_manager(40))
+    assert again.result.outcome is not PushOutcome.rejected
+    assert again.document is not None and standing_count(again.document) == RECOUNTED
 
 
 def test_the_two_manager_path_is_unchanged() -> None:

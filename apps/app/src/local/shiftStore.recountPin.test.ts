@@ -194,6 +194,26 @@ describe("the closer's recount needs another manager's PIN (#175)", () => {
     expect(doc.close).toEqual(closed.close);
     expect(doc.close?.counted_cash).toBe(50000);
     expect(await readRecountBlock(db, closed.id)).toBe('recount_refused_second');
+    // nothing waits for the server any more: pulls bring its copy again (a manager's fix)
+    expect(await db.query(`SELECT 1 FROM shift_pending WHERE shift_id = ?`, [closed.id])).toEqual(
+      [],
+    );
+    // her own PIN again is refused on the tablet, in the same words
+    await expect(
+      as(MAYA).recount(closed.id, {
+        counted: AGAIN,
+        reason: REASON,
+        approval: { staffId: MAYA.id, keys: keysOf(), alone: true },
+      }),
+    ).rejects.toMatchObject({ code: 'recount_refused_second' });
+    // the two-manager path is open: Luis allows it, and the notice goes
+    const byLuis = await as(MAYA).recount(closed.id, {
+      counted: AGAIN,
+      reason: REASON,
+      approval: { staffId: LUIS.id, keys: keysOf() },
+    });
+    expect(byLuis.close?.authorized_by).toBe(LUIS.id);
+    expect(await readRecountBlock(db, closed.id)).toBe('shift_unsent');
   });
 
   it("a manager counting another person's shift needs no second PIN, as before", async () => {

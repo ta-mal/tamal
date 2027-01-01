@@ -866,11 +866,6 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         stored is not None and stored.location_id != ctx.location_id
     ):
         return Merged(None, _rejected(PushEntity.shift, pushed.id, _WRONG, _OTHER_LOCATION))
-    if refuses_self_recount(stored, pushed, ctx):
-        # TM-2264 (proposed, "recuento-marcado"): the closer allowed her own recount while her
-        # location has another person with a PIN who may reopen (the server's records, never the
-        # tablet's): refused before anything is stored; a manager's act, not a sale.
-        return Merged(None, _rejected(PushEntity.shift, pushed.id, _SECOND, _SECOND_MANAGER))
     # `received`, `recount` and `resolution` are the server's, like flags: what a device sends
     # is ignored.
     pushed = pushed.model_copy(update={"received": [], "recount": None, "resolution": None})
@@ -884,6 +879,12 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     if stored is not None:
         stored, held_one = redact_shift_texts(stored)
         redacted = redacted or held_one
+    if refuses_self_recount(stored, pushed, ctx):
+        # TM-2264 (proposed, "recuento-marcado"): the closer allowed her own recount while her
+        # location has another person with a PIN who may reopen (the server's records, never the
+        # tablet's): refused before anything is stored; a manager's act, not a sale. Both sides
+        # masked first (#912), so a close the server holds is never taken for a new one.
+        return Merged(None, _rejected(PushEntity.shift, pushed.id, _SECOND, _SECOND_MANAGER))
     flags: set[SyncFlag] = set()
     if redacted:
         flags.add(SyncFlag.reference_redacted)

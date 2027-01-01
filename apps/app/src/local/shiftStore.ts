@@ -18,7 +18,7 @@ import {
   proveRecountAuthorization,
 } from '../pin/pinCrypto';
 import { closerOf, recountNeedsManager } from './recountPin';
-import { recountBeforeKey } from './cashOutbox';
+import { recountBeforeKey, recountRefusedKey } from './cashOutbox';
 import { type Actor, PosError } from './orderDocs';
 import { readState, serially, writable } from './orderStore';
 import {
@@ -337,6 +337,10 @@ export async function readLastClosedShift(db: LocalDb, deviceId: string): Promis
  * (`shift_unsent`), the server refused it (`shift_refused`), or the server says this tablet is not
  * paired to the shift's location (`shift_misplaced`, it keeps waiting for a pairing fix). Null:
  * the server holds it.
+ *
+ * TM-2264: `recount_refused_second` is a notice, not a block: the server refused the closer's own
+ * recount (another manager with a PIN is here) and the tablet put the first count back
+ * (`cashOutbox.settleCash`). Only her own PIN is refused again; another manager's still works.
  */
 export async function readRecountBlock(
   db: LocalDb,
@@ -345,8 +349,13 @@ export async function readRecountBlock(
   const [row] = await db.query(`SELECT refused, misplaced FROM shift_pending WHERE shift_id = ?`, [
     shiftId,
   ]);
-  if (row === undefined) return null;
-  // TM-2264: the server found another manager with a PIN here and kept the first count
+  if (row === undefined) {
+    const [said] = await db.query(`SELECT 1 FROM local_state WHERE key = ?`, [
+      recountRefusedKey(shiftId),
+    ]);
+    return said === undefined ? null : 'recount_refused_second';
+  }
+  // a refusal kept on the row (no shift was kept to put back): the server kept the first count
   if (String(row.refused ?? '').startsWith(`${SECOND_MANAGER}:`)) return 'recount_refused_second';
   if (row.refused != null) return 'shift_refused';
   return row.misplaced == null ? 'shift_unsent' : 'shift_misplaced';
@@ -983,7 +992,12 @@ export function createShiftCommands(
     // #1105: these two texts also say "ask a manager"; a person who may reopen gets their own.
     const suffix = staff.permissions.includes('pos.reopen') ? '_manager' : '';
     if (blocked === 'recount_refused_second') {
-      throw new PosError(blocked, 'the server found another manager who must allow the recount');
+      // TM-2264: after the first count was put back only her own PIN is refused again; a refusal
+      // still on its row (nothing was put back) is never sent again, like `shift_refused`
+      const [waiting] = await db.query(`SELECT 1 FROM shift_pending WHERE shift_id = ?`, [shiftId]);
+      if (waiting !== undefined || approver?.staffId === closer) {
+        throw new PosError(blocked, 'the server found another manager who must allow the recount');
+      }
     }
     if (blocked === 'shift_refused') {
       // A refused row is never sent again: waiting would not help.
@@ -995,7 +1009,7 @@ export function createShiftCommands(
         'the server says this tablet is not paired here',
       );
     }
-    if (blocked !== null) {
+    if (blocked !== null && blocked !== 'recount_refused_second') {
       throw new PosError('shift_unsent', 'the shift has not reached the server yet');
     }
     const close = counted.close;
@@ -1021,6 +1035,8 @@ export function createShiftCommands(
         sql: `INSERT OR REPLACE INTO local_state (key, value) VALUES (?, ?)`,
         params: [recountBeforeKey(shiftId), String(row?.doc)],
       },
+      // a new recount goes: what the server said of the one before no longer applies
+      { sql: `DELETE FROM local_state WHERE key = ?`, params: [recountRefusedKey(shiftId)] },
       ...saveShift(counted, now),
     ]);
     notifyWrite();

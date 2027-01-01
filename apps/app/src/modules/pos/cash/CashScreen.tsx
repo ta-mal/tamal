@@ -1305,7 +1305,8 @@ function Closed({
         <button
           type="button"
           className="btn btn-outline btn-pos"
-          disabled={block !== null || nobody}
+          // TM-2264: after the server refused her own recount another manager's PIN still works
+          disabled={(block !== null && block !== 'recount_refused_second') || nobody}
           aria-describedby={nobody && block == null ? nobodyId : undefined}
           onClick={() => {
             setRecounting(true);
