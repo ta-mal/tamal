@@ -203,7 +203,7 @@ export interface KitchenTicketView {
    * #1883: `note`, the table's note, shows at the top of the ticket. #1903: `assigned_to`, the
    * waiter "Avisar al mesero" names.
    */
-  order: Pick<Order, 'channel' | 'table_label' | 'name' | 'note' | 'assigned_to'>;
+  order: Pick<Order, 'channel' | 'table_label' | 'name' | 'note' | 'folio' | 'assigned_to'>;
   stationId: string;
   /** When "Enviar" was tapped (ISO). */
   sentAt: string;

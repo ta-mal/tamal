@@ -387,6 +387,9 @@
     width: 100%;
   }
 }
+.manager .btn {
+  min-height: 48px;
+}
 
 .manager-note {
   grid-column: 1 / -1;
@@ -472,42 +475,8 @@
   color: var(--muted-foreground);
   font-size: 14px;
 }
-.menu-row-price {
-  flex: none;
-  font: 600 16px var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
 .menu-toolbar .btn {
   white-space: nowrap;
-}
-/* #1967: the "Agotados (N)" chip, and a sold-out row with its own "Volver a disponible". */
-.menu-out-chip {
-  min-height: 44px;
-  justify-self: start;
-  padding: 0 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--foreground);
-  font: 600 15px var(--font-sans, inherit);
-  cursor: pointer;
-}
-.menu-out-chip[aria-pressed='true'] {
-  border-color: var(--selected);
-  background: var(--selected);
-  color: var(--selected-foreground);
-}
-.menu-out-chip:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.menu-out-who {
-  color: var(--muted-foreground);
-  font-size: 14px;
-}
-.menu-out-back {
-  width: calc(100% - 28px);
-  margin: 0 14px 12px;
 }
 /* Inside the section's own card the form needs no second box; beside the list it lifts. */
 .menu-form {
@@ -539,37 +508,6 @@
 .menu-form-actions .menu-archive {
   margin-left: auto;
   color: var(--destructive);
-}
-/* The menu's two screens: dishes and modifier groups. */
-.menu-tabs {
-  display: flex;
-  max-width: 100%;
-  overflow-x: auto; /* a 360 px phone: the tabs scroll, the page does not */
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--muted);
-  justify-self: start;
-}
-.menu-tab {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: calc(var(--radius-md) - 2px);
-  background: transparent;
-  color: var(--muted-foreground);
-  font: 600 15px var(--font-sans, inherit);
-  cursor: pointer;
-}
-.menu-tab[aria-pressed='true'] {
-  background: var(--card);
-  color: var(--foreground);
-  box-shadow: var(--shadow-lift);
-}
-.menu-tab:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .menu-toolbar-end {
   justify-items: start;
@@ -638,14 +576,6 @@
   display: inline-flex;
   gap: 2px;
 }
-.menu-soldout {
-  display: grid;
-  gap: 8px;
-}
-.pane-subtitle {
-  margin: 0;
-  font-size: 16px;
-}
 /* A phone shows the list or the form, never both; from a tablet up they sit side by side. */
 .menu-editor[data-editing='true'] .menu-list-side {
   display: none;
@@ -675,9 +605,97 @@
 
 /* ---- the restaurant's settings ------------------------------------------------------------- */
 
-.settings-form {
-  width: min(560px, 100%);
-  margin-inline: auto;
+/* the form, and beside it the types of expense and their colours */
+.settings-page {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 560px));
+  justify-content: center;
+  align-items: start;
+  gap: 12px;
+}
+@media (max-width: 1100px) {
+  .settings-page {
+    grid-template-columns: minmax(0, 560px);
+  }
+  .settings-page[data-view='form'] > .type-colors,
+  .settings-page[data-view='colors'] > .settings-form {
+    display: none;
+  }
+}
+.settings-page > .module-head,
+.manager > .module-head {
+  grid-column: 1 / -1;
+}
+@media (min-width: 1101px) {
+  .settings-views {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .settings-views .slide-tab {
+    padding: 0 6px; /* both whole at 320: the second one would hide past the edge */
+  }
+}
+/* every button of these pages is 48 px or more (#2071) */
+.settings-page :is(.btn, .slide-tab, .reason-row input) {
+  min-height: 48px;
+}
+.settings-page .slide-tab {
+  flex: 1;
+}
+.settings-views > .notice {
+  margin-top: 12px;
+}
+.type-colors-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.type-colors h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.type-colors-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.type-colors-list > li + li {
+  border-top: 1px solid var(--border);
+}
+.type-colors-list button {
+  appearance: none;
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.type-colors-list .category-chip {
+  min-width: 0;
+  font-size: 15px;
+}
+.type-colors-list small {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.type-colors-list .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--muted-foreground);
 }
 .reasons {
   display: flex;
@@ -710,8 +728,7 @@
   font: 400 16px var(--font-sans);
 }
 .reason-row .btn {
-  width: 44px;
-  height: 42px;
+  width: 48px;
   padding: 0;
   font-size: 20px;
   flex: none;
@@ -864,27 +881,41 @@
 /* ---- the manager's floor and stations ------------------------------------------------------ */
 
 .admin-screen {
-  gap: 20px;
+  gap: 16px;
 }
 .admin-screen:focus {
   outline: none;
+}
+.admin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.admin-screen :is(.btn, .slide-tab) {
+  min-height: 48px;
+}
+/* Nothing said: its place takes no room, and it stays in the page for a screen reader. */
+.admin-screen [aria-live]:empty,
+.admin-extra > [aria-live]:empty {
+  margin-bottom: -16px;
 }
 .admin-area {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-left: 4px solid var(--primary);
-  border-radius: var(--radius-md);
-  background: var(--muted);
+}
+.admin-area + .admin-area {
+  margin-top: 8px;
 }
 .admin-area-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
+  gap: 8px 12px;
+}
+.admin-area-head > .admin-actions {
+  margin-left: auto;
 }
 .admin-area-name {
   font-size: 19px;
@@ -912,23 +943,86 @@
   gap: 10px 12px;
   flex: 1 1 100%;
 }
-.admin-form .btn {
-  min-height: 48px;
-}
 .admin-grow {
   flex: 1 1 200px;
 }
-.admin-seats {
-  flex: 0 1 160px;
-}
-.admin-error {
+.admin-ask {
   flex: 1 1 100%;
-}
-.admin-area .tablet-row {
-  align-items: center;
+  gap: 8px;
 }
 .admin-place {
+  flex: 1 1 220px;
   max-width: 320px;
+}
+.table-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 28%), 1fr));
+  gap: 10px;
+}
+.table-tile > button {
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  min-height: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  font: 600 14px/1.2 var(--font-sans);
+  text-align: center;
+  cursor: pointer;
+}
+.table-tile > button:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.table-tile b {
+  max-width: 100%;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.table-tile .tablet-meta {
+  font-weight: 400;
+}
+.table-tile-new > button {
+  border-style: dashed;
+  border-color: var(--input);
+  background: none;
+}
+/* The fields of a form in a panel, one under the other. */
+.admin-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.admin-extra {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  gap: 16px;
+}
+.admin-extra .stack {
+  gap: 10px;
+}
+.admin-extra h3 {
+  font-size: 16px;
+}
+.admin-extra .btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* ---- the manager's team -------------------------------------------------------------------- */
@@ -941,38 +1035,12 @@
   gap: 6px 12px;
   margin-top: 4px;
 }
-.staff-meta .chip {
-  padding: 2px 10px;
-}
-.admin-role,
-.admin-pin {
-  flex: 0 1 200px;
-}
 .admin-pin input {
+  /* its own width counts the letter spacing in Firefox: 72px past a 360px phone */
+  width: 100%;
   letter-spacing: 0.3em;
 }
-/* TM-694: which people to list, and the places a person works at (big targets, tablet first). */
-.staff-view {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  margin: 0;
-  padding: 0;
-}
-.staff-view legend {
-  float: left;
-  padding: 0;
-  margin-right: 4px;
-  font-weight: 600;
-}
-.staff-view .btn[aria-pressed='true'] {
-  --edge-color: var(--edge-primary);
-  border-color: var(--selected);
-  background: var(--selected);
-  color: var(--selected-foreground);
-}
+/* TM-694: the places a person works at (big targets, tablet first). */
 .admin-places {
   flex: 1 1 100%;
   border: 0;

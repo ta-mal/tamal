@@ -6,6 +6,12 @@ Owner: both founders.
 
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
+- 2026-12-30: #2232 (on main once its PR merges): an invoice is linked to its order from its review, and one that brings a part of a typed delivery is saved in one step ([data-model](data-model.md)); point 7 of the TM-2070 entry no longer holds.
+- 2026-12-30: comparing in Finanzas says "Datos desde el 15 nov" and no difference when the older period starts before the first sale, or before a location that opened since (#2233, contract and migration, on main once its PR merges).
+- 2026-12-30: #2238 (in progress, branch `TM-2238`): Reportes shows up to 366 days (by day, week or month) with one request per period; the 92-day limit of TM-2062 is gone ([money](money.md)).
+- 2026-12-30: #2237 (in progress, branch `TM-2237`): Reportes adds Forma de pago and aligns Platillo with the sales total.
+- 2026-12-30: Finanzas flags missing payroll in either period and keeps the signed profit difference in neutral text (#2234, on main once its PR merges).
+- 2026-12-30: Reportes in the office has Ventas (sales, bills, average ticket) and Cortes under the same dates as Finanzas (TM-2062, on main once its PR merges); no "Forma de pago" and at most 92 days until the API answers by payment and by day.
 - 2026-12-25: Cuenta and Cobrado tell the waiter what to do when a guest asks for a factura (#1558, on main once PR #1561 merges); the real flow is the CFDI epic #215.
 - 2026-12-26: the daily summary (#214) is a screen inside Finanzas: the last day with sales, two charts (where the sales went, the last seven days), what to review and a text to share; its phone notice waits for #213.
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
@@ -26,13 +32,27 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: the inventory "Existencias" screen (stock by storage area, "Bajo mínimo" filter, movements per ingredient) is on main once TM-185's first PR merges; tablet access and movements for the kitchen (#851) remain on #185.
 - 2026-12-15: "Existencias" also opens on a PIN tablet for sessions that hold `inventory.read` (stock without costs); movements by date and movements for the kitchen (#851) remain on #185.
 - 2026-12-16: "Enviar" returns to Mesas with a toast, can send only some dishes, asks before leaving with unsent dishes and asks "¿Salió la comanda?" after a printer timeout (#1038, on main once its PR merges); rerouting to another printer, rush and the rail's Mesas warning remain on #1038.
+- 2026-12-30: Personal, Salón y mesas, Estaciones, Dispositivos, Impresoras and Ajustes have the redesign: what is added or changed opens in a panel, and a table's panel has its seats, its order and its QR code (#2071, on main once its PR merges).
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
 - 2026-12-14: pay-at-table QR is in launch scope (M2), decided by ERMO after meeting Arturo; epic TM-868, plan `docs/tamal/09-pay-at-table.md` (on main once TM-868's plan PR merges). Its twelve questions have recommended defaults, proposed (entries below). Nothing built; no provider account exists. Waiting on the founder steps of TM-868 (Stripe sales' answer, platform account, lawyer's check of the 2026-12-02 CNBV/Banxico rules).
 - 2026-12-14: the QR codes of the tables ("Salón y mesas": show, print, generate a new one, turn off; #873) are on main once its PR merges. #900 and #901 (tools always shown, a manager reads the flag) are on main once their PR merges.
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 - 2026-12-29: the redesign's base (colours, buttons, fields, sheets, logo) is in the app for every screen, and its mockup is in `design/rediseno` (#2052, on main once its PR merges); each screen is redone in its own ticket (#2053 to #2074).
+- 2026-12-29: the redesign's moving pieces, `SlidePanel`, `SlideTabs` and `GrowBar` (`apps/app/src/ui`, described in `DESIGN.md`), are in the app and used on Finanzas › Gastos (#2053, on main once its PR merges); the screens that follow build on them.
+- 2026-12-30: Menú reads as a printed menu, and a dish opens in a panel over it (`DishPanel`, tab "Datos") where "Agotado" is saved with the rest (#2065). The same panel has "Receta", with the cost and the profit always at its foot, and Costos opens it there (#2066, on main once its PR merges).
+
+- 2026-12-29: the navigation has two sides, the office and the point of sale, with "Más" for what is set up once (#2054, on main once its PR merges).
+- 2026-12-29: Costos shows cost and profit per dish as parts of the price without IVA, what leaves the most first, with no target or suggested price (#2064, on main once its PR merges); editing the recipe in its panel is #2066.
+- 2026-12-30: Inventario orders by supplier with "Pedir" and adds what came with "Agregar", in panels over the page, and the Compras tab is gone (#2070, on main once its PR merges).
+- 2026-12-30: Inventario shows each ingredient's stock against its minimum and maximum, and counts it and changes its levels in a panel (#2067, on main once its PR merges).
+- 2026-12-30: a new ingredient is added in a panel with the pack it is bought in, its supplier, its storage area and what there is of it (#2068, on main once its PR merges); its supplier field shows where the API answers `/v1/suppliers`, which the real one does since #2223.
 - 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
+- 2026-12-30: Gastos shows the total of the chosen dates split by category, with filters kept in the address, and an expense opens in a panel to change it (#2060, on main once its PR merges); creating and changing categories is #2057, and Costos fijos, Nómina and El mes take the same pieces in #2061.
+- 2026-12-30: Ajustes has the restaurant's types of expense (name, fixed or variable, colour, active) and the colour of each concept in the charts; a type can also be made inside Nuevo gasto (#2057, on main once its PR merges). Only Costos draws with `chart_colors` so far; #2058 and #2060 follow.
+- 2026-12-30: Costos fijos, Nómina and El mes have the format of Gastos: a total with its bar and one list; a payroll week counts whole in the month it ends in, and the week with nothing recorded goes first with its button (#2061, on main once its PR merges).
+- 2026-12-30: Finanzas opens on a board (profit, sales, costs, margin, sales and profit over time, where the costs went) with one row of tabs, and the full account is a panel instead of the tab Desglose (#2058, on main once its PR merges).
+- 2026-12-30: Resumen of Finanzas compares two periods when "Comparar" is pressed: "Antes", the difference in pesos and a dashed line (#2059, on main once its PR merges); the row of dates is `ui/DateRow`, for Reportes (#2062) too.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
 
 ## Open questions
@@ -55,6 +75,245 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-30 · Reportes by payment method and dish (TM-2237)
+
+- Status: active
+- Decided by: Arturo (issue #2237, "Decisiones que aplican", separate tips and the refund date, and in chat on 2026-12-30 for "Vendidos"). The tablet behavior is proposed.
+- Why: owners need sales by payment method and the same sales total in every table.
+- What it means:
+  - Point 5 of [TM-2062](#2026-12-30--reportes-ventas-and-cortes-by-dates-tm-2062) changes. Reportes offers "Forma de pago" for up to seven days with a separate "Propina" column.
+  - Point 7 changes. "Platillo" now counts refunds on their own business date, like the sales total. "Vendidos" counts paid units sold in the selected dates less returns of those units in the same period. Refunding an earlier sale changes only the amount.
+  - (proposed) Installed tablets keep the original "Lo más vendido hoy" ranking.
+- Links: [#2237](https://github.com/ta-mal/tamal/issues/2237), [money rules](money.md#2026-12-30--sales-by-payment-method-and-the-day-of-a-dish-refund-tm-2237).
+
+### 2026-12-30 · Finanzas does not compare with days before the first data (TM-2233)
+
+- Status: active
+- Decided by: Arturo (issue #2233, and in the session on 2026-12-30 for points 2 and 3, which replace the issue's "first sale, expense or payroll" and "the one that started last"). The points marked (proposed) are the TM-2233 branch's. ERMO has not reviewed any of it.
+- Why: a restaurant that started on 15 November seems to sell twice as much in December, because November holds half a month.
+- What it means:
+  1. The server says since when there is data (`IncomeStatement.data_since`), so "no history yet" and "closed" stop reading the same. When the older period starts before it, the page says "Datos desde el 15 nov" and gives no difference. It never cuts the period by itself.
+  2. A location has data since its first sale (Soft Restaurant's too). Its expenses and payroll set the date only when it has never sold. Recurring expenses never set it.
+  3. With every location, one that opened later counts only in the periods in which it was already open: opening one in November does not block September against August. When its first data falls inside the older period, that period is partial and the page says so.
+  4. (proposed) When the newer period has a location that the older one does not (November against October), the growth would be the new location's. The page says the date it started and gives no difference; each location can still be compared by itself.
+  5. (proposed) A sale is one the statement counts. An open, held, left-out, cancelled or voids-only bill is not one, nor is an imported day of zeros.
+  6. Nothing is compared against a period with no sales: it says "Sin ventas", whether it was closed or had only costs. The period on screen may have none and still be compared, because selling nothing after having sold is a real drop. "Sin datos" is for a period before the first data with nothing recorded, costs included.
+  7. (proposed) One notice at a time: this one, then no sales, then missing costs, then payroll. The day counts are left out too, since nothing is compared.
+  8. (proposed) Each figure says "Antes —" beside "Datos desde" and "Sin ventas". The date says its year unless it, both periods and today are of the same one.
+- Links: #2233, #2059, #2234, `supabase/migrations/20261230180000_income_statement_data_since.sql`, `apps/app/src/modules/erp/finance/periods.ts`, `apps/api/tests/pos/test_income_statement_since_db.py`.
+
+### 2026-12-30 · Finanzas warns of missing payroll when comparing periods (TM-2234)
+
+- Status: active
+- Decided by: Arturo (issue #2234). The points marked (proposed) are assumptions in the ticket.
+- Why: missing payroll can make profit look higher and turn an incomplete comparison into an apparent improvement.
+- What it means:
+  1. Finanzas warns when either period lacks payroll, even for just one location. With comparison off, “Para revisar” stays as it was.
+  2. (proposed) “Falta nómina” shows the dates of the affected period. If both lack payroll, one notice names both periods, current dates first, joined by “y”.
+  3. (proposed) The board and “Cuenta completa” keep the signed profit difference without green or red while either period lacks payroll.
+  4. (proposed) When missing costs limit the comparison to sales, only the costs notice appears.
+- Links: #2234, #2059, `apps/app/src/modules/erp/finance/periods.ts`, `apps/app/e2e/finance-compare.spec.ts`.
+
+### 2026-12-30 · Personal and the pages of "Más" in panels (TM-2071)
+
+- Status: proposed; ERMO has not reviewed it
+- Decided by: Arturo (2026-12-30, in chat, recorded by his agent): the true words about a table's code, and that "Imprimir códigos" asks before it closes
+- Recorded by: ticket #2071 (Arturo), built by his agent, for the rest
+- Why: these pages had a form open inside the page for each thing, and leaving could drop what was typed or a table's QR code.
+- What it means:
+  - A person, an area, a table, a station and a printer are added and changed in a `SlidePanel`. Archiving and "Dar de baja" keep asking where they were.
+  - A table is a tile; its panel has number and seats, Subir and Bajar, its QR code and "Archivar mesa".
+  - A table's panel shows its code, with its own "Imprimir", while the page holds it: until the person leaves Salón y mesas or changes the location. To print one table again, open it again: the other tables' codes are not touched. Every way of closing with a code on screen asks first and says so, and saving the table keeps the panel open.
+  - A code that this page may have killed is dropped, not shown: when it is turned off, and when the answer to a new code or to turning it off is lost. One that another person replaced meanwhile is not noticed.
+  - "Imprimir códigos" prints every table of the location. It uses the codes that the page holds and makes new ones for the rest; if some of those already had a code, it asks first and says how many will stop working. No text says "una sola vez".
+  - Closing "Imprimir códigos" (its button, Escape, Back, a tap outside) asks first, each time, while it has codes.
+  - Ajustes asks before leaving with something typed: another page, Salir, the system Back, a reload. "Volver sin guardar" leaves at once, as its name says. It asked nothing before.
+  - A write with no answer says that nobody knows if it was stored, locks its fields and sends the same request again.
+  - One write at a time in a panel: nothing is archived, and no code is made, while the form is being saved.
+  - A panel with something typed saves over the row that it showed, even if the list under it was read again: another person's change is told before it is replaced.
+  - Settings saved while a type of expense or a colour is open over the page leave the person there.
+  - A change refused because someone else saved first keeps what was typed (before, Personal closed the form and Ajustes read everything again over it).
+  - Below 1100 px Ajustes has two views at its top, "Restaurante" and "Tipos de gasto y colores".
+- Links: https://github.com/ta-mal/tamal/issues/2071
+
+### 2026-12-30 · A dish's recipe and its cost in the dish's panel (#2066)
+
+- Status: active; the order of the save and the read before it are proposed defaults
+- Decided by: Arturo (#2066: the tab, the live cost, the price and the new ingredient captured there); the details by the implementing agent
+- Why: the cost has to be seen while it is typed, and what is seen must be what the server says after saving.
+- What it means: the live cost follows `app.recipe_cost`: whole numbers, one rounding at the end, a preparation costed from its own recipe (its yield is not applied again). `fixtures/recipe_costs.json` holds both sides to the same centavos. With the recipe untouched, the API's own cost shows. One "Guardar" writes the dish, then the prices typed for ingredients without one, then the recipe. Before any of it the recipe and the prices are read again; if someone else changed them, or the cost is no longer the one on the screen (also when only the dish's price is typed), nothing is written and it is told. A line the API would refuse (its ingredient archived, its unit gone) is named before anything goes out, and that recipe shows no cost. What is known to be stored (the dish, each price with its amount, the recipe) is kept in one record (`stored.ts`), and every notice comes from it. If the recipe fails after the dish, the panel stays and says what was saved. Only `costing.read` asks the API for costs (without it no such request leaves); only `inventory.write` edits the recipe. An account without `catalog.write` still gets the read-only cost detail in Costos. The API has no version on a recipe, so one saved by someone else in the instant between that read and the save is replaced by a new version; and a recipe cannot be left empty, since the API needs one line.
+- Links: #2066, #2064, #2065, `apps/app/src/modules/admin/useDishRecipe.ts`, `recipeRules.ts`.
+
+### 2026-12-30 · Reportes: Ventas and Cortes by dates (TM-2062)
+
+- Status: active; point 3 superseded by [Sales by business day, up to a year (TM-2238)](money.md#2026-12-30--sales-by-business-day-up-to-a-year-tm-2238)
+- Decided by: Arturo (issue #2062, "Decisiones que aplican"); the points marked (proposed) are the TM-2062 branch's.
+- Why: Finanzas says what was left; Reportes says what was sold, to whoever holds `reports.read`, with no profit.
+- What it means:
+  1. Two tabs, Ventas and Cortes, under one row of dates, the one of Finanzas: a choice made in one page is there in the other. "Comparar" is only in Ventas and reaches the figures and the charts, never the table.
+  2. Sales are with IVA and less dish refunds, as the corte says them ("con IVA" is written beside them). Finanzas says them without IVA, so the two pages do not match by design.
+  3. The API gives no figures by day. The page asks for one `group_by=hour` per day or week drawn and adds up the totals, at most 14 requests, so at most 92 days are seen; longer periods, "Este año" from April included, say so (proposed). So "Mes" does not come up yet.
+  4. By hour, dish or waiter the API answers up to 7 days; a longer period says so and nothing is asked for.
+  5. "Forma de pago" is not offered: `GET /v1/reports/sales` refuses it, and answering needs a rule for tips, change and refunds (proposed: a server ticket).
+  6. The figures, the charts and the table on screen are of the same moment: when a table comes with another total, the figures are read again. Periods of different length say the difference in bills per day with one decimal.
+  7. The dish table counts a refund on the day of its bill and the figures on the day it was given back, as the API does. With a refund of an earlier day's bill the two totals differ.
+  8. Cortes shows those of the dates, 30 at a time (proposed); it opens on the last 7 days while nobody has chosen a period, so last night's is there on a Monday. The empty section "Pedidos" is gone.
+  9. With several branches Reportes shows one, the first at the start: the API has no total for all (proposed).
+- Links: #2062, #2063, #2059, `apps/app/src/modules/erp/reports/`, `apps/app/src/modules/erp/periods.ts`, `useDates.ts`.
+
+### 2026-12-30 · What a copied dish takes, and how "Agotado" is saved with the dish (#2065)
+
+- Status: active; the list of what a copy takes, and stopping a repeated name, are proposed defaults
+- Decided by: Arturo (#2065: the panel, duplicating, "Agotado" saved with the rest); the details by the implementing agent
+- Why: tablets sell from this menu, so a save must not undo what a tablet did, and a copy must not carry what names one dish only.
+- What it means: "Duplicar" opens a new dish with the data of the first; nothing is made until it is saved. It takes the category, kind, price, minimum and open price, IVA, station, modifiers, position, weight rules, description and allergens. It leaves the SKU, the kitchen name (`short_name`, which the kitchen ticket prints instead of the name; it was copied before), the sold-out mark, the recipe and the dish's own cost target. With several locations the station does not go either: the API refuses one on a dish for all, and the form has no station there yet (#158). A new name equal to another dish's (accents and capitals aside) is refused by the form, not by the API; a dish that already repeats a name can still be saved. `is_available` is sent only when the person changed it, and the mark is read again just before: a tablet's mark does not move the dish's version, so the API would accept a stale one. If it is another, the form says so and writes nothing. A mark made between that read and the save is still lost; closing that needs the server. When the answer to a save, a copy or an archive does not come, the panel reads the server before it saves again or closes, and says what it found.
+- Links: #2065, #772, #1967, `apps/app/src/modules/admin/DishPanel.tsx`, `menuForm.ts`.
+
+### 2026-12-30 · A new ingredient in one panel, with its pack (TM-2068)
+
+- Status: active
+- Decided by: Arturo (issue #2068); the readings marked (proposed) are the TM-2068 branch's.
+- Why: an ingredient is bought by the box and used by the millilitre; adding one should not send anybody to three other screens.
+- What it means:
+  1. The unit can be a measure or a pack. A pack says what it holds, and a box of cans or bottles what each of those holds. Stock is kept in the base unit and the pack is what it is ordered and received by.
+  2. A supplier or a storage area with the same name, in any capitals, accents or spaces, is not made again: the panel offers the one there is.
+  3. The first amount is stored as an `opening_balance` movement, not as a count, so it never reads as surplus or shortage (proposed).
+  4. The cost stays required, as before the redesign, and is asked per the chosen unit (proposed).
+  5. After a request with no answer the fields stay locked and Guardar sends the same requests with the same keys, so nothing is made twice (proposed).
+- Links: #2068, `design/rediseno/d3.html#inventario`, `apps/app/src/modules/erp/inventory/NewIngredientPanel.tsx`.
+
+### 2026-12-29 · The two sides on a paired tablet (#2054, proposed)
+
+- Status: proposed
+- Recorded by: the PR of #2054; the ticket does not say it and neither founder has confirmed it
+- Why: a PIN starts in the point of sale, so "Volver" would name a page they were never on; and the printers belong to the tablet and must open with no network.
+- What it means: until a PIN has been in the office, the button to it reads "Negocio"; afterwards, "Volver". A paired tablet keeps Impresoras in its point of sale; an account has it in "Más".
+- Links: #2054, `docs/tamal/05-app-shell.md` section 2.
+
+### 2026-12-29 · The office and the point of sale are two sides of the navigation (#2054)
+
+- Status: active
+- Decided by: Arturo (#2054, "Decisiones que aplican")
+- Why: selling and running the business are different jobs, and one list of sixteen places served neither.
+- What it means: an owner starts on Finanzas (before, the manager's side opened on Dispositivos: `architecture.md`, "App shell on main's client", 2026-12-13) and finds Punto de venta at the bottom of the rail; there, "Volver" goes back to the page they left. What is set up once is in "Más"; Compras is a tab of Inventario. Permissions do not change: whoever saw a screen still sees it. A PIN still starts in the POS. The rail is 88 px at every width, without the groups and sub-sections of #1110.
+- Links: #2054, #1110, `docs/tamal/05-app-shell.md` sections 2 and 3.
+
+### 2026-12-30 · Inventario orders and adds from the same page (TM-2070)
+
+- Status: active
+- Decided by: Arturo (issue #2070); the readings marked (proposed) are the TM-2070 branch's.
+- Why: ordering and receiving are small acts done while looking at the shelves; a page of their own loses the place.
+- What it means:
+  1. "Pedir" lists what each supplier sells, what is missing first with the quantity written. An order moves no stock.
+  2. "Agregar" has Pedidos (receive an order, all of it or a part), Sin pedido (one ingredient, no order) and Compras (the invoices and purchases of the old tab). No notice of orders at the top of the page.
+  3. The tab Compras is gone; the review of an invoice still takes the whole page, as Contar does (proposed).
+  4. Who reads purchases and cannot write them (support) gets one button, "Compras", to read orders and purchases (proposed).
+  5. An answer that never came locks what was typed and sends the same request again with the same key.
+  6. (proposed) Before an order or a receipt is saved, what another person can have changed is read again; if it did, nothing is sent and the panel says what (review of TM-2070). Between that read and the write somebody can still get in: the server does not take the amounts the person was looking at.
+  7. (proposed) An invoice that brings a part of a typed delivery asks too, and saying it is the same does not save it: the delivery is cancelled by hand first and the rest is received again. The API only replaces a whole delivery (#2232).
+- Links: #2070, `apps/app/src/modules/erp/purchasing/`, `apps/app/e2e/purchase-orders.spec.ts`.
+
+### 2026-12-30 · Inventario shows the level of each ingredient (TM-2067)
+
+- Status: active
+- Decided by: Arturo (issue #2067); the readings marked (proposed) are the TM-2067 branch's.
+- Why: what matters of the storeroom is how far each ingredient is from running out, not what it is worth.
+- What it means:
+  1. The bar is full at the maximum and has a line at the minimum: green, yellow up to 40 % over the minimum, red under it. With no maximum there is no bar. Costs leave the list and stay in the panel.
+  2. A stock below zero reads "Por contar" and "—" on the Inventario screens and in "Pedido sugerido". The API, the ledger and the panel's last movements keep the real numbers.
+  3. A full shelf is never yellow, so with the minimum equal to the maximum it is green or red; a minimum of 0 warns of nothing (proposed).
+  4. The count in the panel starts empty and empty is no count, so opening it to change a level never counts (proposed). It is the same quick count as "Contar".
+  5. A minimum over the maximum is refused in its field; before, saving took the maximum out.
+- Links: #2067, `design/rediseno/d3.html#inventario`, `apps/app/src/modules/erp/inventory/`.
+
+### 2026-12-29 · Costos shows cost and profit per dish, with no target (TM-2064)
+
+- Status: active
+- Decided by: Arturo (issue #2064); the readings under "What it means" marked (proposed) are the TM-2064 branch's.
+- Why: not every dish should leave the same, a soft drink is not judged as a cut of meat; the screen shows facts and the assistant interprets them.
+- What it means:
+  1. Each dish has a bar of two parts, cost and profit, in percent of its price without IVA. The cost is the API's `food_cost_pct` to one decimal and the profit is 100 less that, so the two always add up; with a cost above the price they read 180% and -80% and the bar is all cost (proposed).
+  2. The order is by profit in pesos (`margin`); a loss goes after, and a dish with no cost last.
+  3. The target, "Margen bajo", the suggested price and the ways to reach the target leave the list and the dish's panel. The stored target, the alerts and Inventario > Recetas keep theirs.
+  4. "Sin costo" is a dish with no recipe and "Incompleto" one whose recipe has an unpriced ingredient. `DishCost` says `missing` for both, so the screen also reads `GET /v1/recipes` (same permission). The filter "Sin receta" counts only the first (proposed).
+  5. The colour of the cost is `chart_colors.dish_cost`. The ten palette colours are the tokens `--palette-*`.
+- Links: #2064, `design/rediseno/d3.html#costos`, `apps/app/src/modules/erp/costing/`. Supersedes "Dish costing screen: order, marks and wording" (2026-12-14).
+
+### 2026-12-30 · Types of expense and colours in Ajustes (TM-2057)
+
+- Status: active
+- Decided by: Arturo (issue #2057); the readings under "What it means" marked (proposed) are the TM-2057 branch's.
+- Why: what one business calls rent another calls "local"; each restaurant names its expenses and gives them a colour without asking for help.
+- What it means:
+  1. A colour is one of the palette's ten, by name; there is no free picker. A new type starts on the colour used least, the same rule as the API's (proposed).
+  2. A type is deactivated, never deleted: its expenses keep its name and colour. "Sin categoría" keeps its name and stays active; its colour and kind can change.
+  3. Capitals and accents do not make another name: "renta" is refused when there is "Renta". Only the app says so; the API compares the exact text (proposed).
+  4. It is beside the settings form, not inside it, and each panel saves by itself (proposed).
+- Links: #2057, `apps/app/src/manager/ExpenseColors.tsx`, `apps/app/src/modules/erp/finance/expenses/CategoryPanel.tsx`.
+
+### 2026-12-29 · What is quick opens in a panel over the page (#2053)
+
+- Status: active
+- Decided by: Arturo (#2053, "Decisiones que aplican")
+- Why: every redesigned screen uses the same panel, tabs and bars; made once, no screen invents its own.
+- What it means: a short task opens in `SlidePanel` over the same page and saving leaves the page where it was; sections and choices use `SlideTabs`; bars use `GrowBar`. CSS and the browser's own animations, no animation library; everything is immediate with `prefers-reduced-motion`. `DESIGN.md` has the times. A panel moves while it comes in, so a tap in its first 0.34 s can be lost: that is why the windows of Finanzas only faded (#1520) and the POS sheets stay still (#1332). The sheets not redone yet keep that.
+- Links: #2053, #1520, #1332, `DESIGN.md` (Components, Motion), `apps/app/src/ui`.
+
+### 2026-12-30 · Costos fijos, Nómina and El mes in the format of Gastos (TM-2061)
+
+- Status: active
+- Decided by: Arturo (issue #2061, "Decisiones que aplican"); the points marked (proposed) are the TM-2061 branch's.
+- Why: the three pages were cards and notes of different kinds; the owner wants the total, what it is made of, and the list.
+- What it means:
+  - Costos fijos: what the costs running today add up to a month, by category; each with its start, what it charges a day and a month. (proposed) One that has not started, or is not monthly, is listed under "Fuera del total".
+  - Nómina: one month at a time, a colour per period. A period counts whole in the month it ends in. The week with nothing recorded is first, and "Capturar" opens the form with its dates.
+  - El mes: payroll, fixed costs and expenses in one list that adds up to the bar. The fixed costs are the income statement's figure for the days so far, less the expenses recorded in the same category: the API gives no figure per cost, so (proposed) two costs of one category are one row with both names.
+  - (proposed) El mes and Resumen can show a different payroll for one month: El mes counts whole weeks, the statement spreads each period over its open days.
+  - (proposed) "Para revisar", "No te falta nada" and "Agregar costo fijo" leave El mes; the branch filter stays only there, because the other two never had one.
+- Links: #2061, #2060, `design/rediseno/d3.html`, `apps/app/src/modules/erp/finance/expenses/`.
+
+### 2026-12-30 · Gastos: a total split by category, and filters (TM-2060)
+
+- Status: active
+- Decided by: Arturo (issue #2060, "Decisiones que aplican"); the points marked (proposed) are the TM-2060 branch's.
+- Why: three figures in a row read as a sum; one bar that is the total shows what it is made of.
+- What it means:
+  1. Dates and payment method change the total and the bar; the category filters the list and its total, and the bar stays whole with the rest faded. A category's colour is its own `color`.
+  2. Under 1 % reads "<1%". The other percents are whole and add up to 100, or to at most 99 beside a "<1%", so none is said to be all of it (proposed).
+  3. The API has no sum of expenses by category without the fixed costs, so the screen reads every page (200 each) of the dates before it shows a figure (proposed; a sum by category in the API would be a contract change).
+  4. The parts keep the order of the categories, not of the amounts, so a part never jumps when a filter changes (proposed).
+  5. Whoever holds `finance.write` opens an expense from the list to change it, with the rules `PATCH /v1/finance/expenses/{id}` already had: one from the drawer changes only its category and note (proposed).
+- Links: #2060, #2056, `design/rediseno/d3.html#gastos`, `apps/app/src/ui/CategoryBar.tsx`, `apps/app/src/modules/erp/finance/expenses/`.
+
+### 2026-12-30 · Finanzas: comparing two periods (TM-2059)
+
+- Status: active; point 5 superseded by [Finanzas does not compare with days before the first data (TM-2233)](#2026-12-30--finanzas-does-not-compare-with-days-before-the-first-data-tm-2233)
+- Decided by: Arturo (issue #2059); the points marked (proposed) are the TM-2059 branch's.
+- Why: a comparison is useful when somebody asks for it, and only if both sides are alike.
+- What it means:
+  1. "Comparar" is off on opening. Pressed, it unfolds the other period; "Quitar" folds it and the page is as before.
+  2. Both periods are a shortcut or two dates. A period that starts on the 1st and lasts more than a week goes against the same dates; any other, against the same weekdays. One still running goes against the same days gone by.
+  3. Periods of different length compare by total when both are as many whole months (November against October); otherwise per day, and the page says so. The division is rounded once, at the end.
+  4. Each figure says "Antes" and the difference in pesos. Only the profit has colour. The sales before are a dashed line.
+  5. With nothing recorded in the other period it says "Sin datos" and gives no difference. The API answers zeros both for "no history" and for "closed", so the two read the same (proposed; a date of the first data in the API would tell them apart).
+  6. With costs missing on one side (sales imported from Soft Restaurant) only the sales are compared (proposed).
+  7. The other period sits in a second line under the first: one line does not hold both with the location and "Nuevo gasto" on a tablet (proposed).
+- Links: #2059, #2058, #2062, `apps/app/src/ui/DateRow.tsx`, `apps/app/src/modules/erp/finance/periods.ts`.
+
+### 2026-12-30 · Finanzas: Resumen is a board (TM-2058)
+
+- Status: active
+- Decided by: Arturo (issue #2058, "Decisiones que aplican"); the points marked (proposed) are the TM-2058 branch's.
+- Why: the first look has to say what was left, sold and spent, with no advice and no comparison nobody asked for.
+- What it means:
+  1. Every figure of the board, its panels and the full account comes from one read of the income statement. The costs are its sales minus its profit. The dashboard only adds the tickets and the dishes, and its failure does not take the figures away. The blocks round to pesos; the ring and the panels, read as a sum, say the centavos.
+  2. `?vista=desglose` opens Resumen with the full account.
+  3. Nothing is compared until it is asked for in "Comparar con". How it is compared: the entry of TM-2059.
+  4. The chart goes by day up to 14 days, by week while it touches at most 14 calendar weeks (Monday to Sunday, as the API cuts them; 98 days can touch 15) and by month beyond, so there are never more than 14 points and each can be tapped on a phone (proposed). A week and a part of a month are named by their dates ("28–30 dic"), so a short one is not read as a fall; today is "Hoy".
+  5. The percents of the costs follow the rule of TM-2060 ("<1%", whole, adding up to 100). When one cost is below zero (the counts found more than they lacked) none says a percent and the ring is plain (proposed).
+  6. Terminales stays as a sixth tab, because #2058 does not name a place for it (proposed).
+- Links: #2058, #2056, #2059, `design/rediseno/d3.html#finanzas`, `apps/app/src/modules/erp/finance/`.
 
 ### 2026-12-29 · The POS takes the redesign too (#2052, proposed)
 
@@ -144,7 +403,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-14 · Dish costing screen: order, marks and wording (TM-191, proposed)
 
-- Status: proposed
+- Status: superseded by [Costos shows cost and profit per dish, with no target](#2026-12-29--costos-shows-cost-and-profit-per-dish-with-no-target-tm-2064)
 - Recorded by: TM-191 (ERMO's agent); recommended default, not yet seen by either founder.
 - Why: the issue asks for a list "ordered by margin", a highlight above the target food cost %, estimated and missing costs marked clearly, and a spreadsheet-like view.
 - What it means: Costos > "Costo por platillo" lists every dish from `GET /v1/costing/dishes`, the ones that leave the most first and the ones with no cost last; sorting, search, category and "only above the target" are done on the screen over what the API returned, and the screen computes no cost. A dish above its target gets a chip with words, never colour alone. "Lista" (tappable rows, phone first) and "Tabla" (every column, scrolls sideways) are two views of the same rows. A dish opens to the API's detail (`GET /v1/costing/dishes/{id}`), its ingredients with their share, and the price history (`GET /v1/ingredients/{id}/price-history`) of the three that weigh most. The section "Precios de insumos" is still a placeholder.

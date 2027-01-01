@@ -265,7 +265,7 @@ order by y.order_id"""
 # (`tamal_pos_core.orders_of_business_day`). Read before `_PAYMENT_SHIFTS`, which then names the
 # closed shifts they were paid into. Indexed by `pos_order_day_id_idx` (tenant_id, location_id,
 # business_date, id; migration 20261209200000). Not capped, like `_SHIFT_ORDERS`: one location's
-# orders of one business day.
+# orders of one business day (TM-1844: of the 7 business days up to today, `_DAY_ORDERS` below).
 # #1576 (proposed, "propina-tuya"): the payouts of a waiter's card tips that name a payment of
 # the orders the snapshot sends (`tip_payout`, `covers_payment_ids`), whatever shift they were
 # paid in: without one paid in a shift that has closed since, a device would show her tips as
@@ -278,10 +278,17 @@ where m.tenant_id = %(tenant)s and m.location_id = %(location)s and m.kind = 'ti
     where p.tenant_id = %(tenant)s and p.location_id = %(location)s
       and p.order_id = any(%(orders)s))
 order by m.id"""
+# TM-1844 (proposed): and the 6 business days before it, so the tablet's "Cuentas cerradas" finds a
+# regular's last order for a week (`tamal_pos_core.orders_of_recent_days`). The same orders every
+# device of the location already reads today; only the days grow. A device reads them as it reads
+# the day's: by its token, for its own location (`location` is the token's).
+# TODO: #1986 a week of 1,000 closed bills is about 5.5 MiB of snapshot, uncompressed: gzip the
+# responses, or send the older days on demand.
 _DAY_ORDERS = """
 select o.id from public.pos_order o
 where o.tenant_id = %(tenant)s and o.location_id = %(location)s and o.status <> 'open'
-  and o.business_date = app.business_today(%(location)s)
+  and o.business_date between app.business_today(%(location)s) - 6
+    and app.business_today(%(location)s)
 order by o.id"""
 MAX_PULL_LIMIT: Final = 500  # the contract's `limit` (le=500)
 _MAX_SEQ: Final = 9_223_372_036_854_775_807  # a bigint

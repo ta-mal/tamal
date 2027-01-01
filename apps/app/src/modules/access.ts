@@ -31,8 +31,6 @@ export function visibleModules(
   return modules.filter((module) => visibleSections(module, held).length > 0);
 }
 
-const GROUP_ORDER: readonly ModuleGroup[] = ['pos', 'erp', 'admin'];
-
 /** One entry of the navigation: a module, or one section of a module that shows its sections. */
 export interface Destination {
   /** Unique: `inventory`, or `pos.floor`. */
@@ -44,7 +42,7 @@ export interface Destination {
   icon: IconName;
 }
 
-/** The navigation of a person, in order. The POS comes first, so whoever sells starts there. */
+/** The navigation of a person, in order: the office first, so an account that has one starts there. */
 export function destinationsFor(
   held: readonly Permission[],
   modules: readonly ModuleDefinition[] = MODULES,
@@ -72,14 +70,14 @@ export function landingFor(destinations: readonly Destination[]): string | undef
   return destinations.find((d) => d.group === 'pos')?.key;
 }
 
-/** The rail's groups: the families in the registry's order, each with its entries; an empty one is left out. */
-export function groupDestinations(
-  destinations: readonly Destination[],
-  order: readonly ModuleGroup[] = GROUP_ORDER,
-): { group: ModuleGroup; items: Destination[] }[] {
-  return order
-    .map((group) => ({ group, items: destinations.filter((d) => d.group === group) }))
-    .filter(({ items }) => items.length > 0);
+/**
+ * The navigation of a signed-in account: the printers are one more thing to set up, in "Más". A
+ * paired tablet keeps them in its point of sale, where they work with no network.
+ */
+export function accountDestinations(held: readonly Permission[]): Destination[] {
+  return destinationsFor(held).map((d) =>
+    d.group === 'pos' && d.module.more === true ? { ...d, group: 'admin' } : d,
+  );
 }
 
 const POS_PERMISSIONS: ReadonlySet<Permission> = new Set(

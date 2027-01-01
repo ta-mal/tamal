@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /** Importar insumos (#186), against the mock API, which really reads the .xlsx. */
 type Cells = readonly (string | number | null)[];
@@ -46,16 +46,17 @@ const card = (page: Page, where: string) =>
     .filter({ has: page.getByText(where, { exact: true }) });
 const guardar = (page: Page) => box(page).getByRole('button', { name: /^Guardar/ });
 
+/** What a kilo costs is in the panel of its row. */
+async function expectCost(page: Page, name: string, cost: string): Promise<void> {
+  await row(page, name).click();
+  const panel = page.getByRole('dialog', { name: new RegExp(`^${name}`) });
+  await expect(panel.locator('.inv-facts')).toContainText(cost);
+  await panel.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(panel).toHaveCount(0);
+}
 async function openImport(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const more = navigation(page).getByRole('button', { name: 'Más' });
-  if (await more.isVisible()) {
-    await more.click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Inventario/ })
-      .click();
-  } else await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+  await openPlace(page, 'Inventario');
   await expect(row(page, 'Jitomate')).toBeVisible();
   const dir = process.env.TAMAL_SHOTS;
   if (dir !== undefined) {
@@ -152,8 +153,8 @@ for (const [size, width, height] of [
     await guardar(page).click();
     await expect(page.getByText('4 insumos guardados')).toBeVisible();
     await expect(box(page)).toHaveCount(0);
-    await expect(row(page, 'Queso panela')).toHaveText(/\$125\.00 por kg/);
-    await expect(row(page, 'Jitomate')).toHaveText(/\$28\.00 por kg/);
+    await expectCost(page, 'Queso panela', '$125.00 por kg');
+    await expectCost(page, 'Jitomate', '$28.00 por kg');
 
     await page.getByRole('button', { name: 'Deshacer', exact: true }).click();
     await expect(page.getByText('Importación deshecha')).toBeVisible();
@@ -197,9 +198,9 @@ test('an ingredient you have keeps its cost, or takes the one of the file', asyn
   await card(page, 'Fila 10').getByRole('radio', { name: 'Cambiar a $31.00' }).check();
   await expect(guardar(page)).toHaveText('Guardar 1 insumo');
   await guardar(page).click();
-  await expect(row(page, 'Jitomate')).toHaveText(/\$31\.00 por kg/);
+  await expectCost(page, 'Jitomate', '$31.00 por kg');
   await page.getByRole('button', { name: 'Deshacer', exact: true }).click();
-  await expect(row(page, 'Jitomate')).toHaveText(/\$28\.00 por kg/);
+  await expectCost(page, 'Jitomate', '$28.00 por kg');
 });
 
 test('recipes: the dish and the ingredient are chosen, the rest is written', async ({ page }) => {
@@ -289,7 +290,7 @@ test('without a connection the corrections stay, and a retry is the same import'
   await expect(cost).toHaveValue('125');
   fail = false;
   await guardar(page).dblclick();
-  await expect(row(page, 'Queso panela')).toHaveText(/\$125\.00 por kg/);
+  await expectCost(page, 'Queso panela', '$125.00 por kg');
   expect(keys).toHaveLength(2);
   expect(new Set(keys).size).toBe(1);
 });
@@ -323,7 +324,7 @@ test('the kitchen has no Importar', async ({ page }) => {
     }),
   );
   await signInDemo(page, 'gerente');
-  await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+  await openPlace(page, 'Inventario');
   await expect(list(page).getByRole('listitem').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Importar' })).toHaveCount(0);
 });

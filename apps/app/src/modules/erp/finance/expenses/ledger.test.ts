@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { PayrollEntry, RecurringExpense } from '@tamal/api-client';
-import { fixedCostCreateBody, fixedCostUpdateBody } from './fixedCosts';
+import { fixedCostCreateBody, fixedCostUpdateBody, perDay, storedFixedCost } from './fixedCosts';
+import { chargedDays } from './month';
 import {
   deleteQuestion,
-  groupByPeriod,
   lastWeek,
   payrollCreateBody,
   payrollUpdateBody,
@@ -118,12 +118,6 @@ describe('payroll periods', () => {
   it('says a period in Spanish', () => {
     expect(periodLabel('2026-11-23', '2026-11-29')).toBe('23 nov – 29 nov 2026');
   });
-  it('groups entries by period, newest period first', () => {
-    const older = { ...WEEK, id: 'p0', period_start: '2026-11-16', period_end: '2026-11-22' };
-    const sameWeek = { ...WEEK, id: 'p2', location_id: 'other' };
-    const groups = groupByPeriod([older, WEEK, sameWeek]);
-    expect(groups.map((g) => g.rows.map((r) => r.id))).toEqual([['p1', 'p2'], ['p0']]);
-  });
 });
 
 describe('payroll delete question', () => {
@@ -131,5 +125,52 @@ describe('payroll delete question', () => {
     expect(deleteQuestion('Centro', '2026-11-23', '2026-11-29')).toBe(
       '¿Eliminar la nómina de Centro del 23 nov – 29 nov 2026?',
     );
+  });
+});
+
+// The figures of supabase/tests/99_recurring_expenses.test.sql: $30,000.00 a month.
+describe('what a fixed cost charges a day', () => {
+  const calendar = { ...RENT, proration: 'calendar_days' } as RecurringExpense;
+  it('is the month over its open days, in whole centavos', () => {
+    expect(perDay(RENT, [], '2026-11-15')).toBe(100000);
+    expect(perDay(RENT, [], '2026-12-01')).toBe(96774);
+    expect(perDay(RENT, [1], '2026-12-01')).toBe(111111); // closed on Mondays: 27 days
+    expect(perDay(calendar, [1], '2026-12-01')).toBe(96774);
+  });
+  it('counts the days it runs inside some dates', () => {
+    const december = { start: '2026-12-01', end: '2026-12-31' };
+    expect(chargedDays(RENT, [1], december)).toBe(27);
+    expect(chargedDays({ ...RENT, ends_on: '2026-12-10' }, [], december)).toBe(10);
+    expect(chargedDays({ ...RENT, starts_on: '2026-12-22' }, [], december)).toBe(10);
+    expect(chargedDays({ ...RENT, ends_on: '2026-11-30' }, [], december)).toBe(0);
+  });
+});
+
+describe('finding a fixed cost whose answer was lost', () => {
+  const same = { name: 'Renta', cents: 3000000, categoryId: 'cat', endsOn: '' };
+  const raised = { ...same, cents: 3100000 };
+  const ended = { ...RENT, ends_on: '2026-12-14', version: 5 } as RecurringExpense;
+  const next = {
+    ...RENT,
+    id: 'r2',
+    amount: 3100000,
+    starts_on: '2026-12-15',
+    version: 1,
+  } as RecurringExpense;
+
+  it('is the row itself when it holds the form', () => {
+    const renamed = { ...RENT, name: 'Renta local', version: 5 };
+    expect(storedFixedCost([renamed], RENT, { ...same, name: ' Renta local ' })).toBe(renamed);
+    expect(storedFixedCost([renamed], RENT, same)).toBeUndefined();
+  });
+  it('is the new row the day after the old one ends, for a new amount', () => {
+    expect(storedFixedCost([ended, next], RENT, raised)).toBe(next);
+  });
+  it('is not a row of somebody else', () => {
+    const other = { ...next, starts_on: '2026-12-20' };
+    expect(storedFixedCost([ended, other], RENT, raised)).toBeUndefined();
+    const elsewhere = { ...next, location_id: 'x' };
+    expect(storedFixedCost([ended, elsewhere], RENT, raised)).toBeUndefined();
+    expect(storedFixedCost([], RENT, raised)).toBeUndefined();
   });
 });
