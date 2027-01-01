@@ -848,7 +848,7 @@ export interface ShiftClose {
   at: string;
   /** Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, `counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One that does not check is stored, held and flagged `identity_unverified`. */
   authorization_proof?: string | null;
-  /** Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by the closer or by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0. */
+  /** Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Since TM-2264 (proposed, "recuento-marcado"): the closer herself, when the server's staff records show no other active person of the location with a PIN who may reopen and she may reopen; the recount then stands and the corte says so. Allowed by herself otherwise, the shift is refused `needs_second_manager` and nothing of it is stored. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0. */
   authorized_by?: string | null;
   by: string;
   counted?: DenominationCount[];
@@ -4048,10 +4048,12 @@ export interface PurchaseUpdate {
 export type PushEntity = 'pin_session' | 'order' | 'shift' | 'cash_movement';
 export type PushOutcome = 'applied' | 'merged' | 'unchanged' | 'rejected';
 /**
- * Why a pushed document was not stored. Each one is a bug in the client or a device in
- * the wrong place, never a sale the server did not like.
+ * Why a pushed document was not stored. Each one is a bug in the client, a device in the
+ * wrong place or a manager's act the server does not allow yet, never a sale the server did
+ * not like.
  */
-export type PushRejection = 'wrong_location' | 'wrong_device' | 'out_of_range' | 'invalid';
+export type PushRejection =
+  'wrong_location' | 'wrong_device' | 'out_of_range' | 'invalid' | 'needs_second_manager';
 /**
  * The envelope is checked strictly: an error in it, or a document with no readable `id`,
  * answers 422 for the whole push. Each document is then checked on its own: one that does
