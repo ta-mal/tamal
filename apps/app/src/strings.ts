@@ -1686,6 +1686,7 @@ export const S = {
       noTip: 'Sin propina',
       otherTip: 'Otra',
       tipAmount: 'Monto de la propina',
+      tipPlaceholder: 'Monto de propina',
       tendered: 'Recibido',
       exact: 'Exacto',
       tenderedHint: 'Déjalo vacío si el cliente paga exacto.',
