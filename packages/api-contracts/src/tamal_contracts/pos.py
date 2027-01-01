@@ -969,6 +969,15 @@ class SyncFlag(StrEnum):
     # dish that comes back does not clear it) and holds nothing. Shown to the kitchen (Cocina)
     # and managers, never to the waiter.
     sold_out_sent = "sold_out_sent"
+    # Since #2170 (proposed, recommended default, waiter loop r134): a line held "En espera"
+    # (`OrderLine.held`) that a closed bill did not settle. Either it was sent (`sent_at`) while
+    # the order was closed: at or after a `closed` event (or `closed_at`) with no `reopened` event
+    # between the two (an older tablet's close; the kitchen may cook for a table that left); or
+    # the order is closed with it still on the bill, unsent (not voided, not superseded): the
+    # guests paid for a dish nobody makes. A closed bill never sends a held dish (Cobrar asks
+    # first: "Enviar y cobrar" or "Quitar y cobrar"). Stored as pushed, never refused; worked out
+    # from the document on every push and holds nothing: a manager looks.
+    held_on_closed_bill = "held_on_closed_bill"
 
 
 class OrderChangedAt(Model):
@@ -2386,3 +2395,31 @@ class ShiftReport(Model):
         description="Since v0.205.0 (#1822): the `due` of every such order, listed or not: "
         "what is still to charge. In no sum of the money.",
     )
+
+
+class ClosedShift(Model):
+    """Since #2000 (proposed, recommended default (waiter loop r101) "cortes-anteriores"): one row
+    of "Cortes anteriores" (`GET /v1/closed-shifts`): a closed shift and its corte's three figures,
+    the server's own (`ShiftReport.expected_cash`, `counted_cash` and `difference`), so the row
+    says what the corte it opens says."""
+
+    shift: Shift
+    cashier_name: str = Field(description="`ShiftReport.cashier_name`: who opened the shift.")
+    expected_cash: Cents = Field(description="`ShiftReport.expected_cash` of the shift.")
+    counted_cash: NonNegativeCents | None = Field(
+        default=None, description="`ShiftReport.counted_cash`: the count that stands."
+    )
+    difference: Cents | None = Field(
+        default=None, description="`ShiftReport.difference`: counted minus expected."
+    )
+
+    @classmethod
+    def of(cls, report: ShiftReport) -> Self:
+        """The row of a shift's report."""
+        return cls(
+            shift=report.shift,
+            cashier_name=report.cashier_name,
+            expected_cash=report.expected_cash,
+            counted_cash=report.counted_cash,
+            difference=report.difference,
+        )

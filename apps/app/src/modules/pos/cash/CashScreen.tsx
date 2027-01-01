@@ -34,6 +34,7 @@ import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
 import { RevertedHandIns } from './RevertedHandIns';
 import { TipsReversed } from './TipsReversed';
+import { DoubleChargeCorte } from '../DoubleChargeList';
 import { HeldNote } from './HeldNote';
 import { NoPinRow } from './NoPinRow';
 import {
@@ -52,6 +53,10 @@ import { correctionAsk, type CorrectionAsk } from './correctionAsk';
 import { recountAskOf, type RecountAsk } from './recountAsk';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { CorteCases } from './CorteCases';
+import { PastCortes } from './PastCortes';
+import { useTabletErp } from '../../../shell/tabletErp';
+import { mayOpenPastCortes } from './pastCorteRules';
+import { PAST_ES } from './pastCortesStrings';
 import { closedByOf } from './closedBy';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
@@ -116,9 +121,12 @@ export function CashScreen() {
   // the save (a later shift, on this tablet or after a close elsewhere, does not show it)
   const [dropOver, setDropOver] = useState<string | null>(null);
   const [finished, setFinished] = useState<string | null>(null);
+  const [past, setPast] = useState(false);
   const [reasons, setReasons] = useState<Reason[]>([]);
   const { changes, hasSnapshot } = useSyncState();
   const pos = usePosContext();
+  // #2000: none while the tablet's clock is off (Tamal is not asked; the clock note says why)
+  const tamal = useTabletErp();
   // The shift this tablet closed last, offered for a recount while no shift is open (#175).
   const [last, setLast] = useState<Shift | null>(null);
   const deviceId = pos?.deviceId ?? null;
@@ -203,6 +211,20 @@ export function CashScreen() {
   // shift could not be opened ("No tienes permiso"): nothing is offered before that (#739).
   // TODO: offline or failing first download leaves Caja empty; show a Spanish status like FloorScreen.
   if (commands === null || !ready || hasSnapshot !== true) return null;
+  // #2000 (proposed, "cortes-anteriores"): read or reprint a past corte, open shift or not
+  const seesPast = tamal !== null && pos !== null && mayOpenPastCortes(pos.permissions);
+  const openPast = () => {
+    setPast(true);
+  };
+  if (past) {
+    return (
+      <PastCortes
+        onBack={() => {
+          setPast(false);
+        }}
+      />
+    );
+  }
   if (finished !== null) {
     return (
       <Closed
@@ -232,6 +254,7 @@ export function CashScreen() {
       <OpenForm
         deviceId={deviceId}
         onOpen={(cents) => commands.open(cents)}
+        {...(seesPast ? { onPastCortes: openPast } : {})}
         lastHeld={
           last !== null &&
           pos !== null &&
@@ -363,6 +386,11 @@ export function CashScreen() {
         >
           {T.newOut}
         </button>
+        {seesPast && (
+          <button type="button" className="btn btn-outline btn-pos" onClick={openPast}>
+            {PAST_ES.open}
+          </button>
+        )}
       </div>
       {/* #1954 (proposed, "caja-cerrada"): cash taken here before this drawer opened */}
       <EarlyCashRow deviceId={deviceId} />
@@ -383,6 +411,7 @@ export function CashScreen() {
         }
       />
       <TipsReversed rows={desk.tipsReversed} />
+      <DoubleChargeCorte shiftId={desk.shift.id} />
       <RevertedHandIns rows={desk.revertedHandIns} />
       <Ledger
         desk={desk}
@@ -516,11 +545,14 @@ export function CashScreen() {
 function OpenForm({
   deviceId,
   onOpen,
+  onPastCortes,
   onRecountLast,
   lastHeld,
 }: {
   deviceId: string | null;
   onOpen: (cents: number) => Promise<unknown>;
+  /** #2000: present when this person may read past cortes ("Ver cortes anteriores"). */
+  onPastCortes?: () => void;
   /** Present when this tablet's last closed shift may be counted again by this person. */
   onRecountLast?: () => void;
   /** The last closed shift is held: this person would count it again, but a manager clears it first (#1028). */
@@ -587,6 +619,11 @@ function OpenForm({
         {T.open}
       </button>
       <p className="cash-note">{T.noNetwork}</p>
+      {onPastCortes !== undefined && (
+        <button type="button" className="btn btn-outline btn-pos" onClick={onPastCortes}>
+          {PAST_ES.open}
+        </button>
+      )}
       {onRecountLast !== undefined && (
         <button type="button" className="btn btn-outline btn-pos" onClick={onRecountLast}>
           {T.recountLast}
@@ -1226,6 +1263,8 @@ function Closed({
         </p>
       )}
       <CorteCases {...view.cases} />
+      {/* TM-2151: extra payments taken into this drawer, by who took them, until taken back */}
+      <DoubleChargeCorte shiftId={shiftId} />
       <h3>{T.report}</h3>
       <pre className="cash-ticket" data-testid="cash-ticket">
         {view.lines.join('\n')}

@@ -8,7 +8,7 @@ import {
 import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { localDb } from '../../../local/store';
+import { localDb, localSync } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { useKitchenStaff } from '../../../local/useKitchen';
 import { kitchenMissingOf } from '../floor/kitchenWait';
@@ -54,6 +54,7 @@ import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
 import { FacturaAsk } from '../order/FacturaAsk';
 import { leavesByItself } from './autoLeave';
+import { TipAmountField } from './TipAmountField';
 import { DrawerAskChip, drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
 import { EarlyCashRow } from '../cash/EarlyCash';
 import { useDrawerState } from '../../../local/drawerState';
@@ -82,6 +83,12 @@ interface PaySheetProps {
   onLeaveClosed?: () => void;
   /** #1621: after a join, a check of one table's dishes reads "Mesa 2". */
   origins?: Origins | null;
+  /**
+   * #2170: given while the check being paid is the last that owes and a dish is still "En
+   * espera": a payment goes back to the question ("Enviar y cobrar" / "Quitar y cobrar") instead,
+   * so the bill never closes with a held dish charged and unsent.
+   */
+  onHeldBeforeClose?: (() => void) | undefined;
 }
 
 /**
@@ -192,8 +199,16 @@ export function PaySheet({
   onClose,
   onLeaveClosed,
   origins = null,
+  onHeldBeforeClose,
 }: PaySheetProps) {
   const commands = useOrderCommands();
+  // TM-2151 (proposed, recommended default (waiter loop r130)): opening Cobrar asks the server
+  // for what changed at once (a push and a pull) instead of waiting up to 5 seconds for the next
+  // one, so a payment another tablet just took shows before this one charges again. Nothing waits
+  // for it: offline, or slow, the sheet works as always.
+  useEffect(() => {
+    localSync.syncNow().catch(() => undefined);
+  }, []);
   const [done, setDone] = useState<{ payment: Payment; order: Order; quick: boolean } | null>(null);
   const [round, setRound] = useState(0);
   const [clean, setClean] = useState(false);
@@ -343,6 +358,7 @@ export function PaySheet({
       commands={commands}
       sendNote={sendNote}
       onClose={onClose}
+      onHeldBeforeClose={onHeldBeforeClose}
       onDone={(payment, next, quick) => {
         setClean(false);
         // #1287: a cash payment can be taken back for 10 seconds, a part payment too (TM-1319);
@@ -361,6 +377,9 @@ export function PaySheet({
           });
         }
         setDone({ payment, order: next, quick });
+        // TM-2151: the payment goes up and the bill comes back at once, so a payment another
+        // tablet took first is told while this one's "Deshacer cobro" still stands. Never waited.
+        localSync.syncNow().catch(() => undefined);
       }}
     />
   );
@@ -373,9 +392,19 @@ interface PayFormProps {
   onClose: () => void;
   onDone: (payment: Payment, order: Order, quick: boolean) => void;
   origins: Origins | null;
+  /** #2170: `PaySheetProps.onHeldBeforeClose`. */
+  onHeldBeforeClose: (() => void) | undefined;
 }
 
-function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }: PayFormProps) {
+function PayForm({
+  order: given,
+  origins,
+  commands,
+  sendNote,
+  onClose,
+  onDone,
+  onHeldBeforeClose,
+}: PayFormProps) {
   const formId = useId();
   // #1695: the order "Juntar cuentas" saved, until the screen hands this sheet a newer read (any
   // other object than the one the join was made over). Not by `updated_at`: a tablet whose clock
@@ -521,6 +550,14 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
     const draft = using;
     if (!draft.ok || commands === null) {
       authorizer?.keys.proofKey.fill(0);
+      return Promise.resolve();
+    }
+    // #2170: the last check that owes, with a dish "En espera" (a split paid to the end here,
+    // "Juntar cuentas", or a dish another tablet held while this sheet was open): ask first.
+    if (onHeldBeforeClose !== undefined) {
+      authorizer?.keys.proofKey.fill(0);
+      quickDraft.current = null;
+      onHeldBeforeClose();
       return Promise.resolve();
     }
     // A ref, not the state: two taps in one frame both read the state before it changes, and a
@@ -926,20 +963,12 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
               </p>
             )}
             {form.tip === 'other' && (
-              <span className="pos-money">
-                <span aria-hidden="true">$</span>
-                <input
-                  className="pos-input"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-label={T.tipAmount}
-                  value={form.tipText}
-                  onChange={(event) => {
-                    set({ tipText: event.target.value });
-                  }}
-                />
-              </span>
+              <TipAmountField
+                value={form.tipText}
+                onChange={(text) => {
+                  set({ tipText: text });
+                }}
+              />
             )}
           </div>
         )}
