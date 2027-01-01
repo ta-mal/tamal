@@ -13,6 +13,18 @@
     line-clamp: 2;
     overflow: hidden;
   }
+  /* TM-2207: a name too long for two rows is drawn cut in the middle, so its end ("(chica)",
+     "(grande)") stays in sight; the full name stays in the element for a screen reader, at no
+     size. The phone's sheet (below 721 px) shows the whole name. */
+  .pos-tline:not(.is-voided) .pos-tline-name[data-cut] {
+    font-size: 0;
+  }
+  .pos-tline:not(.is-voided) .pos-tline-name[data-cut]::after {
+    content: attr(data-cut);
+    content: attr(data-cut) / '';
+    font-size: 16px;
+    line-height: 1.25;
+  }
   /* A sent line is marked with its check alone: "Enviado 17:43" took a third of the line's width
      and made the dish's name wrap. The words stay in the line for a screen reader, which is why
      they are not removed; the time of a round is in its head ("Ronda de 17:43") and in Repetir. */

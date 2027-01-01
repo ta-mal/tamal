@@ -16,7 +16,10 @@ const FILE = new URL(
 
 interface Case {
   name: string;
-  lines: Record<string, { qty: string; net: number; live: boolean; free?: number }>;
+  lines: Record<
+    string,
+    { qty: string; net: number; live: boolean; free?: number; comped?: boolean }
+  >;
   payments: Record<string, { amount: number; tip: number; reversed: boolean }>;
   refunds: {
     id: string;

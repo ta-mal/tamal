@@ -61,6 +61,7 @@ from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushRes
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, auto_join_of
 from tamal_pos_core.cancel_cycle import approver_lost_void, cancelled_with_no_event
 from tamal_pos_core.carried_voids import carried_voids
+from tamal_pos_core.carry_follow import with_discounts_followed
 from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.copy_of import births
 from tamal_pos_core.event_proofs import unproven_events, with_event_marks
@@ -83,6 +84,7 @@ from tamal_pos_core.identity import (
     acts_of_cash_movement,
     all_proven,
     at_an_edge,
+    lost_line_discounts,
     new_acts_of_order,
     new_acts_of_shift,
     recount_act,
@@ -499,6 +501,8 @@ def _join(old: Order, new: Order) -> Order:
     events.sort(key=lambda e: (e.at, e.id))
     lines = _union(old.lines, new.lines, _merge_line)
     lines.sort(key=lambda line: (line.created_at, line.id))
+    # TM-2184: a carried discount follows a later change of the line it replaces.
+    lines = with_discounts_followed(lines)
     # Of the lines that replaced one another, one counts; a copy as born (#1445).
     lines = with_superseded(lines, births(events, old.id))
     payments = _union(old.payments, new.payments, _merge_payment)
@@ -712,10 +716,15 @@ def merge_order(
         flags.add(SyncFlag.shift_closed)
     # A void or reversal is dropped only when the server already holds one, so it is no new
     # act either way: `as_sent` and `pushed` give the same acts here (#493).
+    # TM-2184: the line discounts the merge did not keep, once, on the document as held (#1023:
+    # far-off instants at the edge, as in `merged`), for both readings of the acts below.
+    lost = lost_line_discounts(as_sent, merged)
     signed_at: dict[tuple[str, UUID], dt.datetime] = {}
     if signed is not None:
         sent_masked, _ = redact_order_texts(signed)
-        signed_at = signed_times(new_acts_of_order(stored, sent_masked, typed=signed))
+        signed_at = signed_times(
+            new_acts_of_order(stored, sent_masked, typed=signed, merged=merged, lost=lost)
+        )
         # #1026: a void that replaces one the server holds is no new act, but its manager's
         # proof signs the instant the device wrote too. A line named twice has no entry.
         held_void = {x.id for x in stored.lines if x.void is not None} if stored else set()
@@ -733,7 +742,7 @@ def merge_order(
     # #1098 (proposed): an act stamped inside the order's life, and a new order's own `opened_at`,
     # still need the server's clock (`ctx.received_at`) to be inside the covering session's
     # window (`all_proven`), which no tablet can move.
-    new_acts = new_acts_of_order(stored, as_sent, typed=typed)
+    new_acts = new_acts_of_order(stored, as_sent, typed=typed, merged=merged, lost=lost)
     floor = None
     if stored is not None and not at_an_edge(stored.opened_at):
         floor = stored.opened_at - 2 * ctx.clock_skew_tolerance
