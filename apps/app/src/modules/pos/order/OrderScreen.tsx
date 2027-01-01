@@ -2122,6 +2122,9 @@ export function OrderScreen({
         authority={pos?.authority ?? null}
         canDiscount={pos !== null && hasPermission(pos.permissions, 'pos.discount')}
         discountReasons={discountLabels}
+        tableNote={
+          tableNoteState.offered ? { note: tableNoteState.note, save: tableNoteState.commit } : null
+        }
         onClose={() => {
           setSheet(null);
         }}

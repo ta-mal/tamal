@@ -62,12 +62,17 @@ test('Repetir says an archived dish is off the menu, and a sold-out one is agota
   });
   expect(marked.ok()).toBe(true);
 
-  // Wait until the tablet has the menu change (its tile is gone), then repeat the round.
+  // Wait until the tablet has both menu changes, then repeat the round: the archived tile is gone
+  // and the sent beer reads agotado. The tablet can learn one before the other; a Repetir between
+  // them would add the beer again (main run 53115053542).
   await expect(async () => {
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(gringa);
     await expect(menu(page).getByRole('button', { name: new RegExp(gringa) })).toHaveCount(0, {
       timeout: 2000,
     });
+    await expect(
+      ticket(page).locator('.pos-tline.is-sent').filter({ hasText: cerveza }),
+    ).toContainText('Agotado', { timeout: 2000 });
   }).toPass({ timeout: 45_000 });
   await ticket(page)
     .getByRole('button', { name: /^Repetir/ })
