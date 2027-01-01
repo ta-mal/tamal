@@ -7,6 +7,7 @@ import {
   big,
   type Change,
   countChanges,
+  haveText,
   type Item,
   matches,
   micro,
@@ -99,6 +100,7 @@ export function Count({
         T.avisos.conteoDeshecho,
         () => api.call('undoCount', { path: { id: made.id } }),
         onSaved,
+        ...[...typed.keys()].map((id) => `count-${id}`),
       );
       onSaved();
       leave();
@@ -220,13 +222,16 @@ export function Count({
                   <span>
                     <b>{item.name}</b>
                     <small>
-                      {T.contar.debiaHaber} {qtyText(item.have, item.unit)}. {T.contar.contaste}{' '}
+                      {T.contar.debiaHaber} {haveText(item.have, item.unit)}. {T.contar.contaste}{' '}
                       {qtyText(counted, item.unit)}
                     </small>
                   </span>
-                  <b className="inv-diff">
-                    {diff < 0n ? T.contar.deMenos(size) : T.contar.deMas(size)}
-                  </b>
+                  {/* from below zero, the difference would tell the figure that is not shown */}
+                  {item.have >= 0n && (
+                    <b className="inv-diff">
+                      {diff < 0n ? T.contar.deMenos(size) : T.contar.deMas(size)}
+                    </b>
+                  )}
                 </li>
               );
             })}

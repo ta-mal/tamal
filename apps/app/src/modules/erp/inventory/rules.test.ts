@@ -10,20 +10,26 @@ import {
   type VarianceLine,
 } from '@tamal/api-client';
 import {
+  amountOf,
+  barOf,
   baseCost,
   bigCost,
   contains,
   countChanges,
   countFindings,
   countNames,
+  costPer,
   finePesos,
+  haveText,
   isLow,
   type Line,
+  levelOf,
   liveMargin,
-  maximumUnder,
   micro,
+  named,
   netCost,
   newLine,
+  newUnit,
   perYield,
   qtyText,
   plainNumber,
@@ -36,7 +42,8 @@ import {
   stockItems,
   typedCents,
   wire,
-  withMinimum,
+  worthFits,
+  withLevels,
 } from './rules';
 
 const ing = (id: string, more: Partial<Ingredient> = {}): Ingredient => ({
@@ -162,25 +169,74 @@ describe('the list of insumos', () => {
   });
 });
 
-describe('the minimum of a branch', () => {
+describe('the level of an insumo', () => {
+  const of = (have: string, min: string | null, max: string | null) => ({
+    have: m(have),
+    min: micro(min),
+    max: micro(max),
+  });
+  it.each([
+    // below zero nobody knows, whatever its levels
+    ['-0.000001', '1000', '5000', 'count'],
+    ['-5', null, null, 'count'],
+    ['999.999999', '1000', '5000', 'under'],
+    ['0', '1000', '5000', 'under'],
+    // up to 40 % over the minimum, to the last decimal
+    ['1000', '1000', '5000', 'low'],
+    ['1400', '1000', '5000', 'low'],
+    ['1400.000001', '1000', '5000', 'ok'],
+    ['0.14', '0.1', '5', 'low'],
+    ['0.140001', '0.1', '5', 'ok'],
+    ['1200', '1000', null, 'low'],
+    // no minimum, or a minimum of zero: nothing to warn of
+    ['1', null, '5000', 'ok'],
+    ['0', null, null, 'ok'],
+    ['0', '0', '5000', 'ok'],
+    ['0', '0', '0', 'ok'],
+    // a full shelf is never about to run out
+    ['1000', '1000', '1000', 'ok'],
+    ['999', '1000', '1000', 'under'],
+    ['1200', '1000', '1200', 'ok'],
+    ['1199', '1000', '1200', 'low'],
+  ])('%s with minimum %s and maximum %s is %s', (have, min, max, level) => {
+    expect(levelOf(of(have, min, max))).toBe(level);
+  });
+  it('draws the bar against the maximum, with a line at the minimum', () => {
+    expect(barOf(of('700', '3000', '8000'))).toEqual({ value: 7e8, max: 8e9, mark: 3e9 });
+    expect(barOf(of('-505', '1500', '5000'))).toEqual({ value: 0, max: 5e9, mark: 1.5e9 });
+    expect(barOf(of('700', null, '8000'))).toEqual({ value: 7e8, max: 8e9 });
+    expect(barOf(of('700', '0', '8000'))).toEqual({ value: 7e8, max: 8e9 });
+    expect(barOf(of('700', '3000', '3000'))).toEqual({ value: 7e8, max: 3e9, mark: 3e9 });
+    expect(barOf(of('700', '3000', null))).toBeNull();
+    expect(barOf(of('700', '0', '0'))).toBeNull();
+  });
+  it('never writes a figure below zero', () => {
+    expect(haveText(m('-505.4'), 'g')).toBe('—');
+    expect(haveText(m('-0.2'), 'g')).toBe('—');
+    expect(haveText(m('0'), 'ml')).toBe('0 ml');
+    expect(haveText(m('6000'), 'ml')).toBe('6 L');
+  });
+});
+
+describe('the levels of a branch', () => {
   const kept: StockLevel[] = [
     { location_id: 'a', min_qty: decimal('1'), max_qty: decimal('9'), storage_area_id: 's' },
     { location_id: 'b', min_qty: decimal('2'), tolerance_pct: decimal('5') },
   ];
-  it('changes only that number', () => {
-    expect(withMinimum(kept, 'a', decimal('4'))).toEqual([{ ...kept[0], min_qty: '4' }, kept[1]]);
-  });
-  it('takes out a maximum it goes over, only there', () => {
-    const saved = withMinimum(kept, 'a', decimal('10'));
-    expect(saved).toEqual([{ ...kept[0], min_qty: '10', max_qty: null }, kept[1]]);
-    expect(withMinimum(kept, 'a', decimal('9'))[0]?.max_qty).toBe('9');
-    expect(maximumUnder(kept, 'a', 10_000_000n)).toBe(9_000_000n);
-    expect(maximumUnder(kept, 'b', 10_000_000n)).toBeNull();
+  it('changes only what is said', () => {
+    expect(withLevels(kept, 'a', { min_qty: decimal('4') })).toEqual([
+      { ...kept[0], min_qty: '4' },
+      kept[1],
+    ]);
+    expect(withLevels(kept, 'b', { min_qty: null, max_qty: decimal('7') })).toEqual([
+      kept[0],
+      { ...kept[1], min_qty: null, max_qty: '7' },
+    ]);
   });
   it('is added when the branch had none', () => {
-    expect(withMinimum(kept, 'c', decimal('4'))).toEqual([
+    expect(withLevels(kept, 'c', { max_qty: decimal('4') })).toEqual([
       ...kept,
-      { location_id: 'c', min_qty: '4' },
+      { location_id: 'c', max_qty: '4' },
     ]);
   });
 });
@@ -339,5 +395,70 @@ describe('counts (#208)', () => {
         '2026-12-24',
       ),
     ).toEqual(['19 dic, 03:00', '19 dic, 14:05', '12 dic', '12 dic 2025']);
+  });
+});
+
+describe('the unit of a new ingredient', () => {
+  const unit = (...args: Parameters<typeof newUnit>) => {
+    const made = newUnit(...args);
+    if ('bad' in made) throw new Error(`bad ${String(made.bad)}`);
+    return made;
+  };
+  const inBase = (typed: string, size: bigint) => {
+    const value = amountOf(typed, size);
+    return value === null ? null : wire(value);
+  };
+
+  it('two boxes of 12 cans of 355 ml are 8520 ml', () => {
+    const box = unit('caja', [
+      { qty: '12', unit: 'lata' },
+      { qty: '355', unit: 'ml' },
+    ]);
+    expect(box.base).toBe('ml');
+    expect(box.packs.map((p) => [p.name, wire(p.size)])).toEqual([
+      ['caja', '4260'],
+      ['lata', '355'],
+    ]);
+    expect(inBase('2', box.size)).toBe('8520');
+    expect(wire(costPer('213', box.size))).toBe('0.05');
+  });
+
+  it('weights, pieces and decimals stay exact', () => {
+    expect(inBase('3', unit('bolsa', [{ qty: '1.5', unit: 'kg' }]).size)).toBe('4500');
+    expect(inBase('2.5', unit('paquete', [{ qty: '20', unit: 'pza' }]).size)).toBe('50');
+    expect(inBase('0.1', unit('costal', [{ qty: '0.3', unit: 'g' }]).size)).toBe('0.03');
+    expect(inBase('1.25', unit('L', []).size)).toBe('1250');
+    expect(inBase('7', unit('g', []).size)).toBe('7');
+    expect(unit('pza', [])).toEqual({ base: 'pza', size: 1_000_000n, packs: [] });
+    expect(wire(costPer('32.5', unit('kg', []).size))).toBe('0.0325');
+  });
+
+  it('says which pack has no amount', () => {
+    const cans = { qty: '12', unit: 'lata' } as const;
+    expect(newUnit('caja', [{ qty: '', unit: 'pza' }])).toEqual({ bad: 0 });
+    expect(newUnit('caja', [{ qty: '0', unit: 'pza' }])).toEqual({ bad: 0 });
+    expect(newUnit('caja', [cans, { qty: '', unit: 'ml' }])).toEqual({ bad: 1 });
+    expect(newUnit('caja', [cans])).toEqual({ bad: 1 });
+  });
+
+  it('refuses what the database does not keep', () => {
+    // a pack is under 10,000,000,000 base units, and an amount under 1,000,000,000,000
+    expect(unit('caja', [{ qty: '9999999.999999', unit: 'kg' }]).size).toBe(9_999_999_999_999_000n);
+    expect(newUnit('caja', [{ qty: '10000000', unit: 'kg' }])).toEqual({ bad: 0 });
+    const least = { qty: '0.000001', unit: 'g' } as const;
+    expect(unit('caja', [least]).size).toBe(1n);
+    expect(newUnit('caja', [{ qty: '0.000001', unit: 'lata' }, least])).toEqual({ bad: 0 });
+    expect(inBase('999999999.999999', unit('kg', []).size)).toBe('999999999999.999');
+    expect(amountOf('100', 10n ** 16n)).toBeNull();
+    expect(amountOf('0.1', 1n)).toBeNull(); // it would be stored as nothing
+    expect(amountOf('', 1n)).toBe(0n);
+    expect(worthFits(10n ** 18n - 1n, 1_000_000n)).toBe(true); // $1 each: 100 trillion centavos
+    expect(worthFits(10n ** 18n - 1n, 1_000_000_000n)).toBe(false);
+  });
+
+  it('finds a name whatever its capitals, accents and spaces', () => {
+    const all = [{ name: 'Cremería  del Norte' }];
+    expect(named(all, ' CREMERIA DEL norte ')).toBe(all[0]);
+    expect(named(all, 'Cremería')).toBeUndefined();
   });
 });

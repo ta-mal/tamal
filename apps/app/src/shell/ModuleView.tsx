@@ -102,8 +102,8 @@ export function ModuleView({
           sections={destination.sections}
           headingLevel={headingLevel}
           focus={focus}
-          section={module.railSections ? section : undefined}
-          onSection={module.railSections ? onSection : undefined}
+          section={section}
+          onSection={onSection}
           toModule={toModule}
         />
       </Suspense>

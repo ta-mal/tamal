@@ -5,6 +5,7 @@ restaurant and lives in `state.PosState`, so it resets with it. A caller that se
 """
 
 import datetime as dt
+from collections.abc import Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -17,7 +18,7 @@ from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.catalog import MenuItem
-from tamal_contracts.common import ErrorCode
+from tamal_contracts.common import ErrorCode, ErrorDetail, Model, PaletteColor
 from tamal_contracts.pos import PaymentMethod
 from tamal_contracts.variance import over_tolerance, variance
 from tamal_mock_api import demo
@@ -150,6 +151,8 @@ class InventoryState:
         self.ingredients: dict[UUID, inv.Ingredient] = {i.id: i for i in demo.INGREDIENTS}
         # The dish with no category costs what P002 does, so its recipe is that one's.
         self.recipes: dict[UUID, inv.Recipe] = dict(demo.RECIPE_OF)
+        # the version in effect today (0: none) of a target whose stored recipe is not the one
+        self.current_versions: dict[UUID, int] = {}
         self.recipes[demo.UNCATEGORIZED_DISH_ID] = demo.RECIPE_OF[demo.item_id("P002")].model_copy(
             update={
                 "id": demo.uid("recipe:uncategorized"),
@@ -176,6 +179,17 @@ class InventoryState:
         self.last_payment_method: PaymentMethod | None = None
         self.expenses: list[f.Expense] = list(demo.EXPENSES)
         self.purchase_expenses: dict[UUID, set[UUID]] = {}
+        # What was ordered (`purchasing`), as it was saved; the deliveries by the order's line: the
+        # purchase and what it brought. And the invoice that was saved over a delivery.
+        self.orders: dict[UUID, pu.PurchaseOrder] = {}
+        self.deliveries: dict[UUID, list[tuple[UUID, Decimal]]] = {}
+        self.replaced: dict[UUID, UUID] = {}
+        # The IVA of each line typed by hand, to split its total.
+        self.typed_tax: dict[UUID, int] = {}
+        self.order_keys: dict[str, tuple[str, Model]] = {}
+        self.suppliers: list[pu.Supplier] = list(demo.SUPPLIERS)
+        self.categories: list[f.ExpenseCategory] = list(demo.EXPENSE_CATEGORIES)
+        self.areas: list[inv.StorageArea] = list(demo.STORAGE_AREAS)
         self.counts: dict[UUID, inv.Count] = {c.id: c for c in (before, demo.count())}
         # What each import (`ingredient_import`) changed, by id: before and after. And its answer
         # by `Idempotency-Key`: a retry is the same import.
@@ -184,6 +198,84 @@ class InventoryState:
         # The alerts (`alerts`), by kind and subject, and how bad each was when it was seen.
         self.alerts: dict[tuple[f.AlertKind, UUID], f.Alert] = {}
         self.seen_level: dict[UUID, Decimal] = {}
+
+    def create_supplier(self, body: pu.SupplierCreate) -> pu.Supplier:
+        made = pu.Supplier(id=uuid4(), version=1, **body.model_dump())
+        self.suppliers.append(made)
+        return made
+
+    def keep_supplier(self, row: pu.Supplier) -> None:
+        self.suppliers = [row if s.id == row.id else s for s in self.suppliers]
+
+    def can_sell(self, supplier_id: UUID | None) -> None:
+        """As the real API: an ingredient is linked only to an active supplier of the restaurant."""
+        if supplier_id is not None and not find(self.suppliers, supplier_id, "supplier").is_active:
+            raise _refused("archived", "Este proveedor está archivado: actívalo primero.")
+
+    def _free_name(self, name: str, id: UUID | None = None) -> None:
+        if any(c.name == name and c.id != id for c in self.categories):
+            raise ApiError(
+                409,
+                ErrorCode.conflict,
+                "Another category has this name.",
+                "Ya hay una categoría con ese nombre. Usa otro nombre.",
+            )
+
+    def create_category(self, body: f.ExpenseCategoryCreate) -> f.ExpenseCategory:
+        self._free_name(body.name)
+        used = [c.color for c in self.categories]
+        color = body.color or min(PaletteColor, key=used.count)
+        made = f.ExpenseCategory(id=uuid4(), version=1, name=body.name, kind=body.kind, color=color)
+        self.categories.append(made)
+        return made
+
+    def edit_category(
+        self, old: f.ExpenseCategory, body: f.ExpenseCategoryUpdate
+    ) -> f.ExpenseCategory:
+        if body.version not in (None, old.version):
+            raise ApiError(
+                409,
+                ErrorCode.version_conflict,
+                f"The expense category is at version {old.version}.",
+                "Esta categoría cambió desde que la viste. Revísala otra vez.",
+            )
+        row = patched(old, body)
+        self._free_name(row.name, row.id)
+        self.categories = [row if c.id == row.id else c for c in self.categories]
+        return row
+
+    def create_area(self, body: inv.StorageAreaCreate) -> inv.StorageArea:
+        if any(a.location_id == body.location_id and a.name == body.name for a in self.areas):
+            raise ApiError(
+                409,
+                ErrorCode.conflict,
+                "Another storage area of this location has this name.",
+                "Ya hay un área con ese nombre en esta sucursal. Usa otro nombre.",
+            )
+        made = inv.StorageArea(id=uuid4(), version=1, **body.model_dump())
+        self.areas.append(made)
+        return made
+
+    def adjust(self, body: inv.AdjustmentCreate) -> inv.AdjustmentResult:
+        """As the real API: an opening balance only for what has not moved here."""
+        id, before = uuid4(), len(self.movements)
+        opening = body.kind is inv.AdjustmentKind.opening_balance
+        moves = []
+        for line in body.lines:
+            row = self.ingredient(line.ingredient_id)
+            if opening and any(m.ingredient_id == row.id for m in self.movements):
+                raise ApiError(
+                    409,
+                    ErrorCode.conflict,
+                    "The adjustment is in use.",
+                    "Este ingrediente ya tiene movimientos en esta sucursal: usa un ajuste.",
+                )
+            moves.append((row.id, self.base(row, line.qty, line.unit)))
+        for ingredient_id, qty in moves:
+            if qty:
+                kind = inv.MovementKind(body.kind.value)
+                self._move(kind, inv.MovementSource.adjustment, id, ingredient_id, qty)
+        return inv.AdjustmentResult(movements=self.movements[before:])
 
     # Ingredients ------------------------------------------------------------------------------
 
@@ -198,6 +290,7 @@ class InventoryState:
         return list(self.ingredients.values())
 
     def create(self, body: inv.IngredientCreate) -> inv.Ingredient:
+        self.can_sell(body.default_supplier_id)
         made = inv.Ingredient(
             id=uuid4(),
             version=1,
@@ -208,6 +301,7 @@ class InventoryState:
         return made
 
     def update(self, old: inv.Ingredient, body: inv.IngredientUpdate) -> inv.Ingredient:
+        self.can_sell(body.default_supplier_id)
         row = patched(old, body)
         if body.unit_cost is not None:
             if body.unit_cost != old.current_cost:
@@ -236,15 +330,22 @@ class InventoryState:
 
     def cost(self, id: UUID) -> Decimal | None:
         """Pesos per base unit; None when a price is missing."""
+        cost = self._each(id)
+        return None if cost is None else _six(cost)
+
+    def _each(self, id: UUID) -> Decimal | None:
+        """The same, unrounded: a recipe is rounded once, at the end."""
         row = self.ingredients[id]
         recipe = self.recipes.get(id)
         if not row.is_prepared or recipe is None:
             return row.current_cost
         batch = self.batch(recipe)
-        return None if batch is None else _six(batch / recipe.yield_qty)
+        return None if batch is None else batch / recipe.yield_qty
 
     def _line(self, line: inv.RecipeLine) -> Decimal | None:
-        cost = self.cost(line.ingredient_id)
+        cost = self._each(line.ingredient_id)
+        if cost is not None and self.ingredients[line.ingredient_id].is_prepared:
+            return line.qty_base * cost  # its loss is in what its recipe makes
         pct = line.yield_override_pct or self.ingredients[line.ingredient_id].yield_pct
         return None if cost is None else line.qty_base * 100 / pct * cost
 
@@ -277,13 +378,24 @@ class InventoryState:
             update={"menu_item_id": item_id, "name": row.name, "category_id": row.category_id}
         )
 
-    def dish_detail(self, detail: f.DishCostDetail) -> f.DishCostDetail:
+    def dish_detail(self, detail: f.DishCostDetail, item: MenuItem | None) -> f.DishCostDetail:
         id = detail.menu_item_id
-        now = self.dish_cost(id, detail, demo.ITEM.get(id))
+        now = self.dish_cost(id, detail, item)
         recipe = self.recipes.get(id)
         if now is detail and (recipe is None or recipe.id == detail.recipe_id):
             return detail
-        lines = [] if recipe is None else self.shown(recipe).lines
+        # the dearest first, those with no price before
+        lines = sorted(
+            [] if recipe is None else recipe.lines,
+            key=lambda x: (
+                (cost := self._line(x)) is not None,
+                -(cost or D(0)),
+                self.ingredients[x.ingredient_id].name,
+            ),
+        )
+        batch = None if recipe is None else self.batch(recipe)
+        per = D(1) if recipe is None else recipe.yield_qty
+        costs = [self._line(x) for x in lines]
         components = [
             f.CostComponent(
                 ingredient_id=x.ingredient_id,
@@ -291,13 +403,13 @@ class InventoryState:
                 qty_base=x.qty_base,
                 base_unit=self.ingredients[x.ingredient_id].base_unit,
                 unit_cost=self.cost(x.ingredient_id),
-                cost=x.cost,
-                share_pct=(D(x.cost or 0) / now.cost * 100).quantize(D("0.1"))
-                if now.cost
+                cost=None if cost is None else _cents(cost / per),  # of one portion
+                share_pct=(cost / batch * 100).quantize(D("0.0001"), ROUND_HALF_UP)
+                if cost is not None and batch
                 else None,
                 is_prepared=self.ingredients[x.ingredient_id].is_prepared,
             )
-            for x in lines
+            for x, cost in zip(lines, costs, strict=True)
         ]
         fields = {name: getattr(now, name) for name in f.DishCost.model_fields}
         return f.DishCostDetail(
@@ -336,22 +448,59 @@ class InventoryState:
             )
         was = self.recipes.get(body.target_id)
         since = body.effective_from or _today()
-        again = (
-            was is not None and was.effective_from == since
-        )  # the same day: the version is replaced
+
+        def key(of: Sequence[inv.RecipeLine]) -> list[tuple[str, Decimal, Decimal]]:
+            return sorted(
+                (str(x.ingredient_id), x.qty_base, x.yield_override_pct or Decimal(0)) for x in of
+            )
+
+        # as `app.upsert_recipe`: the same recipe again writes nothing, then the version seen
+        if (
+            was is not None
+            and (was.status, was.yield_qty) == (body.status, body.yield_qty)
+            and (was.effective_from or since) <= since
+            and key(was.lines) == key(lines)
+        ):
+            return self.shown(was)
+        if was is not None and was.status == "confirmed" and (was.effective_from or since) > since:
+            raise _refused(
+                "a later version of this recipe already starts after that date",
+                "Ya hay una versión de esta receta que empieza después de esa fecha.",
+            )
+        # as `app.recipe_of_record`: a draft or a later day leaves the one in effect where it was
+        today = _today()
+        now = 0
+        if was is not None:
+            starts = was.effective_from or today
+            if was.status == "confirmed" and starts <= today:
+                now = was.recipe_version
+            else:
+                unless = 0 if starts > today else was.recipe_version
+                now = self.current_versions.get(body.target_id, unless)
+        if body.recipe_version not in (None, now):
+            raise ApiError(
+                409,
+                ErrorCode.version_conflict,
+                "The recipe changed since it was read.",
+                "Esta receta cambió desde que la viste. No se guardó.",
+            )
         recipe = inv.Recipe(
-            id=was.id if was is not None and again else uuid4(),
+            id=uuid4(),
             target_kind=body.target_kind,
             target_id=body.target_id,
             target_name=name,
-            recipe_version=1 if was is None else was.recipe_version + (0 if again else 1),
+            recipe_version=1 if was is None else was.recipe_version + 1,
             effective_from=since,
             yield_qty=body.yield_qty,
             status=body.status,
-            version=1 if was is None or not again else was.version + 1,
+            version=1,
             lines=lines,
         )
         self.recipes[body.target_id] = recipe
+        if since > today or (body.status == "draft" and now and was and was.status == "confirmed"):
+            self.current_versions[body.target_id] = now
+        elif body.status != "draft" or body.target_id not in self.current_versions:
+            self.current_versions.pop(body.target_id, None)
         if body.target_kind is inv.RecipeTargetKind.ingredient:
             row = self.ingredients[body.target_id]
             self.ingredients[row.id] = row.model_copy(update={"is_prepared": True})
@@ -456,17 +605,36 @@ class InventoryState:
     def receive(self, body: inv.ReceiptCreate) -> pu.Purchase:
         if body.id is not None and body.id in self.purchases:
             return self.purchases[body.id]
-        row = self.ingredient(body.ingredient_id)
+        return self.enter_typed([body], body.id or uuid4())
+
+    def bought(self, id: UUID, qty: Decimal, unit: str) -> tuple[inv.Ingredient, Decimal]:
+        """An ingredient that can be bought now, and the quantity in its base unit."""
+        row = self.ingredient(id)
         if row.is_prepared:
             raise _refused("a preparation is not bought", "Una preparación no se compra.")
-        qty = self.base(row, body.qty, body.unit)
-        if qty <= 0:
+        if not row.is_active:
+            raise _refused("archived", f"«{row.name}» está archivado: actívalo primero.")
+        base = self.base(row, qty, unit)
+        if base <= 0:
             raise _refused("qty must be above 0", "Escribe una cantidad mayor que 0.")
-        net = D(body.paid) / 100 / (D("1.16") if body.includes_iva else 1)
-        now, id = _now(), body.id or uuid4()
+        return row, base
+
+    def enter_typed(
+        self, goods: list[inv.ReceiptCreate], id: UUID, order: pu.PurchaseOrder | None = None
+    ) -> pu.Purchase:
+        """What came in, typed by hand, as one purchase."""
+        came = []
+        for x in goods:
+            net = D(x.paid) / 100 / (D("1.16") if x.includes_iva else 1)
+            came.append((x, *self.bought(x.ingredient_id, x.qty, x.unit), net))
+        now = _now()
+        subtotal, paid = sum(_cents(net) for *_, net in came), sum(x.paid for x in goods)
         made = pu.Purchase(
             id=id,
-            location_id=body.location_id,
+            location_id=goods[0].location_id,
+            supplier_id=order.supplier_id if order else None,
+            supplier_name=order.supplier_name if order else None,
+            purchase_order_id=order.id if order else None,
             status=pu.PurchaseStatus.confirmed,
             capture=pu.CaptureMethod.manual,
             document_date=_today(),
@@ -477,28 +645,61 @@ class InventoryState:
                     description=row.name,
                     ingredient_id=row.id,
                     match=pu.LineMatch.matched,
-                    qty=body.qty,
-                    unit=body.unit,
-                    unit_price=_six(net / body.qty),
+                    qty=x.qty,
+                    unit=x.unit,
+                    unit_price=_six(net / x.qty),
                     line_total=_cents(net),
                     qty_base=qty,
                     ingredient_name=row.name,
                     base_unit=row.base_unit,
                 )
+                for x, row, qty, net in came
             ],
-            subtotal=_cents(net),
-            tax=body.paid - _cents(net),
-            total=body.paid,
+            subtotal=subtotal,
+            tax=paid - subtotal,
+            total=paid,
             created_by=demo.MARISOL,
             confirmed_by=demo.MARISOL,
             confirmed_at=now,
             version=1,
         )
         self.purchases[id] = made
-        price = _six(net / qty) if body.paid else row.current_cost
-        self._set_price(id, row.id, price, body.includes_iva)
-        self._move(inv.MovementKind.purchase, inv.MovementSource.purchase, id, row.id, qty)
+        for line, x in zip(made.lines, goods, strict=True):
+            self.typed_tax[line.id] = x.paid - line.line_total
+        for x, row, qty, net in came:
+            price = _six(net / qty) if x.paid else row.current_cost
+            self._set_price(id, row.id, price, x.includes_iva)
+            self._move(inv.MovementKind.purchase, inv.MovementSource.purchase, id, row.id, qty)
         return made
+
+    def split(self, one: pu.Purchase, brings: set[UUID]) -> None:
+        """What an invoice does not bring of a delivery moves as it is to a purchase of its own."""
+        rest = [x for x in one.lines if x.ingredient_id not in brings]
+        if not rest:
+            return
+        id = uuid4()
+        for of, lines in ((id, rest), (one.id, [x for x in one.lines if x not in rest])):
+            net, tax = (
+                sum(x.line_total for x in lines),
+                sum(self.typed_tax.get(x.id, 0) for x in lines),
+            )
+            sums = {"lines": lines, "subtotal": net, "tax": tax, "total": net + tax}
+            self.purchases[of] = one.model_copy(update={"id": of, **sums})
+        moved = {x.ingredient_id for x in rest}
+        self.movements = [
+            x.model_copy(update={"source_id": id})
+            if x.source_id == one.id and x.ingredient_id in moved
+            else x
+            for x in self.movements
+        ]
+        for price in (p for i in moved if i for p in self.prices.get(i, [])):
+            if price.purchase_id == one.id:
+                price.purchase_id = id
+        mine = {x.id for o in self.orders.values() for x in o.lines if x.ingredient_id in moved}
+        for line_id in mine & self.deliveries.keys():
+            self.deliveries[line_id] = [
+                (id if by == one.id else by, qty) for by, qty in self.deliveries[line_id]
+            ]
 
     def _named(self, purchase: pu.Purchase) -> pu.Purchase:
         """The demo's purchase with what its lines say since v0.86.0."""
@@ -532,6 +733,30 @@ class InventoryState:
             kind, source = inv.MovementKind.purchase, inv.MovementSource.purchase
             self._move(kind, source, purchase.id, id, qty)
 
+    def price_points(self, id: UUID) -> list[f.IngredientPricePoint]:
+        """What the purchases saved since the demo's own paid for it, the oldest first."""
+        points = []
+        for price in self.prices.get(id, []):
+            made = self.purchases.get(price.purchase_id)
+            own = any(x.id == price.purchase_id for x in demo.PURCHASES)
+            paid = made and any(x.ingredient_id == id and x.line_total for x in made.lines)
+            if made is None or own or not paid or price.after is None:
+                continue
+            points.append(
+                f.IngredientPricePoint(
+                    effective_from=made.document_date,
+                    unit_price=price.after,
+                    source=f.PriceSource(made.capture.value),
+                    supplier_id=made.supplier_id,
+                    supplier_name=made.supplier_name,
+                    purchase_id=made.id,
+                    change_pct=round((price.after / price.before - 1) * 100, 4)
+                    if price.before and price.after < price.before * 10
+                    else None,
+                )
+            )
+        return points
+
     def _price_after_cancel(self, purchase_id: UUID, id: UUID) -> Price | None:
         """The price to take back: the last one set, and nobody typed another since."""
         last = self.prices[id][-1] if self.prices.get(id) else None
@@ -551,6 +776,33 @@ class InventoryState:
         mine = self.purchase_expenses.get(id, set())
         return [e for e in self.expenses if e.id in mine]
 
+    def check_category(self, id: UUID) -> None:
+        """The real API's `app.expense_check`: a category it has, and an active one."""
+        if not any(c.id == id and c.is_active for c in self.categories):
+            raise ApiError(
+                422,
+                ErrorCode.validation_error,
+                "The catalog refuses this expense.",
+                "Revisa los datos e intenta de nuevo.",
+                details=[ErrorDetail(field="category_id", message="refused")],
+            )
+
+    def create_expense(self, body: f.ExpenseCreate) -> f.Expense:
+        self.check_category(body.category_id)
+        day = body.business_date or demo.TODAY
+        return f.Expense(
+            id=uuid4(),
+            version=1,
+            created_by=demo.MARISOL,
+            created_at=_now(),
+            **{**body.model_dump(), "business_date": day},
+        )
+
+    def patch_expense(self, old: f.Expense, body: f.ExpenseUpdate) -> f.Expense:
+        if body.category_id not in (None, old.category_id):
+            self.check_category(body.category_id)
+        return patched(old, body)
+
     def edit_expense(self, row: f.Expense) -> None:
         self.expenses = [row if e.id == row.id else e for e in self.expenses]
 
@@ -569,7 +821,7 @@ class InventoryState:
                 )
             if self.on_hand(id) < qty and not self._counted_since(purchase, id):
                 below.append(row.name)
-        names = {c.id: c.name for c in demo.EXPENSE_CATEGORIES}
+        names = {c.id: c.name for c in self.categories}
         gone = [
             pu.CancelledExpense(category_name=names[e.category_id], amount=e.amount)
             for e in self.expenses_of(purchase.id)
@@ -768,5 +1020,5 @@ class InventoryState:
                     waste_qty=wasted,
                 )
             )
-        areas = [(a.id, a.name) for a in demo.STORAGE_AREAS]
+        areas = [(a.id, a.name) for a in self.areas]
         return variance(id, count.location_id, count.closed_at, lines, areas)
