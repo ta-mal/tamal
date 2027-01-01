@@ -17,7 +17,8 @@ The installed tablet keeps the original ranking below.
   of the bill's), less what a refund gave back of it: what the rule's ledger says the refunds
   took of each line (`dish_refund.ledger`, the parts of one "Devolver toda la cuenta" once,
   #1851), at the rule's share (`dish_refund.unit_share`). One that went over took no dish (the
-  money went, the corte lists it), as the rule says.
+  money went, the corte lists it), as the rule says, except one over only because it names a
+  unit a courtesy freed (#1750): it took the units paid for it covers.
 - **The total**: the rows' money plus `refunded` is the bills' `totals.total`, `day_sales`'s
   total (the corte's net sales), to the centavo, while no sum reaches the cap.
 
@@ -150,6 +151,8 @@ def items_by_refund_date(closed: Iterable[Order], refunds: Iterable[DayRefund]) 
         r = parts[0]
         given = sum(part.amount for part in parts)
         # No reliable attribution if over the rule or only some parts fall in the range.
+        # TODO: #1785 one over only because it names a unit a courtesy freed (#1750) took its
+        # paid units (`ledger.done`, as `tablet_items` counts them); here they stay sold.
         if r.refund.over or given != r.refund.computed:
             unassigned += given
             continue
