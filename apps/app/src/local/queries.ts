@@ -306,6 +306,31 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Clos
   );
 }
 
+/** TM-2151: the most closed bills `readClosedSince` reads, a long day's worth and more. */
+const CLOSED_SINCE_READ = 2000;
+
+/**
+ * TM-2151: every closed bill of this location with two payments or more (a check charged twice has
+ * at least two) that closed within the last 12 hours, newest first, take-outs waiting for pickup
+ * included and with no 30-row cap (a check charged twice stays in Alertas and Caja until the extra
+ * payment is taken back, however many bills close after it). Bills paid once are never read: this
+ * runs again on every sync and every write.
+ */
+// TODO: #2163 read Caja's corte by the extra payment's shift_id, for drawers open over 12 hours.
+export async function readClosedSince(db: LocalDb, nowMs: number): Promise<Order[]> {
+  const rows = await db.query(
+    `SELECT doc FROM pos_order WHERE status = 'closed'
+        AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
+        AND COALESCE(json_array_length(doc, '$.payments'), 0) > 1
+      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ?`,
+    [CLOSED_SINCE_READ],
+  );
+  const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
+  return rows
+    .map((row) => JSON.parse(String(row.doc)) as Order)
+    .filter((order) => Date.parse(order.closed_at ?? '') >= since);
+}
+
 /**
  * #1817 "para-llevar-en-mesas": this location's take-outs paid before pickup and not handed over
  * yet ("Entregar"), closed within the last 12 hours, oldest first.

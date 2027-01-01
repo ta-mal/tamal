@@ -8,7 +8,7 @@ import {
 import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { localDb } from '../../../local/store';
+import { localDb, localSync } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { useKitchenStaff } from '../../../local/useKitchen';
 import { kitchenMissingOf } from '../floor/kitchenWait';
@@ -193,6 +193,13 @@ export function PaySheet({
   origins = null,
 }: PaySheetProps) {
   const commands = useOrderCommands();
+  // TM-2151 (proposed, recommended default (waiter loop r130)): opening Cobrar asks the server
+  // for what changed at once (a push and a pull) instead of waiting up to 5 seconds for the next
+  // one, so a payment another tablet just took shows before this one charges again. Nothing waits
+  // for it: offline, or slow, the sheet works as always.
+  useEffect(() => {
+    localSync.syncNow().catch(() => undefined);
+  }, []);
   const [done, setDone] = useState<{ payment: Payment; order: Order; quick: boolean } | null>(null);
   const [round, setRound] = useState(0);
   const [clean, setClean] = useState(false);
@@ -355,6 +362,9 @@ export function PaySheet({
           });
         }
         setDone({ payment, order: next, quick });
+        // TM-2151: the payment goes up and the bill comes back at once, so a payment another
+        // tablet took first is told while this one's "Deshacer cobro" still stands. Never waited.
+        localSync.syncNow().catch(() => undefined);
       }}
     />
   );
