@@ -53,8 +53,9 @@ const VERSION = 1;
 export interface PrintQueue {
   jobs: () => readonly HeldJob[];
   subscribe: (listener: () => void) => () => void;
-  /** Takes the job and returns at once. A job id the queue already has changes nothing. */
-  submit: (job: PrintJob) => void;
+  /** Takes the job and returns at once. A job id the queue already has changes nothing. `copy`:
+   * the job is held as a copy (a reprint whose original this queue never held, #2000). */
+  submit: (job: PrintJob, options?: { copy?: boolean }) => void;
   /** Sends a `waiting` or `failed` job again now. */
   retry: (id: string) => void;
   /** Sends every `waiting` and `failed` job again now: the printer is back. */
@@ -213,12 +214,10 @@ export function createPrintQueue(deps: QueueDeps): PrintQueue {
         listeners.delete(listener);
       };
     },
-    submit(job) {
+    submit(job, options) {
       if (list.some((held) => held.id === job.id)) return;
-      commit([
-        ...list,
-        { id: job.id, job, copy: false, state: 'waiting', tries: 0, createdAt: clock() },
-      ]);
+      const copy = options?.copy === true;
+      commit([...list, { id: job.id, job, copy, state: 'waiting', tries: 0, createdAt: clock() }]);
       enqueue(job.id);
     },
     retry(id) {

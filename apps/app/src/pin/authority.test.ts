@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { PinVerifier, PosStaff } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { approverMode, createAuthority } from './authority';
-import { afterWrong, NO_TRIES, type Tries } from './throttle';
+import { approverMode, clearPersonTries, createAuthority } from './authority';
+import { afterWrong, NO_TRIES, waitLeft, type Tries } from './throttle';
 
 interface Case {
   pin: string;
@@ -139,6 +139,96 @@ describe('asking a manager PIN (#168)', () => {
       c.verifier_key_b64,
     );
     expect((await authority.ask(person({}), digits(c.pin))).kind).toBe('blocked');
+  });
+});
+
+/** A counter with one count per id, as the tablet keeps them. */
+function counts() {
+  const by = new Map<string, Tries>();
+  const get = (id: string) => by.get(id) ?? NO_TRIES;
+  return {
+    get,
+    startTry: (id: string, clock: Parameters<typeof afterWrong>[1]) => {
+      // As `Tablet.startTry`: a person who is waiting is not given a try.
+      if (waitLeft(get(id), clock) > 0)
+        return Promise.resolve({ blocked: true, tries: get(id), saved: true });
+      const next = afterWrong(get(id), clock);
+      by.set(id, next);
+      return Promise.resolve({ blocked: false, tries: next, saved: true });
+    },
+    clearTries: (id: string) => {
+      by.delete(id);
+      return Promise.resolve();
+    },
+    readTries: (id: string) => Promise.resolve(get(id)),
+  };
+}
+
+describe('a manager PIN typed in a sheet never counts on their own sign-in (#2190)', () => {
+  const wrong = () => digits(c.pin).map((d) => (d + 1) % 10);
+
+  it('counts five wrong PINs on the sheet count and leaves the sign-in count alone', async () => {
+    const count = counts();
+    const authority = createAuthority(count, [person({})], c.verifier_key_b64);
+    for (let i = 0; i < 5; i += 1) await authority.ask(person({}), wrong());
+    expect(count.get('m1')).toEqual(NO_TRIES);
+    expect(count.get('sheet:m1').wrong).toBe(5);
+    expect(await authority.waitOf(person({}))).toBeGreaterThan(0);
+    expect((await authority.ask(person({}), digits(c.pin))).kind).toBe('blocked');
+  });
+
+  it("a right PIN clears only that person's sheet count, never the guesses made at another", async () => {
+    const count = counts();
+    const other = person({ id: 'm2', display_name: 'Beto' });
+    const authority = createAuthority(count, [person({}), other], c.verifier_key_b64);
+    for (let i = 0; i < 3; i += 1) await authority.ask(other, wrong());
+    await authority.ask(person({}), wrong());
+    await authority.ask(person({}), digits(c.pin));
+    expect(count.get('sheet:m1')).toEqual(NO_TRIES);
+    expect(count.get('sheet:m2').wrong).toBe(3);
+  });
+
+  it('a pad that names nobody skips a person whose sheet count is waiting', async () => {
+    const count = counts();
+    const authority = createAuthority(count, [person({})], c.verifier_key_b64);
+    for (let i = 0; i < 5; i += 1) await authority.ask(person({}), wrong());
+    expect((await authority.askAny([person({})], digits(c.pin))).kind).toBe('blocked');
+  });
+
+  it('still refuses a person whose own sign-in is waiting', async () => {
+    const count = counts();
+    const clock = { wall: Date.now(), mono: performance.now(), origin: performance.timeOrigin };
+    for (let i = 0; i < 5; i += 1) await count.startTry('m1', clock);
+    const authority = createAuthority(count, [person({})], c.verifier_key_b64);
+    expect((await authority.ask(person({}), digits(c.pin))).kind).toBe('blocked');
+  });
+
+  it('says what one more wrong PIN would cost once the sheets lock has ended', async () => {
+    const count = counts();
+    const past = { wall: 1_000, mono: 1_000, origin: performance.timeOrigin };
+    for (let i = 0; i < 5; i += 1) {
+      await count.startTry('any-approver', past);
+      await count.startTry('sheet:m1', past);
+    }
+    const authority = createAuthority(count, [person({})], c.verifier_key_b64);
+    expect(await authority.waitOfAny()).toBe(0);
+    expect(await authority.waitOf(person({}))).toBe(0);
+    expect(await authority.nextWaitOfAny()).toBe(120_000);
+    expect(await authority.nextWaitOf(person({}))).toBe(120_000);
+  });
+});
+
+describe('a new PIN ends both counts of the person (#2190)', () => {
+  it('clears the sign-in count and the sheet count', async () => {
+    const count = counts();
+    const clock = { wall: Date.now(), mono: performance.now(), origin: performance.timeOrigin };
+    for (let i = 0; i < 5; i += 1) {
+      await count.startTry('m1', clock);
+      await count.startTry('sheet:m1', clock);
+    }
+    await clearPersonTries(count, 'm1');
+    expect(count.get('m1')).toEqual(NO_TRIES);
+    expect(count.get('sheet:m1')).toEqual(NO_TRIES);
   });
 });
 
