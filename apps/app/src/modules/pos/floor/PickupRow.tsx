@@ -1,12 +1,21 @@
 import type { Order } from '@tamal/api-client';
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useAwaitingPickup, useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { orderTitle } from '../orders';
 import { messageOf, type OrderTarget } from '../useOrderActions';
 import { type KitchenWaitOptions, kitchenWaitOf } from './kitchenWait';
-import { groupTotal, owedLine, paidLine, type PickupGroup, pickupGroups } from './pickupGroups';
+import { Sheet } from './FloorSheet';
+import {
+  groupTotal,
+  handOutAsk,
+  liveAsk,
+  owedLine,
+  paidLine,
+  type PickupGroup,
+  pickupGroups,
+} from './pickupGroups';
 import '../floorPickup.css';
 
 /**
@@ -35,9 +44,18 @@ export function PickupRow({
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const [all, setAll] = useState(false);
-  if (groups.length === 0 && note === null) return null;
+  // #2168: the bag (its lead's id) whose Entregar is asking "¿Cobrar ahora o entregar sin
+  // cobrar?". The bag and what it owes are read live: another tablet may charge, reopen or hand
+  // it out while the question is up, and then the question goes.
+  const [askingId, setAskingId] = useState<string | null>(null);
+  const asking = useMemo(() => liveAsk(groups, askingId), [groups, askingId]);
+  useEffect(() => {
+    if (askingId !== null && asking === null) setAskingId(null);
+  }, [askingId, asking]);
+  if (groups.length === 0 && note === null && asking === null) return null;
 
-  const handOut = (group: PickupGroup) => {
+  /** `owing`: what the bag still owed when "Entregar sin cobrar" was tapped (#2168). */
+  const handOut = (group: PickupGroup, owing: number | null = null) => {
     if (commands === null || busy !== null) return;
     setBusy(group.lead.id);
     setNote(null);
@@ -46,10 +64,11 @@ export function PickupRow({
       (done) => {
         setBusy(null);
         const whole = done.length >= group.orders.length;
-        setNote({
-          bad: !whole,
-          text: whole ? S.pos.floor.pickupHandedOut(name) : S.pos.floor.pickupHandedOutPart(name),
-        });
+        const said =
+          owing === null
+            ? S.pos.floor.pickupHandedOut(name)
+            : S.pos.floor.pickupHandedOutOwing(name, formatCentavos(owing));
+        setNote({ bad: !whole, text: whole ? said : S.pos.floor.pickupHandedOutPart(name) });
       },
       (failure: unknown) => {
         setBusy(null);
@@ -110,11 +129,58 @@ export function PickupRow({
                 });
               }}
               onHandOut={() => {
-                handOut(group);
+                // #2168: a bag that still owes asks once; a paid one (or $0.00) goes at once
+                if (handOutAsk(group.orders) === null) handOut(group);
+                else setAskingId(group.lead.id);
               }}
             />
           ))}
         </ul>
+      )}
+      {asking !== null && (
+        <Sheet
+          title={S.pos.floor.pickupOwesAsk(formatCentavos(asking.ask.due))}
+          onClose={() => {
+            setAskingId(null);
+          }}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                data-testid="pickup-owes-hand-out"
+                onClick={() => {
+                  setAskingId(null);
+                  handOut(asking.group, asking.ask.due);
+                }}
+              >
+                {S.pos.floor.pickupOwesHandOut}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-pos pos-submit"
+                data-testid="pickup-owes-pay"
+                onClick={() => {
+                  const order = asking.ask.payOn;
+                  setAskingId(null);
+                  onOrder({
+                    orderId: order.id,
+                    tableId: null,
+                    tableLabel: null,
+                    reopenToPay: true,
+                  });
+                }}
+              >
+                {S.pos.floor.pickupOwesPay}
+              </button>
+            </>
+          }
+        >
+          <p className="pos-sheet-sub" data-testid="pickup-owes-bag">
+            {orderTitle(asking.group.lead)} ·{' '}
+            {asking.group.orders.map((order) => order.folio).join(' + ')}
+          </p>
+        </Sheet>
       )}
     </section>
   );

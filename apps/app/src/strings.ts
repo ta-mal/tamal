@@ -562,6 +562,17 @@ export const S = {
     unsentFor: (minutes: number) => `· sin enviar ${unsentTimeText(minutes)}`,
     unsentForShort: (minutes: number) => `· ${unsentTimeText(minutes)}`,
     unsentForSpoken: (minutes: number) => `Sin enviar hace ${elapsedSpokenText(minutes)}`,
+    // DECISION (proposed, recommended default, waiter loop r117, TM-2108, revises 08 section 5.10):
+    // a quiet line on any screen while a dish of her own tables is Listo, with one tap to the table.
+    readyNotice: {
+      one: (table: string) => `Mesa ${table} lista`,
+      many: (count: number) => `${String(count)} mesas listas`,
+      seeTable: 'Ver mesa',
+      seeTables: 'Ver mesas',
+      /** The switch in Mi turno, saved on the tablet. */
+      switchLabel: 'Avisar con sonido y vibración',
+      switchHint: 'Suena y vibra cuando la cocina o la barra marca un platillo tuyo como listo.',
+    },
     // DECISION (proposed, 2026-12-25, #1541): a table's tile clock counts the food's wait.
     kitchen: {
       waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,
@@ -625,6 +636,16 @@ export const S = {
         `Otra tablet unió cuentas de Mesa ${label}: revisa la mesa.`,
       joinedOnFloorMany: 'Otra tablet unió cuentas de varias mesas: revisa las mesas.',
       joinedAwayNoTable: 'Otra tablet unió esta cuenta con otra: sigues en la que quedó.',
+      // DECISION (proposed, recommended default, waiter loop r122, 2026-12-29, TM-2126): this
+      // tablet's Enviar named dishes another tablet had sent first; Cocina got them once. New
+      // Spanish: "Mesa 6: Ana ya envió esto." (first name only), "Ana ya envió esto." with no
+      // table, "Mesa 6: otra tablet ya envió esto." when the name is not on this tablet.
+      sentTwice: (label: string | null, name: string | null) => {
+        const who = name ?? 'otra tablet';
+        const said = `${who} ya envió esto.`;
+        if (label === null) return said.charAt(0).toUpperCase() + said.slice(1);
+        return `Mesa ${label}: ${said}`;
+      },
       // DECISION (proposed, recommended default, waiter loop r128, 2026-12-29, TM-2147): a screen
       // opened on a free table takes the order another tablet made there, and says so. First name
       // only. New Spanish: "Ana ya abrió esta mesa a las 14:28", "Otra tablet ya abrió esta mesa a
@@ -708,6 +729,16 @@ export const S = {
       // A bill of the bag reopened on another tablet meanwhile is back in "Sin mesa".
       pickupHandedOutPart: (name: string) =>
         `${name}: entregado. Una de sus cuentas se reabrió y sigue en Sin mesa.`,
+      // DECISION (proposed, recommended default, 2026-12-29, #2168): Entregar on a bag that still
+      // owes asks once. "Cobrar" opens Cobrar for that bill (a closed bill is reopened first with
+      // a manager's PIN); "Entregar sin cobrar" hands it out and leaves the bill owing, for the
+      // manager and the corte.
+      pickupOwesAsk: (amount: string) =>
+        `Falta cobrar ${amount}. ¿Cobrar ahora o entregar sin cobrar?`,
+      pickupOwesPay: 'Cobrar',
+      pickupOwesHandOut: 'Entregar sin cobrar',
+      pickupHandedOutOwing: (name: string, amount: string) =>
+        `${name}: entregado sin cobrar. Falta cobrar ${amount}; queda en Cuentas cerradas y en el corte.`,
       handedOutAt: (time: string) => `Entregada a las ${time}`,
       /** #1817 with TM-1844's week: a take-out handed over on an earlier day. */
       handedOutOnDay: (day: string, time: string) => `Entregada el ${day} a las ${time}`,
@@ -1460,6 +1491,9 @@ export const S = {
       offlineSaved:
         'Sin internet: el pedido quedó guardado en este equipo y se sube solo cuando vuelva.',
       offlineBrief: 'Guardado, sin internet',
+      // DECISION (proposed, recommended default, waiter loop r66, TM-1895): the foot of an order
+      // that only this tablet holds, in place of "Todo enviado" (the bar says offlineBrief).
+      offlineFoot: 'Se enviará al volver el internet',
       offlineTail: (stations: string) =>
         `Avísale a ${stations} a mano mientras vuelve el internet.`,
       sendFailedTitle: (station: string) => `No salió el ticket de ${station}`,
@@ -1667,8 +1701,9 @@ export const S = {
       referenceBad: {
         cash: '',
         card: 'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
+        // DECISION (proposed, recommended default, waiter loop r66, TM-1895): at least 4.
         transfer:
-          'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+          'Escribe la clave de rastreo de la transferencia: de 4 a 30 letras y números. Nunca un número de tarjeta ni una CLABE.',
         other:
           'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
@@ -1763,6 +1798,11 @@ export const S = {
       tipIncluded: (tip: string) => `Incluye propina ${tip}`,
       sumWithTip: (bill: string, tip: string, total: string) =>
         `Cuenta ${bill} + Propina ${tip} = ${total}`,
+      // DECISION (ERMO's choice "propina-total", 2027-01-01, TM-2259; the wording is proposed):
+      // once part of the bill is paid, the tip chips are a percent of the whole bill minus the
+      // tips already taken, and a line under them says so.
+      tipBase: (percent: string | null, bill: string, tipped: string | null) =>
+        `${percent ?? 'Porcentajes'} de la cuenta completa (${bill})${tipped === null ? '' : `, menos la propina ya cobrada (${tipped})`}`,
       // DECISION (proposed, recommended default, 2026-12-26, #1610): Cobrar on Tarjeta only writes
       // down what the terminal took.
       cardFirst: 'Cobra primero en la terminal. Aquí solo se anota el pago.',
@@ -1841,6 +1881,29 @@ export const S = {
       stillPaid: 'La cuenta sigue pagada.',
       printFailed: (why: string) =>
         `El rehacer quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
+      // DECISION (proposed, recommended default "cambiar-extras", waiter loop r53, 2026-12-27,
+      // #1831): Rehacer never changes the price, so it says where a change of extras goes, and
+      // typing "Sin aguacate" for an extra the guest pays for points there instead of sending.
+      extrasHint: '¿Quitó o agregó un extra? Usa Cambiar extras: el precio sí cambia.',
+      pricedExtra: (extra: string, price: string) =>
+        `${extra} cuesta ${price}. Para quitarlo usa Cambiar extras y la cuenta baja; Rehacer no cambia el precio.`,
+      toChangeExtras: 'Cambiar extras',
+    },
+    changeExtras: {
+      // DECISION (proposed, recommended default "cambiar-extras", waiter loop r53, 2026-12-27,
+      // #1831): a sent dish's extras change in one flow: tap the dish, "Cambiar extras", tick or
+      // untick, "Enviar cambio". The bill follows at once; a lower price asks a manager's PIN.
+      button: 'Cambiar extras',
+      buttonLine: (name: string) => `Cambiar extras de ${name}`,
+      subtitle: 'Ya está en cocina: les llega el cambio.',
+      send: 'Enviar cambio',
+      sendWith: (amount: string) => `Enviar cambio · ${amount}`,
+      noChange: 'Marca o quita un extra',
+      pinTitle: (name: string) => `Cambiar extras de ${name}`,
+      pinSubtitle: (amount: string) => `La cuenta baja ${amount}: un gerente lo autoriza.`,
+      sentToast: 'Cambio enviado a cocina.',
+      printFailed: (why: string) =>
+        `El cambio quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
     },
     voidSheet: {
       // DECISION (proposed, 2026-12-13, #168): the sheet where a manager allows a void.
@@ -2392,6 +2455,11 @@ export const S = {
         chip: 'Nota de mesa',
         title: 'Nota de la mesa',
         subtitle: 'La ven los meseros en Mesas y la cocina en la comanda.',
+        // DECISION (proposed, recommended default (waiter loop r132), TM-2156): once the order is
+        // sent, no printed comanda follows a note: Cocina's screen marks it new. Text: "La ven
+        // los meseros en Mesas. La cocina la verá marcada como nueva en su pantalla."
+        subtitleSent:
+          'La ven los meseros en Mesas. La cocina la verá marcada como nueva en su pantalla.',
         label: 'Nota',
         placeholder: 'Otra indicación',
         quick: ['Silla para bebé', 'Cumpleaños', 'Prisa'] as readonly string[],
@@ -2937,6 +3005,10 @@ export const S = {
     },
     errors: {
       prepared_needed: 'Di si los platillos ya se prepararon.',
+      // #1831 (proposed): the dish was rung on a tablet whose clock was ahead of this one, so a
+      // change from here would read as a cancellation; nothing is saved.
+      change_clock:
+        'No se pudo cambiar: la hora de esta tablet va atrás de la de la tablet que pidió el platillo. Revisa la hora o usa Anular y pídelo de nuevo.',
       nothing_voided: 'Esa estación no tiene platillos cancelados.',
       table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',
@@ -3120,7 +3192,7 @@ export const S = {
       reference_invalid:
         'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
       transfer_reference_invalid:
-        'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+        'Escribe la clave de rastreo de la transferencia: de 4 a 30 letras y números. Nunca un número de tarjeta ni una CLABE.',
       other_reference_invalid:
         'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       paid_over_total:

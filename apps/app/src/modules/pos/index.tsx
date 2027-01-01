@@ -14,6 +14,7 @@ import { CocinaScreen } from './kitchen/CocinaScreen';
 import { MineScreen } from './mine/MineScreen';
 import { OrderScreen } from './order/OrderScreen';
 import { TodayScreen } from './today/TodayScreen';
+import { openRequest } from './openRequest';
 import { QrToast } from './QrToast';
 import { UndoChargeToast } from './UndoChargeToast';
 import { DoubleChargeNotice } from './DoubleChargeNotice';
@@ -36,13 +37,35 @@ export default function PosModule(props: ModuleScreenProps) {
   useEffect(() => {
     // The sheets a tap opened with (Cobrar, Dividir) are not part of where the person was.
     noteWhere({ order: ordering === null ? null : { ...ordering, pay: false, split: false } });
+    // TM-2108: the ready line leaves out the table she is inside.
+    openRequest.noteInside(ordering?.tableId ?? null);
     return () => {
       noteWhere({ order: null });
+      openRequest.noteInside(null);
     };
   }, [ordering]);
+  const [fresh, setFresh] = useState(0);
+  // TM-2108: "Ver mesa" on the ready line, from any screen: this one opens that table (or shows
+  // the floor); a request made before it was on screen is taken as it mounts.
+  const onFloor = floor && paired;
+  useEffect(() => {
+    if (!onFloor) return;
+    const take = () => {
+      const request = openRequest.take();
+      if (request === null) return;
+      setSentNotice(null);
+      if (request === 'floor') {
+        setOrdering(null);
+        return;
+      }
+      setFresh((n) => n + 1);
+      setOrdering(request);
+    };
+    take();
+    return openRequest.subscribe(take);
+  }, [onFloor]);
   // #1038: after "Enviar" the waiter is back on Mesas for 5 s with a way back to the table.
   const [sentNotice, setSentNotice] = useState<SentNotice | null>(null);
-  const [fresh, setFresh] = useState(0);
   const noticeGone = useCallback(() => {
     setSentNotice(null);
   }, []);
@@ -81,7 +104,8 @@ export default function PosModule(props: ModuleScreenProps) {
           }}
           onSent={({ orderId, title, stations, rerouted, scheduled }) => {
             setSentNotice({
-              target: { ...ordering, orderId, pay: false, split: false },
+              // #2168: the way back opens no sheet either (Cobrar, Dividir, reopen-to-charge)
+              target: { ...ordering, orderId, pay: false, split: false, reopenToPay: false },
               text:
                 scheduled === undefined
                   ? sentText(title, stations, rerouted)
@@ -92,7 +116,10 @@ export default function PosModule(props: ModuleScreenProps) {
           onReleased={onReleased}
           onClosedAtZero={({ orderId, text }) => {
             // #1854: closed at $0.00 with one tap: back on Mesas, the toast says so and why.
-            setSentNotice({ target: { ...ordering, orderId, pay: false, split: false }, text });
+            setSentNotice({
+              target: { ...ordering, orderId, pay: false, split: false, reopenToPay: false },
+              text,
+            });
             setOrdering(null);
           }}
         />

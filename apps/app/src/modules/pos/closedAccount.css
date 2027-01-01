@@ -73,3 +73,45 @@
 .pos-bill-sums > .pos-bill-due.is-owed {
   color: var(--destructive);
 }
+/* #2255 (waiter loop r150): on a tablet the order screen is a two-column grid (the bar on the
+   left, the ticket on the right). A closed bill has no menu, so its account took the right
+   column and the bar the whole height of it, its title centred mid-page and half off the screen.
+   A closed bill is one column: the bar on top and sticking there while the bill scrolls, the
+   account under it, and its buttons ("Reimprimir recibo") sticking at the bottom edge. The
+   shadows cover the panel's 28 px padding, so nothing scrolls by above the bar or under the
+   buttons. The phone keeps its own layout (this starts at 961 px, like the grid). */
+@media (min-width: 961px) {
+  .panel > .pos-order:has(> .pos-closed-account) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: start;
+    align-items: start;
+    max-width: 720px;
+  }
+  .panel > .pos-order:has(> .pos-closed-account) > .pos-order-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    align-self: start;
+    background: var(--background);
+    box-shadow: 0 -28px 0 var(--background);
+  }
+  /* A 1024 px tablet drops the folio from an open order's bar (the ticket beside it names it);
+     a closed bill has no ticket, and the folio is what a guest's receipt is looked up by. */
+  .panel > .pos-order:has(> .pos-closed-account) > .pos-order-head .pos-folio {
+    display: inline;
+  }
+  .panel > .pos-order > .pos-closed-account {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .pos-closed-account .pos-closed-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-block: 10px;
+    background: var(--background);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 28px 0 var(--background);
+  }
+}

@@ -3,6 +3,7 @@ import { tableAllergyOf } from '@tamal/tickets';
 import type { KitchenStaff } from '../modules/pos/order/allergy';
 import { partLine, partOf } from './comboParts';
 import { remadeLine } from './corteRemakes';
+import { ticketLines } from './firstSends';
 import {
   allVoided,
   KITCHEN_HOURS,
@@ -137,11 +138,13 @@ export function readyTickets(
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
     // #1775: a done dish of a table with an allergy still says it, as on its ticket.
     const table = tableAllergyOf(order);
+    const drawn = ticketLines(order, (event) => stationOf(event, stations));
     for (const event of order.events ?? []) {
       if (Date.parse(event.at) < sentSince || stationOf(event, stations) !== stationId) continue;
       const base = { key: `${order.id}:${event.id}`, orderId: order.id, order, stationId };
       if (event.kind === 'sent') {
-        const ids = idsOf(event.data?.line_ids);
+        // TM-2126: only the dishes this send drew (its station's earliest send of each).
+        const ids = drawn.get(event.id) ?? [];
         const gone = (id: string) => byLine.has(id) || replaced.firstTickets.has(id);
         // TM-1960: a voided dish is not waited for while another dish of the ticket is live.
         const named = new Set(readyIdsOf(order, ids));
@@ -173,7 +176,10 @@ export function readyTickets(
         const row = rowOf(head, covering, replacing, since);
         if (row !== null) found.push(row);
       } else if (event.kind === 'line_remade') {
-        const line = remadeLine(order, event);
+        const remade = remadeLine(order, event);
+        // #1831: what is left of the dish (a change's new line), as its REHACER ticket shows it.
+        const left = remade?.void == null ? undefined : [...liveLineIds(order, [remade.id])][0];
+        const line = order.lines?.find((each) => each.id === left) ?? remade;
         if (line?.sent_at == null) continue;
         const struck = replaced.remakes.has(event.id);
         const lines = [

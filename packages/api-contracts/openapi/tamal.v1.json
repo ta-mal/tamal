@@ -9439,6 +9439,104 @@
         "title": "OrderSummary",
         "type": "object"
       },
+      "OwingOrder": {
+        "additionalProperties": false,
+        "description": "Since TM-2168 (proposed, recommended default; #1991): one closed bill of the shift's sales\nthat still owes: a dish another tablet rang after the bill was charged and closed (the server\nkeeps it and flags the order `sync_conflict`, 5.3), or a take-out handed out with \"Entregar\nsin cobrar\". Its sale counts in `net_sales`; only what was paid is in the money. Read as the\norder is now, so a bill charged later drops off a reprint.",
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/OrderChannel"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order's `closed_at`.",
+            "title": "Closed At"
+          },
+          "due": {
+            "description": "The order's `totals.due` now, above 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Due",
+            "type": "integer"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "handed_out": {
+            "default": false,
+            "description": "A take-out with a `picked_up` event: it went to its guest unpaid.",
+            "title": "Handed Out",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces; up to 40 characters.",
+                "maxLength": 40,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order's, as it is now.",
+            "title": "Name"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "paid": {
+            "description": "The order's `totals.paid` now.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Paid",
+            "type": "integer"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order's, as it is now.",
+            "title": "Table Label"
+          },
+          "total": {
+            "description": "The order's `totals.total` now.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "channel",
+          "total",
+          "paid",
+          "due"
+        ],
+        "title": "OwingOrder",
+        "type": "object"
+      },
       "Page_Alert_": {
         "additionalProperties": false,
         "properties": {
@@ -12279,6 +12377,15 @@
             "format": "date-time",
             "title": "Server Time",
             "type": "string"
+          },
+          "station_screens": {
+            "default": [],
+            "description": "TM-2116 (proposed, recommended default \"recibe-en-pantalla\"): for each station of the location a Cocina screen has shown, when the server last answered a pull of that screen (`screen_station_id`), on the server's clock. A station with `receives_on_screen` counts a send with no printer as reached while that is less than 2 minutes before `server_time`. Empty when no screen was seen.",
+            "items": {
+              "$ref": "#/components/schemas/StationScreen"
+            },
+            "title": "Station Screens",
+            "type": "array"
           }
         },
         "required": [
@@ -16682,6 +16789,32 @@
             "title": "Orders Reopened",
             "type": "integer"
           },
+          "owing_orders": {
+            "default": [],
+            "description": "Since TM-2168 (proposed; #1991): the shift's closed bills that still owe (`OwingOrder`), by `closed_at` then id. Printed \"Cuentas cerradas con saldo\". At most 50, the biggest `due` kept, listed in order; `owing_orders_count` counts every one.",
+            "items": {
+              "$ref": "#/components/schemas/OwingOrder"
+            },
+            "maxItems": 50,
+            "title": "Owing Orders",
+            "type": "array"
+          },
+          "owing_orders_count": {
+            "default": 0,
+            "description": "Since TM-2168: how many such bills, listed or not.",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Owing Orders Count",
+            "type": "integer"
+          },
+          "owing_orders_due": {
+            "default": 0,
+            "description": "Since TM-2168: the `due` of every such bill, listed or not. Already in `net_sales`; in no sum of the money.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Owing Orders Due",
+            "type": "integer"
+          },
           "paid_into_closed": {
             "default": [],
             "description": "Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too. Since v0.12 (#384) at most 50, the biggest `amount`, then the earliest; `paid_into_closed_omitted` counts the rest.",
@@ -17774,6 +17907,12 @@
             "title": "Name",
             "type": "string"
           },
+          "receives_on_screen": {
+            "default": false,
+            "description": "TM-2116 (proposed, recommended default \"recibe-en-pantalla\"): the station reads its tickets on a Cocina screen (\"Recibe en pantalla\"). A send to it with no printer on the tablet counts as reached while a Cocina screen showing this station was seen by the server less than 2 minutes ago (`PullResponse.station_screens`, server time) and the tablet is online; otherwise the waiter keeps #1130's warning. Off by default. Changed with `PATCH /v1/stations/{id}`, which needs `catalog.write`.",
+            "title": "Receives On Screen",
+            "type": "boolean"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -17824,6 +17963,29 @@
         "title": "StationKind",
         "type": "string"
       },
+      "StationScreen": {
+        "additionalProperties": false,
+        "description": "TM-2116: a Cocina screen showing a station, as the server last saw it pull.",
+        "properties": {
+          "seen_at": {
+            "description": "The server's clock when it answered that pull.",
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          },
+          "station_id": {
+            "format": "uuid",
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "seen_at"
+        ],
+        "title": "StationScreen",
+        "type": "object"
+      },
       "StationUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -17860,6 +18022,18 @@
               }
             ],
             "title": "Name"
+          },
+          "receives_on_screen": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "TM-2116: \"Recibe en pantalla\" on or off.",
+            "title": "Receives On Screen"
           },
           "version": {
             "anyOf": [
@@ -39714,6 +39888,25 @@
               ],
               "description": "When the oldest of them was made; null or absent when none waits.",
               "title": "Outbox Oldest At"
+            }
+          },
+          {
+            "description": "TM-2116: the station whose Cocina screen this device shows now; absent when it shows none. The server notes its own clock for that station (`station_screens`).",
+            "in": "query",
+            "name": "screen_station_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "TM-2116: the station whose Cocina screen this device shows now; absent when it shows none. The server notes its own clock for that station (`station_screens`).",
+              "title": "Screen Station Id"
             }
           }
         ],

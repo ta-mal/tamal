@@ -1,4 +1,7 @@
 import type { Order, Station } from '@tamal/api-client';
+import { bySend, ticketLines } from '../../../local/firstSends';
+import { stationOf } from '../../../local/kitchenDocs';
+import { changeOf } from '../../../local/orderDocs';
 
 /** The last kitchen ticket a station got for an order: what "Reimprimir comanda" copies. */
 export interface LastTicket {
@@ -17,6 +20,8 @@ export function lastVoidTickets(order: Order | null, stations: readonly Station[
   const found = new Set<string>();
   for (const line of order.lines ?? []) {
     if (line.void == null || line.sent_at == null || line.void.reason_code === 'not_sent') continue;
+    // #1831: a change of extras cancels nothing: the dish stays, with other extras.
+    if (changeOf(order, line) !== undefined) continue;
     const id = stations.find((s) => s.id === line.station_id)?.id ?? fallback?.id;
     if (id !== undefined) found.add(id);
   }
@@ -41,13 +46,21 @@ export function lastTickets(order: Order | null, stations: readonly Station[]): 
   );
   const rank = { kitchen: 0, bar: 1, other: 2 };
   const found: Station[] = [];
+  // TM-2126: the last ticket a station drew, as "Reimprimir comanda" copies it (a send of dishes
+  // another tablet had already sent drew none).
+  const drawn = ticketLines(order, (e) => stationOf(e, stations));
   for (const station of stations) {
     const last = [...(order.events ?? [])]
-      .filter((e) => e.kind === 'sent' && e.data?.station_id === station.id)
-      .sort((a, b) => a.at.localeCompare(b.at))
+      .filter(
+        (e) =>
+          e.kind === 'sent' &&
+          e.data?.station_id === station.id &&
+          (drawn.get(e.id)?.length ?? 0) > 0,
+      )
+      .sort(bySend)
       .at(-1);
-    const ids = last?.data?.line_ids;
-    if (Array.isArray(ids) && ids.some((lineId) => live.has(String(lineId)))) found.push(station);
+    const ids = last === undefined ? [] : (drawn.get(last.id) ?? []);
+    if (ids.some((lineId) => live.has(lineId))) found.push(station);
   }
   return found
     .sort((a, b) => rank[a.kind] - rank[b.kind])

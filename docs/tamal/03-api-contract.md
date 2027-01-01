@@ -2621,7 +2621,9 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      (TM-2117) keeps it as it was when the dish, count and gross stay the same; at another
      price it gets the discount again, with a manager's proof for the new line (section 5.7).
    - **of a line a station received**: void it, which needs the permission, and add another
-     without `replaces_line_id`.
+     without `replaces_line_id`. Since #1831 (proposed) a change of only the options
+     of such a line ("Cambiar extras") is the void and the new line of section 5.21: it needs
+     the permission only when the price goes down.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
      permission and is not counted as a void.
 3. **Move the clock of what you change.** When the app changes the table, the guests, the
@@ -3458,6 +3460,21 @@ finishes each remake it names in `remake_ids`, and the first ticket of each dish
 `line_ids` and names no remake of in `remake_ids` (then it served that REHACER, not the first
 ticket). So a remake of a dish already served is a dish of its own. Ids count only in their
 canonical spelling. The server stores `remake_ids` as sent and flags nothing for it.
+
+**One ticket per dish, however many tablets tapped "Enviar"** (TM-2126, proposed, recommended
+default, waiter loop r122). Two tablets that send one table's dishes before either pulls the other's
+send leave two `sent` events naming the same line (events are a union by id), while the line keeps
+its earliest `sent_at` and `round_id`. At each station a line is drawn by the earliest `sent` event
+of that station naming it (by the event's `at` to the microsecond, then the smaller id): the send the
+line keeps. A later event draws only the lines no earlier event of its station named, and an event
+whose lines were all named draws nothing: no ticket, no "Adición", no print (a held ticket printed at
+its time, "Reimprimir comanda"). Another station's event is its own (a combo's part, rule 4 below).
+Every screen that makes a kitchen ticket from `sent` events reads it so: Cocina and Barra, "Listas"
+and the table's tile. `tamal_pos_core.kitchen_tickets.ticket_lines` and the tablet's
+`apps/app/src/local/firstSends.ts` read the same cases (`packages/pos-core/tests/vectors/kitchen_tickets.json`).
+No field changes; the server stores both events as before. A slip the second tablet printed at its
+own "Enviar", before it knew of the first send, is not recalled; that tablet says
+"Mesa 6: Ana ya envió esto." when the pull brings the earlier send.
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),
@@ -4400,6 +4417,89 @@ has not gone yet.
    with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
+
+### 5.21 Cambiar extras on a sent dish (#1831, proposed, recommended default "cambiar-extras")
+
+A guest drops the avocado (+$20) from a dish the kitchen already has. "Rehacer" never changes the
+price, so the change of extras is its own action, made only of facts rule 2 of section 5.3 already
+has. No field is new and nothing needs a migration.
+
+1. **The facts.** The device voids the old line L (`void.reason_code` `"cambio_extras"`,
+   `void.note` the change's words, `was_prepared` false, `authorized_by` and its proof only when a
+   manager allowed it) and adds a new line N: the same dish, whole quantity, `sent_at`,
+   `round_id`, check, seat, allergy and note as L, the new `modifiers`, `created_at` the void's
+   `at`, `created_by` the void's `by`, no `replaces_line_id`. Both are added by id and never
+   rewritten. N is L's change when it is the remainder of L's void (section 5.5: the line the
+   same person made at the void's instant) and keeps every unit of it (the same whole quantity):
+   `tamal_pos_core.voided_qty.change_of`, the tablet's `changeOf`. A line sold by weight, with a
+   discount or a price approval, is never changed this way. A remainder is one to one and never
+   back (since #1831, for partial voids too): the only line so shaped, made after the voided
+   line, and claimed by no other voided line; otherwise the void took its whole line (an
+   ordinary void, with `pos.void` and the corte's whole amount). The server checks only what
+   moves money; the check, seat and note are the device's to copy.
+2. **The bill.** N's amounts are the new price; the check owes it at once. A paid check is never
+   left owing less than nothing (the device refuses that change).
+3. **Who may.** A change that keeps or raises the price needs only `pos.sell`: its void is exempt
+   from `pos.void` (`free_changes`). A change that lowers it is a void like any other: `pos.void`
+   held by `by` or `authorized_by`, with the same manager's proof (`void`, the line). Without it
+   the push is stored and flagged `permission_missing`, never refused.
+4. **The corte.** A change counts as a void only when the price went down, and then for what it
+   went down by (`change_drop`: L's gross less N's), with L's whole quantity on the detail row.
+   `voided_qty` is 0, so no unit counts as voided.
+5. **The kitchen.** N keeps L's `sent_at`, so it stays on the same ticket in Cocina with its
+   first time, marked "CAMBIO: sin aguacate" (removed options first, `sin <name>`; then `con
+   <name>`, or `con N x <name>`, and `N x <name>` for a count that changed). Not yet made: the
+   paper is a ticket that replaces the earlier one (`REHACER`, `REEMPLAZA al anterior`, "CAMBIO:
+   SIN AGUACATE"); no cancellation prints. Already made (a counted Listo or a `served` names L or a
+   line it replaced): the device also adds a `line_remade` on N (`note` the change's words, reason
+   `cliente`), so the dish is made again and #1771 counts its waste once, on the remake.
+6. **Two devices.** Two devices changing the same sent dish offline both void L; the earliest void
+   stands (rule 4), so every order of arrival ends the same. The losing change's new line stays
+   on the bill. TODO: #1839 flags it. `OrderSummary.voided_lines` still counts every change
+   (TODO: #1840).
+
+Vectors: `packages/api-contracts/vectors/change_extras.json` (totals before and after, who must
+allow it, the corte's amount and the kitchen's words), read by `packages/pos-core/tests/
+test_change_extras_1831.py` and the tablet's `changeExtras.vectors.test.ts`.
+
+A newer minimum app (note `changes/min_app/TM-1831.md`): an older tablet reads a change as a void of nothing ($0 in its corte, the
+price drop missing) and shows no "CAMBIO" in Cocina.
+
+### 5.23 A station that reads on the Cocina screen (TM-2116, proposed, recommended default "recibe-en-pantalla")
+
+A restaurant that reads its tickets on the Cocina screen and owns no printer heard #1130's "No se
+imprimió ... avísale a cocina a mano" at every send.
+
+1. **The setting.** `Station.receives_on_screen` ("Recibe en pantalla"), off by default. Only
+   `PATCH /v1/stations/{id}` changes it, and that needs `catalog.write` (owner, admin, manager on
+   their own account; never a PIN session). The server refuses anyone else (`403`). Not in
+   `StationCreate`: a station starts off. The real API refuses the field (`422`) until #2124
+   adds its column; nothing is silently dropped.
+2. **The screen says so.** A device showing the Cocina screen sends the station it shows on every
+   pull: `GET /v1/pos/sync/pull?screen_station_id=`. The server notes, per device, that station
+   and its own clock (a clock that went back never moves it back); a pull of that device with
+   another station or none ends its sighting of the old one at once. It is not a change: no
+   cursor moves.
+3. **Every tablet hears it.** Every pull answers `station_screens`: for each station a device
+   still shows, `seen_at`, the server's clock of the latest such pull. The real API keeps only the
+   device's location's active stations (#2124); the mock, whose stations are fixed, keeps any.
+4. **Reached.** `tamal_pos_core.station_screen.screen_reaches` and the tablet's
+   `apps/app/src/local/stationScreens.ts` (vectors `packages/pos-core/tests/vectors/station_screen.json`):
+   a send to a station with no printer on the tablet counts as reached when the setting is on,
+   the tablet is online with its pushes going through (the send goes up, the screen gets it on
+   its next pull; a push the server keeps failing counts as offline here) and `seen_at` is
+   less than 2 minutes before the server's clock (the tablet: its estimate of it, from
+   `server_time`). Then the order returns to Mesas with "enviado a Cocina" and no banner, and the
+   Enviar button's second line says where it goes instead of "Sin impresora".
+5. **Otherwise, #1130 as before.** No screen for 2 minutes, the setting off, the tablet offline,
+   or the server's clock not known yet since the app started: the lines are marked sent and the
+   waiter gets "avísale a cocina a mano". A printer that fails (`paper_out`, `offline`,
+   `cover_open`, `timeout`) keeps its banner and Reimprimir whatever the setting: it is something
+   to fix.
+
+Nothing is stored on the order: a send with no printer records no `print_failed` either way, so
+the order's documents are the same as before. An older app ignores both fields and keeps #1130's
+warning.
 
 ## 6. Alert data
 
