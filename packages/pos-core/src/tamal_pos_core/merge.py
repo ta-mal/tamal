@@ -123,6 +123,7 @@ from tamal_pos_core.shift_values import (
 )
 from tamal_pos_core.sold_out import sold_out_sent
 from tamal_pos_core.undo_charge import unvouched_undos
+from tamal_pos_core.weight_check import weight_check
 
 
 @dataclass(frozen=True, slots=True)
@@ -802,6 +803,11 @@ def merge_order(
         stored, rung, ctx.sold_out, ctx.sold_out_ends or {}
     ):
         flags.add(SyncFlag.sold_out_sent)
+    # TM-2102 (proposed): a new line of a dish sold by weight past 5 kg or $2,000.00, most often
+    # a weight typed with a slip; a join's copies are judged on their own order.
+    by_weight = None if ctx.menu_prices is None else ctx.menu_prices.by_weight
+    if weight_check(stored, rung, by_weight):
+        flags.add(SyncFlag.weight_check)
     # A reopening nobody is named for stays held through the sticky `identity_unverified` (where
     # proofs are checked); `permission_missing` alone clears once later events cover the count
     # (#837).

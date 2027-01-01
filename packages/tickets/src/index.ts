@@ -34,6 +34,7 @@ export {
   formatPercent,
   formatQty,
   formatRate,
+  kiloPriceText,
 } from './format';
 export { type KitchenTicketInput, kitchenTicket } from './kitchen';
 export { firstCount, recountedAlone, recountPeople, recountsOf, standingAlone } from './recounts';

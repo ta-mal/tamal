@@ -196,10 +196,17 @@ describe('money on paper', () => {
     },
   );
 
-  it('a kitchen ticket has no prices', () => {
+  it('a kitchen ticket has no prices but a weighed dish’s price per kilo (TM-2102)', () => {
     for (const id of ['kitchen', 'kitchenAddition', 'kitchenVoid'] as const) {
-      expect(printedAmounts(SAMPLE_TICKETS[id]())).toEqual([]);
+      const lines = ticketToText(
+        composeTicket(SAMPLE_TICKETS[id](), { columns: 48, codePage: 'cp850' }),
+      );
+      const amounts = lines
+        .filter((line) => !/^ {3}\$[\d,]+\.\d\d por kilo$/.test(line))
+        .flatMap((line) => line.match(/-?\$[\d,]+\.\d\d/g) ?? []);
+      expect(amounts).toEqual([]);
     }
+    expect(printedAmounts(SAMPLE_TICKETS.kitchen())).toEqual(['$320.00']);
   });
 
   it('prints a tip suggestion only when the caller computed one', () => {

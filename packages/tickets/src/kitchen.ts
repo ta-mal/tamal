@@ -1,12 +1,13 @@
 import type { Order, OrderLine, Station } from '@tamal/api-client';
 import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@tamal/escpos';
 import { destinationOf, reasonLabel, staffName, type TicketContext } from './context';
-import { formatClock, formatLineQty } from './format';
+import { formatClock, formatLineQty, kiloPriceText } from './format';
 import { paper } from './strings';
 import { allergyWords, type TableAllergy, tableAllergyOf } from './tableAllergy';
 
 /**
- * The ticket a station cooks from ("comanda"): no prices, big letters, and a mark nobody can
+ * The ticket a station cooks from ("comanda"): no prices (but a weighed dish's price per kilo,
+ * TM-2102), big letters, and a mark nobody can
  * miss when it is an addition to a table already cooking or a cancellation of something sent.
  *
  * Which lines go to which station is not decided here: the caller (#166) groups the lines of
@@ -100,6 +101,10 @@ function lineBlocks(
   const blocks: TicketBlock[] = [
     row(qty + name, '', { bold: true, size: 'tall', indent: qty.length }),
   ];
+  // TM-2102 (proposed): under a weight, its price per kilo, so "35 kg" for "0.35" stands out
+  // here too. The one price a comanda prints.
+  const perKilo = kiloPriceText(line, input.context.weightItems);
+  if (perKilo !== null) blocks.push(text(`   ${paper.perKilo(perKilo)}`));
   for (const modifier of line.modifiers ?? []) {
     const times = modifier.qty !== undefined && modifier.qty > 1 ? `${modifier.qty} x ` : '';
     blocks.push(row(`   + ${times}${modifier.name}`, '', { indent: 2 }));

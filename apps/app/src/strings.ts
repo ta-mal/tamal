@@ -1144,6 +1144,16 @@ export const S = {
       weight: 'Peso en kilos',
       weightPlaceholder: 'Ej. 0.350',
       perKilo: (amount: string) => `${amount} por kilo`,
+      // DECISION (proposed, recommended default, waiter loop r115, TM-2102): quick weights above
+      // the field ("0.25 kg" … "1 kg"; the field stays), and one question before a weight over
+      // 5 kg or a line over $2,000.00 goes on: "¿Seguro? 35 kg = $16,800.00", with "Sí, agregar"
+      // ("Sí, guardar" on a line being changed) and "Corregir" (back to the field).
+      weightChips: 'Pesos rápidos',
+      weightChip: (kilos: string) => `${kilos} kg`,
+      weightCheck: (kilos: string, amount: string) => `¿Seguro? ${kilos} = ${amount}`,
+      weightCheckAdd: 'Sí, agregar',
+      weightCheckSave: 'Sí, guardar',
+      weightCheckFix: 'Corregir',
       // DECISION (proposed, 2026-12-14, #750): what the sheet says under an open price below the
       // dish's floor.
       priceTooLowAt: (minimum: string) => `El precio mínimo de este platillo es ${minimum}.`,

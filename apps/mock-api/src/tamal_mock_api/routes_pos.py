@@ -363,7 +363,10 @@ def list_orders(
     orders = [
         o
         for _, o in STATE.orders.values()
-        if (status is None or o.status is status) and (table_id is None or o.table_id == table_id)
+        if (status is None or o.status is status)
+        and (table_id is None or o.table_id == table_id)
+        # TM-2102: the manager's list of what to look at (`weight_check` and every other flag)
+        and (flagged is None or bool(o.flags) is flagged)
     ]
     return page([demo.order_summary(o) for o in orders], limit, cursor)
 

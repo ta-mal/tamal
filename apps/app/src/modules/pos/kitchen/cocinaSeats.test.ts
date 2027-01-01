@@ -11,6 +11,7 @@ function line(id: string, patch: Partial<KitchenLineView> = {}): KitchenLineView
   return {
     id,
     qty: '1',
+    perKilo: null,
     name: 'Gringa',
     modifiers: [],
     note: null,

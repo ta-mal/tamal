@@ -269,6 +269,23 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* TM-2102: "¿Seguro? 35 kg = $16,800.00" takes the foot's first row, big enough to read at a
+   glance; "Sí, agregar" and "Corregir" share the row under it, "Corregir" where "Agregar" was. */
+.pos-sheet-foot:has(> .pos-weight-check) {
+  flex-wrap: wrap;
+}
+.pos-weight-check {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--foreground);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-weight-check-btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
 .pos-submit[aria-disabled='true'] {
   --edge-color: var(--edge);
   background: var(--secondary);

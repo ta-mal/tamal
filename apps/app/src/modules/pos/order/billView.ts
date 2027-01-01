@@ -1,5 +1,6 @@
 import type { Centavos, DecimalString, Order, OrderLine } from '@tamal/api-client';
 import { billBalance, creditShares, shareParts, tipSuggestions } from '@tamal/money';
+import { kiloPriceText } from '@tamal/tickets';
 import { shareFraction } from '../../../strings';
 import { isSent, orderTitle } from '../orders';
 import { isWeightLine, wholeQty } from './lines';
@@ -25,6 +26,8 @@ export interface BillRow {
    * the total plus its share of the discount, as `@tamal/money` divides it); null otherwise.
    */
   share: string | null;
+  /** TM-2102: a weighed dish's price per kilo ("$480.00"), as the paper bill prints it; else null. */
+  perKilo: string | null;
 }
 
 export interface BillView {
@@ -92,6 +95,7 @@ function mergeRows(
         .filter((m) => !costs(m))
         .map((m) => `${m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ` : ''}${m.name}`),
       note: line.note != null && line.note.trim() !== '' ? line.note.trim() : null,
+      perKilo: kiloPriceText(line, weightItems),
     };
     const whole = wholeQty(line.qty);
     const key =

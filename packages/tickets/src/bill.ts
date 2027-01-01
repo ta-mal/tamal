@@ -24,6 +24,7 @@ import {
   formatLineQty,
   formatPercent,
   formatRate,
+  kiloPriceText,
 } from './format';
 import { paper } from './strings';
 
@@ -144,6 +145,9 @@ function lineBlocks(
           formatCentavos((part.total + part.discount) as Centavos),
         ),
   ];
+  // TM-2102: a weighed dish says its price per kilo, so the guest can check the weight.
+  const perKilo = kiloPriceText(line, context.weightItems);
+  if (perKilo !== null) blocks.push(row(`   ${paper.perKilo(perKilo)}`, ''));
   // #1286: every choice is printed, so a guest checks the bill against what they asked for: a
   // modifier that costs something with a "+", a free one ("Maíz") plain, then the dish's note.
   for (const modifier of line.modifiers ?? []) {

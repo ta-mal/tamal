@@ -1,3 +1,4 @@
+import { paper } from '@tamal/tickets';
 import type { KitchenLineView } from '../../../local/kitchenDocs';
 import { type SeatPart, tapLines } from './cocinaGroups';
 import { K } from './kitchenStrings';
@@ -45,6 +46,11 @@ export function LineBody({
         {line.voided || line.replaced || done ? <s>{line.name}</s> : line.name}
         {done && <span className="cocina-dish-undo">{K.undo}</span>}
       </span>
+      {line.perKilo !== null && (
+        <span className="cocina-mod" data-testid="cocina-per-kilo">
+          {paper.perKilo(line.perKilo)}
+        </span>
+      )}
       {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
       {line.replaced && !line.voided && (
         <span className="cocina-replaced" data-testid="cocina-replaced">

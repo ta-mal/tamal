@@ -10,6 +10,7 @@ import { CocinaTicket, toldText } from './CocinaTicket';
 const lineView = (id: string, name: string, extra: Partial<KitchenLineView>): KitchenLineView => ({
   id,
   qty: '4',
+  perKilo: null,
   name,
   modifiers: [],
   note: null,
