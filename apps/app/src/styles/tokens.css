@@ -27,6 +27,7 @@
   --destructive-line: rgba(159, 31, 58, 0.25);
   --success: #047857;
   --success-soft: #e1f1e8;
+  --success-strong: #126b33;
   /* Maize: the one accent. Warnings are maize too. */
   --maize: #ffd24a;
   --maize-foreground: #4a3800;
@@ -38,11 +39,21 @@
   --rise: #dc2626; /* a cost that went up: brighter than --loss so it is seen at a glance */
   --loss-soft: #fcebe4;
 
-  /* Charts: sales are blue, profit is green. */
+  /* Charts: sales are blue, profit is green, bills are violet and the average ticket is teal. */
   --sales: #2f6bde;
   --sales-foreground: #2458bd; /* the same blue as text */
   --profit: #047857;
-  --profit-on-green: #7fdcb0; /* profit drawn on the dark green card */
+  --profit-soft: #7fcba4; /* profit as a wide part of a bar, with ink words on it */
+  --tickets: #7452c8;
+  --average: #0c7787;
+  /* The blocks of Finanzas › Resumen, under ink words; only the profit is pressed. */
+  --block-profit: #d3eddf;
+  --block-profit-edge: #7cc4a0;
+  --block-sales: #dee9fc;
+  --block-costs: #fce7d2;
+  --block-margin: #ffefb8;
+  --block-tickets: #ebe4fa;
+  --block-average: #d9eff2;
   --chart-past: #ddefe5;
   --chart-neutral: #b9c8bf;
   --chart-loss: #e07a68;
@@ -50,8 +61,17 @@
   /* "De cada $100": one fixed colour per kind of cost. */
   --split-supplies: #f2a35e;
   --split-payroll: #a792ea;
-  --split-expenses: #6cc0d6;
-  --split-fees: #ec93bb;
+  /* The colours a restaurant chooses from (`PaletteColor`, #2056), always under ink words. */
+  --palette-naranja: #f7bf8a;
+  --palette-lila: #c6b8f3;
+  --palette-celeste: #9fd8e6;
+  --palette-rosa: #f3b6d0;
+  --palette-amarillo: #fbe09a;
+  --palette-azul: #b5ccf5;
+  --palette-lima: #dde7a0;
+  --palette-arena: #e3d3b8;
+  --palette-durazno: #f7cbb8;
+  --palette-gris: #d3d9d5;
   /* A bar that fills: its track, and how much is left. */
   --bar-track: #f3f5f3;
   --level-ok: #bce3cf;
@@ -80,4 +100,5 @@
   --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-sans); /* figures: the same letter, with digits of one width */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-slide: cubic-bezier(0.32, 0.72, 0, 1); /* panels, tabs and bars that travel */
 }

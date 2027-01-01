@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import type { PaletteColor } from '@tamal/api-client';
+import { COLORS } from '../../../../ui/ColorPicker';
 import {
   type ExpenseLike,
   canRecordExpense,
+  categoryParts,
   eraseDigit,
+  filterDay,
+  filterRange,
+  leastUsedColor,
   newestFirst,
   pushDigits,
   topCategories,
@@ -93,5 +99,69 @@ describe('newest first', () => {
       exp('c', '2026-12-05', '2026-12-05T11:00:00Z'),
     ];
     expect(newestFirst(rows).map((r) => r.category_id)).toEqual(['c', 'b', 'a']);
+  });
+});
+
+describe('categoryParts', () => {
+  const categories = [
+    { id: 'gas', name: 'Gas', color: 'rosa' },
+    { id: 'luz', name: 'Luz', color: 'lima' },
+    { id: 'renta', name: 'Renta', color: 'azul' },
+  ] as const;
+
+  it('adds up the centavos of each category, in their order whatever the amounts', () => {
+    const parts = categoryParts(
+      [
+        { category_id: 'gas', amount: 10_050 },
+        { category_id: 'luz', amount: 40_000 },
+        { category_id: 'gas', amount: 5 },
+      ],
+      categories,
+    );
+    expect(parts).toEqual([
+      { id: 'gas', name: 'Gas', value: 10_055, color: 'var(--palette-rosa)' },
+      { id: 'luz', name: 'Luz', value: 40_000, color: 'var(--palette-lima)' },
+      { id: 'renta', name: 'Renta', value: 0, color: 'var(--palette-azul)' },
+    ]);
+  });
+
+  it('never drops the money of a category it does not know', () => {
+    const parts = categoryParts([{ category_id: 'gone', amount: 700 }], categories);
+    expect(parts.at(-1)).toEqual({
+      id: 'gone',
+      name: 'Sin categoría',
+      value: 700,
+      color: 'var(--palette-gris)',
+    });
+  });
+});
+
+describe('the dates of the filter', () => {
+  const month = { start: '2026-12-01', end: '2026-12-21' };
+  it('are this month until today, and each one can be chosen alone', () => {
+    expect(filterRange('', '', month)).toEqual(month);
+    expect(filterRange('2026-11-15', '', month)).toEqual({ start: '2026-11-15', end: month.end });
+    expect(filterRange('', '2026-12-05', month)).toEqual({ start: month.start, end: '2026-12-05' });
+  });
+  it('go back to this month when the address has them the wrong way round', () => {
+    expect(filterRange('2026-12-10', '2026-12-05', month)).toEqual(month);
+    expect(filterRange('2027-01-05', '', month)).toEqual(month);
+  });
+  it('take no date that is still being typed', () => {
+    expect(filterDay('0202-12-01')).toBeNull();
+    expect(filterDay('2026-02-30')).toBeNull();
+    expect(filterDay('')).toBeNull();
+    expect(filterDay('2026-12-01')).toBe('2026-12-01');
+  });
+});
+
+describe('leastUsedColor', () => {
+  const used = (...colors: PaletteColor[]) => leastUsedColor(colors.map((color) => ({ color })));
+  it('is the first one nobody uses, in the order of the palette', () => {
+    expect(used()).toBe('naranja');
+    expect(used('naranja', 'celeste')).toBe('lila');
+  });
+  it('is the one used least when the ten are used', () => {
+    expect(used(...COLORS, 'naranja', 'lila')).toBe('celeste');
   });
 });

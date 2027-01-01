@@ -1,25 +1,18 @@
 /* ---- the QR codes of the tables (manager, "Salón y mesas") ---------------------------------- */
 
 .table-qr {
-  flex: 1 1 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
-  padding: 12px 0 4px;
+  gap: 12px;
 }
 .table-qr-code {
-  width: min(180px, 100%);
+  width: min(220px, 100%);
+  margin: 0 auto;
   padding: 4px;
   background: #fff;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
-.table-qr-side {
-  flex: 1 1 240px;
-  min-width: 0;
-}
 .table-qr-domain {
+  text-align: center;
   font-size: 14px;
   color: var(--muted-foreground);
   overflow-wrap: anywhere;
@@ -27,8 +20,7 @@
 .qr-status {
   margin: 0;
 }
-/* Keeps the place of what the QR status will bring (the line, the print button, a table's
-   QR button), so its arrival moves nothing under a tap. */
+/* Keeps the place of what the QR status will bring (the line, the print button), so its arrival moves nothing under a tap. */
 .qr-reserved {
   visibility: hidden;
 }
@@ -38,6 +30,7 @@
 /* The status line's place: its possible contents lie over each other in one cell. */
 .qr-slot {
   display: grid;
+  align-items: start;
 }
 .qr-slot > * {
   grid-area: 1 / 1;
@@ -74,6 +67,15 @@
 .qr-sheet-bar h2 {
   flex: 1 1 260px;
   font-size: 22px;
+}
+.qr-sheet-ask {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.qr-sheet-ask > p {
+  flex: 1 1 100%;
 }
 .qr-sheet-hint {
   flex: 1 1 100%;
@@ -118,6 +120,11 @@
   font-weight: 600;
 }
 
+/* The sticker of the code in a table's panel: only on paper. */
+.qr-sheet-one {
+  display: none;
+}
+
 @media print {
   @page {
     margin: 10mm;
@@ -127,6 +134,7 @@
     display: none;
   }
   .qr-sheet {
+    display: block;
     position: static;
     overflow: visible;
     padding: 0;

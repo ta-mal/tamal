@@ -45,7 +45,7 @@ select is((select count(*) from pg_proc where pronamespace = 'public'::regnamesp
 select is((select count(*) from pg_class c where c.relnamespace = 'app'::regnamespace and c.relkind in ('v', 'm')
            and not coalesce('security_invoker=true' = any (c.reloptions), false)), 0::bigint, 'every view in app is security_invoker');
 select set_eq($$select relname::text from pg_class where relnamespace = 'app'::regnamespace and relkind in ('v', 'm')$$,
-              array['v_ticket_days', 'v_daily_agg', 'v_daily_sales', 'v_item_sales_daily', 'v_daily_payment_mix'], 'app holds the reviewed views only');
+              array['v_ticket_days', 'v_daily_agg', 'v_daily_sales', 'v_item_sales_daily', 'v_daily_payment_mix', 'v_order_line'], 'app holds the reviewed views only');
 -- MR-17: the read RPCs live in `api`, the one schema besides public the Data API exposes for us
 select is((select count(*) from pg_class where relnamespace = 'api'::regnamespace), 0::bigint, 'api has no table, view or sequence');
 select set_eq($$select proname::text from pg_proc where pronamespace = 'api'::regnamespace$$,
