@@ -79,9 +79,53 @@ def test_chart_colors_are_remembered_and_only_the_palettes_are_taken() -> None:
     client.patch("/v1/settings", json={"chart_colors": before})
 
 
-def test_a_category_without_a_color_gets_the_first_free_one() -> None:
+def test_a_category_is_remembered_with_the_first_free_color() -> None:
+    mine = TestClient(app, headers={"X-Mock-Scope": str(uuid4())})
     url = "/v1/finance/expense-categories"
-    used = [c["color"] for c in client.get(url).json()["items"]]
+    used = [c["color"] for c in mine.get(url).json()["items"]]
     assert used == ["naranja", "lila", "celeste", "rosa"]
-    assert client.post(url, json={"name": "Publicidad"}).json()["color"] == "amarillo"
-    assert client.post(url, json={"name": "Local", "color": "rosa"}).json()["color"] == "rosa"
+    key = {"Idempotency-Key": str(uuid4())}
+    made = mine.post(url, json={"name": "Publicidad"}, headers=key).json()
+    assert made["color"] == "amarillo"
+    assert mine.post(url, json={"name": "Publicidad"}, headers=key).json() == made
+    assert mine.post(url, json={"name": "Local", "color": "rosa"}).json()["color"] == "rosa"
+    again = mine.post(url, json={"name": "Publicidad"})
+    assert (again.status_code, again.json()["error"]["code"]) == (409, "conflict")
+
+    one = f"{url}/{made['id']}"
+    off = mine.patch(one, json={"is_active": False, "version": 1})
+    assert (off.status_code, off.json()["version"]) == (200, 2)
+    stale = mine.patch(one, json={"name": "Anuncios", "version": 1})
+    assert stale.json()["error"]["code"] == "version_conflict"
+    assert mine.patch(one, json={"name": "Local"}).json()["error"]["code"] == "conflict"
+    names = [c["name"] for c in mine.get(url).json()["items"]]
+    assert "Local" in names and "Publicidad" not in names
+    assert off.json() in mine.get(url, params={"include_inactive": True}).json()["items"]
+
+
+def test_an_expense_does_not_take_an_inactive_category() -> None:
+    mine = TestClient(app, headers={"X-Mock-Scope": str(uuid4())})
+    url = "/v1/finance/expenses"
+    kinds = {c["name"]: c["id"] for c in _items(mine, "/v1/finance/expense-categories")}
+    off = kinds["Mantenimiento"]
+    mine.patch(f"/v1/finance/expense-categories/{off}", json={"is_active": False})
+    kept = next(e for e in _items(mine, url) if e["category_id"] == off)
+    other = next(e for e in _items(mine, url) if e["category_id"] != off)
+    new = {k: kept[k] for k in ("location_id", "category_id", "amount", "payment_method")}
+    for refused in (
+        mine.post(url, json=new),
+        mine.patch(f"{url}/{other['id']}", json={"category_id": off}),
+        mine.post(url, json={**new, "category_id": str(uuid4())}),
+    ):
+        error = refused.json()["error"]
+        assert (refused.status_code, error["code"]) == (422, "validation_error")
+        assert error["details"][0]["field"] == "category_id"
+    # the one that has it keeps it
+    same = {"category_id": off, "description": "Fuga"}
+    assert mine.patch(f"{url}/{kept['id']}", json=same).status_code == 200
+    assert mine.post(url, json={**new, "category_id": kinds["Renta"]}).status_code == 201
+
+
+def _items(of: TestClient, url: str) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = of.get(url).json()["items"]
+    return rows

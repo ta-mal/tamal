@@ -46,18 +46,13 @@ NOT_BUILT: set[Op] = {
     ("POST", "/v1/webhooks/payments/{provider}"),
     # TODO: #905 build the one-time pay link of a check (pre-check QR) on the real API.
     ("POST", "/v1/pos/orders/{order_id}/checks/{check_id}/pay-link"),
-    ("DELETE", "/v1/suppliers/{id}"),
     ("GET", "/v1/inventory/counts/{id}"),
     ("GET", "/v1/purchasing/capture-usage"),
-    ("GET", "/v1/suppliers"),
-    ("GET", "/v1/suppliers/{id}"),
     ("PATCH", "/v1/purchases/{id}"),
-    ("PATCH", "/v1/suppliers/{id}"),
     ("POST", "/v1/inventory/counts"),
     ("POST", "/v1/inventory/counts/{id}/close"),
     ("POST", "/v1/purchases"),
     ("POST", "/v1/purchases/import/photo"),
-    ("POST", "/v1/suppliers"),
     ("PUT", "/v1/inventory/counts/{id}/lines"),
 }
 

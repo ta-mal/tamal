@@ -1,13 +1,6 @@
-/** The pure rules of Finanzas › Desglose (#1354): the income statement and the figures on it. */
+/** The pure rules of the full account of Finanzas (#1354): the income statement and the figures on it. */
 import type { ExpenseCategory, StatementLines } from '@tamal/api-client';
-import {
-  type DateRange,
-  isLoss,
-  percentOf,
-  pesos,
-  previousName,
-  type ShortPeriod,
-} from './summary';
+import { isLoss, marginOf, percentOf, pesos } from './summary';
 import { SUMMARY_ES } from './summaryStrings';
 
 /** Category id to its kind, archived categories included. */
@@ -18,8 +11,6 @@ export interface DetailRow {
   label: string;
   value: number;
   previous: number;
-  /** Centavos this line added to (+) or took from (−) the profit. */
-  effect: number;
   /** What a card terminal charged and keeps: "Cobró $96,000", "3.8% + IVA". */
   note?: [string, string];
 }
@@ -33,18 +24,11 @@ export interface Row extends DetailRow {
   detail: DetailRow[];
 }
 
-const line = (
-  key: string,
-  label: string,
-  value: number,
-  previous: number,
-  kind: 'income' | 'cost',
-): DetailRow => ({
+const line = (key: string, label: string, value: number, previous: number): DetailRow => ({
   key,
   label,
   value,
   previous,
-  effect: kind === 'income' ? value - previous : previous - value,
 });
 
 /** Every category of either period: one only in the previous shows 0 now (a cost that dropped). */
@@ -54,12 +38,12 @@ function categoryRows(now: StatementLines, before: StatementLines): DetailRow[] 
     const value = now.expenses_by_category.find((c) => c.category_id === id)?.amount ?? 0;
     const previous = before.expenses_by_category.find((c) => c.category_id === id)?.amount ?? 0;
     const name = all.find((c) => c.category_id === id)?.name ?? '';
-    return line(id, name, value, previous, 'cost');
+    return line(id, name, value, previous);
   });
 }
 
 /** One row per card terminal of either period, the largest first; none without a named one. */
-function terminalRows(now: StatementLines, before: StatementLines): DetailRow[] {
+export function terminalRows(now: StatementLines, before: StatementLines): DetailRow[] {
   const [is, was] = [now.card_fees_by_terminal, before.card_fees_by_terminal];
   const all = new Map([...was, ...is].map((t) => [t.terminal_id, t]));
   if ([...all.keys()].every((id) => id === null)) return [];
@@ -73,7 +57,6 @@ function terminalRows(now: StatementLines, before: StatementLines): DetailRow[] 
           t.name ?? 'Sin terminal',
           mine?.fee ?? 0,
           then?.fee ?? 0,
-          'cost',
         ),
         note: [`Cobró ${pesos(mine?.charged ?? 0)}`, `${t.fee_pct}% + IVA`],
       };
@@ -95,7 +78,8 @@ export function statementRows(
 ): Row[] {
   const row = (r: DetailRow, detail: DetailRow[] = []): Row => ({
     ...r,
-    pct: percentOf(r.value, now.net_sales),
+    // the margin is the server's own, so it says the same as the board
+    pct: r.key === 'net_profit' ? marginOf(now.net_margin_pct) : percentOf(r.value, now.net_sales),
     loss: r.key === 'net_profit' && r.value < 0,
     total: r.key === 'gross_profit' || r.key === 'net_profit',
     detail,
@@ -111,26 +95,19 @@ export function statementRows(
       | 'card_fees'
       | 'net_profit',
     label: string,
-    kind: 'income' | 'cost',
-  ) => row(line(key, label, now[key], before[key], kind));
+  ) => row(line(key, label, now[key], before[key]));
   const categories = categoryRows(now, before);
   const expenses = (): Row[] => {
     if (kinds === null) {
-      return [row(line('expenses', 'Gastos', now.expenses, before.expenses, 'cost'), categories)];
+      return [row(line('expenses', 'Gastos', now.expenses, before.expenses), categories)];
     }
     const fixed = fixedOf(now, kinds);
     const fixedBefore = fixedOf(before, kinds);
     const isFixed = (d: DetailRow) => kinds.get(d.key) === 'fixed';
     return [
-      row(line('fixed', 'Gastos fijos', fixed, fixedBefore, 'cost'), categories.filter(isFixed)),
+      row(line('fixed', 'Gastos fijos', fixed, fixedBefore), categories.filter(isFixed)),
       row(
-        line(
-          'variable',
-          'Gastos variables',
-          now.expenses - fixed,
-          before.expenses - fixedBefore,
-          'cost',
-        ),
+        line('variable', 'Gastos variables', now.expenses - fixed, before.expenses - fixedBefore),
         categories.filter((d) => !isFixed(d)),
       ),
     ];
@@ -142,22 +119,18 @@ export function statementRows(
     if (value === 0 && previous === 0) return [];
     const surplus = value < 0 || (value === 0 && previous < 0);
     const label = surplus ? 'Sobrante de inventario' : 'Faltantes de inventario';
-    return [own('inventory_shortage', label, 'cost')];
+    return [own('inventory_shortage', label)];
   };
   return [
-    own('net_sales', 'Ventas netas', 'income'),
-    own('cost_of_goods', 'Costo de insumos', 'cost'),
-    own('waste_value', 'Merma', 'cost'),
+    own('net_sales', 'Ventas netas'),
+    own('cost_of_goods', 'Costo de insumos'),
+    own('waste_value', 'Merma'),
     ...shortage(),
-    own('gross_profit', 'Utilidad bruta', 'income'),
-    own('payroll', 'Nómina', 'cost'),
+    own('gross_profit', 'Utilidad bruta'),
+    own('payroll', 'Nómina'),
     ...expenses(),
-    { ...own('card_fees', 'Comisiones de tarjeta', 'cost'), detail: terminalRows(now, before) },
-    own(
-      'net_profit',
-      isLoss(now.net_profit) ? SUMMARY_ES.result.loss : SUMMARY_ES.result.profit,
-      'income',
-    ),
+    { ...own('card_fees', 'Comisiones de tarjeta'), detail: terminalRows(now, before) },
+    own('net_profit', isLoss(now.net_profit) ? SUMMARY_ES.result.loss : SUMMARY_ES.result.profit),
   ];
 }
 
@@ -174,41 +147,10 @@ export function breakEven(l: StatementLines, kinds: Kinds | null): number | null
   return Math.round(((l.payroll + fixed) * l.net_sales) / left);
 }
 
-export interface PrimeCost {
-  /** Supplies, waste, inventory shortage and payroll as % of sales, one decimal. */
-  pct: number;
-  previous: number | null;
-  /** Points moved against the previous period. */
-  moved: number | null;
-  /** Above the normal range (55–65 %). */
-  high: boolean;
-}
-const primePct = (l: StatementLines): number | null =>
+/** Supplies, waste, inventory shortage and payroll as % of sales, one decimal; null without sales. */
+export const primeCost = (l: StatementLines): number | null =>
   l.net_sales > 0
     ? Math.round(
         ((l.cost_of_goods + l.waste_value + l.inventory_shortage + l.payroll) * 1000) / l.net_sales,
       ) / 10
     : null;
-export function primeCost(now: StatementLines, before: StatementLines | null): PrimeCost | null {
-  const pct = primePct(now);
-  if (pct === null) return null;
-  const previous = before === null ? null : primePct(before);
-  return {
-    pct,
-    previous,
-    moved: previous === null ? null : Math.round((pct - previous) * 10) / 10,
-    high: pct > 65,
-  };
-}
-
-/** "Esta semana" / "Semana pasada": the column heads, from the same names Resumen says. */
-export function headers(
-  period: ShortPeriod,
-  range: DateRange,
-): { current: string; previous: string } {
-  const was = previousName(range).replace(/^(el|la) /, '');
-  return {
-    current: { day: 'Hoy', week: 'Esta semana', month: 'Este mes' }[period],
-    previous: was.charAt(0).toUpperCase() + was.slice(1),
-  };
-}

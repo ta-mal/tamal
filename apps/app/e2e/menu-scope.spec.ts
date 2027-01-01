@@ -1,32 +1,10 @@
 import { expect, type Page, test } from './scoped';
-import { openDish } from './menu-helpers';
-import { navigation, signInDemo } from './shell-helpers';
+import { fillDish, newDish, openDish, openMenu, said } from './menu-helpers';
 
 /** TM-743: a dish is first made for every location; a manager limited to one of several
  * locations is refused that (403), and the dish is then made for their own location. The mock
  * never refuses, so these tests make it refuse. Names are unique per run: the mock is shared. */
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
-
-async function openMenu(page: Page): Promise<void> {
-  await signInDemo(page, 'gerente');
-  const direct = navigation(page).getByRole('button', { name: 'Menú' });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-  } else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Menú/ })
-      .click();
-  }
-  await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
-}
-
-async function fillNew(page: Page, name: string, price: string): Promise<void> {
-  await page.getByLabel('Nombre', { exact: true }).fill(name);
-  await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
-  await page.getByLabel('Precio con IVA').fill(price);
-}
 
 /** The server's answer to a limited manager who asks for a dish at every location. */
 async function refuseUnscoped(page: Page, keys: (string | undefined)[] = []) {
@@ -53,13 +31,11 @@ test.describe('a manager limited to one of several locations (TM-743)', () => {
     const keys: (string | undefined)[] = [];
     const bodies = await refuseUnscoped(page, keys);
     await openMenu(page);
-    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await newDish(page);
     const name = unique('Gordita');
-    await fillNew(page, name, '40');
+    await fillDish(page, name, '40');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
-    await expect(page.locator('p[role="status"]')).toContainText(
-      `“${name}” quedó en el menú, solo en `,
-    );
+    await said(page, `“${name}” quedó en el menú, solo en `);
     expect(bodies).toHaveLength(2);
     expect(Object.keys(bodies[0] ?? {})).not.toContain('location_id');
     expect(typeof bodies[1]?.location_id).toBe('string');
@@ -73,15 +49,16 @@ test.describe('a manager limited to one of several locations (TM-743)', () => {
 
   test('a copy refused for every location is made for their own', async ({ page }) => {
     await openMenu(page);
-    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await newDish(page);
     const name = unique('Huarache');
-    await fillNew(page, name, '60');
+    await fillDish(page, name, '60');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
-    await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+    await said(page, 'quedó en el menú.');
     await openDish(page, name);
     const bodies = await refuseUnscoped(page);
     await page.getByRole('button', { name: 'Duplicar' }).click();
-    await expect(page.locator('p[role="status"]')).toContainText(`“${name} (copia)”, solo en `);
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await said(page, `“${name} (copia)” quedó en el menú, solo en `);
     expect(bodies).toHaveLength(2);
     expect(typeof bodies[1]?.location_id).toBe('string');
   });
@@ -102,8 +79,8 @@ test.describe('a manager limited to one of several locations (TM-743)', () => {
         }),
       });
     });
-    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
-    await fillNew(page, unique('Sope'), '30');
+    await newDish(page);
+    await fillDish(page, unique('Sope'), '30');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(page.getByRole('alert')).toContainText('Algo falló.');
     expect(posts).toBe(1);
@@ -113,14 +90,14 @@ test.describe('a manager limited to one of several locations (TM-743)', () => {
     page,
   }) => {
     await openMenu(page);
-    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
-    await fillNew(page, unique('Sincronizada'), '10');
+    await newDish(page);
+    await fillDish(page, unique('Sincronizada'), '10');
     const created = page.waitForRequest(
       (r) => r.url().endsWith('/v1/menu/items') && r.method() === 'POST',
     );
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     expect(Object.keys((await created).postDataJSON() as object)).not.toContain('location_id');
-    await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+    await said(page, 'quedó en el menú.');
   });
 });
 
@@ -163,9 +140,9 @@ test.describe('a manager limited to several locations (TM-765)', () => {
     const keys: (string | undefined)[] = [];
     const bodies = await refuseUnscoped(page, keys);
     await openMenu(page);
-    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await newDish(page);
     const name = unique('Tlayuda');
-    await fillNew(page, name, '90');
+    await fillDish(page, name, '90');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(page.getByLabel('Sucursal del platillo')).toBeVisible();
     await expect(page.getByRole('alert')).toContainText('Elige en cuál se venderá.');
@@ -176,9 +153,7 @@ test.describe('a manager limited to several locations (TM-765)', () => {
     expect(bodies).toHaveLength(1);
     await page.getByLabel('Sucursal del platillo').selectOption({ label: 'Polanco' });
     await page.getByRole('button', { name: 'Crear platillo' }).click();
-    await expect(page.locator('p[role="status"]')).toContainText(
-      `“${name}” quedó en el menú, solo en Polanco.`,
-    );
+    await said(page, `“${name}” quedó en el menú, solo en Polanco.`);
     expect(bodies).toHaveLength(2);
     expect(bodies[1]).toMatchObject({ name, location_id: places[1]?.id });
     expect(keys[0]).not.toBe(keys[1]);
@@ -197,7 +172,7 @@ test.describe('a manager limited to several locations (TM-765)', () => {
       });
     });
     await openMenu(page);
-    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await newDish(page);
     await page.getByLabel('Nombre', { exact: true }).fill(unique('Cecina'));
     await page
       .getByLabel('Categoría', { exact: true })

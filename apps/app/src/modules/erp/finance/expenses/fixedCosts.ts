@@ -6,6 +6,8 @@ import {
   type RecurringExpenseCreate,
   type RecurringExpenseUpdate,
 } from '@tamal/api-client';
+import { monthDays } from './month';
+import { addDays } from './payroll';
 
 export interface FixedCostForm {
   name: string;
@@ -51,3 +53,35 @@ export function fixedCostUpdateBody(
 /** Another device saved this row first. */
 export const isVersionConflict = (error: unknown): boolean =>
   isApiError(error) && error.code === 'version_conflict';
+
+/**
+ * What a monthly cost charges each open day of the month of `day`, as the server rounds it: the
+ * API gives a day only per category. To read, never to add up into a figure of the statement: the
+ * month's last day takes the centavos left over.
+ */
+export const perDay = (cost: RecurringExpense, closed: readonly number[], day: string): number =>
+  Math.floor(cost.amount / monthDays(cost, closed, day));
+
+/**
+ * The row a change left on the server, when its answer was lost: the same row, or, for a new
+ * amount of one that had started, the row that begins the day after the old one now ends.
+ */
+export function storedFixedCost(
+  rows: readonly RecurringExpense[],
+  old: RecurringExpense,
+  f: FixedCostForm,
+): RecurringExpense | undefined {
+  const now = rows.find((c) => c.id === old.id);
+  if (now === undefined) return undefined;
+  const holds = (c: RecurringExpense) =>
+    c.name === f.name.trim() &&
+    c.amount === f.cents &&
+    c.category_id === f.categoryId &&
+    (c.ends_on ?? '') === f.endsOn;
+  if (holds(now)) return now;
+  const { ends_on: end } = now;
+  if (f.cents === old.amount || end == null) return undefined;
+  return rows.find(
+    (c) => c.location_id === old.location_id && c.starts_on === addDays(end, 1) && holds(c),
+  );
+}

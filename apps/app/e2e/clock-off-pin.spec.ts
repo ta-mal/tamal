@@ -99,7 +99,7 @@ for (const hours of [-30, 30]) {
     await expect(rail.getByRole('button', { name: 'Ventas de hoy' })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(rail.getByRole('button', { name: 'Reportes' })).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Negocio' })).toBeVisible();
     // Caja opens, with "Hoy trabajan" (it reads through the token)
     await rail.getByRole('button', { name: 'Caja' }).click();
     await expect(page.getByLabel('Fondo de caja')).toBeVisible();

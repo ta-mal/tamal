@@ -1,5 +1,6 @@
 import { expect, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { goToMenu, openTab } from './menu-helpers';
+import { signInDemo } from './shell-helpers';
 
 /**
  * TM-1943: Laura, a manager, adds a category from Menú > Categorías, renames it (the keyboard
@@ -16,8 +17,8 @@ test('a manager adds a category, renames it and undoes a rename and a hide', asy
   const renamed = `${name} B`;
   try {
     await signInDemo(page, 'gerente');
-    await navigation(page).getByRole('button', { name: 'Menú' }).click();
-    await page.getByRole('button', { name: 'Categorías', exact: true }).click();
+    await goToMenu(page);
+    await openTab(page, 'Categorías');
     const rows = page.getByRole('list', { name: 'Categorías del menú' });
     await expect(rows).toBeVisible();
 
