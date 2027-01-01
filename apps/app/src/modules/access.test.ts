@@ -1,14 +1,7 @@
 import { PERMISSIONS, type Role, ROLE_PERMISSIONS, ROLES } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { S } from '../strings';
-import {
-  destinationsFor,
-  groupDestinations,
-  landingFor,
-  posOnly,
-  visibleModules,
-  visibleSections,
-} from './access';
+import { destinationsFor, landingFor, posOnly, visibleModules, visibleSections } from './access';
 import { moduleById, MODULES } from './registry';
 
 /**
@@ -17,23 +10,22 @@ import { moduleById, MODULES } from './registry';
  * change to the contract or to the registry that moves a module shows up here.
  */
 const EVERYTHING = [
+  'finance',
+  'reports',
+  'inventory',
+  'costing',
+  'catalog',
+  'staff',
+  'alerts',
+  'floor',
+  'stations',
+  'devices',
   'pos.floor',
   'pos.cash',
   'pos.mine',
-  'reports',
-  'inventory',
-  'purchasing',
-  'costing',
-  'finance',
-  'alerts',
-  'catalog',
-  'staff',
-  'devices',
-  'settings',
-  // #1757: who may reopen reads the day's sales; after the admin areas, so the phone bar keeps
-  // its places
   'today.screen',
   'printers.list',
+  'settings',
   'kitchen.screen',
 ];
 
@@ -46,7 +38,7 @@ const NAVIGATION: Record<Role, string[]> = {
   waiter: ['pos.floor', 'pos.mine', 'kitchen.screen'],
   kitchen: ['inventory', 'kitchen.screen'],
   // Tamal staff helping a restaurant: reads, never sells and never changes.
-  support: ['reports', 'inventory', 'purchasing', 'costing', 'alerts'],
+  support: ['reports', 'inventory', 'costing', 'alerts'],
 };
 
 const keys = (held: readonly (typeof PERMISSIONS)[number][]) =>
@@ -61,12 +53,12 @@ describe('what each role sees', () => {
     expect(Object.keys(NAVIGATION).sort()).toEqual([...ROLES].sort());
   });
 
-  it('the demo waiter sees only the POS; the demo owner sees POS, ERP and admin', () => {
+  it('the demo waiter sees only the POS; the demo owner sees ERP, admin and POS', () => {
     const groups = (role: Role) => [
       ...new Set(visibleModules(ROLE_PERMISSIONS[role]).map((module) => module.group)),
     ];
     expect(groups('waiter')).toEqual(['pos']);
-    expect(groups('owner')).toEqual(['pos', 'erp', 'admin']);
+    expect(groups('owner')).toEqual(['erp', 'admin', 'pos']);
   });
 
   it('someone with no permissions sees nothing', () => {
@@ -81,7 +73,7 @@ describe('what each role sees', () => {
 
   it('reading the menu, which everyone who sells can, does not open the menu editor', () => {
     expect(keys(['catalog.read'])).toEqual([]);
-    expect(keys(['catalog.write'])).toEqual(['catalog']);
+    expect(keys(['catalog.write'])).toEqual(['catalog', 'floor', 'stations']);
   });
 
   it('a cashier records waste from the POS: waste alone does not open the inventory', () => {
@@ -100,11 +92,13 @@ describe('what each role sees', () => {
   });
 
   it('a POS entry carries its one section; a module entry carries the sections it opens', () => {
-    const [floor, cash, mine, reports] = destinationsFor(ROLE_PERMISSIONS.owner);
-    expect(floor?.sections.map((s) => s.id)).toEqual(['floor']);
-    expect(cash?.sections.map((s) => s.id)).toEqual(['cash']);
-    expect(mine?.sections.map((s) => s.id)).toEqual(['mine']);
-    expect(reports?.sections.map((s) => s.id)).toEqual(['sales', 'orders', 'shifts']);
+    const all = destinationsFor(ROLE_PERMISSIONS.owner);
+    const sections = (key: string) =>
+      all.find((d) => d.key === key)?.sections.map((section) => section.id);
+    expect(sections('pos.floor')).toEqual(['floor']);
+    expect(sections('pos.cash')).toEqual(['cash']);
+    expect(sections('pos.mine')).toEqual(['mine']);
+    expect(sections('reports')).toEqual(['sales', 'shifts']);
   });
 });
 
@@ -175,24 +169,23 @@ describe('a PIN session, once the server answers', () => {
   ];
   const pin = (role: Role) => ROLE_PERMISSIONS[role].filter((p) => !NOT_ON_A_PIN.includes(p));
 
-  it('never shows the admin areas, the finances, the costs or the purchases', () => {
+  it('never shows the admin areas, the finances or the costs', () => {
     for (const role of ROLES) {
       const groups = new Set(destinationsFor(pin(role)).map((d) => d.group));
       expect(groups.has('admin'), role).toBe(false);
       expect(keys(pin(role)), role).not.toContain('finance');
       expect(keys(pin(role)), role).not.toContain('costing');
-      expect(keys(pin(role)), role).not.toContain('purchasing'); // #648
     }
   });
 
   it('gives the manager the POS and the business areas a PIN may read', () => {
     expect(keys(pin('manager'))).toEqual([
-      'pos.floor',
-      'pos.cash',
-      'pos.mine',
       'reports',
       'inventory',
       'alerts',
+      'pos.floor',
+      'pos.cash',
+      'pos.mine',
       'today.screen',
       'printers.list',
       'kitchen.screen',
@@ -238,51 +231,9 @@ describe('the registry', () => {
     }
   });
 
-  it('shows the POS first, so a person who sells starts in the POS', () => {
-    expect(MODULES[0]?.id).toBe('pos');
-  });
-
   it('loads each family of modules from its own file: pos, erp, admin', () => {
     const groups = new Set(MODULES.map((module) => module.group));
-    expect([...groups]).toEqual(['pos', 'erp', 'admin']);
+    expect([...groups]).toEqual(['erp', 'admin', 'pos']);
     for (const module of MODULES) expect(typeof module.load, module.id).toBe('function');
-  });
-});
-
-describe('the rail groups (#1110)', () => {
-  const groupsOf = (role: Role) =>
-    groupDestinations(destinationsFor(ROLE_PERMISSIONS[role])).map(({ group, items }) => [
-      group,
-      items.map((d) => d.key),
-    ]);
-
-  it('an owner sees the three groups in the registry order, Finanzas inside Negocio', () => {
-    const groups = groupsOf('owner');
-    expect(groups.map(([group]) => group)).toEqual(['pos', 'erp', 'admin']);
-    expect(groups[1]?.[1]).toEqual([
-      'reports',
-      'inventory',
-      'purchasing',
-      'costing',
-      'finance',
-      'alerts',
-    ]);
-  });
-
-  it('a manager has no Finanzas or Ajustes', () => {
-    const groups = Object.fromEntries(groupsOf('manager')) as Record<string, string[]>;
-    expect(groups.erp).not.toContain('finance');
-    expect(groups.admin).not.toContain('settings');
-    expect(groups.admin).toEqual(['catalog', 'staff', 'devices']);
-  });
-
-  it('a cashier sees only Punto de venta: the empty groups are hidden', () => {
-    expect(groupsOf('cashier')).toEqual([
-      ['pos', ['pos.floor', 'pos.cash', 'pos.mine', 'kitchen.screen']],
-    ]);
-  });
-
-  it('only Finanzas expands into its sections in the rail', () => {
-    expect(MODULES.filter((m) => m.railSections).map((m) => m.id)).toEqual(['finance']);
   });
 });

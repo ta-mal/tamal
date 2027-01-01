@@ -94,7 +94,7 @@ for (const hours of [-30, 30]) {
     await expect(rail.getByRole('button', { name: 'Caja' })).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Ventas de hoy' })).toHaveCount(0);
     // no regression: the back office never shows before `GET /v1/me` answers
-    await expect(rail.getByRole('button', { name: 'Reportes' })).toHaveCount(0);
+    await expect(rail.getByRole('button', { name: 'Negocio' })).toHaveCount(0);
     // Caja opens, without "Hoy trabajan" (it reads through the token)
     await rail.getByRole('button', { name: 'Caja' }).click();
     await expect(page.getByLabel('Fondo de caja')).toBeVisible();
