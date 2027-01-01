@@ -163,7 +163,7 @@ export function singular(word: string): string {
 /**
  * The "Lo más pedido" tab (#1243): the ranked dish ids as dishes of today's menu, at most
  * `limit`. A dish that left the menu (archived, gone) is skipped and the next one takes its
- * place; a sold-out dish stays, greyed like anywhere else. Nothing ranked: no tab.
+ * place; a sold-out dish stays after the others, greyed like anywhere else. Nothing ranked: no tab.
  */
 export function topSellerItems(
   ranked: readonly string[],
@@ -171,14 +171,17 @@ export function topSellerItems(
   limit: number,
 ): MenuItem[] {
   const byId = new Map(menu.map((item) => [item.id, item] as const));
-  const shown: MenuItem[] = [];
+  const found: MenuItem[] = [];
   for (const id of ranked) {
     const item = byId.get(id);
-    if (item === undefined || shown.includes(item)) continue;
-    shown.push(item);
-    if (shown.length === limit) break;
+    if (item === undefined || found.includes(item)) continue;
+    found.push(item);
   }
-  return shown;
+  // TM-2248: dishes that can be sold first, the sold-out ones after them, before the cut.
+  return [...found.filter(isAvailable), ...found.filter((item) => !isAvailable(item))].slice(
+    0,
+    limit,
+  );
 }
 
 /** A dish that can be tapped onto an order now. The manager marks the others as sold out. */
