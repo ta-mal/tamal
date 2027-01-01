@@ -20,6 +20,7 @@ import type { SendNote } from '../useOrderActions';
 import { checkedAllergies, dishAllergy } from './allergy';
 import { lineCheckTag, moveTargets } from './checkNames';
 import { modifierText } from './modifierText';
+import { cutMiddle, ROW_NAME_MAX } from './nameCut';
 import './activeCheck.css';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
@@ -169,7 +170,11 @@ function LineBody({
         {byWeight ? kilosText(line.qty) : line.qty}
         <span aria-hidden="true"> {S.pos.ticket.times}</span>
       </span>
-      <span className="pos-tline-name">{line.name}</span>
+      {/* TM-2207: a tablet's row draws a name too long for two rows cut in the middle (CSS, from
+          `data-cut`); the full name stays here for a screen reader and the phone's sheet. */}
+      <span className="pos-tline-name" data-cut={cutMiddle(line.name, ROW_NAME_MAX) ?? undefined}>
+        {line.name}
+      </span>
       {/* What was asked for, at the menu's price (with IVA); discounts are said in the total. */}
       <span className="pos-tline-amount">{formatCentavos(line.amounts.gross)}</span>
       {subs.length > 0 && <span className="pos-tline-sub">{subs.join(', ')}</span>}
