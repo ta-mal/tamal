@@ -1,5 +1,5 @@
 """A station that reads its tickets on the Cocina screen (TM-2116, proposed, recommended default
-"recibe-en-pantalla", waiter loop r119; contract section 5.16).
+"recibe-en-pantalla", waiter loop r119; contract section 5.23).
 
 ERMO decided on 2026-12-19 (#1130) that a send with no printer never stops service: the lines are
 marked sent and the waiter is told to tell the kitchen by hand. A restaurant that reads every

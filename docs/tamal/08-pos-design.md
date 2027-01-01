@@ -453,7 +453,7 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   **Volver a la mesa**, as with a printer, and Enviar's second line says "a Cocina" instead of
   "Sin impresora: Cocina". With no screen seen for 2 minutes, offline, or the setting off, the
   bullet above holds unchanged ("avísale a cocina a mano"), so a ticket is never silently lost. A
-  printer that fails keeps its banner and Reimprimir whatever the setting. Contract section 5.16.
+  printer that fails keeps its banner and Reimprimir whatever the setting. Contract section 5.23.
 - **Printer may have printed** (`timeout` after the bytes went out, or the app closed while
   printing; `07-printing.md` §4 `uncertain`): the lines are not marked sent, and a sheet asks
   "¿Salió la comanda de Cocina?" — **Sí, salió** (marks them sent) / **Reimprimir** (a copy

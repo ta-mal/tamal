@@ -4327,7 +4327,7 @@ has not gone yet.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
 
-### 5.16 A station that reads on the Cocina screen (TM-2116, proposed, recommended default "recibe-en-pantalla")
+### 5.23 A station that reads on the Cocina screen (TM-2116, proposed, recommended default "recibe-en-pantalla")
 
 A restaurant that reads its tickets on the Cocina screen and owns no printer heard #1130's "No se
 imprimió ... avísale a cocina a mano" at every send.
