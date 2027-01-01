@@ -1,5 +1,6 @@
 import { expect, type Page, test } from './base';
 import { enter, keepSalesOnTablet, lockTablet, pairByLink } from './helpers';
+import { serverClockHeardOnPairing } from './server-clock-follows';
 import { navigation } from './shell-helpers';
 
 /**
@@ -37,7 +38,9 @@ async function serverMovesOn(page: Page): Promise<void> {
  */
 async function openShift(page: Page, { pushed = false } = {}): Promise<void> {
   if (!pushed) await keepSalesOnTablet(page);
+  const heard = serverClockHeardOnPairing(page);
   await pairByLink(page);
+  await heard; // the PIN on the server's clock: the later move is the tablet's gap (TM-2153)
   await enter(page, 'Beto', '2222');
   await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
   await navigation(page).getByRole('button', { name: 'Caja' }).click();

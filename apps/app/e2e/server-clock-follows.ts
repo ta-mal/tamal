@@ -40,6 +40,25 @@ export async function serverClockHeard(page: Page): Promise<HeardClock> {
 }
 
 /**
+ * TM-2153: resolves once a newly paired tablet has heard the server's clock: its first pull of
+ * changes leaves only after the snapshot's `generated_at` was taken. Start it before
+ * `pairByLink`, await it before the PIN. A PIN typed before the tablet heard the server is
+ * stamped on the tablet's own clock, so a gap the test then makes (the server's answers or the
+ * tablet's clock moved by hours) locks the tablet for a new PIN ("La tablet tiene la hora mal"),
+ * as it should; a slow runner types the PIN that early.
+ */
+export function serverClockHeardOnPairing(page: Page): Promise<unknown> {
+  return page.waitForRequest(
+    (request) => {
+      const url = new URL(request.url());
+      // the staff refresh asks for one change from the start: it sets no clock
+      return url.pathname === '/v1/pos/sync/pull' && url.searchParams.get('limit') !== '1';
+    },
+    { timeout: 60_000 },
+  );
+}
+
+/**
  * TM-2153: the floor and Cocina read the time passed on the server's clock (the facts are
  * stamped on it), so a test that moves the tablet's faked clock to let minutes pass moves the
  * server's answers by as much: else the tablet would take the fake minutes for its own clock
