@@ -56,3 +56,26 @@ def test_a_refund_after_midnight_comes_off_the_business_day_that_has_not_ended(
     saturday = _report(shop, SAT, "hour")
     assert (saturday.total.net_sales, saturday.total.dish_refunds) == (15600, 4800)
     assert _report(shop, "2026-12-06", "hour").total.dish_refunds == 0
+
+
+def test_card_refund_of_a_mixed_bill_matches_all_four_tables(shop: Shop) -> None:  # noqa: F811
+    sat = shop.sell(2 * DAY)
+    shop.sell(4 * DAY)
+    shop.give_back(sat, [(0, "1")], 4 * DAY + 60, pay=0, tip=750)
+    for date, back in ((SAT, 0), (MON, COKE)):
+        hours = _report(shop, date, "hour")
+        methods = _report(shop, date, "payment_method")
+        dishes = SalesReport.model_validate(
+            shop.get(PATH, date, date, group_by="item", item_refunds_by_date=True)
+        )
+        assert [(r.key, r.tickets, r.net_sales, r.dish_refunds, r.tips) for r in methods.rows] == [
+            ("cash", 1, 8100, 0, 0),
+            ("card", 1, 7500, back, 750 if date == SAT else 0),
+        ]
+        assert [(r.net_sales, r.dish_refunds) for r in dishes.rows] == [(15600, back)]
+        for report in (hours, methods, dishes, _report(shop, date, "staff")):
+            assert report.total == hours.total
+            assert report.total.tickets == 1
+            assert sum(r.net_sales - (r.dish_refunds or 0) for r in report.rows) == 15600 - back
+    # Installed tablets still read what remains of the sale on the bill.
+    assert [r.net_sales for r in _report(shop, SAT, "item").rows] == [12600]
