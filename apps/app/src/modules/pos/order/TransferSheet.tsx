@@ -323,6 +323,13 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
       </p>
     );
   }
+  // TM-2197: a join has no Deshacer, so the pair is named before the button (or the PIN pad).
+  const ask =
+    picked === null ? null : (
+      <p className="pos-field-hint pos-join-ask" data-testid="merge-ask">
+        <strong>{T.mergeAsk(orderTitle(order), orderTitle(picked))}</strong>
+      </p>
+    );
   return (
     <>
       <p className="pos-field-hint">
@@ -377,6 +384,7 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
         </p>
       ) : needsManager ? (
         <>
+          {ask}
           <p className="pos-field-hint">
             {canVoid && needsVoid
               ? stays
@@ -451,17 +459,24 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
         </>
       ) : (
         <>
+          {ask}
           <Failure error={error} />
           <button
             type="button"
             className="btn btn-primary btn-pos btn-block"
             disabled={picked === null || busy}
+            aria-label={picked === null ? undefined : T.mergeConfirm(orderTitle(picked))}
             onClick={() => {
               if (picked !== null) void run(() => merge(picked));
             }}
           >
-            {picked === null ? T.modes.merge : T.mergeConfirm(orderTitle(picked))}
+            {picked === null ? T.modes.merge : T.mergeYes}
           </button>
+          {picked !== null && (
+            <button type="button" className="btn btn-block" disabled={busy} onClick={onClose}>
+              {T.mergeCancel}
+            </button>
+          )}
         </>
       )}
     </>

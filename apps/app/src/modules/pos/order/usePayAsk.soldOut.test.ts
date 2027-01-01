@@ -41,6 +41,9 @@ const screen = (now: Partial<Screen> = {}) =>
       canSell: true,
       ...base,
       ...now,
+      // #2170: nothing "En espera" here (usePayAsk.held.test.ts)
+      held: 0,
+      dropHeld: () => Promise.resolve(true),
       dropSoldOut: () => {
         drops += 1;
         return new Promise<boolean>((resolve) => {

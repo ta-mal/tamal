@@ -29,13 +29,45 @@
   .pos-order-body .pos-tile > .pos-item b {
     line-height: 1.2;
   }
-  .pos-order-body .pos-tile > .pos-item .pos-item-price {
+  .pos-order-body .pos-tile > .pos-item .pos-item-foot {
     position: absolute;
     bottom: 0;
-    left: 10px;
+    left: 8px;
     display: flex;
+    flex-wrap: wrap;
+    align-content: center;
     align-items: center;
+    gap: 0 3px;
     height: var(--act);
+    /* Never under Nota and "..." (90 px at the right): a price too wide to leave the badge room
+       beside it (a $280 dish, a count of 10) puts the badge under the price, in the same row. */
+    max-width: calc(100% - 96px);
+  }
+  /* TM-2207: the count badge sits beside the price, in the buttons' row, so it never takes room
+     from the name (it was in the corner, 68 px of the name's width). Small: a 360 px phone's
+     tile leaves 70 px of that row for the price ($45.00 is 48) and the badge, before Nota. */
+  .pos-order-body .pos-tile > .pos-item .pos-item-badge {
+    position: static;
+    flex: none;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .pos-order-body .pos-tile > .pos-item:has(.pos-item-badge) b {
+    padding-right: 30px;
+  }
+  /* TM-2207: a name too long for two rows is drawn cut in the middle (its end stays in sight); the
+     full name stays in the element for a screen reader, at no size. Names that fit are untouched. */
+  .pos-order-body .pos-tile > .pos-item b[data-cut] {
+    font-size: 0;
+  }
+  .pos-order-body .pos-tile > .pos-item b[data-cut]::after {
+    content: attr(data-cut);
+    /* An empty alternative: a screen reader reads the full name, not this one. */
+    content: attr(data-cut) / '';
+    font-size: 14px;
+    line-height: 1.2;
   }
   /* #1544: the "i" ends where the buttons' row begins, so it never covers the top of Nota or
      "..." (a one-line name's row is 28 px, a two-line one about 44). Proposed design departure
@@ -54,7 +86,9 @@
   .pos-order-body .pos-tile-act {
     min-width: 44px;
     min-height: var(--act);
-    padding: 0 10px;
+    /* TM-2207: 6 px, not 10: Nota is still 45 px wide, and a 360 px phone's tile has the room for
+       the price and the count beside it. */
+    padding: 0 6px;
   }
   .pos-order-body .pos-tile-act + .pos-tile-act {
     border-left: 0;
@@ -72,8 +106,9 @@
     justify-content: end;
     border-top: 1px solid var(--border);
   }
-  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item .pos-item-price {
+  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item .pos-item-foot {
     position: static;
+    max-width: none;
     height: auto;
     margin-top: 2px;
   }

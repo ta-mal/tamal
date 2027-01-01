@@ -17,6 +17,18 @@ export function soldOutDishes(sections: readonly MenuSection[]): MenuEntry[] {
 }
 
 /**
+ * TM-2191 (proposed, recommended default, waiter loop r139): the first category with a dish sent
+ * to this station, which "Agotar" opens on (Barra: Bebidas). Null when the station has none, and
+ * the sheet then keeps its first category.
+ */
+export function firstSectionFor(
+  sections: readonly MenuSection[],
+  stationId: string,
+): string | null {
+  return sections.find((s) => s.items.some((item) => item.stationId === stationId))?.id ?? null;
+}
+
+/**
  * The dishes whose name has every word typed, accents forgiven ("pina" finds "Agua de piña"):
  * first those where each word typed starts a word of the name, then those that only contain it.
  * #1877 (proposed, "agotar-varios"): then the dishes whose description says it ("Con aguacate"),

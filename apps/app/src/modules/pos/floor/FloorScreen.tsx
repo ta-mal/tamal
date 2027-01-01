@@ -19,7 +19,7 @@ import { freeCount, seatable } from './tableMarkView';
 import { useFreeTableMarks } from './useFreeTableMarks';
 import { takeoutsReadyFirst } from './takeoutCard';
 import { WaitingLine } from '../../../shell/WaitingLine';
-import { JoinNotice, useFloorJoinWatch, useJoinNotice } from './JoinNotice';
+import { JoinNotice, useFloorJoinWatch, useJoinNotice, useSentTwiceWatch } from './JoinNotice';
 import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, isFree, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
@@ -144,6 +144,7 @@ function FloorBody({
   const joinNotice = useJoinNotice(floor);
   useAutoJoin(floor, { onNotice: joinNotice.joined });
   useFloorJoinWatch(floor, pos?.deviceId ?? null, joinNotice.joinedOnFloor);
+  useSentTwiceWatch(floor, pos?.deviceId ?? null, joinNotice.sentTwice);
   // Picking a table to move an order to (#1263): every area's free tables are in the first
   // screen, so "Mis mesas" gives way to the whole floor while it lasts.
   const moving = actions.moving;
@@ -275,6 +276,7 @@ function FloorBody({
           kitchen={floor.kitchen}
           held={actions.held}
           onServed={actions.serve}
+          onSendHeld={actions.sendHeld}
           soldOut={floor.soldOut}
         />
         {floorTable.orders.length > 1 && !moving && (
