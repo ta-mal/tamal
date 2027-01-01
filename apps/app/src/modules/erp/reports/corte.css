@@ -1,0 +1,116 @@
+/* Reportes › Cortes (#2063). The table is Finanzas' own (`finance-table`). */
+.cortes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.cortes-older {
+  justify-self: start;
+}
+.cortes-older[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+.cortes-table tbody tr {
+  position: relative;
+}
+.cortes-table tbody button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* the whole row opens it */
+.cortes-table tbody button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.cortes-table tbody button:focus-visible {
+  outline: none;
+}
+.cortes-table tbody button:focus-visible::after {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+.cortes-table tbody tr:hover {
+  background: var(--muted);
+}
+.cortes-table small,
+.corte-account small {
+  display: block;
+  color: var(--muted-foreground);
+  font-weight: 400;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+.corte-short {
+  color: var(--loss);
+}
+.corte-head {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 16px;
+  color: var(--muted-foreground);
+}
+.corte-head b {
+  color: var(--foreground);
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.corte-head b.corte-short {
+  color: var(--loss);
+}
+.corte-account {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.corte-account > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--border);
+}
+.corte-account dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.corte-account dd {
+  margin: 0;
+  white-space: nowrap;
+}
+.corte-account .is-total {
+  font-weight: 700;
+}
+.corte-sub {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+}
+.corte-full {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.corte-full summary {
+  padding: 14px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.corte-full pre {
+  margin: 0;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.35;
+}
+@media (max-width: 719px) {
+  .cortes-table th,
+  .cortes-table td {
+    padding-inline: 6px;
+  }
+}

@@ -1,4 +1,5 @@
-/* Finanzas › Gastos y nómina › Costos fijos and Nómina (#1117). Reuses the expenses list look. */
+/* Finanzas › Costos fijos, Nómina, El mes and Terminales. The sheet and its total are the ones of
+   Gastos (expenses.css). */
 .ledger-home {
   display: grid;
   gap: 14px;
@@ -8,15 +9,6 @@
   display: grid;
   gap: 12px;
   justify-items: start;
-}
-.ledger-groups {
-  display: grid;
-  gap: 16px;
-}
-.ledger-group-title {
-  margin: 0 0 6px;
-  font-size: 14px;
-  color: var(--muted-foreground);
 }
 .ledger-list .ledger-row {
   min-height: 56px;
@@ -49,4 +41,177 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+.ledger-fields {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* ---- the rows of Costos fijos, Nómina and El mes (#2061) ---- */
+.ledger-head {
+  justify-content: flex-end;
+}
+.ledger-month select {
+  height: 44px;
+  min-width: 188px;
+}
+.month-head {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.month-steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -12px;
+}
+.month-steps h3 {
+  margin: 0;
+  font-size: 20px;
+}
+.month-steps .btn {
+  width: 44px;
+  padding: 0;
+}
+.ledger-line {
+  position: relative;
+  display: grid;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 64px;
+  margin: 0;
+  padding: 10px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+.ledger-line.is-fixed {
+  grid-template: 'what detail day money' / minmax(0, 1fr) 128px 128px minmax(128px, auto);
+}
+.ledger-line.is-payroll {
+  grid-template: 'what detail money' / minmax(0, 1fr) 72px minmax(128px, auto);
+}
+.ledger-line.is-month {
+  grid-template: 'what detail money' / minmax(0, 1fr) minmax(0, 1fr) minmax(112px, auto);
+}
+.ledger-line.ledger-columns {
+  grid-template-areas: none;
+  min-height: 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.ledger-columns > :last-child,
+.is-fixed.ledger-columns > :nth-child(3),
+.is-payroll.ledger-columns > :nth-child(2) {
+  text-align: right;
+}
+.ledger-line small {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.ledger-line .expense-money small {
+  display: block;
+}
+.ledger-detail {
+  grid-area: detail;
+  min-width: 0;
+  font-size: 15px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.is-payroll .ledger-detail {
+  text-align: right;
+}
+.ledger-day {
+  grid-area: day;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ledger-week {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ledger-week i {
+  forced-color-adjust: none;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+.ledger-capture {
+  grid-area: money;
+  justify-self: end;
+}
+.ledger-total {
+  min-height: 0;
+  padding-block: 16px;
+  font-weight: 600;
+}
+.ledger-others {
+  margin: 0;
+  padding: 20px 24px 8px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+@media (hover: hover) {
+  .ledger-line:has(button.expense-what:hover) {
+    background: var(--bar-track);
+  }
+}
+@media (min-width: 720px) {
+  /* the column says it to the eye */
+  .ledger-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 719px) {
+  /* its button floats */
+  .ledger-head {
+    display: none;
+  }
+  .ledger-month {
+    flex: 1 1 100%;
+  }
+  .ledger-line {
+    gap: 4px 12px;
+    padding-inline: 16px;
+  }
+  .ledger-line.ledger-columns {
+    display: none;
+  }
+  .ledger-line.is-fixed {
+    grid-template:
+      'what money'
+      'detail day' / minmax(0, 1fr) auto;
+  }
+  .ledger-line.is-payroll {
+    grid-template: 'what detail money' / minmax(0, 1fr) auto auto;
+  }
+  .ledger-line.is-month {
+    grid-template:
+      'what money'
+      'detail money' / minmax(0, 1fr) auto;
+  }
+  :is(.is-fixed, .is-month) :is(.ledger-detail, .ledger-day) {
+    font-size: 14px;
+  }
+  .ledger-detail:empty,
+  .ledger-day:empty {
+    display: none;
+  }
+  .ledger-others {
+    padding-inline: 16px;
+  }
 }

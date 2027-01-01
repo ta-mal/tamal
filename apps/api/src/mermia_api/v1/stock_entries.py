@@ -94,7 +94,17 @@ def _create[T: BaseModel](
 
 
 # Goods in ---------------------------------------------------------------------------------------
-_PURCHASE = """
+# The order the purchase `d` is a delivery of; not one that counts through the delivery it replaced.
+ORDER_OF = """(select ol.purchase_order_id from public.purchase_line pl
+    join public.purchase_order_line ol on ol.tenant_id = pl.tenant_id
+      and ol.id = pl.purchase_order_line_id
+    where pl.tenant_id = d.tenant_id and pl.purchase_doc_id = d.id and not exists (
+      select 1 from public.purchase_doc t join public.purchase_line tl
+        on tl.tenant_id = t.tenant_id and tl.purchase_doc_id = t.id
+      where t.tenant_id = d.tenant_id and t.replaced_by_purchase_id = d.id
+        and tl.purchase_order_line_id is not null) limit 1)"""
+_PURCHASE = (
+    """
 select jsonb_build_object('id', d.id, 'location_id', d.location_id, 'supplier_id', d.supplier_id,
   'supplier_name', coalesce(sp.name, d.issuer_name), 'status', d.status,
   'capture', case d.kind when 'nota_photo' then 'photo' else d.kind::text end,
@@ -103,6 +113,9 @@ select jsonb_build_object('id', d.id, 'location_id', d.location_id, 'supplier_id
   'total', coalesce(d.total, 0), 'created_by', d.created_by, 'confirmed_by', d.confirmed_by,
   'confirmed_at', d.confirmed_at, 'reverses_purchase_id', d.reverses_purchase_id, 'note', d.note,
   'version', d.version, 'folio', d.folio,
+  'purchase_order_id', """
+    + ORDER_OF
+    + """,
   'lines', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'description', l.description,
       'ingredient_id', l.ingredient_id, 'match', l.match, 'qty', trim_scale(l.qty)::text,
       'unit', l.unit, 'unit_price', trim_scale(l.unit_price_net)::text,
@@ -122,6 +135,7 @@ from public.purchase_doc d
 left join public.supplier sp on sp.tenant_id = d.tenant_id and sp.id = d.supplier_id
 where d.tenant_id = %s and d.id = %s
 """
+)
 
 
 def _purchase(s: Session, id: UUID) -> pu.Purchase:

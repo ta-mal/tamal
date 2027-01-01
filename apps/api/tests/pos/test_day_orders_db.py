@@ -66,14 +66,14 @@ def _sold_then_closed(day: Day, waiter: UUID) -> tuple[p.Order, p.Order, p.Shift
     return sale, other, closed
 
 
-def _move_to_the_day_before(day: Day, order: p.Order) -> None:
-    """The order is moved to the business day before the app's pinned today (`route_rig.TODAY`,
-    the rig's day), as yesterday's sale would be stored (triggers off, as `menu_rig` does)."""
+def _move_to_the_day_before(day: Day, order: p.Order, days: int = 1) -> None:
+    """The order is moved `days` business days before the app's pinned today (`route_rig.TODAY`,
+    the rig's day), as an older sale would be stored (triggers off, as `menu_rig` does)."""
     with psycopg.connect(day.rig.db_url) as admin:
         admin.execute("set session_replication_role = replica")
         admin.execute(
             "update public.pos_order set business_date = %s where id = %s",
-            (TODAY - dt.timedelta(days=1), order.id),
+            (TODAY - dt.timedelta(days=days), order.id),
         )
 
 
@@ -91,7 +91,8 @@ def _snapshot(day: Day) -> PosSnapshot:
 def test_a_snapshot_after_the_close_carries_the_days_closed_orders(day: Day) -> None:
     waiter = day.rig.person("waiter")
     sale, yesterday, closed = _sold_then_closed(day, waiter)
-    _move_to_the_day_before(day, yesterday)
+    # TM-1844: the week's closed bills travel too (a regular's last order); the 8th day does not
+    _move_to_the_day_before(day, yesterday, days=7)
     # today's closed sale at the restaurant's other location, paid into its own shift
     there = sold(
         day.rig, day.polanco, day.cashier, day.polanco_shift.id, 9000, p.PaymentMethod.card,
@@ -101,7 +102,7 @@ def test_a_snapshot_after_the_close_carries_the_days_closed_orders(day: Day) -> 
     assert all(r.code is None for r in answer.results), answer
     snap = _snapshot(day)
 
-    # of another business day: not sent once its shift closed
+    # of a business day more than 6 days back: not sent once its shift closed
     assert yesterday.id not in {o.id for o in snap.shift_orders}
     # of another location: never sent to this one
     assert there.id not in {o.id for o in snap.shift_orders}
@@ -111,3 +112,13 @@ def test_a_snapshot_after_the_close_carries_the_days_closed_orders(day: Day) -> 
     assert [pay.tip for pay in sent.payments] == [2600]
     assert closed.id in {s.id for s in snap.payment_shifts}
     assert closed.id not in {s.id for s in snap.open_shifts}
+
+
+@pytest.mark.db
+def test_a_snapshot_carries_the_closed_bills_of_the_last_7_business_days(day: Day) -> None:
+    """TM-1844: a regular's last order is found on the tablet for a week (today and 6 before)."""
+    waiter = day.rig.person("waiter")
+    _, week_old, _ = _sold_then_closed(day, waiter)
+    _move_to_the_day_before(day, week_old, days=6)
+    snap = _snapshot(day)
+    assert week_old.id in {o.id for o in snap.shift_orders}
