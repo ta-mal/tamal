@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Floor } from '../../../local/queries';
 import { S } from '../../../strings';
 import { joinsByOthers, type KnownMarks } from './otherJoins';
+import { firstName, floorOrders, sentTwiceByOthers } from './sentTwice';
 
 /**
  * #1283 (proposed, recommended default): two tablets that opened one table made two bills and one
@@ -64,7 +65,43 @@ export function useJoinNotice(floor: Floor | null) {
     },
     [labelOf, say],
   );
-  return { text, say, joined, joinedAway, joinedInto, joinedOnFloor };
+  /** TM-2126: another tablet had sent what this tablet's Enviar named ("Mesa 6: Ana ya envió esto."). */
+  const sentTwice = useCallback(
+    (tableId: string | null, name: string | null) => {
+      say(S.pos.floor.sentTwice(tableId === null ? null : labelOf(tableId), name));
+    },
+    [labelOf, say],
+  );
+  return { text, say, joined, joinedAway, joinedInto, joinedOnFloor, sentTwice };
+}
+
+/** TM-2126: the sends already judged, for the whole session (a floor opened again says none twice). */
+// TODO: #2136 keep it across a reload (a reload within the window tells again).
+const TOLD_SENT_TWICE = new Set<string>();
+
+/**
+ * TM-2126: the floor is told when a pull brings an earlier send by another tablet of dishes this
+ * tablet's Enviar named; each send once.
+ */
+export function useSentTwiceWatch(
+  floor: Floor | null,
+  deviceId: string | null,
+  onSentTwice: (tableId: string | null, name: string | null) => void,
+): void {
+  const said = useRef(onSentTwice);
+  said.current = onSentTwice;
+  useEffect(() => {
+    if (floor === null) return;
+    const found = sentTwiceByOthers(
+      floorOrders(floor),
+      floor.stations ?? [],
+      deviceId,
+      Date.now(),
+      TOLD_SENT_TWICE,
+    );
+    const last = found.at(-1);
+    if (last !== undefined) said.current(last.tableId, firstName(floor.names[last.by]));
+  }, [floor, deviceId]);
 }
 
 /**
