@@ -1,6 +1,7 @@
 import type { MenuItem, Order, OrderLine } from '@tamal/api-client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  type ChangeExtrasCommand,
   type DiscountCommandInput,
   type DishInput,
   PosError,
@@ -59,6 +60,11 @@ export interface OrderTarget {
   note?: string | null;
   /** Open the order with the pay sheet already up: "Cobrar" from the table's sheet (#1136). */
   pay?: boolean;
+  /**
+   * #2168: "Cobrar" from Entregar's question on a closed take-out that still owes: the bill is
+   * reopened first (reason and a manager's PIN, as any closed bill, #1988), then Cobrar opens.
+   */
+  reopenToPay?: boolean;
   /** Open the order with the split sheet already up: "Dividir" from the table's actions (#1242). */
   split?: boolean;
 }
@@ -354,6 +360,12 @@ export interface OrderActions {
    * bill, which shows no `sendNote`, says them itself).
    */
   remakeSent: (line: OrderLine, input: RemakeDishInput) => Promise<string | null>;
+  /**
+   * #1831: "Cambiar extras" on a sent dish: the bill takes the new extras and the kitchen gets the
+   * change. Rejects with a `PosError` (`authorization_needed`, `approver_not_allowed`: a lower
+   * price needs a manager's PIN).
+   */
+  changeExtrasSent: (line: OrderLine, input: ChangeExtrasCommand) => Promise<void>;
   /** #169: a discount or courtesy on a dish; rejects with a `PosError`. The PIN is spent by then. */
   discountLine: (line: OrderLine, input: DiscountCommandInput) => Promise<void>;
   /** #169: a discount on the whole order. */
@@ -1263,6 +1275,29 @@ export function useOrderActions(
     [commands],
   );
 
+  const changeExtrasSent = useCallback<OrderActions['changeExtrasSent']>(
+    (line, input) => {
+      const orderId = known.current.id;
+      if (commands === null || orderId === null) {
+        return Promise.reject(new PosError('not_found', 'no order to change'));
+      }
+      const run = tail.current.then(() => commands.changeExtras(orderId, line.id, input));
+      tail.current = run.catch(() => undefined);
+      return run.then(({ order: saved, outcome }) => {
+        known.current = { id: saved.id, order: saved };
+        setSaid(S.pos.changeExtras.sentToast);
+        // The change stands; a ticket that did not come out is said where sends are.
+        if (outcome !== null && !outcome.ok && outcome.reason !== 'no_printer') {
+          setSendNote({
+            tone: 'bad',
+            text: S.pos.changeExtras.printFailed(printFailureText(outcome.reason)),
+          });
+        }
+      });
+    },
+    [commands],
+  );
+
   const discountLine = useCallback<OrderActions['discountLine']>(
     (line, input) =>
       onKnownOrder(
@@ -1330,6 +1365,7 @@ export function useOrderActions(
     printBill,
     voidSent,
     remakeSent,
+    changeExtrasSent,
     moveLine,
     discountLine,
     discountOrder,

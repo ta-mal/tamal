@@ -12,8 +12,10 @@ import {
 import { partLine } from './comboParts';
 import { remadeLine } from './corteRemakes';
 import { bySend, ticketLines } from './firstSends';
+import { lateNoteAt } from './kitchenNote';
 import { namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
+import { kitchenChange } from './changeExtras'; // #1831
 import { heldFromKitchen, pickupMs } from './pickup';
 import { waitingSince } from './pickupView';
 import { replacedAgeOf } from './remakeAge';
@@ -193,6 +195,11 @@ export interface KitchenLineView {
   doneBy: string[];
   /** #1712: how many plates the line is ("2 de 3 listos"): its whole quantity, 1 by weight. */
   plates: number;
+  /**
+   * #1831: the waiter changed this dish's extras after it was sent ("Cambiar extras"): what
+   * changed ("sin aguacate"), shown as "CAMBIO: sin aguacate" on the dish; null: no change.
+   */
+  change: string | null;
 }
 
 export interface KitchenTicketView {
@@ -246,6 +253,11 @@ export interface KitchenTicketView {
    * ticket left the hold, so its minutes start there.
    */
   pickupMs: number | null;
+  /**
+   * TM-2156: when the table's note last changed, if that was after this ticket was sent (the
+   * cook has not read it on this ticket); null: the note is as sent, or the ticket is a REHACER.
+   */
+  noteNewAt: string | null;
 }
 
 /**
@@ -345,6 +357,7 @@ export function kitchenLineView(
     replaced: false,
     done: false,
     doneBy: [],
+    change: null,
     plates:
       line.sold_by_weight === true ||
       weightItems.has(line.menu_item_id) ||
@@ -378,8 +391,14 @@ function remakeTickets(
 ): KitchenTicketView[] {
   const ready = readyRemakeIds(order, kitchen);
   const ageOf = replacedAgeOf(order, replaced);
+  const byId = new Map((order.lines ?? []).map((each) => [each.id, each] as const));
   return (order.events ?? []).flatMap((event) => {
-    const line = remadeLine(order, event);
+    const remade = remadeLine(order, event);
+    // #1831: a dish whose extras changed after its REHACER (or partly voided) is what is left of
+    // it, with its CAMBIO: its first ticket is struck, so this one is where the cook reads it.
+    const live =
+      remade?.void == null ? remade : byId.get([...liveLineIds(order, [remade.id])][0] ?? '');
+    const line = live ?? remade;
     // A dish nobody sent has nothing to remake (only a modified tablet pushes one; the corte
     // does not count it either).
     if (line?.sent_at == null || ready.has(event.id) || Date.parse(event.at) < since) return [];
@@ -412,6 +431,7 @@ function remakeTickets(
             // tablet reads that dish as done, so both screens agree.
             // TODO: #1639 a REHACER of a dish done before it ran out cannot be made either.
             soldOut: !voided && replaced.replacing.has(event.id) && soldOutOf(line),
+            change: voided ? null : kitchenChange(order, line, { stationId, stations }),
           },
         ],
         addition: false,
@@ -422,6 +442,7 @@ function remakeTickets(
         doubtful: [],
         remakeIds: [event.id],
         pickupMs: null,
+        noteNewAt: null,
         // TM-2195: a REHACER of a voided dish is cancelled, never work to do.
         remake: cancelled
           ? { change: null, reason: null, replaces: false, cancelled }
@@ -546,6 +567,8 @@ export function kitchenTickets(
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,
+            // #1831: "CAMBIO: sin aguacate" on the dish whose extras changed on this ticket.
+            change: voided ? null : kitchenChange(order, line, { stationId, stations }),
           };
         }),
         addition: index > 0,
@@ -554,6 +577,8 @@ export function kitchenTickets(
         remakeIds: [],
         remake: null,
         pickupMs: order.pickup_at == null ? null : pickupMs(order),
+        // A held take-out's ticket starts when it was released, not at its `sent` event.
+        noteNewAt: lateNoteAt(order, waitingSince(order, event.at)),
       });
     });
     found.push(

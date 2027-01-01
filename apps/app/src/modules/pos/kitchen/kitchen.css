@@ -335,6 +335,18 @@
   font-weight: 800;
   letter-spacing: 0.02em;
 }
+/* #1831: a dish whose extras changed after it was sent: the change in REHACER's solid ink, right
+   under the dish, so the cook sees it before the extras it now has. */
+.cocina-change {
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 16px;
+  font-weight: 800;
+}
 /* #1883 "Nota de mesa": the table's note above the dishes, bold, on a quiet band. */
 .cocina-table-note {
   margin: 0;
@@ -346,6 +358,35 @@
   font-size: 16px;
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+/* TM-2156: a note saved after Enviar: amber band with a "Nota nueva" tag, a button until tapped. */
+.cocina-table-note.is-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 56px;
+  border: 0;
+  border-left: 4px solid var(--warning-foreground);
+  background: var(--warning-soft);
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cocina-tag.is-new-note {
+  background: var(--warning-foreground);
+  color: var(--warning-soft);
+  letter-spacing: 0.04em;
+}
+.cocina-station-dot {
+  display: inline-block;
+  inline-size: 12px;
+  block-size: 12px;
+  margin-inline-start: 8px;
+  border-radius: 999px;
+  background: var(--warning-foreground);
+  vertical-align: middle;
 }
 .cocina-line[data-replaced='true'] .cocina-dish {
   color: var(--muted-foreground);
