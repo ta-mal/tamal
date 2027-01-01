@@ -984,6 +984,15 @@ class SyncFlag(StrEnum):
     # first: "Enviar y cobrar" or "Quitar y cobrar"). Stored as pushed, never refused; worked out
     # from the document on every push and holds nothing: a manager looks.
     held_on_closed_bill = "held_on_closed_bill"
+    # TM-2195 (proposed, recommended default, waiter loop r140): a "Rehacer" (`line_remade`) names
+    # a sent line of the order whose void is stamped at or before the remake (to the millisecond)
+    # and left nothing of it standing (no partial void, #1302): the tablet that remade it had not
+    # seen another tablet's void. The remake is stored and the
+    # void stands (the bill as the void left it; the corte counts the void only). Worked out from
+    # the document on every push, so every order of arrival ends the same. Holds nothing. Cocina
+    # shows that REHACER cancelled and the tablet that made it tells its waiter
+    # (`tamal_pos_core.remake_after_void`).
+    remake_after_void = "remake_after_void"
 
 
 class OrderChangedAt(Model):

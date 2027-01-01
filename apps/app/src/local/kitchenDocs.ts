@@ -238,8 +238,15 @@ export interface KitchenTicketView {
   /**
    * #1597: a dish to make again: what changes and why, in words; null on a sent ticket. #1673:
    * `replaces`, it replaces a ticket of the dish that was still open ("REEMPLAZA al anterior").
+   * TM-2195: `cancelled`, the dish was voided (another tablet's void it had not seen, or one after
+   * it): "Rehacer cancelado · platillo anulado", nothing to cook, so no change, reason or replace.
    */
-  remake: { change: string | null; reason: string | null; replaces: boolean } | null;
+  remake: {
+    change: string | null;
+    reason: string | null;
+    replaces: boolean;
+    cancelled: boolean;
+  } | null;
   /**
    * #1649: when the guest comes for a take-out for later (ms); null for any other order. The
    * screen reads "Recoge 13:40" in place of the time since it was sent, and `sentAt` is when the
@@ -401,6 +408,9 @@ function remakeTickets(
     // #1775: a remade dish of a table with an allergy carries it too.
     const table = tableAllergyOf(order);
     const voided = order.status === 'cancelled' || line.void != null;
+    // A partial void (#1302) leaves the rest of the dish standing: not cancelled, as before.
+    // TODO: #2199 a Rehacer of a dish a partial void took part of.
+    const cancelled = line.void != null && liveLineIds(order, [line.id]).has(line.id);
     return [
       {
         key: `${order.id}:${event.id}`,
@@ -433,11 +443,15 @@ function remakeTickets(
         remakeIds: [event.id],
         pickupMs: null,
         noteNewAt: null,
-        remake: {
-          change: event.note ?? null,
-          reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
-          replaces: replaced.replacing.has(event.id),
-        },
+        // TM-2195: a REHACER of a voided dish is cancelled, never work to do.
+        remake: cancelled
+          ? { change: null, reason: null, replaces: false, cancelled }
+          : {
+              change: event.note ?? null,
+              reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
+              replaces: replaced.replacing.has(event.id),
+              cancelled,
+            },
       },
     ];
   });

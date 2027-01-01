@@ -16,7 +16,7 @@ import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../lo
 import { offlineNow } from '../../local/offlineNow';
 import { standsReleased } from '../../local/release';
 import { printerCutOff } from './printCutOff';
-import type { RepeatResult } from '../../local/orderRepeat';
+import type { RepeatOptions, RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
@@ -297,6 +297,8 @@ export interface OrderActions {
     lineIds: readonly string[],
     onDone: (result: RepeatResult) => void,
     checkId?: string | null,
+    /** TM-2195: "Volver a pedir" a voided dish (`voided`). */
+    options?: RepeatOptions,
   ) => void;
   /** "Deshacer" after a repeat: takes off exactly those copies (the rows still not sent). */
   undoRows: (rowKeys: readonly string[]) => void;
@@ -573,15 +575,19 @@ export function useOrderActions(
 
   const lastRepeat = useRef(Number.NEGATIVE_INFINITY);
   const repeat = useCallback<OrderActions['repeat']>(
-    (lineIds, onDone, checkId) => {
+    (lineIds, onDone, checkId, options) => {
       // A double tap is one tap: a second "Repetir" a moment after the first is ignored (a
       // deliberate one a second later is another round).
+      // TM-2195: "Volver a pedir" is exempt: its button goes with the tap, so two taps are two
+      // notices answered, each a dish to ring.
       const at = Date.now();
-      if (at - lastRepeat.current < REPEAT_DEBOUNCE_MS) return;
-      lastRepeat.current = at;
+      if (options?.voided !== true) {
+        if (at - lastRepeat.current < REPEAT_DEBOUNCE_MS) return;
+        lastRepeat.current = at;
+      }
       queue(async (cmd, now) => {
         if (now === null) return Promise.reject(new Error('no order'));
-        const result = await cmd.repeatRound(now.id, lineIds, checkId);
+        const result = await cmd.repeatRound(now.id, lineIds, checkId, options);
         onDone(result);
         return result.order;
       });

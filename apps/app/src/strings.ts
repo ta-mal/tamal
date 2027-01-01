@@ -1403,6 +1403,14 @@ export const S = {
       soldOutSent: 'Agotado: ofrece otra cosa',
       dropSent: 'Quitar',
       dropSentSpoken: (name: string) => `Quitar ${name} de la cuenta`,
+      // DECISION (proposed, recommended default, waiter loop r140, 2026-12-29, TM-2195): a Rehacer
+      // made on a tablet that had not seen another tablet's void of the dish: the void stands and
+      // that tablet's waiter reads this on the table, with "Volver a pedir" (the dish again as a
+      // new line, ready to send) and "Entendido". The bill stays as the void left it.
+      remakeVoided: (name: string) => `Tu Rehacer de ${name} no se hizo: lo anularon.`,
+      orderAgain: 'Volver a pedir',
+      orderAgainSpoken: (name: string) => `Volver a pedir ${name}`,
+      remakeVoidedOk: 'Entendido',
       // DECISION (proposed, recommended default, #1626): a dish nobody sent that ran out is never
       // charged. Cobrar and Cuenta ask (a counter order too) and say it comes off the bill;
       // whichever answer is tapped takes it off first. With nothing else unsent the one answer is

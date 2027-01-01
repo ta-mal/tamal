@@ -116,7 +116,12 @@ describe('Rehacer on a dish still open in Cocina replaces its ticket (#1673)', (
       [taco, false],
     ]);
     expect(redo?.remakeIds).toEqual([event?.id]);
-    expect(redo?.remake).toEqual({ change: 'Sin cebolla', reason: null, replaces: true });
+    expect(redo?.remake).toEqual({
+      change: 'Sin cebolla',
+      reason: null,
+      replaces: true,
+      cancelled: false,
+    });
 
     // "Listo" on the first ticket names only the taco: the Gringa stays replaced.
     await t.commands.markKitchenReady(orderId, COCINA.id, first?.lineIds ?? []);
@@ -149,7 +154,7 @@ describe('Rehacer on a dish still open in Cocina replaces its ticket (#1673)', (
     expect(paper).not.toContain('REEMPLAZA');
     const { pending, listas } = await wall(t, orderId);
     expect(pending.map((x) => x.remake)).toEqual([
-      { change: 'Sin cebolla', reason: null, replaces: false },
+      { change: 'Sin cebolla', reason: null, replaces: false, cancelled: false },
     ]);
     expect(listas.map((x) => [x.replaced, x.lines.map((l) => l.replaced)])).toEqual([
       [false, [false]],

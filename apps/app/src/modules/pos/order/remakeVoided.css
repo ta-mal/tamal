@@ -1,0 +1,25 @@
+/* TM-2195: a Rehacer another tablet's void cancelled: a red band across the strips, the words
+   first, "Volver a pedir" and "Entendido" side by side at touch size. */
+.pos-remake-voided {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 10px;
+  border-inline-start: 4px solid var(--destructive);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+}
+.pos-remake-voided-words {
+  flex: 1 1 260px;
+  color: var(--destructive);
+  font-size: 15px;
+  font-weight: 700;
+}
+.pos-remake-voided .btn {
+  min-height: 44px;
+  padding-inline: 14px;
+}
+.pos-remake-voided .btn-outline {
+  background: var(--card);
+}

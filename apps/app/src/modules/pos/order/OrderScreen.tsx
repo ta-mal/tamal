@@ -28,6 +28,7 @@ import {
 } from '../../../local/orderStore';
 import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
+import type { RepeatOptions } from '../../../local/orderRepeat';
 import { activeQrCheckouts } from '../../../local/qrPay';
 import { onServerClock } from '../../../local/serverClock';
 import { screenOnline } from '../../../local/screenOnline';
@@ -62,6 +63,7 @@ import { useNow } from '../floor/FloorScreen';
 import { readyLineIdsOf } from '../floor/kitchenWait';
 import { useKitchenStaff } from '../../../local/useKitchen';
 import { QrNotes } from './QrNotes';
+import { RemakeVoidedNotice } from './RemakeVoidedNotice';
 import { RefundQrSheet } from './RefundQrSheet';
 import { useQrRefunds } from './useQrRefunds';
 import { ReversePaymentSheet } from './ReversePaymentSheet';
@@ -897,7 +899,7 @@ export function OrderScreen({
   // #1241 "Repetir": one tap copies a sent round as unsent lines; "Deshacer" takes those off.
   const { repeat: repeatRound } = actions;
   const repeatLines = useCallback(
-    (lineIds: readonly string[]) => {
+    (lineIds: readonly string[], options?: RepeatOptions) => {
       setSoldOut(null);
       // What the notice says is known only when the save lands; a "Deshacer" or a sheet opened
       // in between still wins (`later`).
@@ -919,6 +921,7 @@ export function OrderScreen({
           notify(first);
         },
         activeCheck,
+        options,
       );
     },
     [repeatRound, later, activeCheck],
@@ -1646,6 +1649,20 @@ export function OrderScreen({
           </ReopenBand>
         )}
         {order !== null && <QrNotes order={order} now={now} />}
+        {order !== null && (
+          // TM-2195: this tablet's Rehacer that another tablet's void cancelled.
+          // TODO: #2200 mark the table's tile on Mesas too, until the notice is answered.
+          <RemakeVoidedNotice
+            order={order}
+            onOrderAgain={
+              order.status === 'open' && canSell
+                ? (lineId) => {
+                    repeatLines([lineId], { voided: true });
+                  }
+                : undefined
+            }
+          />
+        )}
         {swapName !== null && (
           <div className="pos-swap-pick" role="status" data-testid="swap-pick">
             <span>{S.pos.ticket.swapPick(swapName)}</span>

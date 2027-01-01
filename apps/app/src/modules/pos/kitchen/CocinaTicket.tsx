@@ -150,6 +150,12 @@ export function CocinaTicket({
           {K.remakeReplaces}
         </p>
       )}
+      {ticket.remake?.cancelled === true && (
+        // TM-2195: a REHACER of a voided dish says why it is cancelled; nothing on it is to cook.
+        <p className="cocina-remake-cancelled" data-testid="cocina-remake-cancelled">
+          {K.remakeCancelled}
+        </p>
+      )}
       <ul className="cocina-lines">
         {rows.map((row) => {
           const { line } = row;
@@ -170,6 +176,7 @@ export function CocinaTicket({
               line={line}
               qty={row.qty}
               done={done}
+              cancelled={ticket.remake?.cancelled === true}
               seats={manySeats && !tappable(line) ? row.seats : null}
               hideSeat={manySeats}
             />

@@ -23,12 +23,15 @@ export function LineBody({
   line,
   qty,
   done,
+  cancelled = false,
   seats = null,
   hideSeat = false,
 }: {
   line: KitchenLineView;
   qty: string;
   done: boolean;
+  /** TM-2195: a cancelled REHACER's dish: struck, its ticket says why, no "NO PREPARAR". */
+  cancelled?: boolean;
   seats?: readonly SeatPart[] | null;
   hideSeat?: boolean;
 }) {
@@ -45,7 +48,7 @@ export function LineBody({
         {line.voided || line.replaced || done ? <s>{line.name}</s> : line.name}
         {done && <span className="cocina-dish-undo">{K.undo}</span>}
       </span>
-      {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
+      {line.voided && !cancelled && <span className="cocina-void">{K.doNotMake}</span>}
       {line.replaced && !line.voided && (
         <span className="cocina-replaced" data-testid="cocina-replaced">
           {K.replacedTag}

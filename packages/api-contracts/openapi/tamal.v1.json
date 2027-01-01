@@ -18841,7 +18841,8 @@
           "tip_paid_self",
           "hand_over_unverified",
           "sold_out_sent",
-          "held_on_closed_bill"
+          "held_on_closed_bill",
+          "remake_after_void"
         ],
         "title": "SyncFlag",
         "type": "string"
