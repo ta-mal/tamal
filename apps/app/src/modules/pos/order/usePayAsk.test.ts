@@ -38,6 +38,9 @@ const screen = (now: Partial<Screen> = {}) =>
       // #1626: no sold-out dish here (usePayAsk.soldOut.test.ts)
       soldOut: 0,
       dropSoldOut: () => Promise.resolve(true),
+      // #2170: nothing "En espera" here (usePayAsk.held.test.ts)
+      held: 0,
+      dropHeld: () => Promise.resolve(true),
       sendAll: () => {
         sent += 1;
       },

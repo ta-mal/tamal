@@ -82,6 +82,12 @@ interface PaySheetProps {
   onLeaveClosed?: () => void;
   /** #1621: after a join, a check of one table's dishes reads "Mesa 2". */
   origins?: Origins | null;
+  /**
+   * #2170: given while the check being paid is the last that owes and a dish is still "En
+   * espera": a payment goes back to the question ("Enviar y cobrar" / "Quitar y cobrar") instead,
+   * so the bill never closes with a held dish charged and unsent.
+   */
+  onHeldBeforeClose?: (() => void) | undefined;
 }
 
 /**
@@ -192,6 +198,7 @@ export function PaySheet({
   onClose,
   onLeaveClosed,
   origins = null,
+  onHeldBeforeClose,
 }: PaySheetProps) {
   const commands = useOrderCommands();
   // TM-2151 (proposed, recommended default (waiter loop r130)): opening Cobrar asks the server
@@ -345,6 +352,7 @@ export function PaySheet({
       commands={commands}
       sendNote={sendNote}
       onClose={onClose}
+      onHeldBeforeClose={onHeldBeforeClose}
       onDone={(payment, next, quick) => {
         setClean(false);
         // #1287: a cash payment can be taken back for 10 seconds, a part payment too (TM-1319);
@@ -378,9 +386,19 @@ interface PayFormProps {
   onClose: () => void;
   onDone: (payment: Payment, order: Order, quick: boolean) => void;
   origins: Origins | null;
+  /** #2170: `PaySheetProps.onHeldBeforeClose`. */
+  onHeldBeforeClose: (() => void) | undefined;
 }
 
-function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }: PayFormProps) {
+function PayForm({
+  order: given,
+  origins,
+  commands,
+  sendNote,
+  onClose,
+  onDone,
+  onHeldBeforeClose,
+}: PayFormProps) {
   const formId = useId();
   // #1695: the order "Juntar cuentas" saved, until the screen hands this sheet a newer read (any
   // other object than the one the join was made over). Not by `updated_at`: a tablet whose clock
@@ -526,6 +544,14 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
     const draft = using;
     if (!draft.ok || commands === null) {
       authorizer?.keys.proofKey.fill(0);
+      return Promise.resolve();
+    }
+    // #2170: the last check that owes, with a dish "En espera" (a split paid to the end here,
+    // "Juntar cuentas", or a dish another tablet held while this sheet was open): ask first.
+    if (onHeldBeforeClose !== undefined) {
+      authorizer?.keys.proofKey.fill(0);
+      quickDraft.current = null;
+      onHeldBeforeClose();
       return Promise.resolve();
     }
     // A ref, not the state: two taps in one frame both read the state before it changes, and a
