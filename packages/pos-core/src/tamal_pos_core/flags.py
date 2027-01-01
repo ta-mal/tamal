@@ -36,6 +36,7 @@ from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.change_fix import marked_fixes
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
+from tamal_pos_core.discount_cap import grew_past_its_pin
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.joined_discount import joins_under_discount
@@ -263,6 +264,10 @@ def _order_has_permissions(
     ]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
+        # TM-2111 (proposed): a PIN-backed percent with no cap (an older tablet) that grew past
+        # what the manager saw is held; a capped one never grows past its cap.
+        if grew_past_its_pin(order, staff):
+            return False
     # #2001 (proposed): a join into a bill with a discount on all of it gives that discount to the
     # dishes that come in: its person, or the manager whose PIN signs its `merged_in`, may discount.
     needs += [(Permission.pos_discount, by, auth) for by, auth in joins_under_discount(order)]

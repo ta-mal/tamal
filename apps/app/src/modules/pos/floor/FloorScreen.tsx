@@ -261,6 +261,7 @@ function FloorBody({
           kitchen={floor.kitchen}
           held={actions.held}
           onServed={actions.serve}
+          onSendHeld={actions.sendHeld}
           soldOut={floor.soldOut}
         />
         {floorTable.orders.length > 1 && !moving && (

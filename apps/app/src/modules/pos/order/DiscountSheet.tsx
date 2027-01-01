@@ -41,6 +41,11 @@ interface Props {
   totalWith?: (value: DiscountValue) => number | null;
   /** This person holds `pos.discount`: they give it on their own name, with no PIN. */
   canGive: boolean;
+  /**
+   * TM-2111: "Pedir PIN para ampliar" opens the sheet with the bill's percent and reason already
+   * chosen, so the manager's PIN is the only step left.
+   */
+  initial?: { percent: string; reasonCode: string } | null;
   authority: Authority;
   reasons: VoidInfo['discountReasons'];
   /** Saves it; rejects with a `PosError`. A PIN is already spent by then. */
@@ -60,14 +65,19 @@ export function DiscountSheet({
   units = null,
   totalWith,
   canGive,
+  initial = null,
   authority,
   reasons,
   onConfirm,
   onClose,
 }: Props) {
   const formId = useId();
-  const [draft, setDraft] = useState<DiscountDraft>({ kind: 'percent', percent: '', pesos: '' });
-  const [reason, setReason] = useState<string | null>(null);
+  const [draft, setDraft] = useState<DiscountDraft>({
+    kind: 'percent',
+    percent: initial?.percent ?? '',
+    pesos: '',
+  });
+  const [reason, setReason] = useState<string | null>(initial?.reasonCode ?? null);
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -79,6 +89,8 @@ export function DiscountSheet({
   const valid = reading.ok && reason !== null;
   const off = reading.ok ? previewOff(base, reading.value, qty ?? undefined) : null;
   const total = asksHowMany && reading.ok && totalWith ? totalWith(reading.value) : null;
+  // TM-2111: a manager's PIN for a percent off the whole bill allows the pesos shown, no more
+  const capped = dish === null && !canGive && draft.kind === 'percent';
   const kinds =
     dish === null ? (['percent', 'amount'] as const) : (['percent', 'amount', 'courtesy'] as const);
 
@@ -257,7 +269,13 @@ export function DiscountSheet({
               <p className="pos-discount-preview" role="status" data-testid="discount-preview">
                 {asksHowMany && total !== null
                   ? T.courtesyPreview(count, units, formatCentavos(off), formatCentavos(total))
-                  : T.preview(formatCentavos(off), formatCentavos(Math.max(0, base - off)))}
+                  : capped && reading.ok && reading.value.kind === 'percent'
+                    ? T.capPreview(
+                        String(Number(reading.value.percent)),
+                        formatCentavos(off),
+                        formatCentavos(Math.max(0, base - off)),
+                      )
+                    : T.preview(formatCentavos(off), formatCentavos(Math.max(0, base - off)))}
               </p>
             )}
             <div className="pos-group" role="radiogroup" aria-labelledby={`${formId}-reason`}>

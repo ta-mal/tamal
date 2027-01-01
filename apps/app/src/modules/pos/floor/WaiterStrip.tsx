@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { S } from '../../../strings';
-import { Said } from './TableTile';
+import { Said } from './Said';
 import type { WaiterChip } from './waiterWaits';
 
 /**

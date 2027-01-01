@@ -568,7 +568,7 @@ export function CocinaScreen() {
           {K.listas}
           {listas.length > 0 && <b className="cocina-listas-count">{listas.length}</b>}
         </button>
-        <KitchenSoldOut />
+        <KitchenSoldOut stationId={station.id} />
         <span className="cocina-count" role="status">
           {K.count(shown.length)}
         </span>
