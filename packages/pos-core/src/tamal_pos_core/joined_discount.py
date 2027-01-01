@@ -17,7 +17,8 @@ join the tablet marks `data.automatic` counts neither: its own fold of two bills
 on one table (#1259, #1271; a tablet never folds a discounted bill, so the discount reached the
 other bill from another tablet, given for that party) and its rescue of its stranded dishes
 (#1268: those dishes were of the bill the join it completes allowed). A copy that is later voided
-in part leaves a rest line stamped at that void, not at the join, so the hold ends with it. It is
+in part leaves a rest line stamped at that void, not at the join, so the hold ends with it; a
+"Cambiar extras" on a copy (#1831, every unit kept) leaves the same dish, so the hold stays. It is
 read on the merged document, so any order of arrival ends the same; taking the discount off, or
 giving it again after the join, ends the hold.
 
@@ -25,9 +26,12 @@ A modified device can dodge it (stamp its copies at another instant, mark the jo
 that is no more than ringing the same dishes on the discounted bill, which needs no permission.
 """
 
+import datetime as dt
+from collections.abc import Sequence
 from uuid import UUID
 
-from tamal_contracts.pos import DiscountKind, Order, OrderEventKind
+from tamal_contracts.pos import DiscountKind, Order, OrderEventKind, OrderLine
+from tamal_pos_core.voided_qty import change_of
 
 WIDENED = frozenset({DiscountKind.percent, DiscountKind.courtesy})
 
@@ -37,7 +41,7 @@ def joins_under_discount(order: Order) -> list[tuple[UUID, UUID | None]]:
     given = order.discount
     if given is None or given.kind not in WIDENED:
         return []
-    brought = {line.created_at for line in order.lines if line.void is None}
+    brought = _standing(order.lines)
     return [
         (event.by, event.authorized_by)
         for event in order.events
@@ -46,3 +50,19 @@ def joins_under_discount(order: Order) -> list[tuple[UUID, UUID | None]]:
         and event.at >= given.at
         and event.at in brought
     ]
+
+
+def _standing(lines: Sequence[OrderLine]) -> set[dt.datetime]:
+    """When each dish that still stands was made: a live line, or a voided one a "Cambiar extras"
+    replaced, change after change, by a live line (#1831: still the same dish, so a change that
+    needs no permission never ends a join's hold)."""
+    made: set[dt.datetime] = set()
+    for line in lines:
+        now: OrderLine | None = line
+        seen: set[UUID] = set()
+        while now is not None and now.void is not None and now.id not in seen:
+            seen.add(now.id)
+            now = change_of(lines, now)
+        if now is not None and now.void is None:
+            made.add(line.created_at)
+    return made

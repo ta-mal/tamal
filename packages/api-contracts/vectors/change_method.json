@@ -2584,7 +2584,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -2906,7 +2909,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -3228,7 +3234,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -3578,7 +3587,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   },
   {
@@ -3989,7 +4001,10 @@
     "paid_on_open_orders": 0,
     "open_orders": [],
     "open_orders_count": 0,
-    "open_orders_due": 0
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   }
  ]
