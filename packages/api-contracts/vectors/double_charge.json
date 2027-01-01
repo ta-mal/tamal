@@ -1,0 +1,79 @@
+{
+  "about": "TM-2151 (proposed, recommended default (waiter loop r130)): a check charged twice. One check of `total` centavos; its payments, each {amount, tip, t (seconds after the bill opened), by: \"cashier\" | \"manager\", reversed}. A payment is extra when the live (not reversed) payments of its check taken before it (by time, then id) already covered the total; `expect` lists each extra payment as [its index, the index of the payment that had covered the check], in the order taken. A partial overpay names none (taking it back would leave the bill owing), nor does a check with nothing to pay. The payments' order in the list is not their order in time. Read by packages/pos-core/tests/test_double_charge_2151.py (the server, `tamal_pos_core.double_charge.double_charges`) and apps/app/src/local/doubleCharge.vectors.test.ts (the tablet, `doubleCharges`).",
+  "cases": [
+    {
+      "name": "one payment of the whole bill: nothing extra",
+      "total": 13000,
+      "payments": [{ "amount": 13000, "tip": 0, "t": 10, "by": "cashier", "reversed": false }],
+      "expect": []
+    },
+    {
+      "name": "two tablets charge $130.00 seconds apart: the later one is extra",
+      "total": 13000,
+      "payments": [
+        { "amount": 13000, "tip": 0, "t": 12, "by": "manager", "reversed": false },
+        { "amount": 13000, "tip": 0, "t": 10, "by": "cashier", "reversed": false }
+      ],
+      "expect": [[0, 1]]
+    },
+    {
+      "name": "the extra payment taken back: nothing extra",
+      "total": 13000,
+      "payments": [
+        { "amount": 13000, "tip": 0, "t": 10, "by": "cashier", "reversed": false },
+        { "amount": 13000, "tip": 0, "t": 12, "by": "manager", "reversed": true }
+      ],
+      "expect": []
+    },
+    {
+      "name": "the first payment taken back by a manager: the second one pays the bill",
+      "total": 13000,
+      "payments": [
+        { "amount": 13000, "tip": 0, "t": 10, "by": "cashier", "reversed": true },
+        { "amount": 13000, "tip": 0, "t": 12, "by": "manager", "reversed": false }
+      ],
+      "expect": []
+    },
+    {
+      "name": "two part payments cover it, then a whole one comes: the whole one is extra, tip and all",
+      "total": 13000,
+      "payments": [
+        { "amount": 6500, "tip": 0, "t": 10, "by": "cashier", "reversed": false },
+        { "amount": 6500, "tip": 0, "t": 11, "by": "cashier", "reversed": false },
+        { "amount": 13000, "tip": 1300, "t": 12, "by": "manager", "reversed": false }
+      ],
+      "expect": [[2, 1]]
+    },
+    {
+      "name": "a part payment that crosses a whole one only partly overpays: nothing named",
+      "total": 13000,
+      "payments": [
+        { "amount": 5000, "tip": 0, "t": 10, "by": "cashier", "reversed": false },
+        { "amount": 13000, "tip": 0, "t": 12, "by": "manager", "reversed": false }
+      ],
+      "expect": []
+    },
+    {
+      "name": "three tablets: two extra payments, each named against the one that covered it",
+      "total": 13000,
+      "payments": [
+        { "amount": 13000, "tip": 0, "t": 10, "by": "cashier", "reversed": false },
+        { "amount": 13000, "tip": 0, "t": 14, "by": "cashier", "reversed": false },
+        { "amount": 13000, "tip": 0, "t": 12, "by": "manager", "reversed": false }
+      ],
+      "expect": [
+        [2, 0],
+        [1, 0]
+      ]
+    },
+    {
+      "name": "two payments at the same instant: the lower id is first",
+      "total": 13000,
+      "payments": [
+        { "amount": 13000, "tip": 0, "t": 10, "by": "manager", "reversed": false },
+        { "amount": 13000, "tip": 0, "t": 10, "by": "cashier", "reversed": false }
+      ],
+      "expect": [[1, 0]]
+    }
+  ]
+}

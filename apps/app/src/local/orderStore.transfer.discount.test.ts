@@ -159,8 +159,10 @@ describe('joining an order with a discounted dish (#850)', () => {
       0,
     );
     expect(event?.authorization_proof).toBe(await hmac(secret, message));
-    // The 10 % now covers the gringa that came in.
+    // The 10 % now covers the gringa that came in: the join's PIN gives it again with a new cap
+    // (TM-2111).
     expect(joined.totals.discount).toBe(Math.round((GRINGA.price + PASTOR.price) * 0.1));
+    expect(joined.discount?.cap).toBe(joined.totals.discount);
   });
 
   it('#2001: a person who may discount joins into a discounted bill with no PIN', async () => {

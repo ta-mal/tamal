@@ -8,7 +8,7 @@ import {
 import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { localDb } from '../../../local/store';
+import { localDb, localSync } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { useKitchenStaff } from '../../../local/useKitchen';
 import { kitchenMissingOf } from '../floor/kitchenWait';
@@ -38,11 +38,21 @@ import {
   totalDue,
 } from './draft';
 import { terminalsInUse } from './terminals';
-import { DIVIDE_PARTS, firstShare } from './divide';
+import {
+  divideChips,
+  type Filled,
+  firstShare,
+  followTarget,
+  livePaid,
+  nextFilled,
+  rememberedSplit,
+  suggestedParts,
+} from './divide';
 import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
+import { TipAmountField } from './TipAmountField';
 import { DrawerAskChip, drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
 import { EarlyCashRow } from '../cash/EarlyCash';
 import { useDrawerState } from '../../../local/drawerState';
@@ -183,6 +193,13 @@ export function PaySheet({
   origins = null,
 }: PaySheetProps) {
   const commands = useOrderCommands();
+  // TM-2151 (proposed, recommended default (waiter loop r130)): opening Cobrar asks the server
+  // for what changed at once (a push and a pull) instead of waiting up to 5 seconds for the next
+  // one, so a payment another tablet just took shows before this one charges again. Nothing waits
+  // for it: offline, or slow, the sheet works as always.
+  useEffect(() => {
+    localSync.syncNow().catch(() => undefined);
+  }, []);
   const [done, setDone] = useState<{ payment: Payment; order: Order; quick: boolean } | null>(null);
   const [round, setRound] = useState(0);
   const [clean, setClean] = useState(false);
@@ -345,6 +362,9 @@ export function PaySheet({
           });
         }
         setDone({ payment, order: next, quick });
+        // TM-2151: the payment goes up and the bill comes back at once, so a payment another
+        // tablet took first is told while this one's "Deshacer cobro" still stands. Never waited.
+        localSync.syncNow().catch(() => undefined);
       }}
     />
   );
@@ -396,8 +416,35 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const quickDraft = useRef<Draft | null>(null);
   // #880: the check the cashier chose to charge although a guest is paying it by QR.
   const [acked, setAcked] = useState<string | null>(null);
+  // #2206 ("dividir-sigue", proposed): the split the check's payments show ("Faltan 2 de 3
+  // personas"), read from the order every time, so a reload or another tablet's payment counts.
+  const memoryOf = (each: Check, from: Order = order) =>
+    rememberedSplit({
+      total: each.totals.total,
+      due: each.totals.due,
+      paid: livePaid(from.payments ?? [], each.id),
+      guests: from.guests,
+    });
+  const memory = check === undefined ? null : memoryOf(check);
+  // What the sheet offers now: the remembered share, else what is due.
+  const target = memory?.next ?? check?.totals.due ?? 0;
+  // The amount the sheet itself filled in: while the cashier leaves it as it is, it follows what
+  // the sheet offers when the order changes under it (a payment on another tablet, a dish added,
+  // a read that arrives late), so a share that no longer holds is never charged; a share never
+  // grows into the whole due on its own (`followTarget`).
+  const isShare = memory !== null;
+  const filled = useRef<Filled | null>({ amount: target, share: isShare });
   // #1888: an order named for a delivery app opens on that app, any other on Efectivo
-  const [form, setForm] = useState<Form>(() => firstForm(order, check?.totals.due ?? 0));
+  const [form, setForm] = useState<Form>(() => firstForm(order, target));
+  // TODO: #2209 test this wiring in the sheet (another tablet pays, a dish is added while open).
+  useEffect(() => {
+    const was = filled.current;
+    filled.current = nextFilled(was, target, isShare);
+    setForm((before) => {
+      const amountText = followTarget(before.amountText, was, target);
+      return amountText === null ? before : { ...before, amountText };
+    });
+  }, [target, isShare]);
   const app = appOfOrder(order);
   const appRef = app === null ? null : appReference(order, app);
   // #1888 (security review R1): the order renamed on another tablet while the sheet is open: the
@@ -552,10 +599,13 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   };
 
   // TODO: #1706 after a check is paid, pick the next unpaid one on its own ("next seat").
-  const pick = (each: Check) => {
+  const pick = (each: Check, from: Order = order) => {
+    const share = memoryOf(each, from)?.next ?? null;
+    const offer = share ?? each.totals.due;
+    filled.current = { amount: offer, share: share !== null };
     setCheckId(each.id);
     set({
-      amountText: pesosText(each.totals.due),
+      amountText: pesosText(offer),
       tip: 'none',
       tipText: '',
       tipsByMethod: {},
@@ -574,7 +624,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
         setJoined({ order: next, over: given });
         setJoining(null);
         const first = payableChecks(next).find((each) => ids.includes(each.id));
-        if (first !== undefined) pick(first);
+        if (first !== undefined) pick(first, next);
         inFlight.current = false;
         setBusy(false);
       },
@@ -606,6 +656,8 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   }
 
   const bills = quickCash(need);
+  // #2206: the guest count's chip is marked (never chosen) while nobody has paid this check.
+  const suggested = suggestedParts(order.guests, livePaid(order.payments ?? [], check.id).length);
 
   return (
     <Sheet
@@ -782,16 +834,33 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           </div>
           <div className="pos-quick pos-divide" role="group" aria-label={T.divide}>
             <span className="pos-divide-label">{T.divide}</span>
-            {DIVIDE_PARTS.map((parts) => (
+            {/* #2206 ("dividir-sigue", proposed): after a share is paid, who is left and what
+                each pays, chosen when the sheet opens; the chips below still divide the rest. */}
+            {memory !== null && (
+              <button
+                type="button"
+                className="pos-chip pos-divide-left"
+                data-testid="divide-left"
+                aria-pressed={amount === memory.next}
+                onClick={() => {
+                  filled.current = { amount: memory.next, share: true };
+                  set({ amountText: pesosText(memory.next) });
+                }}
+              >
+                {T.divideLeft(memory.left, memory.parts, formatCentavos(memory.next), memory.even)}
+              </button>
+            )}
+            {divideChips(order.guests).map((parts) => (
               <button
                 key={parts}
                 type="button"
-                className="pos-chip"
+                className={`pos-chip pos-divide-part${parts === suggested ? ' is-suggested' : ''}`}
                 onClick={() => {
                   set({ amountText: pesosText(firstShare(check.totals.due, parts)) });
                 }}
               >
                 {T.divideBy(parts)}
+                <small>{formatCentavos(firstShare(check.totals.due, parts))}</small>
               </button>
             ))}
             <button
@@ -861,20 +930,12 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
               </p>
             )}
             {form.tip === 'other' && (
-              <span className="pos-money">
-                <span aria-hidden="true">$</span>
-                <input
-                  className="pos-input"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-label={T.tipAmount}
-                  value={form.tipText}
-                  onChange={(event) => {
-                    set({ tipText: event.target.value });
-                  }}
-                />
-              </span>
+              <TipAmountField
+                value={form.tipText}
+                onChange={(text) => {
+                  set({ tipText: text });
+                }}
+              />
             )}
           </div>
         )}

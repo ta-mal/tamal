@@ -16,6 +16,7 @@ import { OrderScreen } from './order/OrderScreen';
 import { TodayScreen } from './today/TodayScreen';
 import { QrToast } from './QrToast';
 import { UndoChargeToast } from './UndoChargeToast';
+import { DoubleChargeNotice } from './DoubleChargeNotice';
 import { ReleasedToast, type ReleasedNotice } from './ReleasedToast';
 import type { OrderTarget } from './useOrderActions';
 
@@ -101,6 +102,7 @@ export default function PosModule(props: ModuleScreenProps) {
         />
         <QrToast />
         <UndoChargeToast onOpen={setOrdering} />
+        <DoubleChargeNotice />
         {releasedToast}
       </>
     );
@@ -126,6 +128,7 @@ export default function PosModule(props: ModuleScreenProps) {
       {paired && floor && <QrToast />}
       {paired && floor && <SoldOutNotice toKitchen={props.toModule?.('kitchen')} />}
       {paired && floor && <UndoChargeToast onOpen={setOrdering} />}
+      {paired && floor && <DoubleChargeNotice />}
       {paired && floor && releasedToast}
       {paired && floor && (
         <SentToast

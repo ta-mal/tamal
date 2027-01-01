@@ -31,6 +31,8 @@ export interface MenuEntry {
   soldOut?: SoldOut;
   /** #1877: what the menu says about the dish; Cocina's search finds an ingredient in it. */
   description?: string;
+  /** TM-2191: the station its ticket goes to; "Agotar" opens on the screen's own station's dishes. */
+  stationId?: string;
 }
 
 export interface MenuSection {
@@ -71,6 +73,7 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
       price: m.price,
       available,
       ...(m.description != null && m.description !== '' ? { description: m.description } : {}),
+      ...(m.station_id != null ? { stationId: m.station_id } : {}),
       // #1728: who marked it, since when, and when "Por hoy" ends (the "Agotados" list)
       ...(!available && m.sold_out != null ? { soldOut: m.sold_out } : {}),
     });
@@ -301,6 +304,31 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Clos
       .filter((check) => Date.parse(check.closed_at) >= since)
       .slice(0, CLOSED_CHECKS_CAP + 1)
   );
+}
+
+/** TM-2151: the most closed bills `readClosedSince` reads, a long day's worth and more. */
+const CLOSED_SINCE_READ = 2000;
+
+/**
+ * TM-2151: every closed bill of this location with two payments or more (a check charged twice has
+ * at least two) that closed within the last 12 hours, newest first, take-outs waiting for pickup
+ * included and with no 30-row cap (a check charged twice stays in Alertas and Caja until the extra
+ * payment is taken back, however many bills close after it). Bills paid once are never read: this
+ * runs again on every sync and every write.
+ */
+// TODO: #2163 read Caja's corte by the extra payment's shift_id, for drawers open over 12 hours.
+export async function readClosedSince(db: LocalDb, nowMs: number): Promise<Order[]> {
+  const rows = await db.query(
+    `SELECT doc FROM pos_order WHERE status = 'closed'
+        AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
+        AND COALESCE(json_array_length(doc, '$.payments'), 0) > 1
+      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ?`,
+    [CLOSED_SINCE_READ],
+  );
+  const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
+  return rows
+    .map((row) => JSON.parse(String(row.doc)) as Order)
+    .filter((order) => Date.parse(order.closed_at ?? '') >= since);
 }
 
 /**
