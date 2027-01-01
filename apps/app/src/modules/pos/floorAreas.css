@@ -1,0 +1,36 @@
+/* TM-2253: the area chips are never behind a sideways swipe or cut at the edge. Mesas' filters are
+   two rows: "Mis mesas / Todas / Abiertas" (one row that may scroll), and under it the areas,
+   which wrap onto more rows instead of scrolling. Loaded after the other floor sheets. */
+.pos-floor > .pos-floor-filters {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  overflow: visible;
+  gap: 8px;
+}
+.pos-floor > .pos-floor-filters .pos-floor-mode {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-inline-end: 0;
+  padding-inline-end: 0;
+  border-inline-end: 0;
+}
+.pos-floor > .pos-floor-filters .pos-floor-areas {
+  flex: none;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+/* A phone: tighter chips, so "Todas las áreas" and two or three areas share one row at 360 px. */
+@media (max-width: 720px) {
+  .pos-floor > .pos-floor-filters {
+    gap: 6px;
+  }
+  .pos-floor > .pos-floor-filters .pos-floor-areas,
+  .pos-floor > .pos-floor-filters .pos-floor-mode {
+    gap: 6px;
+  }
+  .pos-floor > .pos-floor-filters .pos-chip {
+    padding-inline: 12px;
+  }
+}

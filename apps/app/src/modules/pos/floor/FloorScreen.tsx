@@ -7,6 +7,7 @@ import { formatCentavos, S } from '../../../strings';
 import type { OrderTarget } from '../useOrderActions';
 import { usePosContext } from '../PosContext';
 import { filterAreas, openOrdersOf, openTablesOldestFirst, summarize } from './floor';
+import { keepArea, keptArea } from './areaKept';
 import { ClosedChecks } from './ClosedChecks';
 import { ElsewhereSection } from './ElsewhereSection';
 import { FloorModes, type FloorMode } from './FloorModes';
@@ -32,6 +33,7 @@ import '../floorPhone.css';
 import '../floorFit.css';
 import '../floorMove.css';
 import '../floorLetra.css';
+import '../floorAreas.css';
 
 /** #1242: who chose "Todas" (true) or "Mis mesas" (false), kept while the app stays open. */
 const CHOSEN = new Map<string, FloorMode>();
@@ -108,11 +110,18 @@ function FloorBody({
 }) {
   const now = useNow();
   const { catalog } = useLocalCatalog();
-  const [areaId, setAreaId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const idBase = useId();
   const pos = usePosContext();
   const staffId = pos?.staffId ?? null;
+  // TM-2253: the area chip lasts while the same person stays signed in (the floor is mounted
+  // again after every order); a new sign-in or another person starts on every area.
+  const sessionId = pos?.pinSession?.id ?? null;
+  const [areaId, setAreaIdState] = useState<string | null>(() => keptArea(staffId, sessionId));
+  const setAreaId = (next: string | null) => {
+    keepArea(staffId, sessionId, next);
+    setAreaIdState(next);
+  };
   const allTables = useMemo(() => floor.areas.flatMap((each) => each.tables), [floor.areas]);
   // #1242: "Mis mesas" is the view of whoever holds a table; a cashier or a manager with none
   // sees them all. The person's own choice wins, and is kept while the app stays open (the floor
