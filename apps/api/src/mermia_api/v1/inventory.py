@@ -52,7 +52,7 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
     409: {
         "model": ErrorResponse,
-        "description": "`version_conflict`, or `conflict`: in use, or the area's name is taken.",
+        "description": "`version_conflict`, or `conflict`: in use, or its name is taken.",
     },
     422: {"model": ErrorResponse, "description": "`validation_error`: the catalog refuses it."},
 }
@@ -181,8 +181,8 @@ def _run(s: Session, noun: str, id: UUID | None, in_use_es: str, call: Callable[
         return call()
     except psycopg.errors.InsufficientPrivilege:
         raise _refused(s, noun, id) from None
-    except psycopg.errors.NoDataFound:
-        raise not_found(noun) from None
+    except psycopg.errors.NoDataFound as exc:
+        raise not_found(exc.diag.message_detail or noun) from None  # what it points at, if named
     except psycopg.errors.RestrictViolation as exc:
         raise ApiError(
             409,
@@ -193,7 +193,10 @@ def _run(s: Session, noun: str, id: UUID | None, in_use_es: str, call: Callable[
     except psycopg.errors.UniqueViolation as exc:
         if exc.diag.constraint_name != "storage_area_tenant_id_location_id_name_key":
             raise ApiError(
-                409, ErrorCode.conflict, f"The {noun} already exists.", CHECK_ES
+                409,
+                ErrorCode.conflict,
+                f"The {noun} already exists.",
+                exc.diag.message_hint or CHECK_ES,
             ) from None
         raise ApiError(
             409,
@@ -277,8 +280,9 @@ def _update(
     read: Callable[[Session, UUID], Any],
     in_use_es: str,
     changed_es: str,
+    permission: P = P.inventory_write,
 ) -> Any:
-    if P.inventory_write not in s.caller.permissions:
+    if permission not in s.caller.permissions:
         raise _refused(s, noun, id)
     fields = _no_nulls(body, nullable)
     changes = body.model_dump(mode="json", include=fields)

@@ -84,3 +84,79 @@ export function updateFrom(current: TenantSettings, form: SettingsForm): TenantS
     version: current.version,
   };
 }
+
+/**
+ * Whether the settings moved on only by the colours of the charts, which are saved beside this form
+ * and are not in what it sends: saving it over them undoes nothing.
+ */
+export function onlyRecolored(was: TenantSettings, now: TenantSettings): boolean {
+  const rest = (s: TenantSettings) => JSON.stringify({ ...s, chart_colors: null, version: 0 });
+  return now.version !== was.version && rest(was) === rest(now);
+}
+
+/** The form as it is typed. */
+export interface TypedSettings {
+  rate: string;
+  tips: string;
+  voids: ReasonOption[];
+  discounts: ReasonOption[];
+}
+
+export const typedFrom = (s: TenantSettings): TypedSettings => ({
+  rate: s.default_tax_rate,
+  tips: s.tip_presets_pct.join(', '),
+  voids: s.void_reasons,
+  discounts: s.discount_reasons,
+});
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What of a field would be saved: a reason added and left blank, or a space, is not a change. */
+function meant(typed: TypedSettings, k: keyof TypedSettings): unknown {
+  const value = typed[k];
+  if (typeof value === 'string') return k === 'tips' ? (parseTips(value) ?? value) : value;
+  return value
+    .map((r) => [r.code, r.label_es.trim()])
+    .filter(([code, label]) => code !== '' || label !== '');
+}
+
+export const sameTyped = (a: TypedSettings, b: TypedSettings): boolean =>
+  (Object.keys(a) as (keyof TypedSettings)[]).every((k) => same(meant(a, k), meant(b, k)));
+
+/**
+ * The settings moved on (`now`) from the ones the form opened with (`was`): what was typed stays,
+ * the rest is what the server has. `both`: what changed on the two sides, to something else.
+ */
+export function mergeTyped(
+  was: TypedSettings,
+  typed: TypedSettings,
+  now: TypedSettings,
+): { form: TypedSettings; both: (keyof TypedSettings)[] } {
+  const mine = (k: keyof TypedSettings) => !same(meant(typed, k), meant(was, k));
+  return {
+    form: {
+      rate: mine('rate') ? typed.rate : now.rate,
+      tips: mine('tips') ? typed.tips : now.tips,
+      voids: mine('voids') ? typed.voids : now.voids,
+      discounts: mine('discounts') ? typed.discounts : now.discounts,
+    },
+    both: (Object.keys(was) as (keyof TypedSettings)[]).filter(
+      (k) =>
+        mine(k) && !same(meant(now, k), meant(was, k)) && !same(meant(now, k), meant(typed, k)),
+    ),
+  };
+}
+
+/** What the form would send is what the server has. */
+export function isStored(now: TenantSettings, form: SettingsForm): boolean {
+  const list = (rows: readonly ReasonOption[]) => rows.map((r) => [r.code, r.label_es]);
+  return same(
+    [
+      Number(now.default_tax_rate),
+      now.tip_presets_pct.map(Number),
+      list(now.void_reasons),
+      list(now.discount_reasons),
+    ],
+    [Number(form.rate), form.tips.map(Number), list(form.voidReasons), list(form.discountReasons)],
+  );
+}

@@ -198,6 +198,14 @@ class RecipeUpsert(Model):
     yield_qty: Qty
     status: RecipeStatus = RecipeStatus.confirmed
     lines: list[RecipeLineInput] = Field(min_length=1)
+    recipe_version: int | None = Field(
+        default=None,
+        ge=0,
+        description="The `recipe_version` the sender saw (0: the target had no "
+        "recipe). When the recipe is now another one the answer is `409 version_conflict` and "
+        "nothing is saved. Not sent: saved as before. The same recipe again writes nothing and "
+        "answers the stored one, whatever this says.",
+    )
 
 
 # Import from a spreadsheet -------------------------------------------------------------------

@@ -1,40 +1,31 @@
 import { useState } from 'react';
 import type { ApiClient } from '@tamal/api-client';
 import { S } from '../../strings';
+import { SlideTabs } from '../../ui/SlideTabs';
 import { CategoriesAdmin } from './CategoriesAdmin';
 import { MenuEditor } from './MenuEditor';
 import { ModifierEditor } from './ModifierEditor';
 
-type Tab = 'dishes' | 'groups' | 'categories';
+const TABS = [
+  { value: 'dishes', label: S.menu.tabDishes },
+  { value: 'groups', label: S.menu.tabGroups },
+  { value: 'categories', label: S.menu.tabCategories },
+] as const;
 
 /** The menu section (#158): the dishes, their modifier groups and the categories, one screen each. */
 export function MenuScreen({ api, onExpired }: { api: ApiClient; onExpired: () => void }) {
-  const [tab, setTab] = useState<Tab>('dishes');
-  const tabs: [Tab, string][] = [
-    ['dishes', S.menu.tabDishes],
-    ['groups', S.menu.tabGroups],
-    ['categories', S.menu.tabCategories],
-  ];
+  const [tab, setTab] = useState<(typeof TABS)[number]['value']>('dishes');
   return (
     <div className="stack">
-      <div className="menu-tabs" role="group" aria-label={S.menu.tabsLabel}>
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            className="menu-tab"
-            aria-pressed={tab === id}
-            onClick={() => {
-              setTab(id);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === 'dishes' && <MenuEditor api={api} onExpired={onExpired} />}
-      {tab === 'groups' && <ModifierEditor api={api} onExpired={onExpired} />}
-      {tab === 'categories' && <CategoriesAdmin api={api} onExpired={onExpired} />}
+      <SlideTabs look="line" label={S.menu.tabsLabel} options={TABS} value={tab} onChange={setTab}>
+        {tab === 'dishes' ? (
+          <MenuEditor api={api} onExpired={onExpired} />
+        ) : tab === 'groups' ? (
+          <ModifierEditor api={api} onExpired={onExpired} />
+        ) : (
+          <CategoriesAdmin api={api} onExpired={onExpired} />
+        )}
+      </SlideTabs>
     </div>
   );
 }

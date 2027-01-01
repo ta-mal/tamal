@@ -1,34 +1,48 @@
 .printers {
   display: grid;
-  gap: var(--space-4, 1rem);
+  grid-template-columns: minmax(0, 1fr); /* a long name wraps: the list is never wider */
+  gap: 16px;
   max-width: 44rem;
+}
+.printers .btn {
+  min-height: 48px;
+}
+.printer-add {
+  justify-self: start;
 }
 .printer-list,
 .print-job-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: 0.75rem;
+}
+.printer-list:empty {
+  display: none;
 }
 .printer-row,
 .print-job {
   display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--line, #d9d4c9);
-  border-radius: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  gap: 10px;
+  padding: 14px 0;
+}
+.printer-row + .printer-row,
+.print-job + .print-job {
+  border-top: 1px solid var(--border);
 }
 .print-job[data-state='failed'],
 .print-job[data-state='uncertain'] {
-  border-color: var(--danger, #b3261e);
+  color: var(--destructive);
 }
 .printer-info {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .printer-form {
   display: grid;
-  gap: 0.75rem;
+  gap: 16px;
 }
 .print-jobs-head {
   display: flex;
@@ -39,6 +53,6 @@
 .printers .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 8px;
   align-items: center;
 }

@@ -48,7 +48,9 @@ import { ChecksStrip, ChecksStripSpace, isSplit, splitWords } from './ChecksStri
 import { CancelOrderSheet } from './CancelOrderSheet';
 import { DiscountSheet } from './DiscountSheet';
 import { orderBase, totalWith } from './discount';
+import { OrderSameSheet } from './OrderSameSheet';
 import { ReopenSheet } from './ReopenSheet';
+import { askSame } from './sameNotice';
 import { RefundSheet } from './RefundSheet';
 import { WholeRefundSheet } from './WholeRefundSheet';
 import { standingFixOf } from '../../../local/changeFix';
@@ -105,6 +107,7 @@ import { joinMarksOf } from '../floor/otherJoins';
 import { appsFor } from '../../../local/deliveryApps';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
+import { GuestsSheet } from './GuestsSheet';
 import { TableNoteSheet } from './TableNoteSheet';
 import { useTableNote } from './useTableNote';
 import { useOrderName } from './useOrderName';
@@ -224,6 +227,8 @@ export function OrderScreen({
   // #169: the dish (or null: the whole order) the discount sheet is open on.
   const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
   const [reopening, setReopening] = useState(false);
+  // TM-1844: "Pedir lo mismo" is choosing the table the closed bill's dishes go to.
+  const [orderingSame, setOrderingSame] = useState(false);
   // #1679: "Devolver un platillo" open on a closed account
   const [refundingDish, setRefundingDish] = useState(false);
   const [refundingWhole, setRefundingWhole] = useState(false);
@@ -310,6 +315,8 @@ export function OrderScreen({
   // #1883: "Nota de mesa", the note of a table's order.
   const tableNoteState = useTableNote(nameState.target, order);
   const [notingTable, setNotingTable] = useState(false);
+  // TM-2172: the guests sheet, reopened from the folded title after the first send.
+  const [guestsOpen, setGuestsOpen] = useState(false);
   // #1649: "¿Para cuándo?" of a take-out.
   const pickupState = usePickup(nameState.target, order);
   // #1194: set while "Enviar y cobrar" waits for its send: the pay sheet follows, not Mesas.
@@ -752,6 +759,7 @@ export function OrderScreen({
       transferring ||
       naming ||
       notingTable ||
+      guestsOpen ||
       cancelling ||
       leaving ||
       billing !== null ||
@@ -1089,6 +1097,18 @@ export function OrderScreen({
       order={shown}
       pending={provisional !== null}
       foldGuests={!guestState.offered}
+      onGuests={
+        // TM-2172: after the first send the folded count can still be changed (open table order).
+        canSell &&
+        provisional === null &&
+        order?.status === 'open' &&
+        order.table_id != null &&
+        !guestState.offered
+          ? () => {
+              setGuestsOpen(true);
+            }
+          : undefined
+      }
       fallbackTitle={
         nameState.name === null ? fallbackTitle : `${nameState.name} · ${fallbackTitle}`
       }
@@ -1212,10 +1232,34 @@ export function OrderScreen({
     : null;
   const lostUnderSheet =
     paying && !paidHere.current && (order === null || order.status === 'cancelled');
+  // TM-1844: "Pedir lo mismo" on a closed bill (this screen's early return below) picks a table.
+  const sameSheet =
+    orderingSame && order !== null && commands !== null && floor !== null ? (
+      <OrderSameSheet
+        floor={floor}
+        onClose={() => {
+          setOrderingSame(false);
+        }}
+        onPick={async (tableId) => {
+          const went = await askSame(
+            (from, target) => commands.orderSame(from, target),
+            order.id,
+            tableId,
+          );
+          // Nothing came back (all sold out or gone): no order was opened, say why and stay.
+          if ('stay' in went) return went.stay;
+          // The screen follows the dishes: the new unsent order, ready to edit and send.
+          setSoldOut(went.notice);
+          setOrderId(went.orderId);
+          return null;
+        }}
+      />
+    ) : null;
   if (unavailable !== null) {
     return (
       <div className="pos-order">
         {header}
+        {sameSheet}
         {lostUnderSheet && (
           <div className="pos-empty" role="alert">
             <b>
@@ -1308,6 +1352,9 @@ export function OrderScreen({
                     })}
                 onReopen={() => {
                   setReopening(true);
+                }}
+                onSame={() => {
+                  setOrderingSame(true);
                 }}
               />
             </>
@@ -1472,6 +1519,15 @@ export function OrderScreen({
         <p role="alert" className="pos-detail-empty">
           {guestState.error ?? nameState.error ?? pickupState.error ?? tableNoteState.error}
         </p>
+      )}
+      {guestsOpen && (
+        <GuestsSheet
+          guests={guestState.guests}
+          onChoose={guestState.choose}
+          onClose={() => {
+            setGuestsOpen(false);
+          }}
+        />
       )}
       {notingTable && (
         <TableNoteSheet

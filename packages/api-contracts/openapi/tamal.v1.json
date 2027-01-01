@@ -5096,6 +5096,19 @@
       "IncomeStatement": {
         "additionalProperties": false,
         "properties": {
+          "data_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Business day of the location's first sale (imported ones too), or of its first expense or payroll when it never sold; it may be before `start`. With several locations, of the last one to start by `end`: one that starts later is left out. None = none had started by `end`.",
+            "title": "Data Since"
+          },
           "end": {
             "format": "date",
             "title": "End",
@@ -9814,6 +9827,34 @@
         "title": "Page[ProductionBatch]",
         "type": "object"
       },
+      "Page_PurchaseOrder_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrder"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[PurchaseOrder]",
+        "type": "object"
+      },
       "Page_PurchaseSummary_": {
         "additionalProperties": false,
         "properties": {
@@ -11544,7 +11585,7 @@
             "$ref": "#/components/schemas/PosSettings"
           },
           "shift_orders": {
-            "description": "Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. Since v0.97.0 (#1507, proposed) also every order no longer open whose `business_date` is the location's business today (its `business_day_cutoff` applied), whatever shift it was paid in: a waiter's \"Mi turno\" counts her day's sales and tips, so they stay after a cashier closes the shift. `payment_shifts` names the closed shifts they were paid into, and a device keeps such an order until its business day is over.",
+            "description": "Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. Since v0.97.0 (#1507, proposed) also every order no longer open whose `business_date` is the location's business today (its `business_day_cutoff` applied), whatever shift it was paid in: a waiter's \"Mi turno\" counts her day's sales and tips, so they stay after a cashier closes the shift. `payment_shifts` names the closed shifts they were paid into. Since TM-1844 (proposed) the days are the last 7 business days, today and the 6 before: a device keeps such an order for those 7 days (a waiter finds a regular's last order in \"Cuentas cerradas\"), then drops it.",
             "items": {
               "$ref": "#/components/schemas/Order"
             },
@@ -12194,6 +12235,19 @@
             ],
             "title": "Note"
           },
+          "purchase_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order this purchase is a delivery of. Null on the invoice saved over one: the order's `deliveries` name it.",
+            "title": "Purchase Order Id"
+          },
           "received_at": {
             "anyOf": [
               {
@@ -12325,9 +12379,20 @@
             ],
             "description": "How it was paid. Needed when a line is an expense."
           },
+          "purchase_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseConfirmOrder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order this invoice is a delivery of: its goods that the order asked for count as received, the others only enter the stock. Null = of none. With a `same_goods` that is a delivery of an order, only that order (`422` for another): the invoice already counts for it, and naming it is what makes a change of it meanwhile a `409`. One already cancelled when the person saw it is not named."
+          },
           "same_goods": {
             "default": [],
-            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands.",
+            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or one does not stand any more: cancelled meanwhile, or another invoice took it. 422 for one of another supplier. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -12341,6 +12406,59 @@
           "lines"
         ],
         "title": "PurchaseConfirm",
+        "type": "object"
+      },
+      "PurchaseConfirmOrder": {
+        "additionalProperties": false,
+        "description": "The order an invoice is a delivery of, as the person saw it: `409` when it is not so now.",
+        "properties": {
+          "id": {
+            "description": "With something pending, of the invoice's location and of its supplier or of none. Any other is `404`.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "description": "Every line of the order with the `received_base` it was read with.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseConfirmOrderLine"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "lines"
+        ],
+        "title": "PurchaseConfirmOrder",
+        "type": "object"
+      },
+      "PurchaseConfirmOrderLine": {
+        "additionalProperties": false,
+        "properties": {
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "received_base": {
+            "description": "Quantity as a decimal string, up to 6 decimals.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Received Base",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "received_base"
+        ],
+        "title": "PurchaseConfirmOrderLine",
         "type": "object"
       },
       "PurchaseCreate": {
@@ -12785,6 +12903,373 @@
         "title": "PurchaseLineInput",
         "type": "object"
       },
+      "PurchaseOrder": {
+        "additionalProperties": false,
+        "description": "What was asked of a supplier. It moves no stock, no price and no money: its deliveries do.",
+        "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled By"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "title": "Created By",
+            "type": "string"
+          },
+          "deliveries": {
+            "description": "The oldest first, the reversed ones too. One whose invoice was saved over it (`same_goods`) is that invoice.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderDelivery"
+            },
+            "title": "Deliveries",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PurchaseOrderStatus"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
+          },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name"
+          }
+        },
+        "required": [
+          "id",
+          "location_id",
+          "status",
+          "lines",
+          "deliveries",
+          "created_by",
+          "created_at"
+        ],
+        "title": "PurchaseOrder",
+        "type": "object"
+      },
+      "PurchaseOrderCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "description": "Each ingredient once.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderLineInput"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None = nobody said who sells it.",
+            "title": "Supplier Id"
+          }
+        },
+        "required": [
+          "location_id",
+          "lines"
+        ],
+        "title": "PurchaseOrderCreate",
+        "type": "object"
+      },
+      "PurchaseOrderDelivery": {
+        "additionalProperties": false,
+        "properties": {
+          "purchase_id": {
+            "description": "`POST /v1/purchases/{id}/reverse` undoes it: what it brought is pending again.",
+            "format": "uuid",
+            "title": "Purchase Id",
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PurchaseStatus"
+          },
+          "total": {
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purchase_id",
+          "status",
+          "received_at",
+          "total"
+        ],
+        "title": "PurchaseOrderDelivery",
+        "type": "object"
+      },
+      "PurchaseOrderLine": {
+        "additionalProperties": false,
+        "properties": {
+          "base_unit": {
+            "$ref": "#/components/schemas/BaseUnit"
+          },
+          "extra_base": {
+            "description": "What came over what was ordered, in the base unit.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Extra Base",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "ingredient_name": {
+            "title": "Ingredient Name",
+            "type": "string"
+          },
+          "pending_base": {
+            "description": "Still to come, in the base unit. 0 once cancelled.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Pending Base",
+            "type": "string"
+          },
+          "qty": {
+            "description": "As it was ordered, in `unit`.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Qty",
+            "type": "string"
+          },
+          "qty_base": {
+            "description": "What was ordered, in the ingredient's base unit.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Qty Base",
+            "type": "string"
+          },
+          "received_base": {
+            "description": "Of the deliveries that stand, in the base unit. Once an invoice was saved over one (`same_goods`), what that invoice brought.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Received Base",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ingredient_id",
+          "ingredient_name",
+          "base_unit",
+          "qty",
+          "unit",
+          "qty_base",
+          "received_base",
+          "pending_base",
+          "extra_base"
+        ],
+        "title": "PurchaseOrderLine",
+        "type": "object"
+      },
+      "PurchaseOrderLineInput": {
+        "additionalProperties": false,
+        "properties": {
+          "ingredient_id": {
+            "description": "A bought ingredient, not a prepared one.",
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "qty": {
+            "description": "Above 0.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Qty",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "qty",
+          "unit"
+        ],
+        "title": "PurchaseOrderLineInput",
+        "type": "object"
+      },
+      "PurchaseOrderReceipt": {
+        "additionalProperties": false,
+        "description": "One delivery. A line that did not come is left out.",
+        "properties": {
+          "lines": {
+            "description": "Each line of the order at most once.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderReceiptLine"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "PurchaseOrderReceipt",
+        "type": "object"
+      },
+      "PurchaseOrderReceiptLine": {
+        "additionalProperties": false,
+        "properties": {
+          "includes_iva": {
+            "default": false,
+            "description": "True: `paid` includes 16 % IVA, which is taken out of the cost.",
+            "title": "Includes Iva",
+            "type": "boolean"
+          },
+          "line_id": {
+            "description": "The order's line.",
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "paid": {
+            "description": "The total paid for it. 0 = a gift: stock rises and the cost stays as it was.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Paid",
+            "type": "integer"
+          },
+          "qty": {
+            "description": "What came, above 0. It can be more than what is pending.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Qty",
+            "type": "string"
+          },
+          "unit": {
+            "description": "Any unit of the ingredient, not only the one ordered.",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "qty",
+          "unit",
+          "paid"
+        ],
+        "title": "PurchaseOrderReceiptLine",
+        "type": "object"
+      },
+      "PurchaseOrderStatus": {
+        "enum": [
+          "pending",
+          "received",
+          "cancelled"
+        ],
+        "title": "PurchaseOrderStatus",
+        "type": "string"
+      },
       "PurchaseStatus": {
         "enum": [
           "draft",
@@ -12844,8 +13329,33 @@
             "title": "Location Id",
             "type": "string"
           },
+          "purchase_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As in `Purchase`: the order it is a delivery of.",
+            "title": "Purchase Order Id"
+          },
           "status": {
             "$ref": "#/components/schemas/PurchaseStatus"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
           },
           "supplier_name": {
             "anyOf": [
@@ -14042,6 +14552,19 @@
             "title": "Lines",
             "type": "array"
           },
+          "recipe_version": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `recipe_version` the sender saw (0: the target had no recipe). When the recipe is now another one the answer is `409 version_conflict` and nothing is saved. Not sent: saved as before. The same recipe again writes nothing and answers the stored one, whatever this says.",
+            "title": "Recipe Version"
+          },
           "status": {
             "$ref": "#/components/schemas/RecipeStatus",
             "default": "confirmed"
@@ -14558,6 +15081,16 @@
             "title": "On Hand",
             "type": "string"
           },
+          "on_order": {
+            "default": "0",
+            "description": "Still to come of the location's orders, in the base unit.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "On Order",
+            "type": "string"
+          },
           "suggested_purchase": {
             "anyOf": [
               {
@@ -14570,7 +15103,7 @@
             "description": "Rounded up to whole units."
           },
           "suggested_qty": {
-            "description": "In the base unit: up to the maximum.",
+            "description": "In the base unit: up to the maximum, less what is on order.",
             "examples": [
               "1.5"
             ],
@@ -15170,10 +15703,11 @@
                 "type": "null"
               }
             ],
-            "description": "Since TM-1859 (#1859, proposed, recommended default \"mas-vendido\"): on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Since TM-2030 (proposed, recommended default, waiter loop r105) also on the total and every row of `group_by` `hour` and `staff` worked out from the POS bills: what the dish refunds made on those business days gave back (the corte's `dish_refunds`: each refund whose payment is on its bill, at its `amount`, never its tip; a bill up to 7 days older included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken. There `net_sales` keeps the sale, as the corte's does, and `net_sales - dish_refunds` is its \"Venta neta (con IVA)\": the rows' add up to the total's. Null in every other grouping.",
+            "description": "Dish refunds in centavos, excluding returned tips. For day, hour, staff, payment_method and item with item_refunds_by_date=true, each row and the total keep sales in net_sales and refunds on their own business date here (bills up to 7 days older). Here `net_sales - dish_refunds` is the corte's \"Venta neta (con IVA)\". By default item keeps the tablet ranking. Only the total carries accepted refunds of those bills and rows already exclude them. Null in every other grouping.",
             "title": "Dish Refunds"
           },
           "key": {
+            "description": "For day, the business date (`2026-12-27`), as `label`.",
             "title": "Key",
             "type": "string"
           },
@@ -15197,6 +15731,7 @@
                 "type": "null"
               }
             ],
+            "description": "For payment_method, a closed bill counts once in each method that one of its standing payments names (not reversed, no QR in review), even when a late discount leaves that payment no sale, and once in the total. `unpaid` counts the bills with a balance and the $0 bills (a courtesy) that no standing payment names.",
             "title": "Tickets"
           },
           "tips": {
@@ -15227,6 +15762,7 @@
                 "type": "null"
               }
             ],
+            "description": "For item with item_refunds_by_date=true, paid units sold in the requested business dates less returns of those units within the same dates. Returns of earlier sales affect dish_refunds only. By default item keeps the tablet ranking.",
             "title": "Units"
           },
           "voids_amount": {
@@ -38905,6 +39441,855 @@
         ]
       }
     },
+    "/v1/purchase-orders": {
+      "get": {
+        "description": "The newest first.",
+        "operationId": "list_purchase_orders",
+        "parameters": [
+          {
+            "description": "None = every location you can see.",
+            "in": "query",
+            "name": "location_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "None = every location you can see.",
+              "title": "Location Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PurchaseOrderStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PurchaseOrder_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found (also for another tenant's data)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request does not match the contract."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "List purchase orders",
+        "tags": [
+          "Purchasing"
+        ],
+        "x-permission": "purchasing.read"
+      },
+      "post": {
+        "description": "Only saves what was asked for: it is not sent to the supplier, and it moves no stock, no cost and no expense.",
+        "operationId": "create_purchase_order",
+        "parameters": [
+          {
+            "description": "Send the same key when you retry a create; the first answer is replayed.",
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Send the same key when you retry a create; the first answer is replayed.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseOrderCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrder"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found (also for another tenant's data)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request does not match the contract."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "Save a purchase order",
+        "tags": [
+          "Purchasing"
+        ],
+        "x-permission": "purchasing.write"
+      }
+    },
+    "/v1/purchase-orders/{id}": {
+      "get": {
+        "operationId": "get_purchase_order",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrder"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found (also for another tenant's data)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request does not match the contract."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "Read a purchase order",
+        "tags": [
+          "Purchasing"
+        ],
+        "x-permission": "purchasing.read"
+      }
+    },
+    "/v1/purchase-orders/{id}/cancel": {
+      "post": {
+        "description": "What came stays, with its purchases. Cancelling twice does nothing; an order that came whole has nothing to cancel (`409`).",
+        "operationId": "cancel_purchase_order",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrder"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found (also for another tenant's data)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request does not match the contract."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "Cancel what is pending of an order",
+        "tags": [
+          "Purchasing"
+        ],
+        "x-permission": "purchasing.write"
+      }
+    },
+    "/v1/purchase-orders/{id}/receipts": {
+      "post": {
+        "description": "Saved as a confirmed purchase: stock rises and each ingredient's cost becomes what was paid, without IVA, over the quantity. More than what was ordered can come. An order with nothing pending takes no more (`409`). Undo it with `POST /v1/purchases/{id}/reverse`.",
+        "operationId": "receive_purchase_order",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Send the same key when you retry a create; the first answer is replayed.",
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Send the same key when you retry a create; the first answer is replayed.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseOrderReceipt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Purchase"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found (also for another tenant's data)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request does not match the contract."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "Receive a delivery of an order",
+        "tags": [
+          "Purchasing"
+        ],
+        "x-permission": "purchasing.write"
+      }
+    },
     "/v1/purchases": {
       "get": {
         "operationId": "list_purchases",
@@ -38959,6 +40344,25 @@
                 }
               ],
               "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "An invoice: only what was typed by hand of an order, still stands, and may be its goods. Of its location, and of its supplier or of an order that names none.",
+            "in": "query",
+            "name": "deliveries_for",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An invoice: only what was typed by hand of an order, still stands, and may be its goods. Of its location, and of its supplier or of an order that names none.",
+              "title": "Deliveries For"
             }
           },
           {
@@ -39908,7 +41312,7 @@
     },
     "/v1/purchases/{id}/confirm": {
       "post": {
-        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in `same_goods` are cancelled with it: all of it is saved, or nothing.",
+        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in `same_goods` are cancelled with it, or only the part that this invoice brings, and what it brings of `purchase_order` counts as received: all of it is saved, or nothing.",
         "operationId": "confirm_purchase",
         "parameters": [
           {
@@ -40350,7 +41754,7 @@
     },
     "/v1/purchasing/reorder-suggestions": {
       "get": {
-        "description": "Every ingredient under its minimum, with the quantity that takes it to its maximum.",
+        "description": "Every ingredient under its minimum, with the quantity that takes it to its maximum once what is on order comes; one that needs no more is left out.",
         "operationId": "get_reorder_suggestions",
         "parameters": [
           {
@@ -41384,7 +42788,7 @@
     },
     "/v1/reports/sales": {
       "get": {
-        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.182.0 (#1757, proposed, recommended default \"ventas-hoy\"): `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, the location's time zone and `business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. For `hour`, `staff` and `item`, a caller who can see more than one location names one (`location_id`, else `422`). `group_by` `hour`, `staff` and `item` are worked out from the POS bills of those business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter who held the table at each payment (key the person's id, label the name), with `tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, proposed, recommended default \"mas-vendido\"), `item` keys each dish by its menu item (label the name its latest line was sold under), `units` the units paid for (voided, courtesy and refunded units out) and `net_sales` what they sold for, most units first, then the most money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on a day one shift sold the total is its corte's. Since TM-2030 (proposed), for `hour` and `staff` the total and each row also carry `dish_refunds`: what the dish refunds made on those days gave back (the corte's rule, a dish refunded today of a bill up to 7 days old included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta neta (con IVA)\" and the rows add up to the total's.",
+        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.182.0 (#1757, proposed, recommended default \"ventas-hoy\"): `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, the location's time zone and `business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. For `hour`, `staff`, `payment_method` and `item`, a caller who can see more than one location names one (`location_id`, else `422`). `group_by` `hour`, `staff`, `payment_method` and `item` are worked out from the POS bills of those business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter who held the table at each payment (key the person's id, label the name), with `tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, proposed, recommended default \"mas-vendido\"), `item` keys each dish by its menu item (label the name its latest line was sold under), `units` the units paid for (voided, courtesy and refunded units out) and `net_sales` what they sold for, most units first, then the most money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on a day one shift sold the total is its corte's. Since TM-2030 (proposed), for `hour` and `staff` the total and each row also carry `dish_refunds`: what the dish refunds made on those days gave back (the corte's rule, a dish refunded today of a bill up to 7 days old included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta neta (con IVA)\" and the rows add up to the total's. TM-2237 extends this to `item` with `item_refunds_by_date=true` and to `payment_method` (up to 7 days). The latter groups by payment method, with tips separate, each bill counted once per method its standing payments name and once in the total. `unpaid` has any unpaid balance and the $0 bills that no standing payment names. TM-2238 adds `day`, up to 366 days: one row for each business date from `start` to `end`, days with nothing too (key and label the date), each what the report of that day alone totals, without its voids.",
         "operationId": "get_sales_report",
         "parameters": [
           {
@@ -41450,6 +42854,18 @@
               ],
               "description": "None = every location you can see.",
               "title": "Location Id"
+            }
+          },
+          {
+            "description": "For item, report refunds on their business date separately from sales. Default keeps the tablet ranking. Other groupings ignore this flag.",
+            "in": "query",
+            "name": "item_refunds_by_date",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "For item, report refunds on their business date separately from sales. Default keeps the tablet ranking. Other groupings ignore this flag.",
+              "title": "Item Refunds By Date",
+              "type": "boolean"
             }
           }
         ],

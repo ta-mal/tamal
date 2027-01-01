@@ -112214,6 +112214,7 @@
     "location_name": "Centro",
     "cashier_name": "Ana",
     "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
      "00000000-0000-0000-0000-00000000000c": "Ana"
     },
     "orders_closed": 1,
@@ -114122,6 +114123,7 @@
     "location_name": "Centro",
     "cashier_name": "Ana",
     "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
      "00000000-0000-0000-0000-00000000000c": "Ana",
      "00000000-0000-0000-0000-00000000000d": "Luis"
     },
@@ -119794,7 +119796,8 @@
     "location_name": "Centro",
     "cashier_name": "Ana",
     "staff_names": {
-     "00000000-0000-0000-0000-00000000000c": "Ana"
+     "00000000-0000-0000-0000-00000000000c": "Ana",
+     "00000000-0000-0000-0000-00000000000d": "Luis"
     },
     "orders_closed": 0,
     "orders_cancelled": 0,
@@ -123077,6 +123080,7 @@
     "location_name": "Centro",
     "cashier_name": "Ana",
     "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
      "00000000-0000-0000-0000-00000000000c": "Ana"
     },
     "orders_closed": 0,
@@ -124530,6 +124534,7 @@
     "location_name": "Centro",
     "cashier_name": "Ana",
     "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
      "00000000-0000-0000-0000-00000000000c": "Ana"
     },
     "orders_closed": 0,
@@ -125094,6 +125099,7 @@
     "location_name": "Centro",
     "cashier_name": "Ana",
     "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
      "00000000-0000-0000-0000-00000000000c": "Ana"
     },
     "orders_closed": 0,
@@ -127493,6 +127499,7 @@
     "location_name": "Centro",
     "cashier_name": "Ana",
     "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
      "00000000-0000-0000-0000-00000000000c": "Ana"
     },
     "orders_closed": 0,
