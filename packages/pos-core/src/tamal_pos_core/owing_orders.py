@@ -6,8 +6,10 @@ sin cobrar". Its sale counts in `net_sales` and only what was paid is in the mon
 lists it, "Cuentas cerradas con saldo", for the manager to charge or write off.
 
 - `owing_orders`: one row each (`OwingOrder`) of the shift's closed tickets whose `totals.due`
-  is above 0, by `closed_at` then id, read as the order is now. At most `SHIFT_REPORT_LIST_MAX`
-  rows, the biggest `due` kept (the earlier of equal ones), still in order. In no sum of the money.
+  is above 0 and that have no standing walkout (#1994, `walkout.standing_walkout`: that bill is
+  listed under "Se fueron sin pagar" only), by `closed_at` then id, read as the order is now.
+  At most `SHIFT_REPORT_LIST_MAX` rows, the biggest `due` kept (the earlier of equal ones), still
+  in order. In no sum of the money.
 
 The tablet's `apps/app/src/local/corteOwingOrders.ts` is the same rule, on the shared vectors
 (`packages/api-contracts/vectors/shift_report.json`).
@@ -20,6 +22,7 @@ from tamal_contracts.pin import instant_ms
 from tamal_contracts.pos import SHIFT_REPORT_LIST_MAX, Order, OrderStatus, OwingOrder
 from tamal_pos_core.handed_out import handed_out_at
 from tamal_pos_core.money_cap import capped
+from tamal_pos_core.walkout import standing_walkout
 
 
 def owing_orders_of(closed: Iterable[Order]) -> list[OwingOrder]:
@@ -31,7 +34,7 @@ def owing_orders_of(closed: Iterable[Order]) -> list[OwingOrder]:
             due=o.totals.due, handed_out=handed_out_at(o) is not None,
         )
         for o in closed
-        if o.status is OrderStatus.closed and o.totals.due > 0
+        if o.status is OrderStatus.closed and o.totals.due > 0 and standing_walkout(o) is None
     ]  # fmt: skip
     return sorted(
         rows,

@@ -1,5 +1,6 @@
 import type { Centavos, Order, OrderEvent } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
+import { owingOrdersOf } from './corteOwingOrders';
 import { id, LOCATION_ID } from './fixtures.testing';
 import {
   saleTax,
@@ -151,6 +152,15 @@ describe('when "Se fue sin pagar" is offered (walkoutOffered)', () => {
     const check = { id: id(1), status: 'open' } as unknown as Order['checks'][number];
     const paying = open({ lines: [sentLine], events: [qr], checks: [check] });
     expect(walkoutOffered(paying, NOW)).toBe(false);
+  });
+});
+
+describe('a walkout bill is not listed again as one that still owes (owingOrdersOf)', () => {
+  it('only a closed bill that owes with no walkout standing is listed', () => {
+    const walked = bill();
+    const marked = { ...bill({}, [walk(1, { unproven: true })]), id: id(10), folio: 'A-2' };
+    const plain = { ...bill({}, []), id: id(11), folio: 'A-3' };
+    expect(owingOrdersOf([walked, marked, plain]).map((r) => r.folio)).toEqual(['A-2', 'A-3']);
   });
 });
 

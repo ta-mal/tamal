@@ -187113,30 +187113,6 @@
     "open_orders_due": 0,
     "owing_orders": [
      {
-      "order_id": "00000000-0000-0000-0000-000000895441",
-      "folio": "F-0001",
-      "channel": "dine_in",
-      "table_label": "1",
-      "name": null,
-      "closed_at": "2026-12-01T14:00:40-06:00",
-      "total": 13000,
-      "paid": 5000,
-      "due": 8000,
-      "handed_out": false
-     },
-     {
-      "order_id": "00000000-0000-0000-0000-000000895442",
-      "folio": "F-0002",
-      "channel": "dine_in",
-      "table_label": "2",
-      "name": null,
-      "closed_at": "2026-12-01T14:00:40-06:00",
-      "total": 13000,
-      "paid": 0,
-      "due": 13000,
-      "handed_out": false
-     },
-     {
       "order_id": "00000000-0000-0000-0000-000000895443",
       "folio": "F-0003",
       "channel": "dine_in",
@@ -187159,22 +187135,10 @@
       "paid": 5000,
       "due": 8000,
       "handed_out": false
-     },
-     {
-      "order_id": "00000000-0000-0000-0000-000000895445",
-      "folio": "F-0005",
-      "channel": "dine_in",
-      "table_label": "5",
-      "name": null,
-      "closed_at": "2026-12-01T14:00:40-06:00",
-      "total": 13000,
-      "paid": 5000,
-      "due": 8000,
-      "handed_out": false
      }
     ],
-    "owing_orders_count": 5,
-    "owing_orders_due": 45000
+    "owing_orders_count": 2,
+    "owing_orders_due": 16000
    }
   }
  ]
