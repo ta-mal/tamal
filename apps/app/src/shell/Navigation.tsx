@@ -18,6 +18,8 @@ interface NavigationProps {
   left?: string | undefined;
   /** Alerts nobody has marked as seen: the number on "Alertas", and on "Más", which holds it. */
   pendingAlerts?: number;
+  /** TM-2108: places (`Destination.key`) that wear a dot: a dish of hers is ready on Mesas. */
+  dotted?: ReadonlySet<string>;
 }
 
 /**
@@ -33,12 +35,13 @@ export function Navigation({
   onGo,
   left,
   pendingAlerts = 0,
+  dotted,
 }: NavigationProps) {
   const pos = current !== null && inPos(current);
   const side = sideOf(destinations, pos);
   const [opened, setMore] = useState<{ from: 'rail' | 'bar'; pos: boolean } | null>(null);
   const way = useWay(side, current, pos);
-  const strips = { side, current, pos, left, pendingAlerts, onGo };
+  const strips = { side, current, pos, left, pendingAlerts, dotted, onGo };
   const listed = opened?.from === 'rail' ? side.railMore : side.barMore;
   // a permission that goes can change the side, or empty the list, with the panel open
   const more = opened?.pos === pos && listed.length > 0 ? opened.from : null;
@@ -123,12 +126,24 @@ interface StripProps {
   pos: boolean;
   left: string | undefined;
   pendingAlerts: number;
+  dotted: ReadonlySet<string> | undefined;
   way: Way;
   onGo: (key: string) => void;
   onMore: () => void;
 }
 
-function Strip({ look, side, current, pos, left, pendingAlerts, way, onGo, onMore }: StripProps) {
+function Strip({
+  look,
+  side,
+  current,
+  pos,
+  left,
+  pendingAlerts,
+  dotted,
+  way,
+  onGo,
+  onMore,
+}: StripProps) {
   const ref = useRef<HTMLElement>(null);
   const [items, more] = look === 'rail' ? [side.rail, side.railMore] : [side.bar, side.barMore];
   const inMore = more.some((d) => d.key === current?.key);
@@ -176,6 +191,7 @@ function Strip({ look, side, current, pos, left, pendingAlerts, way, onGo, onMor
           <span className="slide-tabs-mark" aria-hidden="true" />
           <Icon name={d.icon} />
           <span className="nav-label">{destinationLabel(d)}</span>
+          <Dot of={[d]} dotted={dotted} />
         </button>
       ))}
       <div className="nav-end">
@@ -191,6 +207,7 @@ function Strip({ look, side, current, pos, left, pendingAlerts, way, onGo, onMor
             <Icon name="more" />
             <span className="nav-label">{S.shell.more}</span>
             <Count of={more} pending={pendingAlerts} />
+            <Dot of={more} dotted={dotted} />
           </button>
         )}
         {crosses && (
@@ -220,6 +237,19 @@ function Count({ of, pending }: { of: readonly Destination[]; pending: number })
       <span className="sr-only"> {S.shell.pending}</span>
     </span>
   );
+}
+
+/** TM-2108: a dish of hers is ready, on Mesas or on whatever holds it ("Más"). */
+function Dot({
+  of,
+  dotted,
+}: {
+  of: readonly Destination[];
+  dotted: ReadonlySet<string> | undefined;
+}) {
+  if (dotted === undefined || !of.some((d) => dotted.has(d.key))) return null;
+  // Out of the button's name ("Mesas"): the ready line already says it, as a status.
+  return <span className="nav-dot" data-testid="nav-ready-dot" aria-hidden="true" />;
 }
 
 type Way = 'on' | 'back' | undefined;

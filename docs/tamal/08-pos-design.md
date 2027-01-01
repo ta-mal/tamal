@@ -756,6 +756,16 @@ Addition (#1883, proposed, recommended default "nota-de-mesa"): a ticket of a ta
 (§5.1 "Nota de mesa") shows "Nota de mesa: Silla para bebé" in bold on a quiet band under its
 head, above the dishes; the printed ticket has it under the table, before the folio.
 
+Addition (TM-2108, waiter loop r117, proposed, recommended default; ERMO did not answer): the cook's
+**Listo** is also told to the waiter, not only shown on the Mesas tile. While a dish of one of her
+own tables is marked Listo (by Cocina or Barra) and not served, a quiet line "Mesa 4 lista · Ver
+mesa" shows on whatever screen she is on (several tables: "2 mesas listas · Ver mesas"); one tap
+opens the table. It goes away when the dish is served or after she opens that table. The Mesas
+button carries a dot while any of her dishes is ready. A short chime and a vibration go with each
+new arrival, on by default, with a switch "Avisar con sonido y vibración" in Mi turno kept on the
+device. Never other waiters' tables; the line is thin, never a modal, takes no focus and covers no
+order button (on a phone it takes the header strip).
+
 ### 5.11 Cocina: Agotar and Agotados
 
 Design addition (#1664, waiter loop r21, proposed, recommended default "cocina-agota"; not in the
