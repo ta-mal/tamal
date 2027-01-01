@@ -74,14 +74,16 @@ describe('what the cashier typed, read as a payment', () => {
     });
   });
 
-  it('a preset tip follows what is charged now, so parts of a bill never add the percent twice', () => {
-    // $90.00 paid $30.00 + $60.00 at 10 %: $3.00 + $6.00 = $9.00, not $18.00.
+  it('parts of a bill never add the percent twice', () => {
+    // $90.00 paid $30.00 + $60.00 at 10 %: $3.00 + $6.00 = $9.00, not $18.00. #2259: the second
+    // is 10 % of the whole bill minus the $3.00 already tipped.
     const check = { due: 9000, total: 9000 };
     const first = readDraft(form({ amountText: '30', tip: '10' }), check);
     expect(first).toMatchObject({ ok: true, input: { tip: 300 } });
     const second = readDraft(form({ amountText: '60', tip: '10' }), {
       due: 6000,
       total: 9000,
+      tipped: 300,
     });
     expect(second).toMatchObject({ ok: true, input: { tip: 600 } });
   });

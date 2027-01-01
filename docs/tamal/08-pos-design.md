@@ -981,6 +981,16 @@ share or a dish added drops it and the sheet is as before, and a reversed paymen
 counting. "c/u" only when the shares left are equal, else "la siguiente $25.01". The shares add
 up exactly to the bill ($33.34 + $33.33 + $33.33). Entry `docs/decisions/entries/pos-sync/TM-2206.md`.
 
+Design addition (#2259 "propina-total", waiter loop r149, ERMO's choice 2027-01-01; the helper
+line's wording and the details are proposed): once part of the bill is paid, a tip preset is a
+percent of the **whole bill**, as the printed Cuenta says it, minus the tips already taken on it,
+never below $0.00, rounded once. After $100.00 paid in cash on $260.00, "Cobrar el resto" on card
+shows **15% $39.00** (not $24.00), and a line under the chips says "15% de la cuenta completa
+($260.00)" (", menos la propina ya cobrada ($10.00)" once a tip was taken). Before anything is
+paid a preset is of what is charged, as before. **Entre N** keeps each share's own tip ($130.00 of
+$260.00 at 15% = $19.50); a share is a tapped share chip or the remembered split's share the sheet
+shows chosen. Entry `docs/decisions/entries/pos-sync/TM-2259.md`.
+
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
 (method, amount, tip, tendered, reference); the change is the order and the quick bills.
