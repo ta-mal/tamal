@@ -1449,6 +1449,9 @@
   height: 16px;
   color: var(--success, var(--foreground));
 }
+.pos-all-sent.is-pending .icon {
+  color: var(--warning, var(--muted-foreground));
+}
 .pos-sent-mark {
   flex-wrap: wrap;
 }
