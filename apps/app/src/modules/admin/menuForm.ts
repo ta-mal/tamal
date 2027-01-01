@@ -7,6 +7,8 @@ import {
   type MenuItemCreate,
   type MenuItemUpdate,
 } from '@tamal/api-client';
+import { fold } from '../pos/order/dishInfo';
+import { isSoldOut } from './soldOutView';
 
 /**
  * The menu editor's rules, with no screen in them: pesos to centavos (never through a float),
@@ -125,6 +127,8 @@ export function taxChoices(current: string | null): TaxChoice[] {
 
 export interface ItemErrors {
   name?: true;
+  /** Another dish of the menu has this name. */
+  nameTaken?: true;
   category?: true;
   price?: true;
   minPrice?: true;
@@ -145,10 +149,43 @@ export function validateItem(form: ItemForm): ItemErrors {
   return errors;
 }
 
-/** What `POST /v1/menu/items` needs: a name, a category and a price. Call after `validateItem`. */
-export function createBody(form: ItemForm, locationId: string | null = null): MenuItemCreate {
+/** Another dish already has this name, whatever its accents and capitals. A dish that keeps its
+ * own name is never stopped by a repeat that was there before. */
+export function nameTaken(
+  name: string,
+  dish: MenuItem | null,
+  menu: readonly Pick<MenuItem, 'id' | 'name'>[],
+): boolean {
+  const plain = fold(name).trim();
+  if (dish !== null && fold(dish.name).trim() === plain) return false;
+  return menu.some((m) => m.id !== dish?.id && fold(m.name).trim() === plain);
+}
+
+/**
+ * What `POST /v1/menu/items` needs: a name, a category and a price. Call after `validateItem`.
+ * `source` is the dish it is a copy of: what the form does not show comes from there. The SKU,
+ * the kitchen's short name (tickets print it instead of the name), the sold-out mark and the
+ * recipe stay behind: they are that one dish's.
+ */
+export function createBody(
+  form: ItemForm,
+  locationId: string | null = null,
+  source: MenuItem | null = null,
+): MenuItemCreate {
   const said = (form.description ?? '').trim();
+  const floor = pesosToCents(form.minPrice ?? '');
   return {
+    ...(source === null
+      ? {}
+      : {
+          kind: source.kind,
+          sort_order: source.sort_order ?? 0,
+          open_price: source.open_price ?? false,
+          sold_by_weight: source.sold_by_weight ?? false,
+          ...(source.min_weight_kg != null ? { min_weight_kg: source.min_weight_kg } : {}),
+          // the form shows the rate only with one location in sight
+          ...(form.taxRate === undefined ? { tax_rate: source.tax_rate } : {}),
+        }),
     // Only for an account limited to one location: the dish is that location's own.
     ...(locationId === null ? {} : { location_id: locationId }),
     name: form.name.trim(),
@@ -169,6 +206,7 @@ export function createBody(form: ItemForm, locationId: string | null = null): Me
     ...(form.allergens !== undefined && form.allergens.length > 0
       ? { allergens: inOrder(form.allergens) }
       : {}),
+    ...(floor === null ? {} : { min_price: floor }),
   };
 }
 
@@ -197,10 +235,12 @@ const sameList = (a: readonly string[], b: readonly string[]) =>
 export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): ItemForm {
   const was = formOf(read);
   const now = formOf(fresh);
+  /** Typed again as it was ("45" over "45.00") is not a change. */
+  const same = (field: keyof ItemForm) => kept(typed, field) === kept(was, field);
   return {
-    name: typed.name === was.name ? now.name : typed.name,
+    name: same('name') ? now.name : typed.name,
     categoryId: typed.categoryId === was.categoryId ? now.categoryId : typed.categoryId,
-    price: typed.price === was.price ? now.price : typed.price,
+    price: same('price') ? now.price : typed.price,
     ...(typed.groupIds === undefined
       ? {}
       : {
@@ -216,11 +256,11 @@ export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): It
       : { stationId: typed.stationId === was.stationId ? now.stationId : typed.stationId }),
     ...(typed.minPrice === undefined
       ? {}
-      : { minPrice: typed.minPrice === was.minPrice ? now.minPrice : typed.minPrice }),
+      : { minPrice: same('minPrice') ? now.minPrice : typed.minPrice }),
     ...(typed.description === undefined
       ? {}
       : {
-          description: typed.description === was.description ? now.description : typed.description,
+          description: same('description') ? now.description : typed.description,
         }),
     ...(typed.allergens === undefined
       ? {}
@@ -230,6 +270,76 @@ export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): It
             : typed.allergens,
         }),
   };
+}
+
+/** A field as the server would keep it, so "52.5" and "52.50" are the same price. */
+function kept(form: ItemForm, field: keyof ItemForm): string {
+  if (field === 'price' || field === 'minPrice') {
+    return String(pesosToCents(form[field] ?? '') ?? form[field] ?? '');
+  }
+  if (field === 'allergens') return JSON.stringify(inOrder(form.allergens ?? []));
+  const value = form[field] ?? '';
+  return typeof value === 'string' ? value.trim() : JSON.stringify(value);
+}
+
+/** Field by field, whatever the order of the keys. */
+export const sameForm = (a: ItemForm, b: ItemForm): boolean =>
+  (Object.keys({ ...a, ...b }) as (keyof ItemForm)[]).every((f) => kept(a, f) === kept(b, f));
+
+/** "Como el restaurante" goes out as "" and is answered as that rate. Once `sent` is known to be
+ * in, a form that still says it takes the rate, or it would never equal what the server has. */
+export const answered = <F extends ItemForm>(typed: F, sent: ItemForm, now: ItemForm): F =>
+  typed.taxRate === '' && sent.taxRate === '' ? { ...typed, taxRate: now.taxRate } : typed;
+
+/**
+ * A save got no answer and the dish was read again. `was` is what the form started from, `sent`
+ * what went out, `now` what the server has and `typed` what the form says since. A field that was
+ * sent keeps what is typed, also when it was put back: the server may have the other value.
+ * `stored`: that save did go in. `others`: something moved that it does not explain. `untold`:
+ * "Como el restaurante" over that same rate reads the same whether it went in or not.
+ * `everywhere`: the price went out for every location, and whether each of them has it.
+ */
+export function settleForm(
+  was: ItemForm,
+  sent: ItemForm,
+  now: ItemForm,
+  typed: ItemForm,
+  everywhere?: boolean,
+) {
+  const form: ItemForm = { ...typed };
+  let stored = false;
+  let others = false;
+  let untold = false;
+  for (const field of Object.keys(typed) as (keyof ItemForm)[]) {
+    const tried = kept(sent, field) !== kept(was, field);
+    const moved = kept(now, field) !== kept(was, field);
+    // "Como el restaurante" goes out as "" and comes back as that rate.
+    const restaurants = field === 'taxRate' && sent.taxRate === '';
+    const there =
+      field === 'price' && everywhere !== undefined
+        ? everywhere
+        : restaurants || kept(now, field) === kept(sent, field);
+    const ours = tried && there;
+    if (moved && ours) stored = true;
+    if (tried && restaurants && !moved) untold = true;
+    if (moved && !ours) others = true;
+    const untouched = !tried && kept(typed, field) === kept(was, field);
+    if (untouched || (moved && ours && kept(typed, field) === kept(sent, field))) {
+      Object.assign(form, { [field]: now[field] });
+    }
+  }
+  return { form, stored, others, untold };
+}
+
+/** The same for a sold-out mark. The back office's marks name nobody: one with a name is a
+ * tablet's, and it stands. `sent` is undefined when that save did not carry this mark. */
+export function settleMark(mark: Mark, sent: boolean | undefined, fresh: MenuItem) {
+  const moved = !sameMark(mark.seen, fresh);
+  const ours =
+    sent !== undefined && sent === !isSoldOut(fresh) && (sent || fresh.sold_out?.by == null);
+  return moved && !ours
+    ? { mark: markOf(fresh), stored: false, others: sent !== undefined || markPending(mark) }
+    : { mark: { seen: fresh, available: mark.available }, stored: moved, others: false };
 }
 
 /** What changed, with the version the item was read at; null when nothing did. */
@@ -300,14 +410,31 @@ export function availabilityBody(
   };
 }
 
-/**
- * The form's copy of the dish after a sold-out save. The answer shows the dish as one location
- * sees it (its own price and tax), so only the new version is taken: the form's price and tax
- * stay the dish's own.
- */
-export function afterAvailability(current: MenuItem, saved: MenuItem): MenuItem {
-  return { ...current, version: saved.version };
+/** What a person sees of a dish's sold-out mark at a location, and what they want it to be. */
+export interface Mark {
+  /** The dish as that location had it when it was read. */
+  seen: MenuItem;
+  available: boolean;
 }
+
+export const markOf = (seen: MenuItem): Mark => ({ seen, available: !isSoldOut(seen) });
+
+/** The person changed it and it is not saved yet. */
+export const markPending = (mark: Mark): boolean => mark.available === isSoldOut(mark.seen);
+
+/** The same mark, not only the same answer: put back and sold out again is another one. */
+export function sameMark(a: MenuItem, b: MenuItem): boolean {
+  return (
+    isSoldOut(a) === isSoldOut(b) &&
+    (a.sold_out?.since ?? null) === (b.sold_out?.since ?? null) &&
+    (a.sold_out?.ends_at ?? null) === (b.sold_out?.ends_at ?? null) &&
+    (a.sold_out?.by ?? null) === (b.sold_out?.by ?? null)
+  );
+}
+
+/** Read again: a mark someone else made meanwhile stands over the one not saved yet. */
+export const mergeMark = (mark: Mark, fresh: MenuItem): Mark =>
+  sameMark(mark.seen, fresh) ? { seen: fresh, available: mark.available } : markOf(fresh);
 
 /** What to do after the server refused a dish for every location (403): nothing for an account
  * that sees every location, a retry for its one location, or ask which of several (`POST
@@ -324,30 +451,8 @@ export function afterDishRefusal(
   return rest.length === 0 ? { k: 'retry', place: only } : { k: 'choose' };
 }
 
-/** A new dish like this one: same category, price, tax, station, groups and weight rules. The
- * SKU stays behind (it is unique to one dish). */
-export function duplicateBody(
-  item: MenuItem,
-  locationId: string | null = null,
-): MenuItemCreate & { name: string } {
-  const room = MAX_NAME - COPY_SUFFIX.length;
-  return {
-    ...(locationId === null ? {} : { location_id: locationId }),
-    name: `${item.name.slice(0, room)}${COPY_SUFFIX}`,
-    ...(item.short_name != null ? { short_name: item.short_name } : {}),
-    category_id: item.category_id,
-    kind: item.kind,
-    price: item.price,
-    tax_rate: item.tax_rate,
-    ...(item.station_id != null ? { station_id: item.station_id } : {}),
-    modifier_group_ids: item.modifier_group_ids ?? [],
-    sort_order: item.sort_order ?? 0,
-    open_price: item.open_price ?? false,
-    sold_by_weight: item.sold_by_weight ?? false,
-    ...(item.min_weight_kg != null ? { min_weight_kg: item.min_weight_kg } : {}),
-    ...(item.min_price != null ? { min_price: item.min_price } : {}),
-    // #1544: the copy has what the dish has until the owner changes it.
-    ...(item.description != null ? { description: item.description } : {}),
-    ...((item.allergens ?? []).length > 0 ? { allergens: inOrder(item.allergens ?? []) } : {}),
-  };
-}
+/** The name a copy starts with, within the limit. A cut never leaves half an emoji. */
+export const copyName = (name: string): string =>
+  `${name.slice(0, MAX_NAME - COPY_SUFFIX.length).replace(/[\uD800-\uDBFF]$/, '')}${COPY_SUFFIX}`;
+
+export { noAnswer } from '../../noAnswer';

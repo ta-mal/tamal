@@ -159,6 +159,80 @@
   }
 }
 
+/* TM-2172: the folded count in the title ("Mesa 2 · 4 pers.") is a button that looks like the
+   title's own text; with no count a dashed "+ Personas" chip stands next to the folio. */
+.pos-order-head .pos-title-split {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.pos-order-head .pos-title-split > .pos-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pos-order-head .pos-title-people {
+  flex: none;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+/* Below 1440 px (beside the ticket, a phone) it is its icon, as the note's chip is, so the table's
+   name keeps its room; the words stay its name and tip. */
+@media (max-width: 1439px) {
+  .pos-order-head .pos-guests-chip {
+    justify-content: center;
+    width: 48px;
+    padding: 0;
+  }
+  .pos-order-head .pos-guests-chip > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 720px) {
+  .pos-order-head .pos-guests-chip {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 720px) and (max-height: 760px) {
+  .pos-order-head .pos-guests-chip {
+    min-height: 40px;
+  }
+}
+.pos-guests-chip .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.pos-guests-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 14px 0 10px;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 /* #1883 "Nota de mesa": a table's chip in the bar, dashed while empty ("Nota de mesa"), solid
    with the note itself once set, cut with "…" so the bar keeps one row (its tip is the whole
    note). It pushes itself to the right; "Mover o unir" stays next to it. */
