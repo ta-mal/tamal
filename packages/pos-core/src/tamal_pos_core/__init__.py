@@ -28,6 +28,7 @@ from tamal_pos_core.kitchen_recall import (
     kitchen_ready_remakes,
     recalled_ready_events,
 )
+from tamal_pos_core.kitchen_tickets import ticket_lines
 from tamal_pos_core.merge import (
     Merged,
     merge_cash_movement,
@@ -109,5 +110,6 @@ __all__ = [
     "standing_float",
     "table_allergy",
     "table_allergy_corrections",
+    "ticket_lines",
     "values_of",
 ]

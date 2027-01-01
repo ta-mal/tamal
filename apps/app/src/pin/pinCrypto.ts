@@ -433,7 +433,8 @@ export async function proveRecountAuthorization(
 
 /** A discount's kind and value (the contract's `Discount`, #847). */
 export type DiscountValue =
-  | { kind: 'percent'; percent: string }
+  // TM-2111: `cap`, the centavos a whole-bill percent a manager allowed takes at most
+  | { kind: 'percent'; percent: string; cap?: number }
   | { kind: 'amount'; amount: number }
   // #1744: `qty` for a courtesy on some of a line's units (how many it makes free)
   | { kind: 'courtesy'; qty?: number };
@@ -444,7 +445,10 @@ export type DiscountSigned = DiscountValue & { reasonCode: string; note: string 
 /** What the proof of `given` signs: its kind and value (#847), reason and note (#920). */
 export function discountSignedOf(given: Discount): DiscountSigned {
   const text = { reasonCode: given.reason_code, note: given.note ?? null };
-  if (given.kind === 'percent') return { kind: 'percent', percent: String(given.percent), ...text };
+  if (given.kind === 'percent') {
+    const cap = given.cap == null ? {} : { cap: Number(given.cap) };
+    return { kind: 'percent', percent: String(given.percent), ...cap, ...text };
+  }
   if (given.kind === 'amount') return { kind: 'amount', amount: Number(given.amount), ...text };
   return { kind: 'courtesy', ...(given.qty == null ? {} : { qty: given.qty }), ...text };
 }
@@ -459,12 +463,14 @@ export function shortDecimal(text: string): string {
 
 /**
  * The value a discount proof signs: a percent in its shortest form, centavos, `-` for a courtesy,
- * or how many units a courtesy on some of a line's units makes free (#1744, `1`).
+ * or how many units a courtesy on some of a line's units makes free (#1744, `1`). TM-2111: a
+ * percent with a cap signs it after a `/` in centavos (`50/4500`).
  */
 export function discountValue(discount: DiscountValue): string {
   if (discount.kind === 'courtesy') return discount.qty == null ? '-' : String(discount.qty);
   if (discount.kind === 'amount') return String(discount.amount);
-  return shortDecimal(discount.percent);
+  const percent = shortDecimal(discount.percent);
+  return discount.cap == null ? percent : `${percent}/${String(discount.cap)}`;
 }
 
 /** What a dish refund proof signs besides its event (#1689): its money, dishes, drawer and why. */
