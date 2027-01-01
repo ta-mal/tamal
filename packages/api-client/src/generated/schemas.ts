@@ -1831,6 +1831,8 @@ export interface StatementPeriod {
 }
 
 export interface IncomeStatement {
+  /** Business day of the location's first sale (imported ones too), or of its first expense or payroll when it never sold; it may be before `start`. With several locations, of the last one to start by `end`: one that starts later is left out. None = none had started by `end`. */
+  data_since?: string | null;
   end: string;
   granularity: Granularity;
   /** None = every location the user can see. */
@@ -3105,13 +3107,64 @@ export interface PageProductionBatch {
   next_cursor?: string | null;
 }
 
+export type PurchaseStatus = 'draft' | 'confirmed' | 'reversed';
+export interface PurchaseOrderDelivery {
+  /** `POST /v1/purchases/{id}/reverse` undoes it: what it brought is pending again. */
+  purchase_id: string;
+  received_at: string;
+  status: PurchaseStatus;
+  /** Centavos, >= 0. */
+  total: Centavos;
+}
+
+export interface PurchaseOrderLine {
+  base_unit: BaseUnit;
+  /** What came over what was ordered, in the base unit. */
+  extra_base: DecimalString;
+  id: string;
+  ingredient_id: string;
+  ingredient_name: string;
+  /** Still to come, in the base unit. 0 once cancelled. */
+  pending_base: DecimalString;
+  /** As it was ordered, in `unit`. */
+  qty: DecimalString;
+  /** What was ordered, in the ingredient's base unit. */
+  qty_base: DecimalString;
+  /** Of the deliveries that stand, in the base unit. Once an invoice was saved over one (`same_goods`), what that invoice brought. */
+  received_base: DecimalString;
+  unit: string;
+}
+
+export type PurchaseOrderStatus = 'pending' | 'received' | 'cancelled';
+/**
+ * What was asked of a supplier. It moves no stock, no price and no money: its deliveries do.
+ */
+export interface PurchaseOrder {
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
+  created_at: string;
+  created_by: string;
+  /** The oldest first, the reversed ones too. One whose invoice was saved over it (`same_goods`) is that invoice. */
+  deliveries: PurchaseOrderDelivery[];
+  id: string;
+  lines: PurchaseOrderLine[];
+  location_id: string;
+  status: PurchaseOrderStatus;
+  supplier_id?: string | null;
+  supplier_name?: string | null;
+}
+
+export interface PagePurchaseOrder {
+  items: PurchaseOrder[];
+  next_cursor?: string | null;
+}
+
 export interface PurchasedGood {
   ingredient_id: string;
   /** Of all its lines, in the ingredient's base unit. */
   qty: DecimalString;
 }
 
-export type PurchaseStatus = 'draft' | 'confirmed' | 'reversed';
 export interface PurchaseSummary {
   capture: CaptureMethod;
   document_date: string;
@@ -3122,7 +3175,10 @@ export interface PurchaseSummary {
   /** To name and find a purchase with no supplier. */
   ingredient_names?: string[];
   location_id: string;
+  /** As in `Purchase`: the order it is a delivery of. */
+  purchase_order_id?: string | null;
   status: PurchaseStatus;
+  supplier_id?: string | null;
   supplier_name?: string | null;
   /** Centavos, >= 0. */
   total: Centavos;
@@ -3686,7 +3742,7 @@ export interface PosSnapshot {
   /** Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. Since v0.14 (#408) it also holds the closed shift that is the drawer of a payment taken after its shift's close (section 5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks the server's drawer. Since v0.19 (#410) that drawer is counted in the location's open days (`location.closed_weekdays`), which the device uses for its own sum too. Since v0.23 (#410), when no shift of the register was open as the payment was taken, the drawer is the first one opened after it. */
   payment_shifts?: Shift[];
   settings: PosSettings;
-  /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. Since v0.97.0 (#1507, proposed) also every order no longer open whose `business_date` is the location's business today (its `business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day's sales and tips, so they stay after a cashier closes the shift. `payment_shifts` names the closed shifts they were paid into, and a device keeps such an order until its business day is over. */
+  /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. Since v0.97.0 (#1507, proposed) also every order no longer open whose `business_date` is the location's business today (its `business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day's sales and tips, so they stay after a cashier closes the shift. `payment_shifts` names the closed shifts they were paid into. Since TM-1844 (proposed) the days are the last 7 business days, today and the 6 before: a device keeps such an order for those 7 days (a waiter finds a regular's last order in "Cuentas cerradas"), then drops it. */
   shift_orders: Order[];
   staff: PosStaff[];
   stations: Station[];
@@ -3778,6 +3834,8 @@ export interface Purchase {
   lines: PurchaseLine[];
   location_id: string;
   note?: string | null;
+  /** The order this purchase is a delivery of. Null on the invoice saved over one: the order's `deliveries` name it. */
+  purchase_order_id?: string | null;
   received_at?: string | null;
   reverses_purchase_id?: string | null;
   status: PurchaseStatus;
@@ -3805,6 +3863,26 @@ export interface PurchaseLineDecision {
   qty_per_unit?: DecimalString | null;
 }
 
+export interface PurchaseConfirmOrderLine {
+  line_id: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  received_base: DecimalString;
+}
+
+/**
+ * The order an invoice is a delivery of, as the person saw it: `409` when it is not so now.
+ */
+export interface PurchaseConfirmOrder {
+  /** With something pending, of the invoice's location and of its supplier or of none. Any other is `404`. */
+  id: string;
+  /**
+   * Every line of the order with the `received_base` it was read with.
+   * @minItems 1
+   * @maxItems 500
+   */
+  lines: PurchaseConfirmOrderLine[];
+}
+
 /**
  * Everything the person decided, saved in one step and learned for the supplier's next one.
  */
@@ -3819,8 +3897,10 @@ export interface PurchaseConfirm {
   location_id?: string | null;
   /** How it was paid. Needed when a line is an expense. */
   payment_method?: PaymentMethod | null;
+  /** The order this invoice is a delivery of: its goods that the order asked for count as received, the others only enter the stock. Null = of none. With a `same_goods` that is a delivery of an order, only that order (`422` for another): the invoice already counts for it, and naming it is what makes a change of it meanwhile a `409`. One already cancelled when the person saw it is not named. */
+  purchase_order?: PurchaseConfirmOrder | null;
   /**
-   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands.
+   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or one does not stand any more: cancelled meanwhile, or another invoice took it. 422 for one of another supplier. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.
    * @maxItems 100
    */
   same_goods?: string[];
@@ -3860,6 +3940,51 @@ export interface PurchaseImportResult {
   usage?: CaptureUsage | null;
   /** In Spanish, for the person reviewing. */
   warnings?: string[];
+}
+
+export interface PurchaseOrderLineInput {
+  /** A bought ingredient, not a prepared one. */
+  ingredient_id: string;
+  /** Above 0. */
+  qty: DecimalString;
+  unit: string;
+}
+
+export interface PurchaseOrderCreate {
+  /**
+   * Each ingredient once.
+   * @minItems 1
+   * @maxItems 500
+   */
+  lines: PurchaseOrderLineInput[];
+  location_id: string;
+  /** None = nobody said who sells it. */
+  supplier_id?: string | null;
+}
+
+export interface PurchaseOrderReceiptLine {
+  /** True: `paid` includes 16 % IVA, which is taken out of the cost. */
+  includes_iva?: boolean;
+  /** The order's line. */
+  line_id: string;
+  /** The total paid for it. 0 = a gift: stock rises and the cost stays as it was. */
+  paid: Centavos;
+  /** What came, above 0. It can be more than what is pending. */
+  qty: DecimalString;
+  /** Any unit of the ingredient, not only the one ordered. */
+  unit: string;
+}
+
+/**
+ * One delivery. A line that did not come is left out.
+ */
+export interface PurchaseOrderReceipt {
+  /**
+   * Each line of the order at most once.
+   * @minItems 1
+   * @maxItems 500
+   */
+  lines: PurchaseOrderReceiptLine[];
 }
 
 export interface PurchaseUnitQty {
@@ -4066,6 +4191,8 @@ export interface RecipeUpsert {
   effective_from?: string | null;
   /** @minItems 1 */
   lines: RecipeLineInput[];
+  /** The `recipe_version` the sender saw (0: the target had no recipe). When the recipe is now another one the answer is `409 version_conflict` and nothing is saved. Not sent: saved as before. The same recipe again writes nothing and answers the stored one, whatever this says. */
+  recipe_version?: number | null;
   status?: RecipeStatus;
   target_id: string;
   target_kind: RecipeTargetKind;
@@ -4141,9 +4268,11 @@ export interface ReorderLine {
   name: string;
   /** Quantity as a decimal string, up to 6 decimals. */
   on_hand: DecimalString;
+  /** Still to come of the location's orders, in the base unit. */
+  on_order?: DecimalString;
   /** Rounded up to whole units. */
   suggested_purchase?: PurchaseUnitQty | null;
-  /** In the base unit: up to the maximum. */
+  /** In the base unit: up to the maximum, less what is on order. */
   suggested_qty: DecimalString;
 }
 
@@ -4211,14 +4340,17 @@ export type SalesGroupBy =
 export interface SalesRow {
   /** Centavos, >= 0. */
   discounts: Centavos;
-  /** Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Since TM-2030 (proposed, recommended default, waiter loop r105) also on the total and every row of `group_by` `hour` and `staff` worked out from the POS bills: what the dish refunds made on those business days gave back (the corte's `dish_refunds`: each refund whose payment is on its bill, at its `amount`, never its tip; a bill up to 7 days older included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken. There `net_sales` keeps the sale, as the corte's does, and `net_sales - dish_refunds` is its "Venta neta (con IVA)": the rows' add up to the total's. Null in every other grouping. */
+  /** Dish refunds in centavos, excluding returned tips. For day, hour, staff, payment_method and item with item_refunds_by_date=true, each row and the total keep sales in net_sales and refunds on their own business date here (bills up to 7 days older). Here `net_sales - dish_refunds` is the corte's "Venta neta (con IVA)". By default item keeps the tablet ranking. Only the total carries accepted refunds of those bills and rows already exclude them. Null in every other grouping. */
   dish_refunds?: Centavos | null;
+  /** For day, the business date (`2026-12-27`), as `label`. */
   key: string;
   label: string;
   /** Centavos, >= 0. */
   net_sales: Centavos;
+  /** For payment_method, a closed bill counts once in each method that one of its standing payments names (not reversed, no QR in review), even when a late discount leaves that payment no sale, and once in the total. `unpaid` counts the bills with a balance and the $0 bills (a courtesy) that no standing payment names. */
   tickets?: number | null;
   tips?: Centavos | null;
+  /** For item with item_refunds_by_date=true, paid units sold in the requested business dates less returns of those units within the same dates. Returns of earlier sales affect dish_refunds only. By default item keeps the tablet ranking. */
   units?: DecimalString | null;
   /** Centavos, >= 0. */
   voids_amount: Centavos;
@@ -5433,11 +5565,37 @@ export type PushPosChangesHeaders = {
   'idempotency-key'?: string | null;
 };
 
+export type ListPurchaseOrdersParams = {
+  /** None = every location you can see. */
+  location_id?: string | null;
+  status?: PurchaseOrderStatus | null;
+  supplier_id?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreatePurchaseOrderHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ReceivePurchaseOrderHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
 export type ListPurchasesParams = {
   /** None = every location you can see. */
   location_id?: string | null;
   status?: PurchaseStatus | null;
   supplier_id?: string | null;
+  /** An invoice: only what was typed by hand of an order, still stands, and may be its goods. Of its location, and of its supplier or of an order that names none. */
+  deliveries_for?: string | null;
   start?: string | null;
   end?: string | null;
   /**
@@ -5504,6 +5662,8 @@ export type GetSalesReportParams = {
   end?: string | null;
   /** None = every location you can see. */
   location_id?: string | null;
+  /** For item, report refunds on their business date separately from sales. Default keeps the tablet ranking. Other groupings ignore this flag. */
+  item_refunds_by_date?: boolean;
 };
 
 export type GetVoidsReportParams = {

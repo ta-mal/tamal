@@ -3,8 +3,9 @@
 .module[data-module='inventory']:has(.inventory) {
   gap: 0;
 }
-/* The sections name the page, so the module's own title is only for screen readers. */
-.module:has(.inventory) > .module-head {
+/* (Only as the page: a panel over another module, as a dish's recipe, leaves its title alone.)
+   The sections name the page, so the module's own title is only for screen readers. */
+.module:has(.inventory:not(dialog .inventory)) > .module-head {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -80,14 +81,16 @@
 }
 .inv-tabs {
   display: flex;
-  gap: clamp(14px, 4.4vw, 26px); /* three tabs fit from 320 px on */
+  gap: clamp(12px, 3.4vw, 26px); /* four tabs fit from 360 px on; under that they scroll */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .inventory .inv-tabs button {
   min-height: 48px;
   padding: 0;
   border-bottom: 3px solid transparent;
   color: var(--muted-foreground);
-  font-size: clamp(21px, 6.6vw, 26px);
+  font-size: clamp(18px, 4.8vw, 26px);
   font-weight: 700;
   letter-spacing: -0.03em;
 }
@@ -262,6 +265,14 @@
   font-weight: 700;
   white-space: nowrap;
 }
+.inv-badge.is-under {
+  background: var(--level-out);
+  color: var(--foreground);
+}
+.inv-badge.is-count {
+  background: var(--secondary);
+  color: var(--foreground);
+}
 .inv-margin {
   display: grid;
   justify-items: end;
@@ -284,6 +295,72 @@
 .inv-lines i {
   width: 28px;
   font-style: normal;
+}
+/* the list of insumos: figures in columns; the bar goes under the row, beside the name from 720 px */
+.inventory .is-stock {
+  margin: 14px 0 20px;
+  padding: 0 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card); /* the empty part of a bar does not show on the page's own colour */
+}
+.inventory .is-stock :is(.inv-cols, .inv-row) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 62px 62px;
+  gap: 8px;
+  padding-inline: 4px;
+}
+.inventory .is-stock .inv-cols {
+  padding-block: 12px 6px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.is-stock .inv-cols > :not(:first-child) {
+  text-align: right;
+}
+.inv-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.inv-name b {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.inv-level {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.inv-level > .grow-bar {
+  --grow-height: 10px;
+}
+.inv-figure {
+  color: var(--muted-foreground);
+}
+.inv-row > .inv-figure {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, 2.2em);
+  gap: 4px;
+  align-items: baseline;
+  font-size: 14px;
+  text-align: right;
+}
+.inv-figure b {
+  font-weight: 500;
+}
+.inv-figure i {
+  color: var(--muted-foreground);
+  font: 500 13px/1 var(--font-sans);
+  text-align: left;
+}
+.inv-figure.is-main b {
+  color: var(--foreground);
+  font-weight: 700;
 }
 .inv-empty {
   padding: 40px 12px;
@@ -541,19 +618,81 @@
   color: var(--foreground);
   font-size: 18px;
 }
-.inv-now {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  color: var(--muted-foreground);
+@media (max-width: 379px) {
+  /* no room for a name beside three figures: it takes its own line */
+  .is-stock .inv-name {
+    grid-column: 1 / -1;
+  }
+  .is-stock .inv-row > .is-main {
+    grid-column: 2;
+  }
+  .inv-level {
+    grid-row: 3;
+  }
 }
-.inv-now b {
-  color: var(--foreground);
-  font-size: 28px;
+/* the panel of an insumo */
+.inv-panel {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.inv-panel :is(input, select):disabled {
+  opacity: 0.6;
+}
+.inv-panel select {
+  padding-right: 8px;
+}
+.inv-panel .inv-pair .inv-unit input {
+  width: 100%;
+}
+.inv-panel :is(input, select) {
+  scroll-margin: 40px; /* its label comes with it */
+}
+.inv-use {
+  justify-self: start;
+  align-self: flex-start;
+  max-width: 100%;
+}
+.inv-panel > .inv-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.inv-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+}
+.inv-facts dt {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.inv-facts dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
   font-weight: 600;
 }
-.inv-now .inv-badge {
-  align-self: center;
+.inv-facts .inv-figure b {
+  font-size: 24px;
+}
+.inv-panel .inv-more {
+  margin: 0;
+}
+.inv-panel .inv-more + .inv-more {
+  margin-top: -14px;
+}
+.inv-panel .inv-more summary {
+  padding: 0;
+}
+.inv-more-body {
+  display: grid;
+  gap: 20px;
+  padding: 8px 0;
 }
 .inv-note {
   padding: 12px 14px;
@@ -944,6 +1083,39 @@
     min-height: 58px;
     padding: 0 12px;
   }
+  .inventory .is-stock :is(.inv-cols, .inv-row) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 110px 100px 100px;
+    gap: 16px;
+    padding-inline: 12px;
+  }
+  .inventory .is-stock .inv-cols {
+    background: var(--card);
+  }
+  .is-stock .inv-cols > :first-child {
+    grid-column: 1 / 3;
+  }
+  .is-stock :is(.inv-name, .inv-level, .inv-figure) {
+    grid-row: 1;
+  }
+  .inv-level {
+    grid-column: 2;
+  }
+  .inv-level > .grow-bar {
+    --grow-height: 14px;
+  }
+  /* said one by one: a row with no bar keeps its columns */
+  .is-stock .inv-figure.is-main {
+    grid-column: 3;
+  }
+  .is-stock .inv-figure:nth-last-child(3) {
+    grid-column: 4;
+  }
+  .is-stock .inv-figure:last-child {
+    grid-column: 5;
+  }
+  .inv-row > .inv-figure {
+    font-size: 15px;
+  }
   .inventory .inv-cols {
     position: sticky;
     top: -28px;
@@ -1033,26 +1205,4 @@
     flex: 1 1 200px;
     align-self: center;
   }
-}
-
-/* the way to the suggested order */
-.inventory .inv-order {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-height: 56px;
-  margin-top: 12px;
-  padding: 10px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-.inventory .inv-order:hover {
-  background: var(--accent);
 }
