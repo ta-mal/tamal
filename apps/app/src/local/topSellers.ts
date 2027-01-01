@@ -74,9 +74,9 @@ const NEW_TODAY_MAX = 3;
 
 /**
  * TM-2248 (waiter loop r146, proposed, recommended default): a dish with no sale in the 14 days
- * before today (a new dish, tonight's special) that has sold today goes at the end of the tab, the
- * one sold most today first, so it is one tap from its second ring on. The dishes ranked by the
- * 14 days keep their order (#1770); the new ones take at most three of the tab's places.
+ * before today (a new dish, tonight's special) that has sold today goes in the last places of the
+ * tab's 12, the one sold most today first, so it is one tap from its second ring on. The dishes
+ * ranked by the 14 days keep their order (#1770); the new ones take at most three places.
  */
 function withNewToday(history: string[], everSold: string[], today: string[]): string[] {
   const known = new Set(everSold);
