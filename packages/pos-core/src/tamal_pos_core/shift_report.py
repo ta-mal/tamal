@@ -93,6 +93,7 @@ from tamal_pos_core.change_fix import change_fix_rows
 from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
 from tamal_pos_core.corte_discounts import discount_items, reason_totals
 from tamal_pos_core.dish_refund import tip_refunded_at
+from tamal_pos_core.float_fix import standing_correction
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
 from tamal_pos_core.open_orders import (
@@ -433,6 +434,10 @@ def shift_report(
     if shift.close is not None:
         people.add(shift.close.by)
     people |= recount_people(shift)  # #175: who counted again, and who allowed it
+    # TM-2258: the correction the float that stands comes from, and who made and allowed it
+    float_fix = standing_correction(shift)
+    if float_fix is not None:
+        people |= {float_fix.by, *filter(None, [float_fix.authorized_by])}
     strays = stray_payments(shift, ours, set(known))
     after = _after_close(shift, sold, taken, known, week, review_ids)
     into_closed = _paid_into_closed(shift, taken, known, week, review_ids)
@@ -580,6 +585,8 @@ def shift_report(
         safe_drops=drops,
         safe_drops_over=safe_drops_over(drops, expected),
         opening_float=standing_float(shift),
+        float_correction=float_fix,
+        float_corrected_from=None if float_fix is None else shift.opening_float,
         expected_cash=expected,
         counted_cash=count,
         difference=None if count is None else max(-MAX_CENTS, min(MAX_CENTS, count - expected)),

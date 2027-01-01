@@ -2,6 +2,7 @@ import type {
   CashMovement,
   Centavos,
   DishRefund,
+  FloatCorrection,
   Order,
   OrderEvent,
   Payment,
@@ -94,9 +95,24 @@ function maxBy<T>(items: readonly T[], key: (item: T) => Key): T | undefined {
   return best;
 }
 
-/** The opening float that stands: a person's resolution, else the shift's. */
+/**
+ * The correction of the opening float that stands (TM-2258, "fondo-corregir"): with no
+ * resolution, the latest correction with no flags of its own, by `at` (the instant), then id as
+ * text, as the server's `tamal_pos_core.standing_float`. Null: a resolution stands, or none does.
+ */
+export function standingCorrection(shift: Shift): FloatCorrection | null {
+  if (shift.resolution != null) return null;
+  const standing = (shift.float_corrections ?? []).filter((c) => (c.flags ?? []).length === 0);
+  return maxBy(standing, (c) => [ms(c.at), c.id]) ?? null;
+}
+
+/**
+ * The opening float that stands: a person's resolution, else the correction that stands
+ * (TM-2258), else the shift's own (which never changes once opened).
+ */
 export function standingFloat(shift: Shift): Centavos {
-  return shift.resolution == null ? shift.opening_float : shift.resolution.opening_float;
+  if (shift.resolution != null) return shift.resolution.opening_float;
+  return standingCorrection(shift)?.opening_float ?? shift.opening_float;
 }
 
 /**

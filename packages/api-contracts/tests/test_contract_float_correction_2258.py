@@ -129,7 +129,7 @@ def test_the_managers_pin_signs_the_shift_the_id_the_person_the_amount_and_the_r
         str(FIX),
         str(CASHIER),
         "50000",
-        pin.b64("Error de captura".encode()),
+        pin.b64(b"Error de captura"),
     ]
     for change in (
         {"opening_float": 5_000},

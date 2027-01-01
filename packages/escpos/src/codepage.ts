@@ -53,6 +53,7 @@ const FALLBACKS: Readonly<Record<string, string>> = {
   '–': '-',
   '—': '-',
   '…': '...',
+  '→': '->', // TM-2258: "Fondo corregido: $50.00 → $500.00"
   '•': '*',
   '·': '.',
   '×': 'x',

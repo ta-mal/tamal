@@ -578,8 +578,22 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     rule(),
     text(paper.shift.drawer, { bold: true }),
     row(paper.shift.openingFloat, formatCentavos(report.opening_float)),
-    row(paper.shift.expected, formatCentavos(report.expected_cash)),
   );
+  // TM-2258: the correction the float that stands comes from, with the float as opened
+  const fix = report.float_correction;
+  if (fix != null && report.float_corrected_from != null) {
+    blocks.push(
+      text(
+        paper.shift.floatCorrected(
+          formatCentavos(report.float_corrected_from),
+          formatCentavos(fix.opening_float),
+          report.staff_names[fix.by] ?? '?',
+          fix.reason,
+        ),
+      ),
+    );
+  }
+  blocks.push(row(paper.shift.expected, formatCentavos(report.expected_cash)));
   if (report.counted_cash !== undefined && report.counted_cash !== null) {
     blocks.push(row(paper.shift.counted, formatCentavos(report.counted_cash)));
   }

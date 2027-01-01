@@ -76,6 +76,8 @@ from tamal_pos_core.flags import (
     state_flags_of_order,
     state_flags_of_shift,
 )
+from tamal_pos_core.float_fix import correction_flags, judged, typed_by_id
+from tamal_pos_core.float_fix import shift_flags as float_fix_flags
 from tamal_pos_core.fold_receipts import FoldReceipts
 from tamal_pos_core.held_voids import held_voids_kept
 from tamal_pos_core.identity import (
@@ -864,6 +866,7 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     held = stored
     # #175: a manager's proof of a recount signs its reason as the tablet sent it
     typed_close = pushed.close
+    typed_fixes = typed_by_id(pushed.float_corrections)  # TM-2258: the same of a correction
     pushed, redacted = redact_shift_texts(pushed)
     if stored is not None:
         stored, held_one = redact_shift_texts(stored)
@@ -912,9 +915,11 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         # A close that says it was summed from a float the shift never had (not the opening's,
         # not another device's opening, not a clearance's) is stored and flagged too (#841).
         # Only the latest clearance is kept, so an older one a device pulled can be flagged
-        # here; a person looks, and clears it.
+        # here; a person looks, and clears it. TM-2258: a corrected float, held or in this push,
+        # is one the shift had.
         foreign_float = sent_close.opening_float is not None and sent_close.opening_float not in {
             pushed.opening_float,
+            *(c.opening_float for c in pushed.float_corrections),
             *(() if stored is None else floats_the_shift_had(stored)),
         }
         if (wrong or foreign_float or not sent_close.counted) and (
@@ -934,6 +939,19 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         merged = _merge_stored_shift(
             stored, pushed, ctx, flags, reset_close=reset_close, typed_close=typed_close
         )
+    # TM-2258 ("fondo-corregir"): the corrections of the float, added by id; the held ones stay as
+    # stored, each new one is judged here, once, with the pushing device's sessions and proofs.
+    fixes, over_cap = judged(
+        [] if stored is None else stored.float_corrections,
+        pushed.float_corrections,
+        lambda fix: correction_flags(
+            pushed.id, fix, ctx, lambda acts: _unproven(acts, ctx), typed_fixes.get(fix.id)
+        ),
+    )
+    if over_cap:
+        flags.add(SyncFlag.permission_missing)
+    merged = merged.model_copy(update={"float_corrections": fixes})
+    flags |= float_fix_flags(merged)
     flags |= state_flags_of_shift(merged, ctx)
     # #175 (proposed, "recontar-pin"): a recount by the closer that no other manager allowed
     if ctx.staff is not None and unapproved_recount(merged, ctx.staff):

@@ -341,6 +341,11 @@ export function redactShiftTexts(shift: Shift): Shift {
     const resolution = field(shift.resolution, 'reason');
     if (resolution !== shift.resolution) out = { ...out, resolution };
   }
+  // TM-2258: a correction's "Otro" reason is typed text too (its proof signed it before this)
+  if (shift.float_corrections !== undefined) {
+    const values = each(shift.float_corrections, (c) => field(c, 'reason'));
+    if (values !== shift.float_corrections) out = { ...out, float_corrections: [...values] };
+  }
   return out;
 }
 

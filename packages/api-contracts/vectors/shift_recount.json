@@ -38,7 +38,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -447,7 +448,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -674,7 +676,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -690,7 +693,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -1008,7 +1012,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -1433,7 +1438,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [

@@ -2638,6 +2638,30 @@ export const S = {
         by: (name: string, date: string, time: string) => `Abrió ${name} el ${date} a las ${time}`,
         at: (date: string, time: string) => `Turno abierto el ${date} a las ${time}`,
       },
+      // DECISION (proposed wording, 2027-01-01, TM-2258 "fondo-corregir", waiter loop r151): an
+      // empty float field says the float may be $0 (it is no "mayor que cero" amount)
+      floatEmpty: 'Escribe el fondo (puede ser $0)',
+      // TM-2258: a mistyped opening float is corrected on Caja, never with a cash movement. Who
+      // may reopen reads "Corregir" beside the float; a cashier (blind count, #1666) "Corregir
+      // fondo" under the opening line and, once corrected, no amount: only who allowed it.
+      floatFix: 'Corregir',
+      floatFixBlind: 'Corregir fondo',
+      floatFixTitle: 'Corregir fondo',
+      floatFixHint: 'Escribe el fondo que de verdad dejaste en el cajón al abrir.',
+      floatFixed: (amount: string, before: string, name: string | null) =>
+        name === null
+          ? `${amount} (antes ${before})`
+          : `${amount} (antes ${before}, corrigió ${name})`,
+      floatFixedBlind: (name: string | null) =>
+        name === null ? 'Fondo corregido' : `Fondo corregido · autorizó ${name}`,
+      floatFixReasons: ['Error de captura', 'Otro'] as const,
+      floatFixOther: 'Por qué',
+      floatFixOtherPlaceholder: 'Por ejemplo: se contó mal el cajón',
+      floatFixChoose:
+        'Escribe el fondo, elige el motivo y elige quién autoriza para escribir el PIN.',
+      floatFixTypePin: (name: string) => pinAsk(name, 'para corregir el fondo'),
+      floatFixNoApprovers:
+        'Ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que corrija el fondo.',
       // "ayer" and "hace N días" count calendar days, as the date beside them; a drawer of the
       // day before opened after midnight (before the cutoff) has today's date
       stale: (calendarDays: number, date: string, time: string) =>
@@ -2942,6 +2966,9 @@ export const S = {
       reason_required: 'Elige el motivo.',
       nothing_to_correct: 'Ese ya es el monto que quedó registrado.',
       shift_closed: 'Este turno ya está cerrado.',
+      // TM-2258: Caja hides "Corregir" at the limit; only a second tablet's race gets here
+      float_corrections_full:
+        'Este turno ya tiene 20 correcciones del fondo. Pide a un gerente que lo revise en el corte.',
       count_required: 'Cuenta el efectivo antes de cerrar.',
       shift_not_closed: 'Este turno todavía está abierto.',
       // DECISION (proposed, 2026-12-15, #175): a recount waits until the server has the close it follows.

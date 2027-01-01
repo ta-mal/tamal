@@ -425,6 +425,66 @@ export async function proveRecountAuthorization(
   }
 }
 
+/** What a float correction proof signs besides the shift (TM-2258). */
+export interface FloatCorrectionSigned {
+  /** The correction's id (`FloatCorrection.id`), made on the device. */
+  correctionId: string;
+  /** The person who typed it (`FloatCorrection.by`). */
+  by: string;
+  /** The right opening float, in centavos. */
+  openingFloat: number;
+  /** Why (`FloatCorrection.reason`), as typed or picked, before any redaction. */
+  reason: string;
+}
+
+/**
+ * What a manager's PIN allows for a correction of the opening float (TM-2258, "fondo-corregir",
+ * `tamal_contracts.pin.float_correction_authorization_message`): the shift, the correction, who
+ * typed it, the amount in centavos and the reason (the base64 of its UTF-8), the device that wrote
+ * it and the correction's `at`.
+ */
+export function floatCorrectionAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  shiftId: string,
+  atMs: number,
+  signed: FloatCorrectionSigned,
+): string {
+  return [
+    'tamal/pin-authorization/v2',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'shift_float_correction',
+    shiftId.toLowerCase(),
+    String(Math.floor(atMs)),
+    signed.correctionId.toLowerCase(),
+    signed.by.toLowerCase(),
+    String(signed.openingFloat),
+    toBase64(utf8(signed.reason)),
+  ].join('\n');
+}
+
+/** The proof of `floatCorrectionAuthorizationMessage`; zeroes `keys` when done, also on failure. */
+export async function proveFloatCorrectionAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  shiftId: string,
+  atMs: number,
+  signed: FloatCorrectionSigned,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(floatCorrectionAuthorizationMessage(staffId, deviceId, shiftId, atMs, signed)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
+
 /** A discount's kind and value (the contract's `Discount`, #847). */
 export type DiscountValue =
   // TM-2111: `cap`, the centavos a whole-bill percent a manager allowed takes at most

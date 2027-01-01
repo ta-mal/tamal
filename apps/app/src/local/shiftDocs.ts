@@ -72,6 +72,42 @@ export function openShift(input: OpenShiftInput, actor: Actor): Shift {
   };
 }
 
+/** TM-2258: `Shift.float_corrections` holds at most this many (`FLOAT_CORRECTIONS_MAX`). */
+export const FLOAT_CORRECTIONS_MAX = 20;
+
+export interface FloatFixInput {
+  /** The right opening float, in centavos (0 is a float). */
+  openingFloat: number;
+  /** Why, as typed or picked ("Error de captura"). */
+  reason: string;
+}
+
+/**
+ * TM-2258 ("fondo-corregir"): the open shift with one more correction of its opening float, a
+ * fact added by id (made here) and never rewritten; the shift's own `opening_float` stays as
+ * opened. It is no cash movement: the corte sums from the float that stands (`standingFloat`).
+ * The caller puts the manager and proof on it when `actor.by` may not correct alone.
+ */
+export function correctFloat(shift: Shift, input: FloatFixInput, actor: Actor): Shift {
+  if (shift.status !== 'open') throw new PosError('shift_closed', 'the shift is closed already');
+  const float = cents(input.openingFloat, 'the opening float', 0);
+  const reason = cleanNote(input.reason);
+  if (reason === null) throw new PosError('invalid', 'a correction says why');
+  const held = shift.float_corrections ?? [];
+  if (held.length >= FLOAT_CORRECTIONS_MAX) {
+    throw new PosError('float_corrections_full', 'this shift has all the corrections it may hold');
+  }
+  const at = iso(actor.now);
+  return {
+    ...shift,
+    updated_at: at,
+    float_corrections: [
+      ...held,
+      { id: uuidv7(actor.now), at, by: actor.by, opening_float: float, reason, flags: [] },
+    ],
+  };
+}
+
 export interface MovementInput {
   shiftId: string;
   /** #1502: `write_off` only with `fromStaffId` and `fromShiftId` (`WRITE_OFF_REASONS`). */

@@ -15,6 +15,7 @@ import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
 import {
   type PinKeys,
   proveCashMovementAuthorization,
+  proveFloatCorrectionAuthorization,
   proveRecountAuthorization,
 } from '../pin/pinCrypto';
 import { closerOf, recountNeedsManager } from './recountPin';
@@ -22,7 +23,9 @@ import { type Actor, PosError } from './orderDocs';
 import { readState, serially, writable } from './orderStore';
 import {
   closeShift,
+  correctFloat,
   correctMovement,
+  type FloatFixInput,
   handInReceipts,
   type MovementInput,
   openShift,
@@ -266,6 +269,13 @@ export interface ShiftCommands {
       approval?: CashApproval;
     },
   ): Promise<CashMovement>;
+  /**
+   * TM-2258 ("fondo-corregir"): corrects this tablet's open shift's mistyped opening float, a
+   * fact on the shift (`float_corrections`), never a cash movement. A person who may reopen
+   * (`pos.reopen`) corrects alone; anyone else with a manager's PIN (`approval`), whose proof
+   * signs this very correction. The key is zeroed whatever happens.
+   */
+  correctFloat(input: FloatFixInput & { approval?: CashApproval }): Promise<Shift>;
   /** Closes this tablet's shift with the counted drawer. The difference is saved, not shown here. */
   close(input: { counted: readonly DenominationCount[]; note: string | null }): Promise<Shift>;
   /**
@@ -1104,6 +1114,44 @@ export function createShiftCommands(
           approval?.keys.proofKey.fill(0);
         }
       }),
+
+    correctFloat: ({ approval, ...input }) =>
+      onOpenShift(
+        'pos.reopen',
+        async (db, shift, actor, allowedBy) => {
+          // Validated first: no proof is made for a correction that will be refused
+          let fixed = correctFloat(shift, input, actor);
+          const all = fixed.float_corrections ?? [];
+          const made = all[all.length - 1];
+          if (allowedBy !== null && made !== undefined) {
+            // the proof signs the correction as made: its instant, id, person, amount and the
+            // reason as typed (before #912's masking, which `saveShift` does)
+            const proof = await proveFloatCorrectionAuthorization(
+              allowedBy.keys,
+              allowedBy.staffId,
+              actor.deviceId,
+              fixed.id,
+              Date.parse(made.at),
+              {
+                correctionId: made.id,
+                by: made.by,
+                openingFloat: made.opening_float,
+                reason: made.reason,
+              },
+            );
+            const signed = {
+              ...made,
+              authorized_by: allowedBy.staffId,
+              authorization_proof: proof,
+            };
+            fixed = { ...fixed, float_corrections: [...all.slice(0, -1), signed] };
+          }
+          await db.batch(saveShift(fixed, actor.now));
+          notifyWrite();
+          return fixed;
+        },
+        approval,
+      ),
 
     close: (input) =>
       onOpenShift('pos.shift', async (db, shift, actor) => {

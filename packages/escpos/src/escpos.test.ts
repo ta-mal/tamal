@@ -89,6 +89,14 @@ describe('encodeText', () => {
     const out = decodePc850([...encodeText('“Hola” — 🌮', 'cp850')]);
     expect(out).toBe('"Hola" - ?');
   });
+
+  it('prints an arrow as "->" (TM-2258: "Fondo corregido: $50.00 → $500.00")', () => {
+    for (const page of ['cp850', 'cp858', 'cp1252', 'ascii'] as const) {
+      expect(String.fromCharCode(...encodeText('$50.00 → $500.00', page))).toBe(
+        '$50.00 -> $500.00',
+      );
+    }
+  });
 });
 
 describe('wrapText', () => {

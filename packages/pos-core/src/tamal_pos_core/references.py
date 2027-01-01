@@ -424,8 +424,8 @@ def _received_texts(value: ShiftReceived | None) -> tuple[ShiftReceived | None, 
 
 def redact_shift_texts(shift: Shift) -> tuple[Shift, bool]:
     """The shift with its free texts redacted (#912), and whether anything changed: the close's
-    note and recount reason, the same in every value of `received` and in `recount`, and the
-    reason of the resolution."""
+    note and recount reason, the same in every value of `received` and in `recount`, the reason
+    of the resolution, and each float correction's reason (TM-2258)."""
     changes: dict[str, object] = {}
     close, hit_close = _close_texts(shift.close)
     if hit_close:
@@ -440,6 +440,10 @@ def redact_shift_texts(shift: Shift) -> tuple[Shift, bool]:
         resolution, hit_resolution = _label_of(shift.resolution, "reason")
         if hit_resolution:
             changes["resolution"] = resolution
+    # TM-2258: each correction's reason (the manager's proof signs it as typed: `merge_shift`)
+    fixes = [_label_of(c, "reason") for c in shift.float_corrections]
+    if any(hit for _, hit in fixes):
+        changes["float_corrections"] = [c for c, _ in fixes]
     if not changes:
         return shift, False
     return shift.model_copy(update=changes), True
