@@ -221,6 +221,12 @@ export interface DeskTipsOwed {
 export interface CashApproval {
   staffId: string;
   keys: PinKeys;
+  /**
+   * TM-2264 (recount only): the closer allows her own, as the only one here with a PIN who may
+   * reopen. The PINs live in the tablet's vault, not in its database, so the sheet that knows
+   * them says so; the server decides again from its own records (`needs_second_manager`).
+   */
+  alone?: boolean;
 }
 
 export interface ShiftCommands {
@@ -295,6 +301,9 @@ async function can(db: LocalDb, staffId: string, permission: string): Promise<vo
   }
 }
 
+/** TM-2264: the push code of a self-allowed recount the server refused (`PushRejection`). */
+const SECOND_MANAGER = 'needs_second_manager';
+
 /** This tablet's open shift of the location it is paired to; the latest when there are several. */
 async function myShift(db: LocalDb, deviceId: string): Promise<Shift | null> {
   const rows = await db.query(
@@ -331,11 +340,13 @@ export async function readLastClosedShift(db: LocalDb, deviceId: string): Promis
 export async function readRecountBlock(
   db: LocalDb,
   shiftId: string,
-): Promise<'shift_unsent' | 'shift_refused' | 'shift_misplaced' | null> {
+): Promise<'shift_unsent' | 'shift_refused' | 'shift_misplaced' | 'recount_refused_second' | null> {
   const [row] = await db.query(`SELECT refused, misplaced FROM shift_pending WHERE shift_id = ?`, [
     shiftId,
   ]);
   if (row === undefined) return null;
+  // TM-2264: the server found another manager with a PIN here and kept the first count
+  if (String(row.refused ?? '').startsWith(`${SECOND_MANAGER}:`)) return 'recount_refused_second';
   if (row.refused != null) return 'shift_refused';
   return row.misplaced == null ? 'shift_unsent' : 'shift_misplaced';
 }
@@ -930,7 +941,10 @@ export function createShiftCommands(
       } catch {
         throw new PosError('approver_not_allowed', 'that person may not allow this');
       }
-      if (approver.staffId === closer) {
+      // TM-2264 (proposed, "recuento-marcado"): the closer (who may reopen: checked above) allows
+      // her own only as the only one here with a PIN who may, as the sheet that knows the PINs
+      // says (`recountAlone`); the server checks that again from its own records
+      if (approver.staffId === closer && approver.alone !== true) {
         throw new PosError('approver_not_allowed', 'the closer does not allow their own recount');
       }
     }
@@ -967,6 +981,9 @@ export function createShiftCommands(
     const blocked = await readRecountBlock(db, shiftId);
     // #1105: these two texts also say "ask a manager"; a person who may reopen gets their own.
     const suffix = staff.permissions.includes('pos.reopen') ? '_manager' : '';
+    if (blocked === 'recount_refused_second') {
+      throw new PosError(blocked, 'the server found another manager who must allow the recount');
+    }
     if (blocked === 'shift_refused') {
       // A refused row is never sent again: waiting would not help.
       throw new PosError(`shift_refused${suffix}`, 'the server refused this shift');

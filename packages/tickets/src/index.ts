@@ -35,7 +35,7 @@ export {
   formatRate,
 } from './format';
 export { type KitchenTicketInput, kitchenTicket } from './kitchen';
-export { firstCount, recountPeople, recountsOf } from './recounts';
+export { firstCount, recountedAlone, recountPeople, recountsOf } from './recounts';
 export { type ShiftReportInput, shiftReportTicket } from './shiftReport';
 export { oneLine, reversalReason } from './shiftReportCases';
 export { billOf, discountValue } from './shiftReportDiscounts';

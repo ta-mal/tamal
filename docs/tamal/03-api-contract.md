@@ -2158,6 +2158,16 @@ The details:
      `permission_missing` besides its hold.
      `tamal_pos_core.recount_pin`, the tablet's `recountPin.ts`, vectors `recount_pin.json`; the
      corte prints the first count beside each recount, with who allowed it and when.
+   - **The only manager allows her own** (TM-2264, proposed, recommended default
+     "recuento-marcado"): a closer who holds `pos.reopen` may name herself in
+     `close.authorized_by` (with her own PIN proof of the recount, as above) when the server's own
+     staff records, as the push arrives, show no other active person of the location with a PIN
+     who holds `pos.reopen` (vectors: `self_approved`). It then stands like an approved one, and
+     the corte prints "Recontado sin segundo gerente · <name>". Self-allowed otherwise (another
+     such person exists, the closer may not reopen, or the server cannot tell who has a PIN), the
+     pushed shift is `rejected` with code `needs_second_manager` before anything of it is stored:
+     a manager's act that has not happened yet, not a sale (5.2). A close the server already holds
+     was judged when it arrived and is never refused or flagged later.
    - **Known limits of a recount** (#1030, proposed; not fixed, written so nobody counts on
      more): (1) cash a tablet only receives after a recount, stamped before it (a payment
      another device pushed late), is not added by that tablet to its expected cash; the
@@ -2272,6 +2282,7 @@ A `rejected` result says why twice: `code` for the app, `message` for a develope
 | `wrong_location` | The document, the push itself, or the shift a cash movement points at belongs to another location; or the id is already another location's document. | Nothing to retry. The device is paired to another place than its data says: report it. |
 | `wrong_device` | The push names another device than the one whose token sent it, or a PIN session says it is another device's. | Nothing to retry: a bug, or a copied database. Report it. |
 | `out_of_range` | An amount, or a number the merge would give a check, is beyond what the contract can carry (section 4). | Nothing to retry: show the document to a person. |
+| `needs_second_manager` | TM-2264: the shift's new close is the closer's recount allowed by herself, and the server's staff records show another active person of the location with a PIN who may reopen, or the closer may not reopen (section 5.1 rule 6). Nothing of the shift is stored; the first count stands. | Keep the first count and say so: another manager must allow the recount. |
 | `invalid` | The document does not pass the contract's models (a closed order without `closed_at`, blank text, two checks with one `seq`, an unknown field, a fact outside its limit). `message` lists the failing fields and the rule each broke; it may name ids and field names the device sent, never free-text values such as names or notes. | Nothing to retry: show the document to a person, and report it (a bug in the client). |
 
 `code` is `null` on every result that is not `rejected`.
@@ -2282,7 +2293,8 @@ already belongs to another location's document, the push itself names another lo
 another device than the token's (then every document in it is rejected), a cash movement's
 shift is another location's, or its
 amounts (or the number the merge would give one of its checks) are beyond what the contract
-can carry. (Payments or lines each inside the cap that together pass it are no such case: the order is stored with `paid`, `tip`, `total`, `tax`, `discount` and `gross` at 2^53 - 1 centavos and flagged `totals_mismatch`, since v0.54.3, #972 and v0.54.4, #975; `due` follows from `total` and `paid`.) The same answer is given when the stored document is outside the limits of
+can carry; and for one manager's act that is not a sale, a closer's recount allowed by herself
+while she is not the location's only manager with a PIN (`needs_second_manager`, TM-2264). (Payments or lines each inside the cap that together pass it are no such case: the order is stored with `paid`, `tip`, `total`, `tax`, `discount` and `gross` at 2^53 - 1 centavos and flagged `totals_mismatch`, since v0.54.3, #972 and v0.54.4, #975; `due` follows from `total` and `paid`.) The same answer is given when the stored document is outside the limits of
 section 4, which only a document stored before those limits can be, or when the stored document
 is of a kind the server's API does not know yet (a database upgrade that landed first).
 

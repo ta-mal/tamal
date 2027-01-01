@@ -7,7 +7,7 @@ import { recountAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import { applySnapshot } from './apply';
 import { ANA, id, snapshotOf } from './fixtures.testing';
 import { firstCount } from './recountPin';
-import { createShiftCommands } from './shiftStore';
+import { createShiftCommands, readRecountBlock } from './shiftStore';
 
 // #175 (proposed, "recontar-pin"): once the closer has seen "Debía haber" and the difference, a
 // new count needs another manager's PIN on the spot; the server checks it, and the tablet asks
@@ -42,11 +42,14 @@ async function hmac(key: Uint8Array<ArrayBuffer>, text: string): Promise<string>
   return toBase64(new Uint8Array(await crypto.subtle.sign('HMAC', k, utf8(text))));
 }
 
-async function closedBy(closer: PosStaff) {
+async function closedBy(
+  closer: PosStaff,
+  staff: readonly PosStaff[] = [ANA, BETO, MAYA, LUIS, CARLA],
+) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
-  await applySnapshot(db, snapshotOf({ staff: [ANA, BETO, MAYA, LUIS, CARLA], open_orders: [] }));
+  await applySnapshot(db, snapshotOf({ staff: [...staff], open_orders: [] }));
   let now = Date.parse('2026-12-26T21:00:00Z');
   const as = (who: PosStaff) =>
     createShiftCommands(
@@ -62,7 +65,7 @@ async function closedBy(closer: PosStaff) {
     const [row] = await db.query(`SELECT doc FROM pos_shift WHERE id = ?`, [closed.id]);
     return JSON.parse(String(row?.doc)) as Shift;
   };
-  return { as, closed, docOf };
+  return { as, closed, docOf, db };
 }
 
 describe("the closer's recount needs another manager's PIN (#175)", () => {
@@ -130,6 +133,43 @@ describe("the closer's recount needs another manager's PIN (#175)", () => {
         approval: { staffId: CARLA.id, keys: keysOf() },
       }),
     ).rejects.toMatchObject({ code: 'approver_not_allowed' });
+  });
+
+  // TM-2264 (proposed, "recuento-marcado"): the only manager with a PIN here uses her own
+  it('the only manager with a PIN on this tablet saves her own recount with her own PIN', async () => {
+    const alone = await closedBy(MAYA, [ANA, BETO, MAYA, CARLA, { ...LUIS, pin: null }]);
+    const keys = keysOf();
+    const again = await alone.as(MAYA).recount(alone.closed.id, {
+      counted: AGAIN,
+      reason: REASON,
+      // the sheet knows the PINs (the tablet's vault): it says she is alone (`recountAlone`)
+      approval: { staffId: MAYA.id, keys, alone: true },
+    });
+    expect(again.close).toMatchObject({
+      by: MAYA.id,
+      authorized_by: MAYA.id,
+      counted_cash: 100000,
+    });
+    expect(again.close).not.toHaveProperty('alone');
+    expect(keys.proofKey.every((byte) => byte === 0)).toBe(true);
+    // a cashier alone with no manager never allows her own
+    const cashier = await closedBy(BETO, [ANA, BETO, CARLA]);
+    await expect(
+      cashier.as(BETO).recount(cashier.closed.id, {
+        counted: AGAIN,
+        reason: REASON,
+        approval: { staffId: BETO.id, keys: keysOf(), alone: true },
+      }),
+    ).rejects.toMatchObject({ code: 'approver_not_allowed' });
+  });
+
+  it('says in its own words that the server found a second manager and kept the first count', async () => {
+    const { db, closed } = await closedBy(MAYA);
+    await db.query(
+      `INSERT INTO shift_pending (shift_id, rev, queued_at, refused) VALUES (?, 2, 0, ?)`,
+      [closed.id, 'needs_second_manager: the closer allowed her own recount'],
+    );
+    expect(await readRecountBlock(db, closed.id)).toBe('recount_refused_second');
   });
 
   it("a manager counting another person's shift needs no second PIN, as before", async () => {

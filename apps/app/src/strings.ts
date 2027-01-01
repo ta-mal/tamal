@@ -2945,6 +2945,16 @@ export const S = {
       recountTypePin: (name: string) => pinAsk(name, 'para autorizar el nuevo conteo'),
       recountNoApprovers:
         'Ningún otro gerente con PIN puede autorizarlo desde esta tablet. Tu primer conteo queda guardado; pide a un gerente que revise el turno.',
+      // DECISION (proposed, recommended default "recuento-marcado", TM-2264, blind loop r152): with
+      // no other manager with a PIN here, the closer who may reopen saves it with her own PIN; the
+      // corte says "Recontado sin segundo gerente" and the owner sees it in Alertas
+      recountAloneNote:
+        'Ya viste lo que debía haber. No hay otro gerente con PIN aquí: guarda el nuevo conteo con tu propio PIN. El corte dirá "Recontado sin segundo gerente" y el dueño lo verá en Alertas.',
+      recountAloneChoose: 'Cuenta el cajón, di por qué y toca tu nombre para escribir tu PIN.',
+      recountAloneTypePin: (name: string) => pinAsk(name, 'para guardar tu nuevo conteo'),
+      // TM-2264: on the corte, beside the disabled "Volver a contar el cajón", before any counting
+      recountNobody:
+        'No se puede cambiar tu conteo desde esta tablet: ningún gerente con PIN puede autorizarlo.',
       noNetwork: 'Se guarda en esta tablet.',
     },
     errors: {
@@ -3015,6 +3025,10 @@ export const S = {
       // DECISION (proposed, 2026-12-26, #175 "recontar-pin")
       recount_needs_manager:
         'Ya viste lo que debía haber: otro gerente debe autorizar el nuevo conteo con su PIN.',
+      // DECISION (proposed, "recuento-marcado", TM-2264): the server knows another manager with a
+      // PIN at this location that the tablet did not, and kept the first count
+      recount_refused_second:
+        'El servidor no guardó tu nuevo conteo: en este local hay otro gerente con PIN. Tu primer conteo queda en el corte; pide a ese gerente que lo revise.',
       item_unavailable: 'Ese platillo está agotado.',
       // DECISION (proposed, 2026-12-29, #2131): an archived dish is "ya no está en el menú".
       item_archived: 'Ese platillo ya no está en el menú.',

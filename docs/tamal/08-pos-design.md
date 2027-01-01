@@ -1018,6 +1018,16 @@ says "Ya viste lo que debía haber…", has no save button, and the manager's la
 the new one with who allowed it and when. A manager counting another person's shift needs no PIN.
 Entry in `docs/decisions/pos-sync.md` ("The closer's recount needs another manager's PIN").
 
+Note, proposed (TM-2264 "recuento-marcado", 2027-01-01, blind loop r152, recommended default; ERMO
+did not answer): the sheet says who can authorize at its top, above the denomination rows. When no
+OTHER active person of the location with a PIN may reopen, a closer who may reopen saves her
+recount with her own PIN ("No hay otro gerente con PIN aquí: guarda el nuevo conteo con tu propio
+PIN…"; open, count, why, her name, 4 digits); the corte prints "Recontado sin segundo gerente ·
+Marisol" and Alertas lists it for the owner. The server decides "no second manager" from its own
+staff records and refuses a self-allowed recount otherwise, before storing it. With nobody at all
+who can (a cashier alone), "Volver a contar el cajón" is off with the reason beside it and the
+sheet shows no rows. Entry `docs/decisions/entries/pos-sync/TM-2264.md`.
+
 Note, proposed (#1669 "retiro-contado", 2026-12-26, recommended default that keeps the blind count
 above): a cashier's drop sheet has no **Todo menos fondo**: "Cuenta lo que sacas y elige o escribe
 esa cantidad.", then a chip or Otro monto and **Confirmar** (3 taps), so the drop is what reached

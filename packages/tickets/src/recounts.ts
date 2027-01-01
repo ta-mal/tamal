@@ -41,6 +41,19 @@ export function recountsOf(shift: Shift): ShiftClose[] {
   return found.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
+/**
+ * TM-2264 (proposed, recommended default "recuento-marcado"): the recounts by the person who closed
+ * the shift that she allowed herself, as the only manager with a PIN at the location (the server
+ * stores one only after checking that from its own staff records). The corte prints "Recontado sin
+ * segundo gerente · <name>" and Alertas lists them. The server's twin is
+ * `tamal_pos_core.recount_pin.recounted_alone`.
+ */
+export function recountedAlone(shift: Shift): ShiftClose[] {
+  const closer = firstCount(shift)?.by ?? shift.close?.by;
+  if (closer === undefined) return [];
+  return recountsOf(shift).filter((c) => c.by === closer && c.authorized_by === c.by);
+}
+
 /** Who the corte names for the recounts: each one's person and who allowed it. */
 export function recountPeople(shift: Shift): string[] {
   return recountsOf(shift).flatMap((c) =>
@@ -82,11 +95,15 @@ export function recountBlocks(
     const flags = shift.flags ?? [];
     const vouched =
       stands && !flags.includes('identity_unverified') && !flags.includes('permission_missing');
+    // TM-2264: the only manager with a PIN allowed her own recount
+    const alone = close.authorized_by === close.by && first !== null && close.by === first.by;
     const allowed =
       close.authorized_by != null
-        ? vouched
-          ? paper.shift.recountApproved(name(close.authorized_by), time)
-          : paper.shift.recountUnconfirmed(name(close.authorized_by))
+        ? alone && vouched
+          ? paper.shift.recountAlone(name(close.by))
+          : vouched
+            ? paper.shift.recountApproved(name(close.authorized_by), time)
+            : paper.shift.recountUnconfirmed(name(close.authorized_by))
         : first !== null && close.by === first.by
           ? paper.shift.recountNoPin
           : null;

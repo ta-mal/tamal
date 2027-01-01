@@ -1262,9 +1262,14 @@ class ShiftClose(Model):
         "person who closed the shift (the kept close's `by`), the manager who allowed it: "
         "someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the "
         "difference, so their recount stands only with it and its `authorization_proof`; one "
-        "without, or allowed by the closer or by someone who may not reopen, is stored, held "
-        "(`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, "
-        "a recount by a manager who did not close the shift, or one sent before v0.155.0.",
+        "without, or allowed by someone who may not reopen, is stored, held "
+        "(`sync_conflict`) and flagged `permission_missing`, never applied. Since TM-2264 "
+        '(proposed, "recuento-marcado"): the closer herself, when the server\'s staff records '
+        "show no other active person of the location with a PIN who may reopen and she may "
+        "reopen; the recount then stands and the corte says so. Allowed by herself otherwise, "
+        "the shift is refused `needs_second_manager` and nothing of it is stored. Null: not a "
+        "recount, a recount by a manager who did not close the shift, or one sent before "
+        "v0.155.0.",
     )
     authorization_proof: Proof | None = Field(
         default=None,
