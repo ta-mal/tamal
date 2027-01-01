@@ -1,6 +1,6 @@
 import { enter, lockTablet, pairByLink } from './helpers';
 import { expect, type Page, test } from './scoped';
-import { navigation, openTabletAs, places } from './shell-helpers';
+import { navigation, openTabletAs, places, openPlace } from './shell-helpers';
 
 /**
  * Inventario on a PIN tablet (#184), against the mock API. A PIN session only reads (#207) and
@@ -25,13 +25,25 @@ for (const [name, pin] of [
       if (r.url().includes('/v1/inventory/movements')) movements.push(r.url());
     });
     await openTabletAs(page, name, pin);
-    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
-    await expect(row(page, 'Aguacate Hass')).toHaveText(/Queda poco.*700 g/);
-    await expect(row(page, 'Piña')).toContainText('Para revisar');
+    await openPlace(page, 'Inventario');
+    await expect(row(page, 'Aguacate Hass')).toHaveText(/Bajo mínimo.*700 g.*3 kg.*8 kg/);
+    await expect(row(page, 'Piña')).toHaveText(/Por contar.*—/);
     const list = page.getByRole('list', { name: 'Insumos', exact: true });
     await expect(list).not.toContainText('$');
     await expect(list.getByRole('button')).toHaveCount(0);
-    for (const action of ['Llegó mercancía', 'Merma', 'Contar', 'Nuevo insumo', 'Recetas']) {
+    // it reads with the same filters
+    await page.getByRole('button', { name: /^Bajo mínimo/ }).click();
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    for (const action of [
+      'Pedir',
+      'Agregar',
+      'Compras',
+      'Merma',
+      'Contar',
+      'Nuevo insumo',
+      'Importar',
+      'Recetas',
+    ]) {
       await expect(page.getByRole('button', { name: action, exact: true })).toHaveCount(0);
     }
     expect(movements).toEqual([]);
@@ -53,7 +65,7 @@ test.describe('who gets the stock screen on a tablet (#185)', () => {
       await enter(page, name, pin);
       await expect(page.getByRole('heading', { name: `Hola, ${name}` })).toBeVisible();
       await me;
-      await expect.poll(() => places(page)).not.toContain('Inventario');
+      await expect.poll(() => places(page)).not.toContain('Negocio');
     });
   }
 
@@ -71,8 +83,8 @@ test.describe('who gets the stock screen on a tablet (#185)', () => {
     await enter(page, 'Chuy', '4444');
     await expect(page.getByRole('heading', { name: 'Hola, Chuy' })).toBeVisible();
     await me;
-    await expect.poll(() => places(page), { timeout: 15_000 }).toContain('Inventario');
-    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+    await expect.poll(() => places(page), { timeout: 15_000 }).toContain('Negocio');
+    await openPlace(page, 'Inventario');
     await expect(row(page, 'Aguacate Hass')).toBeVisible();
     const gone = await page.request.delete(`/v1/devices/${deviceId}`, {
       headers: { Authorization: 'Bearer mock-owner' },
@@ -83,9 +95,9 @@ test.describe('who gets the stock screen on a tablet (#185)', () => {
     const quick = { timeout: 3_000 };
     const nav = navigation(page);
     await nav
-      .getByRole('button', { name: 'Cocina' })
+      .getByRole('button', { name: 'Punto de venta' })
       .click(quick)
-      .then(() => nav.getByRole('button', { name: 'Inventario' }).click(quick))
+      .then(() => nav.getByRole('button', { name: 'Volver a administración' }).click(quick))
       .catch(() => undefined);
     // Not "¿Quién eres?" (a lock): the tablet is no longer paired.
     await expect(

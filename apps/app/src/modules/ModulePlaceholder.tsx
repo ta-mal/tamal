@@ -1,11 +1,11 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { S } from '../strings';
 import type { ModuleId, ModuleScreenProps } from './types';
 
 /**
  * What a module shows until its screens are built: its name, that it is being built, and what
- * each section the person may open will do. A module entry lists its sections beside the one
- * chosen (one pane on a phone, two from a tablet up); a POS entry is one section.
+ * each section the person may open will do. A module with several sections lists them above the one
+ * chosen; with one, only its screen.
  *
  * `built` holds the screens that exist, by section id: the pane shows that screen instead of
  * "not built yet".
@@ -27,17 +27,16 @@ export function ModulePlaceholder({
   glass?: boolean;
   /** Sections whose screen carries its own title (tabs): no card heading above it. */
   untitled?: readonly string[];
-  /** Modules whose one screen carries its own section tabs: no list of sections beside it. */
+  /** Modules whose one screen carries its own section tabs: no list of sections above it. */
   bare?: readonly ModuleId[];
 }) {
   const text = S.modules[moduleId];
   const single =
     sections.length === 1 &&
-    (moduleId === 'pos' || moduleId === 'printers' || moduleId === 'kitchen');
-  const noList = single || bare.includes(moduleId);
+    (['pos', 'printers', 'kitchen', 'floor', 'stations'] as ModuleId[]).includes(moduleId);
+  const noList = sections.length === 1 || bare.includes(moduleId);
   const title = single ? (text.sections[sections[0]?.id ?? '']?.label ?? text.label) : text.label;
-  const [chosen, setChosen] = useState(sections[0]?.id ?? '');
-  const section = sections.find((s) => s.id === (picked ?? chosen)) ?? sections[0];
+  const section = sections.find((s) => s.id === picked) ?? sections[0];
   const sectionText = section === undefined ? undefined : text.sections[section.id];
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
@@ -60,14 +59,9 @@ export function ModulePlaceholder({
         {/* #1432: a screen with one section is titled once; its lead would say the same words. */}
         {!single && <p className="module-lead">{text.description}</p>}
       </header>
-      <div
-        className={noList ? 'panes' : onSection ? 'panes has-list rail-owned' : 'panes has-list'}
-      >
+      <div className="panes">
         {!noList && (
-          <ul
-            className={onSection ? 'pane pane-list rail-owned' : 'pane pane-list'}
-            aria-label={S.shell.sectionsOf(text.label)}
-          >
+          <ul className="pane pane-list" aria-label={S.shell.sectionsOf(text.label)}>
             {sections.map((s) => (
               <li key={s.id}>
                 <button
@@ -75,7 +69,6 @@ export function ModulePlaceholder({
                   className="section-item"
                   aria-pressed={s.id === section?.id}
                   onClick={() => {
-                    setChosen(s.id);
                     onSection?.(s.id);
                   }}
                 >
