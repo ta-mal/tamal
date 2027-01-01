@@ -28,6 +28,7 @@ from pos_documents import (
     line,
     order,
     pin_session,
+    priced,
     uid,
     void,
 )
@@ -102,6 +103,37 @@ def test_a_join_that_brought_no_live_dish_is_no_join_under_the_discount() -> Non
     nothing under the discount (a void of an unsent line needs nobody)."""
     assert _flags(_joined(copy="none")) == []
     assert _flags(_joined(copy="voided")) == []
+
+
+def test_a_change_of_extras_on_a_joined_dish_keeps_the_join_held() -> None:
+    """#1831 with #2001: "Cambiar extras" on a sent copy (+ $1.00 of extras: no PIN, no
+    `pos.void`) is still the dish the join brought; it must not end the hold."""
+    sent = at(JOIN_T + 1)
+    copy = line(2, t=JOIN_T).model_copy(update={"sent_at": sent})
+    change = p.LineVoid(
+        at=at(JOIN_T + 2), by=WAITER, reason_code=p.CHANGE_EXTRAS_REASON, was_prepared=False
+    )
+    new = line(3, price=1100, t=JOIN_T + 2).model_copy(update={"sent_at": sent})
+    document = _joined()
+    document = priced(
+        document.model_copy(
+            update={"lines": [document.lines[0], copy.model_copy(update={"void": change}), new]}
+        )
+    )
+    assert _flags(document) == [SyncFlag.permission_missing]
+    # And through a change of that change.
+    again = p.LineVoid(
+        at=at(JOIN_T + 3), by=WAITER, reason_code=p.CHANGE_EXTRAS_REASON, was_prepared=False
+    )
+    newer = line(4, price=1200, t=JOIN_T + 3).model_copy(update={"sent_at": sent})
+    chained = priced(
+        document.model_copy(
+            update={"lines": [*document.lines[:2], new.model_copy(update={"void": again}), newer]}
+        )
+    )
+    assert _flags(chained) == [SyncFlag.permission_missing]
+    # Someone who may discount clears it, as for any join.
+    assert _flags(chained.model_copy(update={"events": _joined(by=MANAGER).events})) == []
 
 
 def test_an_amount_off_the_bill_is_not_widened_by_a_join() -> None:

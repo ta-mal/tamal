@@ -1,4 +1,4 @@
-import type { Order } from '@tamal/api-client';
+import type { Order, OrderLine } from '@tamal/api-client';
 import { computeOrder } from '@tamal/money';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -50,6 +50,56 @@ function paidMesa2(): Order {
   });
 }
 
+const AGUACATE = {
+  group_id: id(810),
+  option_id: id(811),
+  name: 'Aguacate',
+  price_delta: 2000,
+} as unknown as NonNullable<OrderLine['modifiers']>[number];
+
+/**
+ * #1831 with #1970: a paid bill where "Cambiar extras" took the avocado (+$20) off a sent taco
+ * (`lower`) or put it on (`!lower`): the old line voided with `cambio_extras`, a manager's PIN for
+ * the lower price, and its new line made by the same person at the void's instant.
+ */
+function changedPaid(lower: boolean): Order {
+  const empty = openOrder(
+    { location: LOCATION, folio: 'A-0002', table: { id: id(403), label: 'Mesa 3' } },
+    ana(),
+  );
+  const two = addLine(addLine(empty, { item: PASTOR }, ana(1)), { item: PASTOR }, ana(2));
+  const [old, now] = two.lines ?? [];
+  if (old === undefined || now === undefined) throw new Error('lines');
+  const sent = new Date(T + 60_000).toISOString();
+  const at = new Date(T + 120_000).toISOString();
+  return computeOrder({
+    ...two,
+    status: 'closed',
+    lines: [
+      {
+        ...old,
+        sent_at: sent,
+        modifiers: lower ? [AGUACATE] : [],
+        void: {
+          at,
+          by: ANA,
+          reason_code: 'cambio_extras',
+          note: lower ? 'sin aguacate' : 'con aguacate',
+          was_prepared: false,
+          ...(lower ? { authorized_by: MARISOL } : {}),
+        },
+      },
+      {
+        ...now,
+        created_at: at,
+        created_by: ANA,
+        sent_at: sent,
+        modifiers: lower ? [] : [AGUACATE],
+      },
+    ],
+  });
+}
+
 const markup = (order: Order) =>
   renderToStaticMarkup(
     <ClosedVoidsList order={order} names={NAMES} reasons={REASONS} timeZone={ZONE} />,
@@ -67,6 +117,21 @@ describe('the voided dishes on a closed bill (#1970)', () => {
     expect(words).toContain('19:02 · Anuló Ana · Autorizó Marisol');
     expect(words).toContain('Se capturó mal · No se preparó');
     expect(words).toMatch(/\$\d+\.\d{2}/);
+  });
+
+  it('lists a change of extras that lowered the price as the corte does: the drop, whole', () => {
+    const html = markup(changedPaid(true));
+    expect(html.match(/data-void-line/g)).toHaveLength(1);
+    expect(html).toMatch(/<s>1 Taco al pastor<\/s>/);
+    const words = text(html);
+    expect(words).toContain('19:02 · Anuló Ana · Autorizó Marisol');
+    expect(words).toContain('Cambió extras · No se preparó');
+    expect(words).toContain('Nota: sin aguacate');
+    expect(words).toContain('$20.00');
+  });
+
+  it('shows nothing for a change of extras that raised the price: no void at all', () => {
+    expect(markup(changedPaid(false))).toBe('');
   });
 
   it('shows nothing on a bill with no void', () => {

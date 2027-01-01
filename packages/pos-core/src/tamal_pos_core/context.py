@@ -268,6 +268,13 @@ class PushContext:
     of that device's verifier key and that person's pin key). `UNCHECKED`: nobody's identity
     is checked and `identity_unverified` is never raised."""
 
+    pin_holders: Collection[UUID] | None = None
+    """TM-2264: the location's active people with a PIN as the server's records hold them,
+    whether or not their key opens (a key that does not open leaves the person out of
+    `proof_keys`, never out of here). Read only to decide that a closer allowing her own recount
+    is the only one here with a PIN who may reopen (`recount_pin.alone_at_location`). None: not
+    known, and such a recount is refused."""
+
     pin_sessions: Collection[PinSession] = ()
     """The PIN sessions of the pushing device that the server holds with a good proof.
     `merge_push` adds the ones the push itself brings."""

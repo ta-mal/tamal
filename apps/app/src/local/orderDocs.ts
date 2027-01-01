@@ -902,7 +902,7 @@ export function addLine(order: Order, input: LineInput, actor: Actor): Order {
   return put(order, input, actor, null);
 }
 
-function findLine(order: Order, lineId: string): OrderLine {
+export function findLine(order: Order, lineId: string): OrderLine {
   const line = order.lines?.find((each) => each.id === lineId);
   if (line === undefined) throw new PosError('not_found', `line ${lineId} is not in the order`);
   return line;
@@ -1435,7 +1435,7 @@ export function requireClosed(order: Order): void {
  * A dish changed after a payment must leave the check owing no less than nothing: a payment is
  * never rewritten, so the server would flag a check paid more than it owes.
  */
-function covered(before: Order, order: Order): Order {
+export function covered(before: Order, order: Order): Order {
   const owed = new Map(before.checks.map((check) => [check.id, check.totals.due]));
   // Only a change that lowers what a check owes, below nothing: an order a sync already left
   // over-paid can still be worked on.
@@ -1511,23 +1511,71 @@ function qtyUnits(line: OrderLine): number | null {
 }
 
 /**
- * The line a partial void left in place of the voided one. The contract (5.3 rule 2) has it
- * without `replaces_line_id`, so it is found by what it shares with the voided line: made the
- * instant of the void, by the same person, the same dish sent in the same instant and round.
+ * Whether `each` is shaped as what the void of `voided` left in its place. The contract (5.3
+ * rule 2) has that line without `replaces_line_id`, so it is found by what it shares with the
+ * voided line: made the instant of the void, by the same person, the same dish sent in the same
+ * instant and round. Instants are compared to the microsecond, as the server compares them.
+ */
+function leftBy(voided: OrderLine, each: OrderLine): boolean {
+  return (
+    voided.void != null &&
+    each.id !== voided.id &&
+    each.sent_at != null &&
+    voided.sent_at != null &&
+    instantUs(each.sent_at) === instantUs(voided.sent_at) &&
+    each.round_id === voided.round_id &&
+    each.menu_item_id === voided.menu_item_id &&
+    each.created_by === voided.void.by &&
+    instantUs(each.created_at) === instantUs(voided.void.at)
+  );
+}
+
+/**
+ * The line a partial void left in place of `voided`. #1831 review: one to one and never back:
+ * the only line so shaped, made after `voided` (so two lines are never each other's), that no
+ * other voided line can claim; else the void took the whole line (`voided_qty.remainder_of`).
  */
 function remainderOf(order: Order, voided: OrderLine): OrderLine | undefined {
-  if (voided.void == null) return undefined;
-  const at = Date.parse(voided.void.at);
-  return (order.lines ?? []).find(
-    (each) =>
-      each.id !== voided.id &&
-      each.sent_at != null &&
-      each.sent_at === voided.sent_at &&
-      each.round_id === voided.round_id &&
-      each.menu_item_id === voided.menu_item_id &&
-      each.created_by === voided.void?.by &&
-      Date.parse(each.created_at) === at,
-  );
+  const lines = order.lines ?? [];
+  const left = lines.filter((each) => leftBy(voided, each));
+  const [rest] = left;
+  if (left.length !== 1 || rest === undefined) return undefined;
+  if (!(instantUs(rest.created_at) > instantUs(voided.created_at))) return undefined;
+  if (lines.some((each) => each.id !== voided.id && leftBy(each, rest))) return undefined;
+  return rest;
+}
+
+/**
+ * #1831 (proposed, recommended default "cambiar-extras"): the line a "Cambiar extras" put in place
+ * of `voided`: the leftover of a partial void that keeps every unit (the same whole quantity), so
+ * only its options and price may differ; a weight is never one (`tamal_pos_core.voided_qty`).
+ * One to one and never back: the new line is the only one the void left, no other voided line
+ * claims it, and it was made after the line it replaces. Anything else is an ordinary void.
+ */
+export function changeOf(order: Order, voided: OrderLine): OrderLine | undefined {
+  const rest = remainderOf(order, voided);
+  const whole = qtyUnits(voided);
+  if (rest === undefined || whole === null || qtyUnits(rest) !== whole) return undefined;
+  return rest;
+}
+
+/**
+ * #1831: what a change of extras took off the bill: the old line's gross less the new one's, 0
+ * when the price stayed or went up; null when `voided` is no change of extras.
+ */
+export function changeDrop(order: Order, voided: OrderLine): Centavos | null {
+  const now = changeOf(order, voided);
+  if (now === undefined) return null;
+  const drop = lineGross(voided) - lineGross(now);
+  return (drop > 0 ? drop : 0) as Centavos;
+}
+
+/**
+ * A void the corte counts: of a line a station received, but a change of extras that kept or
+ * raised the price (#1831), which is no void at all.
+ */
+export function countsAsVoid(order: Order, line: OrderLine): boolean {
+  return line.void != null && line.sent_at != null && changeDrop(order, line) !== 0;
 }
 
 /**
@@ -1571,6 +1619,9 @@ export function voidedQty(order: Order, voided: OrderLine): string {
  * units at the line's price, rounded once (`tamal_pos_core.voided_qty.voided_gross`).
  */
 export function voidedGross(order: Order, voided: OrderLine): Centavos {
+  // #1831: a change of extras takes off only what the price went down by.
+  const drop = changeDrop(order, voided);
+  if (drop !== null) return drop;
   const taken = voidedQty(order, voided);
   if (taken === voided.qty) return voided.amounts.gross;
   return lineGross({ ...voided, qty: taken as OrderLine['qty'] });

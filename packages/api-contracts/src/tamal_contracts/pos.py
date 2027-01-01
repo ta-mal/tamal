@@ -784,6 +784,12 @@ REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
 (`OrderEvent.reason_code` of a `line_remade`): the guest asked for it another way, it came out
 wrong, it was dropped. Another code is stored as sent and printed as it is."""
 
+CHANGE_EXTRAS_REASON: Final = "cambio_extras"
+"""Since #1831 (proposed, recommended default "cambiar-extras"): the reason code of the
+void "Cambiar extras" writes on a sent dish, next to the line of the same dish and quantity with
+the new extras (section 5.21; `tamal_pos_core.voided_qty.change_of` finds that line by its facts,
+not by this code). The corte lists such a void only when the price went down."""
+
 REFUND_REASONS = ("no_llego", "calidad", "cobro_de_mas", "otro")
 """Since v0.151.0 (#1679, proposed): the reasons the app offers for a dish refund
 (`OrderEvent.reason_code` of a `dish_refunded`): it never came to the table, a quality problem,
@@ -1278,9 +1284,14 @@ class ShiftClose(Model):
         "person who closed the shift (the kept close's `by`), the manager who allowed it: "
         "someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the "
         "difference, so their recount stands only with it and its `authorization_proof`; one "
-        "without, or allowed by the closer or by someone who may not reopen, is stored, held "
-        "(`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, "
-        "a recount by a manager who did not close the shift, or one sent before v0.155.0.",
+        "without, or allowed by someone who may not reopen, is stored, held "
+        "(`sync_conflict`) and flagged `permission_missing`, never applied. Since TM-2264 "
+        '(proposed, "recuento-marcado"): the closer herself, when the server\'s staff records '
+        "show no other active person of the location with a PIN who may reopen and she may "
+        "reopen; the recount then stands and the corte says so. Allowed by herself otherwise, "
+        "the shift is refused `needs_second_manager` and nothing of it is stored. Null: not a "
+        "recount, a recount by a manager who did not close the shift, or one sent before "
+        "v0.155.0.",
     )
     authorization_proof: Proof | None = Field(
         default=None,
@@ -1992,6 +2003,28 @@ class OpenOrder(Model):
     due: NonNegativeCents = Field(description="`total` - `paid`, never below 0.")
 
 
+class OwingOrder(Model):
+    """Since TM-2168 (proposed, recommended default; #1991): one closed bill of the shift's sales
+    that still owes: a dish another tablet rang after the bill was charged and closed (the server
+    keeps it and flags the order `sync_conflict`, 5.3), or a take-out handed out with "Entregar
+    sin cobrar". Its sale counts in `net_sales`; only what was paid is in the money. Read as the
+    order is now, so a bill charged later drops off a reprint."""
+
+    order_id: UUID
+    folio: str
+    channel: OrderChannel
+    table_label: Text | None = Field(default=None, description="The order's, as it is now.")
+    name: OrderName | None = Field(default=None, description="The order's, as it is now.")
+    closed_at: AwareDatetime | None = Field(default=None, description="The order's `closed_at`.")
+    total: NonNegativeCents = Field(description="The order's `totals.total` now.")
+    paid: NonNegativeCents = Field(description="The order's `totals.paid` now.")
+    due: NonNegativeCents = Field(description="The order's `totals.due` now, above 0.")
+    handed_out: bool = Field(
+        default=False,
+        description="A take-out with a `picked_up` event: it went to its guest unpaid.",
+    )
+
+
 SHIFT_REPORT_LIST_MAX = 50
 """Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
 list at most this many rows, still in the list's own order; the `*_omitted` count says how many
@@ -2410,6 +2443,22 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.205.0 (#1822): the `due` of every such order, listed or not: "
         "what is still to charge. In no sum of the money.",
+    )
+    owing_orders: list[OwingOrder] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since TM-2168 (proposed; #1991): the shift's closed bills that still owe "
+        '(`OwingOrder`), by `closed_at` then id. Printed "Cuentas cerradas con saldo". At most '
+        "50, the biggest `due` kept, listed in order; `owing_orders_count` counts every one.",
+    )
+    owing_orders_count: CountOrZero = Field(
+        default=0,
+        description="Since TM-2168: how many such bills, listed or not.",
+    )
+    owing_orders_due: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2168: the `due` of every such bill, listed or not. Already in "
+        "`net_sales`; in no sum of the money.",
     )
 
 

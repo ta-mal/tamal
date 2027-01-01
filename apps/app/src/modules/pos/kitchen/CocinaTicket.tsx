@@ -5,7 +5,8 @@ import {
   type KitchenLineView,
   type KitchenTicketView,
 } from '../../../local/kitchenDocs';
-import { groupLines, isBigTicket } from './cocinaGroups';
+import { groupLines, isBigTicket, tapLines } from './cocinaGroups';
+import { LineBody, SeatButtons } from './CocinaLine';
 import { K } from './kitchenStrings';
 
 /** #1811: how long a press on a dish lasts before it opens "Pasar a…" in place of "hecho". */
@@ -56,6 +57,10 @@ interface CocinaTicketProps {
   onMoveCancel: () => void;
   /** #1924: the lines of the row tapped (more than one when the same dish is grouped). */
   onDish: (lines: KitchenLineView[]) => void;
+  /** TM-2156: the table's note changed after this ticket was sent and the cook has not seen it. */
+  noteNew: boolean;
+  /** TM-2156: the cook tapped the new note: it reads as seen on this screen. */
+  onNoteSeen: () => void;
   onReady: () => void;
   onCheck: () => void;
   onVouch: (ask: VouchAsk) => void;
@@ -88,6 +93,8 @@ export function CocinaTicket({
   onMoveAsk,
   onMove,
   onMoveCancel,
+  noteNew,
+  onNoteSeen,
   onDish,
   onReady,
   onCheck,
@@ -105,9 +112,9 @@ export function CocinaTicket({
   const waiter = named === K.someone ? null : named;
   const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
   // #1924: the same dish is one row with its count; a ticket of many rows takes two columns.
-  // The rows follow what the list says (`line.done`), not this screen's taps still saving: a row
-  // keeps together, and busy, until its last plate is saved.
-  const rows = groupLines(ticket.lines, (line) => tappable(line) && line.done);
+  // #2004: a row holds the dish across seats and done states, so it never splits while a plate
+  // saves; each line keeps its own state, and the row stays busy while any of its plates saves.
+  const rows = groupLines(ticket.lines);
   return (
     <li
       className="cocina-ticket"
@@ -142,12 +149,27 @@ export function CocinaTicket({
           </span>
         )}
       </header>
-      {(ticket.order.note?.trim() ?? '') !== '' && (
-        // #1883 "Nota de mesa": the table's note above the dishes, read before them.
-        <p className="cocina-table-note" data-testid="cocina-table-note">
-          {K.tableNote(ticket.order.note?.trim() ?? '')}
-        </p>
-      )}
+      {(ticket.order.note?.trim() ?? '') !== '' &&
+        (noteNew ? (
+          // TM-2156: a note saved after Enviar: tagged "Nota nueva" until the cook taps it.
+          <button
+            type="button"
+            className="cocina-table-note is-new"
+            data-testid="cocina-table-note"
+            aria-label={K.noteNewFor(title, ticket.order.note?.trim() ?? '')}
+            onClick={onNoteSeen}
+          >
+            <span className="cocina-tag is-new-note" data-testid="cocina-note-new">
+              {K.noteNew}
+            </span>
+            {K.tableNote(ticket.order.note?.trim() ?? '')}
+          </button>
+        ) : (
+          // #1883 "Nota de mesa": the table's note above the dishes, read before them.
+          <p className="cocina-table-note" data-testid="cocina-table-note">
+            {K.tableNote(ticket.order.note?.trim() ?? '')}
+          </p>
+        ))}
       {ticket.remake?.replaces === true && (
         <p className="cocina-remake-replaces" data-testid="cocina-remake-replaces">
           {K.remakeReplaces}
@@ -157,11 +179,29 @@ export function CocinaTicket({
         {rows.map((row) => {
           const { line } = row;
           const done = tappable(line) && row.lines.every(doneOf);
-          const dish = `${row.qty} ${line.name}`;
           // #1811 with #1924: "Pasar a…" moves the row's first line, so it names that plate only.
           // TODO: #2167 move a whole grouped row at once.
           const moved = `${line.qty} ${line.name}`;
-          const body = <LineBody line={line} qty={row.qty} done={done} />;
+          // #2004: what the row's tap writes (the plates left, or all of them to take back), and
+          // the count it names: "Hecho: 2 Gringa" when 1 of 3 is already done.
+          const tap = tapLines(row.lines, doneOf);
+          const tapQty =
+            tap.length === row.lines.length
+              ? row.qty
+              : String(tap.reduce((sum, l) => sum + Number(l.qty), 0));
+          const dish = `${tapQty} ${line.name}`;
+          const busy = row.lines.some(busyOf);
+          // #2004: two seats or more show under the row, as buttons when the dish can be marked.
+          const manySeats = row.seats.length > 1;
+          const body = (
+            <LineBody
+              line={line}
+              qty={row.qty}
+              done={done}
+              seats={manySeats && !tappable(line) ? row.seats : null}
+              hideSeat={manySeats}
+            />
+          );
           return (
             <li
               key={line.id}
@@ -176,19 +216,29 @@ export function CocinaTicket({
                   type="button"
                   className="cocina-line-tap"
                   aria-pressed={done}
-                  disabled={row.lines.some(busyOf)}
-                  aria-busy={row.lines.some(busyOf)}
+                  disabled={busy}
+                  aria-busy={busy}
                   aria-label={done ? K.dishUndoFor(dish, title) : K.dishDoneFor(dish, title)}
                   {...press.handlers(line)}
                   onClick={() => {
                     if (press.consumed()) return;
-                    onDish(row.lines);
+                    onDish(tap);
                   }}
                 >
                   {body}
                 </button>
               ) : (
                 body
+              )}
+              {tappable(line) && manySeats && (
+                <SeatButtons
+                  seats={row.seats}
+                  name={line.name}
+                  title={title}
+                  doneOf={doneOf}
+                  busy={busy}
+                  onDish={onDish}
+                />
               )}
               {moving === line.id && (
                 <div
@@ -345,44 +395,4 @@ function useLongPress(onLong: (line: KitchenLineView) => void) {
       return was;
     },
   };
-}
-
-/** What a dish line says: quantity, name, its marks, options, allergy, note and seat. */
-function LineBody({ line, qty, done }: { line: KitchenLineView; qty: string; done: boolean }) {
-  return (
-    <>
-      <span className="cocina-dish">
-        {done && (
-          <span className="cocina-check-mark" aria-hidden="true">
-            ✓
-          </span>
-        )}
-        <b>{qty}</b> {line.voided || line.replaced || done ? <s>{line.name}</s> : line.name}
-        {done && <span className="cocina-dish-undo">{K.undo}</span>}
-      </span>
-      {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
-      {line.replaced && !line.voided && (
-        <span className="cocina-replaced" data-testid="cocina-replaced">
-          {K.replacedTag}
-        </span>
-      )}
-      {line.soldOut && !done && (
-        <span className="cocina-void" data-testid="cocina-sold-out">
-          {K.soldOut}
-        </span>
-      )}
-      {line.modifiers.map((modifier) => (
-        <span key={modifier} className="cocina-mod">
-          + {modifier}
-        </span>
-      ))}
-      {line.allergy !== null && !line.voided && (
-        <span className="cocina-allergy" data-testid="cocina-allergy">
-          {K.allergy(line.allergy)}
-        </span>
-      )}
-      {line.note !== null && <span className="cocina-note">{line.note}</span>}
-      {line.seat !== null && <span className="cocina-seat">{K.seat(line.seat)}</span>}
-    </>
-  );
 }

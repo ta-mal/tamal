@@ -13,8 +13,10 @@ import { partLine, partStationsOf } from './comboParts';
 import { remadeLine } from './corteRemakes';
 import { bySend, ticketLines } from './firstSends';
 import type { LineMove } from './kitchenMoves';
+import { lateNoteAt } from './kitchenNote';
 import { movesOf, namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
+import { kitchenChange } from './changeExtras'; // #1831
 import { heldFromKitchen, pickupMs } from './pickup';
 import { waitingSince } from './pickupView';
 import { replacedAgeOf } from './remakeAge';
@@ -199,6 +201,11 @@ export interface KitchenLineView {
    * (#1725), on a pending ticket; the screen also asks it be not done, cancelled or replaced.
    */
   movable: boolean;
+  /**
+   * #1831: the waiter changed this dish's extras after it was sent ("Cambiar extras"): what
+   * changed ("sin aguacate"), shown as "CAMBIO: sin aguacate" on the dish; null: no change.
+   */
+  change: string | null;
 }
 
 export interface KitchenTicketView {
@@ -250,6 +257,11 @@ export interface KitchenTicketView {
    * from ("Pasó de Cocina"); null on any other ticket. Its age reads from the dish's own send.
    */
   movedFrom: string | null;
+  /**
+   * TM-2156: when the table's note last changed, if that was after this ticket was sent (the
+   * cook has not read it on this ticket); null: the note is as sent, or the ticket is a REHACER.
+   */
+  noteNewAt: string | null;
 }
 
 /**
@@ -353,6 +365,7 @@ export function kitchenLineView(
     replaced: false,
     done: false,
     doneBy: [],
+    change: null,
     plates:
       line.sold_by_weight === true ||
       weightItems.has(line.menu_item_id) ||
@@ -420,8 +433,14 @@ function remakeTickets(
 ): KitchenTicketView[] {
   const ready = readyRemakeIds(order, kitchen);
   const ageOf = replacedAgeOf(order, replaced);
+  const byId = new Map((order.lines ?? []).map((each) => [each.id, each] as const));
   return (order.events ?? []).flatMap((event) => {
-    const line = remadeLine(order, event);
+    const remade = remadeLine(order, event);
+    // #1831: a dish whose extras changed after its REHACER (or partly voided) is what is left of
+    // it, with its CAMBIO: its first ticket is struck, so this one is where the cook reads it.
+    const live =
+      remade?.void == null ? remade : byId.get([...liveLineIds(order, [remade.id])][0] ?? '');
+    const line = live ?? remade;
     // A dish nobody sent has nothing to remake (only a modified tablet pushes one; the corte
     // does not count it either).
     if (line?.sent_at == null || ready.has(event.id) || Date.parse(event.at) < since) return [];
@@ -451,6 +470,7 @@ function remakeTickets(
             // tablet reads that dish as done, so both screens agree.
             // TODO: #1639 a REHACER of a dish done before it ran out cannot be made either.
             soldOut: !voided && replaced.replacing.has(event.id) && soldOutOf(line),
+            change: voided ? null : kitchenChange(order, line, { stationId, stations }),
           },
         ],
         addition: false,
@@ -462,6 +482,7 @@ function remakeTickets(
         remakeIds: [event.id],
         pickupMs: null,
         movedFrom: null,
+        noteNewAt: null,
         remake: {
           change: event.note ?? null,
           reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
@@ -532,6 +553,8 @@ function movedTickets(
           voided,
           soldOut: !voided && reads.soldOutOf(line),
           movable: movableLine(line, cancelled) && line.id === lineId,
+          // #1831: a moved dish whose extras changed carries its "CAMBIO" (no combo part here).
+          change: voided ? null : kitchenChange(order, line),
         },
       ],
       addition: false,
@@ -546,6 +569,8 @@ function movedTickets(
       remake: null,
       pickupMs: order.pickup_at == null ? null : pickupMs(order),
       movedFrom: from ?? '',
+      // TM-2156: a table note changed after the dish was sent reads "Nota nueva" here too.
+      noteNewAt: lateNoteAt(order, waitingSince(order, moved.sent_at)),
     });
   }
   return found;
@@ -677,6 +702,8 @@ export function kitchenTickets(
             done: doneBy.length > 0,
             doneBy,
             movable: !struck && movableLine(line, cancelled),
+            // #1831: "CAMBIO: sin aguacate" on the dish whose extras changed on this ticket.
+            change: voided ? null : kitchenChange(order, line, { stationId, stations }),
           };
         }),
         addition: index > 0,
@@ -686,6 +713,8 @@ export function kitchenTickets(
         remake: null,
         pickupMs: order.pickup_at == null ? null : pickupMs(order),
         movedFrom: null,
+        // A held take-out's ticket starts when it was released, not at its `sent` event.
+        noteNewAt: lateNoteAt(order, waitingSince(order, event.at)),
       });
     });
     found.push(

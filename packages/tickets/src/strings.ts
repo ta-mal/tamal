@@ -258,6 +258,12 @@ export const paper = {
     openOrders: (count: number, due: string) => `Mesas abiertas: ${count} · ${due} pendientes`,
     openOrderPaid: (paid: string, total: string) => `Cobrado ${paid} de ${total}`,
     openOrdersNote: 'Su venta cuenta en el corte en que se cierren.',
+    // DECISION (proposed, recommended default, 2026-12-29, #2168): the closed bills that still
+    // owe (a dish rung after the bill was charged, a take-out handed out unpaid), after the open
+    // tables.
+    owingOrders: (count: number, due: string) => `Cuentas cerradas con saldo: ${count} · ${due}`,
+    owingHandedOut: 'Entregada sin cobrar',
+    owingOrdersNote: 'Ya cuentan en la venta; falta cobrarlas.',
     paidOnOpenOrders: 'Cobros a cuenta de mesas abiertas',
     closedSales: 'Ventas de cuentas cerradas',
     taxClosedSales: 'IVA de cuentas cerradas',
@@ -326,6 +332,9 @@ export const paper = {
     // #1656 (proposed, "retiro-fuerte"): drops to the safe, apart from deposits and cash outs
     safeDrops: 'RETIROS A CAJA FUERTE',
     safeDropReason: 'Retiro a caja fuerte',
+    // DECISION (proposed, recommended default "cambiar-extras", 2026-12-27, #1831): the reason a
+    // change of extras on a sent dish that lowered the price reads with on the corte.
+    changeExtrasReason: 'Cambió extras',
     safeDropsTotal: 'Total a caja fuerte',
     safeDropsNote: 'Salió del cajón y quedó en la caja fuerte. No es un gasto.',
     safeDropsOver: (amount: string) =>
@@ -337,6 +346,8 @@ export const paper = {
     countedBy: (name: string) => `Contó ${name}`,
     recountApproved: (name: string, time: string) => `Autorizó ${name} a las ${time}`,
     recountNoPin: 'Sin PIN de gerente',
+    // TM-2264 (proposed, "recuento-marcado"): the only manager with a PIN allowed her own recount
+    recountAlone: (name: string) => `Recontado sin segundo gerente · ${name}`,
     // review of #175: a recount that does not stand names its manager without vouching for them
     recountUnconfirmed: (name: string) => `PIN de ${name} sin confirmar`,
     recountReason: (reason: string) => `Por qué: ${reason}`,

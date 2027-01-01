@@ -1435,6 +1435,9 @@
   height: 16px;
   color: var(--success, var(--foreground));
 }
+.pos-all-sent.is-pending .icon {
+  color: var(--warning, var(--muted-foreground));
+}
 /* #1811: where a moved dish is now (" · En Barra") reads whole, never broken across two rows. */
 .pos-moved-to {
   flex: none;
