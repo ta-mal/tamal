@@ -6,7 +6,14 @@
   display: grid;
   gap: 14px;
 }
+/* TM-2254: the station chips, Agotar and the count stay pinned at the top of the panel while the
+   tickets scroll under them (a rush on Cocina, and Barra one tap away). */
 .cocina-bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  padding-block: 8px;
+  background: var(--background);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -100,6 +107,8 @@
 .cocina-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  /* TM-2254: a card is as tall as its own dishes, not as its row's tallest ticket. */
+  align-items: start;
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -395,9 +404,8 @@
   text-align: center;
 }
 .cocina-ready {
-  /* #1924: bottom of the ticket, and stuck to the screen's bottom while a tall ticket scrolls. */
-  position: sticky;
-  inset-block-end: 8px;
+  /* #1924: bottom of the ticket, and (TM-2254) stuck to the screen's bottom only while a ticket
+     taller than the screen scrolls (`data-tall`); on any other it stays under its last dish. */
   margin-block-start: auto;
   box-shadow: 0 0 0 6px var(--card);
   min-block-size: 64px;
@@ -409,6 +417,10 @@
   font-size: 22px;
   font-weight: 800;
   cursor: pointer;
+}
+.cocina-ticket[data-tall='true'] .cocina-ready {
+  position: sticky;
+  inset-block-end: 8px;
 }
 .cocina-ready:hover:not(:disabled) {
   background: var(--primary-hover);

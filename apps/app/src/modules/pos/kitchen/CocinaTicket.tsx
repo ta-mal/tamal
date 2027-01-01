@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   allVoided,
   type KitchenLineView,
   type KitchenTicketView,
 } from '../../../local/kitchenDocs';
 import { groupLines, isBigTicket } from './cocinaGroups';
+import { useTallTicket } from './cocinaTall';
 import { K } from './kitchenStrings';
 
 /**
@@ -73,6 +74,9 @@ export function CocinaTicket({
   onCheck,
   onVouch,
 }: CocinaTicketProps) {
+  // TM-2254: only a ticket taller than the screen's room gets a "Listo" stuck to its bottom.
+  const cardRef = useRef<HTMLLIElement>(null);
+  const tall = useTallTicket(cardRef);
   // TM-1960: every dish voided: "Quitar" clears it, it was never made.
   const cancelled = allVoided(ticket.lines);
   const live = ticket.lines.filter(tappable);
@@ -89,11 +93,13 @@ export function CocinaTicket({
   const rows = groupLines(ticket.lines, (line) => tappable(line) && line.done);
   return (
     <li
+      ref={cardRef}
       className="cocina-ticket"
       data-testid="cocina-ticket"
       data-order={ticket.orderId}
       data-pace={pace}
       data-big={isBigTicket(rows.length)}
+      data-tall={tall}
     >
       <header className="cocina-head">
         <strong className="cocina-title">{title}</strong>
