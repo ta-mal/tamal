@@ -33,7 +33,7 @@ import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
 import { FloatFixSheet } from './FloatFixSheet';
 import { openingFloatOf } from './openFloat';
-import { FLOAT_CORRECTIONS_MAX } from '../../../local/shiftDocs';
+import { mayCorrectFloat } from '../../../local/shiftDocs';
 import { RevertedHandIns } from './RevertedHandIns';
 import { TipsReversed } from './TipsReversed';
 import { DoubleChargeCorte } from '../DoubleChargeList';
@@ -296,9 +296,9 @@ export function CashScreen() {
     pos !== null && !pos.permissions.includes('pos.cash_movement') ? pos.authority : null;
   // #1666 (proposed, "conteo-ciego"): the open drawer's figure, by the server's rule
   const seesCash = maySeeDrawerCash(pos?.permissions ?? [], false);
-  // TM-2258: "Corregir" while the shift is open and holds fewer corrections than the contract's
-  const mayFixFloat =
-    pos !== null && (desk.shift.float_corrections ?? []).length < FLOAT_CORRECTIONS_MAX;
+  // TM-2258: "Corregir" while the shift is open, no resolution stands (the office's float wins)
+  // and it holds fewer corrections than the contract's
+  const mayFixFloat = pos !== null && mayCorrectFloat(desk.shift);
   // #1530: and a correction of a closed corte's receipt asks one who may reopen, before it saves
   const askToCorrect = (movement: CashMovement) =>
     pos === null

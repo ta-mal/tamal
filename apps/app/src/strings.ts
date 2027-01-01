@@ -3041,6 +3041,9 @@ export const S = {
       // TM-2258: Caja hides "Corregir" at the limit; only a second tablet's race gets here
       float_corrections_full:
         'Este turno ya tiene 20 correcciones del fondo. Pide a un gerente que lo revise en el corte.',
+      // TM-2258 review: Caja hides "Corregir" once the office fixed the float
+      float_resolved:
+        'La oficina ya fijó el fondo de este turno. Si está mal, pídele que lo cambie.',
       count_required: 'Cuenta el efectivo antes de cerrar.',
       shift_not_closed: 'Este turno todavía está abierto.',
       // DECISION (proposed, 2026-12-15, #175): a recount waits until the server has the close it follows.

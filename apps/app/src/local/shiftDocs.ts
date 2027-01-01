@@ -75,6 +75,19 @@ export function openShift(input: OpenShiftInput, actor: Actor): Shift {
 /** TM-2258: `Shift.float_corrections` holds at most this many (`FLOAT_CORRECTIONS_MAX`). */
 export const FLOAT_CORRECTIONS_MAX = 20;
 
+/**
+ * TM-2258: whether Caja offers "Corregir" on the shift: open, no resolution (the office's
+ * clearance of the float wins over any correction) and under the limit. `correctFloat` refuses
+ * the same cases.
+ */
+export function mayCorrectFloat(shift: Shift): boolean {
+  return (
+    shift.status === 'open' &&
+    shift.resolution == null &&
+    (shift.float_corrections ?? []).length < FLOAT_CORRECTIONS_MAX
+  );
+}
+
 export interface FloatFixInput {
   /** The right opening float, in centavos (0 is a float). */
   openingFloat: number;
@@ -90,6 +103,10 @@ export interface FloatFixInput {
  */
 export function correctFloat(shift: Shift, input: FloatFixInput, actor: Actor): Shift {
   if (shift.status !== 'open') throw new PosError('shift_closed', 'the shift is closed already');
+  // A resolution always wins over corrections (`standingFloat`): the office fixed the float
+  if (shift.resolution != null) {
+    throw new PosError('float_resolved', 'a person already cleared this shift float');
+  }
   const float = cents(input.openingFloat, 'the opening float', 0);
   const reason = cleanNote(input.reason);
   if (reason === null) throw new PosError('invalid', 'a correction says why');

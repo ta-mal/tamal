@@ -29,6 +29,7 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_pos_core.context import PushContext
+from tamal_pos_core.float_fix import standing_floats
 
 
 def opening_of(shift: Shift) -> ShiftOpening:
@@ -48,11 +49,11 @@ def _canonical(close: ShiftClose) -> ShiftClose:
 def floats_the_shift_had(shift: Shift) -> set[int]:
     """Every opening float the server knows for the shift: the kept opening's, each opening a
     device sent, and the clearance's. The float a close was summed from is one of them. TM-2258:
-    and each correction's, standing or not: a device sums its close from the float it had, before
-    it heard how the server judged the correction."""
+    and each correction's that stands on its own (no flags); a close summed from a flagged one's
+    goes to a person (`float_fix.standing_floats`)."""
     found = {shift.opening_float}
     found.update(r.opening.opening_float for r in shift.received if r.opening is not None)
-    found.update(c.opening_float for c in shift.float_corrections)
+    found.update(standing_floats(shift.float_corrections))
     if shift.resolution is not None:
         found.add(shift.resolution.opening_float)
     return found

@@ -2209,13 +2209,19 @@ The details:
      (the server keeps the first it stored of an id, with the flags it got then; a push that
      leaves out corrections the server holds keeps them). The float that stands is the
      resolution's, else the latest correction with no flags (by `at`, then id), else the
-     opening's: every expected cash and the corte sum from it, and a close summed from a
-     correction's float is no "float the shift never had". A new correction stands only when its
-     person had a PIN session on the pushing device at `at` and holds `pos.reopen`, or a
-     manager with `pos.reopen` allowed it with a proof that checks; otherwise it is stored with
-     its own `permission_missing` or `identity_unverified` and never counts. The shift is
-     flagged `float_corrected` while a correction stands, and `permission_missing` or
-     `identity_unverified` while it holds a flagged one; the report adds `float_correction` and
+     opening's: every expected cash and the corte sum from it, and a close summed from the float
+     of a correction that stands is no "float the shift never had" (one summed from a flagged
+     correction's float is). A new correction stands only when its person had a PIN session on
+     the pushing device at `at` and holds `pos.reopen`, or a manager with `pos.reopen` allowed it
+     with a proof that checks; otherwise it is stored with its own `permission_missing` or
+     `identity_unverified` and never counts. One the server receives for a shift it holds
+     closed, or dated after the kept close, is stored flagged `shift_closed` (the count was
+     signed: the office clears the float); one dated before the opening less twice the clock
+     skew tolerance, or after the server's clock plus it, is stored flagged `clock_skew`;
+     neither counts. A
+     tablet offers no "Corregir" on a shift with a resolution. The shift is flagged
+     `float_corrected` while its float comes from a correction, and with each flag one of its
+     corrections carries; the report adds `float_correction` and
      `float_corrected_from`. It is no cash movement. At most `FLOAT_CORRECTIONS_MAX` (20): a
      push's new ones that do not fit are dropped and the shift flagged `permission_missing`.
 7. **Cash movements** are append-only: the first version of an id is the one, with the flags

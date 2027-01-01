@@ -355,6 +355,89 @@ def test_a_close_summed_from_the_corrected_float_is_no_foreign_float() -> None:
     assert SyncFlag.totals_mismatch in foreign.flags
 
 
+def _no_manager_session(minute: float) -> PushContext:
+    return replace(ctx(minute), pin_sessions=[s for s in SESSIONS if s.staff_id != MANAGER])
+
+
+def test_a_close_summed_from_a_flagged_correction_is_a_foreign_float() -> None:
+    # review fix 1: only a correction that stands gives the shift a float; Marisol's correction
+    # with no PIN session on the tablet is flagged, so a close summed from it goes to review
+    held = merged(opened(), fixed(fix(1)), _no_manager_session(3))
+    assert held.float_corrections[0].flags == [SyncFlag.identity_unverified]
+    assert RIGHT not in floats_the_shift_had(held)
+    later = merged(held, fixed(close=_close_from(RIGHT, RIGHT), t=600), ctx(11))
+    assert SyncFlag.totals_mismatch in later.flags
+    # the flagged correction and the close in one push
+    together = merged(
+        opened(), fixed(fix(1), close=_close_from(RIGHT, RIGHT), t=600), _no_manager_session(11)
+    )
+    assert together.float_corrections[0].flags == [SyncFlag.identity_unverified]
+    assert SyncFlag.totals_mismatch in together.flags
+    # one that stands is no foreign float, in one push or two
+    good = merged(opened(), fixed(fix(1), close=_close_from(RIGHT, RIGHT), t=600), ctx(11))
+    assert good.float_corrections[0].flags == []
+    assert SyncFlag.totals_mismatch not in good.flags
+
+
+# Review fix 2: a resolution always wins ---------------------------------------------------------
+
+
+def test_with_a_resolution_no_correction_raises_float_corrected() -> None:
+    resolution = p.ShiftResolution(at=at(300), by=MANAGER, opening_float=70000, counted_cash=None)
+    held = merged(opened(), fixed(fix(1)), ctx(3))
+    assert SyncFlag.float_corrected in held.flags
+    cleared = held.model_copy(update={"resolution": resolution})
+    again = merged(cleared, fixed(fix(2, t=200), t=240), ctx(5))
+    assert [c.flags for c in again.float_corrections] == [[], []]
+    assert standing_float(again) == 70000
+    assert SyncFlag.float_corrected not in again.flags
+
+
+# Review fixes 4 and 5: a correction after the count, or off the clock ---------------------------
+
+
+def test_a_new_correction_on_a_shift_the_server_holds_closed_never_stands() -> None:
+    count = _close_from(TYPED, TYPED)
+    closed = merged(opened(), fixed(close=count, t=600), ctx(11))
+    # made before the close on another device, pushed after the server stored the close
+    late = merged(closed, fixed(fix(1, t=300), close=count, t=700), ctx(12))
+    assert late.float_corrections[0].flags == [SyncFlag.shift_closed]
+    assert standing_float(late) == TYPED
+    assert SyncFlag.shift_closed in late.flags
+    assert SyncFlag.float_corrected not in late.flags
+
+
+def test_a_new_correction_after_the_close_it_arrives_with_never_stands() -> None:
+    doc = merged(opened(), fixed(fix(1, t=650), close=_close_from(TYPED, TYPED), t=700), ctx(12))
+    assert doc.float_corrections[0].flags == [SyncFlag.shift_closed]
+    assert standing_float(doc) == TYPED and SyncFlag.shift_closed in doc.flags
+    # one before the close it arrives with stands
+    fine = merged(opened(), fixed(fix(1, t=550), close=_close_from(RIGHT, RIGHT), t=700), ctx(12))
+    assert fine.float_corrections[0].flags == [] and standing_float(fine) == RIGHT
+    assert SyncFlag.shift_closed not in fine.flags
+
+
+def test_a_new_correction_long_before_the_opening_is_clock_skew() -> None:
+    # the tolerance is 5 minutes: 2x before `opened_at` is still the tablets' spread
+    tolerance = ctx(3).clock_skew_tolerance.total_seconds()
+    edge = merged(opened(), fixed(fix(1, t=-2 * tolerance + 1)), ctx(3))
+    assert SyncFlag.clock_skew not in edge.float_corrections[0].flags
+    doc = merged(opened(), fixed(fix(1, t=-2 * tolerance - 1)), ctx(3))
+    assert SyncFlag.clock_skew in doc.float_corrections[0].flags
+    assert standing_float(doc) == TYPED and SyncFlag.clock_skew in doc.flags
+
+
+def test_a_new_correction_past_the_servers_clock_is_clock_skew() -> None:
+    tolerance = ctx(3).clock_skew_tolerance.total_seconds()
+    doc = merged(opened(), fixed(fix(1, t=180 + tolerance + 1), t=180), ctx(3))
+    assert SyncFlag.clock_skew in doc.float_corrections[0].flags
+    assert standing_float(doc) == TYPED and SyncFlag.clock_skew in doc.flags
+    # with no server clock known, only the opening bounds it
+    unknown = replace(ctx(3), received_at=None)
+    free = merged(opened(), fixed(fix(1, t=180 + tolerance + 1), t=180), unknown)
+    assert SyncFlag.clock_skew not in free.float_corrections[0].flags
+
+
 # Rules 7 and 8: the corte, and no cash movement -----------------------------------------------
 
 

@@ -1386,9 +1386,12 @@ class FloatCorrection(Model):
         description="Set by the server when it first stores the correction; ignored on push. "
         "`permission_missing`: neither `by` alone nor `authorized_by` may correct a float; "
         "`identity_unverified`: no PIN session of `by` on the pushing device, or a proof that "
-        "does not check. A flagged correction is kept as the record of the attempt and never "
-        "stands. A manager named with no proof, or a proof with no manager, is stored and "
-        "flagged the same way, never refused.",
+        "does not check; `shift_closed`: the server already held the shift closed, or `at` is "
+        "after the kept close's `at` (the count was signed; the office clears such a float); "
+        "`clock_skew`: `at` is before the shift's `opened_at` less twice the clock skew "
+        "tolerance, or after the server's clock plus the tolerance. A flagged correction is kept as the record "
+        "of the attempt and never stands. A manager named with no proof, or a proof with no "
+        "manager, is stored and flagged the same way, never refused.",
     )
 
 

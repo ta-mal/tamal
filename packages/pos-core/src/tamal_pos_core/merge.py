@@ -76,7 +76,13 @@ from tamal_pos_core.flags import (
     state_flags_of_order,
     state_flags_of_shift,
 )
-from tamal_pos_core.float_fix import correction_flags, judged, typed_by_id
+from tamal_pos_core.float_fix import (
+    ShiftTimes,
+    correction_flags,
+    judged,
+    standing_floats,
+    typed_by_id,
+)
 from tamal_pos_core.float_fix import shift_flags as float_fix_flags
 from tamal_pos_core.fold_receipts import FoldReceipts
 from tamal_pos_core.held_voids import held_voids_kept
@@ -896,6 +902,26 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         and _unproven([recount_act(pushed.id, pushed.close, typed_close)], ctx)
     ):
         flags.add(SyncFlag.identity_unverified)
+    # TM-2258 ("fondo-corregir"): the corrections of the float, added by id; the held ones stay as
+    # stored, each new one is judged here, once, with the pushing device's sessions and proofs.
+    # Judged before the close below, which may be summed only from a correction that stands.
+    # Review: a new one after the count (the server held the shift closed, or it is later than
+    # the close this push brings) or off the clock never stands.
+    held_closed = stored is not None and stored.close is not None
+    times = ShiftTimes(
+        opened_at=opened_at,
+        held_closed=held_closed,
+        close_at=None if held_closed or pushed.close is None else pushed.close.at,
+    )
+    fixes, over_cap = judged(
+        [] if stored is None else stored.float_corrections,
+        pushed.float_corrections,
+        lambda fix: correction_flags(
+            pushed.id, fix, ctx, lambda acts: _unproven(acts, ctx), typed_fixes.get(fix.id), times
+        ),
+    )
+    if over_cap:
+        flags.add(SyncFlag.permission_missing)
     if pushed.close is not None:
         # `difference` is counted_cash - expected_cash by definition (ShiftClose). The count
         # and the device's expected cash are stored as sent; a device whose difference says
@@ -915,11 +941,11 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         # A close that says it was summed from a float the shift never had (not the opening's,
         # not another device's opening, not a clearance's) is stored and flagged too (#841).
         # Only the latest clearance is kept, so an older one a device pulled can be flagged
-        # here; a person looks, and clears it. TM-2258: a corrected float, held or in this push,
-        # is one the shift had.
+        # here; a person looks, and clears it. TM-2258: a corrected float that stands, held or
+        # new in this push, is one the shift had; a flagged correction's is not.
         foreign_float = sent_close.opening_float is not None and sent_close.opening_float not in {
             pushed.opening_float,
-            *(c.opening_float for c in pushed.float_corrections),
+            *standing_floats(fixes),
             *(() if stored is None else floats_the_shift_had(stored)),
         }
         if (wrong or foreign_float or not sent_close.counted) and (
@@ -939,18 +965,7 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         merged = _merge_stored_shift(
             stored, pushed, ctx, flags, reset_close=reset_close, typed_close=typed_close
         )
-    # TM-2258 ("fondo-corregir"): the corrections of the float, added by id; the held ones stay as
-    # stored, each new one is judged here, once, with the pushing device's sessions and proofs.
-    fixes, over_cap = judged(
-        [] if stored is None else stored.float_corrections,
-        pushed.float_corrections,
-        lambda fix: correction_flags(
-            pushed.id, fix, ctx, lambda acts: _unproven(acts, ctx), typed_fixes.get(fix.id)
-        ),
-    )
-    if over_cap:
-        flags.add(SyncFlag.permission_missing)
-    merged = merged.model_copy(update={"float_corrections": fixes})
+    merged = merged.model_copy(update={"float_corrections": fixes})  # TM-2258, judged above
     flags |= float_fix_flags(merged)
     flags |= state_flags_of_shift(merged, ctx)
     # #175 (proposed, "recontar-pin"): a recount by the closer that no other manager allowed
