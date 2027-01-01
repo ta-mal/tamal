@@ -2949,6 +2949,33 @@ export interface OrderSummary {
   voided_lines: number;
 }
 
+/**
+ * Since TM-2168 (proposed, recommended default; #1991): one closed bill of the shift's sales
+ * that still owes: a dish another tablet rang after the bill was charged and closed (the server
+ * keeps it and flags the order `sync_conflict`, 5.3), or a take-out handed out with "Entregar
+ * sin cobrar". Its sale counts in `net_sales`; only what was paid is in the money. Read as the
+ * order is now, so a bill charged later drops off a reprint.
+ */
+export interface OwingOrder {
+  channel: OrderChannel;
+  /** The order's `closed_at`. */
+  closed_at?: string | null;
+  /** The order's `totals.due` now, above 0. */
+  due: Centavos;
+  folio: string;
+  /** A take-out with a `picked_up` event: it went to its guest unpaid. */
+  handed_out?: boolean;
+  /** The order's, as it is now. */
+  name?: string | null;
+  order_id: string;
+  /** The order's `totals.paid` now. */
+  paid: Centavos;
+  /** The order's, as it is now. */
+  table_label?: string | null;
+  /** The order's `totals.total` now. */
+  total: Centavos;
+}
+
 export interface PageAlert {
   items: Alert[];
   next_cursor?: string | null;
@@ -4635,6 +4662,19 @@ export interface ShiftReport {
   orders_cancelled: number;
   orders_closed: number;
   orders_reopened: number;
+  /**
+   * Since TM-2168 (proposed; #1991): the shift's closed bills that still owe (`OwingOrder`), by `closed_at` then id. Printed "Cuentas cerradas con saldo". At most 50, the biggest `due` kept, listed in order; `owing_orders_count` counts every one.
+   * @maxItems 50
+   */
+  owing_orders?: OwingOrder[];
+  /**
+   * Since TM-2168: how many such bills, listed or not.
+   * @minimum 0
+   * @maximum 9999
+   */
+  owing_orders_count?: number;
+  /** Since TM-2168: the `due` of every such bill, listed or not. Already in `net_sales`; in no sum of the money. */
+  owing_orders_due?: Centavos;
   /**
    * Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too. Since v0.12 (#384) at most 50, the biggest `amount`, then the earliest; `paid_into_closed_omitted` counts the rest.
    * @maxItems 50

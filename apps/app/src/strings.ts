@@ -729,6 +729,16 @@ export const S = {
       // A bill of the bag reopened on another tablet meanwhile is back in "Sin mesa".
       pickupHandedOutPart: (name: string) =>
         `${name}: entregado. Una de sus cuentas se reabrió y sigue en Sin mesa.`,
+      // DECISION (proposed, recommended default, 2026-12-29, #2168): Entregar on a bag that still
+      // owes asks once. "Cobrar" opens Cobrar for that bill (a closed bill is reopened first with
+      // a manager's PIN); "Entregar sin cobrar" hands it out and leaves the bill owing, for the
+      // manager and the corte.
+      pickupOwesAsk: (amount: string) =>
+        `Falta cobrar ${amount}. ¿Cobrar ahora o entregar sin cobrar?`,
+      pickupOwesPay: 'Cobrar',
+      pickupOwesHandOut: 'Entregar sin cobrar',
+      pickupHandedOutOwing: (name: string, amount: string) =>
+        `${name}: entregado sin cobrar. Falta cobrar ${amount}; queda en Cuentas cerradas y en el corte.`,
       handedOutAt: (time: string) => `Entregada a las ${time}`,
       /** #1817 with TM-1844's week: a take-out handed over on an earlier day. */
       handedOutOnDay: (day: string, time: string) => `Entregada el ${day} a las ${time}`,
@@ -1481,6 +1491,9 @@ export const S = {
       offlineSaved:
         'Sin internet: el pedido quedó guardado en este equipo y se sube solo cuando vuelva.',
       offlineBrief: 'Guardado, sin internet',
+      // DECISION (proposed, recommended default, waiter loop r66, TM-1895): the foot of an order
+      // that only this tablet holds, in place of "Todo enviado" (the bar says offlineBrief).
+      offlineFoot: 'Se enviará al volver el internet',
       offlineTail: (stations: string) =>
         `Avísale a ${stations} a mano mientras vuelve el internet.`,
       sendFailedTitle: (station: string) => `No salió el ticket de ${station}`,
@@ -1688,8 +1701,9 @@ export const S = {
       referenceBad: {
         cash: '',
         card: 'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
+        // DECISION (proposed, recommended default, waiter loop r66, TM-1895): at least 4.
         transfer:
-          'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+          'Escribe la clave de rastreo de la transferencia: de 4 a 30 letras y números. Nunca un número de tarjeta ni una CLABE.',
         other:
           'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
@@ -1784,6 +1798,11 @@ export const S = {
       tipIncluded: (tip: string) => `Incluye propina ${tip}`,
       sumWithTip: (bill: string, tip: string, total: string) =>
         `Cuenta ${bill} + Propina ${tip} = ${total}`,
+      // DECISION (ERMO's choice "propina-total", 2027-01-01, TM-2259; the wording is proposed):
+      // once part of the bill is paid, the tip chips are a percent of the whole bill minus the
+      // tips already taken, and a line under them says so.
+      tipBase: (percent: string | null, bill: string, tipped: string | null) =>
+        `${percent ?? 'Porcentajes'} de la cuenta completa (${bill})${tipped === null ? '' : `, menos la propina ya cobrada (${tipped})`}`,
       // DECISION (proposed, recommended default, 2026-12-26, #1610): Cobrar on Tarjeta only writes
       // down what the terminal took.
       cardFirst: 'Cobra primero en la terminal. Aquí solo se anota el pago.',
@@ -2413,6 +2432,11 @@ export const S = {
         chip: 'Nota de mesa',
         title: 'Nota de la mesa',
         subtitle: 'La ven los meseros en Mesas y la cocina en la comanda.',
+        // DECISION (proposed, recommended default (waiter loop r132), TM-2156): once the order is
+        // sent, no printed comanda follows a note: Cocina's screen marks it new. Text: "La ven
+        // los meseros en Mesas. La cocina la verá marcada como nueva en su pantalla."
+        subtitleSent:
+          'La ven los meseros en Mesas. La cocina la verá marcada como nueva en su pantalla.',
         label: 'Nota',
         placeholder: 'Otra indicación',
         quick: ['Silla para bebé', 'Cumpleaños', 'Prisa'] as readonly string[],
@@ -3114,7 +3138,7 @@ export const S = {
       reference_invalid:
         'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
       transfer_reference_invalid:
-        'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+        'Escribe la clave de rastreo de la transferencia: de 4 a 30 letras y números. Nunca un número de tarjeta ni una CLABE.',
       other_reference_invalid:
         'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       paid_over_total:

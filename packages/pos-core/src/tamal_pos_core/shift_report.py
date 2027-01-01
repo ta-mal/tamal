@@ -101,6 +101,7 @@ from tamal_pos_core.open_orders import (
     open_orders_of,
     paid_on_open_orders,
 )
+from tamal_pos_core.owing_orders import kept_owing_orders, owing_orders_due, owing_orders_of
 from tamal_pos_core.recount_pin import recount_people
 from tamal_pos_core.release import released_to_nothing
 from tamal_pos_core.remakes import remake_totals
@@ -523,6 +524,7 @@ def shift_report(
         if o.id not in in_sales
     }
     open_rows = open_orders_of(shift, ours)  # #1822: the tables open at the cut
+    owing_rows = owing_orders_of(closed)  # #2168: the closed bills that still owe
     report = ShiftReport(
         shift=shift,
         location_name=location_name,
@@ -589,6 +591,9 @@ def shift_report(
         open_orders=kept_open_orders(open_rows),
         open_orders_count=len(open_rows),
         open_orders_due=open_orders_due(open_rows),
+        owing_orders=kept_owing_orders(owing_rows),
+        owing_orders_count=len(owing_rows),
+        owing_orders_due=owing_orders_due(owing_rows),
         sales_paid_elsewhere=capped(
             pay.amount
             for o in closed
