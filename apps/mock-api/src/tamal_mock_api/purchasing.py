@@ -8,15 +8,15 @@ words mean, and on confirm brings the goods in and makes the expenses.
 import datetime as dt
 import re
 import unicodedata
-from collections.abc import Callable
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from collections.abc import Callable, Sequence
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID, uuid4, uuid5
 from xml.etree import ElementTree
 
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
-from tamal_contracts.common import ErrorCode
+from tamal_contracts.common import ErrorCode, Model
 from tamal_mock_api import demo
 from tamal_mock_api.inventory import InventoryState, goods_of
 from tamal_mock_api.kit import ApiError, find
@@ -45,6 +45,17 @@ def _bad(message: str, message_es: str) -> ApiError:
 def _not_same() -> ApiError:
     says = "Lo que anotaste a mano no viene en esta factura. Ábrela otra vez."
     return _bad("not the same goods", says)
+
+
+TAKEN_ES = (
+    "Lo que anotaste a mano ya está en otra factura que se guardó mientras revisabas. "
+    "Revisa y guarda otra vez."
+)
+CANCELLED_ES = "Lo que anotaste a mano se canceló mientras revisabas. Revisa y guarda otra vez."
+
+
+def _conflict(message: str, message_es: str) -> ApiError:
+    return ApiError(409, ErrorCode.conflict, message, message_es)
 
 
 def _not_an_invoice() -> ApiError:
@@ -86,6 +97,27 @@ def read(
         raise _not_an_invoice() from error
 
 
+def own_name(suppliers: Sequence[pu.Supplier], row: pu.Supplier) -> pu.Supplier:
+    """As the real API (TM-2223): `409` when another active supplier has its name."""
+    if row.is_active and any(
+        s.is_active and s.id != row.id and _plain(s.name) == _plain(row.name) for s in suppliers
+    ):
+        raise ApiError(
+            409,
+            ErrorCode.conflict,
+            "The supplier already exists.",
+            "Ya hay un proveedor con ese nombre. Elígelo de la lista o usa otro nombre.",
+        )
+    return row
+
+
+def _seller(held: InventoryState, rfc: str, name: str) -> pu.Supplier | None:
+    """As the real API: by its RFC, or the only one of that name with no other RFC on file."""
+    by_rfc = next((s for s in held.suppliers if s.rfc == rfc), None)
+    named = [s for s in held.suppliers if _plain(s.name) == _plain(name)]
+    return by_rfc or (named[0] if len(named) == 1 and not named[0].rfc else None)
+
+
 def _draft(
     held: InventoryState, root: ElementTree.Element, location_id: UUID, spends: bool
 ) -> pu.PurchaseImportResult:
@@ -103,7 +135,7 @@ def _draft(
                 purchase=old, already_saved=True, last_payment_method=paid
             )
     draft = next((p.id for p in same if p.status is pu.PurchaseStatus.draft), None)
-    supplier = next((s for s in demo.SUPPLIERS if s.rfc == rfc), None)
+    supplier = _seller(held, rfc, issuer.attrib["Nombre"])
     id = draft or uuid4()
     lines = [_line(held, id, n, rfc, c) for n, c in enumerate(concepts)]
     if not spends:  # never offered an expense
@@ -161,7 +193,7 @@ def _line(
     )  # fmt: skip
     if alike is None:
         category = next((n for n, says in _EXPENSES.items() if says.search(words)), None)
-        found = next((c for c in demo.EXPENSE_CATEGORIES if c.name == category), None)
+        found = next((c for c in held.categories if c.name == category), None)
         return line.model_copy(update=_category(found))
     kilos = _KILOS.search(text)
     per = _per_unit(held, alike, unit)
@@ -220,17 +252,49 @@ def _decided(
         per = says.qty_per_unit or _per_unit(held, row, line.unit)
         return blank.model_copy(update=_ingredient(line, row, per))
     if says.expense_category_id is not None:
-        found = find(demo.EXPENSE_CATEGORIES, says.expense_category_id, "expense category")
+        found = find(held.categories, says.expense_category_id, "expense category")
         return blank.model_copy(update=_category(found))
     return blank.model_copy(update={"match": pu.LineMatch.unmatched})
 
 
-def _can_be_replaced(held: InventoryState, x: pu.Purchase, invoice: pu.Purchase) -> bool:
-    """Typed by hand at the same location, undone or not, and no other standing invoice took it."""
-    by = held.purchases.get(held.replaced.get(x.id, x.id))
-    return (x.capture, x.location_id) == (pu.CaptureMethod.manual, invoice.location_id) and (
-        by is None or by.id == x.id or by.status is not pu.PurchaseStatus.confirmed
+def may_be(held: InventoryState, id: UUID, invoice: UUID) -> bool:
+    """A standing delivery of an order, typed by hand, of the invoice's location and supplier."""
+    x, of = held.purchases[id], held.purchases.get(invoice)
+    return (
+        of is not None
+        and x.purchase_order_id is not None
+        and (x.capture, x.status) == (pu.CaptureMethod.manual, pu.PurchaseStatus.confirmed)
+        and x.location_id == of.location_id
+        and x.supplier_id in (None, of.supplier_id)
     )
+
+
+def _takes(
+    held: InventoryState, invoice: pu.Purchase, said: set[UUID], brings: set[UUID | None]
+) -> list[pu.Purchase]:
+    """What was typed by hand and this invoice takes with its save; not what it took before."""
+    hand = [x for x in held.purchases.values() if x.id in said]
+    known = len(hand) == len(said)
+    hand = [x for x in hand if held.replaced.get(x.id) != invoice.id]
+    if not known or any(
+        (x.capture, x.location_id) != (pu.CaptureMethod.manual, invoice.location_id)
+        or x.supplier_id not in (None, invoice.supplier_id)
+        for x in hand
+    ):
+        raise _not_same()
+    if any(_stands(held, x.id).id != x.id for x in hand):
+        raise _conflict("another invoice took it", TAKEN_ES)
+    if any(x.status is pu.PurchaseStatus.reversed for x in hand):
+        raise _conflict("it was cancelled", CANCELLED_ES)
+    if hand and invoice.status is pu.PurchaseStatus.confirmed:
+        raise _conflict(
+            "already saved",
+            "Esta factura ya se había guardado, y lo que anotaste a mano sigue igual. "
+            "Revisa las dos en Compras.",
+        )
+    if any(brings.isdisjoint(y.ingredient_id for y in x.lines) for x in hand):
+        raise _not_same()
+    return hand
 
 
 def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> pu.Purchase:
@@ -241,19 +305,16 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             "Esta factura se subió después en otra sucursal. Revísala ahí para guardarla.",
         )  # fmt: skip
     said = set(body.same_goods if body else [])
-    hand = [x for x in held.purchases.values() if x.id in said]
-    known = len(hand) == len(said)
-    typed = [x.id for x in hand if _can_be_replaced(held, x, draft)]
-    hand = [x for x in hand if x.status is not pu.PurchaseStatus.reversed]
     if draft.status is pu.PurchaseStatus.confirmed:
-        if not known:
-            raise _not_same()
-        if hand:
-            raise ApiError(
-                409, ErrorCode.conflict, "already saved",
-                "Esta factura ya se había guardado, y lo que anotaste a mano sigue igual. "
-                "Revisa las dos en Compras.",
-            )  # fmt: skip
+        _takes(held, draft, said, set())
+        if body is not None and body.purchase_order is not None:
+            asked = _order_of(held, draft, body.purchase_order.id)
+            took = {held.purchases[x].purchase_order_id for x in said}
+            if asked.id not in {draft.purchase_order_id, *took}:
+                raise _conflict(
+                    "already saved without this order",
+                    "Esta factura ya se había guardado sin este pedido. Revísala en Compras.",
+                )
         return draft
     if draft.status is pu.PurchaseStatus.reversed:
         raise ApiError(409, ErrorCode.conflict, "reversed", "Esa compra ya se canceló.")
@@ -269,13 +330,16 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
     if any(x.ingredient_id is not None and not (x.qty_base or 0) > 0 for x in lines):
         raise _bad("qty_per_unit is needed", "Escribe cuánto trae cada unidad.")
     brings = {x.ingredient_id for x in lines}
-    if not known or any(
-        (x.capture, x.status, x.location_id)
-        != (pu.CaptureMethod.manual, pu.PurchaseStatus.confirmed, draft.location_id)
-        or not {y.ingredient_id for y in x.lines} <= brings
-        for x in hand
-    ):
-        raise _not_same()
+    hand = _takes(held, draft, said, brings)
+    typed = [x.id for x in hand]
+    counts_for_an_order = any(x.purchase_order_id for x in hand)
+    order = None
+    if body is None or body.purchase_order is None:
+        pass
+    elif body.purchase_order.id in {x.purchase_order_id for x in hand}:
+        _still(order_shown(held, body.purchase_order.id), body.purchase_order)
+    else:
+        order = _asked_for(held, draft, body.purchase_order, brings, counts_for_an_order)
     spent = [x for x in lines if x.expense_category_id is not None]
     method = body.payment_method if body else None
     if spent and method is None:
@@ -289,6 +353,7 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             "confirmed_at": now,
             "received_at": now,
             "version": draft.version + 1,
+            "purchase_order_id": order.id if order else None,
         }
     )
     held.purchases[id] = made
@@ -324,10 +389,55 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
                 (id, first if clear else None)
             )
     for one in hand:
+        held.split(one, {x for x in brings if x is not None})
         held.reverse(one.id)
     held.replaced |= dict.fromkeys(typed, id)
     _count_what_nobody_typed(held, made, typed)
+    for asked_line in order.lines if order else []:
+        if asked_line.ingredient_id in brings:
+            came = _brings([made], asked_line.ingredient_id)
+            held.deliveries.setdefault(asked_line.id, []).append((id, came))
     return made
+
+
+def _order_of(held: InventoryState, invoice: pu.Purchase, id: UUID) -> pu.PurchaseOrder:
+    """Another location's or supplier's is as one that does not exist; one may name no supplier."""
+    mine = [
+        x
+        for x in held.orders.values()
+        if x.location_id == invoice.location_id and x.supplier_id in (None, invoice.supplier_id)
+    ]
+    return order_shown(held, find(mine, id, "purchase order").id)
+
+
+def _still(now: pu.PurchaseOrder, seen: pu.PurchaseConfirmOrder) -> None:
+    if now.status is pu.PurchaseOrderStatus.cancelled:
+        raise _conflict("cancelled", "Este pedido se canceló mientras revisabas.")
+    if {x.line_id: x.received_base for x in seen.lines} != {
+        x.id: x.received_base for x in now.lines
+    }:
+        raise _conflict("changed", "Este pedido cambió mientras revisabas.")
+
+
+def _asked_for(
+    held: InventoryState,
+    invoice: pu.Purchase,
+    seen: pu.PurchaseConfirmOrder,
+    brings: set[UUID | None],
+    counts_for_an_order: bool,
+) -> pu.PurchaseOrder:
+    now = _order_of(held, invoice, seen.id)
+    if counts_for_an_order:
+        raise _bad(
+            "the delivery it replaces already counts for an order",
+            "Lo que anotaste a mano ya cuenta para un pedido. Ábrela otra vez.",
+        )
+    _still(now, seen)
+    if now.status is not pu.PurchaseOrderStatus.pending:
+        raise _conflict("nothing is pending", "Este pedido ya se recibió completo.")
+    if brings.isdisjoint(x.ingredient_id for x in now.lines):
+        raise _bad("nothing of the order", "Esta factura no trae nada de ese pedido.")
+    return now
 
 
 def _count_what_nobody_typed(held: InventoryState, made: pu.Purchase, typed: list[UUID]) -> None:
@@ -360,6 +470,8 @@ def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:
         demo.purchase_summary(p).model_copy(
             update={
                 "folio": p.folio,
+                "supplier_id": p.supplier_id,
+                "purchase_order_id": p.purchase_order_id,
                 "ingredient_names": [x.ingredient_name for x in p.lines if x.ingredient_name],
                 "goods": [
                     pu.PurchasedGood(ingredient_id=id, qty=qty)
@@ -374,9 +486,7 @@ def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:
 # Orders -------------------------------------------------------------------------------------------
 
 
-def once[T: (pu.PurchaseOrder, pu.Purchase)](
-    held: InventoryState, key: str | None, said: str, run: Callable[[], T]
-) -> T:
+def once[T: Model](held: InventoryState, key: str | None, said: str, run: Callable[[], T]) -> T:
     """The first answer again for the same `Idempotency-Key`; 409 when it said something else."""
     if key is None:
         return run()
@@ -454,7 +564,8 @@ def order_shown(held: InventoryState, id: UUID) -> pu.PurchaseOrder:
 
 
 def order(held: InventoryState, body: pu.PurchaseOrderCreate) -> pu.PurchaseOrder:
-    seller = find(demo.SUPPLIERS, body.supplier_id, "supplier") if body.supplier_id else None
+    held.can_sell(body.supplier_id)
+    seller = find(held.suppliers, body.supplier_id, "supplier") if body.supplier_id else None
     lines = []
     for x in body.lines:
         row, base = held.bought(x.ingredient_id, x.qty, x.unit)
@@ -534,3 +645,81 @@ def on_order(held: InventoryState, location_id: UUID) -> dict[UUID, Decimal]:
         for x in order_shown(held, id).lines:
             coming[x.ingredient_id] = coming.get(x.ingredient_id, D(0)) + x.pending_base
     return coming
+
+
+def _last_seller(held: InventoryState, ingredient_id: UUID) -> UUID | None:
+    active = {s.id for s in held.suppliers if s.is_active}
+    bought = [
+        p
+        for p in held.purchases.values()
+        if p.status is pu.PurchaseStatus.confirmed
+        and p.supplier_id in active
+        and any(x.ingredient_id == ingredient_id for x in p.lines)
+    ]
+    return max(bought, key=lambda p: p.document_date).supplier_id if bought else None
+
+
+def reorder(held: InventoryState, location_id: UUID) -> pu.ReorderSuggestions:
+    """As the real API: what is under its minimum, by its own supplier or the last one it was
+    bought from, never an archived one."""
+    names = {s.id: s.name for s in held.suppliers if s.is_active}
+    coming = on_order(held, location_id)
+    groups: dict[UUID | None, list[pu.ReorderLine]] = {}
+    for i in sorted(held.listed(), key=lambda i: i.name.lower()):
+        level = next((x for x in i.levels if x.location_id == location_id), None)
+        if level is None or level.min_qty is None or i.is_prepared or not i.is_active:
+            continue
+        have, low, high = held.on_hand(i.id), level.min_qty, level.max_qty
+        need = (high if high is not None and high > low else low) - max(have, D(0))
+        need -= coming.get(i.id, D(0))
+        if have >= low or need <= 0:
+            continue
+        pack = next((u for u in i.purchase_units if u.is_default), None)
+        packs = None if pack is None else (need / pack.qty_base).to_integral_value(ROUND_CEILING)
+        qty = need if pack is None or packs is None else packs * pack.qty_base
+        cost = i.current_cost
+        own = i.default_supplier_id
+        seller = own if own in names else _last_seller(held, i.id)
+        groups.setdefault(seller, []).append(
+            pu.ReorderLine(
+                ingredient_id=i.id,
+                name=i.name,
+                on_hand=have,
+                on_order=coming.get(i.id, D(0)),
+                min_qty=low,
+                max_qty=high,
+                suggested_qty=need,
+                suggested_purchase=None
+                if pack is None or packs is None
+                else pu.PurchaseUnitQty(qty=packs, unit_name=pack.name),
+                last_unit_price=cost,
+                estimated_cost=None
+                if cost is None
+                else int((qty * cost * 100).quantize(D(1), ROUND_HALF_UP)),
+            )
+        )
+    return pu.ReorderSuggestions(
+        location_id=location_id,
+        generated_at=dt.datetime.now(dt.UTC),
+        groups=[
+            pu.ReorderGroup(
+                supplier_id=seller,
+                supplier_name=names[seller] if seller else None,
+                lines=lines,
+                estimated_total=sum(x.estimated_cost or 0 for x in lines),
+                share_text_es="\n".join(
+                    [
+                        f"Hola, te hago un pedido para {demo.TENANT.name}:",
+                        "",
+                        *(f"- {x.suggested_qty.normalize():f} de {x.name}" for x in lines),
+                        "",
+                        "Gracias.",
+                    ]
+                ),
+            )
+            for seller, lines in sorted(
+                groups.items(),
+                key=lambda g: (g[0] is None, -len(g[1]), names[g[0]] if g[0] else ""),
+            )
+        ],
+    )

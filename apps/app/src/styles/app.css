@@ -454,12 +454,15 @@ p {
   border-bottom: 1px solid var(--border);
 }
 .slide-panel-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere; /* a dish's name can be one long word */
   font-size: 21px;
   line-height: 1.15;
   letter-spacing: -0.03em;
 }
 .slide-panel-head .btn {
   flex: none;
+  min-height: 48px;
 }
 .slide-panel-head .icon {
   width: 20px;
@@ -483,6 +486,7 @@ p {
 }
 .slide-panel-foot .btn {
   flex: 1;
+  min-height: 48px;
 }
 .slide-panel-foot p {
   flex: 1 0 100%;
@@ -681,7 +685,21 @@ p {
 }
 .grow-bar-part {
   flex: none;
-  transition: width 0.7s var(--ease-slide);
+  transition:
+    width 0.7s var(--ease-slide),
+    min-width 0.7s var(--ease-slide),
+    opacity 0.25s ease-out;
+}
+/* the smallest part can still be seen; the large ones give it the room */
+.is-split .grow-bar-part {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.is-split .grow-bar-part.is-some {
+  min-width: 6px;
+}
+.grow-bar-part.is-dim {
+  opacity: 0.25;
 }
 .grow-bar-part + .grow-bar-part {
   box-shadow: inset 2px 0 var(--card);

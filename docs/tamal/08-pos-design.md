@@ -16,7 +16,7 @@ This file builds on what exists and does not replace it:
 - `DESIGN.md` is the visual system (tokens, sheets, buttons) and its
   section "POS Flows (TM-135)" chose **tiles with shortcuts**: a tile face adds the dish,
   **+ Extras** and **Nota** sit under it. This file keeps that choice and goes further on taps.
-- `docs/tamal/05-app-shell.md` is the frame (rail, phone bar, the four layouts).
+- `docs/tamal/05-app-shell.md` is the frame (rail, phone bar, the two layouts).
 - `docs/tamal/03-api-contract.md` section 5 is the law for what a device may write. Every flow
   here fits it; where a flow would need a contract change it says so, it is decided in
   section 11, and the contract change is a separate ticket.
@@ -184,7 +184,7 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   is a shortcut, never the only way.
 - **POS mode rail.** On a paired POS device the rail shrinks to icons (76 px) so the menu gets
   the width; names show under the icons at 12 px, as the phone bar does. Owner and manager
-  sessions on a laptop keep the 232 px rail. (Open question 8.)
+  sessions on a laptop have the office's 88 px rail (#2054). (Open question 8.)
 
 ## 4. Tap counts
 

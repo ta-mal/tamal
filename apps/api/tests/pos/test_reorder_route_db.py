@@ -126,6 +126,13 @@ def test_what_is_under_its_minimum_goes_up_to_the_maximum(p: Pantry) -> None:
     assert lines["Elote"]["suggested_qty"] == "12"
 
 
+def test_cans_and_bottles_are_said_in_the_plural(p: Pantry) -> None:
+    p.ingredient("Atún", "710", have="1", unit="g", pack=("lata", "355"))
+    p.ingredient("Vino", "1500", have="1", unit="ml", pack=("botella", "750"))
+    text = p.ok("GET", f"{URL}?location_id={p.w.loc}")["groups"][0]["share_text_es"]
+    assert "- 2 latas de Atún (710 g)\n- 2 botellas de Vino (1.5 L)" in text
+
+
 def test_whole_packs_rounded_up_and_what_they_cost_without_iva(p: Pantry) -> None:
     p.ingredient("Huevo", "5", "12", have="5.5", pack=("caja", "10"))  # not under
     p.ingredient("Limón", "5", "9", have="2", pack=("caja", "10"), cost="1.2345")
@@ -168,6 +175,31 @@ def test_the_supplier_is_the_last_purchase_that_stands(p: Pantry) -> None:
         ("Bodega", ["Arroz"]),
         (None, ["Té"]),
     ]
+
+
+def test_its_own_supplier_comes_before_the_last_purchase_and_an_archived_one_never(
+    p: Pantry,
+) -> None:
+    """TM-2070: an order to an archived supplier is refused, so it is never proposed."""
+    a, b, c = p.supplier("Abarrotes"), p.supplier("Bodega"), p.supplier("Central")
+    salt, rice = p.ingredient("Sal"), p.ingredient("Arroz")
+    for made in (salt, rice):
+        p.bought(made, a, "2026-12-01")
+        p.bought(made, b, "2026-12-05")
+    now = p.ok("GET", f"/v1/ingredients/{salt}")
+    own = {"version": now["version"], "default_supplier_id": str(c)}
+    p.ok("PATCH", f"/v1/ingredients/{salt}", json=own)
+
+    def sold() -> dict[str, str | None]:
+        return {x["name"]: g["supplier_name"] for g in p.groups() for x in g["lines"]}
+
+    assert sold() == {"Sal": "Central", "Arroz": "Bodega"}
+    p.ok("DELETE", f"/v1/suppliers/{c}", 204)
+    assert sold() == {"Sal": "Bodega", "Arroz": "Bodega"}
+    p.ok("DELETE", f"/v1/suppliers/{b}", 204)
+    assert sold() == {"Sal": "Abarrotes", "Arroz": "Abarrotes"}
+    p.ok("DELETE", f"/v1/suppliers/{a}", 204)
+    assert sold() == {"Sal": None, "Arroz": None}
 
 
 def test_a_cancelled_receipt_leaves_neither_its_supplier_nor_its_price(p: Pantry) -> None:

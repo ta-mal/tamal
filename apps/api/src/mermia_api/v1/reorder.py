@@ -1,8 +1,10 @@
 """TM-204: `GET /v1/purchasing/reorder-suggestions` (`purchasing.read`), read as the account.
 
 One group per supplier of what is under its minimum at the location. An ingredient's supplier is
-the one of its last confirmed purchase (this location's before another's); a cancelled purchase and
-the document that reverses it are not `confirmed`, and cancelling already takes their price back.
+its own (`default_supplier_id`) and, with none, the one of its last confirmed purchase (this
+location's before another's); never an archived one, which no order can be made to (TM-2070). A
+cancelled purchase and the document that reverses it are not `confirmed`, and cancelling already
+takes their price back.
 What is on order (`purchase_orders.py`) is taken off what to order.
 """
 
@@ -33,7 +35,8 @@ with coming as materialized (
     where o.tenant_id = %(tenant)s and o.cancelled_at is not null)
   group by 1)
 select i.id, i.name, i.base_unit::text, coalesce(s.on_hand, 0), l.min_qty, l.max_qty,
-  u.from_unit, u.factor, p.unit_price_net, last.supplier_id, last.name, t.name,
+  u.from_unit, u.factor, p.unit_price_net, coalesce(own.id, last.supplier_id),
+  coalesce(own.name, last.name), t.name,
   coalesce(coming.qty, 0)
 from public.ingredient i
 join public.tenant t on t.id = i.tenant_id
@@ -44,13 +47,15 @@ left join public.stock_level s on s.tenant_id = i.tenant_id and s.ingredient_id 
 left join public.unit_conversion u on u.tenant_id = i.tenant_id and u.ingredient_id = i.id
   and u.to_unit = i.base_unit::text and u.is_default_purchase_unit
 left join lateral app.price_of_record(i.id, app.business_today()) p on true
+left join public.supplier own on own.tenant_id = i.tenant_id and own.id = i.default_supplier_id
+  and own.is_active
 left join lateral (
   select d.supplier_id, sp.name
   from public.purchase_line pl
   join public.purchase_doc d on d.tenant_id = pl.tenant_id and d.id = pl.purchase_doc_id
   join public.supplier sp on sp.tenant_id = d.tenant_id and sp.id = d.supplier_id
   where pl.tenant_id = i.tenant_id and pl.ingredient_id = i.id and d.status = 'confirmed'
-    and d.reverses_purchase_id is null
+    and d.reverses_purchase_id is null and sp.is_active
   order by (d.location_id = l.location_id) desc nulls last, d.document_date desc,
     d.created_at desc, d.id desc
   limit 1) last on true
@@ -64,6 +69,7 @@ order by lower(i.name), i.id
 _PLURAL = {
     "caja": "cajas", "costal": "costales", "bolsa": "bolsas", "bola": "bolas",
     "litro": "litros", "pieza": "piezas", "paquete": "paquetes",
+    "lata": "latas", "botella": "botellas",
 }  # fmt: skip
 
 

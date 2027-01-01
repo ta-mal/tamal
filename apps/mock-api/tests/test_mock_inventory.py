@@ -130,6 +130,53 @@ def test_a_dish_costs_what_its_recipe_does_now(room: Room) -> None:
     assert all(r in room.call("GET", path)["items"] for r in others)
 
 
+def test_the_detail_of_a_recipe_of_many_portions_is_of_one(room: Room) -> None:
+    dish = next(
+        r for r in room.call("GET", f"/costing/dishes?location_id={LOC}&limit=200")["items"]
+        if r["cost"]
+    )  # fmt: skip
+    id = dish["menu_item_id"]
+    recipe = {
+        "target_kind": "menu_item", "target_id": id, "yield_qty": "40", "status": "confirmed",
+        "lines": [{"ingredient_id": str(AGUACATE.id), "qty": "4000", "unit": "g"}],
+    }  # fmt: skip
+    room.call("POST", "/recipes", 201, json=recipe)
+    detail = room.call("GET", f"/costing/dishes/{id}?location_id={LOC}")
+    (part,) = detail["components"]
+    assert part["cost"] == detail["cost"] > 0
+    assert Decimal(part["share_pct"]) == 100
+
+
+@pytest.mark.parametrize(("rate", "net"), [("0", 10800), ("0.08", 10000), ("0.16", 9310)])
+def test_a_new_dish_is_costed_at_its_own_tax_rate_and_leaves_when_archived(
+    room: Room, rate: str, net: int
+) -> None:
+    path = f"/costing/dishes?location_id={LOC}&limit=200"
+    category = str(demo.CATEGORIES[0].id)
+    body = {"name": f"Nuevo {rate}", "category_id": category, "price": 10800, "tax_rate": rate}
+    id = room.call("POST", "/menu/items", 201, json=body)["id"]
+
+    def row() -> Any:
+        rows = room.call("GET", path)["items"]
+        return next((r for r in rows if r["menu_item_id"] == id), None)
+
+    assert (row()["confidence"], row()["cost"], row()["price_net"]) == ("missing", None, net)
+    detail = f"/costing/dishes/{id}?location_id={LOC}"
+    assert room.call("GET", detail)["recipe_id"] is None
+    recipe = {
+        "target_kind": "menu_item", "target_id": id, "yield_qty": "1", "status": "confirmed",
+        "lines": [{"ingredient_id": str(AGUACATE.id), "qty": "100", "unit": "g"}],
+    }  # fmt: skip
+    room.call("POST", "/recipes", 201, json=recipe)
+    now = row()
+    assert now["margin"] == net - now["cost"]
+    assert Decimal(now["food_cost_pct"]) == round(Decimal(now["cost"] * 100) / net, 1)
+    shown = room.call("GET", detail)
+    assert (shown["name"], shown["cost"]) == (body["name"], now["cost"])
+    room.call("DELETE", f"/menu/items/{id}", 204)
+    assert row() is None
+
+
 def test_each_scope_has_its_own_storeroom(room: Room) -> None:
     room.call("POST", "/inventory/receipts", 201, json=_receipt())
     assert Room().ingredient(AGUACATE.id)["current_cost"] == "0.089"
@@ -212,3 +259,81 @@ def test_a_new_count_has_its_own_differences_until_it_is_undone(room: Room) -> N
     room.call("DELETE", f"/inventory/counts/{made['id']}", 204)
     room.call("GET", f"/inventory/counts/{made['id']}/variance", 404)
     assert _counts(room) == demos and room.stock(AGUACATE.id) == was - 100
+
+
+def test_a_new_ingredient_by_the_box_and_every_create_answers_its_key_again(room: Room) -> None:
+    """TM-2068: as the real API."""
+
+    def twice(path: str, body: dict[str, Any]) -> Any:
+        """Sent twice with one key: one row. With another body the key is refused."""
+        key = {**room.headers, "Idempotency-Key": uuid4().hex}
+        first, again = (client.post(f"/v1{path}", headers=key, json=body) for _ in range(2))
+        assert (first.status_code, again.json()) == (201, first.json())
+        other = {**body, "name": "Otro"} if "name" in body else {**body, "note": "Otra"}
+        assert client.post(f"/v1{path}", headers=key, json=other).status_code == 409
+        return first.json()
+
+    supplier = twice("/suppliers", {"name": "La Central"})
+    area = twice("/storage-areas", {"location_id": LOC, "name": "Cava"})
+    packs = [{"name": "caja", "qty_base": "4260", "is_default": True}]
+    level = {"location_id": LOC, "storage_area_id": area["id"]}
+    body = {"name": "Refresco", "base_unit": "ml", "purchase_units": packs, "levels": [level],
+            "default_supplier_id": supplier["id"], "unit_cost": "0.05"}  # fmt: skip
+    made = twice("/ingredients", body)
+    lines = [{"ingredient_id": made["id"], "qty": "2", "unit": "caja"}]
+    opening = {"location_id": LOC, "kind": "opening_balance", "lines": lines}
+    moved = twice("/inventory/adjustments", opening)["movements"]
+    assert [(m["kind"], m["qty_delta"], m["value"]) for m in moved] == [
+        ("opening_balance", "8520", 42600)
+    ]
+    assert room.stock(made["id"]) == 8520
+    room.call("POST", "/inventory/adjustments", 409, json=opening)
+    room.call("POST", "/storage-areas", 409, json={"location_id": LOC, "name": "Cava"})
+    names = [x["name"] for x in room.call("GET", "/suppliers?limit=200")["items"]]
+    assert names.count("La Central") == 1
+
+
+def test_a_recipe_someone_else_changed_is_not_written_over(room: Room) -> None:
+    made = room.call("POST", "/ingredients", 201, json={"name": "Masa 2231", "base_unit": "g"})
+
+    def save(qty: str, status: int = 201, **seen: int) -> Any:
+        body = {
+            "target_kind": "menu_item",
+            "target_id": str(demo.MENU_ITEMS[0].id),
+            "yield_qty": "1",
+        }
+        lines = [{"ingredient_id": made["id"], "qty": qty, "unit": "g"}]
+        return room.call("POST", "/recipes", status, json={**body, "lines": lines, **seen})
+
+    first = save("1")  # not sent: saved as before
+    was = first["recipe_version"]
+    theirs = save("2", recipe_version=was)
+    assert theirs["recipe_version"] == was + 1  # the same day too: the other screen can tell
+    refused = save("3", 409, recipe_version=was)
+    assert refused["error"]["code"] == "version_conflict"
+    assert save("2", recipe_version=was) == theirs  # a retry of what is stored writes nothing
+    assert save("3", recipe_version=was + 1)["recipe_version"] == was + 2
+
+
+def test_a_recipe_of_a_later_day_is_not_what_the_version_is_compared_with(room: Room) -> None:
+    """As `app.upsert_recipe`: the version is that of the recipe in effect today; a draft or a
+    recipe of a later day does not move it."""
+    made = room.call("POST", "/ingredients", 201, json={"name": "Masa futura", "base_unit": "g"})
+    later = str(dt.date.today() + dt.timedelta(days=400))
+
+    def save(qty: str, status_code: int = 201, **extra: Any) -> Any:
+        body = {"target_kind": "menu_item", "target_id": str(demo.MENU_ITEMS[1].id)}
+        lines = [{"ingredient_id": made["id"], "qty": qty, "unit": "g"}]
+        sent = {**body, "yield_qty": "1", "lines": lines, **extra}
+        return room.call("POST", "/recipes", status_code, json=sent)
+
+    first = save("1")["recipe_version"]
+    draft = save("2", status="draft", recipe_version=first)["recipe_version"]
+    today = save("3", recipe_version=first)["recipe_version"]  # the draft did not move it
+    assert (draft, today) == (first + 1, first + 2)
+    future = save("4", effective_from=later, recipe_version=today)["recipe_version"]
+    # a save that would start before the later one is refused, whatever it says it saw
+    for seen in (today, future):
+        assert save("5", 422, recipe_version=seen)["error"]["code"] == "validation_error"
+    save("5", 409, effective_from=later, recipe_version=future)
+    assert save("5", effective_from=later, recipe_version=today)["recipe_version"] == future + 1

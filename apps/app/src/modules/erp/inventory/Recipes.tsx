@@ -129,7 +129,6 @@ export function Recipes({ access, place, tabs, picker, asked }: SectionProps) {
       {data !== null && open !== null && (open === '' || chosen !== undefined) && (
         <RecipeSheet
           access={access}
-          place={place}
           row={chosen ?? null}
           ingredients={data.ingredients}
           recipes={data.recipes}

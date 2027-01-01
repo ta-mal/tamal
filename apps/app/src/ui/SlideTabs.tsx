@@ -114,10 +114,11 @@ export function SlideTabs<V extends string>({
  * and follows any change of size. On a change it starts from where the last mark is right now,
  * which halfway through a trip is between two options.
  */
-function useTravellingMark(
-  strip: RefObject<HTMLDivElement | null>,
+export function useTravellingMark(
+  strip: RefObject<HTMLElement | null>,
   value: string | null,
   values: readonly string[],
+  duration = TRAVEL.duration,
 ): void {
   const last = useRef(value);
   const order = useRef(values);
@@ -147,11 +148,11 @@ function useTravellingMark(
           },
           { transform: 'none', width: `${String(b.width)}px` },
         ],
-        TRAVEL,
+        { ...TRAVEL, duration },
       );
     }
     if (button) reveal(row, button, calm ? 'auto' : 'smooth');
-  }, [value, strip]);
+  }, [value, strip, duration]);
   // the strip gets narrower (a window, a phone turned): the chosen one stays in view
   useEffect(() => {
     const row = strip.current;

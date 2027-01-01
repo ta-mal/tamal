@@ -1833,6 +1833,8 @@ export interface StatementPeriod {
 }
 
 export interface IncomeStatement {
+  /** Business day of the location's first sale (imported ones too), or of its first expense or payroll when it never sold; it may be before `start`. With several locations, of the last one to start by `end`: one that starts later is left out. None = none had started by `end`. */
+  data_since?: string | null;
   end: string;
   granularity: Granularity;
   /** None = every location the user can see. */
@@ -3148,7 +3150,10 @@ export interface PurchaseSummary {
   /** To name and find a purchase with no supplier. */
   ingredient_names?: string[];
   location_id: string;
+  /** As in `Purchase`: the order it is a delivery of. */
+  purchase_order_id?: string | null;
   status: PurchaseStatus;
+  supplier_id?: string | null;
   supplier_name?: string | null;
   /** Centavos, >= 0. */
   total: Centavos;
@@ -3833,6 +3838,26 @@ export interface PurchaseLineDecision {
   qty_per_unit?: DecimalString | null;
 }
 
+export interface PurchaseConfirmOrderLine {
+  line_id: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  received_base: DecimalString;
+}
+
+/**
+ * The order an invoice is a delivery of, as the person saw it: `409` when it is not so now.
+ */
+export interface PurchaseConfirmOrder {
+  /** With something pending, of the invoice's location and of its supplier or of none. Any other is `404`. */
+  id: string;
+  /**
+   * Every line of the order with the `received_base` it was read with.
+   * @minItems 1
+   * @maxItems 500
+   */
+  lines: PurchaseConfirmOrderLine[];
+}
+
 /**
  * Everything the person decided, saved in one step and learned for the supplier's next one.
  */
@@ -3847,8 +3872,10 @@ export interface PurchaseConfirm {
   location_id?: string | null;
   /** How it was paid. Needed when a line is an expense. */
   payment_method?: PaymentMethod | null;
+  /** The order this invoice is a delivery of: its goods that the order asked for count as received, the others only enter the stock. Null = of none. With a `same_goods` that is a delivery of an order, only that order (`422` for another): the invoice already counts for it, and naming it is what makes a change of it meanwhile a `409`. One already cancelled when the person saw it is not named. */
+  purchase_order?: PurchaseConfirmOrder | null;
   /**
-   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.
+   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or one does not stand any more: cancelled meanwhile, or another invoice took it. 422 for one of another supplier. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.
    * @maxItems 100
    */
   same_goods?: string[];
@@ -4139,6 +4166,8 @@ export interface RecipeUpsert {
   effective_from?: string | null;
   /** @minItems 1 */
   lines: RecipeLineInput[];
+  /** The `recipe_version` the sender saw (0: the target had no recipe). When the recipe is now another one the answer is `409 version_conflict` and nothing is saved. Not sent: saved as before. The same recipe again writes nothing and answers the stored one, whatever this says. */
+  recipe_version?: number | null;
   status?: RecipeStatus;
   target_id: string;
   target_kind: RecipeTargetKind;
@@ -4286,14 +4315,17 @@ export type SalesGroupBy =
 export interface SalesRow {
   /** Centavos, >= 0. */
   discounts: Centavos;
-  /** Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Since TM-2030 (proposed, recommended default, waiter loop r105) also on the total and every row of `group_by` `hour` and `staff` worked out from the POS bills: what the dish refunds made on those business days gave back (the corte's `dish_refunds`: each refund whose payment is on its bill, at its `amount`, never its tip; a bill up to 7 days older included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken. There `net_sales` keeps the sale, as the corte's does, and `net_sales - dish_refunds` is its "Venta neta (con IVA)": the rows' add up to the total's. Null in every other grouping. */
+  /** Dish refunds in centavos, excluding returned tips. For day, hour, staff, payment_method and item with item_refunds_by_date=true, each row and the total keep sales in net_sales and refunds on their own business date here (bills up to 7 days older). Here `net_sales - dish_refunds` is the corte's "Venta neta (con IVA)". By default item keeps the tablet ranking. Only the total carries accepted refunds of those bills and rows already exclude them. Null in every other grouping. */
   dish_refunds?: Centavos | null;
+  /** For day, the business date (`2026-12-27`), as `label`. */
   key: string;
   label: string;
   /** Centavos, >= 0. */
   net_sales: Centavos;
+  /** For payment_method, a closed bill counts once in each method that one of its standing payments names (not reversed, no QR in review), even when a late discount leaves that payment no sale, and once in the total. `unpaid` counts the bills with a balance and the $0 bills (a courtesy) that no standing payment names. */
   tickets?: number | null;
   tips?: Centavos | null;
+  /** For item with item_refunds_by_date=true, paid units sold in the requested business dates less returns of those units within the same dates. Returns of earlier sales affect dish_refunds only. By default item keeps the tablet ranking. */
   units?: DecimalString | null;
   /** Centavos, >= 0. */
   voids_amount: Centavos;
@@ -5526,6 +5558,8 @@ export type ListPurchasesParams = {
   location_id?: string | null;
   status?: PurchaseStatus | null;
   supplier_id?: string | null;
+  /** An invoice: only what was typed by hand of an order, still stands, and may be its goods. Of its location, and of its supplier or of an order that names none. */
+  deliveries_for?: string | null;
   start?: string | null;
   end?: string | null;
   /**
@@ -5592,6 +5626,8 @@ export type GetSalesReportParams = {
   end?: string | null;
   /** None = every location you can see. */
   location_id?: string | null;
+  /** For item, report refunds on their business date separately from sales. Default keeps the tablet ranking. Other groupings ignore this flag. */
+  item_refunds_by_date?: boolean;
 };
 
 export type GetVoidsReportParams = {

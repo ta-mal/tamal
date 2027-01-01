@@ -33,9 +33,10 @@ from .errors import ApiError, not_found
 from .files import Capped
 from .inventory import _RESPONSES, _refused
 from .pages import CursorParam, Limit, after, page
+from .purchase_orders import _order
 from .session import Session, UserSession
 from .stock import _see_location
-from .stock_entries import _ask, _purchase
+from .stock_entries import ORDER_OF, _ask, _purchase
 
 TAG = "Purchasing"
 NOUN = "purchase"
@@ -49,12 +50,21 @@ SAVED_ES = (
     "Revisa las dos en Compras."
 )
 NOT_SAME_ES = "Lo que anotaste a mano no viene en esta factura. Ábrela otra vez."
+TAKEN_ES = (
+    "Lo que anotaste a mano ya está en otra factura que se guardó mientras revisabas. "
+    "Revisa y guarda otra vez."
+)
+CANCELLED_ES = "Lo que anotaste a mano se canceló mientras revisabas. Revisa y guarda otra vez."
+ORDER_CANCELLED_ES = "Este pedido se canceló mientras revisabas."
+ORDER_CHANGED_ES = "Este pedido cambió mientras revisabas."
 OTHER_BUYER_ES = "Esta factura no está a nombre de tu restaurante: trae el RFC de otro."
 
 # Newest first; the cursor is the last purchase of the page before.
-_LIST = """
+_LIST = (
+    """
 select jsonb_build_object('id', d.id, 'location_id', d.location_id,
-  'supplier_name', coalesce(sp.name, d.issuer_name), 'status', d.status,
+  'supplier_id', d.supplier_id, 'supplier_name', coalesce(sp.name, d.issuer_name),
+  'status', d.status,
   'capture', case d.kind when 'nota_photo' then 'photo' else d.kind::text end,
   'document_date', d.document_date, 'total', coalesce(d.total, 0), 'folio', d.folio,
   'unmatched_lines', count(l.id) filter (where l.match <> 'matched'),
@@ -65,7 +75,9 @@ select jsonb_build_object('id', d.id, 'location_id', d.location_id,
     from (select x.ingredient_id as id, sum(x.qty_base) as qty from public.purchase_line x
       where x.tenant_id = d.tenant_id and x.purchase_doc_id = d.id
         and x.ingredient_id is not null and x.qty_base is not null group by x.ingredient_id) g
-    ), '[]'))
+    ), '[]'), 'purchase_order_id', """
+    + ORDER_OF
+    + """)
 from public.purchase_doc d
 join public.location loc on loc.tenant_id = d.tenant_id and loc.id = d.location_id
 left join public.supplier sp on sp.tenant_id = d.tenant_id and sp.id = d.supplier_id
@@ -75,6 +87,12 @@ where d.tenant_id = %(tenant)s and d.reverses_purchase_id is null
   and (%(loc)s::uuid is null or d.location_id = %(loc)s)
   and (%(status)s::text is null or d.status::text = %(status)s)
   and (%(supplier)s::uuid is null or d.supplier_id = %(supplier)s)
+  and (%(invoice)s::uuid is null or d.kind::text = 'manual' and d.status = 'confirmed'
+    and exists (select 1 from public.purchase_doc v
+      where v.tenant_id = d.tenant_id and v.id = %(invoice)s and v.location_id = d.location_id
+        and coalesce(d.supplier_id = v.supplier_id, d.supplier_id is null))
+    and exists (select 1 from public.purchase_line o where o.tenant_id = d.tenant_id
+      and o.purchase_doc_id = d.id and o.purchase_order_line_id is not null))
   and (%(start)s::date is null or d.document_date >= %(start)s)
   and (%(end)s::date is null or d.document_date <= %(end)s)
   and (%(cursor)s::uuid is null or (d.document_date, d.created_at, d.id) < (
@@ -83,24 +101,34 @@ where d.tenant_id = %(tenant)s and d.reverses_purchase_id is null
 group by d.id, sp.id
 order by d.document_date desc, d.created_at desc, d.id desc limit %(limit)s
 """
+)
 # Row-level security shows the caller's locations only; an expense, only with finance.read.
 _VISIBLE = """
 select d.status::text from public.purchase_doc d
 join public.location loc on loc.tenant_id = d.tenant_id and loc.id = d.location_id
 where d.tenant_id = %s and d.id = %s
 """
-# What was typed by hand and still stands: can this confirmation cancel it, and is it this one that
-# saved the invoice (`now()` is the start of the transaction)?
+# Of what was typed by hand: did this invoice already take it (the same save again), may this one
+# take it, does another standing invoice have it, was it cancelled, is it this confirmation that
+# saved the invoice (`now()` is the start of the transaction), and have the two goods in common?
 _SAME = """
-select t.id, t.status = 'reversed', d.confirmed_at = now(),
-  t.kind::text = 'manual' and t.status = 'confirmed' and t.location_id = d.location_id
-  and not exists (select 1 from public.purchase_line x
-    where x.tenant_id = t.tenant_id and x.purchase_doc_id = t.id
-      and not exists (select 1 from public.purchase_line l where l.tenant_id = d.tenant_id
-        and l.purchase_doc_id = d.id and l.ingredient_id = x.ingredient_id))
+select t.id, t.replaced_by_purchase_id is not distinct from d.id,
+  t.kind::text = 'manual' and t.location_id = d.location_id
+    and coalesce(t.supplier_id = d.supplier_id, t.supplier_id is null),
+  exists (select 1 from public.purchase_doc x where x.tenant_id = t.tenant_id
+    and x.id = t.replaced_by_purchase_id and x.status = 'confirmed'),
+  t.status = 'reversed', d.confirmed_at = now(),
+  t.status = 'confirmed' and exists (select 1 from public.purchase_line x
+    join public.purchase_line l on l.tenant_id = x.tenant_id and l.ingredient_id = x.ingredient_id
+    where x.tenant_id = t.tenant_id and x.purchase_doc_id = t.id and l.purchase_doc_id = d.id)
 from public.purchase_doc d join public.purchase_doc t on t.tenant_id = d.tenant_id
 where d.tenant_id = %s and d.id = %s and t.id = any(%s)
 order by t.id
+"""
+_DELIVERED = """
+select exists (select 1 from public.purchase_line l join public.purchase_order_line o
+  on o.tenant_id = l.tenant_id and o.id = l.purchase_order_line_id
+  where l.tenant_id = %s and l.purchase_doc_id = any(%s) and o.purchase_order_id = %s)
 """
 _COUNTED = """
 select i.name from public.purchase_doc d
@@ -120,13 +148,14 @@ group by i.id, i.name order by min(l.id::text)
 _STOCK_STAYS = """
 select i.name from public.ingredient i
 where i.tenant_id = %(tenant)s and exists (
-    select 1 from public.stock_movement m where m.tenant_id = i.tenant_id
-      and m.ingredient_id = i.id and m.source_type = 'purchase' and m.source_id = %(id)s
-      and m.kind = 'purchase')
+    select 1 from public.purchase_line l join public.stock_movement m on m.tenant_id = l.tenant_id
+      and m.source_type = 'purchase' and m.source_line_id = l.id and m.kind = 'purchase'
+    where l.tenant_id = i.tenant_id and l.purchase_doc_id = %(id)s and l.ingredient_id = i.id)
   and not exists (
-    select 1 from public.stock_movement m where m.tenant_id = i.tenant_id
-      and m.ingredient_id = i.id and m.source_type = 'purchase' and m.source_id = %(id)s
-      and m.kind = 'purchase' and not exists (
+    select 1 from public.purchase_line l join public.stock_movement m on m.tenant_id = l.tenant_id
+      and m.source_type = 'purchase' and m.source_line_id = l.id and m.kind = 'purchase'
+    where l.tenant_id = i.tenant_id and l.purchase_doc_id = %(id)s and l.ingredient_id = i.id
+      and not exists (
         select 1 from public.stock_count c
         join public.stock_count_line cl on cl.tenant_id = c.tenant_id and cl.count_id = c.id
         where c.tenant_id = m.tenant_id and c.location_id = m.location_id and c.status = 'closed'
@@ -164,6 +193,13 @@ def list_purchases(
     location_id: Annotated[UUID | None, Query()] = None,
     status: Annotated[pu.PurchaseStatus | None, Query()] = None,
     supplier_id: Annotated[UUID | None, Query()] = None,
+    deliveries_for: Annotated[
+        UUID | None,
+        Query(
+            description="An invoice: only what was typed by hand of an order, still stands, and "
+            "may be its goods. Of its location, and of its supplier or of an order that names none."
+        ),
+    ] = None,
     start: Annotated[dt.date | None, Query()] = None,
     end: Annotated[dt.date | None, Query()] = None,
     limit: Limit = 50,
@@ -179,6 +215,7 @@ def list_purchases(
             "loc": location_id,
             "status": status.value if status else None,
             "supplier": supplier_id,
+            "invoice": deliveries_for,
             "start": start,
             "end": end,
             "cursor": after(cursor) if cursor else None,
@@ -332,14 +369,15 @@ def _read(s: Session, data: bytes) -> tuple[dict[str, object], list[str]]:
     description="Adds stock, records the new ingredient prices and recosts the affected dishes. "
     "`body` says what each line is; without it every line must be matched (409 otherwise). A line "
     "that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in "
-    "`same_goods` are cancelled with it: all of it is saved, or nothing.",
+    "`same_goods` are cancelled with it, or only the part that this invoice brings, and what it "
+    "brings of `purchase_order` counts as received: all of it is saved, or nothing.",
     responses=_RESPONSES,
     **perm(P.purchasing_write),
 )
 def confirm_purchase(
     id: UUID, s: UserSession, body: pu.PurchaseConfirm | None = None
 ) -> pu.Purchase:
-    own = {"location_id", "same_goods"}
+    own = {"location_id", "same_goods", "purchase_order"}
     doc = None if body is None else Jsonb(body.model_dump(mode="json", exclude=own))
     call = "select app.confirm_purchase(%s, %s, %s)"
     # it may have moved to a location this person does not see
@@ -356,26 +394,52 @@ def confirm_purchase(
     # takes the whole write back.
     if body is not None and body.location_id not in (None, saved.location_id):
         raise ApiError(409, ErrorCode.conflict, "The draft moved to another location.", MOVED_ES)
-    if body is not None and body.same_goods:
-        _cancel_same(s, id, body.same_goods)
+    order = None if body is None else body.purchase_order
+    if body is not None and body.same_goods and _cancel_same(s, id, body.same_goods, order):
+        order = None  # it counts for it already
+    if order is not None:
+        call = "select app.link_invoice_order(%s, %s, %s)"
+        args = (id, Jsonb(order.model_dump(mode="json")), s.request_id)
+        _ask(s, P.purchasing_write, "purchase order", call, args, order.id)
+        return _purchase(s, id)
     return saved
 
 
-def _cancel_same(s: Session, id: UUID, typed: list[UUID]) -> None:
-    """All of it with the save, or nothing. What is already cancelled stays so."""
+def _cancel_same(
+    s: Session, id: UUID, typed: list[UUID], order: pu.PurchaseConfirmOrder | None
+) -> bool:
+    """All of it with the save, or nothing. True: `order` is the one that these came of."""
     rows = s.conn.execute(_SAME, (s.caller.tenant_id, id, typed)).fetchall()
     if len(rows) != len(set(typed)):
         raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
-    for hand, cancelled, saved_now, same in rows:
+    rows = [r for r in rows if not r[1]]  # this invoice took it: its answer was lost
+    for _, _, may, taken, cancelled, saved_now, common in rows:
+        if not may:
+            raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
+        if taken:
+            raise ApiError(409, ErrorCode.conflict, "Another invoice took it.", TAKEN_ES)
         if cancelled:
-            continue
+            raise ApiError(409, ErrorCode.conflict, "It was cancelled.", CANCELLED_ES)
         if not saved_now:
             raise ApiError(409, ErrorCode.conflict, "The invoice was already saved.", SAVED_ES)
-        if not same:
+        if not common:
             raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
+    args = (s.caller.tenant_id, typed, order and order.id)
+    [theirs] = s.conn.execute(_DELIVERED, args).fetchone() or [False]
+    if rows and order is not None and theirs:  # as it is before this invoice changes it
+        now = _order(s, order.id)
+        if now.status is pu.PurchaseOrderStatus.cancelled:
+            raise ApiError(409, ErrorCode.conflict, "It was cancelled.", ORDER_CANCELLED_ES)
+        if {x.line_id: x.received_base for x in order.lines} != {
+            x.id: x.received_base for x in now.lines
+        }:
+            raise ApiError(409, ErrorCode.conflict, "The order changed.", ORDER_CHANGED_ES)
+    for hand, *_ in rows:
+        call = "select app.split_delivery(%s, %s, %s)"  # what the invoice does not bring stays
+        _ask(s, P.purchasing_write, NOUN, call, (hand, id, s.request_id), hand)
         call = "select app.reverse_purchase(%s, %s)"
         _ask(s, P.purchasing_write, NOUN, call, (hand, s.request_id), hand)
-    # what came for an order still came, as this invoice says, though the delivery was undone before
-    if rows[0][2]:
+    if rows:  # what came for an order still came, as this invoice says
         call = "select app.replace_deliveries(%s, %s, %s)"
         _ask(s, P.purchasing_write, NOUN, call, (typed, id, s.request_id), id)
+    return bool(theirs)

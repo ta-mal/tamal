@@ -2341,7 +2341,7 @@ export const operations = {
     tag: 'reports',
     tags: ['Reports'],
     pathParams: [],
-    queryParams: ['group_by', 'start', 'end', 'location_id'],
+    queryParams: ['group_by', 'start', 'end', 'location_id', 'item_refunds_by_date'],
     serialization: {
       explode: [],
       arrayFormat: [],
@@ -3030,7 +3030,16 @@ export const operations = {
     tag: 'purchasing',
     tags: ['Purchasing'],
     pathParams: [],
-    queryParams: ['location_id', 'status', 'supplier_id', 'start', 'end', 'limit', 'cursor'],
+    queryParams: [
+      'location_id',
+      'status',
+      'supplier_id',
+      'deliveries_for',
+      'start',
+      'end',
+      'limit',
+      'cursor',
+    ],
     serialization: {
       explode: [],
       arrayFormat: [],

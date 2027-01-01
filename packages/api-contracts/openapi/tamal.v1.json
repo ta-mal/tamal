@@ -5102,6 +5102,19 @@
       "IncomeStatement": {
         "additionalProperties": false,
         "properties": {
+          "data_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Business day of the location's first sale (imported ones too), or of its first expense or payroll when it never sold; it may be before `start`. With several locations, of the last one to start by `end`: one that starts later is left out. None = none had started by `end`.",
+            "title": "Data Since"
+          },
           "end": {
             "format": "date",
             "title": "End",
@@ -12359,9 +12372,20 @@
             ],
             "description": "How it was paid. Needed when a line is an expense."
           },
+          "purchase_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseConfirmOrder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order this invoice is a delivery of: its goods that the order asked for count as received, the others only enter the stock. Null = of none. With a `same_goods` that is a delivery of an order, only that order (`422` for another): the invoice already counts for it, and naming it is what makes a change of it meanwhile a `409`. One already cancelled when the person saw it is not named."
+          },
           "same_goods": {
             "default": [],
-            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.",
+            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands, or one does not stand any more: cancelled meanwhile, or another invoice took it. 422 for one of another supplier. Of a purchase that has more than this invoice brings, only that part is cancelled: the rest stays as it was, as a purchase of its own. What this invoice brings counts for the orders they were deliveries of, also an ingredient of the order that nobody typed.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -12375,6 +12399,59 @@
           "lines"
         ],
         "title": "PurchaseConfirm",
+        "type": "object"
+      },
+      "PurchaseConfirmOrder": {
+        "additionalProperties": false,
+        "description": "The order an invoice is a delivery of, as the person saw it: `409` when it is not so now.",
+        "properties": {
+          "id": {
+            "description": "With something pending, of the invoice's location and of its supplier or of none. Any other is `404`.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "description": "Every line of the order with the `received_base` it was read with.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseConfirmOrderLine"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "lines"
+        ],
+        "title": "PurchaseConfirmOrder",
+        "type": "object"
+      },
+      "PurchaseConfirmOrderLine": {
+        "additionalProperties": false,
+        "properties": {
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "received_base": {
+            "description": "Quantity as a decimal string, up to 6 decimals.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Received Base",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "received_base"
+        ],
+        "title": "PurchaseConfirmOrderLine",
         "type": "object"
       },
       "PurchaseCreate": {
@@ -13245,8 +13322,33 @@
             "title": "Location Id",
             "type": "string"
           },
+          "purchase_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As in `Purchase`: the order it is a delivery of.",
+            "title": "Purchase Order Id"
+          },
           "status": {
             "$ref": "#/components/schemas/PurchaseStatus"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
           },
           "supplier_name": {
             "anyOf": [
@@ -14443,6 +14545,19 @@
             "title": "Lines",
             "type": "array"
           },
+          "recipe_version": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `recipe_version` the sender saw (0: the target had no recipe). When the recipe is now another one the answer is `409 version_conflict` and nothing is saved. Not sent: saved as before. The same recipe again writes nothing and answers the stored one, whatever this says.",
+            "title": "Recipe Version"
+          },
           "status": {
             "$ref": "#/components/schemas/RecipeStatus",
             "default": "confirmed"
@@ -15581,10 +15696,11 @@
                 "type": "null"
               }
             ],
-            "description": "Since TM-1859 (#1859, proposed, recommended default \"mas-vendido\"): on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Since TM-2030 (proposed, recommended default, waiter loop r105) also on the total and every row of `group_by` `hour` and `staff` worked out from the POS bills: what the dish refunds made on those business days gave back (the corte's `dish_refunds`: each refund whose payment is on its bill, at its `amount`, never its tip; a bill up to 7 days older included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken. There `net_sales` keeps the sale, as the corte's does, and `net_sales - dish_refunds` is its \"Venta neta (con IVA)\": the rows' add up to the total's. Null in every other grouping.",
+            "description": "Dish refunds in centavos, excluding returned tips. For day, hour, staff, payment_method and item with item_refunds_by_date=true, each row and the total keep sales in net_sales and refunds on their own business date here (bills up to 7 days older). Here `net_sales - dish_refunds` is the corte's \"Venta neta (con IVA)\". By default item keeps the tablet ranking. Only the total carries accepted refunds of those bills and rows already exclude them. Null in every other grouping.",
             "title": "Dish Refunds"
           },
           "key": {
+            "description": "For day, the business date (`2026-12-27`), as `label`.",
             "title": "Key",
             "type": "string"
           },
@@ -15608,6 +15724,7 @@
                 "type": "null"
               }
             ],
+            "description": "For payment_method, a closed bill counts once in each method that one of its standing payments names (not reversed, no QR in review), even when a late discount leaves that payment no sale, and once in the total. `unpaid` counts the bills with a balance and the $0 bills (a courtesy) that no standing payment names.",
             "title": "Tickets"
           },
           "tips": {
@@ -15638,6 +15755,7 @@
                 "type": "null"
               }
             ],
+            "description": "For item with item_refunds_by_date=true, paid units sold in the requested business dates less returns of those units within the same dates. Returns of earlier sales affect dish_refunds only. By default item keeps the tablet ranking.",
             "title": "Units"
           },
           "voids_amount": {
@@ -40228,6 +40346,25 @@
             }
           },
           {
+            "description": "An invoice: only what was typed by hand of an order, still stands, and may be its goods. Of its location, and of its supplier or of an order that names none.",
+            "in": "query",
+            "name": "deliveries_for",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An invoice: only what was typed by hand of an order, still stands, and may be its goods. Of its location, and of its supplier or of an order that names none.",
+              "title": "Deliveries For"
+            }
+          },
+          {
             "in": "query",
             "name": "start",
             "required": false,
@@ -41174,7 +41311,7 @@
     },
     "/v1/purchases/{id}/confirm": {
       "post": {
-        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in `same_goods` are cancelled with it: all of it is saved, or nothing.",
+        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in `same_goods` are cancelled with it, or only the part that this invoice brings, and what it brings of `purchase_order` counts as received: all of it is saved, or nothing.",
         "operationId": "confirm_purchase",
         "parameters": [
           {
@@ -42650,7 +42787,7 @@
     },
     "/v1/reports/sales": {
       "get": {
-        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.182.0 (#1757, proposed, recommended default \"ventas-hoy\"): `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, the location's time zone and `business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. For `hour`, `staff` and `item`, a caller who can see more than one location names one (`location_id`, else `422`). `group_by` `hour`, `staff` and `item` are worked out from the POS bills of those business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter who held the table at each payment (key the person's id, label the name), with `tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, proposed, recommended default \"mas-vendido\"), `item` keys each dish by its menu item (label the name its latest line was sold under), `units` the units paid for (voided, courtesy and refunded units out) and `net_sales` what they sold for, most units first, then the most money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on a day one shift sold the total is its corte's. Since TM-2030 (proposed), for `hour` and `staff` the total and each row also carry `dish_refunds`: what the dish refunds made on those days gave back (the corte's rule, a dish refunded today of a bill up to 7 days old included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta neta (con IVA)\" and the rows add up to the total's.",
+        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.182.0 (#1757, proposed, recommended default \"ventas-hoy\"): `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, the location's time zone and `business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. For `hour`, `staff`, `payment_method` and `item`, a caller who can see more than one location names one (`location_id`, else `422`). `group_by` `hour`, `staff`, `payment_method` and `item` are worked out from the POS bills of those business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter who held the table at each payment (key the person's id, label the name), with `tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, proposed, recommended default \"mas-vendido\"), `item` keys each dish by its menu item (label the name its latest line was sold under), `units` the units paid for (voided, courtesy and refunded units out) and `net_sales` what they sold for, most units first, then the most money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on a day one shift sold the total is its corte's. Since TM-2030 (proposed), for `hour` and `staff` the total and each row also carry `dish_refunds`: what the dish refunds made on those days gave back (the corte's rule, a dish refunded today of a bill up to 7 days old included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta neta (con IVA)\" and the rows add up to the total's. TM-2237 extends this to `item` with `item_refunds_by_date=true` and to `payment_method` (up to 7 days). The latter groups by payment method, with tips separate, each bill counted once per method its standing payments name and once in the total. `unpaid` has any unpaid balance and the $0 bills that no standing payment names. TM-2238 adds `day`, up to 366 days: one row for each business date from `start` to `end`, days with nothing too (key and label the date), each what the report of that day alone totals, without its voids.",
         "operationId": "get_sales_report",
         "parameters": [
           {
@@ -42716,6 +42853,18 @@
               ],
               "description": "None = every location you can see.",
               "title": "Location Id"
+            }
+          },
+          {
+            "description": "For item, report refunds on their business date separately from sales. Default keeps the tablet ranking. Other groupings ignore this flag.",
+            "in": "query",
+            "name": "item_refunds_by_date",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "For item, report refunds on their business date separately from sales. Default keeps the tablet ranking. Other groupings ignore this flag.",
+              "title": "Item Refunds By Date",
+              "type": "boolean"
             }
           }
         ],

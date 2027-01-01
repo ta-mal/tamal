@@ -12,7 +12,7 @@ Demo PINs (mock and local seed only): Marisol 1111 (manager), Beto 2222 (cashier
 """
 
 import datetime as dt
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from uuid import UUID, uuid5
 
@@ -982,55 +982,6 @@ def purchase_summary(purchase: pu.Purchase) -> pu.PurchaseSummary:
     )
 
 
-def _in_purchase_unit(key: str, qty: Decimal) -> str:
-    """'6.8 kg', '12 pza': how a person writes an order to a supplier."""
-    unit = t.INGREDIENTS[key].unit
-    shown = qty / 1000 if unit in ("kg", "l") else qty
-    return f"{shown.normalize():f} {unit}"
-
-
-def reorder(have: Mapping[UUID, Decimal], coming: Mapping[UUID, Decimal]) -> pu.ReorderSuggestions:
-    """What to order with this stock (what is not in `have` has none) and this much on order."""
-    by_supplier: dict[str, list[pu.ReorderLine]] = {}
-    text: dict[str, list[str]] = {}
-    for key, stock in t.STOCK.items():
-        now, ordered = have.get(ING[key], D(0)), coming.get(ING[key], D(0))
-        need = stock.max_qty - max(now, D(0)) - ordered
-        if key == r.SALSA_VERDE or now >= stock.min_qty or need <= 0:
-            continue
-        cost = unit_cost(key)
-        supplier = t.INGREDIENTS[key].supplier
-        by_supplier.setdefault(supplier, []).append(
-            pu.ReorderLine(
-                ingredient_id=ING[key],
-                name=_name(key),
-                on_hand=now,
-                on_order=ordered,
-                min_qty=stock.min_qty,
-                max_qty=stock.max_qty,
-                suggested_qty=need,
-                last_unit_price=cost,
-                estimated_cost=_value(need, cost),
-            )
-        )
-        text.setdefault(supplier, []).append(f"- {_name(key)}: {_in_purchase_unit(key, need)}")
-    header = f"Pedido {r.TENANT_NAME} ({LOCATION.name}):"
-    return pu.ReorderSuggestions(
-        location_id=LOC,
-        generated_at=at(14, 0),
-        groups=[
-            pu.ReorderGroup(
-                supplier_id=SUPPLIER[supplier],
-                supplier_name=SUPPLIER_NAME[supplier],
-                lines=lines,
-                estimated_total=sum(line.estimated_cost or 0 for line in lines),
-                share_text_es="\n".join([header, *text[supplier]]),
-            )
-            for supplier, lines in by_supplier.items()
-        ],
-    )
-
-
 CAPTURE_USAGE = pu.CaptureUsage(
     period=TODAY.strftime("%Y-%m"), used=t.CAPTURES_USED, cap=t.CAPTURE_CAP
 )
@@ -1038,8 +989,8 @@ CAPTURE_USAGE = pu.CaptureUsage(
 # Costing -------------------------------------------------------------------------------------
 
 
-def _net(price: int) -> int:
-    return int((D(price) / (1 + t.TAX_RATE)).quantize(D(1), rounding=ROUND_HALF_UP))
+def _net(price: int, rate: Decimal = t.TAX_RATE) -> int:
+    return int((D(price) / (1 + rate)).quantize(D(1), rounding=ROUND_HALF_UP))
 
 
 def _cost_on(code: str, on: dt.date = TODAY) -> int:
@@ -1075,7 +1026,7 @@ def dish_at_cost(
 ) -> f.DishCost:
     """A dish that costs `cost` centavos a portion; None: no recipe, or a price is missing."""
     target, source = target_of
-    net = _net(item.price)
+    net = _net(item.price, item.tax_rate)
     if cost is None:
         return f.DishCost(
             menu_item_id=item.id,
@@ -1095,7 +1046,9 @@ def dish_at_cost(
         )
     )
     suggested = (
-        int((D(cost) / (target / 100) * (1 + t.TAX_RATE) / 100).quantize(D(1), rounding=ROUND_UP))
+        int(
+            (D(cost) / (target / 100) * (1 + item.tax_rate) / 100).quantize(D(1), rounding=ROUND_UP)
+        )
         * 100
     )
     return f.DishCost(
@@ -1406,6 +1359,10 @@ def _spread(value: int, days: list[dt.date]) -> list[int]:
     return parts
 
 
+# The demo has figures for any dates, so its history starts before any a screen compares.
+DATA_SINCE = dt.date(2020, 1, 1)
+
+
 def income_statement(
     granularity: f.Granularity = f.Granularity.total,
     start: dt.date | None = None,
@@ -1426,7 +1383,9 @@ def income_statement(
         215000,
         86000,
     )
-    quality = QUALITY
+    # the imported days of October are only missing in a range that touches them, as in the API
+    after_october = start is not None and start > dt.date(2026, 10, 15)
+    quality = PREVIOUS_QUALITY if after_october else QUALITY
     if start is not None and end is not None and end < dt.date(2026, 11, 30):
         quality = PREVIOUS_QUALITY
         # Only windows that end before the frozen demo clock's week (2026-11-30) are "the previous
@@ -1450,19 +1409,28 @@ def income_statement(
         start=WEEK_START, end=WEEK_END, quality=quality, lines=_statement_lines(*amounts)
     )
     periods = [total]
-    if granularity == f.Granularity.day and start is not None and end is not None:
+    if granularity != f.Granularity.total and start is not None and end is not None:
         # The mock's totals are the demo week's whatever the range: the days of the requested range
         # share them, so the daily profits add up to the total's.
         days = [start + dt.timedelta(n) for n in range(min((end - start).days + 1, 366))]
         shares = [_spread(v, days) for v in amounts]
+        # As the API's: a week or a month begins at its Monday or its 1st, cut by the range.
+        buckets: dict[dt.date, list[int]] = {}
+        for i, d in enumerate(days):
+            first = {
+                f.Granularity.day: d,
+                f.Granularity.week: d - dt.timedelta(d.weekday()),
+                f.Granularity.month: d.replace(day=1),
+            }[granularity]
+            buckets.setdefault(max(first, start), []).append(i)
         periods = [
             f.StatementPeriod(
-                start=d,
-                end=d,
+                start=first,
+                end=days[at[-1]],
                 quality=quality,
-                lines=_statement_lines(*(share[i] for share in shares)),
+                lines=_statement_lines(*(sum(share[i] for i in at) for share in shares)),
             )
-            for i, d in enumerate(days)
+            for first, at in buckets.items()
         ]
     return f.IncomeStatement(
         location_id=LOC,
@@ -1471,6 +1439,7 @@ def income_statement(
         granularity=granularity,
         periods=periods,
         total=total,
+        data_since=DATA_SINCE,
     )
 
 

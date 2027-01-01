@@ -1,179 +1,141 @@
 import type { DishCost } from '@tamal/api-client';
 import { S } from '../../../strings';
-import { marginAgainstGoal, pesos, pesosRound } from './costing';
+import { GrowBar } from '../../../ui/GrowBar';
+import { pesos, pesosShort, shares, type WithRecipe } from './costing';
 
 interface Props {
   rows: readonly DishCost[];
-  /** Cards (two lines each) on a phone; a six-column table everywhere else. */
-  mode: 'table' | 'cards';
+  /** On a phone the bar goes under the name and the percentages under the figures. */
+  phone: boolean;
+  recipes: WithRecipe;
+  /** The colour the restaurant gave to the cost of a dish. */
+  color: string;
   categoryNames: ReadonlyMap<string, string>;
-  /** The dish whose detail is open beside the list. */
-  selectedId: string | null;
   onOpen: (dish: DishCost) => void;
 }
 
-/** What marks a dish that needs attention: always words, never only a colour. */
-export function CostChips({ dish }: { dish: DishCost }) {
-  const T = S.dishCosts;
+/** The price without IVA in two parts. Nothing for a dish with no percentage. */
+export function CostBar({
+  dish,
+  color,
+  words = true,
+}: {
+  dish: Pick<DishCost, 'price_net' | 'cost' | 'margin' | 'food_cost_pct'>;
+  color: string;
+  /** Write the percentages on it. Leave them out where they are written beside it. */
+  words?: boolean;
+}) {
+  const parts = shares(dish);
+  if (parts === null) return null;
   return (
-    <>
-      {dish.over_target && (
-        <span className="chip chip-warn">{T.belowGoal(marginAgainstGoal(dish).goal)}</span>
-      )}
-      {dish.confidence !== 'confirmed' && (
-        <span className={dish.confidence === 'missing' ? 'chip chip-neutral' : 'chip chip-warn'}>
-          {T.confidence[dish.confidence]}
+    <div className={words ? 'costing-bar' : 'costing-bar is-thin'}>
+      <GrowBar
+        max={dish.price_net}
+        parts={[
+          { id: 'cost', value: dish.cost ?? 0, color },
+          { id: 'profit', value: dish.margin ?? 0, color: 'var(--profit-soft)' },
+        ]}
+        {...(words ? { label: S.dishCosts.bar(parts.cost, parts.profit) } : {})}
+      />
+      {words && (
+        <span className="costing-bar-words" aria-hidden="true">
+          <span>{parts.cost}</span>
+          <span>{parts.profit}</span>
         </span>
       )}
-    </>
+    </div>
   );
 }
 
-const money = (value: number | null | undefined) =>
-  value === null || value === undefined ? S.dishCosts.noCost : pesos(value);
-const earned = (value: number | null | undefined) =>
-  value === null || value === undefined ? S.dishCosts.none : pesos(value);
-
-/** The menu price and, under it, the one without IVA: what the profit is taken from. */
-function Price({ dish }: { dish: DishCost }) {
-  return (
-    <>
-      {pesosRound(dish.price)}
-      {dish.price_net > 0 && (
-        <span className="costing-net">{S.dishCosts.netPrice(pesos(dish.price_net))}</span>
-      )}
-    </>
-  );
-}
-
-/** The margin beside its goal. The sign and the hidden words say the state, not only the colour. */
-export function Margin({ dish, withGoal = true }: { dish: DishCost; withGoal?: boolean }) {
+/** What a portion costs; with no cost, the word that says why. */
+export function Cost({ dish, hasRecipe }: { dish: DishCost; hasRecipe: boolean }) {
   const T = S.dishCosts;
-  const { margin, goal } = marginAgainstGoal(dish);
-  if (margin === null) return <span className="costing-nodata">{T.noData}</span>;
+  if (dish.cost != null) return <>{pesos(dish.cost)}</>;
+  return <span className="chip chip-warn">{hasRecipe ? T.incomplete : T.noCost}</span>;
+}
+
+export function Profit({ dish }: { dish: DishCost }) {
+  if (dish.margin == null) return <>{S.dishCosts.none}</>;
   return (
-    <span className="costing-margin">
-      {withGoal && <span className="costing-goal">{T.goal(goal)}</span>}
-      <span className="costing-pill" data-over={dish.over_target}>
-        <span aria-hidden="true">{dish.over_target ? '▼' : '▲'}</span> {margin}
-        <span className="sr-only">, {dish.over_target ? T.below : T.reaches}</span>
-      </span>
+    <span className={dish.margin < 0 ? 'costing-loss' : 'costing-profit'}>
+      {pesos(dish.margin)}
     </span>
   );
 }
 
-function NameBlock({
-  dish,
-  categoryNames,
-  selectedId,
-  onOpen,
-}: Pick<Props, 'categoryNames' | 'selectedId' | 'onOpen'> & { dish: DishCost }) {
-  const T = S.dishCosts;
-  const category =
-    dish.category_id === null || dish.category_id === undefined
-      ? T.noCategory
-      : (categoryNames.get(dish.category_id) ?? T.none);
-  return (
-    <span className="costing-who">
-      <button
-        type="button"
-        className="costing-link"
-        data-dish={dish.menu_item_id}
-        aria-current={selectedId === dish.menu_item_id ? 'true' : undefined}
-        aria-label={T.open(dish.name)}
-        onClick={() => {
-          onOpen(dish);
-        }}
-      >
-        <span className="costing-name">{dish.name}</span>
-      </button>
-      <span className="costing-cat">
-        {category}
-        {dish.confidence === 'estimated' && (
-          <span className="chip chip-warn">{T.confidence.estimated}</span>
-        )}
-      </span>
-    </span>
-  );
-}
+export const Dot = ({ color }: { color: string }) => (
+  <i className="costing-dot" style={{ background: color }} aria-hidden="true" />
+);
 
-/** The dishes, furthest below their margin goal first: cards on a phone, a lean table elsewhere. */
-export function DishRows({ rows, mode, categoryNames, selectedId, onOpen }: Props) {
+export function DishRows({ rows, phone, recipes, color, categoryNames, onOpen }: Props) {
   const T = S.dishCosts;
-  if (mode === 'cards') {
-    return (
-      <ul className="costing-cards" aria-label={T.listLabel}>
-        {rows.map((d) => (
-          <li key={d.menu_item_id} className="costing-card">
-            <NameBlock
-              dish={d}
-              categoryNames={categoryNames}
-              selectedId={selectedId}
-              onOpen={onOpen}
-            />
-            <Margin dish={d} />
-            <dl className="costing-figures">
-              <div>
-                <dt>{T.priceWord}</dt>
-                <dd>
-                  <Price dish={d} />
-                </dd>
-              </div>
-              <div>
-                <dt>{T.costWord}</dt>
-                <dd>{money(d.cost)}</dd>
-              </div>
-              <div>
-                <dt>{T.colProfit}</dt>
-                <dd>{earned(d.margin)}</dd>
-              </div>
-            </dl>
-          </li>
-        ))}
-      </ul>
-    );
-  }
   return (
     <div className="costing-scroll" tabIndex={0} role="region" aria-label={T.tableLabel}>
-      <table className="costing-table">
+      <table className="costing-table costing-dishes">
         <thead>
           <tr>
             <th scope="col">{T.colDish}</th>
-            <th scope="col" className="num">
+            {!phone && (
+              <th scope="col" className="costing-bar-col">
+                <span className="sr-only">{T.colBar}</span>
+              </th>
+            )}
+            <th scope="col" className="num costing-price-col">
               {T.colPrice}
             </th>
-            <th scope="col" className="num col-cost">
+            <th scope="col" className="num">
+              <Dot color={color} />
               {T.colCost}
             </th>
             <th scope="col" className="num">
+              <Dot color="var(--profit-soft)" />
               {T.colProfit}
-            </th>
-            <th scope="col" className="num">
-              {T.colMargin}
             </th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((d) => (
-            <tr key={d.menu_item_id}>
-              <th scope="row">
-                <NameBlock
-                  dish={d}
-                  categoryNames={categoryNames}
-                  selectedId={selectedId}
-                  onOpen={onOpen}
-                />
-              </th>
-              <td className="num">
-                <Price dish={d} />
-              </td>
-              <td className="num col-cost">{money(d.cost)}</td>
-              <td className="num">{earned(d.margin)}</td>
-              <td className="num">
-                <Margin dish={d} />
-              </td>
-            </tr>
-          ))}
+          {rows.map((d) => {
+            const parts = phone ? shares(d) : null;
+            return (
+              <tr key={d.menu_item_id}>
+                <th scope="row">
+                  <button
+                    type="button"
+                    className="costing-link"
+                    aria-label={T.open(d.name)}
+                    onClick={() => {
+                      onOpen(d);
+                    }}
+                  >
+                    <span className="costing-name">{d.name}</span>
+                  </button>
+                  <span className="costing-cat">
+                    {d.category_id == null
+                      ? T.noCategory
+                      : (categoryNames.get(d.category_id) ?? T.none)}
+                    {d.confidence === 'estimated' && (
+                      <span className="chip chip-warn">{T.estimated}</span>
+                    )}
+                  </span>
+                  {phone && <CostBar dish={d} color={color} words={false} />}
+                </th>
+                {!phone && (
+                  <td>
+                    <CostBar dish={d} color={color} />
+                  </td>
+                )}
+                <td className="num">{pesosShort(d.price)}</td>
+                <td className="num">
+                  <Cost dish={d} hasRecipe={recipes.has(d.menu_item_id)} />
+                  {parts !== null && <small>{parts.cost}</small>}
+                </td>
+                <td className="num">
+                  <Profit dish={d} />
+                  {parts !== null && <small>{parts.profit}</small>}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

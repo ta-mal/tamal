@@ -5,8 +5,9 @@ interface GrowBarProps {
   /**
    * From left to right. `value` is in the unit of `max` (centavos, grams); below 0 it is empty.
    * Keep their order when the values change: a part that changes place jumps.
+   * `dim`: faded, so the others stand out.
    */
-  parts: readonly { id: string; value: number; color: string }[];
+  parts: readonly { id: string; value: number; color: string; dim?: boolean }[];
   /** What a full bar is worth. */
   max: number;
   /** A line at this value, such as a minimum. */
@@ -40,7 +41,17 @@ function whenSeen(bar: Element, grow: (turn: number) => void): () => void {
 }
 
 /** It starts at zero also when it joins a bar that has already grown. */
-function Part({ width, delay, color }: { width: number; delay: number; color: string }) {
+function Part({
+  width,
+  delay,
+  color,
+  dim,
+}: {
+  width: number;
+  delay: number;
+  color: string;
+  dim: boolean;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
   const [born, setBorn] = useState(false);
   useLayoutEffect(() => {
@@ -50,7 +61,7 @@ function Part({ width, delay, color }: { width: number; delay: number; color: st
   return (
     <span
       ref={ref}
-      className="grow-bar-part"
+      className={`grow-bar-part${born && width > 0 ? ' is-some' : ''}${dim ? ' is-dim' : ''}`}
       style={{
         width: `${String(born ? width : 0)}%`,
         transitionDelay: `${String(delay)}s`,
@@ -92,6 +103,7 @@ export function GrowBar({ parts, max, mark, label }: GrowBarProps) {
             width={turn === null ? 0 : percent(p.value, max)}
             delay={(turn ?? 0) * STAGGER}
             color={p.color}
+            dim={p.dim === true}
           />
         ))}
       </div>
