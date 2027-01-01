@@ -11,6 +11,8 @@ const missing = (page: Page) =>
   page.getByRole('list', { name: 'Lo que faltó, primero lo que más dinero es' });
 const picker = (page: Page) => page.getByLabel('Ver el conteo del');
 const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+/** The demo's year: a count of another year is named with it ("1 dic 2026" once 2027 came). */
+const inDemoYear = (page: Page) => page.clock.setFixedTime(new Date('2026-12-20T12:00:00-06:00'));
 
 async function openCounts(page: Page, who: 'gerente' | 'dueño' = 'dueño'): Promise<void> {
   await signInDemo(page, who);
@@ -69,6 +71,7 @@ for (const [device, width, height] of [
     });
 
     test('opens on the last count, with the small differences folded', async ({ page }) => {
+      await inDemoYear(page);
       await openCounts(page);
       await expect(page.getByText('Faltó $420.00')).toBeVisible();
       await expect(picker(page).locator('option')).toHaveText(['1 dic', '24 nov']);
@@ -90,6 +93,7 @@ for (const [device, width, height] of [
     });
 
     test('another date is one choice away, most money first', async ({ page }) => {
+      await inDemoYear(page);
       await openCounts(page);
       await picker(page).focus();
       await picker(page).selectOption('24 nov');

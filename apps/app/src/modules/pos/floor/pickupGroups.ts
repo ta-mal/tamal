@@ -61,8 +61,39 @@ export function paidLine(orders: readonly Order[]): string {
  * (another register's late line), as on "Cuentas cerradas"; null when nothing is owed.
  */
 export function owedLine(orders: readonly Order[]): string | null {
-  const owed = orders.reduce((sum, order) => sum + (closedDue(order)?.due ?? 0), 0);
+  const owed = owedOf(orders);
   return owed > 0 ? S.pos.floor.closedDue(formatCentavos(owed)) : null;
+}
+
+/** What the card's bills still owe together (centavos, each closed bill's own `totals.due`). */
+function owedOf(orders: readonly Order[]): number {
+  return orders.reduce((sum, order) => sum + (closedDue(order)?.due ?? 0), 0);
+}
+
+/**
+ * #2168 (proposed, recommended default): what "Entregar" asks before a bag that still owes goes
+ * out: the amount its card says ("Falta cobrar $120.00") and the first of its bills that owes,
+ * which "Cobrar" opens. Null for a paid bag or one closed at $0.00: it is handed out at once.
+ */
+export interface HandOutAsk {
+  due: number;
+  payOn: Order;
+}
+
+export function handOutAsk(orders: readonly Order[]): HandOutAsk | null {
+  const due = owedOf(orders);
+  const payOn = orders.find((order) => closedDue(order) !== null);
+  return due > 0 && payOn !== undefined ? { due, payOn } : null;
+}
+
+/** #2168: the asked bag as it is now, with what it owes now; null once it no longer owes or waits. */
+export function liveAsk(
+  groups: readonly PickupGroup[],
+  leadId: string | null,
+): { group: PickupGroup; ask: HandOutAsk } | null {
+  const group = leadId === null ? undefined : groups.find((each) => each.lead.id === leadId);
+  const ask = group === undefined ? null : handOutAsk(group.orders);
+  return group === undefined || ask === null ? null : { group, ask };
 }
 
 /** What the card's bills add up to (centavos, each bill's own total). */

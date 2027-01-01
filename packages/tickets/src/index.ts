@@ -13,6 +13,7 @@
  */
 export { type BillInput, billTicket, receiptTicket } from './bill';
 export {
+  CHANGE_EXTRAS_REASON,
   type DeliveryAppTotal,
   destinationOf,
   HAND_IN_REASON,
@@ -36,7 +37,7 @@ export {
   kiloPriceText,
 } from './format';
 export { type KitchenTicketInput, kitchenTicket } from './kitchen';
-export { firstCount, recountPeople, recountsOf } from './recounts';
+export { firstCount, recountedAlone, recountPeople, recountsOf, standingAlone } from './recounts';
 export { type ShiftReportInput, shiftReportTicket } from './shiftReport';
 export { oneLine, reversalReason } from './shiftReportCases';
 export { billOf, discountValue } from './shiftReportDiscounts';
