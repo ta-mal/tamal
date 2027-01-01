@@ -1,7 +1,7 @@
-import { ROLE_PERMISSIONS } from '@tamal/api-client';
+import { ROLE_PERMISSIONS, ROLES } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { destinationsFor } from '../modules/access';
-import { fitToSlots, TAB_BAR_SLOTS } from './fit';
+import { accountDestinations, type Destination, destinationsFor, posOnly } from '../modules/access';
+import { fitToSlots, sideOf, TAB_BAR_SLOTS } from './fit';
 
 describe('fitToSlots', () => {
   it('shows everything when it fits, with no "Más"', () => {
@@ -29,31 +29,70 @@ describe('fitToSlots', () => {
   });
 });
 
-describe('the bars of each role', () => {
-  const keys = (role: keyof typeof ROLE_PERMISSIONS, slots: number) => {
-    const { shown, overflow } = fitToSlots(destinationsFor(ROLE_PERMISSIONS[role]), slots);
-    return { shown: shown.map((d) => d.key), more: overflow.length };
+/** What the rail, the phone's bar and "Más" hold (TM-2054); `pos` is the side on screen. */
+describe('the two sides of each role', () => {
+  const keys = (places: readonly Destination[]) => places.map((d) => d.key);
+  const side = (places: Destination[], pos: boolean) => {
+    const { rail, bar, railMore, barMore, across } = sideOf(places, pos);
+    return {
+      rail: keys(rail),
+      bar: keys(bar),
+      railMore: keys(railMore),
+      barMore: keys(barMore),
+      across: across?.key,
+    };
   };
+  const SETUP = ['alerts', 'floor', 'stations', 'devices', 'printers.list'];
 
-  it('a waiter and a cashier have a bar with no "Más"', () => {
-    expect(keys('waiter', TAB_BAR_SLOTS)).toEqual({
-      shown: ['pos.floor', 'pos.mine', 'kitchen.screen'],
-      more: 0,
-    });
-    expect(keys('cashier', TAB_BAR_SLOTS)).toEqual({
-      shown: ['pos.floor', 'pos.cash', 'pos.mine', 'kitchen.screen'],
-      more: 0,
-    });
-  });
-
-  it('an owner on a phone keeps the POS at hand and finds the rest behind "Más"', () => {
-    expect(keys('owner', TAB_BAR_SLOTS)).toEqual({
-      shown: ['pos.floor', 'pos.cash', 'pos.mine', 'reports'],
-      more: 12,
+  it('an owner: the office, with the point of sale one tap away', () => {
+    expect(side(accountDestinations(ROLE_PERMISSIONS.owner), false)).toEqual({
+      rail: ['finance', 'reports', 'inventory', 'costing', 'catalog', 'staff'],
+      railMore: [...SETUP, 'settings'],
+      bar: ['finance', 'reports', 'inventory', 'costing'],
+      barMore: ['catalog', 'staff', ...SETUP, 'settings'],
+      across: 'pos.floor',
     });
   });
 
-  it('support fits whole in the bar, with no "Más"', () => {
-    expect(keys('support', TAB_BAR_SLOTS).more).toBe(0);
+  it('an owner in the point of sale: its places, and the way back in the bar', () => {
+    expect(side(accountDestinations(ROLE_PERMISSIONS.owner), true)).toEqual({
+      rail: ['pos.floor', 'pos.cash', 'pos.mine', 'today.screen', 'kitchen.screen'],
+      railMore: [],
+      bar: ['pos.floor', 'pos.cash', 'pos.mine'],
+      barMore: ['today.screen', 'kitchen.screen'],
+      across: 'finance',
+    });
+  });
+
+  it('a waiter and a cashier have only the point of sale, with no "Más"', () => {
+    for (const [role, places] of [
+      ['waiter', ['pos.floor', 'pos.mine', 'kitchen.screen']],
+      ['cashier', ['pos.floor', 'pos.cash', 'pos.mine', 'kitchen.screen']],
+    ] as const) {
+      expect(side(destinationsFor(ROLE_PERMISSIONS[role]), true), role).toEqual({
+        rail: places,
+        railMore: [],
+        bar: places,
+        barMore: [],
+        across: undefined,
+      });
+    }
+  });
+
+  it('a tablet keeps its printers in the point of sale, with no network too', () => {
+    const { rail, across } = side(destinationsFor(posOnly(ROLE_PERMISSIONS.manager)), true);
+    expect(rail).toContain('printers.list');
+    expect(across).toBeUndefined();
+  });
+
+  it('nobody loses a place: each one is on one side, in the rail and in the bar', () => {
+    for (const role of ROLES) {
+      const all = accountDestinations(ROLE_PERMISSIONS[role]);
+      const [office, pos] = [sideOf(all, false), sideOf(all, true)];
+      const rail = [office, pos].flatMap((s) => [...s.rail, ...s.railMore]);
+      const bar = [office, pos].flatMap((s) => [...s.bar, ...s.barMore]);
+      expect(keys(rail).sort(), role).toEqual(keys(all).sort());
+      expect(keys(bar).sort(), role).toEqual(keys(all).sort());
+    }
   });
 });

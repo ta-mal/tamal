@@ -37,6 +37,7 @@ import type {
   CreatePayrollEntryHeaders,
   CreateProductionBatchHeaders,
   CreatePurchaseHeaders,
+  CreatePurchaseOrderHeaders,
   CreateQuickCountHeaders,
   CreateReceiptHeaders,
   CreateRecurringExpenseHeaders,
@@ -102,6 +103,7 @@ import type {
   ListOrdersParams,
   ListPayrollEntriesParams,
   ListProductionBatchesParams,
+  ListPurchaseOrdersParams,
   ListPurchasesParams,
   ListRecipesParams,
   ListRecurringExpensesParams,
@@ -154,6 +156,7 @@ import type {
   PageOrderSummary,
   PagePayrollEntry,
   PageProductionBatch,
+  PagePurchaseOrder,
   PagePurchaseSummary,
   PageRecipe,
   PageRecurringExpense,
@@ -193,6 +196,9 @@ import type {
   PurchaseConfirm,
   PurchaseCreate,
   PurchaseImportResult,
+  PurchaseOrder,
+  PurchaseOrderCreate,
+  PurchaseOrderReceipt,
   PurchaseUpdate,
   PushPosChangesHeaders,
   PushRequest,
@@ -202,6 +208,7 @@ import type {
   QrRefundRequest,
   QuickCountCreate,
   ReceiptCreate,
+  ReceivePurchaseOrderHeaders,
   Recipe,
   RecipeUpsert,
   RecurringExpense,
@@ -651,6 +658,32 @@ export const operations = {
     route: 'DELETE /v1/floor/tables/:id',
     tag: 'floor-and-stations',
     tags: ['Floor and stations'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  cancelPurchaseOrder: {
+    operationId: 'cancel_purchase_order',
+    operationName: 'cancelPurchaseOrder',
+    method: 'POST',
+    path: '/v1/purchase-orders/{id}/cancel',
+    url: '/v1/purchase-orders/{id}/cancel',
+    route: 'POST /v1/purchase-orders/:id/cancel',
+    tag: 'purchasing',
+    tags: ['Purchasing'],
     pathParams: [
       {
         name: 'id',
@@ -1154,6 +1187,30 @@ export const operations = {
     path: '/v1/purchases',
     url: '/v1/purchases',
     route: 'POST /v1/purchases',
+    tag: 'purchasing',
+    tags: ['Purchasing'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  createPurchaseOrder: {
+    operationId: 'create_purchase_order',
+    operationName: 'createPurchaseOrder',
+    method: 'POST',
+    path: '/v1/purchase-orders',
+    url: '/v1/purchase-orders',
+    route: 'POST /v1/purchase-orders',
     tag: 'purchasing',
     tags: ['Purchasing'],
     pathParams: [],
@@ -2129,6 +2186,32 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  getPurchaseOrder: {
+    operationId: 'get_purchase_order',
+    operationName: 'getPurchaseOrder',
+    method: 'GET',
+    path: '/v1/purchase-orders/{id}',
+    url: '/v1/purchase-orders/{id}',
+    route: 'GET /v1/purchase-orders/:id',
+    tag: 'purchasing',
+    tags: ['Purchasing'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   getQrPayStatus: {
     operationId: 'get_qr_pay_status',
     operationName: 'getQrPayStatus',
@@ -2264,7 +2347,7 @@ export const operations = {
     tag: 'reports',
     tags: ['Reports'],
     pathParams: [],
-    queryParams: ['group_by', 'start', 'end', 'location_id'],
+    queryParams: ['group_by', 'start', 'end', 'location_id', 'item_refunds_by_date'],
     serialization: {
       explode: [],
       arrayFormat: [],
@@ -2943,6 +3026,27 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  listPurchaseOrders: {
+    operationId: 'list_purchase_orders',
+    operationName: 'listPurchaseOrders',
+    method: 'GET',
+    path: '/v1/purchase-orders',
+    url: '/v1/purchase-orders',
+    route: 'GET /v1/purchase-orders',
+    tag: 'purchasing',
+    tags: ['Purchasing'],
+    pathParams: [],
+    queryParams: ['location_id', 'status', 'supplier_id', 'limit', 'cursor'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   listPurchases: {
     operationId: 'list_purchases',
     operationName: 'listPurchases',
@@ -2953,7 +3057,16 @@ export const operations = {
     tag: 'purchasing',
     tags: ['Purchasing'],
     pathParams: [],
-    queryParams: ['location_id', 'status', 'supplier_id', 'start', 'end', 'limit', 'cursor'],
+    queryParams: [
+      'location_id',
+      'status',
+      'supplier_id',
+      'deliveries_for',
+      'start',
+      'end',
+      'limit',
+      'cursor',
+    ],
     serialization: {
       explode: [],
       arrayFormat: [],
@@ -3468,6 +3581,35 @@ export const operations = {
     },
     body: {
       contentType: 'multipart/form-data',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  receivePurchaseOrder: {
+    operationId: 'receive_purchase_order',
+    operationName: 'receivePurchaseOrder',
+    method: 'POST',
+    path: '/v1/purchase-orders/{id}/receipts',
+    url: '/v1/purchase-orders/{id}/receipts',
+    route: 'POST /v1/purchase-orders/:id/receipts',
+    tag: 'purchasing',
+    tags: ['Purchasing'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
       required: true,
     },
     mock: null,
@@ -4638,6 +4780,14 @@ export type OperationTypes = {
     response: void;
     error: ErrorResponse;
   };
+  cancelPurchaseOrder: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: PurchaseOrder;
+    error: ErrorResponse;
+  };
   checkImport: {
     pathParams: never;
     query: never;
@@ -4796,6 +4946,14 @@ export type OperationTypes = {
     body: PurchaseCreate;
     headers: CreatePurchaseHeaders;
     response: Purchase;
+    error: ErrorResponse;
+  };
+  createPurchaseOrder: {
+    pathParams: never;
+    query: never;
+    body: PurchaseOrderCreate;
+    headers: CreatePurchaseOrderHeaders;
+    response: PurchaseOrder;
     error: ErrorResponse;
   };
   createQuickCount: {
@@ -5110,6 +5268,14 @@ export type OperationTypes = {
     response: Purchase;
     error: ErrorResponse;
   };
+  getPurchaseOrder: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: PurchaseOrder;
+    error: ErrorResponse;
+  };
   getQrPayStatus: {
     pathParams: { id: string };
     query: never;
@@ -5390,6 +5556,14 @@ export type OperationTypes = {
     response: PageProductionBatch;
     error: ErrorResponse;
   };
+  listPurchaseOrders: {
+    pathParams: never;
+    query: ListPurchaseOrdersParams;
+    body: never;
+    headers: never;
+    response: PagePurchaseOrder;
+    error: ErrorResponse;
+  };
   listPurchases: {
     pathParams: never;
     query: ListPurchasesParams;
@@ -5572,6 +5746,14 @@ export type OperationTypes = {
     body: BodyReadImport;
     headers: never;
     response: ImportCheck;
+    error: ErrorResponse;
+  };
+  receivePurchaseOrder: {
+    pathParams: { id: string };
+    query: never;
+    body: PurchaseOrderReceipt;
+    headers: ReceivePurchaseOrderHeaders;
+    response: Purchase;
     error: ErrorResponse;
   };
   refundQrPayment: {
