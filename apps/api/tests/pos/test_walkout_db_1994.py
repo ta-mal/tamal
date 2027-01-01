@@ -7,11 +7,13 @@ owing $81. A manager's PIN closes it as a walkout (a `closed` and a `walked_out`
 - it is stored closed with nothing for a person to look at, and its sales facts are written: the
   $75 paid is the sale (IVA by hand: the bill's 2152 less round(2152 * 8100 / 15600) = 1117, so
   1035, and 7500 - 1035 = 6465 without IVA), the $81 is no sale and the 4 dishes stay cooked;
-- the corte and today's sales list it apart, naming the waiter and the manager;
+- the corte and today's sales list it apart, naming the waiter and the manager, and so do the
+  database's by-day totals;
 - one no manager with `pos.void` allowed is stored, marked, and held for a person.
 Fixed clocks (`push_rig.at`); the migration is 20261230240000.
 """
 
+import datetime as dt
 from decimal import Decimal as D
 from typing import Any
 from uuid import uuid4
@@ -135,6 +137,27 @@ def test_the_corte_and_todays_sales_list_the_walkout_and_name_its_people(shop: S
     assert (sales["net_sales"], sales["walkouts_count"], sales["walkouts_amount"]) == (
         CARD, 1, WALKED,
     )  # fmt: skip
+
+
+def test_by_day_the_database_totals_leave_the_walkout_out(shop: Shop) -> None:
+    """Eight days or more by `day` add plain bills up in SQL (`sales_report._BY_DAY`); a walkout is
+    read whole instead (its `walked_out` event puts it in `need`), so the day's net is what was
+    paid and the amount left is reported, never the bill's whole total."""
+    week_before = str(dt.date.fromisoformat(THU) - dt.timedelta(days=7))
+    keys = ("net_sales", "tickets", "walkouts_count", "walkouts_amount")
+
+    def thu() -> tuple[Any, ...]:
+        report = shop.get("/v1/reports/sales", week_before, THU, group_by="day")
+        assert len(report["rows"]) == 8  # the database path (`MAX_DAYS` is 7)
+        (day,) = [r for r in report["rows"] if r["key"] == THU]
+        return tuple(day[k] for k in keys)
+
+    net, tickets, walkouts, left = thu()
+    _push(shop, _walked_out(shop))
+    # the day's net grows by what was paid, one ticket, and the walkout is counted with what it owes
+    assert thu() == (net + CARD, tickets + 1, (walkouts or 0) + 1, (left or 0) + WALKED)
+    hours = shop.get("/v1/reports/sales", THU, THU, group_by="hour")["total"]
+    assert thu() == tuple(hours[k] for k in keys)  # as the day's bills read one by one
 
 
 @pytest.mark.parametrize("case", ["cashier_allows", "nobody_allows"])
