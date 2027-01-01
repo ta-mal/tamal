@@ -409,6 +409,10 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
 - **Categories:** a single row of 48 px segmented tabs. The first tab is **Lo más pedido**, the
   12 dishes this location sold most in the last 14 days (computed on the device from its
   orders), so the top sellers are 1 tap from any category. It replaces nothing; it is first.
+  TM-2248 (proposed, recommended default, waiter loop r146): a dish with no sale in those 14 days
+  that has sold today (a new dish, tonight's special) goes in the last places of the tab's 12, before
+  the tail of the ranked dishes (at most 3 such dishes; after all of them when fewer than 12
+  minus the number of new dishes are ranked), and sold-out dishes sort last and are left out of the tab's count.
 
 ### 5.3 Send to the kitchen (rows 9, 10)
 
