@@ -1,0 +1,94 @@
+/* TM-2151: "Mesa 4: cobrada dos veces", top centre, over the Cobrado sheet's scrim too (the
+   "Deshacer cobro" toast keeps the bottom). Money is at stake, so it is the Loss colour in words
+   and edge, never colour alone. */
+.pos-double {
+  position: fixed;
+  inset: 16px 16px auto 16px;
+  z-index: 75;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.pos-double-card {
+  pointer-events: auto;
+  inline-size: min(100%, 560px);
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border-inline-start: 6px solid var(--loss);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.28);
+}
+.pos-double-card h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--loss);
+}
+.pos-double-card p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.pos-double-card .pos-double-late {
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.pos-double-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.pos-double-done {
+  pointer-events: auto;
+  margin: 0;
+  padding: 12px 18px;
+  border-radius: var(--radius);
+  background: var(--foreground);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+.pos-double-done.is-bad {
+  background: var(--destructive);
+}
+@media (max-width: 599px) {
+  .pos-double {
+    inset: 12px 12px auto 12px;
+  }
+}
+
+/* Alertas and Caja: one row per check charged twice, until the extra payment is taken back. */
+.double-list {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--destructive-line);
+  background: var(--loss-soft);
+}
+.double-list h2,
+.double-list h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--loss);
+}
+.double-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.double-list li {
+  display: grid;
+  gap: 2px;
+  font-size: 15px;
+}
+.double-list small {
+  font-size: 14px;
+  color: var(--muted-foreground);
+}

@@ -57,16 +57,50 @@ export async function readTopSellersOfDay(db: LocalDb, tabletNowMs: number): Pro
         );
   if (start !== null) {
     const ranked = await rankSold(db, start - TOP_SELLERS_DAYS * 86_400_000, start);
-    if (ranked.length > 0) return ranked;
+    if (ranked.length > 0) {
+      // Newness is tested against every dish sold in the 14 days, not the 40 the tab reads, and
+      // only dishes still on the menu take one of the new places.
+      const sinceMs = start - TOP_SELLERS_DAYS * 86_400_000;
+      const everSold = await rankSold(db, sinceMs, start, { limit: NO_LIMIT });
+      const today = await rankSold(db, start, null, { limit: NO_LIMIT, onMenu: true });
+      return withNewToday(ranked, everSold, today);
+    }
   }
   return readTopSellers(db, nowMs);
 }
 
-async function rankSold(db: LocalDb, sinceMs: number, beforeMs: number | null): Promise<string[]> {
+/** TM-2248: at most this many dishes new today hold a place of the tab's `TOP_SELLERS_SHOWN`. */
+const NEW_TODAY_MAX = 3;
+
+/**
+ * TM-2248 (waiter loop r146, proposed, recommended default): a dish with no sale in the 14 days
+ * before today (a new dish, tonight's special) that has sold today goes in the last places of the
+ * tab's 12, the one sold most today first, so it is one tap from its second ring on. The dishes
+ * ranked by the 14 days keep their order (#1770); the new ones take at most three places.
+ */
+function withNewToday(history: string[], everSold: string[], today: string[]): string[] {
+  const known = new Set(everSold);
+  const fresh = today.filter((id) => !known.has(id)).slice(0, NEW_TODAY_MAX);
+  if (fresh.length === 0) return history;
+  // The new dishes sit before the tail of the history, not after it: the reader returns more than
+  // the tab shows so an archived dish leaves room, and the tail still fills what is left.
+  const at = TOP_SELLERS_SHOWN - fresh.length;
+  return [...history.slice(0, at), ...fresh, ...history.slice(at)];
+}
+
+const NO_LIMIT = 100_000;
+
+async function rankSold(
+  db: LocalDb,
+  sinceMs: number,
+  beforeMs: number | null,
+  opts: { limit?: number; onMenu?: boolean } = {},
+): Promise<string[]> {
   const rows = await db.query(
     `SELECT s.menu_item_id AS id
        FROM sold_line s LEFT JOIN menu_item m ON m.id = s.menu_item_id
       WHERE s.live = 1
+        AND (? = 0 OR (m.id IS NOT NULL AND COALESCE(json_extract(m.doc, '$.is_active'), 1) != 0))
         AND s.location_id = (SELECT value FROM local_state WHERE key = 'location_id')
         AND julianday(s.sent_at) >= julianday(?)
         AND julianday(s.sent_at) < julianday(?)
@@ -74,9 +108,10 @@ async function rankSold(db: LocalDb, sinceMs: number, beforeMs: number | null): 
       ORDER BY SUM(CASE WHEN json_extract(m.doc, '$.sold_by_weight') = 1 THEN 1.0 ELSE s.qty END) DESC, COALESCE(MIN(m.sort_order), 1e9), MIN(m.name), s.menu_item_id
       LIMIT ?`,
     [
+      opts.onMenu === true ? 1 : 0,
       new Date(sinceMs).toISOString(),
       beforeMs === null ? NO_END : new Date(beforeMs).toISOString(),
-      TOP_SELLERS_READ,
+      opts.limit ?? TOP_SELLERS_READ,
     ],
   );
   return rows.map((row) => String(row.id));

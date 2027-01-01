@@ -144,7 +144,8 @@ test.describe('Cocina: one dish done at a time (#1712)', () => {
       .getByRole('button', { name: new RegExp(`^Hecho: 1 ${c}, Mesa`) })
       .click();
     await expect(ticketOf(page, a)).toHaveCount(0);
-    await expect(page.getByText(`Mesa ${label} lista`)).toBeVisible();
+    // Cocina's own toast; TM-2108's ready line on the same page says "Mesa X lista" too.
+    await expect(page.getByTestId('cocina').getByText(`Mesa ${label} lista`)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0, {
       timeout: 15_000,
     });
