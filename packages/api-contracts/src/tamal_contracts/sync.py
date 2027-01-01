@@ -282,6 +282,13 @@ class PullChanges(Model):
     )
 
 
+class StationScreen(Model):
+    """TM-2116: a Cocina screen showing a station, as the server last saw it pull."""
+
+    station_id: UUID
+    seen_at: AwareDatetime = Field(description="The server's clock when it answered that pull.")
+
+
 class PullResponse(Model):
     cursor: Cursor = Field(
         description="Where this page ends: the next pull starts here. Keep it only together "
@@ -294,6 +301,14 @@ class PullResponse(Model):
     )
     changes: PullChanges
     server_time: AwareDatetime
+    station_screens: list[StationScreen] = Field(
+        default=[],
+        description='TM-2116 (proposed, recommended default "recibe-en-pantalla"): for each '
+        "station of the location a Cocina screen has shown, when the server last answered a "
+        "pull of that screen (`screen_station_id`), on the server's clock. A station with "
+        "`receives_on_screen` counts a send with no printer as reached while that is less than "
+        "2 minutes before `server_time`. Empty when no screen was seen.",
+    )
 
 
 _JSON_OBJECT: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])

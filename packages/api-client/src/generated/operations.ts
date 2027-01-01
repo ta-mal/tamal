@@ -87,6 +87,7 @@ import type {
   ListAlertsParams,
   ListAreasParams,
   ListCardTerminalsParams,
+  ListClosedShiftsParams,
   ListCountsParams,
   ListDevicesParams,
   ListDishCostsParams,
@@ -137,6 +138,7 @@ import type {
   PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnotationNoneTypeRequiredTrueDiscriminatorKind,
   PageArea,
   PageCardTerminal,
+  PageClosedShift,
   PageCountSummary,
   PageDevice,
   PageDishCost,
@@ -1541,6 +1543,32 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  getClosedShift: {
+    operationId: 'get_closed_shift',
+    operationName: 'getClosedShift',
+    method: 'GET',
+    path: '/v1/closed-shifts/{id}',
+    url: '/v1/closed-shifts/{id}',
+    route: 'GET /v1/closed-shifts/:id',
+    tag: 'orders-and-shifts',
+    tags: ['Orders and shifts'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   getCount: {
     operationId: 'get_count',
     operationName: 'getCount',
@@ -2689,6 +2717,27 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  listClosedShifts: {
+    operationId: 'list_closed_shifts',
+    operationName: 'listClosedShifts',
+    method: 'GET',
+    path: '/v1/closed-shifts',
+    url: '/v1/closed-shifts',
+    route: 'GET /v1/closed-shifts',
+    tag: 'orders-and-shifts',
+    tags: ['Orders and shifts'],
+    pathParams: [],
+    queryParams: ['location_id', 'start', 'end', 'limit', 'cursor'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   listCounts: {
     operationId: 'list_counts',
     operationName: 'listCounts',
@@ -3444,7 +3493,14 @@ export const operations = {
     tag: 'pos-sync',
     tags: ['POS sync'],
     pathParams: [],
-    queryParams: ['location_id', 'cursor', 'limit', 'outbox_count', 'outbox_oldest_at'],
+    queryParams: [
+      'location_id',
+      'cursor',
+      'limit',
+      'outbox_count',
+      'outbox_oldest_at',
+      'screen_station_id',
+    ],
     serialization: {
       explode: [],
       arrayFormat: [],
@@ -5001,6 +5057,14 @@ export type OperationTypes = {
     response: CaptureUsage;
     error: ErrorResponse;
   };
+  getClosedShift: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: ShiftReport;
+    error: ErrorResponse;
+  };
   getCount: {
     pathParams: { id: string };
     query: never;
@@ -5375,6 +5439,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: PageCardTerminal;
+    error: ErrorResponse;
+  };
+  listClosedShifts: {
+    pathParams: never;
+    query: ListClosedShiftsParams;
+    body: never;
+    headers: never;
+    response: PageClosedShift;
     error: ErrorResponse;
   };
   listCounts: {

@@ -29,6 +29,7 @@ from tamal_contracts.permissions import (
 )
 from tamal_mock_api import (
     routes_availability,
+    routes_closed_shifts,
     routes_core,
     routes_erp,
     routes_kitchen,
@@ -284,6 +285,7 @@ app.include_router(routes_staff_today.router)  # #1736: a manager's "Hoy trabaja
 app.include_router(routes_tablets.router)  # #1927: a manager's "¿todo al día?" of every tablet
 app.include_router(routes_pos.device)
 app.include_router(routes_pos.office)
+app.include_router(routes_closed_shifts.router)  # #2000: "Cortes anteriores"
 app.include_router(routes_pos.mock)
 app.include_router(routes_availability.device)
 app.include_router(routes_kitchen.device)  # #1837: Última llamada, Cerrar cocina, Reabrir

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   afterWrong,
   anchored,
+  nextWaitMs,
   NO_TRIES,
   parseTries,
   triesLeft,
@@ -38,6 +39,14 @@ describe('wrong PINs', () => {
     expect(wrongTimes(6).waitMs).toBe(120_000);
     expect(wrongTimes(7).waitMs).toBe(240_000);
     expect(wrongTimes(30).waitMs).toBe(900_000);
+  });
+
+  it('knows the wait one more wrong PIN would cost, once the free tries are used (#2190)', () => {
+    expect(nextWaitMs(wrongTimes(4))).toBe(0);
+    expect(nextWaitMs(wrongTimes(5))).toBe(afterWrong(wrongTimes(5), T0).waitMs);
+    expect(nextWaitMs(wrongTimes(5))).toBe(120_000);
+    expect(nextWaitMs(wrongTimes(6))).toBe(240_000);
+    expect(nextWaitMs(wrongTimes(30))).toBe(900_000);
   });
 
   it('does not shorten a wait when the clock is moved back', () => {

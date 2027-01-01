@@ -6,6 +6,7 @@ import { type Actor, addLine, openOrder, sendLines } from '../../../local/orderD
 import type { Floor } from '../../../local/queries';
 import type { Authority } from '../../../pin/authority';
 import { S } from '../../../strings';
+import { orderTitle } from '../orders';
 import { TransferSheet } from './TransferSheet';
 
 const T = S.pos.transferSheet;
@@ -26,6 +27,8 @@ const authority = {
   waitOf: () => Promise.resolve(0),
   ask: () => Promise.reject(new Error('not used')),
   waitOfAny: () => Promise.resolve(0),
+  nextWaitOf: () => Promise.resolve(0),
+  nextWaitOfAny: () => Promise.resolve(0),
   askAny: () => Promise.reject(new Error('not used')),
 } as Authority;
 
@@ -114,6 +117,41 @@ describe('the join with one other open account (#1432)', () => {
     const second = { ...other, id: id(777), folio: 'A-0003' };
     const markup = markupWith([other, second]);
     expect(markup).not.toContain('Unir con ');
+  });
+
+  // TM-2197 (proposed, recommended default, waiter loop r141): a join has no Deshacer, so the pair
+  // is named before the button, which says only "Unir", beside "Cancelar".
+  it('names the pair and says it cannot be undone before the button', () => {
+    const markup = markupWith([other]);
+    const ask = `¿Unir ${orderTitle(check(false))} con ${orderTitle(other)}? No se puede deshacer.`;
+    expect(markup).toContain(ask);
+    expect(markup.indexOf(ask)).toBeLessThan(markup.indexOf('>Unir</button>'));
+    expect(markup).toContain('>Cancelar</button>');
+  });
+
+  it('asks nothing while no account is picked', () => {
+    const second = { ...other, id: id(777), folio: 'A-0003' };
+    expect(markupWith([other, second])).not.toContain('No se puede deshacer');
+  });
+
+  it('puts the same line above the PIN pad when dishes were sent', () => {
+    const markup = renderToStaticMarkup(
+      <TransferSheet
+        order={check(true)}
+        floor={{ ...floor, elsewhere: [other] }}
+        authority={authority}
+        canVoid={false}
+        canDiscount
+        initialMode="merge"
+        onMove={() => Promise.resolve()}
+        onWaiter={() => Promise.resolve()}
+        onMerge={() => Promise.resolve()}
+        onClose={() => undefined}
+      />,
+    );
+    const ask = `¿Unir ${orderTitle(check(true))} con ${orderTitle(other)}? No se puede deshacer.`;
+    expect(markup).toContain(ask);
+    expect(markup.indexOf(ask)).toBeLessThan(markup.indexOf('pos-void-pad'));
   });
 });
 

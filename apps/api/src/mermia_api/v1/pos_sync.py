@@ -59,6 +59,14 @@ OutboxOldestAt = Annotated[
     AwareDatetime | None,
     Query(description="When the oldest of them was made; null or absent when none waits."),
 ]
+ScreenStation = Annotated[
+    UUID | None,
+    Query(
+        description="TM-2116: the station whose Cocina screen this device shows now; absent "
+        "when it shows none. The server notes its own clock for that station "
+        "(`station_screens`)."
+    ),
+]
 
 
 def current_app(request: Request) -> None:
@@ -197,6 +205,9 @@ def pull_pos_changes(
     ] = 200,
     outbox_count: OutboxCount = None,
     outbox_oldest_at: OutboxOldestAt = None,
+    # TODO: #2124 keep the screen's clock per station and answer `station_screens`; until
+    # then a station that receives on screen keeps #1130's warning on the real API.
+    screen_station_id: ScreenStation = None,
 ) -> PullResponse:
     """Everything that changed after `cursor`, oldest first: catalog rows as `upserts` and
     `deleted_ids`, the location and the settings whole when they changed, orders, shifts and cash

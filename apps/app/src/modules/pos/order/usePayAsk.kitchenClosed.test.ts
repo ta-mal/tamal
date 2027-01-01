@@ -41,6 +41,8 @@ const screen = (
       sendNote: null,
       soldOut: 0,
       dropSoldOut: () => Promise.resolve(true),
+      held: 0,
+      dropHeld: () => Promise.resolve(true),
       sendAll: () => {
         sent += 1;
       },

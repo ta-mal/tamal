@@ -27,12 +27,20 @@ export type UnsentAsk = { kind: 'pay' } | { kind: 'bill'; check?: { id: string; 
  * tapped takes it off first ("Quitar y cobrar" when nothing else is unsent), then sends or goes
  * on once the order on screen no longer has it. A removal that did not save keeps the cashier
  * on the order, with its error.
+ *
+ * #2170 (proposed, recommended default, waiter loop r134): with dishes "En espera" the question
+ * names them ("Hay 2 platillos en espera · $110.00"): "Enviar y cobrar" sends everything as
+ * before; "Quitar y cobrar" takes the held dishes off the bill (and any sold-out one) as unsent
+ * dishes, then goes on once the order on screen no longer has them. "Cobrar sin enviar" is not
+ * offered for them: a closed bill never sends a held dish (`closeSteps`).
  */
 export function usePayAsk({
   order,
   canSell,
   noTable,
   unsentCount,
+  held,
+  dropHeld,
   soldOut,
   dropSoldOut,
   sending,
@@ -58,6 +66,10 @@ export function usePayAsk({
   noTable: boolean;
   /** The dishes that can be sent (a sold-out one is not counted here). */
   unsentCount: number;
+  /** #2170: the unsent dishes "En espera" "Quitar y cobrar" can take off, in pieces. */
+  held: number;
+  /** #2170: takes the held dishes (and the sold-out ones) off the order; true once they are off. */
+  dropHeld: () => Promise<boolean>;
   /** #1626: the unsent dishes whose dish ran out, in pieces. */
   soldOut: number;
   /** #1626: takes the sold-out unsent dishes off the order; true once they are off. */
@@ -85,9 +97,11 @@ export function usePayAsk({
   // #1626: a counter order asks too while a sold-out dish is on it (it comes off the bill).
   const counterSends = noTable && !(open && soldOut > 0);
   // #1626: an answer waiting for the sold-out dishes to come off the order (`done` once saved).
+  // #2170: `held`: and the dishes "En espera" ("Quitar y cobrar").
   const [dropping, setDropping] = useState<{
     wanted: UnsentAsk;
     send: boolean;
+    held: boolean;
     done: boolean;
   } | null>(null);
 
@@ -159,7 +173,10 @@ export function usePayAsk({
     [setPaying, showBill],
   );
 
-  /** #1626: takes the sold-out dishes off first, then sends (`send`) or goes on. */
+  /**
+   * #1626: takes the sold-out dishes off first, then sends (`send`) or goes on. #2170: an answer
+   * that does not send ("Quitar y cobrar") takes the held dishes off too.
+   */
   const answer = useCallback(
     (wanted: UnsentAsk, send: boolean) => {
       setAsking(null);
@@ -167,28 +184,31 @@ export function usePayAsk({
       // enviar" opens the sheet (a manager's PIN or "Cancelar") before it goes on. #1875
       // (proposed, chosen by supervisor): "Ver cuenta sin enviar" only shows the bill, no PIN.
       const asks = send || (kitchenHeld > 0 && wanted.kind === 'pay');
-      if (soldOut === 0) {
+      const dropsHeld = !send && held > 0;
+      if (soldOut === 0 && !dropsHeld) {
         if (asks) startSend(wanted);
         else go(wanted);
         return;
       }
-      const mine = { wanted, send: asks, done: false };
+      const mine = { wanted, send: asks, held: dropsHeld, done: false };
       setDropping(mine);
-      void dropSoldOut().then((ok) => {
+      void (dropsHeld ? dropHeld() : dropSoldOut()).then((ok) => {
         setDropping((now) => (now !== mine ? now : ok ? { ...mine, done: true } : null));
       });
     },
-    [soldOut, kitchenHeld, startSend, go, dropSoldOut],
+    [soldOut, kitchenHeld, held, startSend, go, dropSoldOut, dropHeld],
   );
 
-  // #1626: the sold-out dishes are off the order on screen: send the rest, or go on.
+  // #1626: the sold-out dishes (#2170: and the held ones dropped) are off the order on screen:
+  // send the rest, or go on.
   // TODO: #1639 a dish that runs out during the drop leaves it waiting (a new Cobrar asks again).
   useEffect(() => {
     if (dropping === null || !dropping.done || soldOut > 0) return;
+    if (dropping.held && held > 0) return;
     setDropping(null);
     if (dropping.send && unsentCount > 0) startSend(dropping.wanted);
     else go(dropping.wanted);
-  }, [dropping, soldOut, unsentCount, startSend, go]);
+  }, [dropping, soldOut, held, unsentCount, startSend, go]);
 
   const sendAndGo = useCallback(() => {
     if (asking === null) return;

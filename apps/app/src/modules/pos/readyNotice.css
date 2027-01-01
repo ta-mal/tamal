@@ -1,0 +1,51 @@
+/* TM-2108: "Mesa 4 lista · Ver mesa", one quiet line over any screen. It sits at the top edge, where
+   the order screens keep no buttons of their own beside the title, is never a modal, and only its own
+   button takes taps; everything around it stays tappable. */
+.pos-ready-notice {
+  position: fixed;
+  inset: 6px auto auto 50%;
+  transform: translateX(-50%);
+  z-index: 54;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-inline-size: min(420px, calc(100vw - 24px));
+  padding: 4px 6px 4px 14px;
+  border: 1px solid var(--warning-line);
+  border-radius: 99px;
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+/* A phone's header is too narrow to share: the line takes the header's strip until she taps it
+   (the order's own buttons start below). */
+@media (max-width: 599px) {
+  .pos-ready-notice {
+    inset: 0 0 auto 0;
+    transform: none;
+    justify-content: space-between;
+    max-inline-size: none;
+    min-block-size: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 12px 0 16px;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+}
+.pos-ready-notice p {
+  margin: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pos-ready-notice button {
+  flex: none;
+  min-block-size: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--warning-line);
+  border-radius: 99px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  pointer-events: auto;
+}

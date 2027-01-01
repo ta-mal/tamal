@@ -5,6 +5,9 @@ import { createAuthority } from '../pin/authority';
 import { heldDestination, heldOffice, noteWhere } from '../pin/resume';
 import { destinationsFor, landingFor, posOnly, withoutTokenPlaces } from '../modules/access';
 import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
+import { openRequest } from '../modules/pos/openRequest';
+import { ReadyLine, useReadyNotice } from '../modules/pos/ReadyNotice';
+import type { ReadyTable } from '../modules/pos/floor/readyNotice';
 import { useWaitersCollect, withWaiterCollect } from '../modules/pos/waiterCollect';
 import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabletErp';
 import { ClockRefused, measuredClockGap, PinAgain, type StaffTokens } from '../pin/pinSession';
@@ -180,6 +183,23 @@ export function HomeScreen({
   useEffect(() => {
     noteWhere({ destination: currentKey, office });
   }, [currentKey, office]);
+  // TM-2108: a dish of her own tables marked Listo: a line on any screen and a dot on Mesas.
+  const floorKey = destinations.find((d) => d.key === 'pos.floor')?.key;
+  const ready = useReadyNotice(person.id, floorKey !== undefined);
+  const dotted = useMemo(
+    () => (ready.anyReady && floorKey !== undefined ? new Set([floorKey]) : undefined),
+    [ready.anyReady, floorKey],
+  );
+  const seeReady = (tables: readonly ReadyTable[]) => {
+    const [only] = tables;
+    openRequest.ask(
+      tables.length === 1 && only !== undefined
+        ? { orderId: only.orderId, tableId: only.tableId, tableLabel: only.label }
+        : 'floor',
+    );
+    ready.dismiss(tables);
+    if (floorKey !== undefined && current?.key !== floorKey) go(floorKey);
+  };
   // What every order the POS writes records: this person, on this tablet.
   // The server's word once it answered; until then what the snapshot gave this person. Keyed by
   // its content: the check repeats every minute and a same list must not rebuild the context
@@ -278,6 +298,7 @@ export function HomeScreen({
       nav={
         <Navigation
           destinations={destinations}
+          {...(dotted === undefined ? {} : { dotted })}
           current={current}
           left={left}
           onGo={(key) => {
@@ -305,6 +326,7 @@ export function HomeScreen({
       </header>
       <ExitHint />
       <ClockNote offsetMs={clockOff} />
+      <ReadyLine tables={ready.shown} onSee={seeReady} />
       {current === null ? (
         // Nothing of the POS for this person: the rest needs the server's answer first.
         <EmptyNote

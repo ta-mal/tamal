@@ -3,6 +3,7 @@ import { type RefObject, type SyntheticEvent, useEffect, useMemo, useRef, useSta
 import { makeApi } from '../api';
 import type { Tablet } from '../device/tablet';
 import { type Account, revokeSession } from '../manager/account';
+import { clearPersonTries } from '../pin/authority';
 import { SignIn } from '../manager/SignIn';
 import { ROLE_ES, S } from '../strings';
 import { Spinner } from '../ui/Shell';
@@ -179,7 +180,7 @@ export function ResetPin({ locationId, lockedId, tablet, onDone, onClose }: Prop
     }
     clearPins();
     try {
-      await tablet.clearTries(person.id);
+      await clearPersonTries(tablet, person.id);
     } catch {
       // The PIN is saved either way; a count this tablet could not clear ends with its wait.
     }
