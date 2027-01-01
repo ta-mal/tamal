@@ -1,0 +1,94 @@
+{
+  "about": "TM-2126 (waiter loop r122): which dishes each `sent` event's ticket draws when two tablets tapped Enviar on one table. At each station a dish is drawn by the earliest `sent` event of that station naming it (its own `at`, then the smaller id), the send the line's set-once `sent_at` keeps; a later event draws only what no earlier event of its station named, and nothing when all was named (no ticket, no Adición, no print). Read by packages/pos-core/tests/test_kitchen_tickets_2126.py (tamal_pos_core.kitchen_tickets) and apps/app/src/local/firstSends.vectors.test.ts (the tablet), in every order of arrival. `at` is seconds after the case's start; `station` null means the event names none.",
+  "people": {
+    "ana": "00000000-0000-0000-0000-00000000d001",
+    "marisol": "00000000-0000-0000-0000-00000000d002"
+  },
+  "devices": {
+    "A": "00000000-0000-0000-0000-00000000da01",
+    "B": "00000000-0000-0000-0000-00000000da02"
+  },
+  "stations": {
+    "cocina": "00000000-0000-0000-0000-0000000005c1",
+    "barra": "00000000-0000-0000-0000-0000000005b1"
+  },
+  "lines": {
+    "L1": "00000000-0000-0000-0000-0000000000b1",
+    "L2": "00000000-0000-0000-0000-0000000000b2",
+    "L3": "00000000-0000-0000-0000-0000000000b3"
+  },
+  "ids": {
+    "SA": "abcdef00-0000-4000-8000-0000000000a1",
+    "SB": "abcdef00-0000-4000-8000-0000000000b1",
+    "SA2": "abcdef00-0000-4000-8000-0000000000a2",
+    "SB2": "abcdef00-0000-4000-8000-0000000000b2"
+  },
+  "cases": [
+    {
+      "name": "a_second_send_of_the_same_dish_draws_nothing",
+      "events": [
+        { "id": "SA", "at": 0, "station": "cocina", "device": "A", "by": "ana", "line_ids": ["L1"] },
+        { "id": "SB", "at": 1.5, "station": "cocina", "device": "B", "by": "marisol", "line_ids": ["L1"] }
+      ],
+      "expect": { "SA": ["L1"], "SB": [] }
+    },
+    {
+      "name": "the_earlier_clock_draws_whichever_tablet_it_is",
+      "events": [
+        { "id": "SA", "at": 3, "station": "cocina", "device": "A", "by": "ana", "line_ids": ["L1", "L2"] },
+        { "id": "SB", "at": 1, "station": "cocina", "device": "B", "by": "marisol", "line_ids": ["L1", "L2"] }
+      ],
+      "expect": { "SA": [], "SB": ["L1", "L2"] }
+    },
+    {
+      "name": "a_send_with_new_and_already_sent_dishes_draws_only_the_new",
+      "events": [
+        { "id": "SA", "at": 0, "station": "cocina", "device": "A", "by": "ana", "line_ids": ["L1"] },
+        { "id": "SB", "at": 2, "station": "cocina", "device": "B", "by": "marisol", "line_ids": ["L1", "L2"] }
+      ],
+      "expect": { "SA": ["L1"], "SB": ["L2"] }
+    },
+    {
+      "name": "the_same_instant_goes_to_the_smaller_event_id",
+      "events": [
+        { "id": "SB", "at": 0, "station": "cocina", "device": "B", "by": "marisol", "line_ids": ["L1"] },
+        { "id": "SA", "at": 0, "station": "cocina", "device": "A", "by": "ana", "line_ids": ["L1"] }
+      ],
+      "expect": { "SA": ["L1"], "SB": [] }
+    },
+    {
+      "name": "each_station_draws_its_own_part",
+      "events": [
+        { "id": "SA", "at": 0, "station": "cocina", "device": "A", "by": "ana", "line_ids": ["L1", "L3"] },
+        { "id": "SA2", "at": 0, "station": "barra", "device": "A", "by": "ana", "line_ids": ["L3"] },
+        { "id": "SB", "at": 1, "station": "cocina", "device": "B", "by": "marisol", "line_ids": ["L1", "L3"] },
+        { "id": "SB2", "at": 1, "station": "barra", "device": "B", "by": "marisol", "line_ids": ["L2", "L3"] }
+      ],
+      "expect": { "SA": ["L1", "L3"], "SA2": ["L3"], "SB": [], "SB2": ["L2"] }
+    },
+    {
+      "name": "events_naming_no_station_share_one",
+      "events": [
+        { "id": "SA", "at": 0, "station": null, "device": "A", "by": "ana", "line_ids": ["L1"] },
+        { "id": "SB", "at": 1, "station": null, "device": "B", "by": "marisol", "line_ids": ["L1", "L2"] }
+      ],
+      "expect": { "SA": ["L1"], "SB": ["L2"] }
+    },
+    {
+      "name": "a_dish_named_twice_in_one_event_is_drawn_once",
+      "events": [
+        { "id": "SA", "at": 0, "station": "cocina", "device": "A", "by": "ana", "line_ids": ["L1", "L1", "L2"] }
+      ],
+      "expect": { "SA": ["L1", "L2"] }
+    },
+    {
+      "name": "three_sends_of_one_round",
+      "events": [
+        { "id": "SA", "at": 0, "station": "cocina", "device": "A", "by": "ana", "line_ids": ["L1"] },
+        { "id": "SB", "at": 1, "station": "cocina", "device": "B", "by": "marisol", "line_ids": ["L1", "L2"] },
+        { "id": "SA2", "at": 2, "station": "cocina", "device": "A", "by": "ana", "line_ids": ["L2", "L3"] }
+      ],
+      "expect": { "SA": ["L1"], "SB": ["L2"], "SA2": ["L3"] }
+    }
+  ]
+}

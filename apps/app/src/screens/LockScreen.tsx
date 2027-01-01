@@ -7,11 +7,11 @@ import { startStamping, stampOf } from '../local/serverClock';
 import { hiddenForNoPin } from '../local/staffToday';
 import { assertCheckable, checkPin, UnsupportedVerifierError } from '../pin/pinCrypto';
 import { newPinSession } from '../pin/pinSession';
-import { NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
+import { nextWaitMs, NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
 import { clock, ROLE_ES, S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
 import { afterReset as afterResetStep } from './afterReset';
-import { forgotPinLine } from './forgotPin';
+import { forgotPinLine, nextWaitLine } from './forgotPin';
 import { PinPad } from './PinPad';
 import { refreshedText } from './refreshedText';
 import { type ResetClosed, ResetPin } from './ResetPin';
@@ -342,7 +342,11 @@ export function LockScreen({
               typed={typed}
               disabled={checking || wait > 0}
               shake={shake}
-              message={checking ? S.lock.checking : message}
+              message={
+                checking
+                  ? S.lock.checking
+                  : (message ?? (wait === 0 ? nextWaitLine(nextWaitMs(tries)) : null))
+              }
               wait={wait > 0 ? { caption: S.lock.wait(who.display_name), time: clock(wait) } : null}
               onDigit={onDigit}
               onErase={onErase}

@@ -313,7 +313,7 @@ const CLOSED_SINCE_READ = 2000;
 /**
  * TM-2151: every closed bill of this location with two payments or more (a check charged twice has
  * at least two) that closed within the last 12 hours, newest first, take-outs waiting for pickup
- * included and with no 30-row cap (a check charged twice stays in Alertas and Caja until the extra
+ * included and apart from the floor's list and its cap (a check charged twice stays in Alertas and Caja until the extra
  * payment is taken back, however many bills close after it). Bills paid once are never read: this
  * runs again on every sync and every write.
  */
