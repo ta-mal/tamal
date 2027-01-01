@@ -91,6 +91,7 @@ type RecountBlock = NonNullable<Awaited<ReturnType<typeof readRecountBlock>>>;
 const MANAGER_BLOCK = {
   shift_refused: 'shift_refused_manager',
   shift_misplaced: 'shift_misplaced_manager',
+  recount_refused_second: 'recount_refused_second',
 } as const;
 
 interface Reason {
@@ -1051,6 +1052,8 @@ function CloseSheet(props: {
   // #1576: so is one that leaves her card tips unpaid
   const blocked = waiting && props.mayLeaveHandIns !== true;
   const ask = recount ? (props.recountAsk ?? null) : null;
+  // TM-2264: nobody with a PIN here can allow it: said first, and nothing to count in vain
+  const nobody = ask !== null && ask.approvers.length === 0;
   return (
     <SaveSheet
       title={recount ? T.recountTitle : T.closeTitle}
@@ -1091,67 +1094,84 @@ function CloseSheet(props: {
       }}
     >
       {waiting && props.handIns}
-      <ul className="cash-count">
-        {DENOMINATIONS.map((denomination) => (
-          <li key={denomination}>
-            <label htmlFor={`count-${String(denomination)}`}>{formatCentavos(denomination)}</label>
-            <div className="cash-step">
-              <button
-                type="button"
-                className="pos-chip cash-step-btn"
-                aria-label={`${T.less} ${formatCentavos(denomination)}`}
-                onClick={() => {
-                  setCounts({
-                    ...counts,
-                    [denomination]: stepCount(counts[denomination] ?? '', -1),
-                  });
-                }}
-              >
-                −
-              </button>
-              <input
-                id={`count-${String(denomination)}`}
-                className="pos-input"
-                inputMode="numeric"
-                enterKeyHint="next"
-                autoComplete="off"
-                aria-label={`${T.howMany} ${formatCentavos(denomination)}`}
-                placeholder="0"
-                value={counts[denomination] ?? ''}
-                onFocus={(event) => {
-                  event.currentTarget.select();
-                }}
-                onKeyDown={(event) => {
-                  // The pad moves to the next row on its own (design 6.2).
-                  if (event.key !== 'Enter') return;
-                  event.preventDefault();
-                  const next = nextDenomination(denomination);
-                  if (next !== null) document.getElementById(`count-${String(next)}`)?.focus();
-                }}
-                onChange={(event) => {
-                  const digits = event.target.value.replace(/\D/g, '').slice(0, 4);
-                  setCounts({ ...counts, [denomination]: digits });
-                }}
-              />
-              <button
-                type="button"
-                className="pos-chip cash-step-btn"
-                aria-label={`${T.more} ${formatCentavos(denomination)}`}
-                onClick={() => {
-                  setCounts({
-                    ...counts,
-                    [denomination]: stepCount(counts[denomination] ?? '', 1),
-                  });
-                }}
-              >
-                +
-              </button>
-            </div>
-          </li>
+      {/* TM-2264 (blind loop r152): who can allow it is said at the top, before any counting */}
+      {ask !== null &&
+        (nobody ? (
+          <p className="alert alert-error" role="alert" data-testid="cash-no-approvers">
+            {T.recountNoApprovers}
+          </p>
+        ) : (
+          <p className="cash-note" role="note" data-testid="recount-pin-note">
+            {ask.alone ? T.recountAloneNote : T.recountPinNote}
+          </p>
         ))}
-      </ul>
-      {props.showUsd === true && <DollarCountRow value={usdText} onChange={setUsdText} />}
-      {recount && (
+      {!nobody && (
+        <ul className="cash-count">
+          {DENOMINATIONS.map((denomination) => (
+            <li key={denomination}>
+              <label htmlFor={`count-${String(denomination)}`}>
+                {formatCentavos(denomination)}
+              </label>
+              <div className="cash-step">
+                <button
+                  type="button"
+                  className="pos-chip cash-step-btn"
+                  aria-label={`${T.less} ${formatCentavos(denomination)}`}
+                  onClick={() => {
+                    setCounts({
+                      ...counts,
+                      [denomination]: stepCount(counts[denomination] ?? '', -1),
+                    });
+                  }}
+                >
+                  −
+                </button>
+                <input
+                  id={`count-${String(denomination)}`}
+                  className="pos-input"
+                  inputMode="numeric"
+                  enterKeyHint="next"
+                  autoComplete="off"
+                  aria-label={`${T.howMany} ${formatCentavos(denomination)}`}
+                  placeholder="0"
+                  value={counts[denomination] ?? ''}
+                  onFocus={(event) => {
+                    event.currentTarget.select();
+                  }}
+                  onKeyDown={(event) => {
+                    // The pad moves to the next row on its own (design 6.2).
+                    if (event.key !== 'Enter') return;
+                    event.preventDefault();
+                    const next = nextDenomination(denomination);
+                    if (next !== null) document.getElementById(`count-${String(next)}`)?.focus();
+                  }}
+                  onChange={(event) => {
+                    const digits = event.target.value.replace(/\D/g, '').slice(0, 4);
+                    setCounts({ ...counts, [denomination]: digits });
+                  }}
+                />
+                <button
+                  type="button"
+                  className="pos-chip cash-step-btn"
+                  aria-label={`${T.more} ${formatCentavos(denomination)}`}
+                  onClick={() => {
+                    setCounts({
+                      ...counts,
+                      [denomination]: stepCount(counts[denomination] ?? '', 1),
+                    });
+                  }}
+                >
+                  +
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {props.showUsd === true && !nobody && (
+        <DollarCountRow value={usdText} onChange={setUsdText} />
+      )}
+      {recount && !nobody && (
         <>
           <label htmlFor={reasonId} className="cash-label">
             {T.recountWhy}
@@ -1168,28 +1188,25 @@ function CloseSheet(props: {
           />
         </>
       )}
-      {ask !== null && (
-        <>
-          <p className="cash-note" role="note" data-testid="recount-pin-note">
-            {T.recountPinNote}
-          </p>
-          <CashApproval
-            authority={ask.authority}
-            approvers={ask.approvers}
-            typePin={T.recountTypePin}
-            noApprovers={T.recountNoApprovers}
-            choose={T.recountChoose}
-            formReady={toCounted(counts).length > 0 && reason.trim() !== '' && usd.ok}
-            onApproved={async (manager, keys) => {
-              await props.onSave(
-                toCounted(counts),
-                reason,
-                { staffId: manager.id, keys },
-                countedUsd,
-              );
-            }}
-          />
-        </>
+      {ask !== null && !nobody && (
+        <CashApproval
+          authority={ask.authority}
+          approvers={ask.approvers}
+          typePin={ask.alone ? T.recountAloneTypePin : T.recountTypePin}
+          noApprovers={T.recountNoApprovers}
+          choose={ask.alone ? T.recountAloneChoose : T.recountChoose}
+          formReady={toCounted(counts).length > 0 && reason.trim() !== '' && usd.ok}
+          onApproved={async (manager, keys) => {
+            // TM-2264: her own PIN, as the only one here with a PIN who may reopen
+            const alone = ask.alone && manager.id === ask.approvers[0]?.id ? { alone: true } : {};
+            await props.onSave(
+              toCounted(counts),
+              reason,
+              { staffId: manager.id, keys, ...alone },
+              countedUsd,
+            );
+          }}
+        />
       )}
     </SaveSheet>
   );
@@ -1229,6 +1246,9 @@ function Closed({
   onDone: () => void;
 }) {
   const [recounting, setRecounting] = useState(false);
+  // TM-2264: the closer's recount that nobody with a PIN here may allow
+  const nobody = recountAsk !== null && recountAsk.approvers.length === 0;
+  const nobodyId = useId();
   const [recounts, setRecounts] = useState(0);
   const [view, setView] = useState<{
     /** #1970: "Cerró Marisol a las 19:06" on the top card; null when the shift has no close. */
@@ -1334,13 +1354,21 @@ function Closed({
         <button
           type="button"
           className="btn btn-outline btn-pos"
-          disabled={block !== null}
+          // TM-2264: after the server refused her own recount another manager's PIN still works
+          disabled={(block !== null && block !== 'recount_refused_second') || nobody}
+          aria-describedby={nobody && block == null ? nobodyId : undefined}
           onClick={() => {
             setRecounting(true);
           }}
         >
           {T.recount}
         </button>
+      )}
+      {/* TM-2264 (blind loop r152): why it cannot be saved, before anyone counts */}
+      {canRecount && nobody && block == null && (
+        <p id={nobodyId} className="cash-note" data-testid="recount-nobody">
+          {T.recountNobody}
+        </p>
       )}
       {canRecount && block != null && (
         <p role="status" className="cash-note" data-testid="recount-blocked">

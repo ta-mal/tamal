@@ -14,6 +14,8 @@ interface Props {
   /** Saves the note (blank or null clears it); the sheet closes at once, the save follows. */
   onSave: (note: string | null) => void;
   onClose: () => void;
+  /** TM-2156: the order already went to the kitchen: no printed comanda follows this note. */
+  sent?: boolean;
 }
 
 /**
@@ -22,7 +24,7 @@ interface Props {
  * chip): it is added after what the note has, or taken off when it is already there (shown
  * pressed). The text field is the slow path, "Guardar" saves what it says. Never required.
  */
-export function TableNoteSheet({ note, onSave, onClose }: Props) {
+export function TableNoteSheet({ note, onSave, onClose, sent = false }: Props) {
   const [text, setText] = useState(note ?? '');
   const formId = useId();
   const done = (value: string | null) => {
@@ -33,7 +35,7 @@ export function TableNoteSheet({ note, onSave, onClose }: Props) {
     <Sheet
       onClose={onClose}
       title={T.title}
-      subtitle={T.subtitle}
+      subtitle={sent ? T.subtitleSent : T.subtitle}
       footer={
         <button type="submit" form={formId} className="btn btn-primary btn-pos pos-submit">
           <span>{T.save}</span>

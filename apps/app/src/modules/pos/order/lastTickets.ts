@@ -1,6 +1,7 @@
 import type { Order, Station } from '@tamal/api-client';
 import { bySend, ticketLines } from '../../../local/firstSends';
 import { stationOf } from '../../../local/kitchenDocs';
+import { changeOf } from '../../../local/orderDocs';
 
 /** The last kitchen ticket a station got for an order: what "Reimprimir comanda" copies. */
 export interface LastTicket {
@@ -19,6 +20,8 @@ export function lastVoidTickets(order: Order | null, stations: readonly Station[
   const found = new Set<string>();
   for (const line of order.lines ?? []) {
     if (line.void == null || line.sent_at == null || line.void.reason_code === 'not_sent') continue;
+    // #1831: a change of extras cancels nothing: the dish stays, with other extras.
+    if (changeOf(order, line) !== undefined) continue;
     const id = stations.find((s) => s.id === line.station_id)?.id ?? fallback?.id;
     if (id !== undefined) found.add(id);
   }

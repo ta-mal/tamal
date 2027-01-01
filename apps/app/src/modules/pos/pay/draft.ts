@@ -78,6 +78,11 @@ export interface CheckDue {
   due: number;
   /** The tips already on the check: with this one they stay within `total`. 0 when left out. */
   tipped?: number;
+  /**
+   * #2259: the amounts that are one guest's share ("Entre N" on what is due, or the share a split
+   * already taken leaves next): a preset on one of them tips that share only. Empty when left out.
+   */
+  shares?: readonly number[];
 }
 
 export type Problem =
@@ -102,14 +107,59 @@ export type Draft =
     }
   | { ok: false; problem: Problem; missing?: number };
 
-/**
- * The tip a preset percent gives on what is charged now (`@tamal/money`, rule 16). Paying the
- * whole check, that is the check's total; in parts, each part carries its own share, so the
- * percent is never added twice.
- */
+/** That percent of `amount`, rounded half up once (`@tamal/money`, rule 16). */
 export function tipOf(percent: string, amount: number): number {
   const [only] = tipSuggestions(amount as Centavos, [percent as DecimalString]);
   return only?.amount ?? 0;
+}
+
+/** Whether `amount` is one guest's share of the check (`CheckDue.shares`). */
+export function isGuestShare(amount: number, check: CheckDue): boolean {
+  return check.shares?.includes(amount) === true;
+}
+
+/**
+ * #2259: the amounts that count as one guest's share, so a preset tips that share: the share chip
+ * the cashier tapped ("Entre N", skeptic R1: an amount that merely equals one is no share), and
+ * the share a remembered split offers, which the sheet shows as chosen (TM-2206; skeptic R2: the
+ * tip follows what the sheet shows).
+ */
+// TODO: #2265 count a remembered share only when its payments were marked as shares.
+// TODO: #2266 remember a split begun after a part payment, so its last guest tips her share.
+export function guestShares(facts: {
+  /** The share chip tapped in this sheet for this check, or null. */
+  tapped: number | null;
+  /** The next share of the split the payments show (`rememberedSplit`), or null. */
+  remembered: number | null;
+}): number[] {
+  const shares: number[] = [];
+  if (facts.tapped !== null) shares.push(facts.tapped);
+  if (facts.remembered !== null) shares.push(facts.remembered);
+  return shares;
+}
+
+/** #2259: whether a part of the check is paid already, so a preset is of the whole bill. */
+export function partPaid(check: CheckDue): boolean {
+  return check.due < check.total;
+}
+
+/**
+ * #2259 ("propina-total", ERMO 2027-01-01): the tip a preset adds when `amount` is charged. Once
+ * part of the check is paid, the percent is of the whole check's total, as the printed Cuenta says
+ * it, minus the tips already taken on the check, never below 0: after $100.00 paid in cash on
+ * $260.00, 15 % adds $39.00 to the rest. Rounded once (the percent of the total), then the tips
+ * taken come off exactly. Before anything is paid, and for a guest's share, it is the percent of
+ * what is charged now, as before: the whole bill gives the same, a share tips itself, and a first
+ * part tipped at 15 % leaves the rest of the 15 % for the last part, so the percent is never added
+ * twice (skeptic R2).
+ */
+export function presetTip(percent: string, amount: number, check: CheckDue): number {
+  if (!partPaid(check) || isGuestShare(amount, check)) return tipOf(percent, amount);
+  const left = cashDifference(
+    tipOf(percent, check.total) as Centavos,
+    (check.tipped ?? 0) as Centavos,
+  );
+  return left > 0 ? left : 0;
 }
 
 /** What the checks still owe together: dues of 0 or less are left out, and the sum stops at the cap. */
@@ -136,7 +186,7 @@ export function readDraft(
     if (typed === null) return { ok: false, problem: 'tip_bad' };
     tip = typed;
   } else if (form.tip !== 'none') {
-    tip = tipOf(form.tip, amount);
+    tip = presetTip(form.tip, amount, check);
   }
   // No tip is never over the cap, whatever the check's total has become since. A tip that would
   // take the tips past the money limit is over too (#999): refused here, never thrown.

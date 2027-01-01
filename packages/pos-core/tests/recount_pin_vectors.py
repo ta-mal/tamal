@@ -30,7 +30,10 @@ ABOUT = (
     "(`pos.reopen`) allowed it with their PIN; a manager counting their own shift is its closer "
     "too. A recount by anyone else is judged as before (`approval` `not_needed`). `permissions` "
     "are what a PIN session of the role holds (`pin_session_permissions`). `approver` null: "
-    "nobody named; `is_closer`: the closer named themselves. The server "
+    "nobody named; `is_closer`: the closer named themselves (TM-2264, proposed, "
+    '"recuento-marcado": `self_approved` when the closer may reopen; it stands only when no '
+    "other active person of the location with a PIN may reopen, which the server checks from its "
+    "own staff records as it arrives and refuses the recount otherwise). The server "
     "(`tamal_pos_core.recount_pin.recount_approval`) and the tablet "
     "(`apps/app/src/local/recountPin.ts`) answer every case alike. Written by "
     "packages/pos-core/tests/recount_pin_vectors.py."

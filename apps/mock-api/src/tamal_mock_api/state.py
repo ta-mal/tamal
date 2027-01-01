@@ -269,6 +269,8 @@ class PosState:
             received_at=received_at,
             device_id=device_id,
             proof_keys=proof_keys,
+            # TM-2264: who has a PIN here; in the mock every member's key opens, so the keys say
+            pin_holders=frozenset(proof_keys) if isinstance(proof_keys, dict) else None,
             menu_prices=self.menu_prices() if check_prices else None,
             # #1626: a dish sent while it was agotado is stored and flagged `sold_out_sent`
             sold_out=self.sold_out(),

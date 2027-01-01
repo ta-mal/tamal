@@ -74,14 +74,16 @@ describe('what the cashier typed, read as a payment', () => {
     });
   });
 
-  it('a preset tip follows what is charged now, so parts of a bill never add the percent twice', () => {
-    // $90.00 paid $30.00 + $60.00 at 10 %: $3.00 + $6.00 = $9.00, not $18.00.
+  it('parts of a bill never add the percent twice', () => {
+    // $90.00 paid $30.00 + $60.00 at 10 %: $3.00 + $6.00 = $9.00, not $18.00. #2259: the second
+    // is 10 % of the whole bill minus the $3.00 already tipped.
     const check = { due: 9000, total: 9000 };
     const first = readDraft(form({ amountText: '30', tip: '10' }), check);
     expect(first).toMatchObject({ ok: true, input: { tip: 300 } });
     const second = readDraft(form({ amountText: '60', tip: '10' }), {
       due: 6000,
       total: 9000,
+      tipped: 300,
     });
     expect(second).toMatchObject({ ok: true, input: { tip: 600 } });
   });
@@ -135,6 +137,18 @@ describe('what the cashier typed, read as a payment', () => {
     expect(
       readDraft(form({ method: 'card', reference: '4242 4242 4242 4242' }), CHECK),
     ).toMatchObject({ ok: false, problem: 'reference_bad' });
+  });
+
+  // TM-1895 (waiter loop r66): a one-character key asks again, in the same words as no key.
+  it('a transfer key under 4 characters asks again', () => {
+    expect(readDraft(form({ method: 'transfer', reference: 'A' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'reference_bad',
+    });
+    expect(readDraft(form({ method: 'transfer', reference: 'AB1' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'reference_bad',
+    });
   });
 
   it('a transfer needs its tracking key, takes a tip and has no change', () => {

@@ -13,6 +13,7 @@ import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportC
 import { courtesyReasonBlocks, discountBlocks } from './shiftReportDiscounts';
 import { dollarBlocks } from './shiftReportDollars';
 import { netSalesBlocks, openOrdersBlocks, tieOutBlocks } from './shiftReportOpenOrders';
+import { owingOrdersBlocks } from './shiftReportOwing';
 import { paper } from './strings';
 import { uncountedCorrections } from './uncounted';
 
@@ -488,6 +489,8 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
 
   // #1822 (proposed, "mesas-abiertas"): the tables open at the cut, first
   blocks.push(...openOrdersBlocks(report));
+  // #2168 (proposed): the closed bills that still owe, a bag handed out unpaid among them
+  blocks.push(...owingOrdersBlocks(report));
 
   blocks.push(
     rule(),
