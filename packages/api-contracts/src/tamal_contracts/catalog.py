@@ -413,7 +413,7 @@ HOLD_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
 
 class TableHold(Model):
     """#1923 (proposed, recommended default "apartar-mesa"): a free table kept for a
-    reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.16)."""
+    reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.22)."""
 
     held: bool = Field(description="True: Apartada. False: the hold was taken off (or seated).")
     held_for: str | None = Field(

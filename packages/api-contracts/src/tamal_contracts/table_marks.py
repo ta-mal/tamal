@@ -1,6 +1,6 @@
 """#1923 (proposed, recommended default "apartar-mesa", waiter loop r75): a free table
 held for a reservation ("Apartada 21:00 · García") or kept out of use ("Fuera de servicio"),
-from a POS device: `PUT /v1/pos/tables/{table_id}/marks` (contract section 5.16).
+from a POS device: `PUT /v1/pos/tables/{table_id}/marks` (contract section 5.22).
 
 Two facts of a table, each with its own clock (like the facts of an order, section 5): the hold
 and the service. The change with the latest `changed_at` wins, whatever the order of arrival

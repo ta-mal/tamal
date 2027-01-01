@@ -4296,7 +4296,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.16 A free table held or out of service (#1923, proposed, recommended default "apartar-mesa")
+### 5.22 A free table held or out of service (#1923, proposed, recommended default "apartar-mesa")
 
 A table document (`Table`, catalog) carries two facts a tablet can change, each with its own clock:
 

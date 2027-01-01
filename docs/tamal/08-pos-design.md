@@ -313,7 +313,7 @@ agent knows the contract part). "Today" names the file it changes.
   reservation). A card out of service asks "Mesa 7 está fuera de servicio. ¿Sentar aquí de todos
   modos?" and stays out of service. Opening a table to hold it, which left an "Abierta $0.00"
   table, is no longer needed. Rules: `docs/decisions/pos-sync.md` entry "A free table is held
-  for a reservation or put out of service", contract section 5.16. A reservations book is v1.1.
+  for a reservation or put out of service", contract section 5.22. A reservations book is v1.1.
 - **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
   table, as today.
 - **Pedido C-6 (design addition, TM-1907, proposed, recommended default (waiter loop r71)):** an

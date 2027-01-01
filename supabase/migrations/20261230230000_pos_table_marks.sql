@@ -1,7 +1,7 @@
 -- #1923 (contract change, proposed, recommended default "apartar-mesa", waiter loop r75): a free
 -- table held for a reservation ("Apartada 21:00 · García") or out of service, from a POS device.
 --
--- Two facts of a table, each with its own clock (contract section 5.16): the hold (held, the hour,
+-- Two facts of a table, each with its own clock (contract section 5.22): the hold (held, the hour,
 -- a short name) and the service (out of service or not). The change with the latest clock wins in
 -- any order of arrival; at an equal clock the rule of tamal_pos_core.table_marks picks one (a hold
 -- over none, the later hour, the greater name by code point, the greater person; out of service

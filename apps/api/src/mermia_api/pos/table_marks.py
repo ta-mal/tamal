@@ -1,5 +1,5 @@
 """#1923 (proposed, "apartar-mesa"): a table's hold and service as `public.pos_table_mark` holds
-them, read into the contract's models (contract section 5.16)."""
+them, read into the contract's models (contract section 5.22)."""
 
 from collections.abc import Sequence
 from typing import Any

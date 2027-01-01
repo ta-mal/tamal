@@ -1,5 +1,5 @@
 """#1923 (proposed, recommended default "apartar-mesa"): which hold and which service
-mark of a table stand, in any order of arrival (contract section 5.16).
+mark of a table stand, in any order of arrival (contract section 5.22).
 
 Each is a fact with its own clock: the later `changed_at` wins. At an equal clock the one that
 sorts last wins, by fixed rules that mean nothing but pick the same one everywhere: a hold over

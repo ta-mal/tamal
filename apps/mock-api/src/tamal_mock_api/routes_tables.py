@@ -1,5 +1,5 @@
 """#1923 (contract change, proposed, recommended default "apartar-mesa"): a free table held for
-a reservation, or out of service, from a POS device (contract section 5.16).
+a reservation, or out of service, from a POS device (contract section 5.22).
 
 Two facts of the table, each with its own clock: the change with the latest `changed_at` wins, in
 any order of arrival (`tamal_pos_core.table_marks`). The person of the PIN session needs

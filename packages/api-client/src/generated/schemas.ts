@@ -665,7 +665,7 @@ export interface ChangesStation {
 
 /**
  * #1923 (proposed, recommended default "apartar-mesa"): a free table kept for a
- * reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.16).
+ * reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.22).
  */
 export interface TableHold {
   /** Who changed it last. */

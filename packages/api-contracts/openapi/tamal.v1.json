@@ -18690,7 +18690,7 @@
       },
       "TableHold": {
         "additionalProperties": false,
-        "description": "#1923 (proposed, recommended default \"apartar-mesa\"): a free table kept for a\nreservation (\"Apartada 21:00 · García\"). A fact with its own clock (contract section 5.16).",
+        "description": "#1923 (proposed, recommended default \"apartar-mesa\"): a free table kept for a\nreservation (\"Apartada 21:00 · García\"). A fact with its own clock (contract section 5.22).",
         "properties": {
           "by": {
             "anyOf": [
