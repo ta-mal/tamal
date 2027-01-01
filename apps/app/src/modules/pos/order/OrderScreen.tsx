@@ -30,7 +30,9 @@ import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
 import { onServerClock } from '../../../local/serverClock';
+import { screenOnline } from '../../../local/screenOnline';
 import { soldOutSentLines } from '../../../local/soldOutSent';
+import { screenReaches, useScreensVersion } from '../../../local/stationScreens';
 import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { owedPartsOf } from '../../../local/comboParts';
@@ -597,7 +599,17 @@ export function OrderScreen({
   // TM-1451: where "Enviar" goes: the unsent dishes not held back; with only dishes "En espera"
   // left, the button is "Enviar en espera" and they go.
   const printsAt = useStationPrints();
+  // TM-2116: a station that reads on its Cocina screen, with a screen there, is not "Sin
+  // impresora": the line says where it goes, as with a printer.
+  const screens = useScreensVersion();
   const sendTo = useMemo(() => {
+    const online = screenOnline();
+    const reaches = (id: string) =>
+      printsAt(id) ||
+      screenReaches(
+        stations.find((s) => s.id === id),
+        online,
+      );
     const unsent = unsentRows(rows).filter((row) => !soldOutKeys.has(row.key));
     const ready = unsent.filter((row) => !held.has(row.key));
     const going = ready.length > 0 ? ready : unsent;
@@ -608,9 +620,9 @@ export function OrderScreen({
         ...owedParts.flatMap((owed) => owed.stations.map((at) => ({ station_id: at }))),
       ],
       stations,
-      printsAt,
+      reaches,
     );
-  }, [rows, held, soldOutKeys, stations, printsAt, owedParts]);
+  }, [rows, held, soldOutKeys, stations, printsAt, owedParts, screens]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   // #1649 with #1673: no "Rehacer" while a take-out for later is held from the kitchen: no ticket
   // of the dish is there yet, so a REHACER would "replace" nothing and the dish would be cooked
