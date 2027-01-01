@@ -144,7 +144,20 @@ import { holdLines } from './lineHold';
 import { freesItself, releaseOrder } from './release';
 import { heldFromKitchen } from './pickup';
 import { recordKitchenFired, setPickup } from './pickupDocs';
-import { recordTableAllergy, type TableAllergyInput } from './tableAllergyDocs';
+import {
+  addAllergyOwed,
+  clearCounts,
+  readAllergyOwed,
+  removeAllergyOwed,
+} from './allergyClearOwed';
+import { allergyClearJob, stationsToTell } from './allergyClearPrint';
+import {
+  mayClearWithoutManager,
+  recordTableAllergy,
+  recordTableAllergyClear,
+  type TableAllergyClearInput,
+  type TableAllergyInput,
+} from './tableAllergyDocs';
 import { setTableNote } from './tableNote';
 import { addOwed, readOwed, removeOwed } from './pickupOwed';
 import { pickupClock, scheduledText } from './pickupView';
@@ -486,6 +499,18 @@ export interface OrderCommands {
    */
   markTableAllergy(orderId: string, input: TableAllergyInput): Promise<Order>;
   /**
+   * TM-2089 (proposed, recommended default, waiter loop r111): "Quitar" on a marked allergy.
+   * Before any dish was sent a waiter takes it off alone. After, a manager typed their PIN
+   * (`approval.keys` makes the one proof of this clear and is zeroed whatever happens;
+   * `authorization_needed` without it) and every station that got a dish is printed a
+   * correction slip. The marks are never rewritten: one `table_allergy_cleared` names them.
+   */
+  clearTableAllergy(
+    orderId: string,
+    input: TableAllergyClearInput,
+    approval?: { staffId: string; keys: PinKeys },
+  ): Promise<Order>;
+  /**
    * #1580: a manager vouches for a kitchen event of the order the server marked `unproven`, with
    * their PIN (`authorizer.keys` makes the one proof of this vouch and is zeroed whatever
    * happens): adds `event_vouched` naming it. The marked event keeps its mark.
@@ -633,6 +658,13 @@ export interface OrderCommands {
    * print.
    */
   printHeldKitchenForDevice(orderId: string, eventId: string): Promise<PrintOutcome | null>;
+  /**
+   * TM-2089: prints the correction slips of a table allergy this tablet took off after a send, for
+   * the device's own timer: once the order holds the clear counting (the server answered it), to
+   * every station that got a dish, with what the order says was taken off. Leaves the clear off
+   * the owed list first; before the server answers it does nothing.
+   */
+  printAllergyClearForDevice(orderId: string, eventId: string): Promise<void>;
   /** #170: hands an open order to an active person who may sell. Writes `waiter_changed`. */
   changeWaiter(orderId: string, staffId: string): Promise<Order>;
   /**
@@ -1621,6 +1653,50 @@ export function createOrderCommands(
         return outcome;
       },
     );
+  }
+
+  /**
+   * TM-2089: after a table allergy was taken off a sent order, the correction slip to every station
+   * that got a dish, through the same print path as "Rehacer". A failure is `print_failed` naming
+   * the clear; a tablet with no printer records nothing; whatever goes wrong, the clear stands.
+   */
+  async function printAllergyClearQuietly(orderId: string, eventId: string): Promise<void> {
+    try {
+      const stationIds = await serially(async () => {
+        const db = await writable(database);
+        const order = await readOrder(db, orderId);
+        if (order === null || (await readTicketContext(db)) === null) return [];
+        return stationsToTell(order, await readStations(db));
+      }, [orderId]);
+      for (const stationId of stationIds) {
+        await printOutside(
+          orderId,
+          async () => {
+            const db = await writable(database);
+            const order = await readOrder(db, orderId);
+            const context = await readTicketContext(db);
+            const station = (await readStations(db)).find((s) => s.id === stationId);
+            if (order === null || context === null || station === undefined) return null;
+            const job = allergyClearJob(order, eventId, station, context);
+            return job === null ? null : { job, keep: { order } };
+          },
+          async ({ order }, outcome) => {
+            if (!outcome.ok) {
+              const ticket = {
+                ticket: 'kitchen' as const,
+                station_id: stationId,
+                line_ids: [],
+                allergy_clear_id: eventId,
+              };
+              await recordFailure(await writable(database), orderId, ticket, outcome.reason, order);
+            }
+            return outcome;
+          },
+        );
+      }
+    } catch {
+      // The clear is saved; the order says nothing came out only when the driver said so.
+    }
   }
 
   /**
@@ -2664,6 +2740,53 @@ export function createOrderCommands(
     markTableAllergy: (orderId, input) =>
       selling(() => onOrder(orderId, (order, actor) => recordTableAllergy(order, input, actor))),
 
+    clearTableAllergy: async (orderId, input, approval) => {
+      // Written inside the save: whether it was after a send, and the clear's id (none: no clear).
+      const made: { sent: boolean; eventId: string } = { sent: false, eventId: '' };
+      try {
+        const done = await selling(() =>
+          onOrder(orderId, async (order, actor, db) => {
+            made.sent = !mayClearWithoutManager(order);
+            if (!made.sent) {
+              const after = recordTableAllergyClear(order, input, actor);
+              made.eventId = after === order ? '' : (after.events?.at(-1)?.id ?? '');
+              return after;
+            }
+            if (approval === undefined) {
+              throw new PosError(
+                'authorization_needed',
+                'authorization needed: a manager must take a sent allergy off with their PIN',
+              );
+            }
+            await requireMayVoid(db, approval.staffId);
+            const clearId = uuidv7(actor.now);
+            const proof = await proveEventAuthorization(
+              approval.keys,
+              approval.staffId,
+              actor.deviceId,
+              clearId,
+              actor.now,
+              'table_allergy_cleared',
+              order.id,
+              order.reopen_count ?? 0, // the cycle the clear's `data.cycle` names
+            );
+            const after = recordTableAllergyClear(order, input, actor, {
+              id: approval.staffId,
+              proof,
+              eventId: clearId,
+            });
+            made.eventId = after === order ? '' : clearId;
+            return after;
+          }),
+        );
+        // Its slip is owed: it prints once the server answered the clear (`ScheduledPrint`).
+        if (made.sent && made.eventId !== '') addAllergyOwed([made.eventId]);
+        return (await readOrder(await writable(database), orderId)) ?? done;
+      } finally {
+        approval?.keys.proofKey.fill(0);
+      }
+    },
+
     vouchEvent: async (orderId, eventId, { staffId, keys }) => {
       try {
         return await kitchening(() =>
@@ -2787,6 +2910,17 @@ export function createOrderCommands(
 
     // The device's own entry (a ticket for dishes already sent is no sale act): no person needed.
     printHeldKitchenForDevice: (orderId, eventId) => printHeld(orderId, eventId),
+
+    printAllergyClearForDevice: async (orderId, eventId) => {
+      if (!readAllergyOwed().has(eventId)) return;
+      const order = await readOrder(await writable(database), orderId);
+      // Not answered yet (or marked and not vouched): it stays owed.
+      if (order === null || !clearCounts(order, eventId)) return;
+      // Off the list first, so a reload or a second look never prints it twice. A kill between this
+      // and the print loses the slip, which is accepted: the paper keeps the allergy (safe side).
+      removeAllergyOwed(eventId);
+      await printAllergyClearQuietly(orderId, eventId);
+    },
 
     changeWaiter: (orderId, staffId) =>
       selling(() =>
@@ -3943,7 +4077,10 @@ export function useOrderCommands(): OrderCommands | null {
  */
 export function useDeviceOrderCommands(
   deviceId: string | null,
-): Pick<OrderCommands, 'printHeldKitchenForDevice' | 'saveHeldServedForDevice'> | null {
+): Pick<
+  OrderCommands,
+  'printHeldKitchenForDevice' | 'saveHeldServedForDevice' | 'printAllergyClearForDevice'
+> | null {
   return useMemo(
     () =>
       deviceId === null

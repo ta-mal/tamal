@@ -1,5 +1,12 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
-import { formatLineQty, paper, type TableAllergy, tableAllergyOf } from '@tamal/tickets';
+import {
+  correctionWords,
+  formatLineQty,
+  paper,
+  type TableAllergy,
+  tableAllergyCorrectionsOf,
+  tableAllergyOf,
+} from '@tamal/tickets';
 import {
   checkedAllergies,
   dishAllergy,
@@ -68,7 +75,13 @@ function allergyOfTicket(
   lines: readonly OrderLine[],
   checked: ReadonlyMap<string, string>,
   table: TableAllergy | null,
-): { allergyLineIds: string[]; allergyChecked: boolean; tableAllergyIds: string[] } {
+  correction: readonly string[] = [],
+): {
+  allergyLineIds: string[];
+  allergyChecked: boolean;
+  tableAllergyIds: string[];
+  allergyCorrection: string[];
+} {
   const allergyLineIds = lines
     .filter((l) => (table !== null || l.allergy != null) && l.void == null)
     .map((l) => l.id);
@@ -76,6 +89,7 @@ function allergyOfTicket(
     allergyLineIds,
     allergyChecked: allergyLineIds.length > 0 && allergyLineIds.every((id) => checked.has(id)),
     tableAllergyIds: table?.ids ?? [],
+    allergyCorrection: [...correction],
   };
 }
 
@@ -124,6 +138,7 @@ export interface DoubtfulEvent {
  */
 // TODO: #1580 a floor path to vouch for a marked "served" (the waiter taps "Lista para servir" again).
 // TODO: #1663 "Confirmar" for a marked "Volver a cocina" (`kitchen_recalled`) on its Listas row.
+// TODO: #2118 a manager's vouch for a marked `table_allergy_cleared` (today only a new PIN clear).
 export function doubtfulOf(
   order: Pick<Order, 'events'>,
   lineIds: readonly string[],
@@ -228,6 +243,11 @@ export interface KitchenTicketView {
   allergyChecked: boolean;
   /** #1775: the table's allergy marks shown on this ticket: what its "Revisado" says it saw. */
   tableAllergyIds: string[];
+  /**
+   * TM-2089: what a manager took off the table's allergy after a send ("Nueces"), for the line
+   * "CORRECCIÓN: sin alergia a Nueces"; empty: no correction.
+   */
+  allergyCorrection: string[];
   /**
    * #1580: its "Listo" or "Revisado" events the server could not prove, nobody vouched for and
    * that still matter (a "Revisado" only while the allergy reads unchecked).
@@ -425,7 +445,12 @@ function remakeTickets(
           },
         ],
         addition: false,
-        ...allergyOfTicket([line], checked, table),
+        ...allergyOfTicket(
+          [line],
+          checked,
+          table,
+          correctionWords(tableAllergyCorrectionsOf(order)),
+        ),
         // A REHACER's "Listo" the server marked brings the ticket back; vouching for it from
         // here is not offered yet (its `line_ids` is empty, `doubtfulOf` reads lines).
         // TODO: #1608 "sin comprobar" and Confirmar for a marked REHACER "Listo".
@@ -482,6 +507,7 @@ export function kitchenTickets(
     const checked = checkedAllergies(order, kitchen);
     // #1775: the table's allergy goes on every dish of its tickets, sent before it or after.
     const table = tableAllergyOf(order);
+    const correction = correctionWords(tableAllergyCorrectionsOf(order));
     // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket. #1712: nor
     // the dish a recall of some dishes took back; each ready dish with the "Listo" marking it.
     // #1725: only the "Listo" of this station's part of a combo (Barra's drink is not Cocina's).
@@ -523,7 +549,7 @@ export function kitchenTickets(
       // A cancelled order keeps its dishes as they were (they are not voided one by one): the
       // cook still sees the ticket, with every dish under "NO PREPARAR", until "Listo".
       const cancelled = order.status === 'cancelled';
-      const allergy = allergyOfTicket(shown, checked, table);
+      const allergy = allergyOfTicket(shown, checked, table, correction);
       const doubtful = doubtfulOf(
         order,
         ids,

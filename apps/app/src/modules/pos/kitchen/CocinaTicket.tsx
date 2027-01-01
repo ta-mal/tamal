@@ -124,6 +124,11 @@ export function CocinaTicket({
           </span>
         )}
       </header>
+      {ticket.allergyCorrection.length > 0 && (
+        <p className="cocina-correction" data-testid="cocina-correction">
+          {K.correction(ticket.allergyCorrection)}
+        </p>
+      )}
       {(ticket.order.note?.trim() ?? '') !== '' &&
         (noteNew ? (
           // TM-2156: a note saved after Enviar: tagged "Nota nueva" until the cook taps it.

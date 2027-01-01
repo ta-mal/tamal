@@ -136,8 +136,14 @@ export type AuthorizedThing =
  * (#1580) a vouch for an event the server could not prove. A dish refunded on a closed check has
  * its own message, which signs its money (#1689, `dishRefundAuthorizationMessage`).
  */
-// #2001: `merged_in`, a join into a bill with a discount on all of it (`joinNeedsDiscount`).
-export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched' | 'merged_in';
+export type AuthorizedEventKind =
+  | 'reopened'
+  | 'cancelled'
+  | 'event_vouched'
+  // #2001: `merged_in`, a join into a bill with a discount on all of it (`joinNeedsDiscount`).
+  | 'merged_in'
+  // TM-2089: a manager takes a table's allergy off after a send.
+  | 'table_allergy_cleared';
 
 /** The highest cycle (`reopen_count`) the contract allows (`MAX_COUNT`). */
 const MAX_CYCLE = 9999;

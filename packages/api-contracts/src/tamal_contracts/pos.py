@@ -750,6 +750,7 @@ class OrderEventKind(StrEnum):
     # (`tamal_pos_core.table_allergy`), each one counting (flagged or `unproven` included: a mark
     # only adds caution), and nothing takes one off. Joining a bill into another carries its marks
     # onto the one that stays (a new event naming the same allergens and words).
+    # Since TM-2089 a mark can be taken off, but only by a `table_allergy_cleared` that counts.
     table_allergy = "table_allergy"
     # Since #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"):
     # "Entregar" on a take-out paid before pickup: the bag went to the guest. `data` is `{}`. No
@@ -761,6 +762,26 @@ class OrderEventKind(StrEnum):
     # on such an order may carry `data.add_on_of`, that order's id in canonical form: a bill of
     # its own, paid on its own, that goes out with it. Stored as sent; only the tablet reads it.
     picked_up = "picked_up"
+    # TM-2089 (proposed, recommended default, waiter loop r111): "Quitar" on a chip of the table's
+    # allergy (a wrong tap: Nueces for Cacahuate). `data` is `{event_ids, allergens, cycle}`: the
+    # `table_allergy` marks the device saw carrying what it takes off (each id in its canonical
+    # form), the codes it takes off, and the order's `reopen_count` (a manager's PIN proof signs it
+    # like a vouch's, section 5.7); `note` is the "Otra" words it takes off, comma-separated.
+    # The marks are never rewritten: an allergen or word of a mark stops showing once a counted
+    # clear names both the mark and it (`tamal_pos_core.table_allergy`, vectors
+    # `table_allergy.json` "cleared"), so a mark it does not name (added later, on any tablet, in
+    # any order of arrival) still shows. Before any dish of the order was sent its `by` needs only
+    # `pos.sell`, no PIN. Once a dish was sent, its `authorized_by` (a manager's PIN, hers too when
+    # she clears it herself, proven like any event's, section 5.7) needs `pos.void`: the server
+    # checks it as the clear first arrives (set once: a send it learns of later changes nothing),
+    # and one without it on an order it held sent, or pushed with a send dated at or before it, is
+    # stored, marked `unproven`, flags the order `permission_missing` and takes nothing off until a
+    # counted `event_vouched` names it; never refused. The tablet writes `unproven: true` on its
+    # own clear after a send until the server answers (what a push brings is ignored), so its
+    # Cocina and paper keep the allergy meanwhile. One that counts with an `authorized_by` (or
+    # vouched) is a correction: Cocina and the kitchen paper say "CORRECCIÓN: sin alergia a
+    # Nueces" (`table_allergy_corrections`).
+    table_allergy_cleared = "table_allergy_cleared"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
@@ -884,7 +905,11 @@ class OrderEvent(Model):
         "`event_vouched` of the order that is not marked names it. Since v0.165.0 (#1689, "
         "proposed): so is a `dish_refunded` whose `authorized_by` is missing or lacked `pos.void` "
         "when it arrived; a marked refund still counts as given (the money went) and its corte "
-        "row says `unverified`.",
+        "row says `unverified`. Since TM-2089 (proposed): so is a `table_allergy_cleared` on an "
+        "order sent to the kitchen whose `authorized_by` is missing or lacked `pos.void` when it "
+        "arrived; it takes nothing off until vouched. The one place a device writes it: `true` on "
+        "its own such clear until the server answers (ignored by the server), so that tablet keeps "
+        "the allergy meanwhile.",
     )
     waste_cost: NonNegativeCents | None = Field(
         default=None,

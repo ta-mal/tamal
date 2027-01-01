@@ -399,6 +399,19 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   goes last, at the end of the name's row when the name has a row of its own, and on a 1024 px
   tablet it is among the buttons, so the name's row stays as tall as the name; under 380 px an
   unnamed take-out's bar has no room for it, so it shows once the take-out has a name (#1805).
+  **Taking a wrong mark off** (#2089 "quitar-alergia", proposed, recommended default (waiter loop
+  r111); it revises the one-way mark above): the sheet shows each marked allergen or word as a
+  chip with an ×. Before any dish of the table was sent, × takes it off at once (1 tap, no PIN)
+  with "Se quitó la alergia a Nueces · Deshacer" for 6 s; the foot reads "Toca × para quitar una
+  alergia mal marcada.". Once a dish was sent the foot reads "Una alergia enviada a cocina solo
+  la quita un gerente." and × opens the PIN pad in the same sheet ("Gerente: escribe tu PIN para
+  quitar la alergia a Nueces", the last digit applies it; a manager clearing it herself types her
+  PIN too, so the kitchen is always told). Once the server confirms it, Cocina shows "CORRECCIÓN:
+  sin alergia a Nueces" on the table's tickets and each station that got a dish prints a
+  correction slip with who authorised it. Until then the sheet says "Se quitó Nueces; cocina la
+  sigue viendo hasta que se confirme." and the kitchen keeps the allergy, as it does while a
+  removal is unapproved (a false allergy is safer than a hidden one). Entry in
+  `docs/decisions/pos-sync.md`.
 - **Required groups come first on every path.** When the dish has a required group, the Extras
   and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
   then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its

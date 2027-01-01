@@ -178,6 +178,77 @@
   color: var(--destructive);
   font-weight: 700;
 }
+/* TM-2089: each marked allergy is a chip with a big "×" that takes it off. */
+.pos-table-allergy-marked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.pos-table-allergy-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 0 4px 0 14px;
+  border: 1px solid var(--destructive);
+  border-radius: 999px;
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  font-weight: 700;
+}
+.pos-table-allergy-x {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pos-table-allergy-x:focus-visible {
+  outline: 3px solid var(--destructive-line);
+}
+.pos-table-allergy-pending {
+  margin: 0 0 10px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 700;
+}
+/* "Se quitó la alergia a Nueces · Deshacer": a quiet band at the foot of the screen for 6 s. */
+.pos-table-allergy-toast {
+  position: fixed;
+  inset-inline: 16px;
+  inset-block-end: 16px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 480px;
+  margin-inline: auto;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 700;
+}
+.pos-table-allergy-undo {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
 .pos-table-allergy-error {
   margin: 0;
   color: var(--destructive);

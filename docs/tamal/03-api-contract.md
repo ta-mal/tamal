@@ -3312,7 +3312,7 @@ r39). "Alergia en la mesa" from the order's header adds an `OrderEvent` of kind 
 `{allergens}` (codes of `Allergen`; a code a newer device wrote is kept as written) and `note`, what
 "Otra" is, as typed (comma-separated words; masked like any note, #867). Its `by` needs `pos.sell`:
 stored and flagged `permission_missing` without it, never refused. It is added like any event (union by
-id) and nothing takes one off: the table's allergy is every such event of the order put together
+id) and only a counted `table_allergy_cleared` takes anything off (TM-2089, below): the table's allergy is every such event of the order put together
 (`tamal_pos_core.table_allergy`: allergens in `Allergen` order then unknown codes, words once each case
 aside, events by instant to the millisecond then id; the tablets read the same vectors,
 `packages/pos-core/tests/vectors/table_allergy.json`), each one counting, a flagged or `unproven` one
@@ -3322,6 +3322,31 @@ cook saw, and checks a line only when it names every `table_allergy` of the orde
 id), so a later mark reads unchecked again in any order of arrival. Joining a bill into another adds one
 `table_allergy` on the bill that stays with the marks of the one that goes. Since the same version a
 dish's `other` with a note is shown by its note in the kitchen bar ("ALERGIA: CACAHUATE").
+
+**Taking a table allergy off** (TM-2089, proposed, recommended default (waiter loop r111)). "Quitar" on a
+chip of the table's allergy adds an `OrderEvent` of kind `table_allergy_cleared`: `data` `{event_ids,
+allergens, cycle}` (the `table_allergy` marks the device saw carrying what it takes off, each id in its
+canonical form, the codes it takes off, and the order's `reopen_count`, which a manager's PIN proof signs
+like a vouch's) and `note`, the "Otra" words it takes off (comma-separated). Marks are
+still never rewritten: an allergen or word of a mark stops showing once a clear that counts names both
+the mark and it (case aside for words), so a mark it does not name (another tablet's, earlier or later,
+in any order of arrival) still shows, and a mark naming nothing goes only when a counted clear names it.
+A clear counts unless the server marked it `unproven`, or once a counted `event_vouched` names it. Before
+any dish of the order was sent (a line's `sent_at`, or a `sent` event) its `by` needs only `pos.sell`.
+After, its `authorized_by` (a manager's PIN, hers too when she clears it herself, proven like any
+event's, section 5.7) needs `pos.void`: the server checks it as the clear first arrives, against the
+order it held (any send) and the push (a send the tablet dated at or before the clear: an offline tablet
+that took a wrong chip off and then tapped Enviar pushes both at once; trusting its own clock for its own
+order grants nothing a waiter cannot do before a send; a tie keeps the allergy), and the mark is
+set once (a send another tablet pushes later does not change it). One without it is stored, never
+refused, marked `unproven`, and flags the order `permission_missing` while no counted vouch names it; it
+takes nothing off. A tablet writes `unproven: true` on its own clear after a send until the server
+answers (the server ignores what a push brings there), so its Cocina and paper keep the allergy until the
+server proved the manager; the correction slip prints once the clear counts. The reading is `tamal_pos_core.table_allergy` and the tablets' `tableAllergyOf` (vectors
+`table_allergy.json` "cleared"). What a counted clear with an `authorized_by` (or a vouched one) took off
+that no mark still shows is the kitchen's correction (`table_allergy_corrections`): Cocina shows and the
+stations that got a dish print "CORRECCIÓN: sin alergia a Nueces". A "Revisado" then needs only the marks
+still showing in `table_allergy_ids`.
 
 **A dish's allergy, and the kitchen's "Revisado"** (since v0.109.0, #1547, proposed, recommended
 default). A waiter who marks a dish "Alergia" sets `OrderLine.allergy` (`allergens`, from the dish's own

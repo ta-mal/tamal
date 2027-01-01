@@ -1363,6 +1363,8 @@ export function recordPrintFailed(
     sent_anyway?: true;
     /** #1597: the REHACER ticket of this remake (`line_remade` event) did not come out. */
     remake_id?: string;
+    /** TM-2089: the correction slip of this `table_allergy_cleared` did not come out. */
+    allergy_clear_id?: string;
   },
   reason: string,
   actor: Actor,

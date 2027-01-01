@@ -124,5 +124,112 @@
       ],
       "expect": []
     }
+  ],
+  "cleared_about": "TM-2089 (proposed): 'Quitar' on a chip of the table's allergy. A table_allergy_cleared (data.event_ids: the marks it saw; data.allergens and its note: what it takes off) takes an allergen or word of a mark off only when it counts (not marked unproven by the server, or named by an unmarked event_vouched) and names both the mark and it. A mark it does not name still shows. expect.table is what table_allergy reads; expect.corrections what a counted clear with a manager behind it (authorized_by, or a vouch) took off that no mark still shows: the kitchen's 'CORRECCIÓN: sin alergia a ...'. Event fields: authorized (authorized_by a manager), unproven (the server's mark), event_id (what a vouch names).",
+  "cleared": [
+    {
+      "name": "a chip taken off before Enviar: no mark left, no correction for the kitchen",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": ["tree_nuts"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:01:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["tree_nuts"]}
+      ],
+      "expect": {"table": null, "corrections": {"allergens": [], "others": []}}
+    },
+    {
+      "name": "a manager's clear after Enviar takes one allergen of a mark off and the kitchen gets a correction",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": ["tree_nuts", "peanut"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:05:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["tree_nuts"], "authorized": true}
+      ],
+      "expect": {"table": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["peanut"], "others": []}, "corrections": {"allergens": ["tree_nuts"], "others": []}}
+    },
+    {
+      "name": "a clear the server marked (no manager after Enviar) takes nothing off: the kitchen keeps the allergy",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": ["tree_nuts"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:05:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["tree_nuts"], "unproven": true}
+      ],
+      "expect": {"table": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["tree_nuts"], "others": []}, "corrections": {"allergens": [], "others": []}}
+    },
+    {
+      "name": "a manager's vouch makes a marked clear count, and it is a correction",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": ["tree_nuts"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:05:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["tree_nuts"], "unproven": true},
+        {"kind": "event_vouched", "id": "00000000-0000-0000-0000-0000000000f1", "at": "2026-12-29T14:07:00-06:00", "event_id": "00000000-0000-0000-0000-0000000000e1", "authorized": true}
+      ],
+      "expect": {"table": null, "corrections": {"allergens": ["tree_nuts"], "others": []}}
+    },
+    {
+      "name": "a vouch the server marked vouches for nothing",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": ["tree_nuts"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:05:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["tree_nuts"], "unproven": true},
+        {"kind": "event_vouched", "id": "00000000-0000-0000-0000-0000000000f1", "at": "2026-12-29T14:07:00-06:00", "event_id": "00000000-0000-0000-0000-0000000000e1", "unproven": true}
+      ],
+      "expect": {"table": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["tree_nuts"], "others": []}, "corrections": {"allergens": [], "others": []}}
+    },
+    {
+      "name": "a mark the clear does not name still shows, earlier or later, so no tablet hides another's mark",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a2", "at": "2026-12-29T14:09:00-06:00", "allergens": ["tree_nuts"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:05:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["tree_nuts"], "authorized": true},
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": ["tree_nuts"]},
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a0", "at": "2026-12-29T13:50:00-06:00", "allergens": ["tree_nuts"]}
+      ],
+      "expect": {"table": {"ids": ["00000000-0000-0000-0000-0000000000a0", "00000000-0000-0000-0000-0000000000a2"], "allergens": ["tree_nuts"], "others": []}, "corrections": {"allergens": [], "others": []}}
+    },
+    {
+      "name": "two clears of the same chip take it off once",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": ["tree_nuts", "egg"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e2", "at": "2026-12-29T14:02:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["tree_nuts"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:01:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["tree_nuts"]}
+      ],
+      "expect": {"table": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["egg"], "others": []}, "corrections": {"allergens": [], "others": []}}
+    },
+    {
+      "name": "typed words are taken off case aside; the correction says them as the clear wrote them",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": [], "note": "Fresa, mango"},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:05:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": [], "note": "fresa", "authorized": true}
+      ],
+      "expect": {"table": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": [], "others": ["mango"]}, "corrections": {"allergens": [], "others": ["fresa"]}}
+    },
+    {
+      "name": "a clear that names another mark, or a code the mark does not carry, takes nothing off",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": ["peanut"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:05:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a9"], "allergens": ["peanut"], "authorized": true},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e2", "at": "2026-12-29T14:05:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["egg"], "authorized": true}
+      ],
+      "expect": {"table": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["peanut"], "others": []}, "corrections": {"allergens": [], "others": []}}
+    },
+    {
+      "name": "the mark's id in capitals is the same id; with no hyphens it names nothing",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": ["peanut", "egg"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:05:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000A1"], "allergens": ["peanut"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e2", "at": "2026-12-29T14:05:00-06:00", "event_ids": ["000000000000000000000000000000a1"], "allergens": ["egg"]}
+      ],
+      "expect": {"table": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["egg"], "others": []}, "corrections": {"allergens": [], "others": []}}
+    },
+    {
+      "name": "a mark that names nothing goes with a clear that names it",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00"},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:01:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": []}
+      ],
+      "expect": {"table": null, "corrections": {"allergens": [], "others": []}}
+    },
+    {
+      "name": "what is no list or no code in a clear is skipped",
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-29T14:00:00-06:00", "allergens": ["peanut"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e1", "at": "2026-12-29T14:01:00-06:00", "event_ids": "00000000-0000-0000-0000-0000000000a1", "allergens": ["peanut"]},
+        {"kind": "table_allergy_cleared", "id": "00000000-0000-0000-0000-0000000000e2", "at": "2026-12-29T14:01:00-06:00", "event_ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": "peanut"}
+      ],
+      "expect": {"table": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["peanut"], "others": []}, "corrections": {"allergens": [], "others": []}}
+    }
   ]
 }

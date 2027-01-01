@@ -389,6 +389,19 @@
   font-size: 15px;
   font-weight: 600;
 }
+/* TM-2089: a correction is not an alarm: solid ink on the card, like REHACER, no red. */
+.cocina-correction {
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
 .cocina-tag.is-allergy {
   background: var(--destructive);
   color: #fff;

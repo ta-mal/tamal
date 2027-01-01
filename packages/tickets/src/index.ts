@@ -36,10 +36,22 @@ export {
   formatRate,
 } from './format';
 export { type KitchenTicketInput, kitchenTicket } from './kitchen';
+export {
+  type AllergyClearTicketInput,
+  allergyClearTicket,
+  correctionWords,
+} from './kitchenCorrection';
 export { firstCount, recountedAlone, recountPeople, recountsOf, standingAlone } from './recounts';
 export { type ShiftReportInput, shiftReportTicket } from './shiftReport';
 export { oneLine, reversalReason } from './shiftReportCases';
 export { billOf, discountValue } from './shiftReportDiscounts';
 export { paper } from './strings';
-export { allergyParts, allergyWords, type TableAllergy, tableAllergyOf } from './tableAllergy';
+export {
+  allergyParts,
+  allergyWords,
+  type TableAllergy,
+  type TableAllergyCorrections,
+  tableAllergyCorrectionsOf,
+  tableAllergyOf,
+} from './tableAllergy';
 export { type TestTicketInput, testTicket } from './testPage';

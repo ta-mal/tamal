@@ -132,6 +132,9 @@ export const K = {
   remakeReplaces: 'REEMPLAZA al anterior',
   allergyTag: 'ALERGIA',
   allergy: (what: string) => `ALERGIA: ${what}`,
+  // DECISION (proposed, recommended default, waiter loop r111, TM-2089): a manager took the
+  // table's allergy off after Enviar; the ticket says so, quietly (the red bar is gone).
+  correction: (what: readonly string[]) => `CORRECCIÓN: sin alergia a ${what.join(', ')}`,
   check: 'Revisado',
   checkFor: (title: string) => `Alergia revisada: ${title}`,
   checked: 'Alergia revisada',

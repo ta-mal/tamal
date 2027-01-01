@@ -37,6 +37,7 @@ const ticket = (lines: KitchenLineView[]): KitchenTicketView => ({
   allergyLineIds: [],
   allergyChecked: false,
   tableAllergyIds: [],
+  allergyCorrection: [],
   doubtful: [],
   remakeIds: [],
   remake: null,

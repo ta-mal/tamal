@@ -18,6 +18,7 @@ const ticket = {
   allergyLineIds: [],
   allergyChecked: false,
   tableAllergyIds: [],
+  allergyCorrection: [],
   doubtful: [],
   remakeIds: [],
   remake: null,
