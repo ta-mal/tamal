@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NO_TRIES, type Tries } from '../pin/throttle';
-import { forgotPinLine } from './forgotPin';
+import { nextWaitMs, NO_TRIES, type Tries } from '../pin/throttle';
+import { forgotPinLine, nextWaitLine } from './forgotPin';
 
 // #1990 (waiter loop r97): a person who forgot their PIN is told what to do, never which PINs exist.
 const after = (wrong: number, waitMs = 0): Tries => ({ ...NO_TRIES, wrong, lastAt: 1, waitMs });
@@ -30,6 +30,20 @@ describe('the lock screen says what to do with a forgotten PIN (#1990)', () => {
     expect(forgotPinLine(after(9, 900_000), 1_000)).toBe(
       'Espera 15 min o pide a un gerente un PIN nuevo.',
     );
+  });
+
+  // #2190 (pin-aviso, proposed, recommended default, waiter loop r138): once a lock has ended the
+  // pad warns that one more wrong PIN waits twice as long, with the real wait.
+  it('after a lock ends, warns what one more wrong PIN costs', () => {
+    expect(nextWaitLine(nextWaitMs(after(5, 60_000)))).toBe('Un error más y esperas 2 min.');
+    expect(nextWaitLine(nextWaitMs(after(6, 120_000)))).toBe('Un error más y esperas 4 min.');
+    expect(nextWaitLine(nextWaitMs(after(7, 240_000)))).toBe('Un error más y esperas 8 min.');
+    expect(nextWaitLine(nextWaitMs(after(9, 900_000)))).toBe('Un error más y esperas 15 min.');
+  });
+
+  it('warns of nothing while the tries are still free', () => {
+    expect(nextWaitLine(nextWaitMs(NO_TRIES))).toBeNull();
+    expect(nextWaitLine(nextWaitMs(after(4)))).toBeNull();
   });
 
   it('after the wait, with a try left, goes back to the plain line', () => {

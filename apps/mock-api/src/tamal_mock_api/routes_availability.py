@@ -61,8 +61,14 @@ def _who(menu_item_id: UUID, body: ItemAvailabilityRequest, caller: Caller) -> U
     if session is not None:
         if session.device_id != caller.device.id:
             raise forbidden()
-        if keys is not None and not session_is_proven(session, keys):
-            raise forbidden()
+        if keys is not None:
+            known = session.staff_id in keys  # a made-up id is never kept
+            if known:
+                DEVICES.proof_gate(caller.device.id, session.staff_id)  # #2190
+            if not session_is_proven(session, keys):
+                if known:
+                    DEVICES.proof_failed(caller.device.id, session.staff_id)
+                raise forbidden()
         if not kitchen_mark_in_window(session.started_at, body.changed_at, dt.datetime.now(dt.UTC)):
             raise forbidden()
         return session.staff_id
@@ -76,7 +82,11 @@ def _who(menu_item_id: UUID, body: ItemAvailabilityRequest, caller: Caller) -> U
             body.changed_at,
         )
         key = keys.get(body.authorized_by)
+        if key is not None:
+            DEVICES.proof_gate(caller.device.id, body.authorized_by)  # #2190
         if key is None or not pin.verify(key, message, body.authorization_proof):
+            if key is not None:
+                DEVICES.proof_failed(caller.device.id, body.authorized_by)
             raise forbidden()
     return body.authorized_by
 
