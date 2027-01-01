@@ -114,7 +114,7 @@ export function AlertsHome({
           if (onScreen !== null) onScreen(back);
           else if (back.status === 'open') onePendingMore();
         },
-        () => undefined,
+        reload,
       );
     } catch (error) {
       if (isApiError(error) && error.status === 401) onExpired();

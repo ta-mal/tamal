@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { type StoredFile, isApiError } from '@tamal/api-client';
 import type { AdminContextValue } from '../../../admin/AdminContext';
-import { Sheet } from '../../../pos/floor/FloorSheet';
-import '../../../pos/floor.css';
-import '../../../pos/orderSheet.css';
+import { SlidePanel } from '../../../../ui/SlidePanel';
 import './expenses.css';
 import { EXPENSES_ES as T } from './expensesStrings';
 
@@ -49,7 +47,7 @@ export function ReceiptViewer({
   }, [api, fileId, onExpired, attempt]);
 
   return (
-    <Sheet title={T.photo.viewerTitle} onClose={onClose}>
+    <SlidePanel title={T.photo.viewerTitle} onClose={onClose}>
       <div className="expense-viewer">
         {problem !== null ? (
           <>
@@ -83,6 +81,6 @@ export function ReceiptViewer({
           </a>
         )}
       </div>
-    </Sheet>
+    </SlidePanel>
   );
 }

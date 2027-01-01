@@ -66,6 +66,8 @@ interface Case {
     kind: 'percent' | 'amount' | 'courtesy';
     percent: string | null;
     qty: number | null;
+    /** TM-2111: the centavos a whole-bill percent a manager allowed takes at most. */
+    cap: number | null;
     value: string;
     reason_code: string;
     note: string | null;
@@ -254,7 +256,13 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
         // its shortest form
         const signed: DiscountSigned =
           a.kind === 'percent'
-            ? { kind: 'percent', percent: a.percent ?? a.value, ...text }
+            ? {
+                kind: 'percent',
+                percent: a.percent ?? a.value,
+                // TM-2111: a capped whole-bill percent signs `<percent>/<cap>`
+                ...(a.cap == null ? {} : { cap: a.cap }),
+                ...text,
+              }
             : a.kind === 'amount'
               ? { kind: 'amount', amount: Number(a.value), ...text }
               : // #1744: a courtesy on some of a line's units signs how many

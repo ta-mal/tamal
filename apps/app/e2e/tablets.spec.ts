@@ -1,4 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from './scoped';
+import { openPlace } from './shell-helpers';
 
 /** The manager makes a QR for `name`; gives its text. */
 async function makeQr(page: Page, name: string): Promise<string> {
@@ -36,6 +37,7 @@ test.describe("the manager's tablets (contract 5.8)", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
     // The first look must land before a tablet pairs: a tablet the first look already holds is
     // not "new", and on a loaded runner that look can come after the pairing.
@@ -235,6 +237,7 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     await row.getByRole('button', { name: 'Sí, desvincular' }).click();
     await page.getByRole('button', { name: 'Salir' }).click();
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
     const answered = page.waitForResponse((r) => r.request().method() === 'DELETE');
     release();
@@ -270,6 +273,7 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     );
     await page.reload();
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByRole('alert')).toHaveText('No se pudo cargar la lista de tablets.', {
       timeout: 15_000,
     });
@@ -278,6 +282,7 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     await page.getByRole('button', { name: 'Salir' }).click();
     mode = 'live';
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
     const answered = page.waitForResponse(
       (r) =>
@@ -372,6 +377,7 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     );
     await page.reload();
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByRole('button', { name: 'Probar como gerente' })).toBeVisible({
       timeout: 15_000,
     });
@@ -386,6 +392,7 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     });
     await page.reload();
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
     await expect(page.getByText('Cargando las tablets…')).toHaveCount(0);
     expect(asked.length).toBeGreaterThan(0);
@@ -401,6 +408,7 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     );
     await page.reload();
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByRole('alert')).toHaveText('No se pudo cargar la lista de tablets.', {
       timeout: 15_000,
     });

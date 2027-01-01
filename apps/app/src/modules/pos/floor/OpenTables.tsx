@@ -2,7 +2,7 @@ import type { FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
 import { minutesOpen } from '../orders';
 import { oldestOf, tableAmountText } from './floor';
-import { Said } from './TableTile';
+import { Said } from './Said';
 import '../floorOpen.css';
 
 /**

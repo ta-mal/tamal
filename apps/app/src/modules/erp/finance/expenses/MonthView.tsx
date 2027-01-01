@@ -1,310 +1,301 @@
 import { useShowBranch } from '../../../../shell/branch';
-import { useCallback, useId, useMemo, useState } from 'react';
-import type {
-  ExpenseCategory,
-  IncomeStatement,
-  PayrollEntry,
-  RecurringExpense,
-} from '@tamal/api-client';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import type { ChartColors, ExpenseCategory, PayrollEntry } from '@tamal/api-client';
 import { formatCentavos } from '../../../../strings';
+import { CategoryBar } from '../../../../ui/CategoryBar';
+import { CategoryChip } from '../../../../ui/CategoryChip';
+import { Icon } from '../../../../ui/Icon';
+import { MovingRows } from '../../../../ui/MovingRows';
 import type { AdminContextValue } from '../../../admin/AdminContext';
 import { useServerData } from '../../../admin/kit';
 import { useBusinessDate } from '../businessDay';
-import { missingItems } from '../summary';
-import { Missing } from '../SummaryBlocks';
-import { canRecordExpense } from './expenses';
-import { FixedCostSheet } from './FixedCostsList';
+import { canRecordExpense, categoryParts } from './expenses';
+import { Columns, ReadFailed, What } from './LedgerParts';
 import { LEDGER_ES as T } from './ledgerStrings';
 import {
-  activeIn,
+  type FixedRow,
+  fixedOfMonth,
+  type Gap,
   missingPayroll,
   monthEnd,
   monthLabel,
+  monthName,
   monthStart,
-  monthTotal,
-  monthWeeks,
+  payrollOf,
   shiftMonth,
-  type Week,
 } from './month';
-import { PayrollSheet } from './PayrollList';
-import { periodLabel } from './payroll';
-import './month.css';
+import { CaptureButton, PayrollSheet } from './PayrollList';
+import { addDays, periodLabel } from './payroll';
+import './fixedCosts.css';
 import { toast } from 'sonner';
 
 const ALL = '';
+/** Those of a new restaurant, when its settings cannot be read. */
+const STARTER: Pick<ChartColors, 'payroll' | 'fixed_costs' | 'expenses'> = {
+  payroll: 'lila',
+  fixed_costs: 'amarillo',
+  expenses: 'celeste',
+};
 
 interface Loaded {
-  key: string;
+  month: string;
+  place: string;
   payroll: PayrollEntry[];
-  costs: RecurringExpense[];
-  categories: ExpenseCategory[];
-  /** Null when only the statement could not load: the rows still show. */
-  statement: IncomeStatement | null;
+  gaps: Gap[];
+  fixed: FixedRow[];
+  /** What was spent in each category, and in how many expenses. */
+  expenses: { id: string; name: string; amount: number; count: number }[];
+  colors: typeof STARTER;
 }
 
-type Adding = { kind: 'payroll'; place: string; week: Week } | { kind: 'fixed'; place: string };
-
 /**
- * Finanzas › Gastos y nómina › El mes (#1118): per branch, the payroll weeks and the fixed costs of
- * one month with a "Falta" where nothing is recorded, and what the month cost. "Te faltan N cosas"
- * is the API's own count (the same statement the Resumen reads); the rows are worked out in `month.ts`.
+ * Finanzas › El mes (#1118, #2061): all that was paid in a month, in one list, and its total by
+ * payroll, fixed costs and expenses. Payroll counts in the month it ends in, as in Nómina; the
+ * fixed costs, by the days so far, are the income statement's.
  */
 export function MonthView({ admin }: { admin: AdminContextValue }) {
   const { api, onExpired, locations } = admin;
   const today = useBusinessDate();
   const canWrite = canRecordExpense(admin.role);
-  const ids = useId();
   const [back, setBack] = useState(0);
   const [place, setPlace] = useState(ALL);
   useShowBranch(locations.find((l) => l.id === place)?.name ?? null);
-  const [adding, setAdding] = useState<Adding | null>(null);
+  const [adding, setAdding] = useState<Gap | null>(null);
   const month = shiftMonth(monthStart(today), -back);
-  const weeks = useMemo(() => monthWeeks(month, today), [month, today]);
-  const key = `${month}:${place}`;
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
-    // the same window as the Resumen's "Mes": the 1st up to today, or the whole month once over
-    const end = monthEnd(month) < today ? monthEnd(month) : today;
-    const [payroll, costs, categories, statement] = await Promise.allSettled([
+    // the 1st up to today, or the whole month once over
+    const last = monthEnd(month);
+    const range = { start: month, end: last < today ? last : today };
+    const where = place === ALL ? {} : { location_id: place };
+    const [payroll, costs, categories, places, expenses, statement, colors] = await Promise.all([
+      // from the week that ends on the 1st at the latest
       api.listAll('listPayrollEntries', {
-        query: { start: weeks[0]?.start ?? month, end: monthEnd(month), limit: 200 },
+        query: { start: addDays(month, -6), end: last, limit: 200, ...where },
       }),
-      api.listAll('listRecurringExpenses', { query: { include_inactive: true, limit: 200 } }),
-      api.listAll('listExpenseCategories'),
-      api.call('getIncomeStatement', {
-        query: {
-          start: month,
-          end,
-          granularity: 'total',
-          ...(place === ALL ? {} : { location_id: place }),
-        },
+      api.listAll('listRecurringExpenses', {
+        query: { include_inactive: true, limit: 200, ...where },
       }),
+      api.listAll('listExpenseCategories', { query: { include_inactive: true } }),
+      api.listAll('listLocations'),
+      api.listAll('listExpenses', { query: { ...range, limit: 200, ...where } }),
+      api.call('getIncomeStatement', { query: { ...range, granularity: 'total', ...where } }),
+      api.call('getSettings').then(
+        (settings) => settings.chart_colors,
+        () => STARTER,
+      ),
     ]);
-    if (payroll.status === 'rejected') throw payroll.reason;
-    if (costs.status === 'rejected') throw costs.reason;
-    if (categories.status === 'rejected') throw categories.reason;
+    const closed = new Map(places.map((l) => [l.id, l.closed_weekdays ?? []]));
+    const shown = locations.filter((l) => place === ALL || l.id === place);
     return {
-      key,
-      payroll: payroll.value,
-      costs: costs.value,
-      categories: categories.value,
-      statement: statement.status === 'fulfilled' ? statement.value : null,
+      month,
+      place,
+      payroll: payrollOf(payroll, month),
+      gaps: missingPayroll(shown, payroll, month, today, closed),
+      fixed: fixedOfMonth({
+        said: statement.total.lines.expenses_by_category,
+        expenses,
+        costs,
+        closed,
+        range,
+      }),
+      expenses: byCategory(expenses, categories),
+      colors,
     };
-  }, [api, month, today, weeks, place, key]);
-  const { data, failed, reload, change } = useServerData(fetchIt, key, onExpired, T.month.error);
-  const current = data !== null && data.key === key ? data : null;
-
-  const shown = place === ALL ? locations : locations.filter((l) => l.id === place);
-  const rows = current === null ? [] : missingPayroll(shown, weeks, current.payroll, month, today);
-  const costsOf = (id: string) =>
-    (current?.costs ?? []).filter((c) => c.location_id === id && activeIn(c, month));
-  // only the payroll phrases are recorded here: the Resumen's rule
-  const owed = missingItems(current?.statement?.total.quality.missing_es ?? []).filter(
-    (m) => m.to === 'expenses',
+  }, [api, locations, month, today, place]);
+  const { data, failed, reload } = useServerData(
+    fetchIt,
+    `${month}:${today}:${place}`,
+    onExpired,
+    T.month.error,
   );
-  const categoryName = (id: string) => current?.categories.find((c) => c.id === id)?.name ?? '';
+  const loading = data !== null && (data.month !== month || data.place !== place);
+
+  const parts = useMemo(() => {
+    const sum = (rows: readonly { amount: number }[]) => rows.reduce((t, r) => t + r.amount, 0);
+    const colors = data?.colors ?? STARTER;
+    return {
+      payroll: {
+        id: 'payroll',
+        name: T.month.payroll,
+        value: sum(data?.payroll ?? []),
+        color: `var(--palette-${colors.payroll})`,
+      },
+      fixed: {
+        id: 'fixed',
+        name: T.month.fixed,
+        value: sum(data?.fixed ?? []),
+        color: `var(--palette-${colors.fixed_costs})`,
+      },
+      expenses: {
+        id: 'expenses',
+        name: T.month.expenses,
+        value: sum(data?.expenses ?? []),
+        color: `var(--palette-${colors.expenses})`,
+      },
+    };
+  }, [data]);
+  const total = Object.values(parts).reduce((sum, p) => sum + p.value, 0);
+
+  const row = (
+    id: string,
+    part: { name: string; color: string },
+    name: string,
+    detail: string,
+    end: ReactNode,
+    branch?: string | false,
+  ) => (
+    <li key={id} className="ledger-line is-month" data-row={id}>
+      <What>
+        <b>{name}</b>
+        <CategoryChip name={part.name} color={part.color} />
+        {branch && <small>{branch}</small>}
+      </What>
+      <span className="ledger-detail">{detail}</span>
+      {end}
+    </li>
+  );
+  const money = (amount: number) => <span className="expense-money">{formatCentavos(amount)}</span>;
+  const branchOf = (id: string) =>
+    data?.place === ALL && locations.length > 1 && locations.find((l) => l.id === id)?.name;
 
   return (
-    <div className="month">
-      <div className="month-head">
-        <button
-          type="button"
-          className="month-step"
-          aria-label={T.month.prevMonth}
-          onClick={() => {
-            setBack(back + 1);
-          }}
-        >
-          ‹
-        </button>
-        <h3 className="month-title">{monthLabel(month)}</h3>
-        <button
-          type="button"
-          className="month-step"
-          aria-label={T.month.nextMonth}
-          disabled={back === 0}
-          onClick={() => {
-            setBack(back - 1);
-          }}
-        >
-          ›
-        </button>
-      </div>
-      {locations.length > 1 && (
-        <div className="field">
-          <label htmlFor={`${ids}-place`}>{T.common.place}</label>
-          <select
-            id={`${ids}-place`}
-            value={place}
-            onChange={(e) => {
-              setPlace(e.target.value);
+    <div className="expenses">
+      <div className="expenses-head month-head">
+        <div className="month-steps">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            aria-label={T.month.prevMonth}
+            onClick={() => {
+              setBack(back + 1);
             }}
           >
-            <option value={ALL}>{T.month.allPlaces}</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {failed !== null && current === null ? (
-        <div className="stack">
-          <p className="notice notice-error" role="alert">
-            {failed}
-          </p>
-          <button type="button" className="btn btn-outline" onClick={reload}>
-            {T.retry}
+            <Icon name="back" />
+          </button>
+          <h3 aria-live="polite">{monthLabel(month)}</h3>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            aria-label={T.month.nextMonth}
+            disabled={back === 0}
+            onClick={() => {
+              setBack(back - 1);
+            }}
+          >
+            <Icon name="open" />
           </button>
         </div>
-      ) : current === null ? (
-        <p className="hint" role="status">
-          {T.month.loading}
-        </p>
-      ) : (
-        <>
-          {current.statement !== null &&
-            (owed.length > 0 ? (
-              <Missing items={owed} onOpen={undefined} />
-            ) : (
-              <p className="hint" role="status">
-                {T.month.nothingMissing}
-              </p>
-            ))}
-
-          <section className="month-card" aria-labelledby={`${ids}-payroll`}>
-            <div className="month-card-head">
-              <h4 id={`${ids}-payroll`}>{T.month.payroll}</h4>
-              <span>{T.month.perWeek}</span>
-            </div>
-            <div className="month-branches">
-              {rows.map((r) => (
-                <div
-                  key={r.place.id}
-                  role="group"
-                  aria-label={r.place.name}
-                  className="month-branch"
-                >
-                  <p className="month-branch-name">{r.place.name}</p>
-                  <ul>
-                    {r.cells.map((c) => {
-                      const label = periodLabel(c.week.start, c.week.end);
-                      return (
-                        <li key={c.week.start} className="month-row" data-missing={c.missing}>
-                          <span>{label}</span>
-                          {c.missing ? (
-                            <span className="month-gap">
-                              <span className="month-falta">{T.month.falta}</span>
-                              {canWrite && (
-                                <button
-                                  type="button"
-                                  className="month-capture"
-                                  aria-label={T.month.forWeek(label, r.place.name)}
-                                  onClick={() => {
-                                    setAdding({ kind: 'payroll', place: r.place.id, week: c.week });
-                                  }}
-                                >
-                                  {T.month.capture}
-                                </button>
-                              )}
-                            </span>
-                          ) : c.entry !== null ? (
-                            <span className="month-amount">{formatCentavos(c.entry.amount)}</span>
-                          ) : (
-                            <span className="month-within">
-                              {c.within === null
-                                ? ''
-                                : T.month.within(
-                                    periodLabel(c.within.period_start, c.within.period_end),
-                                  )}
-                            </span>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
+        {locations.length > 1 && (
+          <div className="ledger-month field">
+            <select
+              aria-label={T.common.place}
+              value={place}
+              onChange={(e) => {
+                setPlace(e.target.value);
+              }}
+            >
+              <option value={ALL}>{T.month.allPlaces}</option>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
               ))}
-            </div>
-          </section>
-
-          <section className="month-card" aria-labelledby={`${ids}-fixed`}>
-            <div className="month-card-head">
-              <h4 id={`${ids}-fixed`}>{T.month.fixed}</h4>
-              <span>{T.month.fixedNote}</span>
-            </div>
-            {shown.map((l) => {
-              const own = costsOf(l.id);
-              return (
-                <div key={l.id} role="group" aria-label={l.name} className="month-branch">
-                  {shown.length > 1 && <p className="month-branch-name">{l.name}</p>}
-                  <ul>
-                    {own.map((c) => (
-                      <li key={c.id} className="month-row">
-                        <span className="month-what">
-                          <span>{c.name}</span>
-                          <small>{categoryName(c.category_id)}</small>
-                        </span>
-                        <span className="month-amount">{formatCentavos(c.amount)}</span>
-                      </li>
-                    ))}
-                    {own.length === 0 && (
-                      <li className="month-row">
-                        <span>{T.month.noFixed}</span>
-                        {canWrite && (
-                          <button
-                            type="button"
-                            className="month-capture"
-                            aria-label={T.month.forCost(l.name)}
-                            onClick={() => {
-                              setAdding({ kind: 'fixed', place: l.id });
-                            }}
-                          >
-                            {T.month.add}
-                          </button>
-                        )}
-                      </li>
-                    )}
-                  </ul>
-                </div>
-              );
-            })}
-          </section>
-
-          {current.statement !== null && (
-            <section className="month-card month-total" aria-labelledby={`${ids}-total`}>
-              <h4 id={`${ids}-total`}>{T.month.totalTitle}</h4>
-              <dl>
-                <div>
-                  <dt>{T.month.expenses}</dt>
-                  <dd className="month-amount">
-                    {formatCentavos(current.statement.total.lines.expenses)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{T.month.payroll}</dt>
-                  <dd className="month-amount">
-                    {formatCentavos(current.statement.total.lines.payroll)}
-                  </dd>
-                </div>
-                <div className="month-total-sum">
-                  <dt>{T.month.total}</dt>
-                  <dd className="month-amount" data-testid="month-total">
-                    {formatCentavos(monthTotal(current.statement.total.lines))}
-                  </dd>
-                </div>
-              </dl>
-            </section>
-          )}
-        </>
+            </select>
+          </div>
+        )}
+      </div>
+      {failed !== null && (
+        <ReadFailed text={data === null || loading ? failed : T.stale} onRetry={reload} />
       )}
-      {adding?.kind === 'payroll' && (
+      {data === null || (failed !== null && loading) ? (
+        failed === null && (
+          <p className="hint" role="status">
+            {T.month.loading}
+          </p>
+        )
+      ) : (
+        <div className="expenses-sheet" aria-busy={loading}>
+          <CategoryBar
+            title={T.month.title(monthName(data.month, today))}
+            label={T.month.parts}
+            parts={Object.values(parts)}
+          />
+          <MovingRows of={data}>
+            {total === 0 && data.gaps.length === 0 ? (
+              <p className="expenses-none" role="status">
+                {T.month.empty}
+              </p>
+            ) : (
+              <>
+                <Columns look="is-month" names={Object.values(T.month.columns)} />
+                <ul className="expenses-table" aria-label={T.month.list}>
+                  {data.gaps.map((g) =>
+                    row(
+                      g.place.id + g.start,
+                      parts.payroll,
+                      periodLabel(g.start, g.end),
+                      T.payroll.none,
+                      canWrite && (
+                        <CaptureButton
+                          gap={g}
+                          onClick={() => {
+                            setAdding(g);
+                          }}
+                        />
+                      ),
+                      branchOf(g.place.id),
+                    ),
+                  )}
+                  {data.payroll.map((p) =>
+                    row(
+                      p.id,
+                      parts.payroll,
+                      periodLabel(p.period_start, p.period_end),
+                      p.area == null ? '' : T.payroll.areas[p.area],
+                      money(p.amount),
+                      branchOf(p.location_id),
+                    ),
+                  )}
+                  {data.fixed.map((f) =>
+                    row(
+                      `fixed:${f.id}`,
+                      parts.fixed,
+                      f.name,
+                      [
+                        f.days !== null && T.month.days(...f.days),
+                        f.monthly > 0 && T.month.monthly(formatCentavos(f.monthly)),
+                      ]
+                        .filter(Boolean)
+                        .join(', '),
+                      money(f.amount),
+                    ),
+                  )}
+                  {data.expenses.map((e) =>
+                    row(
+                      `expenses:${e.id}`,
+                      parts.expenses,
+                      e.name,
+                      T.month.count(e.count),
+                      money(e.amount),
+                    ),
+                  )}
+                </ul>
+                <p className="ledger-line ledger-total is-month" data-row="total">
+                  <span className="expense-what">{T.month.total}</span>
+                  <b className="expense-money">{formatCentavos(total)}</b>
+                </p>
+              </>
+            )}
+          </MovingRows>
+        </div>
+      )}
+      {adding !== null && (
         <PayrollSheet
           admin={admin}
           today={today}
           row={null}
-          prefill={{ place: adding.place, start: adding.week.start, end: adding.week.end }}
+          gap={adding}
           onClose={() => {
             setAdding(null);
           }}
@@ -312,38 +303,27 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
             setAdding(null);
             reload();
           }}
-          onSaved={(made) => {
-            // the API's own row clears the Falta, with no second read
-            change((d) => ({ ...d, payroll: [made, ...d.payroll] }));
+          onSaved={() => {
             setAdding(null);
             toast.success(T.payroll.saved);
-            // the statement (and so the header) is the server's: read it again
-            reload();
-          }}
-        />
-      )}
-      {adding?.kind === 'fixed' && current !== null && (
-        <FixedCostSheet
-          admin={admin}
-          today={today}
-          categories={current.categories}
-          row={null}
-          prefill={{ place: adding.place, from: month }}
-          onClose={() => {
-            setAdding(null);
-          }}
-          onReload={() => {
-            setAdding(null);
-            reload();
-          }}
-          onSaved={(made) => {
-            change((d) => ({ ...d, costs: [...d.costs, made] }));
-            setAdding(null);
-            toast.success(T.fixed.saved);
             reload();
           }}
         />
       )}
     </div>
   );
+}
+
+function byCategory(
+  expenses: readonly { category_id: string; amount: number }[],
+  categories: readonly ExpenseCategory[],
+): Loaded['expenses'] {
+  return categoryParts(expenses, categories)
+    .filter((c) => c.value > 0)
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      amount: c.value,
+      count: expenses.filter((e) => e.category_id === c.id).length,
+    }));
 }

@@ -155,6 +155,15 @@ class Discount(Model):
         "never puts it on a line sold by weight. It means nothing on the order's discount. The "
         "manager's proof signs it (section 5.7).",
     )
+    cap: NonNegativeCents | None = Field(
+        default=None,
+        description='Since TM-2111 (proposed, recommended default "tope-descuento", waiter loop '
+        "r118): only for kind = percent: the most it takes off, in centavos (section 4 rule 5). A "
+        "tablet sets it when a manager's PIN allows a percent off the whole order: the pesos the "
+        "PIN sheet showed, the percent of the dishes that counted then. Dishes added later never "
+        "take it past the cap; a new PIN gives a new cap. Null (or left out, from an older "
+        "device): no cap, as before. The manager's proof signs it (section 5.7).",
+    )
     reason_code: Code
     note: Note | None = None
     at: AwareDatetime
@@ -176,6 +185,8 @@ class Discount(Model):
             raise ValueError("a courtesy carries neither `percent` nor `amount`")
         if self.qty is not None and self.kind is not DiscountKind.courtesy:
             raise ValueError("only a courtesy carries `qty`")
+        if self.cap is not None and self.kind is not DiscountKind.percent:
+            raise ValueError("only a percent carries a cap")
         return self
 
 

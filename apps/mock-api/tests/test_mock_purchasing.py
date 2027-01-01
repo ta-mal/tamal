@@ -283,3 +283,53 @@ def test_the_same_goods_are_cancelled_with_the_save_or_nothing_is(shop: Shop) ->
 def test_the_list_is_of_one_location(shop: Shop) -> None:
     assert shop.call("GET", f"/purchases?location_id={LOC}")["items"]
     assert shop.call("GET", f"/purchases?location_id={uuid4()}")["items"] == []
+
+
+def test_a_supplier_as_the_real_api_answers(shop: Shop) -> None:
+    """TM-2223: no two active suppliers with one name, and only who may write writes."""
+    meat, market = demo.SUPPLIERS[:2]
+    said = f" {meat.name.upper()} ".replace(" ", "  ")
+    refused = shop.call("POST", "/suppliers", 409, json={"name": said})["error"]
+    assert refused["code"] == "conflict" and refused["message_es"].startswith("Ya hay un proveedor")
+    shop.call("PATCH", f"/suppliers/{market.id}", 409, json={"name": said})
+    shop.call("PATCH", f"/suppliers/{meat.id}", json={"name": said, "phone": "55 1"})
+    assert shop.call("POST", "/suppliers", 201, json={"name": "Otro"})["kind"] == "other"
+    shop.headers["Authorization"] = "Bearer mock-kitchen"
+    shop.call("POST", "/suppliers", 403, json={"name": "Otro más"})
+    shop.call("PATCH", f"/suppliers/{meat.id}", 403, json={"phone": "55 2"})
+    shop.call("DELETE", f"/suppliers/{meat.id}", 403)
+
+
+def test_an_invoice_finds_a_supplier_made_in_this_session(shop: Shop) -> None:
+    made = shop.call("POST", "/suppliers", 201, json={"name": "verduras  la huerta"})
+    read = shop.upload("1042")["purchase"]
+    assert (read["supplier_id"], read["supplier_name"]) == (made["id"], "verduras  la huerta")
+
+
+def test_what_to_order_never_names_an_archived_supplier(shop: Shop) -> None:
+    def seller() -> str | None:
+        groups = shop.call("GET", f"/purchasing/reorder-suggestions?location_id={LOC}")["groups"]
+        ids = {x["ingredient_id"]: g["supplier_id"] for g in groups for x in g["lines"]}
+        found: str | None = ids[ID["Aguacate Hass"]]
+        return found
+
+    made = shop.call("POST", "/suppliers", 201, json={"name": "La Central"})
+    own = {"default_supplier_id": made["id"]}
+    shop.call("PATCH", f"/ingredients/{ID['Aguacate Hass']}", json=own)
+    assert seller() == made["id"]
+    client.delete(f"/v1/suppliers/{made['id']}", headers=shop.headers)
+    assert seller() is None
+    shop.call("PATCH", f"/ingredients/{ID['Aguacate Hass']}", 422, json=own)
+
+
+def test_goods_in_sent_twice_enter_once(shop: Shop) -> None:
+    body = {
+        "location_id": str(LOC),
+        "ingredient_id": str(ID["Aguacate Hass"]),
+        "qty": "1",
+        "unit": "kg",
+        "paid": 8900,
+    }
+    shop.headers["Idempotency-Key"] = str(uuid4())
+    first = shop.call("POST", "/inventory/receipts", 201, json=body)
+    assert shop.call("POST", "/inventory/receipts", 201, json=body)["id"] == first["id"]

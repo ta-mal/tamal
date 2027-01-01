@@ -661,6 +661,11 @@
 .pos-item:has(.pos-item-badge) b {
   padding-right: 68px;
 }
+/* TM-2207: the price and the badge are one row; where the badge is in the corner (a tablet's
+   tile) the row takes no box of its own, so the face lays out as it did. */
+.pos-item-foot {
+  display: contents;
+}
 /* #1544: "Qué lleva", a 48 px target in the card's top right corner, over the face's padding
    (the face is at least 96 px tall here; a phone's is shorter, see orderShort.css). */
 .pos-tile-info {
@@ -1539,6 +1544,18 @@
 .pos-remake-btn:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+/* TM-2111: "Descuento hasta $45.00 · Pedir PIN para ampliar" under the discount in the foot. */
+.pos-paid-lines .pos-discount-cap {
+  align-items: center;
+  gap: 8px;
+}
+.pos-paid-lines .pos-discount-cap dt {
+  color: var(--accent-foreground);
+  font-weight: 600;
+}
+.pos-paid-lines div.pos-discount-cap:last-child dd {
+  font-size: inherit;
 }
 .pos-disc-btn.is-remove {
   border-color: var(--border);

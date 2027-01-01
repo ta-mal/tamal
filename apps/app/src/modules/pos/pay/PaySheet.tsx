@@ -23,7 +23,7 @@ import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import { messageOf, printFailureText, type SendNote } from '../useOrderActions';
 import { Icon } from '../../../ui/Icon';
-import { orderTitle } from '../orders';
+import { orderTitle, pickupTitle } from '../orders';
 import { UndoOnSheet } from '../UndoChargeToast';
 import { clearUndo, offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
@@ -38,7 +38,16 @@ import {
   totalDue,
 } from './draft';
 import { terminalsInUse } from './terminals';
-import { DIVIDE_PARTS, firstShare } from './divide';
+import {
+  divideChips,
+  type Filled,
+  firstShare,
+  followTarget,
+  livePaid,
+  nextFilled,
+  rememberedSplit,
+  suggestedParts,
+} from './divide';
 import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
@@ -207,7 +216,9 @@ export function PaySheet({
     done !== null &&
     done.quick &&
     done.order.status === 'closed' &&
-    (done.payment.change ?? 0) === 0;
+    (done.payment.change ?? 0) === 0 &&
+    // TM-1907: a sale with a number to tell the guest stays until "Listo".
+    pickupTitle(done.order) === null;
   // The latest onClose, so a screen that rebuilds its handler never restarts the wait.
   // TM-1549: a bill this sheet closed may not be closed yet on the screen under it (its database
   // reads answer later): the screen then still has the plain `onClose`, which only drops the sheet
@@ -273,6 +284,13 @@ export function PaySheet({
         }
       >
         <div className="pos-paid" role="status">
+          {/* TM-1907: the number to call the guest by, big, first. */}
+          {pickupTitle(done.order) !== null && (
+            <div className="pos-paid-pickup" data-testid="pickup-number">
+              <strong>{pickupTitle(done.order)}</strong>
+              <span>{T.pickupTell}</span>
+            </div>
+          )}
           {/* #1610: a tip inside what was charged is always said in words. */}
           {(payment.tip ?? 0) > 0 && (
             <p className="pos-paid-tip" data-testid="paid-tip">
@@ -401,8 +419,35 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const quickDraft = useRef<Draft | DollarDraft | null>(null);
   // #880: the check the cashier chose to charge although a guest is paying it by QR.
   const [acked, setAcked] = useState<string | null>(null);
+  // #2206 ("dividir-sigue", proposed): the split the check's payments show ("Faltan 2 de 3
+  // personas"), read from the order every time, so a reload or another tablet's payment counts.
+  const memoryOf = (each: Check, from: Order = order) =>
+    rememberedSplit({
+      total: each.totals.total,
+      due: each.totals.due,
+      paid: livePaid(from.payments ?? [], each.id),
+      guests: from.guests,
+    });
+  const memory = check === undefined ? null : memoryOf(check);
+  // What the sheet offers now: the remembered share, else what is due.
+  const target = memory?.next ?? check?.totals.due ?? 0;
+  // The amount the sheet itself filled in: while the cashier leaves it as it is, it follows what
+  // the sheet offers when the order changes under it (a payment on another tablet, a dish added,
+  // a read that arrives late), so a share that no longer holds is never charged; a share never
+  // grows into the whole due on its own (`followTarget`).
+  const isShare = memory !== null;
+  const filled = useRef<Filled | null>({ amount: target, share: isShare });
   // #1888: an order named for a delivery app opens on that app, any other on Efectivo
-  const [form, setForm] = useState<Form>(() => firstForm(order, check?.totals.due ?? 0));
+  const [form, setForm] = useState<Form>(() => firstForm(order, target));
+  // TODO: #2209 test this wiring in the sheet (another tablet pays, a dish is added while open).
+  useEffect(() => {
+    const was = filled.current;
+    filled.current = nextFilled(was, target, isShare);
+    setForm((before) => {
+      const amountText = followTarget(before.amountText, was, target);
+      return amountText === null ? before : { ...before, amountText };
+    });
+  }, [target, isShare]);
   const app = appOfOrder(order);
   const appRef = app === null ? null : appReference(order, app);
   // #1888 (security review R1): the order renamed on another tablet while the sheet is open: the
@@ -584,10 +629,13 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   };
 
   // TODO: #1706 after a check is paid, pick the next unpaid one on its own ("next seat").
-  const pick = (each: Check) => {
+  const pick = (each: Check, from: Order = order) => {
+    const share = memoryOf(each, from)?.next ?? null;
+    const offer = share ?? each.totals.due;
+    filled.current = { amount: offer, share: share !== null };
     setCheckId(each.id);
     set({
-      amountText: pesosText(each.totals.due),
+      amountText: pesosText(offer),
       tip: 'none',
       tipText: '',
       tipsByMethod: {},
@@ -606,7 +654,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
         setJoined({ order: next, over: given });
         setJoining(null);
         const first = payableChecks(next).find((each) => ids.includes(each.id));
-        if (first !== undefined) pick(first);
+        if (first !== undefined) pick(first, next);
         inFlight.current = false;
         setBusy(false);
       },
@@ -638,6 +686,8 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   }
 
   const bills = quickCash(need);
+  // #2206: the guest count's chip is marked (never chosen) while nobody has paid this check.
+  const suggested = suggestedParts(order.guests, livePaid(order.payments ?? [], check.id).length);
 
   return (
     <Sheet
@@ -829,16 +879,33 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           </div>
           <div className="pos-quick pos-divide" role="group" aria-label={T.divide}>
             <span className="pos-divide-label">{T.divide}</span>
-            {DIVIDE_PARTS.map((parts) => (
+            {/* #2206 ("dividir-sigue", proposed): after a share is paid, who is left and what
+                each pays, chosen when the sheet opens; the chips below still divide the rest. */}
+            {memory !== null && (
+              <button
+                type="button"
+                className="pos-chip pos-divide-left"
+                data-testid="divide-left"
+                aria-pressed={amount === memory.next}
+                onClick={() => {
+                  filled.current = { amount: memory.next, share: true };
+                  set({ amountText: pesosText(memory.next) });
+                }}
+              >
+                {T.divideLeft(memory.left, memory.parts, formatCentavos(memory.next), memory.even)}
+              </button>
+            )}
+            {divideChips(order.guests).map((parts) => (
               <button
                 key={parts}
                 type="button"
-                className="pos-chip"
+                className={`pos-chip pos-divide-part${parts === suggested ? ' is-suggested' : ''}`}
                 onClick={() => {
                   set({ amountText: pesosText(firstShare(check.totals.due, parts)) });
                 }}
               >
                 {T.divideBy(parts)}
+                <small>{formatCentavos(firstShare(check.totals.due, parts))}</small>
               </button>
             ))}
             <button
