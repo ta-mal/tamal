@@ -380,6 +380,9 @@ export const S = {
       left === 1
         ? 'PIN incorrecto. Te queda 1 intento.'
         : `PIN incorrecto. Te quedan ${left} intentos.`,
+    // DECISION (proposed, recommended default, 2026-12-29, #2190 "pin-aviso", waiter loop r138):
+    // after a lock ends, the pad says what one more wrong PIN would make the person wait.
+    nextWait: (minutes: number) => `Un error más y esperas ${minutes} min.`,
     waitTitle: 'Demasiados intentos',
     wait: (name: string) => `${name} puede intentar de nuevo en`,
     // DECISION (proposed, recommended default, 2026-12-28, #1990, waiter loop r97): from the
@@ -542,6 +545,16 @@ export const S = {
     // DECISION (proposed, recommended default "en-espera", waiter loop r29, #1714): dishes held
     // back on purpose read apart from forgotten ones, in a calm colour.
     waiting: (n: number) => `${n} en espera`,
+    // DECISION (proposed, recommended default (waiter loop r133), TM-2169): the held dish says how
+    // long the rest of its order has been out ("1 en espera · 12 min"); once every sent dish is
+    // Listo a chip sends the held ones in one tap ("Mandar 1 en espera").
+    waitingFor: (n: number, minutes: number) => `${n} en espera · ${elapsedText(minutes)}`,
+    // Spoken: the minutes in words, and the amber (colour only on the screen) said as "ya puede salir".
+    waitingForSpoken: (n: number, minutes: number, late: boolean) =>
+      `${n} en espera desde hace ${minutes < 1 ? 'menos de un minuto' : elapsedSpokenText(minutes)}${late ? ', ya puede salir' : ''}`,
+    sendWaiting: (n: number) => `Mandar ${n} en espera`,
+    sendWaitingSpoken: (n: number, table: string) =>
+      `Mandar ${n} en espera de Mesa ${table} a Cocina`,
     // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
     // dish nobody sent says how long it has waited, after the total on its line.
     // Copy detail chosen by the supervisor (proposed): after the total, on its line, "· sin enviar
@@ -549,6 +562,17 @@ export const S = {
     unsentFor: (minutes: number) => `· sin enviar ${unsentTimeText(minutes)}`,
     unsentForShort: (minutes: number) => `· ${unsentTimeText(minutes)}`,
     unsentForSpoken: (minutes: number) => `Sin enviar hace ${elapsedSpokenText(minutes)}`,
+    // DECISION (proposed, recommended default, waiter loop r117, TM-2108, revises 08 section 5.10):
+    // a quiet line on any screen while a dish of her own tables is Listo, with one tap to the table.
+    readyNotice: {
+      one: (table: string) => `Mesa ${table} lista`,
+      many: (count: number) => `${String(count)} mesas listas`,
+      seeTable: 'Ver mesa',
+      seeTables: 'Ver mesas',
+      /** The switch in Mi turno, saved on the tablet. */
+      switchLabel: 'Avisar con sonido y vibración',
+      switchHint: 'Suena y vibra cuando la cocina o la barra marca un platillo tuyo como listo.',
+    },
     // DECISION (proposed, 2026-12-25, #1541): a table's tile clock counts the food's wait.
     kitchen: {
       waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,
@@ -612,6 +636,16 @@ export const S = {
         `Otra tablet unió cuentas de Mesa ${label}: revisa la mesa.`,
       joinedOnFloorMany: 'Otra tablet unió cuentas de varias mesas: revisa las mesas.',
       joinedAwayNoTable: 'Otra tablet unió esta cuenta con otra: sigues en la que quedó.',
+      // DECISION (proposed, recommended default, waiter loop r122, 2026-12-29, TM-2126): this
+      // tablet's Enviar named dishes another tablet had sent first; Cocina got them once. New
+      // Spanish: "Mesa 6: Ana ya envió esto." (first name only), "Ana ya envió esto." with no
+      // table, "Mesa 6: otra tablet ya envió esto." when the name is not on this tablet.
+      sentTwice: (label: string | null, name: string | null) => {
+        const who = name ?? 'otra tablet';
+        const said = `${who} ya envió esto.`;
+        if (label === null) return said.charAt(0).toUpperCase() + said.slice(1);
+        return `Mesa ${label}: ${said}`;
+      },
       // DECISION (proposed, recommended default, waiter loop r128, 2026-12-29, TM-2147): a screen
       // opened on a free table takes the order another tablet made there, and says so. First name
       // only. New Spanish: "Ana ya abrió esta mesa a las 14:28", "Otra tablet ya abrió esta mesa a
@@ -772,6 +806,10 @@ export const S = {
               : `${String(late)} comandas atrasadas`
         }${averageMin === null ? '' : `, promedio ${String(averageMin)} minutos`}. Abrir Cocina.`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
+      // TM-2169 (proposed, recommended default (waiter loop r133)): "Mandar 1 en espera" could not
+      // confirm the ticket; the dishes are safe on the table.
+      sendHeldCheck: (label: string) =>
+        `Mesa ${label}: no se pudo confirmar el envío a Cocina. Abre la mesa para revisar.`,
       // DECISION (proposed, recommended default "avisar-meseros", waiter loop r68, #1903): a
       // table with a sent dish that ran out before the kitchen finished it says so on its tile,
       // in red, with no tap: "Agotado: Pozole" ("Agotado: Pozole y 1 más" for more dishes).
@@ -1383,6 +1421,22 @@ export const S = {
       // is `leaveUnsent`.
       payUnsentSend: 'Enviar y cobrar',
       payUnsentKeep: 'Cobrar sin enviar',
+      // DECISION (proposed, recommended default, waiter loop r134, #2170): with dishes "En espera"
+      // Cobrar and Cuenta name them and what they add to the bill, and offer "Enviar y cobrar"
+      // (sends them now) or "Quitar y cobrar" (takes them off); never "Cobrar sin enviar". Other
+      // unsent dishes are said under the title: "Quitar" leaves them on the bill.
+      heldUnsentTitle: (n: number, amount: string) =>
+        n === 1
+          ? `Hay 1 platillo en espera · ${amount}`
+          : `Hay ${n} platillos en espera · ${amount}`,
+      heldOthersUnsent: (n: number) =>
+        n === 1
+          ? 'Y 1 platillo sin enviar: ese no se quita'
+          : `Y ${n} platillos sin enviar: esos no se quitan`,
+      // A held dish on a part already paid cannot come off: only "Enviar y cobrar".
+      heldPaid: 'Ya se pagó en parte: no se puede quitar',
+      payHeldDrop: 'Quitar y cobrar',
+      billHeldDrop: 'Quitar y ver cuenta',
       // DECISION (proposed, 2026-12-20, #1214): Cuenta with dishes unsent asks the same way, and
       // the bill on screen marks each unsent dish.
       billUnsentSend: 'Enviar y ver cuenta',
@@ -1645,6 +1699,15 @@ export const S = {
       // Wording proposed (D22), not yet approved.
       divide: 'Dividir el pago',
       divideBy: (parts: number) => `Entre ${parts}`,
+      // DECISION (proposed, recommended default "dividir-sigue", #2206): after a share is paid,
+      // the guests left and what each pays, chosen when the sheet opens. `even` false: the shares
+      // left still differ by a leftover centavo, so only the next one is said.
+      divideLeft: (left: number, parts: number, next: string, even: boolean) =>
+        left === 1
+          ? `Falta 1 de ${parts} personas · ${next}`
+          : even
+            ? `Faltan ${left} de ${parts} personas · ${next} c/u`
+            : `Faltan ${left} de ${parts} personas · la siguiente ${next}`,
       // DECISION (proposed, recommended default, waiter loop r26, #1695): "Juntar cuentas". Two or
       // more checks that have not paid split what they owe in equal parts, also after other
       // checks paid; the first by number takes the leftover centavo.
@@ -1663,6 +1726,7 @@ export const S = {
       noTip: 'Sin propina',
       otherTip: 'Otra',
       tipAmount: 'Monto de la propina',
+      tipPlaceholder: 'Monto de propina',
       tendered: 'Recibido',
       exact: 'Exacto',
       tenderedHint: 'Déjalo vacío si el cliente paga exacto.',
@@ -1686,6 +1750,32 @@ export const S = {
         // payment has the same button, on the Cobrado sheet only; no toast, which for 10 seconds
         // would cover the bar of the order that is still open.
         open: 'Abrir cuenta',
+      },
+      // DECISION (proposed, recommended default (waiter loop r130), 2026-12-29, TM-2151): the
+      // person whose payment came after another tablet had already charged the whole bill is told
+      // on whatever screen she is on, first names only, and takes her own payment back with one
+      // tap while "Deshacer cobro" still could; after that a manager does it from the closed bill.
+      double: {
+        title: (table: string) => `${table}: cobrada dos veces`,
+        body: (first: string | null, clock: string, charged: string) =>
+          `${first === null ? 'Esta cuenta ya la cobró otra persona' : `Esta cuenta ya la cobró ${first}`} a las ${clock}. Tu cobro de ${charged} sobra.`,
+        cash: 'Si recibiste el efectivo, devuélveselo al cliente.',
+        undo: 'Deshacer mi cobro',
+        late: 'Ya no puedes deshacerlo tú: pide a un gerente que revierta tu cobro desde la cuenta cerrada.',
+        dismiss: 'Entendido',
+        done: (table: string, charged: string, cash: boolean) =>
+          `${table}: tu cobro de ${charged} se deshizo.${cash ? ' Devuélvele el efectivo al cliente.' : ''}`,
+        // The undo saved but the bill did not close again (someone changed it meanwhile).
+        stillOpen: (table: string, cash: boolean) =>
+          `${table}: tu cobro se deshizo, pero la cuenta sigue abierta. Revísala en Mesas.${cash ? ' Devuélvele el efectivo al cliente.' : ''}`,
+        // Alertas and Caja (managers and cashiers), until the extra payment is taken back.
+        alertsTitle: 'Cobros dobles',
+        alertLine: (table: string, extra: string) => `${table} cobrada dos veces · ${extra} de más`,
+        alertWho: (first: string | null, second: string | null) =>
+          `Cobró ${first ?? 'alguien'} y luego ${second ?? 'alguien'}. Se resuelve al deshacer el segundo cobro.`,
+        corteTitle: 'Cobros dobles por resolver',
+        corteLine: (who: string | null, table: string, extra: string) =>
+          `${who ?? 'Sin nombre'} · ${table} · ${extra} de más`,
       },
       giveChange: (amount: string) => `Da de cambio ${amount}`,
       exactDone: 'Pago exacto, sin cambio.',
@@ -1903,7 +1993,15 @@ export const S = {
       noOthers: 'No hay otras cuentas abiertas.',
       // #1327: with a manager's PIN to type, the chosen order stands alone so the keys fit.
       mergeChange: 'Elegir otra cuenta',
+      // The button's name for screen readers; its words are `mergeYes` (TM-2197).
       mergeConfirm: (name: string) => `Unir con ${name}`,
+      // DECISION (proposed, recommended default, 2026-12-29, TM-2197, waiter loop r141): a join
+      // has no Deshacer, so the pair is named before the button and the toast says it again.
+      mergeAsk: (first: string, second: string) =>
+        `¿Unir ${first} con ${second}? No se puede deshacer.`,
+      mergeYes: 'Unir',
+      mergeCancel: 'Cancelar',
+      joinedToast: (from: string, to: string) => `${from} pasó a ${to}. Unir no se puede deshacer.`,
       // DECISION (proposed, recommended default "unir-con-cobros", 2026-12-28, #1996): a bill
       // with a payment stays and the other bill joins into it; a payment never moves.
       mergeHintStays:
@@ -1989,6 +2087,13 @@ export const S = {
       choose: 'Elige el tipo, el motivo y quién autoriza para escribir el PIN.',
       typePin: (name: string) => pinAsk(name, 'para autorizar el descuento'),
       preview: (off: string, left: string) => `Descuento ${off} · quedaría en ${left}`,
+      // DECISION (proposed, recommended default "tope-descuento", waiter loop r118, TM-2111): a
+      // manager's PIN for a percent off the whole bill allows the pesos shown, on the bill as it
+      // is now; a dish added later never takes the discount past them.
+      capPreview: (percent: string, off: string, left: string) =>
+        `${percent} % = ${off} sobre lo pedido ahora · quedaría en ${left}`,
+      capFoot: (cap: string) => `Descuento hasta ${cap}`,
+      widen: 'Pedir PIN para ampliar',
       apply: 'Aplicar descuento',
       invalid: 'Revisa el valor del descuento.',
       amountTooBig: 'El monto es mayor que lo que cuesta.',
@@ -2824,7 +2929,9 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #1019): shown while the close is still going to the server.
       recountSending: 'Enviando el cierre al servidor. En cuanto llegue podrás volver a contar.',
       // DECISION (proposed, recommended default, 2026-12-28, #1970, waiter loop r90): the button
-      // only shows the last corte again (its own "Volver a contar el cajón" recounts)
+      // only shows the last corte again (its own "Volver a contar el cajón" recounts). #2000's
+      // "Corregir conteo del último turno" gave way to it at the merge; reading or reprinting an
+      // older corte is "Ver cortes anteriores"
       recountLast: 'Ver el corte del último turno',
       // #1028 (proposed): why the button above is missing while the last shift is held
       lastHeld:

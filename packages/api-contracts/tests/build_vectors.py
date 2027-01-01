@@ -83,13 +83,19 @@ def line(
 
 
 def disc(
-    kind: str, *, percent: str | None = None, amount: int | None = None, qty: int | None = None
+    kind: str,
+    *,
+    percent: str | None = None,
+    amount: int | None = None,
+    qty: int | None = None,
+    cap: int | None = None,
 ) -> p.Discount:
     return p.Discount(
         kind=p.DiscountKind(kind),
         percent=D(percent) if percent else None,
         amount=amount,
         qty=qty,
+        cap=cap,
         reason_code="promo",
         at=T0,
         by=STAFF,
@@ -236,6 +242,24 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
             discount=disc("percent", percent="10"),
         ),
         {"total": 11700, "discount": 9800},
+    ),
+    (
+        "percent_capped",
+        "TM-2111: 50 % allowed by a manager's PIN at $45.00 on two $45.00 beers; a $65.00 "
+        "Michelada and a $145.00 Alambre come later: 50 % of $300.00 is $150.00, held at the "
+        "$45.00 cap and shared 6.75 : 6.75 : 9.75 : 21.75 by what each dish costs, total $255.00.",
+        order(
+            [line(1, 4500), line(2, 4500), line(3, 6500), line(4, 14500)],
+            discount=disc("percent", percent="50", cap=4500),
+        ),
+        {"total": 25500, "discount": 4500, "line_discounts": [675, 675, 975, 2175]},
+    ),
+    (
+        "percent_under_cap",
+        "TM-2111: the same 50 % capped at $45.00 on one beer left takes 50 % of $45.00, $22.50: "
+        "the cap is the most, never a floor.",
+        order([line(1, 4500)], discount=disc("percent", percent="50", cap=4500)),
+        {"total": 2250, "discount": 2250},
     ),
     (
         "voided_line",
@@ -704,6 +728,20 @@ def build_pin() -> str:
             reason_code="complaint",
             note=notes[(n + 2) % 3],
         )
+        # TM-2111 (proposed): a whole-bill percent a manager allowed signs its cap in centavos
+        cap = 4_500 + n
+        capped = pin.discount_authorization_message(
+            staff,
+            device,
+            "order_discount",
+            voided_line,
+            started,
+            "percent",
+            percent=D(typed),
+            cap=cap,
+            reason_code="promo",
+            note=notes[n - 1],
+        )
         cases.append(
             {
                 "pin": digits,
@@ -812,7 +850,8 @@ def build_pin() -> str:
                 # (`5.0000`, `012.50`: a client signs the shortest form of it), null for the
                 # other kinds; `note` is null when there is none. #1744 (v0.181.0): `qty` is how
                 # many units a courtesy on some of a line's units makes free (it signs that
-                # number), null otherwise.
+                # number), null otherwise. TM-2111 (proposed): `cap` is the centavos a whole-bill
+                # percent may take at most (it signs `<percent>/<cap>`), null otherwise.
                 "discount_authorizations": [
                     {
                         "staff_id": str(staff),
@@ -822,6 +861,7 @@ def build_pin() -> str:
                         "kind": kind,
                         "percent": as_typed,
                         "qty": int(value) if kind == "courtesy" and value != "-" else None,
+                        "cap": int(value.split("/")[1]) if "/" in value else None,
                         "value": value,
                         "reason_code": reason,
                         "note": note,
@@ -865,6 +905,15 @@ def build_pin() -> str:
                             "complaint",
                             notes[(n + 2) % 3],
                             some_units,
+                        ),
+                        (
+                            "order_discount",
+                            "percent",
+                            typed,
+                            f"{percent}/{cap}",
+                            "promo",
+                            notes[n - 1],
+                            capped,
                         ),
                     ]
                 ],

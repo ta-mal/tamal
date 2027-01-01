@@ -1,5 +1,5 @@
 import type { Order, OrderLine } from '@tamal/api-client';
-import { courtesyUnitsOf } from '@tamal/money';
+import { courtesyUnitsOf, heldAtCap } from '@tamal/money';
 import {
   Fragment,
   memo,
@@ -20,6 +20,7 @@ import type { SendNote } from '../useOrderActions';
 import { checkedAllergies, dishAllergy } from './allergy';
 import { lineCheckTag, moveTargets } from './checkNames';
 import { modifierText } from './modifierText';
+import { cutMiddle, ROW_NAME_MAX } from './nameCut';
 import './activeCheck.css';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
@@ -169,7 +170,11 @@ function LineBody({
         {byWeight ? kilosText(line.qty) : line.qty}
         <span aria-hidden="true"> {S.pos.ticket.times}</span>
       </span>
-      <span className="pos-tline-name">{line.name}</span>
+      {/* TM-2207: a tablet's row draws a name too long for two rows cut in the middle (CSS, from
+          `data-cut`); the full name stays here for a screen reader and the phone's sheet. */}
+      <span className="pos-tline-name" data-cut={cutMiddle(line.name, ROW_NAME_MAX) ?? undefined}>
+        {line.name}
+      </span>
       {/* What was asked for, at the menu's price (with IVA); discounts are said in the total. */}
       <span className="pos-tline-amount">{formatCentavos(line.amounts.gross)}</span>
       {subs.length > 0 && <span className="pos-tline-sub">{subs.join(', ')}</span>}
@@ -534,6 +539,11 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   reasons: Readonly<Record<string, string>>;
   /** The labels of the discount reasons (#169). */
   discountReasons: Readonly<Record<string, string>>;
+  /**
+   * TM-2111: "Pedir PIN para ampliar", shown when the whole-bill percent is held at the pesos a
+   * manager allowed; asks for the PIN again at what it is worth now.
+   */
+  onWidenDiscount?: () => void;
 }
 
 /**
@@ -587,6 +597,7 @@ export function Ticket({
   discountReasons,
   onDiscount,
   onRemoveDiscount,
+  onWidenDiscount,
   ...handlers
 }: TicketProps) {
   const scrollRef = useRevealNewest<HTMLDivElement>(rows);
@@ -722,6 +733,9 @@ export function Ticket({
   const allergyChecked =
     order === null ? new Map<string, string>() : checkedAllergies(order, kitchen);
   const orderDiscount = order?.discount ?? null;
+  // TM-2111: a whole-bill percent a manager allowed is held at its pesos once dishes are added;
+  // the foot says so and asks again in one tap.
+  const capHeld = order !== null && order.status === 'open' ? heldAtCap(order) : null;
   // #1303: on a tablet the whole-check buttons (Descuento a la cuenta, Dividir cuenta) end the
   // list of lines, where a receipt has them, and cost the foot no row; #1306: so they do in a
   // phone's open sheet (the bar has no list, and its foot hides them).
@@ -1162,6 +1176,24 @@ export function Ticket({
                 <dt>{S.pos.discount.row}</dt>
                 <dd data-testid="order-discount">−{formatCentavos(order.totals.discount)}</dd>
               </div>
+              {capHeld !== null && (
+                <div className="pos-discount-cap" data-testid="discount-cap">
+                  <dt>{S.pos.discount.capFoot(formatCentavos(capHeld.cap))}</dt>
+                  {onWidenDiscount !== undefined && (
+                    <dd>
+                      <button
+                        type="button"
+                        className="pos-disc-btn"
+                        onClick={() => {
+                          onWidenDiscount();
+                        }}
+                      >
+                        {S.pos.discount.widen}
+                      </button>
+                    </dd>
+                  )}
+                </div>
+              )}
             </dl>
           )}
         </div>
