@@ -155,7 +155,11 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
   table whose dish nobody sent reads "sin enviar · 28 min" in the clock's place, amber at the
   same mark, so the quietest delay is not invisible. A dish held on purpose ("En espera") does
-  not count.
+  not count toward these waits or the kitchen's, but it has an age of its own (TM-2169, proposed,
+  recommended default (waiter loop r133), "en-espera-edad"): the tile reads "1 en espera · 12 min",
+  counted from when the rest of that order was sent; it turns amber once every sent dish of that
+  order is Listo or served, and then a chip "Mandar 1 en espera" sends the held dishes to Cocina
+  in one tap.
 - **The kitchen's pace (manager only; proposed, recommended default, waiter loop r72, #1915).**
   The first chip of that strip reads "Cocina: 3 atrasadas · prom. 14 min", red while any open
   ticket of a kitchen station is "atrasada" (sent 10 minutes ago or more, the tiles' mark), "Cocina:
@@ -424,7 +428,9 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   held lines; with only held lines left it reads "Enviar en espera (2)" and sends them (from
   Mesas: the table, then that button, 2 taps). Leaving asks only about lines not on hold, so a
   table with only held lines asks nothing. The tile says "2 en espera" in the warning colour
-  beside any "sin enviar". Every count on the tile and on the buttons counts plates, the sum of
+  beside any "sin enviar"; once something of the order was sent it adds the age, "2 en espera ·
+  12 min", amber when the sent dishes are all Listo, with the chip "Mandar 2 en espera" (§3,
+  TM-2169). Every count on the tile and on the buttons counts plates, the sum of
   quantities, never lines ("3 × Taco" is 3 in "sin enviar", "en espera", "listos" and
   "Enviar (N)", #1726, proposed, recommended default "contar-platos"); a dish by weight, or a
   quantity written with decimals such as 0.5 kg, is one plate. The kitchen's "2 de 3 listos" (#1712) counts only dishes already

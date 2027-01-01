@@ -18,7 +18,9 @@ import { servedTargets } from './kitchenWait';
 import { handedToast } from './tipRuleText';
 import { createServeQueue, servedIds, untakenTargets } from './serveQueue';
 import { isFree, undoStillApplies } from './tableActions';
+import type { HeldSend } from './heldAge';
 import { useFloorBill } from './useFloorBill';
+import { useSendHeld } from './useSendHeld';
 import { useJoinBills } from './useJoinBills';
 import '../floorActions.css';
 
@@ -178,6 +180,14 @@ export function useFloorActions({
       void serveNow(each);
     },
     [serveNow],
+  );
+  // TM-2169: "Mandar 1 en espera" sends the held dishes of a table whose sent dishes are all done.
+  const sendHeldNow = useSendHeld({ commands, say, fail: setFailure });
+  const sendHeld = useCallback(
+    (each: FloorTable, targets: HeldSend[]) => {
+      void sendHeldNow(each, targets);
+    },
+    [sendHeldNow],
   );
 
   /** The new table was tapped while "Cambiar de mesa" is picking. */
@@ -449,6 +459,8 @@ export function useFloorActions({
     bandOf: joiner.bandOf,
     /** #1543: "Lista para servir" tapped, and the lines waiting out its "Deshacer". */
     serve: canSell ? serve : undefined,
+    /** TM-2169: "Mandar N en espera"; undefined without `pos.sell`. */
+    sendHeld: canSell ? sendHeld : undefined,
     held,
   };
 }
