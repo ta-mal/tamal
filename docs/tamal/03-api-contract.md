@@ -2214,11 +2214,12 @@ The details:
      correction's float is). A new correction stands only when its person had a PIN session on
      the pushing device at `at` and holds `pos.reopen`, or a manager with `pos.reopen` allowed it
      with a proof that checks; otherwise it is stored with its own `permission_missing` or
-     `identity_unverified` and never counts. One the server receives for a shift it holds
-     closed, or dated after the kept close, is stored flagged `shift_closed` (the count was
-     signed: the office clears the float); one dated before the opening less twice the clock
-     skew tolerance, or after the server's clock plus it, is stored flagged `clock_skew`;
-     neither counts. A
+     `identity_unverified` and never counts. One dated before the opening less twice the clock
+     skew tolerance (unless the opening itself is dated past the server's clock), or after the
+     server's clock plus it, is stored flagged `clock_skew` and never counts. One dated after
+     the kept close's `at` never counts either, read from the document on every merge so any
+     order of arrival ends the same (the count was signed: the office clears the float), and
+     the shift is flagged `shift_closed` while it holds one. A
      tablet offers no "Corregir" on a shift with a resolution. The shift is flagged
      `float_corrected` while its float comes from a correction, and with each flag one of its
      corrections carries; the report adds `float_correction` and

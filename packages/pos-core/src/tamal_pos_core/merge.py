@@ -77,7 +77,7 @@ from tamal_pos_core.flags import (
     state_flags_of_shift,
 )
 from tamal_pos_core.float_fix import (
-    ShiftTimes,
+    close_instant,
     correction_flags,
     judged,
     standing_floats,
@@ -905,19 +905,19 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     # TM-2258 ("fondo-corregir"): the corrections of the float, added by id; the held ones stay as
     # stored, each new one is judged here, once, with the pushing device's sessions and proofs.
     # Judged before the close below, which may be summed only from a correction that stands.
-    # Review: a new one after the count (the server held the shift closed, or it is later than
-    # the close this push brings) or off the clock never stands.
-    held_closed = stored is not None and stored.close is not None
-    times = ShiftTimes(
-        opened_at=opened_at,
-        held_closed=held_closed,
-        close_at=None if held_closed or pushed.close is None else pushed.close.at,
-    )
+    # Review: one off the clock never stands. Review round 2: one dated after the kept close
+    # never stands either, but that is read from the document on every merge
+    # (`float_fix.standing_correction`), never frozen in its flags at arrival.
     fixes, over_cap = judged(
         [] if stored is None else stored.float_corrections,
         pushed.float_corrections,
         lambda fix: correction_flags(
-            pushed.id, fix, ctx, lambda acts: _unproven(acts, ctx), typed_fixes.get(fix.id), times
+            pushed.id,
+            fix,
+            ctx,
+            lambda acts: _unproven(acts, ctx),
+            typed_fixes.get(fix.id),
+            opened_at,
         ),
     )
     if over_cap:
@@ -942,11 +942,20 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         # not another device's opening, not a clearance's) is stored and flagged too (#841).
         # Only the latest clearance is kept, so an older one a device pulled can be flagged
         # here; a person looks, and clears it. TM-2258: a corrected float that stands, held or
-        # new in this push, is one the shift had; a flagged correction's is not.
+        # new in this push, is one the shift had; a flagged correction's is not, nor one dated
+        # after this close or the held one (review round 2: the earlier of them is kept).
+        instants = [close_instant(opened_at, sent_close)]
+        if stored is not None:
+            instants.append(close_instant(opened_at, stored.close))
+        before = min(filter(None, instants), default=None)
         foreign_float = sent_close.opening_float is not None and sent_close.opening_float not in {
             pushed.opening_float,
-            *standing_floats(fixes),
-            *(() if stored is None else floats_the_shift_had(stored)),
+            *standing_floats(fixes, before),
+            *(
+                ()
+                if stored is None
+                else floats_the_shift_had(stored.model_copy(update={"float_corrections": []}))
+            ),
         }
         if (wrong or foreign_float or not sent_close.counted) and (
             stored is None or not seen_close(stored, sent_close)

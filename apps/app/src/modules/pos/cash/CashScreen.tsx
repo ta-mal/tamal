@@ -298,6 +298,7 @@ export function CashScreen() {
   const seesCash = maySeeDrawerCash(pos?.permissions ?? [], false);
   // TM-2258: "Corregir" while the shift is open, no resolution stands (the office's float wins)
   // and it holds fewer corrections than the contract's
+  // TODO: #2268 "Corregir" hides at 20, and the cap counts flagged corrections too
   const mayFixFloat = pos !== null && mayCorrectFloat(desk.shift);
   // #1530: and a correction of a closed corte's receipt asks one who may reopen, before it saves
   const askToCorrect = (movement: CashMovement) =>

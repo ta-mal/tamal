@@ -99,10 +99,17 @@ function maxBy<T>(items: readonly T[], key: (item: T) => Key): T | undefined {
  * The correction of the opening float that stands (TM-2258, "fondo-corregir"): with no
  * resolution, the latest correction with no flags of its own, by `at` (the instant), then id as
  * text, as the server's `tamal_pos_core.standing_float`. Null: a resolution stands, or none does.
+ * One dated after the kept close's `at` never stands (the count was signed; the office clears
+ * it), read from the document as the server's `float_fix.standing_correction`; a close dated
+ * before the opening (a reset clock) judges none.
  */
 export function standingCorrection(shift: Shift): FloatCorrection | null {
   if (shift.resolution != null) return null;
-  const standing = (shift.float_corrections ?? []).filter((c) => (c.flags ?? []).length === 0);
+  const closedAt = shift.close == null ? null : ms(shift.close.at);
+  const before = closedAt == null || closedAt < ms(shift.opened_at) ? null : closedAt;
+  const standing = (shift.float_corrections ?? []).filter(
+    (c) => (c.flags ?? []).length === 0 && (before == null || ms(c.at) <= before),
+  );
   return maxBy(standing, (c) => [ms(c.at), c.id]) ?? null;
 }
 

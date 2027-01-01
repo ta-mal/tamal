@@ -1,4 +1,4 @@
-import type { Centavos, FloatCorrection, Shift } from '@tamal/api-client';
+import type { Centavos, FloatCorrection, Shift, ShiftClose } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { standingCorrection, standingFloat } from './shiftRules';
 
@@ -64,6 +64,46 @@ describe('standingFloat with corrections (TM-2258)', () => {
     expect(standingFloat(shiftWith({ float_corrections: [ok, flagged] }))).toBe(50000);
     expect(standingFloat(shiftWith({ float_corrections: [flagged] }))).toBe(5000);
     expect(standingCorrection(shiftWith({ float_corrections: [flagged] }))).toBeNull();
+  });
+
+  // review round 2: read from the document, as the server's `float_fix.standing_correction`
+  const closeAt = (at: string) =>
+    ({
+      at,
+      by: 'beto',
+      counted: [{ denomination: 5000, count: 1 }],
+      counted_cash: c(5000),
+      expected_cash: c(5000),
+      difference: c(0),
+    }) as ShiftClose;
+
+  it('never takes a correction dated after the kept close, by instant', () => {
+    const before = fix('a', '2026-12-01T14:05:00-06:00', 50000);
+    // 20:10:50 Z is 14:10:50 -06:00: after the 14:10 close though its text sorts first
+    const after = fix('b', '2026-12-01T20:10:50Z', 70000);
+    const closed = shiftWith({
+      status: 'closed',
+      close: closeAt('2026-12-01T14:10:00-06:00'),
+      float_corrections: [before, after],
+    });
+    expect(standingCorrection(closed)).toBe(before);
+    expect(standingFloat(closed)).toBe(50000);
+    const onlyAfter = { ...closed, float_corrections: [after] };
+    expect(standingCorrection(onlyAfter)).toBeNull();
+    expect(standingFloat(onlyAfter)).toBe(5000);
+    // the close's own instant is not after it
+    const atClose = fix('c', '2026-12-01T14:10:00-06:00', 60000);
+    expect(standingFloat({ ...closed, float_corrections: [atClose] })).toBe(60000);
+  });
+
+  it('judges no correction by a close dated before the opening (a reset clock)', () => {
+    const one = fix('a', '2026-12-01T14:05:00-06:00', 50000);
+    const reset = shiftWith({
+      status: 'closed',
+      close: closeAt('2026-12-01T13:00:00-06:00'),
+      float_corrections: [one],
+    });
+    expect(standingCorrection(reset)).toBe(one);
   });
 
   it("lets a resolution win over any correction (the office's clearance)", () => {

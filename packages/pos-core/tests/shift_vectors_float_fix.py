@@ -17,9 +17,9 @@ TYPED, RIGHT = 5000, 50000
 REASON = "Error de captura"
 
 
-def _fix(n: int, by: UUID, **fields: Any) -> p.FloatCorrection:
+def _fix(n: int, by: UUID, t: float = 120, **fields: Any) -> p.FloatCorrection:
     return p.FloatCorrection(
-        id=UUID(int=7_000 + n), at=at(120), by=by, opening_float=RIGHT, reason=REASON, **fields
+        id=UUID(int=7_000 + n), at=at(t), by=by, opening_float=RIGHT, reason=REASON, **fields
     )
 
 
@@ -47,10 +47,12 @@ def _closed(fix: p.FloatCorrection, summed_from: int) -> p.Shift:
 
 def float_fixes() -> list[tuple[Any, ...]]:
     """A manager's correction that stands; a cashier's a manager allowed (its flags empty, as the
-    server stored it); a waiter's alone, flagged, that does not stand."""
+    server stored it); a waiter's alone, flagged, that does not stand; a manager's dated after
+    the close, that does not stand either (review round 2)."""
     by_manager = _closed(_fix(1, MANAGER), RIGHT)
     allowed = _closed(_allowed(2, CASHIER, MANAGER), RIGHT)
     flagged = _closed(_fix(3, WAITER, flags=[p.SyncFlag.permission_missing]), TYPED)
+    after_close = _closed(_fix(4, MANAGER, t=650), TYPED)  # the close is at 600
     return [
         (
             "float_fix_by_a_manager",
@@ -69,5 +71,12 @@ def float_fixes() -> list[tuple[Any, ...]]:
             "A waiter's correction alone is stored flagged and does not stand: the corte sums "
             "from the float as opened, names no correction, and does not name the waiter.",
             S1, [flagged], [], [], [],
+        ),
+        (
+            "float_fix_after_the_close",
+            "A manager's correction dated after the close, with no flags of its own, does not "
+            "stand (the count was signed; the office clears the float): the corte sums from the "
+            "float as opened, names no correction, and does not name the manager.",
+            S1, [after_close], [], [], [],
         ),
     ]  # fmt: skip

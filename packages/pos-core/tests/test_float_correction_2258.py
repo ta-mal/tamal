@@ -396,25 +396,76 @@ def test_with_a_resolution_no_correction_raises_float_corrected() -> None:
 # Review fixes 4 and 5: a correction after the count, or off the clock ---------------------------
 
 
-def test_a_new_correction_on_a_shift_the_server_holds_closed_never_stands() -> None:
-    count = _close_from(TYPED, TYPED)
-    closed = merged(opened(), fixed(close=count, t=600), ctx(11))
-    # made before the close on another device, pushed after the server stored the close
-    late = merged(closed, fixed(fix(1, t=300), close=count, t=700), ctx(12))
-    assert late.float_corrections[0].flags == [SyncFlag.shift_closed]
-    assert standing_float(late) == TYPED
-    assert SyncFlag.shift_closed in late.flags
-    assert SyncFlag.float_corrected not in late.flags
+def _both_orders(correction_at: float) -> list[tuple[p.Shift, p.ShiftReport]]:
+    """Marisol's correction on tablet 0 and Beto's close on the other tablet (summed from the
+    float he knew, as opened; the close is at 14:10), pushed in each order: the documents as
+    merged (less `received`, which records when each push arrived) and their cortes."""
+    correction = (fixed(fix(1, t=correction_at), t=correction_at), DEVICE0)
+    close = (fixed(close=_close_from(TYPED, TYPED), t=600), OTHER_TABLET)
+    ends = []
+    for order in ([correction, close], [close, correction]):
+        doc = opened()
+        for minute, (pushed, device) in enumerate(order, start=12):
+            doc = merged(doc, pushed, ctx(minute, device))
+        ends.append((doc, _report(doc, [], [])))
+    return ends
 
 
-def test_a_new_correction_after_the_close_it_arrives_with_never_stands() -> None:
-    doc = merged(opened(), fixed(fix(1, t=650), close=_close_from(TYPED, TYPED), t=700), ctx(12))
-    assert doc.float_corrections[0].flags == [SyncFlag.shift_closed]
-    assert standing_float(doc) == TYPED and SyncFlag.shift_closed in doc.flags
-    # one before the close it arrives with stands
-    fine = merged(opened(), fixed(fix(1, t=550), close=_close_from(RIGHT, RIGHT), t=700), ctx(12))
-    assert fine.float_corrections[0].flags == [] and standing_float(fine) == RIGHT
-    assert SyncFlag.shift_closed not in fine.flags
+def test_a_correction_and_the_close_end_the_same_in_either_order() -> None:
+    # review round 2: the rule is read from the document on every merge, never frozen at arrival
+    for correction_at in (300, 650):  # before the close (14:05), after it (14:10:50)
+        (first, first_report), (second, second_report) = _both_orders(correction_at)
+        assert first.model_dump(exclude={"received"}) == second.model_dump(exclude={"received"})
+        arrival = {"shift": {"received"}}  # the report carries the shift, `received` too
+        assert first_report.model_dump(exclude=arrival) == second_report.model_dump(exclude=arrival)
+        assert [c.flags for c in first.float_corrections] == [[]]  # no arrival-time flag
+
+
+def test_an_honest_correct_then_close_stands_in_either_order() -> None:
+    for doc, report in _both_orders(300):
+        assert standing_float(doc) == RIGHT and report.opening_float == RIGHT
+        assert report.float_correction == doc.float_corrections[0]
+        assert SyncFlag.float_corrected in doc.flags
+        assert SyncFlag.shift_closed not in doc.flags
+
+
+def test_a_correction_dated_after_the_close_never_counts_in_either_order() -> None:
+    for doc, report in _both_orders(650):
+        assert standing_float(doc) == TYPED and report.opening_float == TYPED
+        assert report.float_correction is None and report.float_corrected_from is None
+        assert SyncFlag.shift_closed in doc.flags  # the office clears the float
+        assert SyncFlag.float_corrected not in doc.flags
+        assert RIGHT not in floats_the_shift_had(doc)
+
+
+def test_a_close_summed_from_a_correction_dated_after_it_is_a_foreign_float() -> None:
+    held = merged(opened(), fixed(fix(1, t=650), t=650), ctx(11))
+    closed = merged(held, fixed(close=_close_from(RIGHT, RIGHT), t=600), ctx(12))
+    assert SyncFlag.totals_mismatch in closed.flags
+    together = merged(opened(), fixed(fix(1, t=650), close=_close_from(RIGHT, RIGHT)), ctx(12))
+    assert SyncFlag.totals_mismatch in together.flags
+    # summed from one dated before it: no foreign float, in one push or two
+    fine = merged(
+        merged(opened(), fixed(fix(1, t=550)), ctx(10)),
+        fixed(close=_close_from(RIGHT, RIGHT), t=600),
+        ctx(12),
+    )
+    assert SyncFlag.totals_mismatch not in fine.flags
+    one = merged(opened(), fixed(fix(1, t=550), close=_close_from(RIGHT, RIGHT)), ctx(12))
+    assert SyncFlag.totals_mismatch not in one.flags
+
+
+def test_a_reset_clock_close_gives_no_instant_to_judge_corrections_by() -> None:
+    # a close dated long before the opening (a reset clock, #296) is kept flagged with none held;
+    # a correction after its bogus instant is no correction after the count
+    tolerance = ctx(3).clock_skew_tolerance.total_seconds()
+    reset = _close_from(TYPED, TYPED, t=-3 * tolerance)
+    doc = merged(opened(), fixed(fix(1), close=reset), ctx(3))
+    assert doc.close == reset and SyncFlag.clock_skew in doc.flags
+    assert doc.float_corrections[0].flags == [] and standing_float(doc) == RIGHT
+    assert SyncFlag.shift_closed not in doc.flags
+    later = merged(merged(opened(), fixed(close=reset), ctx(3)), fixed(fix(1), t=200), ctx(4))
+    assert standing_float(later) == RIGHT and SyncFlag.shift_closed not in later.flags
 
 
 def test_a_new_correction_long_before_the_opening_is_clock_skew() -> None:
@@ -436,6 +487,21 @@ def test_a_new_correction_past_the_servers_clock_is_clock_skew() -> None:
     unknown = replace(ctx(3), received_at=None)
     free = merged(opened(), fixed(fix(1, t=180 + tolerance + 1), t=180), unknown)
     assert SyncFlag.clock_skew not in free.float_corrections[0].flags
+
+
+def test_an_opening_dated_past_the_servers_clock_does_not_bound_a_correction() -> None:
+    # review round 2, as `merge._before`: then the opening's clock is the wrong one
+    tolerance = ctx(3).clock_skew_tolerance.total_seconds()
+    ahead = at(180 + tolerance + 3600)  # an hour past the server's clock at 14:03
+    future = merged(None, shift(opening_float=TYPED, opened_at=ahead), ctx(1))
+    doc = merged(future, fixed(fix(1), opened_at=ahead), ctx(3))
+    assert doc.float_corrections[0].flags == [] and standing_float(doc) == RIGHT
+    # an opening within the tolerance of the server's clock still bounds it
+    near_s = 180 + tolerance
+    near = at(near_s)
+    held = merged(None, shift(opening_float=TYPED, opened_at=near), ctx(3))
+    early = merged(held, fixed(fix(1, t=near_s - 2 * tolerance - 1), opened_at=near), ctx(3))
+    assert SyncFlag.clock_skew in early.float_corrections[0].flags
 
 
 # Rules 7 and 8: the corte, and no cash movement -----------------------------------------------
