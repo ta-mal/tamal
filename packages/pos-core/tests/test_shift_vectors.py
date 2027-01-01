@@ -72,6 +72,12 @@ def test_the_vectors_cover_the_cases_the_tablet_must_match() -> None:
     assert (r50["net_sales"], r50["dish_refunds"], r50["tips"]) == (17500, 8500, 3750)
     assert (r50["paid_not_in_sales"], r50["paid_on_open_orders"]) == (20500, 20500)
     assert (r50["open_orders_count"], r50["open_orders_due"]) == (4, 63000)
+    # #2168: Lucía's bag handed out owing $120.00 is the one closed bill with a balance
+    owing = cases["owing_bag_handed_out"]["expected"]
+    assert (owing["owing_orders_count"], owing["owing_orders_due"]) == (1, 12000)
+    assert [(r["name"], r["due"], r["handed_out"]) for r in owing["owing_orders"]] == [
+        ("Lucía", 12000, True)
+    ]
     earlier = cases["open_tables_and_an_earlier_corte"]["expected"]
     assert (earlier["paid_not_in_sales"], earlier["paid_on_open_orders"]) == (7000, 4000)
     # #1994: Mesa 1's $80.00 and Mesa 2's $130.00 walked out, and Mesa 5's $70.00 its manager

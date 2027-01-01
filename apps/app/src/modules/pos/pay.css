@@ -247,6 +247,13 @@
   font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
+/* #2259: what the tip chips are a percent of, once this payment is not the whole bill. */
+.pos-pay-tip-base {
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
 
 /* #1695 "Juntar cuentas": a dashed chip at the end of the Cuenta row, and once tapped the
    row's confirm ("Dividir entre 4 · $55.00 c/u") under it, wide, with Cancelar beside it. */

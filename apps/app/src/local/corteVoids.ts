@@ -2,7 +2,7 @@ import type { Centavos, Order, OrderEvent, OrderLine } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import { CLOCK_SKEW_US, canonicalCopiesIn, instantUs } from './copyOf';
 import { copyKey } from './foldCopies';
-import { voidedGross, voidedQty } from './orderDocs';
+import { countsAsVoid, voidedGross, voidedQty } from './orderDocs';
 import { stableIdSync } from './stableIdSync';
 
 /**
@@ -294,7 +294,8 @@ export function countedVoids(
   const once = carriedOnce([...known, ...orders]);
   return orders.flatMap((o) =>
     (o.lines ?? [])
-      .filter((l) => l.void != null && l.sent_at != null && !once.has(onceKey(o, l)))
+      // #1831: a change of extras that kept or raised the price is no void.
+      .filter((l) => countsAsVoid(o, l) && !once.has(onceKey(o, l)))
       .map((l): [Order, OrderLine] => [o, l]),
   );
 }

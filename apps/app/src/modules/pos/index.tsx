@@ -104,7 +104,8 @@ export default function PosModule(props: ModuleScreenProps) {
           }}
           onSent={({ orderId, title, stations, rerouted, scheduled }) => {
             setSentNotice({
-              target: { ...ordering, orderId, pay: false, split: false },
+              // #2168: the way back opens no sheet either (Cobrar, Dividir, reopen-to-charge)
+              target: { ...ordering, orderId, pay: false, split: false, reopenToPay: false },
               text:
                 scheduled === undefined
                   ? sentText(title, stations, rerouted)
@@ -115,7 +116,10 @@ export default function PosModule(props: ModuleScreenProps) {
           onReleased={onReleased}
           onClosedAtZero={({ orderId, text }) => {
             // #1854: closed at $0.00 with one tap: back on Mesas, the toast says so and why.
-            setSentNotice({ target: { ...ordering, orderId, pay: false, split: false }, text });
+            setSentNotice({
+              target: { ...ordering, orderId, pay: false, split: false, reopenToPay: false },
+              text,
+            });
             setOrdering(null);
           }}
           onWalkedOut={({ orderId, text }) => {
