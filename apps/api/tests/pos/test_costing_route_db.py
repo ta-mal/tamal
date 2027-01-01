@@ -180,7 +180,7 @@ class Own:
     def cleanup(self) -> None:
         a = self.i.m.qr.admin
         a.execute("set session_replication_role = replica")
-        for table in ("recipe_line", "recipe", "menu_item_price"):
+        for table in ("dish_cost_snapshot", "recipe_line", "recipe", "menu_item_price"):
             a.execute(f"delete from public.{table} where tenant_id = %s", (self.tenant,))
         for table in ("ingredient_price", "ingredient", "menu_item", "menu_category", "location"):
             a.execute(f"delete from public.{table} where tenant_id = %s", (self.tenant,))
@@ -349,6 +349,70 @@ def test_an_uncategorized_dish_is_listed_and_a_near_free_dish_has_no_pct(own: Ow
     free = by_name["Casi gratis"]  # cost 400 on a net of 26: over 1000 %
     assert (free["cost"], free["food_cost_pct"], free["over_target"]) == (400, None, False)
     assert free["suggested_price"] is None
+
+
+def test_a_new_price_or_iva_moves_the_profit_the_same_day(own: Own) -> None:
+    """TM-2064: the day's snapshot keeps the cost; the price without IVA is the one of now."""
+    own.i.m.qr.admin.execute(
+        "insert into public.dish_cost_snapshot (tenant_id, menu_item_id, location_id, date, cost,"
+        " price_net, margin, food_cost_pct, confidence) values"
+        " (%s, %s, %s, app.business_today(%s), 450, 1293, 843, 34.8028, 'confirmed')",
+        (own.tenant, own.dish, own.loc, own.loc),
+    )
+    own.settings(card_fee_pct="0", target_food_cost_pct="30")
+
+    def dish() -> dict[str, Any]:
+        url = f"{DISHES}/{own.dish}?location_id={own.loc}"
+        listed = own.get(f"{DISHES}?location_id={own.loc}").json()["items"]
+        found: dict[str, Any] = {d["name"]: d for d in listed}["Plato"]
+        detail = own.get(url).json()
+        assert {k: detail[k] for k in found} == found
+        return found
+
+    def patch(**body: Any) -> None:
+        body |= {"location_id": str(own.loc)}
+        answer = own.i.call("PATCH", f"/v1/menu/items/{own.dish}", own.user, json=body)
+        assert answer.status_code == 200, answer.text
+
+    was = dish()  # 450 is the snapshot's cost; the recipe of now would say 400
+    assert (was["price_net"], was["cost"], was["margin"]) == (1293, 450, 843)
+    assert was["over_target"] and was["suggested_price"] is not None
+    patch(price=3000)
+    now = dish()
+    assert (now["price"], now["price_net"], now["cost"]) == (3000, 2586, 450)
+    assert now["margin"] == now["margin_after_card_fee"] == 2136
+    assert Decimal(now["food_cost_pct"]) == Decimal("17.4014")
+    assert (now["over_target"], now["suggested_price"]) == (False, None)
+    patch(tax_rate="0")
+    free = dish()
+    assert (free["price"], free["price_net"], free["margin"]) == (3000, 3000, 2550)
+    assert Decimal(free["food_cost_pct"]) == 15
+
+
+def test_a_past_day_keeps_the_price_it_had(own: Own) -> None:
+    a = own.i.m.qr.admin
+    a.execute(
+        "update public.menu_item_price set effective_to = '2026-06-30' where menu_item_id = %s",
+        (own.dish,),
+    )
+    a.execute(
+        "insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross,"
+        " tax_rate, effective_from) values (%s, %s, %s, 3000, 0, '2026-07-01')",
+        (own.tenant, own.loc, own.dish),
+    )
+    for day, net in (("2026-06-30", 1293), ("2026-07-01", 3000)):
+        got = own.get(f"{DISHES}/{own.dish}?location_id={own.loc}&as_of={day}").json()
+        assert (got["price_net"], got["margin"]) == (net, net - 400), day
+
+
+def test_an_extra_is_not_a_dish(own: Own) -> None:
+    """TM-2064: an imported extra with a price is not listed in Costos."""
+    own.i.m.qr.admin.execute(
+        "update public.menu_item set kind = 'modifier' where id = %s", (own.bare,)
+    )
+    items = own.get(f"{DISHES}?location_id={own.loc}").json()["items"]
+    assert {d["name"] for d in items} == {"Plato", "Casi gratis"}
+    assert own.get(f"{DISHES}/{own.bare}?location_id={own.loc}").status_code == 404
 
 
 def test_the_category_filter_leaves_the_uncategorized_dish_out_and_its_detail_works(

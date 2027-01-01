@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 from push_rig import Rig, at, waiters_collect
 
+from mermia_api.pos.order_reads import read_shift_report
 from tamal_contracts import pos as p
 
 
@@ -94,6 +95,30 @@ def test_the_cashiers_receipt_is_stored_and_read_back_naming_the_waiter(rig: Rig
         assert row is not None
         back = p.CashMovement.model_validate_json(row[0])
         assert (back.kind, back.amount, back.from_staff_id) == (got.kind, 8400, who)
+    finally:
+        waiters_collect(rig.db_url, rig.here, False)
+
+
+@pytest.mark.db
+def test_the_corte_names_the_waiter_who_owes_and_whose_cash_came_in(rig: Rig) -> None:
+    """#2063: the office reads the server's report, which has only the names it looks up."""
+    waiters_collect(rig.db_url, rig.here, True)
+    try:
+        paid, tablet, shift, who, cashier = _charge(rig)
+        before = read_shift_report(rig.conn, rig.tenant, shift.id, [rig.here])
+        rig.conn.rollback()
+        assert before is not None and before.hand_ins is not None
+        assert [h.staff_id for h in before.hand_ins] == [who]
+        assert who in before.staff_names
+        other = rig.person("waiter")  # her cash is not of this shift: only the receipt names her
+        rig.push(tablet, cash=[p.CashMovement(
+            id=uuid4(), shift_id=shift.id, kind=p.CashMovementKind.cash_in, amount=paid.amount,
+            reason_code="waiter_hand_in", from_staff_id=other, created_at=at(20),
+            created_by=cashier, device_id=tablet,
+        )])  # fmt: skip
+        after = read_shift_report(rig.conn, rig.tenant, shift.id, [rig.here])
+        rig.conn.rollback()
+        assert after is not None and {who, other} <= after.staff_names.keys()
     finally:
         waiters_collect(rig.db_url, rig.here, False)
 
