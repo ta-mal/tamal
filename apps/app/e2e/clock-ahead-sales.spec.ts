@@ -91,7 +91,13 @@ test('a tablet 27 h ahead sells today; the manager sees the sale and which table
     expect(answer.rows.some((r) => r.label === dish)).toBe(true);
     await expect(manager.getByTestId('today-updated')).toBeVisible();
 
-    await rail.getByRole('button', { name: /^Alertas/ }).click();
+    // TM-2054: Alertas is in the office's "Más"
+    await rail.getByRole('button', { name: 'Negocio' }).click();
+    await rail.getByRole('button', { name: /^Más/ }).click();
+    await manager
+      .getByRole('dialog', { name: 'Más', exact: true })
+      .getByRole('button', { name: /^Alertas/ })
+      .click();
     // the server names the person of the tablet's latest PIN session (Beto)
     await expect(
       manager.getByText('La tablet de Beto tiene la hora mal (27 h adelantada).').first(),

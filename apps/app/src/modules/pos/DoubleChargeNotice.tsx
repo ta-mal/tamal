@@ -90,8 +90,8 @@ export function DoubleChargeNotice() {
     };
   }, [error, paymentId]);
 
-  // TODO: TM-2153 follow-up: read the undo window on `stampNow()`, the clock `created_at` is stamped on.
-  const notice = row === null ? null : noticeOf(row, names, Date.now());
+  // the undo window on the clock the payment is stamped on (TM-2153)
+  const notice = row === null ? null : noticeOf(row, names);
   const undo = async () => {
     if (row === null || commands === null || busy) return;
     const { order, charge } = row;

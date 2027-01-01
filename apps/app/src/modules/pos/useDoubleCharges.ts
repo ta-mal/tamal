@@ -25,8 +25,8 @@ export function useDoubleCharges(): {
     let stopped = false;
     void localDb()
       .then(async (db) => {
-        // TODO: TM-2153 follow-up: `stampNow()`, the clock `closed_at` is stamped on.
-        const found = await readClosedSince(db, Date.now());
+        // the last 12 hours on the clock `closed_at` is stamped on (TM-2153)
+        const found = await readClosedSince(db);
         // Names only when there is something to say.
         const people = doubleChargeRows(found).length > 0 ? await staffNamesOf(db) : NO_NAMES;
         return { found, people };
