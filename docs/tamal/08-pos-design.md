@@ -346,6 +346,12 @@ agent knows the contract part). "Today" names the file it changes.
   counter with nothing left in the kitchen, it is handed over with the payment (proposed,
   recommended default). An unpaid take-out stays in "Sin mesa" as before. Rules:
   `docs/decisions/entries/pos-sync/TM-1817.md`, contract section 5.15.
+  Addition (#2168, proposed, recommended default): a bag whose card says "Falta cobrar $120.00"
+  (#1988) asks once on Entregar, "Falta cobrar $120.00. ¿Cobrar ahora o entregar sin cobrar?":
+  **Cobrar** reopens that bill (a manager's PIN, as any closed bill) and opens Cobrar; **Entregar
+  sin cobrar** hands it out and leaves it owing in Cuentas cerradas, in "Ventas por revisar" and
+  on the corte ("Cuentas cerradas con saldo", §6.2). A paid or $0.00 bag still goes in one tap.
+  Entry: `docs/decisions/entries/pos-sync/TM-2168.md`.
 
 ### 5.2 Add dishes (rows 3 to 8)
 

@@ -217,7 +217,7 @@ export function OrderScreen({
   );
   // D27: an idle lock returns the same person to this order, also one made from a free table.
   useEffect(() => {
-    noteWhere({ order: { ...target, orderId, pay: false, split: false } });
+    noteWhere({ order: { ...target, orderId, pay: false, split: false, reopenToPay: false } });
   }, [target, orderId]);
   const { catalog } = useLocalCatalog();
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
@@ -237,7 +237,22 @@ export function OrderScreen({
     line: OrderLine | null;
     widen?: boolean;
   } | null>(null);
-  const [reopening, setReopening] = useState(false);
+  // #2168: "Cobrar" from Entregar's question: the closed bag is reopened first, then Cobrar opens
+  // as soon as the bill is open (at once if another tablet already reopened it).
+  const payAfterReopen = useRef(target.reopenToPay === true);
+  const [reopening, setReopening] = useState(target.reopenToPay === true);
+  const loadedStatus = order?.status;
+  useEffect(() => {
+    if (!payAfterReopen.current || loadedStatus === undefined) return;
+    if (loadedStatus === 'cancelled') {
+      payAfterReopen.current = false;
+      setReopening(false);
+    }
+    if (loadedStatus !== 'open') return;
+    payAfterReopen.current = false;
+    setReopening(false);
+    setPaying(true);
+  }, [loadedStatus]);
   // TM-1844: "Pedir lo mismo" is choosing the table the closed bill's dishes go to.
   const [orderingSame, setOrderingSame] = useState(false);
   // #1679: "Devolver un platillo" open on a closed account
@@ -1472,6 +1487,7 @@ export function OrderScreen({
             folio={order.folio}
             authority={pos.authority}
             onClose={() => {
+              payAfterReopen.current = false;
               setReopening(false);
             }}
             onConfirm={async (input) => {
