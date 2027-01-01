@@ -23,6 +23,7 @@ import { emptySearchText, isAllergenQuery } from './dishInfo';
 import { CategorySheet } from './CategorySheet';
 import { DishInfoSheet } from './DishInfoSheet';
 import { MarkSheet } from './MarkSheet';
+import { cutMiddle, TILE_NAME_MAX } from './nameCut';
 import { rankingOf, rememberRanking } from './rankingMemory';
 import { useCatsFade } from './useCatsFade';
 import { indexMenu, isAvailable, search, TOP_SELLERS_SHOWN, topSellerItems } from './menu';
@@ -203,7 +204,11 @@ const ItemCard = memo(function ItemCard({
           onTap(item);
         }}
       >
-        <b id={nameId}>{item.name}</b>
+        {/* TM-2207: a phone's tile draws a name too long for two rows cut in the middle (CSS, from
+            `data-cut`), so its end shows; the full name stays here for a screen reader. */}
+        <b id={nameId} data-cut={cutMiddle(item.name, TILE_NAME_MAX) ?? undefined}>
+          {item.name}
+        </b>
         {available ? (
           hint !== null && (
             <span
@@ -221,13 +226,16 @@ const ItemCard = memo(function ItemCard({
             <span className="pos-pill is-out">{S.pos.menu.soldOut}</span>
           </span>
         )}
-        <span className="pos-item-price">{formatCentavos(item.price)}</span>
-        {count > 0 && (
-          <span className="pos-item-badge">
-            <span aria-hidden="true">{count}</span>
-            <span className="pos-sr">{S.pos.menu.unsentSpoken(count)}</span>
-          </span>
-        )}
+        {/* TM-2207: the price and the count badge are one row (a phone draws it beside Nota). */}
+        <span className="pos-item-foot">
+          <span className="pos-item-price">{formatCentavos(item.price)}</span>
+          {count > 0 && (
+            <span className="pos-item-badge">
+              <span aria-hidden="true">{count}</span>
+              <span className="pos-sr">{S.pos.menu.unsentSpoken(count)}</span>
+            </span>
+          )}
+        </span>
       </button>
       {/* #1544: a sibling of the face (a button cannot hold one), so the face's tap still adds. */}
       <button
@@ -423,7 +431,9 @@ export function MenuPane({
       ),
     [ranked, sections],
   );
-  const onTop = top.length > 0 && (sectionId === null || sectionId === TOP_TAB);
+  // TM-2248: a tab with nothing that can be sold is not shown (its count would read 0).
+  const hasTop = top.some(isAvailable);
+  const onTop = hasTop && (sectionId === null || sectionId === TOP_TAB);
   const current = onTop
     ? undefined
     : (sections.find((section) => section.id === sectionId) ?? sections[0]);
@@ -531,7 +541,7 @@ export function MenuPane({
             </button>
           )}
           <div ref={catsRow} className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
-            {top.length > 0 && (
+            {hasTop && (
               <button
                 type="button"
                 className="pos-chip"
@@ -542,7 +552,7 @@ export function MenuPane({
                   setQuery('');
                 }}
               >
-                {S.pos.menu.topSellers} <small>{top.length}</small>
+                {S.pos.menu.topSellers} <small>{top.filter(isAvailable).length}</small>
               </button>
             )}
             {sections.map((section) => (

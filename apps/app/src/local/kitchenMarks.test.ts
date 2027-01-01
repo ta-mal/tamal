@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dishesMatching, soldOutDishes } from './kitchenMarks';
+import { dishesMatching, firstSectionFor, soldOutDishes } from './kitchenMarks';
 import type { MenuSection } from './queries';
 
 /** #1664: what Cocina's "Agotar" and "Agotados" list from the tablet's menu. */
@@ -70,6 +70,47 @@ const WITH_DESCRIPTIONS: MenuSection[] = [
     ],
   },
 ];
+
+// TM-2191 (proposed, recommended default, waiter loop r139): "Agotar" opens on the screen's station.
+const BAR = 'station-bar';
+const KITCHEN_STATION = 'station-kitchen';
+const BY_STATION: MenuSection[] = [
+  {
+    id: 'tacos',
+    name: 'Tacos',
+    items: [{ id: 'a', name: 'Gringa', price: 6500, available: true, stationId: KITCHEN_STATION }],
+  },
+  {
+    id: 'bebidas',
+    name: 'Bebidas',
+    items: [{ id: 'b', name: 'Victoria', price: 4000, available: true, stationId: BAR }],
+  },
+  {
+    id: 'mixta',
+    name: 'Mixta',
+    items: [
+      { id: 'c', name: 'Pozole', price: 9000, available: true, stationId: KITCHEN_STATION },
+      { id: 'd', name: 'Michelada', price: 7000, available: false, stationId: BAR },
+    ],
+  },
+];
+
+describe('the category "Agotar" opens on (TM-2191)', () => {
+  it('Barra opens on the first category with a dish for the bar, Cocina on the first for the kitchen', () => {
+    expect(firstSectionFor(BY_STATION, BAR)).toBe('bebidas');
+    expect(firstSectionFor(BY_STATION, KITCHEN_STATION)).toBe('tacos');
+  });
+
+  it('a mixed category counts when it is the first with a dish for the station', () => {
+    expect(firstSectionFor(BY_STATION.slice(2), BAR)).toBe('mixta');
+  });
+
+  it('a station with no dish gets null: the sheet keeps its first category', () => {
+    expect(firstSectionFor(BY_STATION, 'station-other')).toBeNull();
+    expect(firstSectionFor(MENU, BAR)).toBeNull();
+    expect(firstSectionFor([], BAR)).toBeNull();
+  });
+});
 
 describe('an ingredient in the search (#1877)', () => {
   it('finds every dish whose description names it, the dishes named for it first', () => {
