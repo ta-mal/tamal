@@ -945,7 +945,11 @@ test.describe('Ajustes with something typed (C5)', () => {
     page,
   }) => {
     let saves = 0;
-    await ownSettings(page, (route, now) => {
+    // The lost answer waits until the double tap is over: an instant one let the tap's second
+    // click land after it and save again (Firefox, main run 53115053542).
+    let tapped: () => void = () => undefined;
+    const doubleTap = new Promise<void>((resolve) => (tapped = resolve));
+    await ownSettings(page, async (route, now) => {
       saves += 1;
       if (saves > 1)
         return route.fulfill({
@@ -953,11 +957,13 @@ test.describe('Ajustes with something typed (C5)', () => {
           json: { error: { code: 'version_conflict', message: 'x', message_es: 'Cambiaron.' } },
         });
       Object.assign(now, route.request().postDataJSON(), { version: now.version + 1 });
+      await doubleTap;
       return route.abort('connectionreset');
     });
     await typed(page);
     const save = page.getByRole('button', { name: 'Guardar ajustes' });
     await save.dblclick();
+    tapped();
     await expect(page.getByRole('alert')).toHaveText(
       'No sabemos si se guardaron los ajustes. Revisa tu conexión e intenta de nuevo.',
     );

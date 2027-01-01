@@ -342,6 +342,8 @@ export const paper = {
     countedBy: (name: string) => `Contó ${name}`,
     recountApproved: (name: string, time: string) => `Autorizó ${name} a las ${time}`,
     recountNoPin: 'Sin PIN de gerente',
+    // TM-2264 (proposed, "recuento-marcado"): the only manager with a PIN allowed her own recount
+    recountAlone: (name: string) => `Recontado sin segundo gerente · ${name}`,
     // review of #175: a recount that does not stand names its manager without vouching for them
     recountUnconfirmed: (name: string) => `PIN de ${name} sin confirmar`,
     recountReason: (reason: string) => `Por qué: ${reason}`,
