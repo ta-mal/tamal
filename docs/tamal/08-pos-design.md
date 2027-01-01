@@ -409,6 +409,10 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
 - **Categories:** a single row of 48 px segmented tabs. The first tab is **Lo más pedido**, the
   12 dishes this location sold most in the last 14 days (computed on the device from its
   orders), so the top sellers are 1 tap from any category. It replaces nothing; it is first.
+  TM-2248 (proposed, recommended default, waiter loop r146): a dish with no sale in those 14 days
+  that has sold today (a new dish, tonight's special) goes in the last places of the tab's 12, before
+  the tail of the ranked dishes (at most 3 such dishes; after all of them when fewer than 12
+  minus the number of new dishes are ranked), and sold-out dishes sort last and are left out of the tab's count.
 
 ### 5.3 Send to the kitchen (rows 9, 10)
 
@@ -434,7 +438,18 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   quantities, never lines ("3 × Taco" is 3 in "sin enviar", "en espera", "listos" and
   "Enviar (N)", #1726, proposed, recommended default "contar-platos"); a dish by weight, or a
   quantity written with decimals such as 0.5 kg, is one plate. The kitchen's "2 de 3 listos" (#1712) counts only dishes already
-  sent, so a held main is in neither of its numbers. "Enviar y cobrar" and closing a paid bill still send everything. A
+  sent, so a held main is in neither of its numbers. "Enviar y cobrar" still sends everything. **Cobrar with held
+  dishes** (#2170, 2026-12-29, proposed, recommended default, waiter loop r134; replaces "closing a paid bill still
+  sends everything" for held dishes): when the payment can close the bill (no other part of a split still owes),
+  Cobrar and Cuenta first ask "Hay 2 platillos en espera · $110.00" (the held plates and what they add to the bill),
+  with **Enviar y cobrar** (sends them now, then the pay sheet) and **Quitar y cobrar** (takes them off the bill as
+  unsent dishes, then the pay sheet); for Cuenta "Enviar y ver cuenta" / "Quitar y ver cuenta". A held dish on a part
+  already paid cannot come off: the sheet says "Ya se pagó en parte: no se puede quitar" and offers only Enviar y
+  cobrar. "Cobrar sin enviar" is not offered for held dishes; other unsent dishes are said under the title ("Y 1
+  platillo sin enviar: ese no se quita") and still go when the bill closes. A part of a split that closes nothing asks
+  as before; paying the last part on the pay sheet ("Cobrar el resto") while a dish is held goes back to the question
+  first. Closing a paid bill never sends a held dish; the server flags a held dish sent after the close, or left on
+  a closed bill (`held_on_closed_bill`). Taps stay at 3 (Cobrar, Quitar y cobrar, Exacto). A
   take-out for later (§"¿Para cuándo?", #1649) is another hold: it delays the kitchen tickets of
   dishes already sent ("Programado"); "En espera" keeps dishes from being sent at all.
 - **Leaving with unsent lines** (back, or tapping Mesas in the rail) asks once, in a small sheet:
@@ -449,6 +464,17 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   return to Mesas) and a banner says "No se imprimió la comanda de Cocina: <why> Quedó como
   enviada; avísale a cocina a mano." The retry is **Reimprimir comanda** (and the
   other-printer button when the tablet has one). Replaces "the lines stay unsent".
+- **Design addition, "Recibe en pantalla"** (TM-2116, 2026-12-29, proposed, recommended default
+  "recibe-en-pantalla", waiter loop r119; adds to the bullet above for stations that read on
+  screen): a manager turns on "Recibe en pantalla" for a station in Menú › Estaciones (off by
+  default; only `catalog.write`, the server checks it; Impresoras says it under that station). A
+  send to such a station with no printer on the tablet counts as reached when a Cocina screen
+  showing that station was seen by the server less than 2 minutes ago (server time) and the
+  tablet is online: no banner, the order returns to Mesas with "Mesa 1: enviado a Cocina" and
+  **Volver a la mesa**, as with a printer, and Enviar's second line says "a Cocina" instead of
+  "Sin impresora: Cocina". With no screen seen for 2 minutes, offline, or the setting off, the
+  bullet above holds unchanged ("avísale a cocina a mano"), so a ticket is never silently lost. A
+  printer that fails keeps its banner and Reimprimir whatever the setting. Contract section 5.23.
 - **Printer may have printed** (`timeout` after the bytes went out, or the app closed while
   printing; `07-printing.md` §4 `uncertain`): the lines are not marked sent, and a sheet asks
   "¿Salió la comanda de Cocina?" — **Sí, salió** (marks them sent) / **Reimprimir** (a copy
@@ -745,6 +771,16 @@ Addition (#1883, proposed, recommended default "nota-de-mesa"): a ticket of a ta
 (§5.1 "Nota de mesa") shows "Nota de mesa: Silla para bebé" in bold on a quiet band under its
 head, above the dishes; the printed ticket has it under the table, before the folio.
 
+Addition (TM-2108, waiter loop r117, proposed, recommended default; ERMO did not answer): the cook's
+**Listo** is also told to the waiter, not only shown on the Mesas tile. While a dish of one of her
+own tables is marked Listo (by Cocina or Barra) and not served, a quiet line "Mesa 4 lista · Ver
+mesa" shows on whatever screen she is on (several tables: "2 mesas listas · Ver mesas"); one tap
+opens the table. It goes away when the dish is served or after she opens that table. The Mesas
+button carries a dot while any of her dishes is ready. A short chime and a vibration go with each
+new arrival, on by default, with a switch "Avisar con sonido y vibración" in Mi turno kept on the
+device. Never other waiters' tables; the line is thin, never a modal, takes no focus and covers no
+order button (on a phone it takes the header strip).
+
 ### 5.11 Cocina: Agotar and Agotados
 
 Design addition (#1664, waiter loop r21, proposed, recommended default "cocina-agota"; not in the
@@ -971,6 +1007,16 @@ the safe and a shortage shows at the close. A drop someone else made in her draw
 amount ("El monto se ve en el corte.") until the count. A manager keeps the chip and every amount.
 Entry in `docs/decisions/pos-sync.md` ("A cashier drops what she counts").
 
+Note, proposed (#2000 "cortes-anteriores", 2026-12-28, waiter loop r101, recommended default, design
+addition; ERMO did not answer): Caja shows **Ver cortes anteriores** with or without an open shift:
+the closed shifts of the last 7 days, the latest first, one row each (cajero, day and times,
+"Debía haber $X · Contó $Y", the difference, the closer's note), and one tap opens that corte with
+**Reimprimir corte**: 2 taps from Caja to a past corte. A manager sees every closed shift of the
+location, a cashier only hers (the server decides); an open shift is never in it. On a PIN tablet,
+Reportes > Turnos de caja is the same list. The last shift's button keeps its rules and reads
+**Ver el corte del último turno** (#1970's wording). Entry in `docs/decisions/pos-sync.md` ("A past corte is 2
+taps from Caja").
+
 Note, proposed (#1736 "caja-con-fondo", 2026-12-27, waiter loop r33, recommended default, design
 addition; ERMO did not answer): the line under Caja's title says who opened the drawer and when,
 "Abrió Beto a las 06:05 a. m.". Who may reopen also reads the float there, "Fondo inicial $500.00 ·
@@ -1057,6 +1103,13 @@ propina** is on; a tip already paid to the waiter is said before the PIN. Then *
 cajón."; never a drawer figure, 6.2). The bill stays closed and lists "Devuelto $30.00 de Tarjeta";
 the corte prints **Devoluciones**. 5 taps and one PIN, where reopening, reversing, voiding and
 charging again took 24 taps and three PINs. Entry in `docs/decisions/pos-sync.md`.
+
+A dish a courtesy freed is never offered (#1750 "devolver-sin-cortesia", proposed, 2026-12-27): it
+cost the guest nothing. With 1 of 2 Gringas free, the sheet offers one Gringa (no "×2", no
+"¿Cuántos?"); once it is back, only the other dishes; a dish free whole is not on the sheet, and
+with nothing else left the bill shows no **Devolver un platillo**. On the corte each courtesy
+prints the units it freed beside the dish, as a void does: "A-0003 1 Gringa $65.00" (#1751).
+**Devolver toda la cuenta** gives back only the units paid for, too.
 
 On a bill split into checks (#2019 "devolver-por-cuenta", proposed, recommended default, waiter
 loop r104): each dish chip has a second line with its seat and check ("Asiento 5 · Cuenta 2") and
@@ -1230,6 +1283,9 @@ Mexican Spanish, tú, sentence case, verbs on buttons. New strings (the rest are
 | order.leaveSend / order.leaveKeep | Enviar / Dejar sin enviar |
 | order.repeat | Repetir |
 | order.reprintTicket | Reimprimir comanda |
+| admin.stations.onScreen (TM-2116, proposed) | Recibe en pantalla |
+| admin.stations.onScreenHelp (TM-2116, proposed) | Para una estación que lee sus comandas en la pantalla de Cocina, sin impresora. Si esa pantalla no se ha conectado en 2 minutos, el mesero sigue viendo el aviso para avisarle a cocina a mano. |
+| printers.onScreen (TM-2116, proposed) | Recibe en pantalla: sin impresora, la comanda llega a la pantalla de Cocina. Se cambia en Menú, Estaciones. |
 | order.topSellers | Lo más pedido |
 | item.extras / item.note | + Extras / Nota |
 | item.anotherExtra | Otro extra |

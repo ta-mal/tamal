@@ -30,7 +30,9 @@ import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
 import { onServerClock } from '../../../local/serverClock';
+import { screenOnline } from '../../../local/screenOnline';
 import { soldOutSentLines } from '../../../local/soldOutSent';
+import { screenReaches, useScreensVersion } from '../../../local/stationScreens';
 import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { owedPartsOf } from '../../../local/comboParts';
@@ -100,7 +102,7 @@ import { TableAllergyButton, tableAllergyText } from './TableAllergy';
 import { useOnReselect } from '../../../shell/reselect';
 import { SCREEN, useBackAnswer } from '../../../shell/backGesture';
 import { OrderTwoBills } from './OrderTwoBills';
-import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
+import { JoinNotice, useJoinNotice, useSentTwiceWatch } from '../floor/JoinNotice';
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
 import { useAutoJoin } from '../floor/useJoinBills';
 import { useArrivingOrder } from './useArrivingOrder';
@@ -118,6 +120,7 @@ import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
 import { sheetAddMerges } from './sheetMerge';
 import { droppableSoldOut } from './soldOutDrop';
+import { heldAtPay } from './heldPay';
 import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
@@ -507,6 +510,16 @@ export function OrderScreen({
     () => pieces(unsentRows(rows).filter((row) => droppableKeys.has(row.key))),
     [rows, droppableKeys],
   );
+  // #2170: the dishes "En espera" Cobrar and Cuenta name, when this payment can close the bill.
+  const heldPay = useMemo(
+    () => heldAtPay(order, unsentRows(rows), held, soldOutKeys, droppableKeys),
+    [order, rows, held, soldOutKeys, droppableKeys],
+  );
+  const heldPayCount = useMemo(() => pieces(heldPay.rows), [heldPay]);
+  const heldPayAmount = useMemo(
+    () => heldPay.rows.reduce((sum, row) => sum + row.line.amounts.net, 0),
+    [heldPay],
+  );
   // #1623: the row "Cambiar" was tapped on; the next dish tapped on the menu takes its place.
   const [swapping, setSwapping] = useState<string | null>(null);
   // #1903: the sent dish "Cambiar" was tapped on; the next dish tapped on the menu replaces it.
@@ -589,7 +602,17 @@ export function OrderScreen({
   // TM-1451: where "Enviar" goes: the unsent dishes not held back; with only dishes "En espera"
   // left, the button is "Enviar en espera" and they go.
   const printsAt = useStationPrints();
+  // TM-2116: a station that reads on its Cocina screen, with a screen there, is not "Sin
+  // impresora": the line says where it goes, as with a printer.
+  const screens = useScreensVersion();
   const sendTo = useMemo(() => {
+    const online = screenOnline();
+    const reaches = (id: string) =>
+      printsAt(id) ||
+      screenReaches(
+        stations.find((s) => s.id === id),
+        online,
+      );
     const unsent = unsentRows(rows).filter((row) => !soldOutKeys.has(row.key));
     const ready = unsent.filter((row) => !held.has(row.key));
     const going = ready.length > 0 ? ready : unsent;
@@ -600,9 +623,9 @@ export function OrderScreen({
         ...owedParts.flatMap((owed) => owed.stations.map((at) => ({ station_id: at }))),
       ],
       stations,
-      printsAt,
+      reaches,
     );
-  }, [rows, held, soldOutKeys, stations, printsAt, owedParts]);
+  }, [rows, held, soldOutKeys, stations, printsAt, owedParts, screens]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   // #1649 with #1673: no "Rehacer" while a take-out for later is held from the kitchen: no ticket
   // of the dish is there yet, so a REHACER would "replace" nothing and the dish would be cooked
@@ -686,6 +709,11 @@ export function OrderScreen({
   }, [actions, soldOutKeys]);
   const { drop } = actions;
   const dropSoldOut = useCallback(() => drop(droppableKeys), [drop, droppableKeys]);
+  // #2170: "Quitar y cobrar" takes the held dishes off, after the sold-out ones.
+  const dropHeld = useCallback(
+    () => drop(new Set([...droppableKeys, ...heldPay.rows.map((row) => row.key)])),
+    [drop, droppableKeys, heldPay],
+  );
   // #1131 and #1214: the bill opens on screen and prints; with dishes unsent, Cuenta asks first.
   const { printBill } = actions;
   const showBill = useCallback(
@@ -700,6 +728,8 @@ export function OrderScreen({
     canSell,
     noTable: !hasTable,
     unsentCount,
+    held: heldPayCount,
+    dropHeld,
     soldOut: droppableCount,
     dropSoldOut,
     sending: actions.sending,
@@ -711,6 +741,19 @@ export function OrderScreen({
     payAfterSend,
   });
   const { disarm } = payAsk;
+  // #2170 (skeptic round 2): a payment on the last check that owes while a dish is still "En
+  // espera" goes back to the question first. A counter order sends everything at Cobrar (#1594).
+  const askPay = payAsk.ask;
+  const heldBeforeClose = useMemo(
+    () =>
+      hasTable && heldPay.rows.length > 0
+        ? () => {
+            setPaying(false);
+            askPay();
+          }
+        : undefined,
+    [hasTable, heldPay, askPay],
+  );
   // #1259: the other tablet's bill of this table usually arrives while dishes are still being
   // added, before anything is sent: this tablet folds its own bill into the older one now, and
   // the screen follows the dishes. Held while a sheet, a send, a bill or a payment is open, and
@@ -751,6 +794,8 @@ export function OrderScreen({
     // do not name a table.
     sayJoinedInto();
   }, [order, thisId, deviceId, sayJoinedInto]);
+  // TM-2126: a tablet with no printer stays on the order after Enviar: it is told here too.
+  useSentTwiceWatch(floor, deviceId, joinNotice.sentTwice);
   useAutoJoin(floor, {
     onNotice: joinNotice.joined,
     only: order?.table_id ?? null,
@@ -1462,6 +1507,7 @@ export function OrderScreen({
             order={order}
             origins={origins}
             sendNote={payAsk.paySend ? actions.sendNote : null}
+            onHeldBeforeClose={heldBeforeClose}
             onClose={() => {
               // The sheet showed the notice already: the screen must not print it again.
               sawOpen.current = false;
@@ -1748,6 +1794,7 @@ export function OrderScreen({
           order={order}
           origins={origins}
           sendNote={payAsk.paySend ? actions.sendNote : null}
+          onHeldBeforeClose={heldBeforeClose}
           onClose={() => {
             setPaying(false);
           }}
@@ -1763,6 +1810,9 @@ export function OrderScreen({
         <PayUnsentSheet
           kind={payAsk.asking.kind}
           unsent={unsentCount}
+          held={heldPayCount}
+          heldAmount={heldPayAmount}
+          canDropHeld={heldPay.droppable}
           soldOut={droppableCount}
           onClose={payAsk.dismiss}
           onPay={payAsk.goAnyway}

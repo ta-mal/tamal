@@ -53,6 +53,9 @@ export const P = {
   assignHelp: 'Elige la impresora de cada estación y la de la cuenta y los recibos.',
   receipts: 'Cuenta y recibos',
   none: 'Sin impresora',
+  // TM-2116 (proposed, recommended default "recibe-en-pantalla"): set in Menú, Estaciones.
+  onScreen:
+    'Recibe en pantalla: sin impresora, la comanda llega a la pantalla de Cocina. Se cambia en Menú, Estaciones.',
   noStations:
     'Esta tablet aún no tiene estaciones. Conéctala a internet una vez para descargarlas.',
   browser: {
