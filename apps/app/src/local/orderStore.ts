@@ -1,4 +1,5 @@
 import {
+  type Centavos,
   hasPermission,
   type LineAllergy,
   type Location,
@@ -10,6 +11,7 @@ import {
   type Station,
   type Table,
 } from '@tamal/api-client';
+import { discountAmount, orderDiscountBase } from '@tamal/money';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { lineStationsOf, partLine, partSent, partStationsOf, unsentStationsOf } from './comboParts'; // #1725
 import type { LocalDb, SqlStatement } from '../db/types';
@@ -2636,6 +2638,59 @@ export function createOrderCommands(
           const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
           const block = mergeBlock(source, target);
           if (block !== null) throw block;
+          /**
+           * TM-2111 (proposed): a join #2001 allowed gives the whole-bill percent to the dishes
+           * that come in, so a percent held at its cap is given again at what it is worth now: on
+           * the joiner's own name if they may discount (no cap), else on the PIN of the manager
+           * who allowed the join (a new cap, signed). The join sheet says the discount covers them.
+           */
+          const recapAtJoin = async (kept: Order): Promise<Order> => {
+            const held = kept.discount;
+            const mayGive = hasPermission(who.permissions, 'pos.discount');
+            if (
+              held?.kind !== 'percent' ||
+              held.cap == null ||
+              held.percent == null ||
+              !spreadsBillDiscount(source, target) ||
+              (!mayGive && authorizer === undefined)
+            ) {
+              return kept;
+            }
+            const asked: DiscountInput = {
+              kind: 'percent',
+              percent: held.percent,
+              reasonCode: held.reason_code,
+              note: held.note ?? null,
+            };
+            if (mayGive || authorizer === undefined) return discountOrder(kept, asked, actor);
+            // The PIN allows the percent of the dishes that come in, never of dishes rung on the
+            // bill since the first PIN (the old cap held those back; "Pedir PIN para ampliar"
+            // gives them): the old cap plus the percent of what the join brought.
+            const brought = (orderDiscountBase(kept) - orderDiscountBase(target)) as Centavos;
+            const added = brought > 0 ? discountAmount(brought, { ...held, cap: null }) : 0;
+            const signing = {
+              ...asked,
+              authorizedBy: authorizer.staffId,
+              cap: (held.cap + added) as Centavos,
+            };
+            const draft = discountOrder(
+              kept,
+              { ...signing, authorizationProof: 'checking' },
+              actor,
+            );
+            const given = draft.discount;
+            if (given == null) throw new PosError('invalid', 'the discount to prove was not made');
+            const proof = await proveDiscountAuthorization(
+              { proofKey: authorizer.keys.proofKey.slice() },
+              authorizer.staffId,
+              actor.deviceId,
+              'order_discount',
+              kept.id,
+              Date.parse(given.at),
+              discountSignedOf(given),
+            );
+            return discountOrder(kept, { ...signing, authorizationProof: proof }, actor);
+          };
           const plan = await copyPlan(source, target);
           let input: Parameters<typeof mergeOrders>[3] = {};
           const sent = sentToMove(source);
@@ -2744,7 +2799,8 @@ export function createOrderCommands(
           }
           // #1440: each copy's id is made from its dish and the target, as every fold's is, so a
           // dish two tablets folded once into each of the two bills goes over once.
-          const joined = mergeOrders(source, target, actor, { ...input, plan });
+          const merged = mergeOrders(source, target, actor, { ...input, plan });
+          const joined = { ...merged, target: await recapAtJoin(merged.target) };
           // Both orders are queued at the same time (the older one), and the outbox keeps orders joined by
           // `merged_into_order_id` together in one push (`outbox.nextBatch`, TM-850).
           await db.batch([

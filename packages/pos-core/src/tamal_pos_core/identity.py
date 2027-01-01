@@ -503,6 +503,7 @@ def all_proven(
                 percent=act.discount.percent,
                 amount=act.discount.amount,
                 qty=act.discount.qty,  # #1744: a courtesy on some units signs how many
+                cap=act.discount.cap,  # TM-2111: a whole-bill percent signs its cap in centavos
                 reason_code=act.discount.reason_code,
                 note=act.discount.note,
             )

@@ -561,6 +561,20 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   3 taps + PIN, one PIN; Cancelar leaves the dish and its discount as they were. A person who may
   discount saves on their own name, no PIN.
 - **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
+  **A percent a manager's PIN allows is capped at the pesos shown** (design addition, proposed,
+  recommended default "tope-descuento", waiter loop r118, TM-2111, 2026-12-29): the PIN sheet's
+  preview says the pesos and that they are on the bill as it is now, **"50 % = $45.00 sobre lo
+  pedido ahora · quedaría en $45.00"**, and the manager signs those pesos. A dish rung later never
+  takes the discount past them: the foot keeps **"Descuento −$45.00"** (the discount is always
+  said in pesos there) and adds **"Descuento hasta $45.00 · Pedir PIN para ampliar"**. That one
+  tap opens the same sheet with the percent and the reason already chosen, so the manager's PIN
+  is the only step left, and the discount is given again at what the percent is worth now
+  ("50 % = $150.00 sobre lo pedido ahora"). A dish taken off lowers the discount under the cap.
+  A person who holds `pos.discount` gives a percent on their own name with no cap, and it grows
+  with the bill, as before. An amount off the bill never grows. The manager's PIN that allows a
+  join into the bill (#2001) widens the cap by the percent of the dishes that come in, as the
+  join sheet says, never by dishes the cap held back. The server holds the cap too:
+  a sale whose discount went past it is stored, never refused, and flagged for the manager.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet
   "Rehacer Gringa" says "Se manda otra vez a cocina. El precio no cambia.", offers the dish's

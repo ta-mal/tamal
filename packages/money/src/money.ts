@@ -65,7 +65,8 @@ const MAX_COUNT = BigInt(MONEY_LIMITS.maxCount);
 type DiscountFacts =
   // #1744: `units` is how many of a line's units it makes free; null for all of them
   | { readonly kind: 'courtesy'; readonly units: bigint | null }
-  | { readonly kind: 'percent'; readonly percent: bigint }
+  // TM-2111: `cap` is the most a percent takes (what a manager's PIN allowed); null for none
+  | { readonly kind: 'percent'; readonly percent: bigint; readonly cap: bigint | null }
   | { readonly kind: 'amount'; readonly amount: bigint };
 
 interface LineFacts {
@@ -97,6 +98,10 @@ function readDiscount(discount: Discount | null | undefined, where: string): Dis
   const hasPercent = discount.percent != null;
   const hasAmount = discount.amount != null;
   const units: unknown = discount.qty;
+  const cap: unknown = discount.cap;
+  if (cap != null && kind !== 'percent') {
+    throw new MoneyError(`${where}: only a percent carries a cap`);
+  }
   if (kind === 'courtesy') {
     if (hasPercent || hasAmount) {
       throw new MoneyError(`${where}: a courtesy carries neither percent nor amount`);
@@ -113,7 +118,8 @@ function readDiscount(discount: Discount | null | undefined, where: string): Dis
     if (percent <= 0n || percent > HUNDRED_PERCENT) {
       throw new MoneyError(`${where}: percent must be above 0 and at most 100`);
     }
-    return { kind, percent };
+    // TM-2111 (proposed): whole centavos from 0, like the contract's `NonNegativeCents`
+    return { kind, percent, cap: cap == null ? null : integer(cap, `${where}: cap`, 0n) };
   }
   if (kind === 'amount') {
     if (!hasAmount || hasPercent) {
@@ -261,7 +267,9 @@ function discountExact(base: bigint, discount: DiscountFacts | null, qty: bigint
     return min(base, units * (base / of) + min(units, base % of));
   }
   if (discount.kind === 'percent') {
-    return min(base, divideHalfUp(base * discount.percent, HUNDRED_PERCENT));
+    const off = min(base, divideHalfUp(base * discount.percent, HUNDRED_PERCENT));
+    // TM-2111 (proposed): rounded once above, then held at what the manager's PIN allowed
+    return discount.cap === null ? off : min(off, discount.cap);
   }
   return min(base, discount.amount);
 }
@@ -590,6 +598,41 @@ export function courtesyUnitsOf(line: Pick<OrderLine, 'id' | 'qty' | 'discount'>
 /** A line counts unless it was voided, or superseded by a line that replaced it. */
 export function counts(line: OrderLine): boolean {
   return line.void == null && line.superseded_by == null;
+}
+
+/**
+ * What the order's discount comes off: the lines that count, each after its own discount (money
+ * rule 4); the twin of `tamal_contracts.money.order_discount_base`. TM-2111: the base a tablet
+ * works a manager's cap out of. Like `cappedSum` (#981) it stops at the money cap, never throws
+ * for lines that together pass it.
+ */
+export function orderDiscountBase(order: Pick<Order, 'lines'>): Centavos {
+  const afterOwn = (order.lines ?? []).filter(counts).map((line) => {
+    const facts = readLine(line);
+    const gross = grossExact(facts);
+    return gross - discountExact(gross, facts.discount, facts.qty);
+  });
+  return Number(min(sum(afterOwn), MAX_CENTAVOS)) as Centavos;
+}
+
+/**
+ * TM-2111 (proposed): what the order's percent would take with no cap, and its cap, when the cap
+ * holds it back (a dish was rung after the manager's PIN); else null. The foot then says
+ * "Descuento hasta $45.00 · Pedir PIN para ampliar". Only for showing: an order the engine
+ * would refuse reads as not held, never a crash.
+ */
+export function heldAtCap(order: Pick<Order, 'lines' | 'discount'>): {
+  cap: Centavos;
+  uncapped: Centavos;
+} | null {
+  const off = order.discount;
+  if (off?.kind !== 'percent' || off.cap == null) return null;
+  try {
+    const uncapped = discountAmount(orderDiscountBase(order), { ...off, cap: null });
+    return uncapped > off.cap ? { cap: off.cap, uncapped } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Paid: it has a live payment and nothing is due. A reversal makes it open again. */

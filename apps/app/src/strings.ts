@@ -1997,6 +1997,13 @@ export const S = {
       choose: 'Elige el tipo, el motivo y quién autoriza para escribir el PIN.',
       typePin: (name: string) => pinAsk(name, 'para autorizar el descuento'),
       preview: (off: string, left: string) => `Descuento ${off} · quedaría en ${left}`,
+      // DECISION (proposed, recommended default "tope-descuento", waiter loop r118, TM-2111): a
+      // manager's PIN for a percent off the whole bill allows the pesos shown, on the bill as it
+      // is now; a dish added later never takes the discount past them.
+      capPreview: (percent: string, off: string, left: string) =>
+        `${percent} % = ${off} sobre lo pedido ahora · quedaría en ${left}`,
+      capFoot: (cap: string) => `Descuento hasta ${cap}`,
+      widen: 'Pedir PIN para ampliar',
       apply: 'Aplicar descuento',
       invalid: 'Revisa el valor del descuento.',
       amountTooBig: 'El monto es mayor que lo que cuesta.',
