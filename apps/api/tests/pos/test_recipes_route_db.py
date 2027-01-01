@@ -6,12 +6,15 @@ and a past date is refused; a cycle A -> B -> A is `422` in Spanish and writes n
 recipe again writes nothing; a kitchen login reads and writes nothing (recipes are costing data).
 """
 
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+import psycopg
 import pytest
 from menu_rig import Menu, error, menu_rig
 from pairing_rig import MANAGER, TENANT
@@ -226,3 +229,81 @@ def test_lines_and_targets_the_catalog_refuses(i: Inv) -> None:
     assert nobody.status_code == 404
     count = i.m.qr.one("select count(*) from public.recipe where menu_item_id = %s", (i.m.fish,))
     assert count == 0
+
+
+# Two people with the same recipe open (#2231): `recipe_version` is the one the sender saw.
+STALE: tuple[int, str, list[str]] = (409, "version_conflict", [])
+
+
+def versions(i: Inv) -> list[int]:
+    got = i.call("GET", f"{RECIPES}?target_id={i.m.fish}").json()["items"]
+    return [x["recipe_version"] for x in got]
+
+
+def tacos(i: Inv, tortilla: str, qty: str, seen: int | None = None, key: str | None = None) -> Any:
+    extra: dict[str, Any] = {} if seen is None else {"recipe_version": seen}
+    return recipe(i, "menu_item", i.m.fish, [line(tortilla, qty, "pza")], key, **extra)
+
+
+def test_a_recipe_someone_else_changed_is_not_written_over_and_is_saved_on_the_new_one(
+    i: Inv,
+) -> None:
+    tortilla = ingredient(i, "Tortilla", "pza", "2")
+    assert tacos(i, tortilla, "1", 0).status_code == 201
+    theirs = tacos(i, tortilla, "2", 1).json()
+    assert theirs["recipe_version"] == 2
+    mine = tacos(i, tortilla, "3", 1)
+    assert error(mine) == STALE, mine.text
+    assert mine.json()["error"]["message_es"].startswith("Esta receta cambió desde que la viste")
+    assert i.call("GET", f"{RECIPES}?target_id={i.m.fish}").json()["items"] == [theirs]
+    again = tacos(i, tortilla, "3", 2)
+    assert (again.status_code, again.json()["recipe_version"]) == (201, 3), again.text
+
+
+def test_the_first_recipe_someone_else_made_is_not_replaced(i: Inv) -> None:
+    tortilla = ingredient(i, "Tortilla", "pza", "2")
+    theirs = tacos(i, tortilla, "1", 0).json()
+    mine = tacos(i, tortilla, "2", 0)
+    assert error(mine) == STALE, mine.text
+    assert i.call("GET", f"{RECIPES}?target_id={i.m.fish}").json()["items"] == [theirs]
+
+
+def test_without_a_version_the_last_one_to_save_wins(i: Inv) -> None:
+    tortilla = ingredient(i, "Tortilla", "pza", "2")
+    tacos(i, tortilla, "1")
+    tacos(i, tortilla, "2")
+    last = tacos(i, tortilla, "3")
+    assert (last.status_code, last.json()["recipe_version"]) == (201, 3), last.text
+    assert versions(i) == [3]
+
+
+def test_a_save_whose_answer_was_lost_is_not_a_conflict_when_retried(i: Inv) -> None:
+    tortilla = ingredient(i, "Tortilla", "pza", "2")
+    tacos(i, tortilla, "1", 0)
+    first = tacos(i, tortilla, "2", 1, key="lost-answer-2231")
+    replay = tacos(i, tortilla, "2", 1, key="lost-answer-2231")
+    assert (replay.status_code, replay.json()) == (201, first.json()), replay.text
+    # the screens send a new key on each try: the same recipe again is the one already stored
+    fresh = tacos(i, tortilla, "2", 1)
+    assert (fresh.status_code, fresh.json()["id"]) == (201, first.json()["id"]), fresh.text
+    assert versions(i) == [2]
+
+
+def test_two_saves_at_once_with_the_same_version_seen_only_one_saves(i: Inv, db_url: str) -> None:
+    tortilla = ingredient(i, "Tortilla", "pza", "2")
+    tacos(i, tortilla, "1", 0)
+    waiting = "select count(*) from pg_locks where locktype = 'advisory' and not granted"
+    with psycopg.connect(db_url) as gate, ThreadPoolExecutor(2) as pool:
+        # both requests, each on its own connection, queue at the lock the save takes first
+        gate.execute("select app.inventory_lock(%s)", (TENANT,))
+        sent = [pool.submit(tacos, i, tortilla, qty, 1) for qty in ("2", "3")]
+        for _ in range(100):
+            if i.m.qr.one(waiting) >= 2:
+                break
+            time.sleep(0.1)
+        queued = i.m.qr.one(waiting)
+        gate.rollback()
+        answers = [f.result(timeout=30) for f in sent]
+    assert queued == 2
+    assert sorted(a.status_code for a in answers) == [201, 409], [a.text for a in answers]
+    assert versions(i) == [2]

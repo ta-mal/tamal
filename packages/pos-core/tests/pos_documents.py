@@ -384,6 +384,7 @@ def authorization(
             percent=allowed.percent,
             amount=allowed.amount,
             qty=allowed.qty,
+            cap=allowed.cap,
             reason_code=allowed.reason_code,
             note=allowed.note,
         )
@@ -585,7 +586,12 @@ def act(document: p.Order, device: int, ops: Sequence[Op], *, start: float) -> p
         elif name == "void" and some_line is not None and some_line.void is None:
             fact = void(t, by=MANAGER, was_prepared=b % 2 == 0)
             changes = {"lines": with_line(doc, some_line.id, void=fact)}
-        elif name == "line_discount" and some_line is not None:
+        elif (
+            name == "line_discount"
+            and some_line is not None
+            # The app shows a superseded version as gone, so nobody discounts it (TM-2184).
+            and some_line.superseded_by is None
+        ):
             changes = {"lines": with_line(doc, some_line.id, t=t, discount=_some_discount(b, a, t))}
         elif name == "order_discount":
             changes = {"discount": _some_discount(a, b, t)}

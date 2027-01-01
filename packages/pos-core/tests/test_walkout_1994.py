@@ -262,18 +262,28 @@ def test_the_corte_leaves_the_walkout_out_of_sales_and_lists_it() -> None:
 
 def test_the_days_sales_leave_the_walkout_out_and_count_it_apart() -> None:
     stored = _stored(_walked_out(_mesa()))
-    for group in (SalesGroupBy.hour, SalesGroupBy.staff):
+    # main's merge: by payment method (TM-2237) the walkout is never "Sin cobro"; by day
+    # (TM-2238) a day's row is a sale only for what was paid; by dish dated (TM-2237) too
+    for group, dated in [
+        (SalesGroupBy.hour, False),
+        (SalesGroupBy.staff, False),
+        (SalesGroupBy.payment_method, False),
+        (SalesGroupBy.day, False),
+        (SalesGroupBy.item, True),
+    ]:
         rows, total = day_sales(
             [stored],
             group_by=group,
             start=stored.business_date,
             end=stored.business_date,
             timezone="America/Mexico_City",
+            item_refunds_by_date=dated,
         )
         assert total.net_sales == 5000
         assert (total.walkouts_count, total.walkouts_amount) == (1, 8000)
         assert sum(r.net_sales for r in rows) == 5000
-        assert all(r.walkouts_count is None for r in rows)
+        if group is not SalesGroupBy.day:  # a day's row is that day's total (TM-2238)
+            assert all(r.walkouts_count is None for r in rows)
 
 
 def test_by_dish_the_walkout_comes_off_each_dish_in_proportion_and_units_stay() -> None:

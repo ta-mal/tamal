@@ -15,7 +15,7 @@ import { canFreeTable } from '../../../local/release';
 
 const A = S.pos.floor.actions;
 
-export type ActionId = 'free' | 'bill' | 'split' | 'move' | 'merge' | 'waiter';
+export type ActionId = 'free' | 'bill' | 'split' | 'move' | 'merge' | 'guests' | 'waiter';
 
 export interface ActionRow {
   id: ActionId;
@@ -121,6 +121,8 @@ export function actionRows(order: Order, floor: Floor, canSell: boolean): Action
     { id: 'split', label: A.split, reason: split },
     { id: 'move', label: A.move, reason: move },
     { id: 'merge', label: A.merge, reason: merge },
+    // TM-2172: the count of people, for a table's order (an order with no table has none).
+    ...(order.table_id == null ? [] : [{ id: 'guests' as const, label: A.guests, reason: noSell }]),
     { id: 'waiter', label: A.waiter, reason: waiter },
   ];
 }

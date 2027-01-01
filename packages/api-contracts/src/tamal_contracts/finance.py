@@ -401,6 +401,13 @@ class IncomeStatement(Model):
     granularity: Granularity
     periods: list[StatementPeriod]
     total: StatementPeriod
+    data_since: dt.date | None = Field(
+        default=None,
+        description="Business day of the location's first sale (imported ones too), or of its "
+        "first expense or payroll when it never sold; it may be before `start`. With several "
+        "locations, of the last one to start by `end`: one that starts later is left out. "
+        "None = none had started by `end`.",
+    )
 
 
 # Sales goals ------------------------------------------------------------------------------------
@@ -560,10 +567,21 @@ class SalesGroupBy(StrEnum):
 
 
 class SalesRow(Model):
-    key: str
+    key: str = Field(description="For day, the business date (`2026-12-27`), as `label`.")
     label: str
-    units: Qty | None = None
-    tickets: int | None = None
+    units: Qty | None = Field(
+        default=None,
+        description="For item with item_refunds_by_date=true, paid units sold in the requested "
+        "business dates less returns of those units within the same dates. Returns of earlier "
+        "sales affect dish_refunds only. By default item keeps the tablet ranking.",
+    )
+    tickets: int | None = Field(
+        default=None,
+        description="For payment_method, a closed bill counts once in each method that one of its "
+        "standing payments names (not reversed, no QR in review), even when a late discount leaves "
+        "that payment no sale, and once in the total. `unpaid` counts the bills with a balance "
+        "and the $0 bills (a courtesy) that no standing payment names.",
+    )
     net_sales: NonNegativeCents
     discounts: NonNegativeCents
     voids_count: int
@@ -573,8 +591,9 @@ class SalesRow(Model):
         default=None,
         ge=0,
         description='Since TM-1994 (#1994, proposed, recommended default "fuga-gerente"): only '
-        "on the total of a POS day's sales (`group_by` `hour`, `staff` or `item`): the closed "
-        "bills a guest left without paying (`walked_out`). Null elsewhere.",
+        "on the total of a POS day's sales (`group_by` `hour`, `staff`, `payment_method`, `item` "
+        "or `day`) and on each `day` row (that day's): the closed bills a guest left without "
+        "paying (`walked_out`). Null elsewhere.",
     )
     walkouts_amount: NonNegativeCents | None = Field(
         default=None,
@@ -583,20 +602,13 @@ class SalesRow(Model):
     )
     dish_refunds: NonNegativeCents | None = Field(
         default=None,
-        description='Since TM-1859 (#1859, proposed, recommended default "mas-vendido"): on '
-        "the `total` of `group_by` `item` worked out from the POS bills: what dish refunds "
-        "gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; "
-        "`tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its "
-        "money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the "
-        "corte's), so the rows' `net_sales` plus this make the total's. Since TM-2030 "
-        "(proposed, recommended default, waiter loop r105) also on the total and every row of "
-        "`group_by` `hour` and `staff` worked out from the POS bills: what the dish refunds made "
-        "on those business days gave back (the corte's `dish_refunds`: each refund whose "
-        "payment is on its bill, at its `amount`, never its tip; a bill up to 7 days older "
-        "included), in the local hour of the refund and off the waiter who held the table when "
-        "the payment it gives back was taken. There `net_sales` keeps the sale, as the corte's "
-        'does, and `net_sales - dish_refunds` is its "Venta neta (con IVA)": the rows\' add up '
-        "to the total's. Null in every other grouping.",
+        description="Dish refunds in centavos, excluding returned tips. For day, hour, staff, "
+        "payment_method and item with item_refunds_by_date=true, each row and the total "
+        "keep sales in net_sales and refunds on their own business date here (bills up to "
+        "7 days older). Here `net_sales - dish_refunds` is the corte's "
+        '"Venta neta (con IVA)". By default item keeps the tablet ranking. Only the total '
+        "carries accepted refunds of those bills and rows already exclude them. "
+        "Null in every other grouping.",
     )
 
 

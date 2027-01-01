@@ -1,9 +1,15 @@
-import { hasPermission, type Order } from '@tamal/api-client';
-import { useId, useState } from 'react';
-import { handedOutAtMs } from '../../../local/handedOut';
+import { hasPermission } from '@tamal/api-client';
+import { useId, useMemo, useState } from 'react';
+import {
+  CLOSED_SHOWN,
+  capClosed,
+  searchClosedChecks,
+  shownClosed,
+} from '../../../local/closedSearch';
 import { useClosedChecks, useOrderCommands } from '../../../local/orderStore';
+import { CLOSED_CHECKS_CAP, type ClosedCheck } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
-import { closedDue } from '../closedDue';
+import { Icon } from '../../../ui/Icon';
 import { usePosContext } from '../PosContext';
 import { orderTitle } from '../orders';
 import { printerCutOff } from '../printCutOff';
@@ -12,20 +18,48 @@ import { messageOf, type OrderTarget, printFailureText } from '../useOrderAction
 const timeOf = (iso: string | null | undefined) =>
   new Date(iso ?? '').toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 
-/** #1817: a take-out handed over says when it went out; any other check when it closed. */
-function closedText(order: Order): string {
-  const out = order.channel === 'takeout' ? handedOutAtMs(order) : null;
+/**
+ * "Cerrada a las 11:14" for a bill of today; "Cerrada el lun 21 a las 11:14" for an older one.
+ * #1817: a take-out handed over says when it went out instead ("Entregada a las 11:30", or
+ * "Entregada el lun 21 a las 11:30" on an older day).
+ */
+function closedText(check: ClosedCheck): string {
+  const out = check.handed_out_at;
+  const iso = out ?? check.closed_at;
+  const at = new Date(iso);
+  if (at.toDateString() === new Date().toDateString()) {
+    return out === null ? S.pos.floor.closedAt(timeOf(iso)) : S.pos.floor.handedOutAt(timeOf(iso));
+  }
+  const day = at.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' });
   return out === null
-    ? S.pos.floor.closedAt(timeOf(order.closed_at))
-    : S.pos.floor.handedOutAt(timeOf(new Date(out).toISOString()));
+    ? S.pos.floor.closedOnDay(day, timeOf(iso))
+    : S.pos.floor.handedOutOnDay(day, timeOf(iso));
 }
 
 /**
- * The checks closed in the last 12 hours (#727): where a person finds one to reopen. Tapping
- * one opens its order screen, which says it is closed and offers "Reabrir cuenta".
+ * The checks closed in the last 7 days (#727, TM-1844): where a person finds one to reopen or to
+ * order again. Tapping one opens its order screen, which says it is closed and offers "Pedir lo
+ * mismo" and "Reabrir cuenta".
  */
-export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => void }) {
-  const checks: Order[] = useClosedChecks();
+export function ClosedChecks({
+  onOrder,
+  names = {},
+}: {
+  onOrder: (target: OrderTarget) => void;
+  /** Staff names by id: the waiter a search by name looks for. */
+  names?: Readonly<Record<string, string>>;
+}) {
+  const read: ClosedCheck[] = useClosedChecks();
+  // #1983: the read brings one bill past the cap only to say "Más de 3,500"; it is never drawn.
+  const { all, capped } = useMemo(() => capClosed(read, CLOSED_CHECKS_CAP), [read]);
+  // TM-1844: a week of bills, found by table, waiter or total.
+  const [query, setQuery] = useState('');
+  const found = useMemo(() => searchClosedChecks(all, query, names), [all, query, names]);
+  // #1983: the week is searched whole and counted whole; Mesas draws 30 at a time and "Ver más"
+  // draws the next 30, so no bill is out of reach. A new search starts on the first page again.
+  const searching = query.trim() !== '';
+  const [pages, setPages] = useState(1);
+  const { shown: checks, more } = shownClosed(found, pages);
   const heading = useId();
   const commands = useOrderCommands();
   const pos = usePosContext();
@@ -33,7 +67,7 @@ export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => vo
   const mayReprint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
-  const reprint = (order: Order) => {
+  const reprint = (order: ClosedCheck) => {
     if (commands === null || busy !== null) return;
     setBusy(order.id);
     setNote({ bad: false, text: S.pos.floor.reprinting });
@@ -61,10 +95,49 @@ export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => vo
     <section className="pos-area" aria-labelledby={heading}>
       <div className="pos-area-head">
         <h3 id={heading}>{S.pos.floor.closedChecks}</h3>
-        <span>{S.pos.floor.closedChecksHint}</span>
+        <span data-testid="closed-count">
+          {all.length === 0
+            ? S.pos.floor.closedChecksHint
+            : S.pos.floor.closedChecksCount(all.length, capped)}
+        </span>
       </div>
+      {all.length > 0 && (
+        <div className="pos-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            value={query}
+            data-testid="closed-search"
+            placeholder={S.pos.floor.closedChecksSearch}
+            aria-label={S.pos.floor.closedChecksSearch}
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="search"
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPages(1);
+            }}
+          />
+          {query !== '' && (
+            <button
+              type="button"
+              className="pos-search-clear"
+              onClick={() => {
+                setQuery('');
+                setPages(1);
+              }}
+            >
+              <Icon name="close" />
+              <span className="pos-sr">{S.pos.menu.clearSearch}</span>
+            </button>
+          )}
+        </div>
+      )}
       {checks.length === 0 ? (
-        <p className="pos-detail-empty">{S.pos.floor.closedChecksEmpty}</p>
+        <p className="pos-detail-empty">
+          {all.length === 0 ? S.pos.floor.closedChecksEmpty : S.pos.floor.closedChecksNoMatch}
+        </p>
       ) : (
         <>
           {note !== null && (
@@ -96,9 +169,9 @@ export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => vo
                       {orderTitle(order)} <small className="pos-folio">{order.folio}</small>
                     </b>
                     <small>{closedText(order)}</small>
-                    {closedDue(order) !== null && (
+                    {order.totals.due > 0 && (
                       <small className="pos-card-owed" data-testid="closed-check-due">
-                        {S.pos.floor.closedDue(formatCentavos(closedDue(order)?.due ?? 0))}
+                        {S.pos.floor.closedDue(formatCentavos(order.totals.due))}
                       </small>
                     )}
                   </span>
@@ -123,6 +196,23 @@ export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => vo
               </li>
             ))}
           </ul>
+          {more > 0 && (
+            <div className="pos-closed-more">
+              <p className="pos-field-hint" data-testid="closed-more">
+                {S.pos.floor.closedChecksMore(checks.length, found.length, searching)}
+              </p>
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                data-testid="closed-show-more"
+                onClick={() => {
+                  setPages((page) => page + 1);
+                }}
+              >
+                {S.pos.floor.closedChecksShowMore(Math.min(CLOSED_SHOWN, more))}
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>

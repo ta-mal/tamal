@@ -1,6 +1,6 @@
 import { type KitchenLineView, minutesSince } from '../../../local/kitchenDocs';
 import type { ReadyTicketView } from '../../../local/kitchenListas';
-import { orderTitle } from '../orders';
+import { kitchenTitle } from '../orders';
 import { K } from './kitchenStrings';
 
 interface ListasPanelProps {
@@ -42,7 +42,7 @@ export function ListasPanel({
       ) : (
         <ol className="cocina-listas-list">
           {rows.map((row) => {
-            const title = orderTitle(row.order);
+            const title = kitchenTitle(row.order);
             const done = row.lines.filter((line) => line.done && !line.replaced && !line.voided);
             const apart = row.remake || done.length < 2 ? [] : done;
             return (

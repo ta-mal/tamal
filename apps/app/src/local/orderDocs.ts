@@ -11,7 +11,13 @@ import type {
   OrderLine,
   Totals,
 } from '@tamal/api-client';
-import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
+import {
+  computeOrder,
+  discountAmount,
+  lineGross,
+  MONEY_LIMITS,
+  orderDiscountBase,
+} from '@tamal/money';
 import { newDishCheck } from './activeCheck'; // #1737
 import { centerChecks } from './regroup'; // #2018
 import { allergyOf, sameAllergy } from './allergyDocs'; // #1547
@@ -1825,6 +1831,12 @@ export interface DiscountInput {
   /** The manager who allowed it and the proof of their PIN for this line (or order) and instant. */
   authorizedBy?: string | null;
   authorizationProof?: string | null;
+  /**
+   * TM-2111: a whole-bill percent on a manager's PIN only: the most it may take off, when it is
+   * not what the percent is worth on the bill now (a join's PIN widens the old cap by the dishes
+   * that come in, never by the ones it held back). Left out: the percent of the bill now.
+   */
+  cap?: Centavos;
 }
 
 /** The discount as the contract stores it, or the rule it breaks. */
@@ -1922,7 +1934,14 @@ export function discountLine(
   );
 }
 
-/** A percent or an amount off the whole order, shared across its dishes by the totals engine. */
+/**
+ * A percent or an amount off the whole order, shared across its dishes by the totals engine.
+ *
+ * TM-2111 (proposed, recommended default "tope-descuento", waiter loop r118): a percent a manager's
+ * PIN allows carries `cap`, what it takes off the dishes that count now, in centavos: the pesos the
+ * PIN sheet showed. Dishes rung later never take it past that; "Pedir PIN para ampliar" gives it
+ * again, with a new cap. A person who holds `pos.discount` gives it on their own name, uncapped.
+ */
 export function discountOrder(order: Order, input: DiscountInput, actor: Actor): Order {
   requireOpen(order);
   if (input.kind === 'courtesy') {
@@ -1930,7 +1949,12 @@ export function discountOrder(order: Order, input: DiscountInput, actor: Actor):
   }
   requireWhole(input);
   const at = later(order.changed_at?.discount, instantOf(actor.now));
-  const discount = discountOf(input, actor, at);
+  const given = discountOf(input, actor, at);
+  const worth = discountAmount(orderDiscountBase(order), given);
+  const discount: Discount =
+    given.kind === 'percent' && (input.authorizedBy ?? '') !== ''
+      ? { ...given, cap: input.cap === undefined || input.cap > worth ? worth : input.cap }
+      : given;
   return covered(
     order,
     saved(order, at, { discount, changed_at: { ...order.changed_at, discount: at } }),

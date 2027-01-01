@@ -7,10 +7,18 @@ import { useBusinessDate } from '../finance/businessDay';
 import { NEW_COUNT } from './ask';
 import { Count } from './Count';
 import { hasDraft } from './countDraft';
-import { IngredientSheet } from './IngredientSheet';
+import { IngredientPanel } from './IngredientPanel';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import { type InventoryAccess, Loading, type SectionProps } from './kit';
-import { countFindings, countNames, type Item, micro, qtyText, stockItems } from './rules';
+import {
+  countFindings,
+  countNames,
+  haveText,
+  type Item,
+  micro,
+  qtyText,
+  stockItems,
+} from './rules';
 
 const K = T.conteos;
 
@@ -67,6 +75,11 @@ export function Counts({ access, place, tabs, picker, asked }: SectionProps) {
   );
   const shown = counts.find((c) => c.id === chosen) ?? counts[0];
   const item = items.find((i) => i.id === open);
+  /** A count made in the panel is a newer one: the page stays on this. */
+  const openHere = (count: string) => (ingredient: string) => {
+    setChosen(count);
+    setOpen(ingredient);
+  };
   return (
     <>
       <header className="inv-top">
@@ -97,7 +110,7 @@ export function Counts({ access, place, tabs, picker, asked }: SectionProps) {
         </div>
       )}
       {shown !== undefined && (
-        <Found access={access} id={shown.id} items={items} onOpen={setOpen}>
+        <Found access={access} id={shown.id} items={items} onOpen={openHere(shown.id)}>
           {picker}
           <div className="field inv-when">
             <label htmlFor={when}>{K.ver}</label>
@@ -118,7 +131,7 @@ export function Counts({ access, place, tabs, picker, asked }: SectionProps) {
         </Found>
       )}
       {data !== null && item !== undefined && (
-        <IngredientSheet
+        <IngredientPanel
           access={access}
           place={place}
           item={item}
@@ -158,7 +171,7 @@ function Found({
   const rows = (list: NonNullable<typeof found>['over'], big: boolean) =>
     list.map(({ line, diff }) => {
       const unit = line.base_unit;
-      const text = (qty: string) => qtyText(micro(qty) ?? 0n, unit);
+      const text = (qty: string) => haveText(micro(qty) ?? 0n, unit);
       const size = qtyText(diff < 0n ? -diff : diff, unit);
       const item = items.find((i) => i.id === line.ingredient_id);
       const value = line.difference_value;
@@ -176,7 +189,10 @@ function Found({
                 {pesos(Math.abs(value))}
               </b>
             )}
-            <small>{diff < 0n ? T.contar.deMenos(size) : T.contar.deMas(size)}</small>
+            {/* from below zero, the difference would tell the figure that is not shown */}
+            {(micro(line.expected_qty) ?? 0n) >= 0n && (
+              <small>{diff < 0n ? T.contar.deMenos(size) : T.contar.deMas(size)}</small>
+            )}
           </span>
         </>
       );

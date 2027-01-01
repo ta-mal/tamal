@@ -1217,6 +1217,16 @@ tenant at a location they can see: the count list answers
 `difference_value` null to the kitchen, and the variance route answers `403` without
 `costing.read`.
 
+**A recipe someone else changed is not written over** (#2231). `POST /v1/recipes` takes an
+optional `recipe_version`: the `recipe_version` of the recipe the sender saw, 0 when the target
+had none. It is compared with the recipe in effect today, in the transaction that saves and under
+its locks, so of two saves over the same version only one goes in. Another version is `409
+version_conflict` and nothing is saved; the same recipe again writes nothing and answers the
+stored one, whatever the number says. Not sent: saved as before. An ingredient's price, and the
+recipe of a preparation the recipe uses, are not changes of this recipe. Limit: a draft over a
+confirmed recipe and a recipe that starts on a later day are not protected by the version, since
+it is compared with the recipe in effect today (no screen sends either).
+
 **Purchasing**
 
 | Method | Path | What it does | Needs |
@@ -1229,6 +1239,11 @@ tenant at a location they can see: the count list answers
 | PATCH | `/v1/purchases/{id}` | Edit a draft purchase | `purchasing.write` |
 | POST | `/v1/purchases/{id}/confirm` | Confirm a purchase | `purchasing.write` |
 | POST | `/v1/purchases/{id}/reverse` | Reverse a confirmed purchase | `purchasing.write` |
+| GET | `/v1/purchase-orders` | List purchase orders | `purchasing.read` |
+| POST | `/v1/purchase-orders` | Save a purchase order | `purchasing.write` |
+| GET | `/v1/purchase-orders/{id}` | Read a purchase order | `purchasing.read` |
+| POST | `/v1/purchase-orders/{id}/cancel` | Cancel what is pending of an order | `purchasing.write` |
+| POST | `/v1/purchase-orders/{id}/receipts` | Receive a delivery of an order | `purchasing.write` |
 | GET | `/v1/purchasing/capture-usage` | Photo captures used this month | `purchasing.read` |
 | GET | `/v1/purchasing/reorder-suggestions` | What to order, grouped by supplier | `purchasing.read` |
 | GET | `/v1/suppliers` | List suppliers | `purchasing.read` |
@@ -1236,6 +1251,27 @@ tenant at a location they can see: the count list answers
 | GET | `/v1/suppliers/{id}` | Read a supplier | `purchasing.read` |
 | PATCH | `/v1/suppliers/{id}` | Update a supplier | `purchasing.write` |
 | DELETE | `/v1/suppliers/{id}` | Archive a supplier | `purchasing.write` |
+
+Saving an invoice (`POST /v1/purchases/{id}/confirm`) can say what it is, and all of it is one
+transaction (TM-2232):
+
+- **`purchase_order`: a delivery of this order.** Its goods that the order asked for count as
+  received, in the base unit, also what is over (`extra_base`); the others only enter the stock. One
+  invoice is of one order. It carries the order's lines as the person saw them: when what came is
+  not that any more, or the order was cancelled or came whole, `409` and nothing is saved. An order
+  of another supplier, location or restaurant answers the same `404` as one that does not exist;
+  one that names no supplier can be of any invoice, and goes on naming none. Reversing the invoice makes what it brought pending again.
+- **`same_goods`: typed by hand before.** Only what the invoice brings is cancelled, each line whole
+  though the quantity is another. What it does not bring stays as it was (stock, price, day, order)
+  in a purchase of its own. One that does not stand any more is `409`:
+  another standing invoice took it, whole or in part, or somebody cancelled it. One of another
+  supplier is `422`. `GET /v1/purchases?deliveries_for={id}` lists what was typed of an order and
+  this invoice may be, whatever its date. Reversing the invoice does not bring back what was typed: its stock goes out, and an
+  order has it pending again.
+- Both together: a delivery of an order already counts for it, so `purchase_order` can only name
+  that same one (another is `422`). It links nothing: it makes a change of the order meanwhile a
+  `409`. An order the person saw cancelled is not named.
+- The same request again changes nothing. An invoice already saved without that order is `409`.
 
 **Costing**
 
@@ -1308,7 +1344,15 @@ moved with no price, and how many sold lines were not taken from stock. So is wh
 (TM-1377): the pesos of confirmed purchase lines with no ingredient, never subtracted (a purchase
 also recorded as an expense would count twice), and how many closed orders held for review add no
 sale and no cost. `tips` and
-`discounts` are memo lines. The dashboard's `net_profit` and `gross_margin_pct` are the
+`discounts` are memo lines. `data_since` (TM-2233) is the business day of a location's first sale,
+so a client can tell "no history yet" from "closed", which are both zeros. Its first expense or
+payroll says it only when it never sold; a recurring expense, waste or a count never do. A sale is one
+this statement counts: a paid bill of Tamal, or a day or dish with sales imported from Soft
+Restaurant; an open, held, left-out, cancelled or voids-only bill is not one. With several locations it
+is the day of the last one to start by `end`, among those the caller sees: one that starts later is
+left out, so a new location does not reach periods from before it. It is null when none had started by
+`end`, and absent from an older server. A client that compares two periods takes the later of their
+two dates, and does not compare when the older period starts before it. The dashboard's `net_profit` and `gross_margin_pct` are the
 statement's.
 
 Sales goals (v0.70.0, TM-1357): at most one per branch and weekday (`weekday` 1 = Monday ... 7 =
@@ -1351,8 +1395,8 @@ day, else the general `card_fee_pct`).
 Today's sales (v0.182.0, #1757, proposed, recommended default "ventas-hoy", waiter loop r36): `GET /v1/reports/sales` takes
 `start` and `end` together, or neither; one alone is `422 validation_error`. With neither, the days are the location's business
 day now: the server's clock in the location's time zone with its `business_day_cutoff` (the corte's boundary, so 1 a.m. is still
-the evening before), never a device's clock; the answer's `start` and `end` name it. For `hour` and `staff`, a caller who can
-see more than one location names one (`location_id`, else `422`). `group_by` `hour` and `staff` are worked out from the POS bills whose server-set
+the evening before), never a device's clock; the answer's `start` and `end` name it. For `hour`, `staff`, `item` and
+`payment_method`, a caller who sees several locations names one (`location_id`, else `422`). `group_by` `hour` and `staff` are worked out from the POS bills whose server-set
 `business_date` is in the days (`tamal_pos_core.day_sales`, held bills included, as on the corte): a closed bill that counts as
 a ticket is a sale of its `totals.total` (no tip). `hour`: one row per local hour a bill closed in, `key` `2026-12-27T23:00`,
 `label` `23:00`, in time order across midnight, no `tips`. `staff`: the bill's total split by who held the table at each payment
@@ -1360,10 +1404,20 @@ a ticket is a sale of its `totals.total` (no tip). `hour`: one row per local hou
 every standing payment of the days' bills to who held the table when it was taken; `key` the person's id, `label` the name; the
 biggest sale first. Rows carry no voids, and a person's row no discounts; the total carries both, and on a day one shift sold
 the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte's. Needs `reports.read`: a manager's PIN session
-reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers `hour` and `staff` for
-at most 7 days and refuses the other groupings with `422` until they are built.
+reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers these four groupings
+for at most 7 days (`day`, below, for more). A longer period or another grouping gets `422`.
+
+TM-2238 adds `group_by=day`, for at most 366 days (`422` past it), with the same permission and location rules. One row for
+every business date from `start` to `end`, days with nothing too, `key` and `label` the date (`2026-12-27`). A row is what
+the report of that day alone totals (`net_sales`, `tickets`, `discounts`, `tips`, `dish_refunds`, the same rules as below),
+with no voids. The total is the range's, as the other groupings', voids included. Up to 7 days the server reads what the
+other groupings read, so they agree. For a longer period it adds up in the database the bills that need no rule of their
+own and reads the documents of the others (merged ones, dish refunds, partial voids), all in one statement, so a push
+that lands meanwhile is all in or all out; it never reads the sales facts, so a bill those could not take counts all the
+same. A plain bill whose stored document is outside the contract is counted there, while the reports of up to 7 days
+leave it out and log it.
 Since TM-1859 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
-permission and location rule ("Lo más vendido hoy" on the tablet): one row per dish (`key` the menu item's id, `label` the
+permission and location rule. By default ("Lo más vendido hoy" on the tablet), one row per dish (`key` the menu item's id, `label` the
 name its latest line was sold under); `units` the units paid for on closed bills that count as tickets (a voided or replaced
 line, the units a courtesy freed, all of a bill a courtesy freed or that was left at $0.00 (#1854's close, a staff meal) and the units a dish refund the rule accepts gave back are
 out, as the corte counts them); `net_sales` the lines' `amounts.net` (their own discount and their share of the bill's out)
@@ -1380,6 +1434,24 @@ the server reads those older bills only for their refunds. `hour`: the local hou
 `tickets` 0, `net_sales` 0). `staff`: who held the table when the payment it gives back was taken (whom that payment's sale is
 credited to), else who held the bill when it closed; rows sort by `net_sales - dish_refunds`. The tip a refund gave back comes
 off the total's `tips` and that waiter's on the refund's day (the corte's `dish_refund_tips`), never below 0.
+
+TM-2237 adds `group_by=payment_method` and the optional query parameter `item_refunds_by_date=true` for `group_by=item`.
+Both follow the same `day_refunds` rule as hour and waiter above. For every row and total, subtract `dish_refunds` from
+`net_sales` once. A refund alone has zero sales and positive refunds. The amount returned excludes tips.
+
+- `payment_method` keys rows by payment method (the corte's Spanish labels). Each standing payment of a closed
+  ticket contributes its `amount`, excluding change and tips. Reversals and QR in review contribute nothing.
+  Payments count in time and id order up to the discounted bill total. `unpaid` ("Sin cobro") appears for a
+  shortfall or for a closed $0 bill (a courtesy) that no standing payment names: one ticket and $0.
+  `tickets` counts each bill once per method that a standing payment names, even when a late discount leaves that
+  payment no sale, and once in the total. A refund follows its `payment_id`.
+  `tips` includes standing payments of open bills too, less tips returned, floored at zero per method and independently
+  for the total, as for waiters.
+- `item` with the flag counts paid units sold in the requested business dates, less units from those sales returned
+  within the same dates. A refund of an earlier bill affects only `dish_refunds`, leaving the period's units intact.
+  The row keeps its sales before refunds. A refund alone has zero units and zero sales. The parts of one whole-bill refund
+  share one list of dishes. Amounts without a reliable dish (over the rule or only some payment parts in the period)
+  go under `unassigned` ("Sin platillo"). Omitting the flag preserves the tablet ranking and totals described above.
 
 Today's voids (#1970, note `changes/contract/TM-1970.md`, proposed, recommended default "anulaciones-del-dia", waiter loop r90): `GET /v1/reports/voids`
 takes `start` and `end` as `GET /v1/reports/sales` does (together or neither; neither is the location's business day now, by
@@ -1452,6 +1524,13 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    the lines still add up to the order. A discount for one check of a split is simply a line
    discount on its lines. "Earlier" is the order every merged document has: by `created_at`,
    then by `id` (section 5). A device must keep its lines in that order before it computes.
+   Since TM-2111 (proposed, recommended default "tope-descuento", waiter loop r118) a percent
+   with a `cap` (`Discount.cap`, centavos) takes the percent rounded half up once, then at most
+   the cap: `min(base, round(base x percent / 100), cap)`. A tablet sets it when a manager's PIN
+   allows a percent off the whole order: the percent of this base when the PIN was typed, the
+   pesos the PIN sheet showed. So a dish rung later never takes the discount past it, a dish taken
+   off lowers it under it, and a new PIN gives a new cap (vectors `percent_capped`,
+   `percent_under_cap`).
 6. **Line net** = gross - discounts. A line that does not count has net 0, no discount and
    no tax, and keeps its gross for the trail. A line counts unless it was voided (`void`) or
    another line replaced it (`superseded_by`, section 5.1 rule 10). Wherever these rules say
@@ -1630,7 +1709,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.166.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.166.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. Since TM-2184 (proposed): a line whose discount was ever written (it has one, or a clock) that charges the same as the line its `replaces_line_id` names (same `menu_item_id`, `qty` and gross) takes that line's `discount` and its clock when that clock is later, so a removal or a new discount on an old version reaches a carried one (section 5.7). |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -2328,6 +2407,15 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   to be stamped later than it (strict). A late event ends `permission_missing`,
   `identity_unverified` stays), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
+  Since TM-2111 (proposed, recommended default "tope-descuento") a percent on the whole order
+  that rests on a manager's PIN (`by` does not hold `pos.discount`) and has no `cap` (an older
+  tablet) is held too when it takes more now than it took on the dishes that counted at its `at`
+  (rung at or before it, not taken off or replaced by then; a dish whose own discount changed
+  after it counts as nothing then, so a dish discount added after the PIN holds the order too,
+  #2128): the PIN covered only those
+  (`tamal_pos_core.discount_cap`). A new PIN (a later `at`), or taking dishes off, ends the hold.
+  A capped percent never grows past its cap (section 4 rule 5): a device whose amounts took more
+  is stored and flagged `totals_mismatch`, never refused.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer; since v0.241.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
   at $0.00 with no payment), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
@@ -2780,7 +2868,9 @@ does (`tamal_pos_core.payment_shifts` is the same list). What a snapshot does no
 order with no payment into a shift of the location (a courtesy, a cancelled order, an order
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
-is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
+is carried (`shift_orders`), and since TM-1844 (proposed) those of the 6 business days before it too (a device keeps
+them 7 business days, so "Cuentas cerradas" finds a regular's last order; the read is the same location-scoped one by the device's
+token, so no one reads more than before, only more days); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
 The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since
 #1824 (proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
 shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
@@ -3591,7 +3681,9 @@ note, so a courtesy's reason cannot be edited after the proof. The message is
 discount's `at`, its `kind`, its value, its `reason_code` and its note (`discount_authorization_message`):
 a percent in its shortest form (`5.0000` is `5`, `012.50` is `12.5`), an amount in whole centavos, `-` for
 a courtesy (since v0.181.0, #1744, a courtesy with `qty` signs its `qty` as a whole number, `1`, so a proof
-for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
+for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`; since TM-2111,
+proposed, a percent with a `cap` signs `<percent>/<cap>`, the cap in whole centavos, `50/4500`, so a
+proof for $45.00 allows neither $150.00 nor no cap); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
 for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged
@@ -3612,6 +3704,16 @@ and the discount's `at` (the tablet gives the same kind, value, reason and note 
 line's `created_at`, with the manager's PIN). One that kept the old proof is `identity_unverified`, one
 with no authorizer from a person without `pos.discount` is `permission_missing`; stored, never refused.
 No `discount_removed` event is written: the old version keeps its discount, the new one the re-approval.
+Since TM-2184 (proposed, recommended default): a carried discount keeps the clock it had
+(`changed_at.discount`), so a device that had not heard of the change and takes the discount off
+the old version, or gives it another one with a manager's proof, with a later clock, wins: the
+server gives the version that counts the old version's discount and clock (section 5's table),
+whichever arrives first. This holds for a version whose discount was ever written (it has one,
+or a clock); one made with none and never given one stays so. A line discount the merge did not
+keep (it lost to its source's later one, or a copy pushed again lost to the server's later clock)
+is no act and raises nothing, and a carry is read from the versions as merged, so a version whose
+discount lost proves nothing for one built on it; the old version's `discount_removed` is the
+trail of the new one's removal too (#920).
 
 A discount or courtesy that is gone from the merged order, while the server held it, with no
 `discount_removed` event of that line (of the order, for the order's) whose `at` equals the removal's own
@@ -4358,7 +4460,8 @@ with `location_id` it keeps the prices, which are every location's.
   their payments name (`payment_shifts`), not the orders with no payment into a shift of the
   location that other devices closed or cancelled before it arrived (a courtesy, a cancelled
   order, an order paid only into another location's shift; since v0.97.0, #1507, only those of
-  an earlier business day: the day's closed orders are in `shift_orders`). Its own printed sum can lack their
+  an earlier business day: the day's closed orders are in `shift_orders`, and since TM-1844
+  (proposed), those of the 6 days before it too: only those older than 7 business days). Its own printed sum can lack their
   sales, courtesies, voids and cancellations, and their stray payments; the server's report
   (section 5.5) has them. Nor does it carry the shift open where an order first ended unpaid
   and was later reopened and paid (rule 1 sends it there by rule 2) when no payment names that
