@@ -96,14 +96,16 @@ describe('standingFloat with corrections (TM-2258)', () => {
     expect(standingFloat({ ...closed, float_corrections: [atClose] })).toBe(60000);
   });
 
-  it('judges no correction by a close dated before the opening (a reset clock)', () => {
+  it('lets no correction stand under a close dated before the opening (unusable instant)', () => {
+    // security review round 3, as the server's `float_fix.close_instant`: fail closed
     const one = fix('a', '2026-12-01T14:05:00-06:00', 50000);
     const reset = shiftWith({
       status: 'closed',
       close: closeAt('2026-12-01T13:00:00-06:00'),
       float_corrections: [one],
     });
-    expect(standingCorrection(reset)).toBe(one);
+    expect(standingCorrection(reset)).toBeNull();
+    expect(standingFloat(reset)).toBe(5000);
   });
 
   it("lets a resolution win over any correction (the office's clearance)", () => {

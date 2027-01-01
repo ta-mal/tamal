@@ -2217,9 +2217,15 @@ The details:
      `identity_unverified` and never counts. One dated before the opening less twice the clock
      skew tolerance (unless the opening itself is dated past the server's clock), or after the
      server's clock plus it, is stored flagged `clock_skew` and never counts. One dated after
-     the kept close's `at` never counts either, read from the document on every merge so any
-     order of arrival ends the same (the count was signed: the office clears the float), and
-     the shift is flagged `shift_closed` while it holds one. A
+     the kept close's `at` never counts either, nor any while the kept close is dated before
+     the opening, read from the document on every merge (the count was signed: the office
+     clears the float), and the shift is flagged `shift_closed` while it holds one. The server,
+     never the device's clock alone, decides whether a correction came after the count
+     (security review round 3): one new to the server once it holds a close for the shift,
+     whatever its `at`, or pushed with the first close when that close's `at` is before the
+     opening or past the server's clock plus the tolerance, is stored flagged `shift_closed`
+     and never counts. So a correction counts only if it reached the server before the close
+     or with it. A
      tablet offers no "Corregir" on a shift with a resolution. The shift is flagged
      `float_corrected` while its float comes from a correction, and with each flag one of its
      corrections carries; the report adds `float_correction` and

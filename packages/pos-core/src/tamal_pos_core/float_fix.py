@@ -2,11 +2,11 @@
 
 The shift's own `opening_float` is set once, at opening, and never changes. A correction is a
 fact of its own (`Shift.float_corrections`): added by id and never rewritten, so the server keeps
-the first it stored of an id, its flags too, and any order of arrival ends the same.
+the first it stored of an id, its flags too.
 
 The float that stands (`standing_float`): a person's resolution (the office's clearance wins, as
 before), else the latest correction with no flags and not dated after the kept close (by `at`,
-then id as text), else the shift's.
+then id as text; none while the kept close is dated before the opening), else the shift's.
 
 The server judges a correction once, when it first stores it (`judged`). It may stand only when
 its person may reopen (`pos.reopen`: a manager, an owner or an admin) and names no one, or when a
@@ -15,10 +15,16 @@ correction: `tamal_contracts.pin.float_correction_authorization_message`, over t
 tablet sent it, before #912 masks it); in both cases its person typed their PIN on the pushing
 device (`identity.all_proven`), inside the clock's tolerance (`clock_skew` otherwise). Anything
 else is stored with its own flags, the record of the attempt, and never stands; flags a device
-sends are ignored. Whether it came after the count is not judged at arrival: a correction dated
-after the kept close's `at` never stands, read from the document on every merge (review round 2),
-so any order of arrival ends the same. The shift's flags follow the list on every push
-(`shift_flags`: `shift_closed` while one is dated after the close); a close may be summed only
+sends are ignored. A correction dated after the kept close's `at` never stands, read from the
+document on every merge (review round 2), and none does while the close's own instant is unusable
+(dated before the opening). Security review round 3: the device's clock alone never decides
+whether one came after the count, so a correction new to the server once it holds a close, or
+pushed with a first close it cannot place in time, is stored flagged `shift_closed`
+(`closed_on_arrival`) and never stands. So a correction counts only when it reached the server
+before the close or with it; which of two devices' pushes arrived first then matters, and the
+office clears a float held that way. The shift's flags follow the list on every push
+(`shift_flags`: `shift_closed` while one is dated after the close, or any is held under a close
+dated before the opening, and each correction's own flags); a close may be summed only
 from a correction that stands (`standing_floats`).
 
 It is no cash movement: nothing here writes one. The tablet works the same float out by the same
@@ -48,17 +54,44 @@ def _order(correction: FloatCorrection) -> tuple[object, str]:
     return (correction.at, str(correction.id))
 
 
+NOTHING_COUNTS = dt.datetime.min.replace(tzinfo=dt.UTC)
+"""The instant of a close whose own is unusable: every correction is after it, so none counts."""
+
+
 def close_instant(opened_at: dt.datetime, close: ShiftClose | None) -> dt.datetime | None:
     """The instant a correction must not be later than (review round 2 of TM-2258): the close's
-    `at`. None with no close, or with a close dated before the opening (a reset clock, #296): its
-    instant is bogus, so it judges no correction."""
-    if close is None or close.at < opened_at:
+    `at`. None with no close. A close dated before the opening (a reset clock, #296, or one just
+    within the tolerance) has an unusable instant: `NOTHING_COUNTS`, so no correction counts
+    (security review round 3: fail closed; the office clears the float)."""
+    if close is None:
         return None
-    return close.at
+    return NOTHING_COUNTS if close.at < opened_at else close.at
 
 
 def _after(correction: FloatCorrection, before: dt.datetime | None) -> bool:
-    return before is not None and correction.at > before
+    if before is None:
+        return False
+    return before == NOTHING_COUNTS or correction.at > before
+
+
+def closed_on_arrival(
+    stored: Shift | None, pushed_close: ShiftClose | None, opened_at: dt.datetime, ctx: PushContext
+) -> bool:
+    """Whether a correction new to the server in this push comes too late to count (security
+    review round 3 of TM-2258; CLAUDE.md: a time window is enforced by the server, never by the
+    device's clock alone): the server already holds a close for the shift, whatever the
+    correction's device time; or this push brings the first close and its instant is unusable
+    (dated before the opening, or past the server's clock by more than the tolerance). Such a
+    correction is stored flagged `shift_closed` and never counts. A correction the server held
+    before any close arrived is judged by the document rule alone (`standing_correction`)."""
+    if stored is not None and stored.close is not None:
+        return True
+    if pushed_close is None:
+        return False
+    if pushed_close.at < opened_at:
+        return True
+    limit = ctx.clock_skew_tolerance
+    return ctx.received_at is not None and pushed_close.at > ctx.received_at + limit
 
 
 def _counts(correction: FloatCorrection, before: dt.datetime | None) -> bool:
@@ -69,8 +102,9 @@ def _counts(correction: FloatCorrection, before: dt.datetime | None) -> bool:
 
 def standing_correction(shift: Shift) -> FloatCorrection | None:
     """The correction the float comes from: none while a resolution stands, else the latest one
-    with no flags and not dated after the kept close, by `at` and then id as text. Read from the
-    document, so any order of arrival ends the same."""
+    with no flags and not dated after the kept close, by `at` and then id as text; none while the
+    kept close is dated before the opening (`close_instant`). Read from the document; a
+    correction that came too late carries its own `shift_closed` (`closed_on_arrival`)."""
     if shift.resolution is not None:
         return None
     before = close_instant(shift.opened_at, shift.close)
@@ -89,8 +123,8 @@ def _timing_flags(
     """`clock_skew`: made long before the opening (twice the tolerance: two tablets each within it
     can be that far apart, as #1092), unless the opening itself is dated past the server's clock
     (then its clock is the wrong one, as `merge._before`), or after the server's clock (by more
-    than the tolerance). Whether it is after the close is read from the document instead
-    (`standing_correction`), never judged at arrival."""
+    than the tolerance). Whether it is after the close is judged apart: from the document
+    (`standing_correction`) and, by the server's clock, at arrival (`closed_on_arrival`)."""
     flags: set[SyncFlag] = set()
     at = correction.at
     tolerance = ctx.clock_skew_tolerance
@@ -109,12 +143,17 @@ def correction_flags(
     unproven: Callable[[list[Act]], bool],
     typed: FloatCorrection | None = None,
     opened_at: dt.datetime | None = None,
+    *,
+    closed: bool = False,
 ) -> list[SyncFlag]:
     """The flags a new correction is stored with (empty: it may stand). `unproven` is the merge's
     identity check (`merge._unproven` with the push's context); `typed` the correction as the
     device sent it, when `correction` is its masked copy (#912); `opened_at` the kept opening's,
-    which bounds it in time with the server's clock (None: nothing does, a test of the rest)."""
+    which bounds it in time with the server's clock (None: nothing does, a test of the rest);
+    `closed`: it came too late to count (`closed_on_arrival`), so `shift_closed`."""
     flags = set() if opened_at is None else _timing_flags(correction, opened_at, ctx)
+    if closed:
+        flags.add(SyncFlag.shift_closed)
     # TODO: #2268 a manager's own correction rides on her PIN session alone, with no proof of it
     approver = correction.authorized_by
     if not _may(ctx, correction.by if approver is None else approver):
@@ -163,7 +202,8 @@ def shift_flags(shift: Shift) -> set[SyncFlag]:
     """What the corrections say of the shift, worked out from the document on every push:
     `float_corrected` when the float that stands comes from a correction (never while a
     resolution stands: the office's clearance wins), `shift_closed` while one is dated after the
-    kept close (the office clears the float), and each flag any of them carries."""
+    kept close or any is held under a close dated before the opening (the office clears the
+    float), and each flag any of them carries (`shift_closed` too, when it came too late)."""
     found: set[SyncFlag] = set()
     before = close_instant(shift.opened_at, shift.close)
     for correction in shift.float_corrections:

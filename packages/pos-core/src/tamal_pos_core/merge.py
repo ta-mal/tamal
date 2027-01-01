@@ -78,6 +78,7 @@ from tamal_pos_core.flags import (
 )
 from tamal_pos_core.float_fix import (
     close_instant,
+    closed_on_arrival,
     correction_flags,
     judged,
     standing_floats,
@@ -906,8 +907,11 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     # stored, each new one is judged here, once, with the pushing device's sessions and proofs.
     # Judged before the close below, which may be summed only from a correction that stands.
     # Review: one off the clock never stands. Review round 2: one dated after the kept close
-    # never stands either, but that is read from the document on every merge
-    # (`float_fix.standing_correction`), never frozen in its flags at arrival.
+    # never stands either, read from the document on every merge
+    # (`float_fix.standing_correction`). Security round 3: one new to the server once it holds
+    # a close, or pushed with a first close it cannot place in time, is flagged `shift_closed`
+    # at arrival, whatever its device time (`float_fix.closed_on_arrival`).
+    late = closed_on_arrival(stored, pushed.close, opened_at, ctx)
     fixes, over_cap = judged(
         [] if stored is None else stored.float_corrections,
         pushed.float_corrections,
@@ -918,6 +922,7 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
             lambda acts: _unproven(acts, ctx),
             typed_fixes.get(fix.id),
             opened_at,
+            closed=late,
         ),
     )
     if over_cap:

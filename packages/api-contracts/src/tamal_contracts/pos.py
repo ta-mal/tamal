@@ -1388,12 +1388,16 @@ class FloatCorrection(Model):
         "`identity_unverified`: no PIN session of `by` on the pushing device, or a proof that "
         "does not check; `clock_skew`: `at` is before the shift's `opened_at` less twice the "
         "clock skew tolerance (unless the opening itself is dated past the server's clock), or "
-        "after the server's clock plus the tolerance. A flagged correction is kept as the record "
-        "of the attempt and never stands. A manager named with no proof, or a proof with no "
-        "manager, is stored and flagged the same way, never refused. Read from the document, "
-        "not stored here: a correction dated after the kept close's `at` never stands either "
-        "(the count was signed; the office clears such a float), and the shift is flagged "
-        "`shift_closed` while it holds one, whatever the order of arrival.",
+        "after the server's clock plus the tolerance; `shift_closed`: the server already held a "
+        "close for the shift when the correction first arrived, whatever its `at`, or it came "
+        "with the first close and that close's `at` is before `opened_at` or after the server's "
+        "clock plus the tolerance (the server, never the device's clock alone, decides whether "
+        "it came after the count). A flagged correction is kept as the record of the attempt and "
+        "never stands. A manager named with no proof, or a proof with no manager, is stored and "
+        "flagged the same way, never refused. Read from the document, not stored here: a "
+        "correction dated after the kept close's `at` never stands either, nor any while the "
+        "kept close is dated before `opened_at` (the count was signed; the office clears such a "
+        "float), and the shift is flagged `shift_closed` while it holds one.",
     )
 
 

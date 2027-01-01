@@ -411,22 +411,17 @@ def _both_orders(correction_at: float) -> list[tuple[p.Shift, p.ShiftReport]]:
     return ends
 
 
-def test_a_correction_and_the_close_end_the_same_in_either_order() -> None:
-    # review round 2: the rule is read from the document on every merge, never frozen at arrival
-    for correction_at in (300, 650):  # before the close (14:05), after it (14:10:50)
-        (first, first_report), (second, second_report) = _both_orders(correction_at)
-        assert first.model_dump(exclude={"received"}) == second.model_dump(exclude={"received"})
-        arrival = {"shift": {"received"}}  # the report carries the shift, `received` too
-        assert first_report.model_dump(exclude=arrival) == second_report.model_dump(exclude=arrival)
-        assert [c.flags for c in first.float_corrections] == [[]]  # no arrival-time flag
-
-
-def test_an_honest_correct_then_close_stands_in_either_order() -> None:
-    for doc, report in _both_orders(300):
-        assert standing_float(doc) == RIGHT and report.opening_float == RIGHT
-        assert report.float_correction == doc.float_corrections[0]
-        assert SyncFlag.float_corrected in doc.flags
-        assert SyncFlag.shift_closed not in doc.flags
+def test_a_correction_dated_before_the_close_counts_only_if_it_reached_the_server_first() -> None:
+    # security review round 3: the device's clock alone never places it before the count, so
+    # one pushed once the server holds the close is flagged `shift_closed`, whatever its time
+    (first, first_report), (second, second_report) = _both_orders(300)  # 14:05
+    assert standing_float(first) == RIGHT and first_report.opening_float == RIGHT
+    assert first_report.float_correction == first.float_corrections[0]
+    assert SyncFlag.float_corrected in first.flags and SyncFlag.shift_closed not in first.flags
+    assert second.float_corrections[0].flags == [SyncFlag.shift_closed]
+    assert standing_float(second) == TYPED and second_report.opening_float == TYPED
+    assert SyncFlag.shift_closed in second.flags
+    assert SyncFlag.float_corrected not in second.flags
 
 
 def test_a_correction_dated_after_the_close_never_counts_in_either_order() -> None:
@@ -455,17 +450,17 @@ def test_a_close_summed_from_a_correction_dated_after_it_is_a_foreign_float() ->
     assert SyncFlag.totals_mismatch not in one.flags
 
 
-def test_a_reset_clock_close_gives_no_instant_to_judge_corrections_by() -> None:
+def test_a_reset_clock_close_lets_no_correction_count() -> None:
     # a close dated long before the opening (a reset clock, #296) is kept flagged with none held;
-    # a correction after its bogus instant is no correction after the count
+    # security review round 3: its instant is unusable, so no correction counts (fail closed)
     tolerance = ctx(3).clock_skew_tolerance.total_seconds()
     reset = _close_from(TYPED, TYPED, t=-3 * tolerance)
     doc = merged(opened(), fixed(fix(1), close=reset), ctx(3))
     assert doc.close == reset and SyncFlag.clock_skew in doc.flags
-    assert doc.float_corrections[0].flags == [] and standing_float(doc) == RIGHT
-    assert SyncFlag.shift_closed not in doc.flags
+    assert doc.float_corrections[0].flags == [SyncFlag.shift_closed]
+    assert standing_float(doc) == TYPED and SyncFlag.shift_closed in doc.flags
     later = merged(merged(opened(), fixed(close=reset), ctx(3)), fixed(fix(1), t=200), ctx(4))
-    assert standing_float(later) == RIGHT and SyncFlag.shift_closed not in later.flags
+    assert standing_float(later) == TYPED and SyncFlag.shift_closed in later.flags
 
 
 def test_a_new_correction_long_before_the_opening_is_clock_skew() -> None:
