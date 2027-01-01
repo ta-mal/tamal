@@ -1,0 +1,69 @@
+{
+  "about": "TM-2116 (proposed, recommended default \"recibe-en-pantalla\", waiter loop r119): whether a send to a station with no printer on the tablet counts as reached on a Cocina screen. Read by packages/pos-core/tests/test_station_screen_2116.py (tamal_pos_core.station_screen) and apps/app/src/local/stationScreens.vectors.test.ts (the tablet), so both judge alike. `on`: the station's `receives_on_screen`. `seen_ago_s`: how many seconds before `now` (server time) the server last answered a pull of a Cocina screen showing that station; null: never. `online`: the tablet reaches the server, so the send goes up and the screen gets it on its next pull. Reached only when all three hold and the screen was seen less than 120 s ago; otherwise the waiter gets #1130's \"avísale a cocina a mano\".",
+  "now": "2026-12-29T20:00:00+00:00",
+  "cases": [
+    {
+      "name": "setting on and a screen seen a moment ago: reached",
+      "on": true,
+      "seen_ago_s": 5,
+      "online": true,
+      "expect": true
+    },
+    {
+      "name": "setting on and a screen seen 119 s ago: still reached",
+      "on": true,
+      "seen_ago_s": 119,
+      "online": true,
+      "expect": true
+    },
+    {
+      "name": "setting on and no screen for exactly 2 minutes: warning",
+      "on": true,
+      "seen_ago_s": 120,
+      "online": true,
+      "expect": false
+    },
+    {
+      "name": "setting on and no screen for 10 minutes: warning",
+      "on": true,
+      "seen_ago_s": 600,
+      "online": true,
+      "expect": false
+    },
+    {
+      "name": "setting on and never a screen: warning",
+      "on": true,
+      "seen_ago_s": null,
+      "online": true,
+      "expect": false
+    },
+    {
+      "name": "setting on, a screen seen, but the tablet is offline: warning",
+      "on": true,
+      "seen_ago_s": 5,
+      "online": false,
+      "expect": false
+    },
+    {
+      "name": "setting off and a screen seen: today's flow, warning",
+      "on": false,
+      "seen_ago_s": 5,
+      "online": true,
+      "expect": false
+    },
+    {
+      "name": "setting off and no screen: today's flow, warning",
+      "on": false,
+      "seen_ago_s": null,
+      "online": true,
+      "expect": false
+    },
+    {
+      "name": "a screen seen after now (clocks a hair apart): reached",
+      "on": true,
+      "seen_ago_s": -2,
+      "online": true,
+      "expect": true
+    }
+  ]
+}

@@ -48,6 +48,28 @@ describe('printing the corte', () => {
     expect(seen[1]?.ticket.copy).toBe(true);
   });
 
+  it('a past corte (#2000) comes out marked REIMPRESIÓN on its first press, drawer shut', async () => {
+    const { seen, queue } = setup();
+    const again = () =>
+      printShiftReport(queue, {
+        shiftId: 'sh-1',
+        report: SAMPLE_SHIFT_REPORT,
+        context: SAMPLE_CONTEXT,
+        nowIso: '2026-12-14T18:00:00Z',
+        reprint: true,
+      });
+    expect(again()).toBe('copy');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen[0]?.ticket.copy).toBe(true);
+    expect(seen[0]?.ticket.openDrawer).toBeFalsy();
+    // held as a copy, so the job list marks it and Caja's own corte never takes it for the original
+    expect(queue.jobs()[0]?.copy).toBe(true);
+    expect(again()).toBe('copy');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.ticket.copy).toBe(true);
+  });
+
   it('a corte printed, discarded and asked for again is a new job, never the old id', async () => {
     const { seen, queue, press } = setup();
     press();
