@@ -2866,7 +2866,9 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #1019): shown while the close is still going to the server.
       recountSending: 'Enviando el cierre al servidor. En cuanto llegue podrás volver a contar.',
       // DECISION (proposed, recommended default, 2026-12-28, #1970, waiter loop r90): the button
-      // only shows the last corte again (its own "Volver a contar el cajón" recounts)
+      // only shows the last corte again (its own "Volver a contar el cajón" recounts). #2000's
+      // "Corregir conteo del último turno" gave way to it at the merge; reading or reprinting an
+      // older corte is "Ver cortes anteriores"
       recountLast: 'Ver el corte del último turno',
       // #1028 (proposed): why the button above is missing while the last shift is held
       lastHeld:

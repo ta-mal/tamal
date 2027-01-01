@@ -10,6 +10,8 @@ import { ReportsHome } from './reports/ReportsHome';
 import { InventoryHome } from './inventory/InventoryHome';
 import { accessOf, type InventoryAccess } from './inventory/kit';
 import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletErp';
+import { PastCortes } from '../pos/cash/PastCortes';
+import { mayOpenPastCortes as canReadPastCortes } from '../pos/cash/pastCorteRules';
 
 const noop = () => undefined;
 
@@ -87,6 +89,17 @@ export default function ErpModule(props: ModuleScreenProps) {
     const note = <ReportsOnTablet onToday={props.toModule?.('today')} />;
     for (const section of props.sections) built[section.id] = note;
   }
+  // #2000 (proposed, "cortes-anteriores"): on a PIN tablet, Turnos de caja is Caja's "Cortes
+  // anteriores" (the server decides whose: a manager's every closed shift of the location)
+  // An account session keeps Reportes' own Turnos de caja (ReportsHome, #2216).
+  const pinCortes =
+    admin === null &&
+    tablet !== null &&
+    props.moduleId === 'reports' &&
+    canReadPastCortes(tablet.permissions);
+  if (pinCortes) {
+    built.shifts = <PastCortes />;
+  }
   if (stock !== null && props.moduleId === 'alerts') {
     built.inbox = (
       <AlertsHome
@@ -113,7 +126,15 @@ export default function ErpModule(props: ModuleScreenProps) {
         'sales',
         'shifts',
       ]}
-      bare={['costing', 'finance', 'inventory', 'alerts', 'reports']}
+      bare={[
+        'costing',
+        'finance',
+        'inventory',
+        'alerts',
+        // TODO: #2022 a click-through test of Reportes > Turnos de caja on a PIN tablet
+        // the section list stays when Turnos de caja holds the cortes (#2000)
+        ...(pinCortes ? [] : ['reports' as const]),
+      ]}
     />
   );
 }
