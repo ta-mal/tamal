@@ -155,7 +155,11 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
   table whose dish nobody sent reads "sin enviar · 28 min" in the clock's place, amber at the
   same mark, so the quietest delay is not invisible. A dish held on purpose ("En espera") does
-  not count.
+  not count toward these waits or the kitchen's, but it has an age of its own (TM-2169, proposed,
+  recommended default (waiter loop r133), "en-espera-edad"): the tile reads "1 en espera · 12 min",
+  counted from when the rest of that order was sent; it turns amber once every sent dish of that
+  order is Listo or served, and then a chip "Mandar 1 en espera" sends the held dishes to Cocina
+  in one tap.
 - **The kitchen's pace (manager only; proposed, recommended default, waiter loop r72, #1915).**
   The first chip of that strip reads "Cocina: 3 atrasadas · prom. 14 min", red while any open
   ticket of a kitchen station is "atrasada" (sent 10 minutes ago or more, the tiles' mark), "Cocina:
@@ -424,7 +428,9 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   held lines; with only held lines left it reads "Enviar en espera (2)" and sends them (from
   Mesas: the table, then that button, 2 taps). Leaving asks only about lines not on hold, so a
   table with only held lines asks nothing. The tile says "2 en espera" in the warning colour
-  beside any "sin enviar". Every count on the tile and on the buttons counts plates, the sum of
+  beside any "sin enviar"; once something of the order was sent it adds the age, "2 en espera ·
+  12 min", amber when the sent dishes are all Listo, with the chip "Mandar 2 en espera" (§3,
+  TM-2169). Every count on the tile and on the buttons counts plates, the sum of
   quantities, never lines ("3 × Taco" is 3 in "sin enviar", "en espera", "listos" and
   "Enviar (N)", #1726, proposed, recommended default "contar-platos"); a dish by weight, or a
   quantity written with decimals such as 0.5 kg, is one plate. The kitchen's "2 de 3 listos" (#1712) counts only dishes already
@@ -555,6 +561,20 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   3 taps + PIN, one PIN; Cancelar leaves the dish and its discount as they were. A person who may
   discount saves on their own name, no PIN.
 - **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
+  **A percent a manager's PIN allows is capped at the pesos shown** (design addition, proposed,
+  recommended default "tope-descuento", waiter loop r118, TM-2111, 2026-12-29): the PIN sheet's
+  preview says the pesos and that they are on the bill as it is now, **"50 % = $45.00 sobre lo
+  pedido ahora · quedaría en $45.00"**, and the manager signs those pesos. A dish rung later never
+  takes the discount past them: the foot keeps **"Descuento −$45.00"** (the discount is always
+  said in pesos there) and adds **"Descuento hasta $45.00 · Pedir PIN para ampliar"**. That one
+  tap opens the same sheet with the percent and the reason already chosen, so the manager's PIN
+  is the only step left, and the discount is given again at what the percent is worth now
+  ("50 % = $150.00 sobre lo pedido ahora"). A dish taken off lowers the discount under the cap.
+  A person who holds `pos.discount` gives a percent on their own name with no cap, and it grows
+  with the bill, as before. An amount off the bill never grows. The manager's PIN that allows a
+  join into the bill (#2001) widens the cap by the percent of the dishes that come in, as the
+  join sheet says, never by dishes the cap held back. The server holds the cap too:
+  a sale whose discount went past it is stored, never refused, and flagged for the manager.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet
   "Rehacer Gringa" says "Se manda otra vez a cocina. El precio no cambia.", offers the dish's
@@ -765,6 +785,11 @@ a chip **Elegir los 3** ticks them all. Laura: Agotar, "aguacate", Elegir los 3,
 search: "Ningún platillo ni ingrediente se llama “x”.". Each dish is still its own sold-out fact, so
 nothing changes for the waiters' tablets.
 
+**The sheet opens on the screen's own station** (TM-2191, waiter loop r139, proposed, recommended
+default; design addition). Agotar opens on the first category that has a dish for the station on
+screen (Barra opens on Bebidas, Cocina on Tacos), and on today's first category when the station
+has none; the other categories stay one tap away and the search still covers the whole menu.
+
 **The morning notice** (#1740, proposed, recommended default "agotados-de-ayer"; design
 addition). The first time a manager (whoever holds `pos.sold_out`) opens **Mesas** in a business
 day and some "por hoy" dish came back, one quiet line sits over the floor (no modal, the tables
@@ -888,6 +913,19 @@ caja de Beto.", "Fondo de caja" and **Abrir turno**; untapped, the bills stay an
 can be charged, so every method shows "Caja cerrada. Abre el turno para cobrar." with the float
 field at once, and the method's fields and **Cobrar** wait for the opening. Entry in
 `docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
+
+Design addition (#2206 "dividir-sigue", waiter loop r142, proposed, recommended default; not in
+the approved design): every **Entre N** chip shows what it charges on a small second line
+(`Entre 3 $33.34`), as the tip chips do. A table of 5 to 9 guests also gets **Entre 5** to
+**Entre 9**, and before anyone pays the guest count's chip is marked with a ring, never chosen.
+Once a guest paid one share, the sheet remembers the divisor: it opens on **Faltan 2 de 3
+personas · $33.33 c/u**, already chosen, on its own row above the chips (the last guest: **Falta
+1 de 3 personas · $33.33**), so "Entre 3" tapped again no longer charges a third of the rest by
+habit ($22.22). The split is read from the check's payments (each one share of the total by the
+same N), so it holds after a reload or a payment on another tablet; a typed amount that is no
+share or a dish added drops it and the sheet is as before, and a reversed payment simply stops
+counting. "c/u" only when the shares left are equal, else "la siguiente $25.01". The shares add
+up exactly to the bill ($33.34 + $33.33 + $33.33). Entry `docs/decisions/entries/pos-sync/TM-2206.md`.
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
@@ -1096,6 +1134,11 @@ Wi-Fi message; on it with no answer from the printer gives the tablet's printer 
    scrolled: Dividir el pago sits above the tip; the tip row scrolls sideways to **Otra**.
 
 Extras, notes and the PIN pad are bottom sheets on the phone; anchored sheets on the tablet.
+
+A dish's name is at most two rows on a phone's menu tile and in a tablet's order list (#1191); a
+name too long for them is cut in the middle ("Quesadilla de flor de … (chica)"), so its end
+stays in sight, and the full name stays for a screen reader. On a phone's tile the count badge
+sits beside the price, never over the name (TM-2207, proposed, recommended default, waiter loop r143).
 
 ## 8. Components
 

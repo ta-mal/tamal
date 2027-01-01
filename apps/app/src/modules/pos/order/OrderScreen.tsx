@@ -71,6 +71,7 @@ import { releasedOn, releasedOverALine, undoDishes } from '../../../local/releas
 import { orderTitle } from '../orders';
 import type { ReleasedNotice } from '../ReleasedToast';
 import { AddedToast, type AddedNotice } from './AddedToast';
+import { JoinedToast, type JoinedNotice } from './JoinedToast';
 import { checkPickable, newDishCheck, seatHome } from '../../../local/activeCheck';
 import { rowWhere } from './checkNames';
 import { repeatNotice } from './rounds';
@@ -219,13 +220,21 @@ export function OrderScreen({
   const { catalog } = useLocalCatalog();
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
+  const [joined, setJoined] = useState<JoinedNotice | null>(null);
+  const clearJoined = useCallback(() => {
+    setJoined(null);
+  }, []);
   const [paying, setPaying] = useState(target.pay === true);
   const [splitting, setSplitting] = useState(target.split === true);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
   // #1597: the sent dish being remade.
   const [remaking, setRemaking] = useState<OrderLine | null>(null);
   // #169: the dish (or null: the whole order) the discount sheet is open on.
-  const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
+  // TM-2111: `widen`, "Pedir PIN para ampliar" on a whole-bill percent held at its pesos.
+  const [discounting, setDiscounting] = useState<{
+    line: OrderLine | null;
+    widen?: boolean;
+  } | null>(null);
   const [reopening, setReopening] = useState(false);
   // TM-1844: "Pedir lo mismo" is choosing the table the closed bill's dishes go to.
   const [orderingSame, setOrderingSame] = useState(false);
@@ -1496,6 +1505,12 @@ export function OrderScreen({
       }
     />
   );
+  // TM-2111: "Pedir PIN para ampliar" opens the sheet on the bill's own percent and reason.
+  const billOff = order?.discount;
+  const widening =
+    discounting?.widen === true && billOff?.kind === 'percent' && billOff.percent != null
+      ? { percent: String(Number(billOff.percent)), reasonCode: billOff.reason_code }
+      : null;
   return (
     <div className="pos-order">
       {header}
@@ -1712,6 +1727,13 @@ export function OrderScreen({
           onDiscount={(line) => {
             setDiscounting({ line });
           }}
+          {...(canSell && order?.status === 'open'
+            ? {
+                onWidenDiscount: () => {
+                  setDiscounting({ line: null, widen: true });
+                },
+              }
+            : {})}
           onRemoveDiscount={(line) => {
             void actions.removeDiscount(line);
           }}
@@ -1873,6 +1895,8 @@ export function OrderScreen({
             // The screen follows the dishes: the bill that stays has them now (this one, when it
             // had a payment and the other joined into it, #1996).
             setOrderId(target.id);
+            // TM-2197: a join has no Deshacer, and the toast says so.
+            setJoined({ from: orderTitle(source), to: orderTitle(target) });
           }}
         />
       )}
@@ -1886,14 +1910,17 @@ export function OrderScreen({
             discounting.line === null ? null : totalWith(order, discounting.line.id, value)
           }
           canGive={hasPermission(pos.permissions, 'pos.discount')}
+          initial={widening}
           authority={pos.authority}
           reasons={voidInfo.discountReasons}
           onClose={() => {
             setDiscounting(null);
           }}
           onConfirm={async (input) => {
+            // TM-2111: asked again with the same percent, reason and note, at what it is worth now
+            const note = widening === null ? {} : { note: order.discount?.note ?? null };
             await (discounting.line === null
-              ? actions.discountOrder(input)
+              ? actions.discountOrder({ ...input, ...note })
               : actions.discountLine(discounting.line, input));
             setDiscounting(null);
           }}
@@ -2070,6 +2097,7 @@ export function OrderScreen({
           setSheet(null);
         }}
       />
+      <JoinedToast notice={joined} onGone={clearJoined} />
       <AddedToast
         // Gone with its line: once it is sent (or taken off), "Otro extra" has nothing to change.
         notice={
