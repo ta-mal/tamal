@@ -34,6 +34,7 @@ import {
   type Form,
   guestShares,
   isGuestShare,
+  partPaid,
   presetTip,
   readDraft,
   switchMethod,
@@ -455,8 +456,9 @@ function PayForm({
   // grows into the whole due on its own (`followTarget`).
   const isShare = memory !== null;
   const filled = useRef<Filled | null>({ amount: target, share: isShare });
-  // #2259 (skeptic R1): the share chip tapped ("Entre N", "Faltan 2 de 3"): that amount tips itself.
-  const [tappedShare, setTappedShare] = useState<number | null>(null);
+  // #2259 (skeptic R1): the share chip tapped ("Entre N", "Faltan 2 de 3"), and on which check:
+  // that amount tips itself while that check is the one open.
+  const [tappedShare, setTappedShare] = useState<{ checkId: string; amount: number } | null>(null);
   // #1888: an order named for a delivery app opens on that app, any other on Efectivo
   const [form, setForm] = useState<Form>(() => firstForm(order, target));
   // TODO: #2209 test this wiring in the sheet (another tablet pays, a dish is added while open).
@@ -521,9 +523,8 @@ function PayForm({
     total: check.totals.total,
     tipped: check.totals.tip,
     shares: guestShares({
-      tapped: tappedShare,
+      tapped: tappedShare?.checkId === check.id ? tappedShare.amount : null,
       remembered: memory?.next ?? null,
-      tipped: check.totals.tip,
     }),
   };
   const offered = terminalsInUse(terminalList ?? [], order.business_date);
@@ -541,9 +542,7 @@ function PayForm({
   const chargedNow =
     amount !== null && amount >= 1 && amount <= check.totals.due ? amount : check.totals.due;
   // #2259: the chips are of the whole bill while this payment is not all of it: said under them.
-  const tipOfWhole =
-    !isGuestShare(chargedNow, checkDue) &&
-    (chargedNow !== check.totals.total || check.totals.tip > 0);
+  const tipOfWhole = partPaid(checkDue) && !isGuestShare(chargedNow, checkDue);
   // The bills follow what is charged (amount plus tip), also while the cash typed is too short.
   const charge = readDraft({ ...form, tenderedText: '' }, checkDue, inUse);
   const need = charge.ok ? charge.charged : (amount ?? 0);
@@ -891,7 +890,7 @@ function PayForm({
                 aria-pressed={amount === memory.next}
                 onClick={() => {
                   filled.current = { amount: memory.next, share: true };
-                  setTappedShare(memory.next);
+                  setTappedShare({ checkId: check.id, amount: memory.next });
                   set({ amountText: pesosText(memory.next) });
                 }}
               >
@@ -905,7 +904,7 @@ function PayForm({
                 className={`pos-chip pos-divide-part${parts === suggested ? ' is-suggested' : ''}`}
                 onClick={() => {
                   const share = firstShare(check.totals.due, parts);
-                  setTappedShare(share);
+                  setTappedShare({ checkId: check.id, amount: share });
                   set({ amountText: pesosText(share) });
                 }}
               >

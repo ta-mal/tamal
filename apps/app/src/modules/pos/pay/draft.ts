@@ -113,43 +113,46 @@ export function isGuestShare(amount: number, check: CheckDue): boolean {
 }
 
 /**
- * #2259 (skeptic R1): the amounts that count as one guest's share, so a preset tips that share.
- * Only a share the cashier tapped ("Entre N", or "Faltan 2 de 3 personas") counts, and the share a
- * remembered split offers once the check carries a tip (its guests are tipping their shares). An
- * amount that merely equals a share does not: $130.00 typed as cash of $260.00 is no guest's half,
- * so the card's 15 % on the rest is still $39.00.
+ * #2259: the amounts that count as one guest's share, so a preset tips that share: the share chip
+ * the cashier tapped ("Entre N", skeptic R1: an amount that merely equals one is no share), and
+ * the share a remembered split offers, which the sheet shows as chosen (TM-2206; skeptic R2: the
+ * tip follows what the sheet shows).
  */
+// TODO: #2265 count a remembered share only when its payments were marked as shares.
 export function guestShares(facts: {
-  /** The share chip tapped in this sheet, or null. */
+  /** The share chip tapped in this sheet for this check, or null. */
   tapped: number | null;
   /** The next share of the split the payments show (`rememberedSplit`), or null. */
   remembered: number | null;
-  /** The tips already on the check. */
-  tipped: number;
 }): number[] {
   const shares: number[] = [];
   if (facts.tapped !== null) shares.push(facts.tapped);
-  if (facts.remembered !== null && facts.tipped > 0) shares.push(facts.remembered);
+  if (facts.remembered !== null) shares.push(facts.remembered);
   return shares;
 }
 
+/** #2259: whether a part of the check is paid already, so a preset is of the whole bill. */
+export function partPaid(check: CheckDue): boolean {
+  return check.due < check.total;
+}
+
 /**
- * #2259 ("propina-total", ERMO 2027-01-01): the tip a preset adds when `amount` is charged. The
- * percent is of the whole check's total, as the printed Cuenta says it, minus the tips already
- * taken on the check, never below 0: after $100.00 paid in cash on $260.00, 15 % adds $39.00 to
- * the rest, and parts of a bill never add the percent twice. Rounded once (the percent of the
- * total), then the tips taken come off exactly. An "Entre N" share tips its own share instead,
- * never more than that rest (skeptic R1: tips already past the percent leave a share $0.00).
+ * #2259 ("propina-total", ERMO 2027-01-01): the tip a preset adds when `amount` is charged. Once
+ * part of the check is paid, the percent is of the whole check's total, as the printed Cuenta says
+ * it, minus the tips already taken on the check, never below 0: after $100.00 paid in cash on
+ * $260.00, 15 % adds $39.00 to the rest. Rounded once (the percent of the total), then the tips
+ * taken come off exactly. Before anything is paid, and for a guest's share, it is the percent of
+ * what is charged now, as before: the whole bill gives the same, a share tips itself, and a first
+ * part tipped at 15 % leaves the rest of the 15 % for the last part, so the percent is never added
+ * twice (skeptic R2).
  */
 export function presetTip(percent: string, amount: number, check: CheckDue): number {
-  const difference = cashDifference(
+  if (!partPaid(check) || isGuestShare(amount, check)) return tipOf(percent, amount);
+  const left = cashDifference(
     tipOf(percent, check.total) as Centavos,
     (check.tipped ?? 0) as Centavos,
   );
-  const left = difference > 0 ? difference : 0;
-  if (!isGuestShare(amount, check)) return left;
-  const own = tipOf(percent, amount);
-  return own < left ? own : left;
+  return left > 0 ? left : 0;
 }
 
 /** What the checks still owe together: dues of 0 or less are left out, and the sum stops at the cap. */
