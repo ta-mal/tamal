@@ -345,7 +345,8 @@ export type SyncFlag =
   | 'tip_paid_self'
   | 'hand_over_unverified'
   | 'sold_out_sent'
-  | 'held_on_closed_bill';
+  | 'held_on_closed_bill'
+  | 'dollar_rate_mismatch';
 export type CashMovementKind =
   'cash_in' | 'cash_out' | 'withdrawal' | 'correction' | 'write_off' | 'tip_payout';
 /**
@@ -854,10 +855,14 @@ export interface ShiftClose {
   counted?: DenominationCount[];
   /** Centavos, >= 0. */
   counted_cash: Centavos;
+  /** Since TM-2105 (proposed): the US cents the closer counted in the drawer. Null: not counted, or a close from before TM-2105. Part of the close, so set once with it (a recount carries its own). */
+  counted_usd?: Centavos | null;
   /** counted_cash - expected_cash. */
   difference: Centavos;
   /** As the device computed it; the server recomputes. */
   expected_cash: Centavos;
+  /** Since TM-2105 (proposed): the US cents that should be in the drawer, as the device computed it; the server recomputes (`ShiftReport.expected_usd`). */
+  expected_usd?: Centavos;
   /**
    * Since v0.92.0 (#1474, proposed): the cash each waiter still held at the table (`Payment.at_table`) when the device closed, as its corte listed it, one entry per person. Set once with the close. A close that leaves any is a manager's: when `by` does not hold `pos.reopen`, the shift is stored and flagged `permission_missing`. A waiter's "Mi turno" keeps showing it after the close, until a later shift receives it (`CashMovement.from_shift_id`, since v0.94.0). Empty: nothing left, or a close from before v0.92.0.
    * @maxItems 200
@@ -1396,6 +1401,31 @@ export interface DishRefund {
   tip: Centavos;
   /** Since v0.165.0 (#1689, proposed): the server marked its event `unproven`: the manager's PIN proof did not check for this refund's money and dishes, nobody allowed it, or its `authorized_by` lacked `pos.void` (or its person had no PIN session). The money still left the drawer; `authorized_by` is what the device said, not a proven manager. Printed "revisar", for a manager. */
   unverified?: boolean;
+}
+
+/**
+ * Since TM-2105 (proposed): one entry of a location's US dollar rate history, set by a
+ * manager from Caja (`PUT /v1/locations/{id}/dollar-rate`). Never edited: each set is a new
+ * entry, and the latest of a business day stands (`PosSettings.dollar_rate`).
+ */
+export interface DollarRate {
+  /** The server's, by the location's zone and cutoff. */
+  business_date: string;
+  location_id: string;
+  /** Pesos per US dollar. Null: turned off for the rest of that business day. */
+  rate: DecimalString | null;
+  /** The server's clock. */
+  set_at: string;
+  /** The manager who set it. */
+  set_by: string;
+}
+
+/**
+ * Since TM-2105 (proposed): today's US dollar rate of a location, or null to turn dollars
+ * off for the rest of the business day.
+ */
+export interface DollarRateSet {
+  rate: DecimalString | null;
 }
 
 /**
@@ -2815,6 +2845,16 @@ export interface TipApproval {
 }
 
 /**
+ * Since TM-2105 (proposed): the US dollars a guest paid with, and the rate the device used.
+ */
+export interface UsdTender {
+  /** US cents received: 2000 is a US$20 bill. */
+  amount: Centavos;
+  /** Pesos per US dollar the device used. */
+  rate: DecimalString;
+}
+
+/**
  * Money received for one check. Never edited: a mistake is fixed with a reversal.
  */
 export interface Payment {
@@ -2842,6 +2882,8 @@ export interface Payment {
   tip?: Centavos;
   /** Since v0.46.0 (#858): a manager's PIN for a big tip. */
   tip_approval?: TipApproval | null;
+  /** Since TM-2105 (proposed): paid in US dollars. Only with `method` cash and a `tendered`: `tendered` is the dollars' peso value (`money.usd_value` of `usd.amount` at `usd.rate`: US cents times the rate, rounded once, half up), `change` is in pesos, so `tendered = amount + tip + change` holds as for any cash. Set once with the payment. A rate that is not the location's for the order's business day (none set, turned off, an old one) or a `tendered` that is not the dollars' peso value is never refused: the payment is stored and counted as it came, and the order flagged `dollar_rate_mismatch`. */
+  usd?: UsdTender | null;
 }
 
 export type SplitMode = 'none' | 'by_item' | 'equal' | 'by_seat';
@@ -3716,6 +3758,8 @@ export interface PosSettings {
   /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
   default_tax_rate: DecimalString;
   discount_reasons: ReasonOption[];
+  /** Since TM-2105 (proposed): the latest US dollar rate set for the location's current business day (the server's clock and cutoff); null when none was set that day. The device offers "Dólares" only while `rate` is not null and `business_date` is the order's business date. A set is a `settings` change in a pull. */
+  dollar_rate?: DollarRate | null;
   /** Below this the API answers 426 Upgrade Required. */
   min_app_version: string;
   prices_include_tax?: true;
@@ -4548,6 +4592,8 @@ export interface ShiftReport {
   change_fixed?: Centavos;
   /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open. */
   counted_cash?: Centavos | null;
+  /** Since TM-2105 (proposed): the US cents counted, from the close that stands (`counted_cash`'s, a resolution aside). Null: still open, or a close with no dollar count. */
+  counted_usd?: Centavos | null;
   /** Centavos, >= 0. */
   courtesies: Centavos;
   /**
@@ -4593,6 +4639,8 @@ export interface ShiftReport {
   dish_refunds?: Centavos;
   /** opening float + cash payments (amount + tip) + cash in - cash out - withdrawals + corrections. */
   expected_cash: Centavos;
+  /** Since TM-2105 (proposed): the US cents that should be in the drawer: the dollars of its counted cash payments in dollars (`Payment.usd`; one reversed after the close stays in its money, one reversed before it was never taken), and those a waiter took at the table once a receipt of this drawer covers them (unless reversed before its close). `expected_cash` stays pesos only: a dollar payment adds `amount + tip - tendered` to it (the change given in pesos), and one received from a waiter takes `tendered` off what her receipt added (contract section 5). */
+  expected_usd?: Centavos;
   /**
    * Since v0.79.0 (#1250, proposed): the cash payments in this shift's money (the ones `by_method` counts) taken by a person other than the one who opened the shift, on a device other than the one that opened it (a waiter's cash at the table), one line per person by `staff_id`, with their name in `staff_names`. Already in `by_method` and `expected_cash`. At most 50, the biggest `amount` + `tips`, then the lowest `staff_id`; `hand_ins_omitted` counts the rest.
    * @maxItems 50
@@ -4758,6 +4806,8 @@ export interface ShiftReport {
   tips_paid_reversed_omitted?: number;
   /** Since v0.133.0 (#1632, proposed): the `tip_payout` movements of this shift (`cash_movements`), whatever their flags: the tips this drawer paid out to waiters (#1576, #1632), printed "Pagadas a meseros" under the tips. Already in `expected_cash`. */
   tips_paid_to_waiters?: Centavos;
+  /** Since TM-2105 (proposed): `counted_usd - expected_usd`. Null while open; a close with no `counted_usd` counts 0 when `expected_usd` is above 0, else null. */
+  usd_difference?: Centavos | null;
   /**
    * Since v0.153.0 (#1686, proposed): each void `voids_count` counts, with the dish, the reason, who took it off and who allowed it, by `at` (then the line's id). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `void_items_omitted` counts the rest.
    * @maxItems 50

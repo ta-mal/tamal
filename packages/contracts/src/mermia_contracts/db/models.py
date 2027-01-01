@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: c1455721ab73a868789c606c69d643f490de23261d529aed43235a5e7c24278e
+migrations_sha256: 235b3b723a7b23defdc5ea0fa5e37088c8f74fbae7d3e64d6920759ba9757bea
 """
 
 import datetime as dt
@@ -21,10 +21,12 @@ from mermia_contracts.db.types import (
     Factor,
     Fraction,
     PercentPoints,
+    PesosPerUsd,
     Quantity,
     RowModel,
     UnitPricePesosPerBaseUnit,
     UnitPricePesosPerPurchaseUnit,
+    UsCents,
     Usd,
 )
 
@@ -1202,6 +1204,19 @@ class PosDeviceRow(RowModel):
     outbox_reported_at: AwareDatetime | None = None
 
 
+class PosDollarRateRow(RowModel):
+    """Row of public.pos_dollar_rate. rls_class=L;loc_col=location_id;perm=reports.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    business_date: dt.date
+    rate: PesosPerUsd | None = None
+    set_at: AwareDatetime
+    set_by: UUID
+    created_at: AwareDatetime
+
+
 class PosOrderRow(RowModel):
     """Row of public.pos_order. rls_class=L;loc_col=location_id;perm=reports.read."""
 
@@ -1366,6 +1381,8 @@ class PosPaymentRow(RowModel):
     terminal_id: UUID | None = None
     at_table: bool
     reversal_device_id: UUID | None = None
+    usd_amount: UsCents | None = None
+    usd_rate: PesosPerUsd | None = None
 
 
 class PosPinSessionRow(RowModel):
@@ -1519,6 +1536,8 @@ class PosShiftRow(RowModel):
     close_hand_ins_left: JsonValue | None = None
     close_authorized_by: UUID | None = None
     close_authorization_proof: str | None = None
+    close_counted_usd: UsCents | None = None
+    close_expected_usd: UsCents | None = None
 
 
 class PrepStationRow(RowModel):

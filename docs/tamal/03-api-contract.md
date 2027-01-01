@@ -1105,6 +1105,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | DELETE | `/v1/staff/{id}` | Archive a staff member | `staff.manage` |
 | PUT | `/v1/staff/{id}/pin` | Set a person's PIN | `staff.manage` |
 | GET | `/v1/locations/{id}/staff-today` | Who works today at a location (v0.169.0, #1736) | `pos.reopen` |
+| PUT | `/v1/locations/{id}/dollar-rate` | Set today's US dollar rate of a location (TM-2105) | `pos.reopen` |
 | GET | `/v1/locations/{id}/tablets` | How the location's tablets are (#1927) | `pos.reopen` |
 
 **Who works today** (v0.169.0, #1736, proposed, recommended default "caja-con-fondo"). A manager's
@@ -1116,6 +1117,13 @@ Only someone who may reopen (`pos.reopen`: owner, admin, manager) is told, with 
 a PIN session's token (`tamal_pos_core.staff_today.may_see_staff_today`, vectors
 `staff_today.json`); anyone else is `403` before the location is read, a location not the caller's
 is `404`. It names people, never money: an open shift's figures stay `pos.reopen`'s (5.5, #1666).
+
+**Today's dollar rate** (TM-2105, proposed, recommended default, waiter loop r116). A manager sets
+the pesos per US dollar the location takes today from Caja: `PUT /v1/locations/{id}/dollar-rate`
+with `DollarRateSet` (`rate` a decimal string, or null to turn dollars off for the rest of the
+day) answers `DollarRate` on the server's business date and clock. The same callers as staff-today
+(`pos.reopen`, with an account or a PIN session's token; anyone else `403` before the location is
+read; another location `404`). Each call is a new entry, never edited; section 5.20.
 
 **How the location's tablets are** (#1927, proposed, recommended default "tablets-al-dia").
 At closing a manager asks "¿todo al día?" of every tablet, not only the one in her hand.
@@ -2320,6 +2328,7 @@ Everything else is stored and flagged:
 | `tip_paid_self` | happened | Since v0.123.0 (#1591, proposed): the person who wrote a `tip_payout` (`created_by`) is the waiter it pays, and no manager authorized it (`authorized_by` empty, herself, or someone without `pos.reopen`). Holds nothing: a manager looks at it. |
 | `sold_out_sent` | happened | Since v0.134.0 (#1626, proposed): a line reached the kitchen while its dish was agotado at the order's location: the server first learned it was sent (new with `sent_at`, or held unsent until this push) and its `sent_at` is at or after the instant of the mark the server holds as the push arrives (`menu_item_location.availability_changed_at`; any send when the mark has no instant). A tablet offline, or one whose menu had not caught up. Stored as sent, never refused; a void of the line changes nothing (the kitchen got it). A join's copies are not checked (the line they copy is, on its own order). Holds nothing. The Cocina screen marks the dish while the menu still holds it agotado. Accepted (proposed, #1639): two tablets sending the same line can end differently by arrival order (a later `sent_at` that arrives first flags the order; the earlier one arriving after it does not clear it). |
 | `hand_over_unverified` | describes | Since v0.127.0 (#1602, proposed): the order has a `waiter_changed` the server does not count toward who held it (marked `unproven`: no PIN session of its maker, or a maker who was neither its `from`, its `to` nor a manager with `pos.reopen`, and not vouched for; or its `from` did not hold the order by the hand-overs counted before it, chained from `opened_by`), or its `assigned_to` is not who the counted ones leave holding it (a reassign with no hand-over). Worked out on every push; it goes when a manager's `event_vouched` makes the history whole. Holds and refuses nothing: card tips follow the counted hand-overs only, and a payout of a tip they leave in doubt is flagged `tip_not_theirs` (`CashMovement.covers_payment_ids`). A `waiter_changed` dated later than the server's clock past the clock skew tolerance is marked `unproven` as it arrives. |
+| `dollar_rate_mismatch` | happened | Since TM-2105 (proposed): a new dollar payment (`Payment.usd`) whose rate is not one the location's dollar rate for the order's business date stood at within the clock skew tolerance of its `created_at` (none set, turned off, an old one), or whose `tendered` is not its dollars' peso value at its own rate (section 5.20). Stored and counted as it came; holds nothing. |
 | `held_on_closed_bill` | describes | Since #2170 (proposed, recommended default, waiter loop r134): a line held "En espera" (`held: true`) that its closed bill did not settle. Either it was sent (`sent_at`) while the order was closed: at or after a `closed` event, or `closed_at`, with no `reopened` event between that close and the send (an older tablet's close; the kitchen may cook for a table that left; a void of the line changes nothing); or the order is `closed` with the line still on hold (unsent, not voided, not superseded: the guests paid for a dish nobody makes; another tablet held it while the pay sheet was open). A closed bill never sends a held dish (5.13). Stored as pushed, never refused. Worked out from the document on every push (the hold, the send, the void, the close and reopen events), so any order of arrival ends the same. Holds nothing: a manager looks. Accepted: the send and the close may be dated by two devices' clocks, so a send just before the close from a tablet whose clock runs ahead can be flagged too. |
 | `table_cash_cleared` | happened | Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect). It tells the device its copy differs (the next pull brings the server's); it holds nothing. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
@@ -2553,6 +2562,9 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   `price_changed` against the menu of the day received; it stays. A line the server already held
   as sent is never looked at again, so a dish marked agotado after the kitchen got it never flags
   the order. The tablet never raises it; it reads it from the pull.
+- `dollar_rate_mismatch` (TM-2105, proposed): decided when the server first holds a dollar
+  payment, against the location's dollar rate history as that push arrives; it stays. A payment
+  the server already holds is never looked at again (section 5.20).
 
 Flags show up for managers (`GET /v1/orders?flagged=true`), never for the waiter.
 
@@ -3795,7 +3807,9 @@ hides those for a PIN session. The kitchen's counts and waste from a PIN on a ta
 would each need a writer that records a staff member instead of an account; until then they
 need an account. A write is refused from the token's shape alone, before it is looked up, so an
 expired or unknown PIN token on a write is also `403`, not `401`: the app treats `403` on a
-write as "needs the person's account" either way. The token is good for 10
+write as "needs the person's account" either way. Since TM-2105 (proposed) one write is taken
+from a PIN session token: `PUT /v1/locations/{id}/dollar-rate`, a manager setting today's dollar
+rate from Caja (its route checks `pos.reopen`; section 5.20). The token is good for 10
 minutes and never past the session's 12 hours; each call checks again that the person is still
 active at the device's location (else `401 session_expired`, and asking again with the same
 session gets `401 unauthenticated`). Un-pairing deletes the device's tokens, so after it they
@@ -4413,6 +4427,55 @@ has not gone yet.
    with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
+
+### 5.20 Payments in US dollars (TM-2105, proposed, recommended default, waiter loop r116)
+
+1. **The rate.** A manager sets the location's rate for the business day (`PUT
+   /v1/locations/{id}/dollar-rate`, section 3): pesos per US dollar, `UsdRate` (a decimal string
+   above 0, below 10000, up to 4 decimals), or null to turn dollars off for the rest of the day.
+   Off until set. `PosSettings.dollar_rate` is the latest entry of the current business day (a
+   `settings` change in a pull); Cobrar offers "Dólares" only while its `rate` is not null and its
+   `business_date` is the order's.
+2. **The payment.** `Payment.usd` (`UsdTender`: `amount` in US cents, `rate` the device used) is
+   cash with a `tendered`: `tendered` is the dollars' peso value and `change` is in pesos, so
+   `tendered = amount + tip + change` holds as for any cash. Set once with the payment.
+3. **Rounding.** The peso value in centavos is the US cents times the rate, rounded once to the
+   whole centavo, half up (`money.usd_value`): US$20.00 at 17.25 is 34500 ($345.00); US$0.01 at
+   17.255 is 17; US$1.10 at 17.5 is 1925.
+4. **Never refused.** A new dollar payment whose rate is not one the location's rate for the
+   order's business date stood at within the clock skew tolerance of its `created_at` (the one
+   standing at `created_at - tolerance` and every one set up to `created_at + tolerance`; none set,
+   turned off, or an old one), or whose `tendered` is not `usd_value` of its dollars at its own
+   rate, is stored and counted as it came and flagged `dollar_rate_mismatch` (sticky, set when the
+   payment first arrives; holds nothing). `tamal_pos_core.dollars.rate_mismatch`.
+5. **The corte.** `expected_cash` stays pesos; `ShiftReport.expected_usd` is the US cents that
+   should be in the drawer (`shifts.expected_usd_of`, same arguments as `expected_cash_of`). A
+   counted dollar payment taken at the drawer adds `amount + tip - tendered` to the pesos (minus
+   the change given) and `usd.amount` to the dollars. One a waiter took at the table is in the
+   drawer whose standing receipt from her (`cash_in` with `from_staff_id`) lists it in
+   `covers_payment_ids` and, with the corrections of its chain, still receives the worth of every
+   payment of hers it lists (else none of its dollars count), once per drawer: that drawer's
+   pesos lose `tendered` (the receipt added its peso worth) and its dollars gain `usd.amount`;
+   not received yet, it is in no drawer. Dollars a closed shift left with her (her listed
+   `HandInLeft.payments`, less those another open shift's standing receipt covers) go to the
+   drawer whose receipt of that left cash completes it: her standing left receipts (with their
+   corrections) and write-offs, by `created_at` then id, first reach what the close left
+   (`left_pending`) at that receipt; a partial receipt brings none, one completed by a
+   write-off brings them to no drawer. A reversal the server stored after it stored the close
+   never counts as before it (`late_reversals`). A
+   dollar payment reversed before its drawer's close is as if it was never taken, like any cash
+   (the bill and the change go back): no peso and no dollar effect. One reversed after the close
+   stays in that close's money, its dollars included; the drawer that reverses it gives back
+   `amount + tip` in pesos (`reversed_out_of`), and no dollars move. `by_method` and the sales are
+   unchanged: a dollar payment is cash at its peso value.
+6. **The count.** `ShiftClose.counted_usd` (null: not counted, a close from before TM-2105) and
+   `expected_usd` (the device's; the server recomputes). `ShiftReport.counted_usd` comes from the
+   close that stands (a recount with no `counted_usd` keeps the close's); `usd_difference` is `counted_usd - expected_usd`, null while open; a close
+   with no `counted_usd` counts 0 when `expected_usd` is above 0, else null. Cuadra/Falta/Sobra
+   covers the dollars too.
+
+Shared cases: `packages/pos-core/tests/vectors/dollars.json` (rounding and corte), read by the
+server's tests and the tablet's.
 
 ### 5.21 Cambiar extras on a sent dish (#1831, proposed, recommended default "cambiar-extras")
 

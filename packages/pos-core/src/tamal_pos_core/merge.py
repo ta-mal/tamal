@@ -64,6 +64,7 @@ from tamal_pos_core.carried_voids import carried_voids
 from tamal_pos_core.carry_follow import with_discounts_followed
 from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.copy_of import births
+from tamal_pos_core.dollars import rate_mismatch
 from tamal_pos_core.event_proofs import unproven_events, with_event_marks
 from tamal_pos_core.flags import (
     STICKY,
@@ -722,6 +723,12 @@ def merge_order(
         if merged.business_date != right:
             flags.add(SyncFlag.business_date_adjusted)
             merged = merged.model_copy(update={"business_date": right})
+    # TM-2105 (proposed): a new dollar payment at a rate that did not stand that day, or whose
+    # peso value is not its dollars' (`STICKY`); stored and counted as it came
+    if ctx.dollar_rates is not None and rate_mismatch(
+        stored, merged, ctx.dollar_rates, ctx.clock_skew_tolerance
+    ):
+        flags.add(SyncFlag.dollar_rate_mismatch)
     if paid_into_closed_shift(stored, pushed, ctx):
         flags.add(SyncFlag.shift_closed)
     # A void or reversal is dropped only when the server already holds one, so it is no new

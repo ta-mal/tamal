@@ -30,7 +30,7 @@ from pydantic_core import to_jsonable_python
 from tamal_contracts.catalog import Area, MenuCategory, MenuItem, ModifierGroup, Station, Table
 from tamal_contracts.common import Model, Pct, Rate
 from tamal_contracts.identity import Location, PosStaff, ReasonOption, TenantRef
-from tamal_contracts.pos import CashMovement, Order, PinSession, Shift, SyncFlag
+from tamal_contracts.pos import CashMovement, DollarRate, Order, PinSession, Shift, SyncFlag
 
 Cursor = str  # opaque: only ever echo back what the server gave you
 
@@ -162,6 +162,13 @@ class PosSettings(Model):
         default=None,
         description="The location's system device ('QR'): `device_id` of the facts the server "
         "makes. The app trusts a QR event only when it comes from this device.",
+    )
+    dollar_rate: DollarRate | None = Field(
+        default=None,
+        description="Since TM-2105 (proposed): the latest US dollar rate set for the location's "
+        "current business day (the server's clock and cutoff); null when none was set that day. "
+        'The device offers "Dólares" only while `rate` is not null and `business_date` is the '
+        "order's business date. A set is a `settings` change in a pull.",
     )
 
 

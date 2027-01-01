@@ -196,7 +196,7 @@ select is((
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
   0::bigint, 'enums in app match spec 5.3 and the Tamal data model (39 types, ordered labels)');
 
--- the 94 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
+-- the 95 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
   -- TM-265 (security review): main's tables of costs, sales, purchases, alerts, imports, pending
@@ -237,6 +237,8 @@ insert into expected_class values
   ('pos_order_line','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_payment','rls_class=L;loc_col=location_id;perm=reports.read'),
   ('pos_order_event','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_shift','rls_class=L;loc_col=location_id;perm=reports.read'),
   ('pos_cash_movement','rls_class=L;loc_col=location_id;perm=reports.read'),
+  -- TM-2105: each dollar rate a manager sets, append-only
+  ('pos_dollar_rate','rls_class=L;loc_col=location_id;perm=reports.read'),
   ('device_pairing_code','rls_class=X'),('sync_counter','rls_class=X'),('sync_change','rls_class=X'),
   -- TM-265: PIN sessions and the three stores of the endpoints, all the backend's
   ('pos_pin_session','rls_class=X'),('pos_session_token','rls_class=X'),('pos_push_key','rls_class=X'),
@@ -278,11 +280,11 @@ insert into expected_class values
   -- #501: each change of an item's minimum weight, so the push checks a line at its day's minimum
   ('menu_item_min_weight_change','rls_class=X');
 
-select is((select count(*) from expected_class), 94::bigint, 'the expected list has 94 tables');
+select is((select count(*) from expected_class), 95::bigint, 'the expected list has 95 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 94 domain tables');
+          0::bigint, 'public holds exactly the 95 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');
@@ -348,7 +350,7 @@ select is((select string_agg(c.relname || '.' || a.attname, ', ' order by c.reln
 select set_eq($$select e.tbl from expected_class e cross join unnest(array['select', 'insert', 'update', 'delete']) p
                 where not has_table_privilege('service_role', ('public.' || e.tbl)::regclass, p)$$,
               array['audit_log', 'pos_order_event', 'pos_cash_movement', 'pos_pin_session', 'stock_movement', 'stock_level',
-                    'pos_device', 'staff_location'],
+                    'pos_device', 'staff_location', 'pos_dollar_rate'],
               'service_role keeps full access to every table except the append-only ones, stock_level, pos_device and staff_location');
 -- TM-274: a device row is never deleted; TM-273: a PIN lookup is written only through app.set_pin_lookups
 select ok(has_table_privilege('service_role', 'public.pos_device', 'select')
@@ -369,7 +371,8 @@ select ok(has_table_privilege('service_role', 'public.stock_level', 'select')
           and has_column_privilege('service_role', 'public.stock_level', 'last_counted_at', 'update')
           and not has_column_privilege('service_role', 'public.stock_level', 'on_hand', 'update'),
           'service_role reads stock_level and writes only last_counted_at');
-select is((select count(*) from (values ('audit_log'), ('pos_order_event'), ('pos_cash_movement'), ('pos_pin_session'), ('stock_movement')) t(x)
+select is((select count(*) from (values ('audit_log'), ('pos_order_event'), ('pos_cash_movement'), ('pos_pin_session'), ('stock_movement'),
+                                         ('pos_dollar_rate')) t(x)
            where not has_table_privilege('service_role', ('public.' || x)::regclass, 'select')
               or not has_table_privilege('service_role', ('public.' || x)::regclass, 'insert')
               or has_table_privilege('service_role', ('public.' || x)::regclass, 'update')
@@ -388,7 +391,8 @@ select is((select count(*) from pg_attribute a join pg_class c on c.oid = a.attr
            where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
              and a.atttypid in ('bigint'::regtype, 'numeric'::regtype) and col_description(c.oid, a.attnum) is not null
              and not (
-               (a.atttypid = 'bigint'::regtype and col_description(c.oid, a.attnum) in ('unit=centavos', 'unit=bytes', 'unit=sequence'))
+               (a.atttypid = 'bigint'::regtype and col_description(c.oid, a.attnum) in ('unit=centavos', 'unit=bytes', 'unit=sequence', 'unit=us_cents'))
+               or (format_type(a.atttypid, a.atttypmod) = 'numeric(8,4)' and col_description(c.oid, a.attnum) = 'unit=pesos_per_usd')
                or (format_type(a.atttypid, a.atttypmod) = 'numeric(20,6)' and col_description(c.oid, a.attnum) in ('unit=pesos_per_base_unit', 'unit=pesos_per_purchase_unit'))
                or (format_type(a.atttypid, a.atttypmod) = 'numeric(18,6)' and col_description(c.oid, a.attnum) = 'unit=quantity')
                or (format_type(a.atttypid, a.atttypmod) = 'numeric(20,10)' and col_description(c.oid, a.attnum) = 'unit=quantity')

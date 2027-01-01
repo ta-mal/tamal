@@ -4,6 +4,7 @@ import type { DeskLeftHandIn } from '../../../local/leftHandIns';
 import type { CashApproval as Approval } from '../../../local/shiftStore';
 import type { Authority } from '../../../pin/authority';
 import { formatCentavos, S } from '../../../strings';
+import { cashierHandIn } from '../../../stringsDollars';
 import { Sheet } from '../floor/FloorSheet';
 import { messageOf } from '../useOrderActions';
 import { CashApproval } from './CashApproval';
@@ -98,7 +99,11 @@ export function LeftHandIns(props: {
       );
     if (open.what === 'receive') {
       return (
-        <Sheet title={T.leftTitle} subtitle={T.leftHint(name, amount)} onClose={close}>
+        <Sheet
+          title={T.leftTitle}
+          subtitle={T.leftHint(name, cashierHandIn(open.row.pending, open.row.usd))}
+          onClose={close}
+        >
           <div className="cash-form">
             {pad(true, (approval) => props.onReceive(open.row.staffId, approval))}
           </div>
@@ -146,7 +151,8 @@ export function LeftHandIns(props: {
           return (
             <li key={h.staffId} className="cash-row" data-testid="cash-left-handin">
               <span className="cash-what">
-                <b>{T.leftOwes(name, formatCentavos(h.pending))}</b>
+                {/* TM-2105: with dollars, what changes hands */}
+                <b>{T.leftOwes(name, cashierHandIn(h.pending, h.usd))}</b>
               </span>
               <button
                 type="button"

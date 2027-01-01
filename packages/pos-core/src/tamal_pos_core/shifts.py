@@ -30,6 +30,7 @@ from tamal_pos_core.change_fix import drawer_change_fixed
 from tamal_pos_core.correction_chain import chain_fixes, uncounted_corrections
 from tamal_pos_core.corte_voids import kitchen_voids as kitchen_voids
 from tamal_pos_core.dish_refund import cash_out, drawer_refunds
+from tamal_pos_core.dollars import usd_moves
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.table_cash import (
     TableCash,
@@ -404,7 +405,8 @@ def expected_cash_of(
     correct, through their chain, a movement of this drawer: `uncounted_corrections`), less
     what of a waiter's cash left the drawer again (`table_cash`: a refund of cash it received,
     #1475; #1824: never cash no receipt here covers, nor another drawer's waiters' cash).
-    Orders and movements of other shifts are ignored."""
+    Pesos only: TM-2105, a dollar payment's `tendered` is out of it (`dollars.usd_moves`; its
+    dollars are `expected_usd_of`). Orders and movements of other shifts are ignored."""
     listed = list(orders)
     held = list(shifts)
     counted = counted_payments_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
@@ -443,6 +445,8 @@ def expected_cash_of(
     )
     # #1679 (proposed): a dish refunded in cash from this drawer, with any tip given back
     back += dish_refund_cash(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
+    # TM-2105 (proposed): the guest's dollars are no pesos (`dollars.usd_moves`)
+    cash += _usd_moves(shift, listed, counted, every, held, late_reversals)[0]
     return expected_cash(
         standing_float(shift),
         cash,
@@ -452,6 +456,58 @@ def expected_cash_of(
         by_kind[CashMovementKind.withdrawal],
         corrections=by_kind[CashMovementKind.correction],
     )
+
+
+def _usd_moves(
+    shift: Shift,
+    orders: list[Order],
+    counted: list[Payment],
+    cash_movements: list[CashMovement],
+    shifts: list[Shift],
+    late: Collection[UUID],
+) -> tuple[int, int]:
+    """`dollars.usd_moves` of the shift (with the location's shifts: a closed one may have left
+    a waiter's dollars)."""
+    close_at = shift.close.at if shift.close is not None else None
+    known = {s.id: s for s in shifts} | {shift.id: shift}
+    return usd_moves(
+        shift.id, close_at, counted, orders, cash_movements, shifts=known.values(), late=late
+    )
+
+
+def expected_usd_of(
+    shift: Shift,
+    orders: Iterable[Order],
+    cash_movements: Iterable[CashMovement],
+    *,
+    shifts: Iterable[Shift],
+    closed_weekdays: Collection[int] = (),
+    late_reversals: Collection[UUID] = (),
+) -> int:
+    """TM-2105 (proposed): the US cents that should be in the drawer (contract section 5): the
+    dollars of its counted dollar payments taken at the drawer (live, or reversed after its close:
+    they stay in that close's money; one reversed before it was never taken), and of those a
+    waiter took at the table that a standing receipt of this drawer from her receives whole, or
+    whose receipt completes what a closed shift left with her, unless reversed before its close
+    (`dollars.usd_moves`; a reversal in `late_reversals`, stored after the close, never counts as
+    before it). The arguments are `expected_cash_of`'s."""
+    listed = list(orders)
+    held = list(shifts)
+    counted = counted_payments_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
+    return _usd_moves(shift, listed, counted, list(cash_movements), held, late_reversals)[1]
+
+
+def standing_usd_count(shift: Shift) -> int | None:
+    """TM-2105 (proposed): the US cents counted by the close that stands (`standing_count`'s
+    close: while held the kept one, else the standing recount's or the close's). A recount with
+    no dollar count keeps the close's. Null: open, or no dollar count."""
+    if shift.close is None:
+        return None
+    held = SyncFlag.sync_conflict in shift.flags
+    recount = None if held or shift.recount is None else shift.recount.close
+    if recount is not None and recount.counted_usd is not None:
+        return recount.counted_usd
+    return shift.close.counted_usd
 
 
 def orders_of_open_shifts(

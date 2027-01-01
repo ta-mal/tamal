@@ -81,6 +81,8 @@ STICKY = frozenset(
         SyncFlag.tip_paid_self,
         # #1626: a line reached the kitchen while its dish was agotado, as the server learned it.
         SyncFlag.sold_out_sent,
+        # TM-2105: a dollar payment at a rate that did not stand, as the server learned it.
+        SyncFlag.dollar_rate_mismatch,
     }
 )
 

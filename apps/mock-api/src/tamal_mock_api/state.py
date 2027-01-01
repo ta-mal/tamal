@@ -27,6 +27,7 @@ from tamal_contracts.permissions import Permission, Role
 from tamal_contracts.pos import (
     CashMovement,
     CashMovementKind,
+    DollarRate,
     Order,
     OrderEvent,
     OrderEventKind,
@@ -181,6 +182,8 @@ class PosState:
         self.unsaved_settings_saved = False
         # #1452: the card terminals made through the finance API, after the demo's own (none).
         self.card_terminals: list[CardTerminal] = list(demo.CARD_TERMINALS)
+        # TM-2105: every US dollar rate a manager set, oldest first (never edited)
+        self.dollar_rates: list[DollarRate] = []
         # TM-184: the storeroom, one per `X-Mock-Scope` (a browser test's own), None the shared one
         self.inventories: dict[str | None, InventoryState] = {}
         self.qr_pay_enabled = True  # #870: `PATCH /v1/locations/{id}/payment-account`
@@ -293,6 +296,8 @@ class PosState:
             # #879: the system device never pushes by itself: its "push" is the server's own
             # facts, which no device made (the real API calls `merge_server_facts`).
             server_made=device_id == QR_DEVICE,
+            # TM-2105: a dollar payment at a rate that did not stand is `dollar_rate_mismatch`
+            dollar_rates=list(self.dollar_rates),
         )
         merged = merge_push(request, stored, context)
         for session in merged.pin_sessions:
@@ -508,8 +513,38 @@ class PosState:
                     CardTerminalRef(id=t.id, name=t.name, starts_on=t.starts_on, ends_on=t.ends_on)
                     for t in self.card_terminals
                 ],
+                # TM-2105: the latest dollar rate of the location's business day
+                "dollar_rate": self.dollar_rate_today(),
             }
         )
+
+    def dollar_rate_today(self, now: dt.datetime | None = None) -> DollarRate | None:
+        """TM-2105 (proposed): the latest dollar rate set for the location's current business
+        day (the server's clock and the location's cutoff); None when none was set that day."""
+        here = self.location[1]
+        today = business_date(
+            now or dt.datetime.now(dt.UTC), here.timezone, here.business_day_cutoff
+        )
+        mine = [
+            r for r in self.dollar_rates if r.location_id == here.id and r.business_date == today
+        ]
+        return max(mine, key=lambda r: r.set_at) if mine else None
+
+    def set_dollar_rate(self, rate: Decimal | None, *, by: UUID, now: dt.datetime) -> DollarRate:
+        """TM-2105 (proposed): a manager set today's dollar rate (None: off for the rest of the
+        day). A new entry of the history, on the server's business date; the settings are marked
+        changed, so every tablet learns of it in its next pull."""
+        here = self.location[1]
+        entry = DollarRate(
+            location_id=here.id,
+            business_date=business_date(now, here.timezone, here.business_day_cutoff),
+            rate=rate,
+            set_at=now,
+            set_by=by,
+        )
+        self.dollar_rates.append(entry)
+        self.settings = (self._next(), self.settings[1])
+        return entry
 
     def change_card_terminal(self, terminal: CardTerminal) -> None:
         self.save_card_terminal(terminal)

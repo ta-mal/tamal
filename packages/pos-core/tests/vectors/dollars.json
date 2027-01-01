@@ -1,0 +1,168 @@
+{
+  "about": "TM-2105 (proposed, recommended default, waiter loop r116): payments in US dollars. The server (`tamal_contracts.money.usd_value`, `tamal_pos_core.shifts.expected_cash_of` and `expected_usd_of`, `shift_report`; `packages/pos-core/tests/test_dollars_2105.py`) and the tablet read these cases alike. Money is integer centavos, dollars integer US cents, rates decimal strings. `rounding`: the peso value in centavos of `usd_cents` at `rate` is the US cents times the rate, rounded once to the whole centavo, half up (`pesos`). `corte`: one open shift with `opening_float`; each payment is the shift's, on one order; `usd` null is a plain payment; `at_table` true is cash a waiter took at the table (made by the waiter); `reversed` is null (live), `before_close` (reversed before the shift's close, or while it is open) or `after_close` (taken before the close, reversed after it; the case has a `close`). `receipts` are the shift's `cash_in` from that waiter (`from_staff_id`), each with its `amount`, the payment ids it covers (`covers`, the `id` of the payments here) and optionally a `correction` of it in the same shift (signed centavos). A receipt brings the dollars of the dollar payments it covers only while it, with its corrections, still receives everything it covers (each payment worth its `amount`); else none of them. `close` (optional) closes the shift after everything with `counted_cash` and `counted_usd` (null: no dollar count). `expect.expected_cash` is pesos only (a dollar payment adds `amount + tip - tendered`, one received from the waiter takes `tendered` off what her receipt added; one reversed before the close is as if never taken, pesos and dollars; one reversed after the close stays in that close's money, dollars included); `expect.expected_usd` is the US cents that should be in the drawer; `expect.counted_usd` and `expect.usd_difference` are the corte's (`counted_usd - expected_usd`; null while open; a close with no `counted_usd` counts 0 when `expected_usd` is above 0, else null). `left_cash`: shift 1 (`opening_float`) holds the waiter's at-table `payment` and closes leaving it with her (`left`: `ShiftClose.hand_ins_left` for her, `amount` and the listed `payments` by `id` with their worth); shift 2 (same `opening_float`, opened after that close) records `receipts` of what shift 1 left with her (`cash_in` from her with `from_shift_id` shift 1 and no `covers`), in that order. The dollars of her left dollar payments go to the drawer whose receipt completes what the close left with her (the receipts and write-offs of that cash, with their corrections, in order of `created_at` then id, first reach `left_pending`); that drawer's pesos lose their `tendered`. Before that they are in no drawer. `expect` is shift 2's `expected_cash` and `expected_usd`.",
+  "rounding": [
+    { "name": "US$20.00 at 17.25 is $345.00", "usd_cents": 2000, "rate": "17.25", "pesos": 34500 },
+    { "name": "US$0.01 at 17.255 is 17.255 centavos: 17", "usd_cents": 1, "rate": "17.255", "pesos": 17 },
+    { "name": "US$1.10 at 17.5 is 1925 centavos", "usd_cents": 110, "rate": "17.5", "pesos": 1925 },
+    { "name": "exactly half a centavo goes up", "usd_cents": 1, "rate": "17.5", "pesos": 18 },
+    { "name": "1.5 goes up to 2, not to even", "usd_cents": 3, "rate": "0.5", "pesos": 2 },
+    { "name": "2.5 goes up to 3, not to even", "usd_cents": 5, "rate": "0.5", "pesos": 3 },
+    { "name": "below half goes down", "usd_cents": 1, "rate": "0.4999", "pesos": 0 },
+    { "name": "US$100 at the highest rate", "usd_cents": 10000, "rate": "9999.9999", "pesos": 99999999 },
+    { "name": "four decimals: US$37.45 at 17.3456", "usd_cents": 3745, "rate": "17.3456", "pesos": 64959 }
+  ],
+  "corte": [
+    {
+      "name": "drawer dollar payment with change in pesos",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 0, "tendered": 34500, "change": 4500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": false, "reversed": null }
+      ],
+      "receipts": [],
+      "close": { "counted_cash": 95500, "counted_usd": 2000 },
+      "expect": { "expected_cash": 95500, "expected_usd": 2000, "counted_usd": 2000, "usd_difference": 0 }
+    },
+    {
+      "name": "dollar payment with a tip: the change is what is left in pesos",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 3000, "tendered": 34500, "change": 1500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": false, "reversed": null }
+      ],
+      "receipts": [],
+      "close": { "counted_cash": 98500, "counted_usd": 1000 },
+      "expect": { "expected_cash": 98500, "expected_usd": 2000, "counted_usd": 1000, "usd_difference": -1000 }
+    },
+    {
+      "name": "partial dollars, then the rest by card",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 34500, "tip": 0, "tendered": 34500, "change": 0, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": false, "reversed": null },
+        { "id": 2, "method": "card", "amount": 15500, "tip": 0, "tendered": null, "change": null, "usd": null, "at_table": false, "reversed": null }
+      ],
+      "receipts": [],
+      "expect": { "expected_cash": 100000, "expected_usd": 2000, "counted_usd": null, "usd_difference": null }
+    },
+    {
+      "name": "dollars and pesos in one drawer",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 0, "tendered": 34500, "change": 4500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": false, "reversed": null },
+        { "id": 2, "method": "cash", "amount": 10000, "tip": 0, "tendered": 20000, "change": 10000, "usd": null, "at_table": false, "reversed": null }
+      ],
+      "receipts": [],
+      "expect": { "expected_cash": 105500, "expected_usd": 2000, "counted_usd": null, "usd_difference": null }
+    },
+    {
+      "name": "at-table dollar payment received by a receipt",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 0, "tendered": 34500, "change": 4500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": true, "reversed": null }
+      ],
+      "receipts": [{ "amount": 30000, "covers": [1] }],
+      "close": { "counted_cash": 95500, "counted_usd": 2000 },
+      "expect": { "expected_cash": 95500, "expected_usd": 2000, "counted_usd": 2000, "usd_difference": 0 }
+    },
+    {
+      "name": "at-table dollar payment not received yet is in no drawer",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 0, "tendered": 34500, "change": 4500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": true, "reversed": null }
+      ],
+      "receipts": [],
+      "expect": { "expected_cash": 100000, "expected_usd": 0, "counted_usd": null, "usd_difference": null }
+    },
+    {
+      "name": "drawer dollar payment reversed before the close: as if never taken",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 0, "tendered": 34500, "change": 4500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": false, "reversed": "before_close" }
+      ],
+      "receipts": [],
+      "close": { "counted_cash": 100000, "counted_usd": 0 },
+      "expect": { "expected_cash": 100000, "expected_usd": 0, "counted_usd": 0, "usd_difference": 0 }
+    },
+    {
+      "name": "drawer dollar payment reversed after the close stays in that close's money",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 0, "tendered": 34500, "change": 4500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": false, "reversed": "after_close" }
+      ],
+      "receipts": [],
+      "close": { "counted_cash": 95500, "counted_usd": 2000 },
+      "expect": { "expected_cash": 95500, "expected_usd": 2000, "counted_usd": 2000, "usd_difference": 0 }
+    },
+    {
+      "name": "at-table dollar payment received, then reversed before the close: as if never taken",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 0, "tendered": 34500, "change": 4500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": true, "reversed": "before_close" }
+      ],
+      "receipts": [{ "amount": 30000, "covers": [1] }],
+      "expect": { "expected_cash": 100000, "expected_usd": 0, "counted_usd": null, "usd_difference": null }
+    },
+    {
+      "name": "a close with no dollar count while dollars were expected counts 0",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 0, "tendered": 34500, "change": 4500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": false, "reversed": null }
+      ],
+      "receipts": [],
+      "close": { "counted_cash": 95500, "counted_usd": null },
+      "expect": { "expected_cash": 95500, "expected_usd": 2000, "counted_usd": null, "usd_difference": -2000 }
+    },
+    {
+      "name": "a close with no dollars expected and none counted has no dollar difference",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "card", "amount": 15500, "tip": 0, "tendered": null, "change": null, "usd": null, "at_table": false, "reversed": null }
+      ],
+      "receipts": [],
+      "close": { "counted_cash": 100000, "counted_usd": null },
+      "expect": { "expected_cash": 100000, "expected_usd": 0, "counted_usd": null, "usd_difference": null }
+    },
+    {
+      "name": "at-table dollar receipt corrected to nothing brings no dollars",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 0, "tendered": 34500, "change": 4500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": true, "reversed": null }
+      ],
+      "receipts": [{ "amount": 30000, "covers": [1], "correction": -30000 }],
+      "expect": { "expected_cash": 100000, "expected_usd": 0, "counted_usd": null, "usd_difference": null }
+    },
+    {
+      "name": "at-table dollar receipt corrected below what it covers brings no dollars",
+      "opening_float": 100000,
+      "payments": [
+        { "id": 1, "method": "cash", "amount": 30000, "tip": 0, "tendered": 34500, "change": 4500, "usd": { "amount": 2000, "rate": "17.25" }, "at_table": true, "reversed": null }
+      ],
+      "receipts": [{ "amount": 30000, "covers": [1], "correction": -1000 }],
+      "expect": { "expected_cash": 129000, "expected_usd": 0, "counted_usd": null, "usd_difference": null }
+    }
+  ],
+  "left_cash": [
+    {
+      "name": "a closed shift's left dollars reach the drawer that receives all she left",
+      "opening_float": 100000,
+      "payment": { "id": 1, "method": "cash", "amount": 26000, "tip": 0, "tendered": 35000, "change": 9000, "usd": { "amount": 2000, "rate": "17.5" }, "at_table": true, "reversed": null },
+      "left": { "amount": 26000, "payments": [{ "id": 1, "amount": 26000 }] },
+      "receipts": [{ "amount": 26000 }],
+      "expect": { "expected_cash": 91000, "expected_usd": 2000 }
+    },
+    {
+      "name": "a partial receipt of left cash brings no dollars yet",
+      "opening_float": 100000,
+      "payment": { "id": 1, "method": "cash", "amount": 26000, "tip": 0, "tendered": 35000, "change": 9000, "usd": { "amount": 2000, "rate": "17.5" }, "at_table": true, "reversed": null },
+      "left": { "amount": 26000, "payments": [{ "id": 1, "amount": 26000 }] },
+      "receipts": [{ "amount": 10000 }],
+      "expect": { "expected_cash": 110000, "expected_usd": 0 }
+    },
+    {
+      "name": "the receipt that completes the left cash brings its dollars",
+      "opening_float": 100000,
+      "payment": { "id": 1, "method": "cash", "amount": 26000, "tip": 0, "tendered": 35000, "change": 9000, "usd": { "amount": 2000, "rate": "17.5" }, "at_table": true, "reversed": null },
+      "left": { "amount": 26000, "payments": [{ "id": 1, "amount": 26000 }] },
+      "receipts": [{ "amount": 10000 }, { "amount": 16000 }],
+      "expect": { "expected_cash": 91000, "expected_usd": 2000 }
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import { formatCentavos, formatClock, formatDate, formatDateTime, formatQty } fr
 import { recountBlocks } from './recounts';
 import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
 import { courtesyReasonBlocks, discountBlocks } from './shiftReportDiscounts';
+import { dollarBlocks } from './shiftReportDollars';
 import { netSalesBlocks, openOrdersBlocks, tieOutBlocks } from './shiftReportOpenOrders';
 import { owingOrdersBlocks } from './shiftReportOwing';
 import { paper } from './strings';
@@ -520,6 +521,8 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     rule(),
     text(paper.shift.byMethod, { bold: true }),
   );
+  // TODO: #2130 "Pagó con US$20.00 (17.25)" per dollar payment (design 6.1): the report lists
+  // payments by method only, with no payment's `usd`; the dollars print under DÓLARES EN CAJA
   for (const method of report.by_method) {
     blocks.push(
       row(
@@ -592,6 +595,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
       difference > 0 ? paper.shift.over : difference < 0 ? paper.shift.short : paper.shift.exact;
     blocks.push(row(label, formatCentavos(difference), { bold: true, size: 'tall' }));
   }
+  blocks.push(...dollarBlocks(report)); // TM-2105 (proposed): the dollars, apart
 
   const standing = standingClose(report);
   // #175 (proposed, "recontar-pin"): the first count beside every recount, with who allowed it

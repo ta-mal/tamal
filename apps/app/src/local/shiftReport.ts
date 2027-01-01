@@ -37,14 +37,18 @@ import {
   countsAsTicket,
   drawerOf,
   expectedCashOf,
+  expectedUsdOf,
   readMs,
   ordersTaken,
   revertedReceivedHere,
   saleShiftId,
   shiftsById,
+  standingClose,
   standingCount,
   standingFloat,
+  standingUsdCount,
   tableCashOf,
+  usdDifference,
 } from './shiftRules';
 import { afterClose, keptAfterClose, omittedOf, paidIntoClosed, strayPayments } from './shiftLists';
 import { heldOrders, heldShifts } from './shiftStore';
@@ -153,6 +157,14 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   // the drawer (the same `expected` the corte prints as "Debía haber")
   const drops = safeDropsOf(shift.id, movements);
   const count = standingCount(shift);
+  // TM-2105 (proposed): the dollars apart from the pesos; a closed shift keeps the dollars it
+  // was counted against, as its pesos (`countedAgainst`)
+  const closedUsd = standingClose(shift)?.expected_usd;
+  const expectedUsd = Math.min(
+    Number.MAX_SAFE_INTEGER,
+    closedUsd ?? expectedUsdOf(shift, ours, input.movements, known, weekdays),
+  );
+  const countedUsd = standingUsdCount(shift);
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);
   // #2063: whose cash a receipt, a write-off or a payout is
@@ -306,6 +318,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     expected_cash: expected,
     counted_cash: count,
     difference: count === null ? null : cappedSum([count, negateCentavos(expected)]),
+    expected_usd: expectedUsd as Centavos,
+    counted_usd: countedUsd as Centavos | null,
+    usd_difference: usdDifference(shift, countedUsd, expectedUsd) as Centavos | null,
     paid_not_in_sales: cappedSum(
       [...notInSales.values()].flatMap((row) => row.map((p) => p.amount)),
     ),

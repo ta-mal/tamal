@@ -2,6 +2,7 @@ import type { CashMovement, Centavos, Payment, Shift } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 
 import { chainFixes } from './uncountedCorrections';
+import { type HandInUsd, usdOfPayments } from './handInDollars';
 
 /**
  * #1449 (proposed, recommended default "entrega-caja"): cash a waiter took at the table belongs to
@@ -252,6 +253,8 @@ export interface PendingHandIn {
   /** #1824: what the shift's own receipts covered of her payments reversed since: in this
    * drawer, which gives it back (the server's `WaiterCash.reverted`). */
   reverted: Centavos;
+  /** TM-2105: the dollars among `uncovered`: what a "Recibir" takes in dollars (`handInMoves`). */
+  usd: HandInUsd;
 }
 
 export interface TableCash {
@@ -363,6 +366,7 @@ export function tableCash(
   movements: readonly CashMovement[],
 ): TableCash {
   const live = new Map<string, Map<string, number>>();
+  const byId = new Map(inMoney.map((p) => [p.id, p]));
   for (const p of inMoney) {
     if (!atTable(p)) continue;
     const mine = live.get(p.created_by) ?? new Map<string, number>();
@@ -486,6 +490,7 @@ export function tableCash(
       short: short as Centavos,
       spare: spare as Centavos,
       reverted: cappedSum([given as Centavos]),
+      usd: usdOfPayments([...held.keys()].map((one) => byId.get(one))),
     };
   });
   return { hands, takenBack: (0 - takenBack) as Centavos };

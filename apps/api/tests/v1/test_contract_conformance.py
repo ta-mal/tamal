@@ -44,6 +44,9 @@ NOT_BUILT: set[Op] = {
     ("POST", "/v1/webhooks/payments/{provider}"),
     # TODO: #905 build the one-time pay link of a check (pre-check QR) on the real API.
     ("POST", "/v1/pos/orders/{order_id}/checks/{check_id}/pay-link"),
+    # TODO: #2121 real API PUT /v1/locations/{id}/dollar-rate (a manager's PIN session
+    # may make it: the real API's PIN-session read-only guard needs the same one exemption).
+    ("PUT", "/v1/locations/{id}/dollar-rate"),
     ("GET", "/v1/inventory/counts/{id}"),
     ("GET", "/v1/purchasing/capture-usage"),
     ("PATCH", "/v1/purchases/{id}"),

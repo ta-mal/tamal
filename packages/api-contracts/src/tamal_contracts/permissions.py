@@ -144,6 +144,12 @@ PIN_SESSION_HELD_WRITES = frozenset(
 )
 
 
+PIN_SESSION_WRITES = frozenset({("PUT", "/v1/locations/{id}/dollar-rate")})
+"""TM-2105 (proposed): the writes outside `/v1/pos/*` a PIN session token makes all the same
+(method, path as the contract writes it): a manager setting today's US dollar rate from Caja. The
+route checks its permission (`pos.reopen`) itself."""
+
+
 def pin_session_permissions(role: Role) -> list[Permission]:
     """What a PIN session of this role may call: the role's permissions, less the excluded and
     the back-office writes it does not make."""

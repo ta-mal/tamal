@@ -40,6 +40,7 @@ import {
   cashAfterClose,
   countedPayments,
   expectedCashOf,
+  expectedUsdOf,
   latestCounted,
   mayRecount,
   ordersTaken,
@@ -83,6 +84,11 @@ export interface CashDesk {
    * the sum passes the money cap (#994): Caja says so and the close stays refused.
    */
   expected: Centavos | null;
+  /**
+   * TM-2105 (proposed): the US cents the drawer should hold (`expectedUsdOf`), apart from
+   * `expected` (pesos only). Never shown before the count either; 0 when it took no dollars.
+   */
+  expectedUsd: number;
   /**
    * #1449: the waiters' cash at the table not yet handed over, each with her name ("Por
    * entregar"; only those with something pending). Never in `expected`; "Recibir" moves it.
@@ -274,7 +280,12 @@ export interface ShiftCommands {
     },
   ): Promise<CashMovement>;
   /** Closes this tablet's shift with the counted drawer. The difference is saved, not shown here. */
-  close(input: { counted: readonly DenominationCount[]; note: string | null }): Promise<Shift>;
+  close(input: {
+    counted: readonly DenominationCount[];
+    note: string | null;
+    /** TM-2105 (proposed): the US cents counted; null or left out: no dollars counted. */
+    countedUsd?: number | null;
+  }): Promise<Shift>;
   /**
    * Counts a closed shift of this tablet again, with why: the closer or a person who may reopen.
    * The server decides whether it stands (contract 03 section 5.1 rule 6). #175: the closer's
@@ -282,7 +293,13 @@ export interface ShiftCommands {
    */
   recount(
     shiftId: string,
-    input: { counted: readonly DenominationCount[]; reason: string; approval?: CashApproval },
+    input: {
+      counted: readonly DenominationCount[];
+      reason: string;
+      approval?: CashApproval;
+      /** TM-2105 (proposed): the US cents counted again. */
+      countedUsd?: number | null;
+    },
   ): Promise<Shift>;
 }
 
@@ -409,16 +426,24 @@ async function openShiftIds(db: LocalDb, shift: Shift): Promise<ReadonlySet<stri
  * What the shift's drawer should hold, as the server works it out (`shiftRules.expectedCashOf`):
  * the cash of the payments in its drawer, which includes cash taken after a closed shift's close.
  */
-async function expectedOf(db: LocalDb, shift: Shift, movements: CashMovement[]): Promise<Centavos> {
-  return (await sumOf(db, shift, movements)).expected;
+async function expectedOf(
+  db: LocalDb,
+  shift: Shift,
+  movements: CashMovement[],
+): Promise<{ expected: Centavos; expectedUsd: number }> {
+  const { expected, expectedUsd } = await sumOf(db, shift, movements);
+  return { expected, expectedUsd };
 }
 
-/** The sum, and the newest instant of a payment in it: a close is stamped no earlier (#1028). */
+/**
+ * The sum, and the newest instant of a payment in it: a close is stamped no earlier (#1028).
+ * TM-2105 (proposed): with the US cents the drawer should hold, apart (`expectedUsdOf`).
+ */
 async function sumOf(
   db: LocalDb,
   shift: Shift,
   movements: CashMovement[],
-): Promise<{ expected: Centavos; latest: number }> {
+): Promise<{ expected: Centavos; expectedUsd: number; latest: number }> {
   const known = shiftsById([...(await heldShifts(db)), shift]);
   const location = await readState<Location>(db, 'location');
   const weekdays = location?.closed_weekdays ?? [];
@@ -436,6 +461,7 @@ async function sumOf(
   return {
     // #1489: every order of the location, so a refund this drawer paid of another's cash counts
     expected: expectedCashOf(shift, ours, [...movements, ...named], known, weekdays),
+    expectedUsd: expectedUsdOf(shift, ours, [...movements, ...named], known, weekdays),
     latest: latestCounted(shift, taken, known, weekdays),
   };
 }
@@ -456,7 +482,7 @@ export async function readCashDesk(
   const refused = new Set(movements.filter((m) => allRefused.has(m.id)).map((m) => m.id));
   const standing = movements.filter((m) => !refused.has(m.id));
   const { handIns, revertedHandIns } = await handInsOf(db, shift);
-  const left = await readLeftHandIns(db, shift.location_id);
+  const left = await readLeftHandIns(db, shift.location_id, await heldOrders(db));
   const leftHandIns = left.desk;
   const mine = new Set(movements.map((m) => m.id));
   const receivedTwice = new Set([...left.twice].filter((one) => mine.has(one)));
@@ -488,12 +514,12 @@ export async function readCashDesk(
     location: await readState<Location>(db, 'location'),
   };
   try {
-    return { ...desk, expected: await expectedOf(db, shift, standing) };
+    return { ...desk, ...(await expectedOf(db, shift, standing)) };
   } catch (error) {
     // A sum past the money cap is not a number to show or to close with (#970): the screen says
     // so in words (#994) instead of staying blank.
     if (error instanceof MoneyError) {
-      return { ...desk, expected: null };
+      return { ...desk, expected: null, expectedUsd: 0 };
     }
     throw error;
   }
@@ -908,7 +934,7 @@ export function createShiftCommands(
    */
   async function recountWith(
     shiftId: string,
-    input: { counted: readonly DenominationCount[]; reason: string },
+    input: { counted: readonly DenominationCount[]; reason: string; countedUsd?: number | null },
     approval: CashApproval | undefined,
   ): Promise<Shift> {
     const db = await writable(database);
@@ -1150,7 +1176,7 @@ export function createShiftCommands(
     close: (input) =>
       onOpenShift('pos.shift', async (db, shift, actor) => {
         const movements = await standingOf(db, shift.id);
-        const { expected, latest } = await sumOf(db, shift, movements);
+        const { expected, expectedUsd, latest } = await sumOf(db, shift, movements);
         // #1474 (proposed, recommended default): cash a waiter still holds is received before the
         // close (Caja and the close sheet offer "Recibir"); a close that leaves some is a
         // manager's, and it names what it leaves so her Mi turno keeps showing it. The server
@@ -1188,7 +1214,7 @@ export function createShiftCommands(
         }));
         const closed = closeShift(
           shift,
-          { ...input, expected, notBefore: latest, handInsLeft },
+          { ...input, expected, expectedUsd, notBefore: latest, handInsLeft },
           actor,
         );
         // #1427: the orders the cashier counted against, kept with the close: a pull drops the

@@ -8,7 +8,7 @@ that forgets them cannot turn the identity checks off by accident.
 """
 
 import datetime as dt
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import Enum
@@ -17,7 +17,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from tamal_contracts.permissions import Permission
-from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
+from tamal_contracts.pos import CashMovement, DollarRate, Order, PinSession, Shift
 
 DEFAULT_CLOCK_SKEW_TOLERANCE = dt.timedelta(minutes=5)
 # How long after a PIN was typed the server still takes that person's work on that device as
@@ -139,6 +139,10 @@ class PushContext:
     """#1728 (proposed): of the dishes in `sold_out`, those whose mark "Por hoy" ends by itself,
     with the instant (the start of the next business day): a dish sent from then on was for sale
     again. None, or a dish not in it: the mark holds until someone puts it back."""
+
+    dollar_rates: Sequence[DollarRate] | None = None
+    """TM-2105 (proposed): the location's US dollar rate history (every `DollarRate` set, of
+    the business days the push names or all). None: `dollar_rate_mismatch` is never raised."""
 
     remake_cost_on: Callable[[UUID, dt.date], int | None] | None = None
     """#1597 (proposed): a dish's recipe cost per portion (per kilo when sold by weight) at the

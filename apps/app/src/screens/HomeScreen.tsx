@@ -13,6 +13,8 @@ import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabl
 import { ClockRefused, measuredClockGap, PinAgain, type StaffTokens } from '../pin/pinSession';
 import { lockAfterPinAgain } from '../pin/clockNote';
 import { serverClockMoves } from '../local/serverClock';
+import { dollarRateCall } from '../local/dollarRate';
+import { makeApi } from '../api';
 import { ClockNote } from '../shell/ClockNote';
 import { useBackGuard } from '../shell/backGesture';
 import { ExitHint } from '../shell/ExitHint';
@@ -234,6 +236,14 @@ export function HomeScreen({
       refundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       readRefundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       payLink: (name, args) => api.call(name, args).catch(unpairIfRevoked),
+      // TM-2105 (proposed): as this person's PIN session, or as a manager's typed here (her
+      // token held for the one call only, never stored)
+      setDollarRate: dollarRateCall(
+        api,
+        sessionApi(api, tokens, onLock, onDeviceError),
+        paired.location.id,
+        (token) => makeApi({ user: () => token }),
+      ),
     }),
     [
       person.id,
@@ -247,6 +257,10 @@ export function HomeScreen({
       authority,
       api,
       unpairIfRevoked,
+      tokens,
+      onLock,
+      onDeviceError,
+      paired.location.id,
     ],
   );
 

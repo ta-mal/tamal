@@ -117,11 +117,13 @@ from tamal_pos_core.shifts import (
     dish_refunds_of,
     drawer_of,
     expected_cash_of,
+    expected_usd_of,
     kitchen_voids,
     late_reversals,
     reverted_received_here,
     standing_count,
     standing_float,
+    standing_usd_count,
     table_cash_of,
 )
 from tamal_pos_core.strays import stray_payments
@@ -426,6 +428,19 @@ def shift_report(
     # left the drawer (the same `expected` the corte prints as "Debía haber")
     drops = safe_drops_of(shift.id, movements)
     count = standing_count(shift)
+    # TM-2105 (proposed): the US cents that should be in the drawer, and the ones counted
+    expected_usd = min(
+        MAX_CENTS,
+        expected_usd_of(
+            shift,
+            ours,
+            listed_movements,
+            shifts=known.values(),
+            closed_weekdays=week,
+            late_reversals=late,
+        ),
+    )
+    counted_usd = standing_usd_count(shift)
     in_money = {pay.id for pay in payments}
     people = {shift.opened_by, *(m.created_by for m in movements)}
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
@@ -585,6 +600,10 @@ def shift_report(
         expected_cash=expected,
         counted_cash=count,
         difference=None if count is None else max(-MAX_CENTS, min(MAX_CENTS, count - expected)),
+        # TM-2105 (proposed): the dollars apart from the pesos
+        expected_usd=expected_usd,
+        counted_usd=counted_usd,
+        usd_difference=_usd_difference(shift, counted_usd, expected_usd),
         paid_not_in_sales=capped(pay.amount for row in not_in_sales.values() for pay in row),
         # #1822 (proposed, "mesas-abiertas"): the part of it on tables open at the cut
         paid_on_open_orders=paid_on_open_orders(shift, taken, not_in_sales),
@@ -625,6 +644,16 @@ def shift_report(
         shift_id=shift.id,
     )
     return report
+
+
+def _usd_difference(shift: Shift, counted_usd: int | None, expected_usd: int) -> int | None:
+    """TM-2105 (proposed): `counted_usd - expected_usd`. Null while open; a close with no dollar
+    count counts 0 when dollars were expected, else has no dollar difference."""
+    if shift.close is None:
+        return None
+    if counted_usd is None:
+        return -expected_usd if expected_usd > 0 else None
+    return max(-MAX_CENTS, min(MAX_CENTS, counted_usd - expected_usd))
 
 
 # `_BY_DAY` (apps/api, v1/sales_report.py) repeats this rule in SQL: change both.

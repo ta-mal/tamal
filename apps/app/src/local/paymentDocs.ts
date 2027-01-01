@@ -1,5 +1,5 @@
 import type { Centavos, Order, Payment } from '@tamal/api-client';
-import { changeDue, isBigTip, MoneyError } from '@tamal/money';
+import { changeDue, isBigTip, isUsdRate, MoneyError, usdValue } from '@tamal/money';
 import { chargeableDue, leftoverChecks } from './leftoverChecks';
 import { type Actor, instantOf, PosError, saved, textOrNull, uuidv7 } from './orderDocs';
 
@@ -35,6 +35,11 @@ export interface PaymentInput {
   tipApproval?: { authorizedBy: string; proof: string } | undefined;
   /** #1449: a waiter takes this cash at the table: it is hers to hand over (`at_table`). Cash only. */
   atTable?: boolean | undefined;
+  /**
+   * TM-2105 (proposed): cash paid in US dollars: the US cents received and the day's rate. Its
+   * `tendered` is their peso value (`usdValue`), worked out here; the change is in pesos.
+   */
+  usd?: { amount: number; rate: string } | undefined;
   /** The payment's id and instant, when the caller must know them to make the proof. */
   fixed?: { id: string; at: string } | undefined;
 }
@@ -172,6 +177,20 @@ function whole(value: number, min: number): boolean {
   return Number.isSafeInteger(value) && value >= min;
 }
 
+/**
+ * TM-2105: the dollars of a payment, or null when it is in pesos. Only cash; whole US cents from
+ * 1 and a rate the contract carries (`isUsdRate`), else `usd_invalid`. Whether the rate is the
+ * day's is the screen's to offer and the server's to flag (`dollar_rate_mismatch`), never refused.
+ */
+function usdTenderOf(input: PaymentInput): { amount: number; rate: string } | null {
+  if (input.usd === undefined) return null;
+  if (input.method !== 'cash') throw new PosError('usd_invalid', 'only cash is paid in dollars');
+  if (!whole(input.usd.amount, 1) || !isUsdRate(input.usd.rate)) {
+    throw new PosError('usd_invalid', 'the dollars are not whole US cents at a valid rate');
+  }
+  return { amount: input.usd.amount, rate: input.usd.rate };
+}
+
 /** The order with one more payment on a check, or a `PosError` that says what to fix. */
 export function addPayment(
   order: Order,
@@ -217,7 +236,9 @@ export function addPayment(
 
   let tendered: number | null = null;
   let change: number | null = null;
+  const usd = usdTenderOf(input);
   if (input.method === 'cash') {
+    if (usd !== null) input = { ...input, tendered: usdValue(usd.amount, usd.rate) };
     if (input.tendered === undefined || !whole(input.tendered, 1)) {
       throw new PosError('tendered_short', 'cash needs what the customer handed over');
     }
@@ -271,6 +292,8 @@ export function addPayment(
       : {}),
     // #1449: set once with the payment; only a cash payment can be a waiter's to hand over
     ...(input.method === 'cash' && input.atTable === true ? { at_table: true } : {}),
+    // TM-2105 (proposed): set once with the payment; a peso payment has no such key
+    ...(usd === null ? {} : { usd }),
     created_at: at,
     created_by: actor.by,
     device_id: actor.deviceId,

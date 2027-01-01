@@ -13,6 +13,7 @@ from pathlib import Path
 from tamal_contracts.permissions import (
     PIN_SESSION_EXCLUDED_PERMISSIONS,
     PIN_SESSION_HELD_WRITES,
+    PIN_SESSION_WRITES,
     ROLE_PERMISSIONS,
     Permission,
     Role,
@@ -43,9 +44,16 @@ def _operations(*, reads: bool) -> dict[str, Permission]:
 def test_no_pin_session_lists_a_permission_that_only_writes() -> None:
     writes = _operations(reads=False)
     assert "PATCH /v1/menu/items/{id}" in writes  # the walk sees the menu writes
+    # TM-2105: the writes a PIN session makes all the same (`PIN_SESSION_WRITES`)
+    taken = {f"{method} {path}" for method, path in PIN_SESSION_WRITES}
+    assert taken <= set(writes)
     for role in Role:
         listed = set(pin_session_permissions(role))
-        offered = {op: p for op, p in writes.items() if p in listed and p not in READS_TOO}
+        offered = {
+            op: p
+            for op, p in writes.items()
+            if p in listed and p not in READS_TOO and op not in taken
+        }
         assert offered == {}, role
 
 

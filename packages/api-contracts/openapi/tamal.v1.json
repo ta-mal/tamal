@@ -3553,6 +3553,88 @@
         "title": "DishRefund",
         "type": "object"
       },
+      "DollarRate": {
+        "additionalProperties": false,
+        "description": "Since TM-2105 (proposed): one entry of a location's US dollar rate history, set by a\nmanager from Caja (`PUT /v1/locations/{id}/dollar-rate`). Never edited: each set is a new\nentry, and the latest of a business day stands (`PosSettings.dollar_rate`).",
+        "properties": {
+          "business_date": {
+            "description": "The server's, by the location's zone and cutoff.",
+            "format": "date",
+            "title": "Business Date",
+            "type": "string"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "description": "Pesos per US dollar as a decimal string: '17.25'. Above 0, below 10000, up to 4 decimals.",
+                "examples": [
+                  "17.25"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pesos per US dollar. Null: turned off for the rest of that business day.",
+            "title": "Rate"
+          },
+          "set_at": {
+            "description": "The server's clock.",
+            "format": "date-time",
+            "title": "Set At",
+            "type": "string"
+          },
+          "set_by": {
+            "description": "The manager who set it.",
+            "format": "uuid",
+            "title": "Set By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location_id",
+          "business_date",
+          "rate",
+          "set_at",
+          "set_by"
+        ],
+        "title": "DollarRate",
+        "type": "object"
+      },
+      "DollarRateSet": {
+        "additionalProperties": false,
+        "description": "Since TM-2105 (proposed): today's US dollar rate of a location, or null to turn dollars\noff for the rest of the business day.",
+        "properties": {
+          "rate": {
+            "anyOf": [
+              {
+                "description": "Pesos per US dollar as a decimal string: '17.25'. Above 0, below 10000, up to 4 decimals.",
+                "examples": [
+                  "17.25"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          }
+        },
+        "required": [
+          "rate"
+        ],
+        "title": "DollarRateSet",
+        "type": "object"
+      },
       "EqualPart": {
         "additionalProperties": false,
         "properties": {
@@ -10907,6 +10989,17 @@
               }
             ],
             "description": "Since v0.46.0 (#858): a manager's PIN for a big tip."
+          },
+          "usd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsdTender"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-2105 (proposed): paid in US dollars. Only with `method` cash and a `tendered`: `tendered` is the dollars' peso value (`money.usd_value` of `usd.amount` at `usd.rate`: US cents times the rate, rounded once, half up), `change` is in pesos, so `tendered = amount + tip + change` holds as for any cash. Set once with the payment. A rate that is not the location's for the order's business day (none set, turned off, an old one) or a `tendered` that is not the dollars' peso value is never refused: the payment is stored and counted as it came, and the order flagged `dollar_rate_mismatch`."
           }
         },
         "required": [
@@ -11575,6 +11668,17 @@
             },
             "title": "Discount Reasons",
             "type": "array"
+          },
+          "dollar_rate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DollarRate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-2105 (proposed): the latest US dollar rate set for the location's current business day (the server's clock and cutoff); null when none was set that day. The device offers \"Dólares\" only while `rate` is not null and `business_date` is the order's business date. A set is a `settings` change in a pull."
           },
           "min_app_version": {
             "description": "Below this the API answers 426 Upgrade Required.",
@@ -16162,6 +16266,21 @@
             "title": "Counted Cash",
             "type": "integer"
           },
+          "counted_usd": {
+            "anyOf": [
+              {
+                "description": "Centavos, >= 0.",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-2105 (proposed): the US cents the closer counted in the drawer. Null: not counted, or a close from before TM-2105. Part of the close, so set once with it (a recount carries its own).",
+            "title": "Counted Usd"
+          },
           "difference": {
             "description": "counted_cash - expected_cash.",
             "maximum": 9007199254740991.0,
@@ -16174,6 +16293,14 @@
             "maximum": 9007199254740991.0,
             "minimum": -9007199254740991.0,
             "title": "Expected Cash",
+            "type": "integer"
+          },
+          "expected_usd": {
+            "default": 0,
+            "description": "Since TM-2105 (proposed): the US cents that should be in the drawer, as the device computed it; the server recomputes (`ShiftReport.expected_usd`).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Expected Usd",
             "type": "integer"
           },
           "hand_ins_left": {
@@ -16456,6 +16583,21 @@
             "description": "The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open.",
             "title": "Counted Cash"
           },
+          "counted_usd": {
+            "anyOf": [
+              {
+                "description": "Centavos, >= 0.",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-2105 (proposed): the US cents counted, from the close that stands (`counted_cash`'s, a resolution aside). Null: still open, or a close with no dollar count.",
+            "title": "Counted Usd"
+          },
           "courtesies": {
             "description": "Centavos, >= 0.",
             "maximum": 9007199254740991.0,
@@ -16574,6 +16716,14 @@
             "maximum": 9007199254740991.0,
             "minimum": -9007199254740991.0,
             "title": "Expected Cash",
+            "type": "integer"
+          },
+          "expected_usd": {
+            "default": 0,
+            "description": "Since TM-2105 (proposed): the US cents that should be in the drawer: the dollars of its counted cash payments in dollars (`Payment.usd`; one reversed after the close stays in its money, one reversed before it was never taken), and those a waiter took at the table once a receipt of this drawer covers them (unless reversed before its close). `expected_cash` stays pesos only: a dollar payment adds `amount + tip - tendered` to it (the change given in pesos), and one received from a waiter takes `tendered` off what her receipt added (contract section 5).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Expected Usd",
             "type": "integer"
           },
           "hand_ins": {
@@ -16943,6 +17093,21 @@
             "minimum": 0.0,
             "title": "Tips Paid To Waiters",
             "type": "integer"
+          },
+          "usd_difference": {
+            "anyOf": [
+              {
+                "description": "Integer centavos (MXN).",
+                "maximum": 9007199254740991.0,
+                "minimum": -9007199254740991.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-2105 (proposed): `counted_usd - expected_usd`. Null while open; a close with no `counted_usd` counts 0 when `expected_usd` is above 0, else null.",
+            "title": "Usd Difference"
           },
           "void_items": {
             "default": [],
@@ -18841,7 +19006,8 @@
           "tip_paid_self",
           "hand_over_unverified",
           "sold_out_sent",
-          "held_on_closed_bill"
+          "held_on_closed_bill",
+          "dollar_rate_mismatch"
         ],
         "title": "SyncFlag",
         "type": "string"
@@ -19641,6 +19807,34 @@
           "due"
         ],
         "title": "Totals",
+        "type": "object"
+      },
+      "UsdTender": {
+        "additionalProperties": false,
+        "description": "Since TM-2105 (proposed): the US dollars a guest paid with, and the rate the device used.",
+        "properties": {
+          "amount": {
+            "description": "US cents received: 2000 is a US$20 bill.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "rate": {
+            "description": "Pesos per US dollar the device used.",
+            "examples": [
+              "17.25"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Rate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "rate"
+        ],
+        "title": "UsdTender",
         "type": "object"
       },
       "UserRef": {
@@ -34279,6 +34473,162 @@
           "Settings"
         ],
         "x-permission": "settings.manage"
+      }
+    },
+    "/v1/locations/{id}/dollar-rate": {
+      "put": {
+        "description": "Since TM-2105 (proposed): the pesos per US dollar the location takes today (`DollarRateSet.rate`), or null to turn \"Dólares\" off for the rest of the business day. Each call is a new entry of the location's history, never edited, on the server's business date (the location's zone and cutoff) and clock (`set_at`); the latest of the current business day is `PosSettings.dollar_rate`, a `settings` change in every device's pull. Only someone who may reopen (`pos.reopen`: an owner, an admin or a manager) may, with their own account or in a PIN session (`POST /v1/pos/sessions`): the one write outside `/v1/pos/*` a PIN session token makes. Anyone else is `403`, before the location is looked at; a location the caller does not have is `404`.",
+        "operationId": "set_dollar_rate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DollarRateSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DollarRate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: not there, or not yours."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request does not match the contract."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "Set today's US dollar rate of a location",
+        "tags": [
+          "Staff and devices"
+        ],
+        "x-permission": "pos.reopen"
       }
     },
     "/v1/locations/{id}/pay-tokens": {

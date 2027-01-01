@@ -308,6 +308,8 @@ export interface RecountInput {
   lateCash: Centavos;
   /** The newest instant of that cash (`cashAfterClose`), in ms; the recount is stamped no earlier. */
   lateUntil: number;
+  /** TM-2105 (proposed): the US cents counted again (null or left out: no dollar count). */
+  countedUsd?: number | null;
 }
 
 /**
@@ -387,6 +389,12 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
       counted_cash: counted,
       expected_cash: expected,
       difference: cashDifference(counted, expected),
+      // TM-2105 (proposed): the dollars the close that stands was counted against, as its pesos
+      // TODO: #2130 dollars taken into the drawer after the close are not added (pesos are: lateCash)
+      // with no dollar count it keeps the close's (the server's `standing_usd_count`)
+      counted_usd:
+        usdOf(input.countedUsd, 'the dollars counted') ?? shift.close.counted_usd ?? null,
+      expected_usd: (standing ?? shift.close).expected_usd ?? (0 as Centavos),
       opening_float: standingFloat(shift),
       recount_reason: reason,
       // #1474: what the first close left with the waiters stays: a recount counts the drawer only
@@ -405,6 +413,19 @@ export interface CloseInput {
   notBefore?: number;
   /** #1474: the cash each waiter still holds at the table (`ShiftClose.hand_ins_left`). */
   handInsLeft?: readonly HandInLeft[];
+  /** TM-2105 (proposed): the US cents counted (null or left out: no dollar count). */
+  countedUsd?: number | null;
+  /** TM-2105: the US cents the drawer should hold (`expectedUsdOf`); the server recomputes. */
+  expectedUsd?: number;
+}
+
+/** TM-2105: US cents of a count, refused unless whole and not below zero. */
+function usdOf(cents: number | null | undefined, what: string): Centavos | null {
+  if (cents == null) return null;
+  if (!Number.isSafeInteger(cents) || cents < 0) {
+    throw new PosError('count_required', `${what} is not whole US cents: ${String(cents)}`);
+  }
+  return cents as Centavos;
 }
 
 export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift {
@@ -430,6 +451,9 @@ export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift
       counted_cash: counted,
       expected_cash: input.expected as Centavos,
       difference: cashDifference(counted, input.expected as Centavos),
+      // TM-2105 (proposed): the dollars apart from the pesos
+      counted_usd: usdOf(input.countedUsd, 'the dollars counted'),
+      expected_usd: usdOf(input.expectedUsd ?? 0, 'the dollars expected') ?? (0 as Centavos),
       // the float `expected` was summed from (`shiftStore` sums with `standingFloat` too)
       opening_float: standingFloat(shift),
       ...(note === null ? {} : { note }),
