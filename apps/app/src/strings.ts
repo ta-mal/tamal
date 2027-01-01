@@ -545,6 +545,16 @@ export const S = {
     // DECISION (proposed, recommended default "en-espera", waiter loop r29, #1714): dishes held
     // back on purpose read apart from forgotten ones, in a calm colour.
     waiting: (n: number) => `${n} en espera`,
+    // DECISION (proposed, recommended default (waiter loop r133), TM-2169): the held dish says how
+    // long the rest of its order has been out ("1 en espera · 12 min"); once every sent dish is
+    // Listo a chip sends the held ones in one tap ("Mandar 1 en espera").
+    waitingFor: (n: number, minutes: number) => `${n} en espera · ${elapsedText(minutes)}`,
+    // Spoken: the minutes in words, and the amber (colour only on the screen) said as "ya puede salir".
+    waitingForSpoken: (n: number, minutes: number, late: boolean) =>
+      `${n} en espera desde hace ${minutes < 1 ? 'menos de un minuto' : elapsedSpokenText(minutes)}${late ? ', ya puede salir' : ''}`,
+    sendWaiting: (n: number) => `Mandar ${n} en espera`,
+    sendWaitingSpoken: (n: number, table: string) =>
+      `Mandar ${n} en espera de Mesa ${table} a Cocina`,
     // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
     // dish nobody sent says how long it has waited, after the total on its line.
     // Copy detail chosen by the supervisor (proposed): after the total, on its line, "· sin enviar
@@ -775,6 +785,10 @@ export const S = {
               : `${String(late)} comandas atrasadas`
         }${averageMin === null ? '' : `, promedio ${String(averageMin)} minutos`}. Abrir Cocina.`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
+      // TM-2169 (proposed, recommended default (waiter loop r133)): "Mandar 1 en espera" could not
+      // confirm the ticket; the dishes are safe on the table.
+      sendHeldCheck: (label: string) =>
+        `Mesa ${label}: no se pudo confirmar el envío a Cocina. Abre la mesa para revisar.`,
       // DECISION (proposed, recommended default "avisar-meseros", waiter loop r68, #1903): a
       // table with a sent dish that ran out before the kitchen finished it says so on its tile,
       // in red, with no tap: "Agotado: Pozole" ("Agotado: Pozole y 1 más" for more dishes).
@@ -1648,6 +1662,15 @@ export const S = {
       // Wording proposed (D22), not yet approved.
       divide: 'Dividir el pago',
       divideBy: (parts: number) => `Entre ${parts}`,
+      // DECISION (proposed, recommended default "dividir-sigue", #2206): after a share is paid,
+      // the guests left and what each pays, chosen when the sheet opens. `even` false: the shares
+      // left still differ by a leftover centavo, so only the next one is said.
+      divideLeft: (left: number, parts: number, next: string, even: boolean) =>
+        left === 1
+          ? `Falta 1 de ${parts} personas · ${next}`
+          : even
+            ? `Faltan ${left} de ${parts} personas · ${next} c/u`
+            : `Faltan ${left} de ${parts} personas · la siguiente ${next}`,
       // DECISION (proposed, recommended default, waiter loop r26, #1695): "Juntar cuentas". Two or
       // more checks that have not paid split what they owe in equal parts, also after other
       // checks paid; the first by number takes the leftover centavo.
@@ -1883,7 +1906,15 @@ export const S = {
       noOthers: 'No hay otras cuentas abiertas.',
       // #1327: with a manager's PIN to type, the chosen order stands alone so the keys fit.
       mergeChange: 'Elegir otra cuenta',
+      // The button's name for screen readers; its words are `mergeYes` (TM-2197).
       mergeConfirm: (name: string) => `Unir con ${name}`,
+      // DECISION (proposed, recommended default, 2026-12-29, TM-2197, waiter loop r141): a join
+      // has no Deshacer, so the pair is named before the button and the toast says it again.
+      mergeAsk: (first: string, second: string) =>
+        `¿Unir ${first} con ${second}? No se puede deshacer.`,
+      mergeYes: 'Unir',
+      mergeCancel: 'Cancelar',
+      joinedToast: (from: string, to: string) => `${from} pasó a ${to}. Unir no se puede deshacer.`,
       // DECISION (proposed, recommended default "unir-con-cobros", 2026-12-28, #1996): a bill
       // with a payment stays and the other bill joins into it; a payment never moves.
       mergeHintStays:
@@ -1969,6 +2000,13 @@ export const S = {
       choose: 'Elige el tipo, el motivo y quién autoriza para escribir el PIN.',
       typePin: (name: string) => pinAsk(name, 'para autorizar el descuento'),
       preview: (off: string, left: string) => `Descuento ${off} · quedaría en ${left}`,
+      // DECISION (proposed, recommended default "tope-descuento", waiter loop r118, TM-2111): a
+      // manager's PIN for a percent off the whole bill allows the pesos shown, on the bill as it
+      // is now; a dish added later never takes the discount past them.
+      capPreview: (percent: string, off: string, left: string) =>
+        `${percent} % = ${off} sobre lo pedido ahora · quedaría en ${left}`,
+      capFoot: (cap: string) => `Descuento hasta ${cap}`,
+      widen: 'Pedir PIN para ampliar',
       apply: 'Aplicar descuento',
       invalid: 'Revisa el valor del descuento.',
       amountTooBig: 'El monto es mayor que lo que cuesta.',
