@@ -416,6 +416,7 @@ export function CocinaScreen() {
   }
 
   const heldKeys = hiddenKeys(held);
+  const pill = held.findLast((h) => !h.over);
   const waiting = tickets.filter((t) => !heldKeys.has(t.key));
   // #1915: "atrasadas" are this station's tickets sent 10 minutes ago or more (a cancelled
   // order's ticket stays until Listo, so it counts, as its red age says).
@@ -458,7 +459,10 @@ export function CocinaScreen() {
           }}
         >
           {K.listas}
-          {listas.length > 0 && <b className="cocina-listas-count">{listas.length}</b>}
+          {/* TM-2122: its place is kept with no count, so the first "Listo" does not jump. */}
+          <b className="cocina-listas-count" data-empty={listas.length === 0} aria-hidden="true">
+            {listas.length}
+          </b>
         </button>
         <KitchenSoldOut stationId={station.id} />
         <span className="cocina-count" role="status">
@@ -477,29 +481,33 @@ export function CocinaScreen() {
             {K.late(lateCount)}
           </button>
         )}
+      </div>
+      {/* TM-2122: the notice is one pill over the bottom of the screen, never in the list's
+          flow (08-pos-design.md section 9: one at a time, a new one replaces it), so the
+          tickets do not move when a "Listo" is tapped or when its "Deshacer" ends. An earlier
+          ticket's "Deshacer" is still there from "Listas". */}
+      <div className="cocina-toasts">
         {recalled !== null && (
           <p className="cocina-undo" role="status" data-testid="cocina-recalled">
             <span>{recalled}</span>
           </p>
         )}
-        {held
-          .filter((h) => !h.over)
-          .map((h) => (
-            <p key={h.ticket.key} className="cocina-undo" role="status">
-              <span>
-                {allVoided(h.ticket.lines) ? K.dismissDone(h.title) : K.readyDone(h.title)}
-              </span>
-              <button
-                type="button"
-                className="cocina-undo-button"
-                onClick={() => {
-                  void undo(h.ticket.key);
-                }}
-              >
-                {K.undo}
-              </button>
-            </p>
-          ))}
+        {recalled === null && pill !== undefined && (
+          <p key={pill.ticket.key} className="cocina-undo" role="status">
+            <span>
+              {allVoided(pill.ticket.lines) ? K.dismissDone(pill.title) : K.readyDone(pill.title)}
+            </span>
+            <button
+              type="button"
+              className="cocina-undo-button"
+              onClick={() => {
+                void undo(pill.ticket.key);
+              }}
+            >
+              {K.undo}
+            </button>
+          </p>
+        )}
       </div>
       {error !== null && (
         <p className="notice notice-error" role="alert">
