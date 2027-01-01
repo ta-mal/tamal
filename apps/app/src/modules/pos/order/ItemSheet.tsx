@@ -15,7 +15,7 @@ import { hasAllergenData } from './dishInfo';
 import { DishInfo } from './DishInfoSheet';
 import { PriceApproval } from './PriceApproval';
 import { normalizeNote, toggleNote } from './noteParts';
-import { NoteField, spillId, type TableNoteLink } from './NoteField';
+import { NoteField, spillId, type TableNoteLink, useCloseGuard } from './NoteField';
 import { quickPartOf, unitNote, unitsOf, withoutCounted } from './unitNote';
 import { UnitRow } from './UnitRow';
 import { QuickForm } from './QuickSheet';
@@ -192,6 +192,7 @@ function ItemForm({
   const [spill, setSpill] = useState('');
   /** TM-2271: a note that went past 80 still waits to be moved: nothing adds until it is. */
   const held = tableNote !== null && spill.trim() !== '';
+  const guardedClose = useCloseGuard(held, `${formId}-note`, onClose);
   const [allergy, setAllergy] = useState<LineAllergy | null>(editing?.line.allergy ?? null);
   const byWeight = item.sold_by_weight === true;
   const openPrice = item.open_price === true;
@@ -385,7 +386,7 @@ function ItemForm({
 
   return (
     <Sheet
-      onClose={onClose}
+      onClose={guardedClose}
       title={item.name}
       {...(openPrice
         ? {}

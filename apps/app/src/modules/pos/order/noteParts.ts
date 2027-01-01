@@ -64,5 +64,6 @@ export function normalizeNote(note: string): string {
 export function toggleNote(note: string, quick: string): string {
   const parts = partsOf(note);
   if (parts.includes(quick)) return parts.filter((part) => part !== quick).join(', ');
+  // TODO: #2274 a chip that does not fit is cut here with no word; say so or let it wait.
   return `${[...parts, quick].join(', ')}, `.slice(0, NOTE_MAX);
 }

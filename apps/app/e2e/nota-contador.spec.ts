@@ -79,6 +79,10 @@ test('120 typed characters: the counter, "Nota llena", one tap to the table note
     await field.press('Enter');
     await expect(sheet).toBeVisible();
     await expect(full).toBeVisible();
+    // Nor does a first close throw it away: Escape takes the waiter to the "Nota llena" tap.
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeVisible();
+    await expect(full).toBeFocused();
 
     await full.click();
     await expect(sheet.getByText('Pasó a la nota de mesa')).toBeVisible();

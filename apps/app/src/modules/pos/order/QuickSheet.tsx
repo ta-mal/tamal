@@ -21,7 +21,7 @@ import {
 } from './modifiers';
 import { OptionChoice } from './OptionChoice';
 import { normalizeNote, toggleNote } from './noteParts';
-import { NoteField, spillId, type TableNoteLink } from './NoteField';
+import { NoteField, spillId, type TableNoteLink, useCloseGuard } from './NoteField';
 import { quickPartOf, unitNote, unitsOf } from './unitNote';
 import { UnitRow } from './UnitRow';
 import '../orderSheet.css';
@@ -67,6 +67,7 @@ export function QuickForm({
   const pending = missing(rules, selection);
   /** TM-2271: a note that went past 80 still waits to be moved: nothing adds until it is. */
   const held = tableNote !== null && spill.trim() !== '';
+  const guardedClose = useCloseGuard(held, `${formId}-note`, onClose);
 
   /** Every required group is complete, and none that still takes more is left half done. */
   const complete = (sel: Selection) =>
@@ -161,7 +162,7 @@ export function QuickForm({
 
   return (
     <Sheet
-      onClose={onClose}
+      onClose={guardedClose}
       title={sent !== null ? S.pos.changeExtras.buttonLine(sent.name) : item.name}
       subtitle={
         sent !== null
