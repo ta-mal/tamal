@@ -1491,6 +1491,9 @@ export const S = {
       offlineSaved:
         'Sin internet: el pedido quedó guardado en este equipo y se sube solo cuando vuelva.',
       offlineBrief: 'Guardado, sin internet',
+      // DECISION (proposed, recommended default, waiter loop r66, TM-1895): the foot of an order
+      // that only this tablet holds, in place of "Todo enviado" (the bar says offlineBrief).
+      offlineFoot: 'Se enviará al volver el internet',
       offlineTail: (stations: string) =>
         `Avísale a ${stations} a mano mientras vuelve el internet.`,
       sendFailedTitle: (station: string) => `No salió el ticket de ${station}`,
@@ -1698,8 +1701,9 @@ export const S = {
       referenceBad: {
         cash: '',
         card: 'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
+        // DECISION (proposed, recommended default, waiter loop r66, TM-1895): at least 4.
         transfer:
-          'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+          'Escribe la clave de rastreo de la transferencia: de 4 a 30 letras y números. Nunca un número de tarjeta ni una CLABE.',
         other:
           'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
@@ -3129,7 +3133,7 @@ export const S = {
       reference_invalid:
         'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
       transfer_reference_invalid:
-        'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+        'Escribe la clave de rastreo de la transferencia: de 4 a 30 letras y números. Nunca un número de tarjeta ni una CLABE.',
       other_reference_invalid:
         'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       paid_over_total:
