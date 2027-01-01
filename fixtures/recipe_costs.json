@@ -1,0 +1,326 @@
+[
+  {
+    "name": "suadero of 105 g",
+    "ingredients": [
+      {
+        "key": "suadero",
+        "base_unit": "g",
+        "unit_cost": "0.17",
+        "yield_pct": "100"
+      }
+    ],
+    "preparations": [],
+    "dish": {
+      "price": 2800,
+      "tax_rate": "0.16",
+      "portions": "1",
+      "lines": [["suadero", "105", "g"]]
+    },
+    "served": {
+      "cost": 1785,
+      "price_net": 2414,
+      "margin": 629,
+      "margin_after_card_fee": 515,
+      "card_fee_pct": "3.5"
+    }
+  },
+  {
+    "name": "80 % is used: 80 g on the plate are 100 g bought",
+    "ingredients": [
+      {
+        "key": "arrachera",
+        "base_unit": "g",
+        "unit_cost": "0.289",
+        "yield_pct": "80"
+      }
+    ],
+    "preparations": [],
+    "dish": {
+      "price": 8500,
+      "tax_rate": "0.16",
+      "portions": "1",
+      "lines": [["arrachera", "80", "g"]]
+    },
+    "served": {
+      "cost": 2890,
+      "price_net": 7328,
+      "margin": 4438,
+      "margin_after_card_fee": 4093,
+      "card_fee_pct": "3.5"
+    }
+  },
+  {
+    "name": "four portions with a thirds yield",
+    "ingredients": [
+      {
+        "key": "pulpo",
+        "base_unit": "g",
+        "unit_cost": "0.333333",
+        "yield_pct": "33.33"
+      },
+      {
+        "key": "limon",
+        "base_unit": "pza",
+        "unit_cost": "1.166667",
+        "yield_pct": "70.5"
+      }
+    ],
+    "preparations": [],
+    "dish": {
+      "price": 19999,
+      "tax_rate": "0.16",
+      "portions": "4",
+      "lines": [
+        ["pulpo", "0.777", "kg"],
+        ["limon", "2.5", "pza"]
+      ]
+    },
+    "served": {
+      "cost": 19530,
+      "price_net": 17241,
+      "margin": -2289,
+      "margin_after_card_fee": -3101,
+      "card_fee_pct": "3.5"
+    }
+  },
+  {
+    "name": "a pack and a border rate",
+    "ingredients": [
+      {
+        "key": "refresco",
+        "base_unit": "ml",
+        "unit_cost": "0.041784",
+        "yield_pct": "100",
+        "pack": ["caja", "4260"]
+      }
+    ],
+    "preparations": [],
+    "dish": {
+      "price": 3501,
+      "tax_rate": "0.08",
+      "portions": "12",
+      "lines": [["refresco", "1", "caja"]]
+    },
+    "served": {
+      "cost": 1483,
+      "price_net": 3242,
+      "margin": 1759,
+      "margin_after_card_fee": 1617,
+      "card_fee_pct": "3.5"
+    }
+  },
+  {
+    "name": "a preparation inside another, with a yield that is not applied",
+    "ingredients": [
+      {
+        "key": "jitomate",
+        "base_unit": "g",
+        "unit_cost": "0.022473",
+        "yield_pct": "91.7"
+      },
+      {
+        "key": "chile",
+        "base_unit": "g",
+        "unit_cost": "0.187",
+        "yield_pct": "66.67"
+      },
+      {
+        "key": "aceite",
+        "base_unit": "ml",
+        "unit_cost": "0.0389",
+        "yield_pct": "100"
+      }
+    ],
+    "preparations": [
+      {
+        "key": "salsa",
+        "base_unit": "ml",
+        "yield_pct": "100",
+        "makes": "1700",
+        "lines": [
+          ["jitomate", "1.35", "kg"],
+          ["chile", "77", "g"]
+        ]
+      },
+      {
+        "key": "adobo",
+        "base_unit": "g",
+        "yield_pct": "50",
+        "makes": "930",
+        "lines": [
+          ["salsa", "0.7", "l"],
+          ["aceite", "130", "ml"]
+        ]
+      }
+    ],
+    "dish": {
+      "price": 14550,
+      "tax_rate": "0.16",
+      "portions": "3",
+      "lines": [
+        ["adobo", "2.3", "kg"],
+        ["salsa", "95", "ml"]
+      ]
+    },
+    "served": {
+      "cost": 2375,
+      "price_net": 12543,
+      "margin": 10168,
+      "margin_after_card_fee": 9577,
+      "card_fee_pct": "3.5"
+    }
+  },
+  {
+    "name": "half a centavo goes up, with no IVA",
+    "ingredients": [
+      {
+        "key": "sal",
+        "base_unit": "g",
+        "unit_cost": "0.01",
+        "yield_pct": "100"
+      }
+    ],
+    "preparations": [],
+    "dish": {
+      "price": 1001,
+      "tax_rate": "0",
+      "portions": "1",
+      "lines": [["sal", "0.5", "g"]]
+    },
+    "served": {
+      "cost": 1,
+      "price_net": 1001,
+      "margin": 1000,
+      "margin_after_card_fee": 959,
+      "card_fee_pct": "3.5"
+    }
+  },
+  {
+    "name": "it costs more than it is sold for",
+    "ingredients": [
+      {
+        "key": "caviar",
+        "base_unit": "g",
+        "unit_cost": "95.123456",
+        "yield_pct": "97"
+      }
+    ],
+    "preparations": [],
+    "dish": {
+      "price": 1999,
+      "tax_rate": "0.16",
+      "portions": "7",
+      "lines": [["caviar", "13.37", "g"]]
+    },
+    "served": {
+      "cost": 18730,
+      "price_net": 1723,
+      "margin": -17007,
+      "margin_after_card_fee": -17088,
+      "card_fee_pct": "3.5"
+    }
+  },
+  {
+    "name": "a price is missing",
+    "ingredients": [
+      {
+        "key": "epazote",
+        "base_unit": "g",
+        "unit_cost": null,
+        "yield_pct": "100"
+      },
+      {
+        "key": "queso",
+        "base_unit": "g",
+        "unit_cost": "0.12",
+        "yield_pct": "100"
+      }
+    ],
+    "preparations": [],
+    "dish": {
+      "price": 6500,
+      "tax_rate": "0.16",
+      "portions": "1",
+      "lines": [
+        ["queso", "60", "g"],
+        ["epazote", "2", "g"]
+      ]
+    },
+    "served": {
+      "cost": null,
+      "price_net": 5603,
+      "margin": null,
+      "margin_after_card_fee": null,
+      "card_fee_pct": "3.5"
+    }
+  },
+  {
+    "name": "a price is missing inside a preparation",
+    "ingredients": [
+      {
+        "key": "hoja",
+        "base_unit": "g",
+        "unit_cost": null,
+        "yield_pct": "100"
+      }
+    ],
+    "preparations": [
+      {
+        "key": "caldo",
+        "base_unit": "ml",
+        "yield_pct": "100",
+        "makes": "1000",
+        "lines": [["hoja", "5", "g"]]
+      }
+    ],
+    "dish": {
+      "price": 6500,
+      "tax_rate": "0.16",
+      "portions": "1",
+      "lines": [["caldo", "250", "ml"]]
+    },
+    "served": {
+      "cost": null,
+      "price_net": 5603,
+      "margin": null,
+      "margin_after_card_fee": null,
+      "card_fee_pct": "3.5"
+    }
+  },
+  {
+    "name": "half a centavo that hangs on where the division of a preparation is rounded",
+    "ingredients": [
+      {
+        "key": "chile",
+        "base_unit": "g",
+        "unit_cost": "0.133",
+        "yield_pct": "60"
+      }
+    ],
+    "preparations": [
+      {
+        "key": "salsa",
+        "base_unit": "g",
+        "yield_pct": "100",
+        "makes": "350",
+        "lines": [["chile", "905", "g"]]
+      }
+    ],
+    "dish": {
+      "price": 5000,
+      "tax_rate": "0.16",
+      "portions": "1",
+      "lines": [
+        ["chile", "65", "g"],
+        ["salsa", "40", "g"]
+      ]
+    },
+    "served": {
+      "cost": 3733,
+      "price_net": 4310,
+      "margin": 577,
+      "margin_after_card_fee": 374,
+      "card_fee_pct": "3.5"
+    }
+  }
+]

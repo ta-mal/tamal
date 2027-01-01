@@ -109,7 +109,7 @@ describe('"Liberar mesa" (#1922)', () => {
 });
 
 describe('the actions of a table', () => {
-  it('allows all five on an ordinary order', () => {
+  it('allows all six on an ordinary order', () => {
     const order = openOrderOf(1, { table: T1, lines: [DISH] });
     const other = openOrderOf(2, { table: T2, lines: [DISH], by: BETO_ID });
     expect(Object.values(reasons(order, floorOf([order, other])))).toEqual([
@@ -118,7 +118,20 @@ describe('the actions of a table', () => {
       null,
       null,
       null,
+      null,
     ]);
+  });
+
+  it('offers "Personas" for a table order (TM-2172), greyed when the role cannot sell', () => {
+    const order = openOrderOf(1, { table: T1, lines: [DISH], guests: 4 });
+    const row = actionRows(order, floorOf([order]), true).find((each) => each.id === 'guests');
+    expect(row).toEqual({ id: 'guests', label: 'Personas', reason: null });
+    expect(reasons(order, floorOf([order]), false).guests).toBe(A.noSell);
+    // An order with no table has no guests to count.
+    const takeout = openOrderOf(2, { channel: 'takeout', lines: [DISH] });
+    expect(actionRows(takeout, floorOf([takeout]), true).map((each) => each.id)).not.toContain(
+      'guests',
+    );
   });
 
   it('says why each row is greyed: no dishes, already paid, split by dish, discounted', () => {

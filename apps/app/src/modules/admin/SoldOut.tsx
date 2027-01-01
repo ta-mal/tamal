@@ -1,103 +1,52 @@
 import { useEffect, useId, useState } from 'react';
-import { type ApiClient, isApiError, type Location, type MenuItem } from '@tamal/api-client';
+import type { Location } from '@tamal/api-client';
 import { S } from '../../strings';
-import { Spinner } from '../../ui/Shell';
-import { availabilityBody } from './menuForm';
+import type { Mark } from './menuForm';
 
 interface Props {
-  api: ApiClient;
-  item: MenuItem;
   locations: readonly Location[];
-  /** The dish as the server now has it: the form keeps working from this version. */
-  onSaved: (saved: MenuItem, notice: string) => void;
-  /** Someone changed the dish meanwhile: the form reads it again and works from the new one. */
-  onStale: () => Promise<void>;
+  /** The marks read so far, by location ('' when the account sees none). */
+  marks: Readonly<Record<string, Mark>>;
+  /** Reads the dish as a location sees it, into `marks`. */
+  onRead: (locationId: string) => Promise<void>;
+  onChange: (locationId: string, available: boolean) => void;
+  disabled: boolean;
 }
 
 /**
- * "Agotado" (#158): one tap takes a dish off sale at a location and one tap puts it back. With
- * more than one location the person picks which; the dish is read as that location sees it.
+ * "Agotado" (#158): what the dish will be at a location once the panel is saved. With more than
+ * one location the person picks which.
  */
-export function SoldOut({ api, item, locations, onSaved, onStale }: Props) {
+export function SoldOut({ locations, marks, onRead, onChange, disabled }: Props) {
   const id = useId();
-  const [locationId, setLocationId] = useState<string | null>(locations[0]?.id ?? null);
-  const [seen, setSeen] = useState(item);
-  // With several locations the dish is read again for the one picked; until then, no toggle.
-  const [ready, setReady] = useState(locations.length < 2);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
+  const mark = marks[locationId];
+  const [failed, setFailed] = useState(false);
+  const missing = mark === undefined;
 
-  // Another location may sell the dish differently: read it as that location sees it.
   useEffect(() => {
-    if (locations.length < 2 || locationId === null) return;
-    setReady(false);
+    if (!missing) return undefined;
     const run = { stopped: false };
-    void (async () => {
-      try {
-        const there = await api.call('getMenuItem', {
-          path: { id: item.id },
-          query: { location_id: locationId },
-        });
-        if (!run.stopped) {
-          setSeen(there);
-          setReady(true);
-        }
-      } catch {
-        if (!run.stopped) setProblem(S.menu.saveError);
-      }
-    })();
+    setFailed(false);
+    onRead(locationId).catch(() => {
+      if (!run.stopped) setFailed(true);
+    });
     return () => {
       run.stopped = true;
     };
-  }, [api, item.id, locationId, locations.length]);
+    // `onRead` is made on every render: only another location, or a mark dropped, reads again.
+  }, [locationId, missing]);
 
-  const available = seen.is_available !== false;
-
-  async function toggle() {
-    setBusy(true);
-    setProblem(null);
-    try {
-      const saved = await api.call('updateMenuItem', {
-        path: { id: item.id },
-        body: availabilityBody({ ...seen, version: item.version }, !available, locationId),
-      });
-      setSeen(saved);
-      onSaved(
-        saved,
-        available ? S.menu.soldOutDone(saved.name) : S.menu.backOnSaleDone(saved.name),
-      );
-    } catch (error) {
-      setProblem(isApiError(error) && !error.unreachable ? error.messageEs : S.menu.saveError);
-      if (isApiError(error) && error.code === 'version_conflict') {
-        try {
-          const fresh = await api.call('getMenuItem', {
-            path: { id: item.id },
-            ...(locationId === null ? {} : { query: { location_id: locationId } }),
-          });
-          setSeen(fresh);
-          await onStale();
-          setProblem(S.menu.soldOutChanged);
-        } catch {
-          // The first message stands.
-        }
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const available = mark?.available !== false;
   return (
-    <section className="menu-soldout" aria-labelledby={`${id}-title`}>
-      <h4 id={`${id}-title`} className="pane-subtitle">
-        {S.menu.soldOutTitle}
-      </h4>
+    <section className="dish-soldout" aria-label={S.menu.soldOutTitle}>
       {locations.length > 1 && (
         <div className="field">
           <label htmlFor={`${id}-loc`}>{S.menu.soldOutLocation}</label>
           <select
             id={`${id}-loc`}
-            value={locationId ?? ''}
-            disabled={busy}
+            value={locationId}
+            disabled={disabled}
             onChange={(e) => {
               setLocationId(e.target.value);
             }}
@@ -110,25 +59,24 @@ export function SoldOut({ api, item, locations, onSaved, onStale }: Props) {
           </select>
         </div>
       )}
-      <div className="row">
-        <span className={available ? 'chip chip-ok' : 'chip chip-warn'} role="status">
-          {available ? S.menu.onSale : S.menu.soldOutNow}
-        </span>
+      <div className="dish-soldout-row">
+        <b role="status" data-out={!available}>
+          {missing ? '' : available ? S.menu.onSale : S.menu.soldOut}
+        </b>
         <button
           type="button"
-          className="btn btn-outline btn-pos"
-          disabled={busy || !ready}
+          className="btn btn-outline"
+          disabled={disabled || missing}
           onClick={() => {
-            void toggle();
+            onChange(locationId, !available);
           }}
         >
-          {busy && <Spinner />}
           {available ? S.menu.markSoldOut : S.menu.backOnSale}
         </button>
       </div>
-      {problem !== null && (
+      {failed && (
         <p className="notice notice-error" role="alert">
-          {problem}
+          {S.menu.soldOutReadError}
         </p>
       )}
     </section>

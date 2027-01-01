@@ -1,104 +1,147 @@
 import { useShowBranch } from '../../shell/branch';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { newIdempotencyKey, type Station, type StationKind } from '@tamal/api-client';
 import { S } from '../../strings';
+import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Shell';
 import type { AdminContextValue } from './AdminContext';
 import { checkName, dropRow, orderedStations, replaceRow } from './floor';
 import {
-  ConfirmArchive,
-  EscForm,
+  AskWrite,
+  FormPanel,
+  isGone,
+  type Problem,
+  sendEdit,
+  useShownRow,
+  useWrite,
+} from './FormPanel';
+import {
+  LoadFailed,
   LocationPicker,
   type Note,
   Notes,
   RowActions,
+  useFocusKept,
   useFocusReturn,
-  useRunner,
   useServerData,
 } from './kit';
 
 const T = S.admin.stations;
 const KINDS: readonly StationKind[] = ['kitchen', 'bar', 'other'];
 
-/** A station's name and kind, in a form that adds one or edits one. */
-function StationForm({
-  formLabel,
-  initial,
-  button,
-  focus,
-  onSubmit,
-  onCancel,
-  busy,
+/** A new station, or one to change. What was not touched follows what the server last said. */
+function StationPanel({
+  admin,
+  station: now,
+  place,
+  reload,
+  onSaved,
+  onGone,
+  onClose,
 }: {
-  formLabel: string;
-  initial: { name: string; kind: StationKind };
-  button: string;
-  focus?: boolean;
-  /** `key` is for a create: the same until a field changes, so a retry is the same request. */
-  onSubmit: (name: string, kind: StationKind, key: string) => Promise<string | null>;
-  onCancel?: () => void;
-  busy: boolean;
+  admin: AdminContextValue;
+  /** The one to change; none for a new one. */
+  station: Station | undefined;
+  place: string;
+  reload: () => void;
+  onSaved: (saved: Station, text: string) => void;
+  onGone: (text: string) => void;
+  onClose: (unknown: boolean) => void;
 }) {
-  const [name, setName] = useState(initial.name);
-  const [kind, setKind] = useState<StationKind>(initial.kind);
+  const { api, onExpired } = admin;
+  const { busy, write } = useWrite(onExpired, reload);
+  const [typed, setTyped] = useState<{ name?: string; kind?: StationKind }>({});
   const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const key = useRef(newIdempotencyKey());
   const id = useId();
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focus === true) input.current?.focus();
-  }, [focus]);
+  const station = useShownRow(
+    now,
+    (a, b) => a.name === b.name && a.kind === b.kind,
+    Object.keys(typed).length > 0,
+    problem,
+  );
+  const name = typed.name ?? station?.name ?? '';
+  const kind = typed.kind ?? station?.kind ?? 'kitchen';
+  const dirty = name.trim() !== (station?.name ?? '') || kind !== (station?.kind ?? 'kitchen');
+  const put = (next: { name?: string; kind?: StationKind }) => {
+    setTyped((now) => ({ ...now, ...next }));
+    setError(null);
+    setProblem(null);
+    key.current = newIdempotencyKey(); // another request; a retry with nothing typed is the same
+  };
+
   async function submit() {
     const checked = checkName(name);
     if (!checked.ok) {
       setError(T.nameError);
       return;
     }
-    setError(null);
-    const problem = await onSubmit(checked.value, kind, key.current);
-    if (problem !== null) setError(problem);
-    else if (initial.name === '') {
-      setName('');
-      key.current = newIdempotencyKey();
-    }
+    const body = { name: checked.value, kind };
+    const again = problem?.lost === true;
+    setProblem(null);
+    const failed = await write(async () => {
+      if (station === undefined) {
+        const made = await api.call('createStation', {
+          body: { location_id: place, ...body },
+          idempotencyKey: key.current,
+        });
+        onSaved(made, T.added(made.name));
+        return;
+      }
+      const path = { id: station.id };
+      const saved = await sendEdit(
+        again,
+        () => api.call('updateStation', { path, body: { ...body, version: station.version } }),
+        () => api.call('getStation', { path }),
+        (row) => row.name === body.name && row.kind === kind,
+      );
+      onSaved(saved, T.saved(saved.name));
+    });
+    if (failed !== null && isGone(failed)) onGone(failed.text);
+    else setProblem(failed);
   }
+
   return (
-    <EscForm
-      label={formLabel}
-      className="admin-form"
+    <FormPanel
+      title={station === undefined ? T.add : S.admin.common.edit(station.name)}
+      button={station === undefined ? T.add : S.admin.common.save}
+      dirty={dirty}
       busy={busy}
+      problem={problem}
+      canSave={station === undefined || dirty}
       onSubmit={() => void submit()}
-      {...(onCancel === undefined ? {} : { onCancel })}
+      onClose={() => {
+        onClose(problem?.lost === true);
+      }}
     >
-      <div className="field admin-grow">
+      <div className="field">
         <label htmlFor={`${id}-n`}>{T.name}</label>
         <input
           id={`${id}-n`}
-          ref={input}
           value={name}
           placeholder={T.namePlaceholder}
+          autoComplete="off"
           aria-invalid={error !== null}
           aria-describedby={error === null ? undefined : `${id}-e`}
           onChange={(e) => {
-            setName(e.target.value);
-            setError(null);
-            key.current = newIdempotencyKey();
+            put({ name: e.target.value });
           }}
         />
         {error !== null && (
-          <span id={`${id}-e`} className="field-error">
+          <span id={`${id}-e`} className="field-error" role="alert">
             {error}
           </span>
         )}
       </div>
-      <div className="field admin-seats">
+      <div className="field">
         <label htmlFor={`${id}-k`}>{T.kind}</label>
         <select
           id={`${id}-k`}
           value={kind}
           onChange={(e) => {
-            setKind(e.target.value as StationKind);
-            key.current = newIdempotencyKey();
+            put({ kind: e.target.value as StationKind });
           }}
         >
           {KINDS.map((k) => (
@@ -108,17 +151,7 @@ function StationForm({
           ))}
         </select>
       </div>
-      <div className="row">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {button}
-        </button>
-        {onCancel !== undefined && (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onCancel}>
-            {S.admin.common.cancel}
-          </button>
-        )}
-      </div>
-    </EscForm>
+    </FormPanel>
   );
 }
 
@@ -128,8 +161,9 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
   const [place, setPlace] = useState(locations[0]?.id ?? '');
   useShowBranch(locations.find((l) => l.id === place)?.name);
   const [note, setNote] = useState<Note | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Station | 'new' | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const {
     data: stations,
@@ -137,103 +171,84 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
     reload,
     change,
   } = useServerData<Station[]>(() => api.listAll('listStations'), api, onExpired, T.loadError);
-  const { busy, run } = useRunner(onExpired, reload);
-  const focusBack = useFocusReturn(editing ?? asking, root);
+  const focusBack = useFocusReturn(asking, root);
+  useFocusKept(panel === null ? null : panel === 'new' ? 'new' : `edit-${panel.id}`, root);
+  const { busy: toggling, write } = useWrite(onExpired, reload);
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
 
   const shown = orderedStations(
     (stations ?? []).filter((s) => s.location_id === place && s.is_active !== false),
   );
-  const say = (text: string) => {
-    setNote({ text, tone: 'ok' });
-  };
-  const close = () => {
-    setEditing(null);
+  const open = (what: Station | 'new') => () => {
+    setNote(null);
     setAsking(null);
+    setPanel(what);
   };
-
-  const add = async (name: string, kind: StationKind, key: string) => {
-    setNote(null);
-    return run(async () => {
-      const made = await api.call('createStation', {
-        body: { location_id: place, name, kind },
-        idempotencyKey: key,
-      });
-      change((rows) => replaceRow(rows, made));
-      say(T.added(made.name));
-    });
+  const unknown = () => {
+    setNote({ text: S.admin.common.leftUnknown, tone: 'error' });
+    reload();
   };
-
-  const edit = async (station: Station, name: string, kind: StationKind) => {
-    if (name === station.name && kind === station.kind) {
-      focusBack(`edit-${station.id}`);
-      close();
-      return null;
-    }
-    setNote(null);
-    return run(async () => {
-      const saved = await api.call('updateStation', {
-        path: { id: station.id },
-        body: { name, kind, version: station.version },
-      });
-      change((rows) => replaceRow(rows, saved));
-      say(T.saved(saved.name));
-      focusBack(`edit-${station.id}`);
-      close();
-    });
+  const gone = (text: string) => {
+    setNote({ text, tone: 'error' });
+    setPanel(null);
+    setAsking(null);
   };
 
   // TM-2116: "Recibe en pantalla", one tap in the row; the server checks `catalog.write`.
   const screen = async (station: Station, on: boolean) => {
     setNote(null);
-    const problem = await run(async () => {
+    const failed = await write(async () => {
       const saved = await api.call('updateStation', {
         path: { id: station.id },
         body: { receives_on_screen: on, version: station.version },
       });
       change((rows) => replaceRow(rows, saved));
-      say(saved.receives_on_screen ? T.onScreenOn(saved.name) : T.onScreenOff(saved.name));
+      toast.success(
+        saved.receives_on_screen ? T.onScreenOn(saved.name) : T.onScreenOff(saved.name),
+      );
     });
-    if (problem !== null) setNote({ text: problem, tone: 'error' });
+    if (failed === null) return;
+    if (isGone(failed)) gone(failed.text);
+    else if (failed.lost) unknown();
+    else setNote({ text: failed.text, tone: 'error' });
   };
 
   const archive = async (station: Station) => {
-    setNote(null);
-    const problem = await run(async () => {
-      await api.call('archiveStation', { path: { id: station.id } });
-      change((rows) => dropRow(rows, station.id));
-      say(T.archived(station.name));
-      focusBack(`archive-${station.id}`);
-      close();
-    });
-    if (problem !== null) setNote({ text: problem, tone: 'error' });
+    await api.call('archiveStation', { path: { id: station.id } });
+    change((rows) => dropRow(rows, station.id));
+    toast.success(T.archived(station.name));
+    focusBack(`archive-${station.id}`);
+    setAsking(null);
   };
 
   return (
     <div className="stack admin-screen" ref={root} tabIndex={-1}>
-      <p className="hint">{T.intro}</p>
-      <LocationPicker
-        locations={locations}
-        value={place}
-        disabled={busy}
-        onChange={(id) => {
-          setPlace(id);
-          setNote(null);
-          close();
-        }}
-      />
-      <Notes note={note} />
-      {failed !== null && (
-        <div className="stack">
-          <p className="notice notice-error" role="alert">
-            {failed}
-          </p>
-          <button type="button" className="btn btn-outline" disabled={busy} onClick={reload}>
-            {S.admin.common.retry}
+      <div className="admin-bar">
+        <LocationPicker
+          locations={locations}
+          value={place}
+          disabled={archiving}
+          onChange={(id) => {
+            setPlace(id);
+            setNote(null);
+            setAsking(null);
+          }}
+        />
+        {stations !== null && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={archiving}
+            onClick={open('new')}
+          >
+            <Icon name="plus" />
+            {T.add}
           </button>
-        </div>
-      )}
+        )}
+      </div>
+      <Notes note={note} />
+      <LoadFailed failed={failed} onRetry={reload} />
       {stations === null ? (
         failed === null && (
           <p className="progress">
@@ -241,91 +256,83 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
             {T.loading}
           </p>
         )
+      ) : shown.length === 0 ? (
+        <p className="lead">{T.empty}</p>
       ) : (
-        <>
-          {shown.length === 0 ? (
-            <p className="lead">{T.empty}</p>
-          ) : (
-            <ul className="tablet-list">
-              {shown.map((s) => (
-                <li key={s.id} className="tablet-row">
-                  <div className="tablet-what">
-                    <p className="tablet-name">{s.name}</p>
-                    <p className="tablet-meta">
-                      {s.receives_on_screen === true
-                        ? `${T.kinds[s.kind]} · ${T.onScreen}`
-                        : T.kinds[s.kind]}
-                    </p>
-                    <label className="admin-check">
-                      <input
-                        type="checkbox"
-                        checked={s.receives_on_screen === true}
-                        disabled={busy}
-                        aria-describedby={`screen-help-${s.id}`}
-                        onChange={(e) => void screen(s, e.target.checked)}
-                      />
-                      {T.onScreen}
-                    </label>
-                    <p className="hint" id={`screen-help-${s.id}`}>
-                      {T.onScreenHelp}
-                    </p>
-                  </div>
-                  {editing !== s.id && asking !== s.id && (
-                    <RowActions
-                      idKey={s.id}
-                      what={s.name}
-                      disabled={busy}
-                      onEdit={() => {
-                        setNote(null);
-                        setAsking(null);
-                        setEditing(s.id);
-                      }}
-                      onArchive={() => {
-                        setNote(null);
-                        setEditing(null);
-                        setAsking(s.id);
-                      }}
-                    />
-                  )}
-                  {editing === s.id && (
-                    <StationForm
-                      formLabel={S.admin.common.edit(s.name)}
-                      initial={{ name: s.name, kind: s.kind }}
-                      button={S.admin.common.save}
-                      focus
-                      busy={busy}
-                      onSubmit={(name, kind) => edit(s, name, kind)}
-                      onCancel={() => {
-                        focusBack(`edit-${s.id}`);
-                        close();
-                      }}
-                    />
-                  )}
-                  {asking === s.id && (
-                    <ConfirmArchive
-                      title={T.archiveTitle(s.name)}
-                      body={T.archiveBody}
-                      busy={busy}
-                      onYes={() => void archive(s)}
-                      onCancel={() => {
-                        focusBack(`archive-${s.id}`);
-                        close();
-                      }}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <StationForm
-            key={place}
-            formLabel={T.add}
-            initial={{ name: '', kind: 'kitchen' }}
-            button={T.add}
-            busy={busy}
-            onSubmit={add}
-          />
-        </>
+        <ul className="tablet-list">
+          {shown.map((s) => (
+            <li key={s.id} className="tablet-row">
+              <div className="tablet-what">
+                <p className="tablet-name">{s.name}</p>
+                <p className="tablet-meta">
+                  {s.receives_on_screen === true
+                    ? `${T.kinds[s.kind]} · ${T.onScreen}`
+                    : T.kinds[s.kind]}
+                </p>
+                <label className="admin-check">
+                  <input
+                    type="checkbox"
+                    checked={s.receives_on_screen === true}
+                    disabled={toggling || archiving}
+                    aria-describedby={`screen-help-${s.id}`}
+                    onChange={(e) => void screen(s, e.target.checked)}
+                  />
+                  {T.onScreen}
+                </label>
+                <p className="hint" id={`screen-help-${s.id}`}>
+                  {T.onScreenHelp}
+                </p>
+              </div>
+              {asking === s.id ? (
+                <AskWrite
+                  title={T.archiveTitle(s.name)}
+                  body={T.archiveBody}
+                  call={() => archive(s)}
+                  onExpired={onExpired}
+                  reload={reload}
+                  onBusy={setArchiving}
+                  onUnknown={unknown}
+                  onGone={gone}
+                  onCancel={() => {
+                    focusBack(`archive-${s.id}`);
+                    setAsking(null);
+                  }}
+                />
+              ) : (
+                <RowActions
+                  idKey={s.id}
+                  what={s.name}
+                  disabled={archiving}
+                  onEdit={open(s)}
+                  onArchive={() => {
+                    setNote(null);
+                    setAsking(s.id);
+                  }}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {panel !== null && (
+        <StationPanel
+          admin={admin}
+          station={
+            panel === 'new' ? undefined : (stations?.find((s) => s.id === panel.id) ?? panel)
+          }
+          place={place}
+          reload={reload}
+          onSaved={(saved, text) => {
+            change((rows) => replaceRow(rows, saved));
+            toast.success(text);
+            setPanel(null);
+          }}
+          onGone={gone}
+          onClose={(lost) => {
+            setPanel(null);
+            if (lost) unknown();
+          }}
+        />
       )}
     </div>
   );

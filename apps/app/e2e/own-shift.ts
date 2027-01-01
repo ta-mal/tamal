@@ -33,8 +33,12 @@ export async function closeOwnShift(
   // The shared mock holds other tests' open tables, and the drawer's close warns about them (its
   // tables are not this test's): the warning is answered, the count is what this test is after.
   const anyway = page.getByRole('button', { name: 'Cerrar de todos modos' });
-  await count.or(anyway).first().waitFor();
-  if (await anyway.isVisible()) await anyway.click();
+  // The suite's own handler (`acceptOpenTablesAsk`) may press it first: then there is nothing left
+  // to press, and a plain click would wait for the button until the test runs out of time.
+  await expect(async () => {
+    if (await anyway.isVisible()) await anyway.click({ timeout: 1_000 });
+    await expect(count).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
   for (const [note, how] of Object.entries(counted)) {
     await count.getByLabel(`Cuántos ${note}`).fill(how);
   }

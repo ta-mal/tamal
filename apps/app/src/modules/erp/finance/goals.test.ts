@@ -1,3 +1,4 @@
+import { SUMMARY_ES } from './summaryStrings';
 import { describe, expect, it } from 'vitest';
 import type { SalesGoalWeek } from '@tamal/api-client';
 import { compactPesos, dayGoal, goalProgress, isoWeekday, parseWeek, shortfall } from './goals';
@@ -123,4 +124,9 @@ describe('parseWeek', () => {
   it('rejects zero, a negative and words, by weekday', () => {
     expect(parseWeek(['0', '-5', 'abc', '', '', '', '']).invalid).toEqual([1, 2, 3]);
   });
+});
+
+it('a period with no sales never says "0%" of its goal (#2058)', () => {
+  expect(SUMMARY_ES.goals.progress(0, 3, 0)).toBe('Llegaste 0 de 3 días');
+  expect(SUMMARY_ES.goals.progress(2, 3, 90)).toBe('Llegaste 2 de 3 días · 90% de la meta');
 });

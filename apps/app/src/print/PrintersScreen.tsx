@@ -3,6 +3,7 @@ import { useStations } from '../local/useStations';
 import { useSyncState } from '../local/store';
 import type { PrinterConfig } from './config';
 import type { PrintOutcome } from './queue';
+import { Icon } from '../ui/Icon';
 import { BrowserPrintSection } from './BrowserPrintSection';
 import { PrinterForm } from './PrinterForm';
 import { PrintJobs } from './PrintJobs';
@@ -78,102 +79,96 @@ export function PrintersScreen() {
       {!canSend && <p className="notice">{P.noTransport}</p>}
       <p className="hint">{P.lead}</p>
 
-      {config.printers.length === 0 && editing === null && <p>{P.empty}</p>}
+      {config.printers.length === 0 && <p>{P.empty}</p>}
       <ul className="printer-list">
         {config.printers.map((printer) => (
           <li key={printer.id} className="printer-row" data-printer={printer.name}>
-            {editing !== null && editing !== 'new' && editing.id === printer.id ? (
-              <PrinterForm
-                initial={printer}
-                label={P.editLabel(printer.name)}
-                onSave={(saved) => {
-                  printConfig.savePrinter(saved);
-                  setEditing(null);
+            <div className="printer-info">
+              <strong>{printer.name}</strong>
+              <span className="hint">
+                {printer.host}:{printer.port} · {P.brands[printer.settings.model]} ·{' '}
+                {P.papers[printer.settings.paper]}
+              </span>
+            </div>
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={!canSend || testing !== null}
+                onClick={() => void test(printer)}
+              >
+                {testing === printer.id ? P.testing : P.test}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => {
+                  setEditing(printer);
                 }}
-                onCancel={() => {
-                  setEditing(null);
-                }}
-              />
-            ) : (
-              <>
-                <div className="printer-info">
-                  <strong>{printer.name}</strong>
-                  <span className="hint">
-                    {printer.host}:{printer.port} · {P.brands[printer.settings.model]} ·{' '}
-                    {P.papers[printer.settings.paper]}
-                  </span>
-                </div>
-                <div className="row">
+              >
+                {P.edit}
+              </button>
+              {asking === printer.id ? (
+                <>
+                  <span>{P.removeAsk(printer.name)}</span>
                   <button
                     type="button"
                     className="btn btn-outline"
-                    disabled={!canSend || testing !== null}
-                    onClick={() => void test(printer)}
+                    onClick={() => {
+                      printConfig.removePrinter(printer.id);
+                      setAsking(null);
+                    }}
                   >
-                    {testing === printer.id ? P.testing : P.test}
+                    {P.removeYes}
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost"
+                    className="btn btn-outline"
                     onClick={() => {
-                      setEditing(printer);
+                      setAsking(null);
                     }}
                   >
-                    {P.edit}
+                    {P.cancel}
                   </button>
-                  {asking === printer.id ? (
-                    <>
-                      <span>{P.removeAsk(printer.name)}</span>
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        onClick={() => {
-                          printConfig.removePrinter(printer.id);
-                          setAsking(null);
-                        }}
-                      >
-                        {P.removeYes}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        onClick={() => {
-                          setAsking(null);
-                        }}
-                      >
-                        {P.cancel}
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      onClick={() => {
-                        setAsking(printer.id);
-                      }}
-                    >
-                      {P.remove}
-                    </button>
-                  )}
-                </div>
-                {result?.printerId === printer.id && (
-                  <p
-                    className={result.ok ? 'notice notice-ok' : 'notice notice-error'}
-                    role={result.ok ? 'status' : 'alert'}
-                  >
-                    {result.text}
-                  </p>
-                )}
-              </>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => {
+                    setAsking(printer.id);
+                  }}
+                >
+                  {P.remove}
+                </button>
+              )}
+            </div>
+            {result?.printerId === printer.id && (
+              <p
+                className={result.ok ? 'notice notice-ok' : 'notice notice-error'}
+                role={result.ok ? 'status' : 'alert'}
+              >
+                {result.text}
+              </p>
             )}
           </li>
         ))}
       </ul>
 
-      {editing === 'new' ? (
+      <button
+        type="button"
+        className="btn btn-primary printer-add"
+        onClick={() => {
+          setEditing('new');
+        }}
+      >
+        <Icon name="plus" />
+        {P.add}
+      </button>
+      {editing !== null && (
         <PrinterForm
-          initial={null}
-          label={P.addLabel}
+          initial={editing === 'new' ? null : editing}
+          label={editing === 'new' ? P.addLabel : P.editLabel(editing.name)}
           onSave={(saved) => {
             printConfig.savePrinter(saved);
             setEditing(null);
@@ -182,16 +177,6 @@ export function PrintersScreen() {
             setEditing(null);
           }}
         />
-      ) : (
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            setEditing('new');
-          }}
-        >
-          {P.add}
-        </button>
       )}
 
       {config.printers.length > 0 && (
