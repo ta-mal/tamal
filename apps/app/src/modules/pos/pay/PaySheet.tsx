@@ -43,6 +43,7 @@ import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
+import { TipAmountField } from './TipAmountField';
 import { DrawerAskChip, drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
 import { EarlyCashRow } from '../cash/EarlyCash';
 import { useDrawerState } from '../../../local/drawerState';
@@ -861,20 +862,12 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
               </p>
             )}
             {form.tip === 'other' && (
-              <span className="pos-money">
-                <span aria-hidden="true">$</span>
-                <input
-                  className="pos-input"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-label={T.tipAmount}
-                  value={form.tipText}
-                  onChange={(event) => {
-                    set({ tipText: event.target.value });
-                  }}
-                />
-              </span>
+              <TipAmountField
+                value={form.tipText}
+                onChange={(text) => {
+                  set({ tipText: text });
+                }}
+              />
             )}
           </div>
         )}
