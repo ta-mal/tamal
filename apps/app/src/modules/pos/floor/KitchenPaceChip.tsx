@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { kitchenPaceOf, lateAsk } from '../../../local/kitchenPace';
 import { useKitchenOrders } from '../../../local/useKitchen';
 import { S } from '../../../strings';
-import { Said } from './TableTile';
+import { Said } from './Said';
 
 /**
  * #1915 (proposed, recommended default, waiter loop r72): the first chip of the manager's strip,

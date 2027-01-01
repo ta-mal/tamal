@@ -7,6 +7,7 @@ import { dropHeldServe, PAGE, putHeldServe } from '../../../local/heldServes';
 import { useOrderCommands } from '../../../local/orderStore';
 import { localDb } from '../../../local/store';
 import { S } from '../../../strings';
+import { orderTitle } from '../orders';
 import { BillSheet } from '../order/BillSheet';
 import { GuestsSheet } from '../order/GuestsSheet';
 import { TransferSheet } from '../order/TransferSheet';
@@ -19,7 +20,9 @@ import { handedToast } from './tipRuleText';
 import { stampNow } from '../../../local/serverClock';
 import { createServeQueue, servedIds, untakenTargets } from './serveQueue';
 import { isFree, undoStillApplies } from './tableActions';
+import type { HeldSend } from './heldAge';
 import { useFloorBill } from './useFloorBill';
+import { useSendHeld } from './useSendHeld';
 import { useJoinBills } from './useJoinBills';
 import '../floorActions.css';
 
@@ -180,6 +183,14 @@ export function useFloorActions({
       void serveNow(each);
     },
     [serveNow],
+  );
+  // TM-2169: "Mandar 1 en espera" sends the held dishes of a table whose sent dishes are all done.
+  const sendHeldNow = useSendHeld({ commands, say, fail: setFailure });
+  const sendHeld = useCallback(
+    (each: FloorTable, targets: HeldSend[]) => {
+      void sendHeldNow(each, targets);
+    },
+    [sendHeldNow],
   );
 
   /** The new table was tapped while "Cambiar de mesa" is picking. */
@@ -409,6 +420,9 @@ export function useFloorActions({
           }}
           onMerge={async (source, target, authorizer) => {
             await commands.mergeOrders(source.id, target.id, authorizer);
+            // TM-2197: a join has no Deshacer, and the toast says so.
+            const T = S.pos.transferSheet;
+            say({ text: T.joinedToast(orderTitle(source), orderTitle(target)) });
           }}
         />
       )}
@@ -451,6 +465,8 @@ export function useFloorActions({
     bandOf: joiner.bandOf,
     /** #1543: "Lista para servir" tapped, and the lines waiting out its "Deshacer". */
     serve: canSell ? serve : undefined,
+    /** TM-2169: "Mandar N en espera"; undefined without `pos.sell`. */
+    sendHeld: canSell ? sendHeld : undefined,
     held,
   };
 }
