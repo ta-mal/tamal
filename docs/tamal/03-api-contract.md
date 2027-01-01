@@ -2616,7 +2616,9 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      (TM-2117) keeps it as it was when the dish, count and gross stay the same; at another
      price it gets the discount again, with a manager's proof for the new line (section 5.7).
    - **of a line a station received**: void it, which needs the permission, and add another
-     without `replaces_line_id`.
+     without `replaces_line_id`. Since #1831 (proposed) a change of only the options
+     of such a line ("Cambiar extras") is the void and the new line of section 5.21: it needs
+     the permission only when the price goes down.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
      permission and is not counted as a void.
 3. **Move the clock of what you change.** When the app changes the table, the guests, the
@@ -4410,6 +4412,53 @@ has not gone yet.
    with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
+
+### 5.21 Cambiar extras on a sent dish (#1831, proposed, recommended default "cambiar-extras")
+
+A guest drops the avocado (+$20) from a dish the kitchen already has. "Rehacer" never changes the
+price, so the change of extras is its own action, made only of facts rule 2 of section 5.3 already
+has. No field is new and nothing needs a migration.
+
+1. **The facts.** The device voids the old line L (`void.reason_code` `"cambio_extras"`,
+   `void.note` the change's words, `was_prepared` false, `authorized_by` and its proof only when a
+   manager allowed it) and adds a new line N: the same dish, whole quantity, `sent_at`,
+   `round_id`, check, seat, allergy and note as L, the new `modifiers`, `created_at` the void's
+   `at`, `created_by` the void's `by`, no `replaces_line_id`. Both are added by id and never
+   rewritten. N is L's change when it is the remainder of L's void (section 5.5: the line the
+   same person made at the void's instant) and keeps every unit of it (the same whole quantity):
+   `tamal_pos_core.voided_qty.change_of`, the tablet's `changeOf`. A line sold by weight, with a
+   discount or a price approval, is never changed this way. A remainder is one to one and never
+   back (since #1831, for partial voids too): the only line so shaped, made after the voided
+   line, and claimed by no other voided line; otherwise the void took its whole line (an
+   ordinary void, with `pos.void` and the corte's whole amount). The server checks only what
+   moves money; the check, seat and note are the device's to copy.
+2. **The bill.** N's amounts are the new price; the check owes it at once. A paid check is never
+   left owing less than nothing (the device refuses that change).
+3. **Who may.** A change that keeps or raises the price needs only `pos.sell`: its void is exempt
+   from `pos.void` (`free_changes`). A change that lowers it is a void like any other: `pos.void`
+   held by `by` or `authorized_by`, with the same manager's proof (`void`, the line). Without it
+   the push is stored and flagged `permission_missing`, never refused.
+4. **The corte.** A change counts as a void only when the price went down, and then for what it
+   went down by (`change_drop`: L's gross less N's), with L's whole quantity on the detail row.
+   `voided_qty` is 0, so no unit counts as voided.
+5. **The kitchen.** N keeps L's `sent_at`, so it stays on the same ticket in Cocina with its
+   first time, marked "CAMBIO: sin aguacate" (removed options first, `sin <name>`; then `con
+   <name>`, or `con N x <name>`, and `N x <name>` for a count that changed). Not yet made: the
+   paper is a ticket that replaces the earlier one (`REHACER`, `REEMPLAZA al anterior`, "CAMBIO:
+   SIN AGUACATE"); no cancellation prints. Already made (a counted Listo or a `served` names L or a
+   line it replaced): the device also adds a `line_remade` on N (`note` the change's words, reason
+   `cliente`), so the dish is made again and #1771 counts its waste once, on the remake.
+6. **Two devices.** Two devices changing the same sent dish offline both void L; the earliest void
+   stands (rule 4), so every order of arrival ends the same. The losing change's new line stays
+   on the bill. TODO: #1839 flags it. `OrderSummary.voided_lines` still counts every change
+   (TODO: #1840).
+
+Vectors: `packages/api-contracts/vectors/change_extras.json` (totals before and after, who must
+allow it, the corte's amount and the kitchen's words), read by `packages/pos-core/tests/
+test_change_extras_1831.py` and the tablet's `changeExtras.vectors.test.ts`.
+
+A newer minimum app (note `changes/min_app/TM-1831.md`): an older tablet reads a change as a void of nothing ($0 in its corte, the
+price drop missing) and shows no "CAMBIO" in Cocina.
 
 ### 5.23 A station that reads on the Cocina screen (TM-2116, proposed, recommended default "recibe-en-pantalla")
 

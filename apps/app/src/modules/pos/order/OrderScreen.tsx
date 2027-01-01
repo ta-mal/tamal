@@ -33,7 +33,8 @@ import { onServerClock } from '../../../local/serverClock';
 import { screenOnline } from '../../../local/screenOnline';
 import { soldOutSentLines } from '../../../local/soldOutSent';
 import { screenReaches, useScreensVersion } from '../../../local/stationScreens';
-import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
+import { hasSeenFloor, peekFloorOrder, useLocalFloor, useSyncState } from '../../../local/store';
+import { sendPending } from './sendPending';
 import { useStations } from '../../../local/useStations';
 import { owedPartsOf } from '../../../local/comboParts';
 import { lineOrigins } from '../../../local/lineOrigins';
@@ -68,6 +69,7 @@ import { useTipPaidOut } from './useTipPaidOut';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
 import { RemakeSheet } from './RemakeSheet';
+import { useChangeExtras } from './useChangeExtras';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
 import { releasedOn, releasedOverALine, undoDishes } from '../../../local/release';
 import { orderTitle } from '../orders';
@@ -280,6 +282,9 @@ export function OrderScreen({
   const refunds = useQrRefunds(order);
   // #1592: a payment being reversed whose tip a cashier already paid a waiter
   const tipPaidOut = useTipPaidOut(order, reversing?.id ?? null);
+  // TM-1895: no internet or unsent changes: the ticket never says "Todo enviado".
+  const syncState = useSyncState();
+  const pending = sendPending(syncState, Date.now());
   const now = useNow();
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
   // #1854: why "Cerrar cuenta · $0.00" did not close, on the ticket.
@@ -867,6 +872,15 @@ export function OrderScreen({
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
   );
+  // #1831: "Cambiar extras" on a sent dish.
+  const changeExtras = useChangeExtras({
+    catalog,
+    items,
+    pos,
+    actions,
+    openSheet: setSheet,
+    onError: setSoldOut,
+  });
 
   // #1204: a save that lands after "Deshacer" (or after a sheet took the notice away) must not
   // bring it back.
@@ -1717,6 +1731,7 @@ export function OrderScreen({
           sendTo={sendTo}
           // The bill sheet says it itself while it is open.
           sendNote={billing === null ? actions.sendNote : null}
+          pending={pending}
           offer={
             <RerouteOffer
               failures={actions.failures}
@@ -1760,6 +1775,9 @@ export function OrderScreen({
             setVoiding(line);
           }}
           {...(canRemake ? { onRemake: setRemaking } : {})}
+          {...(canRemake && order?.status === 'open'
+            ? { onChangeExtras: changeExtras.open, canChangeExtras: changeExtras.canChange }
+            : {})}
           {...(canSell && order?.status === 'open' ? { onMove: actions.moveLine } : {})}
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
@@ -2037,11 +2055,21 @@ export function OrderScreen({
           }}
         />
       )}
+      {changeExtras.pinSheet}
       {remaking !== null && (
         <RemakeSheet
           line={remaking}
           quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
           stations={stations}
+          {...(order?.status === 'open' && changeExtras.canChange(remaking)
+            ? {
+                onChangeExtras: () => {
+                  const line = remaking;
+                  setRemaking(null);
+                  changeExtras.open(line);
+                },
+              }
+            : {})}
           onClose={() => {
             setRemaking(null);
           }}
@@ -2079,6 +2107,10 @@ export function OrderScreen({
           setSheet(null);
         }}
         onSubmit={(choice, chosen) => {
+          if (chosen.sentChange === true) {
+            changeExtras.submit(choice, chosen);
+            return;
+          }
           // An extra just added says so, with the way to add another to the same line.
           const withExtra = chosen.mode === 'extras';
           const extraNames = chosen.rules

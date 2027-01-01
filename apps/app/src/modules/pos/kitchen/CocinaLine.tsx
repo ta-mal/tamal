@@ -51,6 +51,11 @@ export function LineBody({
           {K.replacedTag}
         </span>
       )}
+      {line.change !== null && !line.voided && (
+        <span className="cocina-change" data-testid="cocina-change">
+          {K.lineChange(line.change)}
+        </span>
+      )}
       {line.soldOut && !done && (
         <span className="cocina-void" data-testid="cocina-sold-out">
           {K.soldOut}

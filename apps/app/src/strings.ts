@@ -1491,6 +1491,9 @@ export const S = {
       offlineSaved:
         'Sin internet: el pedido quedó guardado en este equipo y se sube solo cuando vuelva.',
       offlineBrief: 'Guardado, sin internet',
+      // DECISION (proposed, recommended default, waiter loop r66, TM-1895): the foot of an order
+      // that only this tablet holds, in place of "Todo enviado" (the bar says offlineBrief).
+      offlineFoot: 'Se enviará al volver el internet',
       offlineTail: (stations: string) =>
         `Avísale a ${stations} a mano mientras vuelve el internet.`,
       sendFailedTitle: (station: string) => `No salió el ticket de ${station}`,
@@ -1698,8 +1701,9 @@ export const S = {
       referenceBad: {
         cash: '',
         card: 'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
+        // DECISION (proposed, recommended default, waiter loop r66, TM-1895): at least 4.
         transfer:
-          'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+          'Escribe la clave de rastreo de la transferencia: de 4 a 30 letras y números. Nunca un número de tarjeta ni una CLABE.',
         other:
           'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
@@ -1794,6 +1798,11 @@ export const S = {
       tipIncluded: (tip: string) => `Incluye propina ${tip}`,
       sumWithTip: (bill: string, tip: string, total: string) =>
         `Cuenta ${bill} + Propina ${tip} = ${total}`,
+      // DECISION (ERMO's choice "propina-total", 2027-01-01, TM-2259; the wording is proposed):
+      // once part of the bill is paid, the tip chips are a percent of the whole bill minus the
+      // tips already taken, and a line under them says so.
+      tipBase: (percent: string | null, bill: string, tipped: string | null) =>
+        `${percent ?? 'Porcentajes'} de la cuenta completa (${bill})${tipped === null ? '' : `, menos la propina ya cobrada (${tipped})`}`,
       // DECISION (proposed, recommended default, 2026-12-26, #1610): Cobrar on Tarjeta only writes
       // down what the terminal took.
       cardFirst: 'Cobra primero en la terminal. Aquí solo se anota el pago.',
@@ -1872,6 +1881,29 @@ export const S = {
       stillPaid: 'La cuenta sigue pagada.',
       printFailed: (why: string) =>
         `El rehacer quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
+      // DECISION (proposed, recommended default "cambiar-extras", waiter loop r53, 2026-12-27,
+      // #1831): Rehacer never changes the price, so it says where a change of extras goes, and
+      // typing "Sin aguacate" for an extra the guest pays for points there instead of sending.
+      extrasHint: '¿Quitó o agregó un extra? Usa Cambiar extras: el precio sí cambia.',
+      pricedExtra: (extra: string, price: string) =>
+        `${extra} cuesta ${price}. Para quitarlo usa Cambiar extras y la cuenta baja; Rehacer no cambia el precio.`,
+      toChangeExtras: 'Cambiar extras',
+    },
+    changeExtras: {
+      // DECISION (proposed, recommended default "cambiar-extras", waiter loop r53, 2026-12-27,
+      // #1831): a sent dish's extras change in one flow: tap the dish, "Cambiar extras", tick or
+      // untick, "Enviar cambio". The bill follows at once; a lower price asks a manager's PIN.
+      button: 'Cambiar extras',
+      buttonLine: (name: string) => `Cambiar extras de ${name}`,
+      subtitle: 'Ya está en cocina: les llega el cambio.',
+      send: 'Enviar cambio',
+      sendWith: (amount: string) => `Enviar cambio · ${amount}`,
+      noChange: 'Marca o quita un extra',
+      pinTitle: (name: string) => `Cambiar extras de ${name}`,
+      pinSubtitle: (amount: string) => `La cuenta baja ${amount}: un gerente lo autoriza.`,
+      sentToast: 'Cambio enviado a cocina.',
+      printFailed: (why: string) =>
+        `El cambio quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
     },
     voidSheet: {
       // DECISION (proposed, 2026-12-13, #168): the sheet where a manager allows a void.
@@ -2959,6 +2991,10 @@ export const S = {
     },
     errors: {
       prepared_needed: 'Di si los platillos ya se prepararon.',
+      // #1831 (proposed): the dish was rung on a tablet whose clock was ahead of this one, so a
+      // change from here would read as a cancellation; nothing is saved.
+      change_clock:
+        'No se pudo cambiar: la hora de esta tablet va atrás de la de la tablet que pidió el platillo. Revisa la hora o usa Anular y pídelo de nuevo.',
       nothing_voided: 'Esa estación no tiene platillos cancelados.',
       table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',
@@ -3143,7 +3179,7 @@ export const S = {
       reference_invalid:
         'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
       transfer_reference_invalid:
-        'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+        'Escribe la clave de rastreo de la transferencia: de 4 a 30 letras y números. Nunca un número de tarjeta ni una CLABE.',
       other_reference_invalid:
         'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       paid_over_total:

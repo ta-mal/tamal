@@ -40,8 +40,9 @@ export function isBigTicket(rows: number): boolean {
 const WHOLE = /^\d+$/;
 
 /**
- * Lines that read alike to the cook: same dish, options, note, allergy and marks. #2004: the seat
- * and the done state are not part of it (the seats show under the row, each line keeps its state).
+ * Lines that read alike to the cook: same dish, options, note, allergy and marks (a change of
+ * extras too). #2004: the seat and the done state are not part of it (the seats show under the
+ * row, each line keeps its state).
  */
 function sameKey(line: KitchenLineView): string | null {
   if (!WHOLE.test(line.qty)) return null;
@@ -53,6 +54,8 @@ function sameKey(line: KitchenLineView): string | null {
     line.voided,
     line.soldOut,
     line.replaced,
+    // #1831: "CAMBIO: sin aguacate" is one dish's, never a row's
+    line.change,
   ]);
 }
 

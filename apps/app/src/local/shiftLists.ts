@@ -8,7 +8,7 @@ import type {
   StrayPayment,
 } from '@tamal/api-client';
 import { atTable } from './handIn';
-import { voidedGross } from './orderDocs';
+import { countsAsVoid, voidedGross } from './orderDocs';
 import { drawerOf, firstEndOf, isCounted, readMs, type Shifts } from './shiftRules';
 
 /**
@@ -226,7 +226,7 @@ export function afterClose(
       found.push(plainRow('closed', ended.at, o));
     }
     for (const l of o.lines ?? []) {
-      if (l.void != null && l.sent_at != null && ms(l.void.at) > closed) {
+      if (l.void != null && countsAsVoid(o, l) && ms(l.void.at) > closed) {
         found.push(plainRow('voided', l.void.at, o, { line_id: l.id, amount: voidedGross(o, l) }));
       }
     }

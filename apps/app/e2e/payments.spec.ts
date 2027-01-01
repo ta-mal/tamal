@@ -156,12 +156,37 @@ test.describe('payments (#173)', () => {
     await page.getByRole('button', { name: 'Cobrar el resto' }).click();
     await expect(pay.getByLabel('Monto a cobrar')).toHaveValue('280.00');
     await pay.getByRole('radio', { name: 'Tarjeta' }).check();
-    // A preset is a percent of what is charged now ($280.00), said on the chip before it is chosen.
-    await expect(pay.getByRole('button', { name: /^10%/ })).toContainText('$28.00');
+    // #2259: a preset is a percent of the whole bill ($580.00), said on the chip before it is chosen.
+    await expect(pay.getByRole('button', { name: /^10%/ })).toContainText('$58.00');
     await pay.getByRole('button', { name: 'Otra', exact: true }).click();
     await pay.getByLabel('Monto de la propina').fill('58');
     await pay.getByLabel(/Últimos 4 dígitos/).fill('4242');
     await pay.getByRole('button', { name: 'Cobrar $338.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
+    await leaveClosed(page);
+    await expect(table(page, own)).toContainText('Libre');
+  });
+
+  test('#2259: $100.00 cash of $260.00, then the card at 15% adds $39.00, as the Cuenta says', async ({
+    page,
+  }) => {
+    const own = await orderOf(page, [{ name: unique('Gringa'), price: 26000 }]);
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
+    const pay = sheet(page);
+    await pay.getByLabel('Monto a cobrar').fill('100');
+    await pay.getByRole('button', { name: 'Exacto' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('Falta cobrar $160.00');
+
+    await page.getByRole('button', { name: 'Cobrar el resto' }).click();
+    await expect(pay.getByLabel('Monto a cobrar')).toHaveValue('160.00');
+    await pay.getByRole('radio', { name: 'Tarjeta' }).check();
+    await expect(pay.getByRole('button', { name: /^15%/ })).toContainText('$39.00');
+    await pay.getByRole('button', { name: /^15%/ }).click();
+    await expect(pay.getByTestId('tip-base')).toHaveText('15% de la cuenta completa ($260.00)');
+    await expect(pay.getByTestId('pay-sum')).toHaveText(
+      'Cuenta $160.00 + Propina $39.00 = $199.00',
+    );
+    await pay.getByRole('button', { name: 'Cobrar $199.00' }).click();
     await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
     await leaveClosed(page);
     await expect(table(page, own)).toContainText('Libre');

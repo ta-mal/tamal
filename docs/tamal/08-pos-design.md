@@ -616,7 +616,19 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   through the normal send path, so its allergy prints, and Cocina). The bill does not change; a
   paid check stays paid. The remake is a fact (who, when, what changed, why) and the corte shows
   "Rehechos (n), costo" from the dish's recipe cost ("n sin costo registrado" without one). A
-  remake that changes the price stays Anular plus a new dish.
+  change of a priced extra is never a Rehacer: typing "Sin aguacate" for an extra the guest pays
+  for points to **Cambiar extras** instead of sending, and the sheet always offers the way there
+  ("¿Quitó o agregó un extra? Usa Cambiar extras: el precio sí cambia.").
+- **Cambiar extras** (design addition, proposed, recommended default "cambiar-extras", waiter
+  loop r53, #1831): beside Rehacer on a sent dish with extras on the menu. Tap the dish, "Cambiar
+  extras", tick or untick, **Enviar cambio** = about 4 taps. The extras sheet opens with the
+  dish's extras ticked; its button says what the bill does ("Enviar cambio · −$20.00"). The bill
+  takes the new price at once. A lower price asks a manager's PIN (the same rule and permission as
+  Anular; a person who may void is not asked); a higher or equal one asks nothing. The kitchen
+  keeps the dish on the same ticket with its first time, marked "CAMBIO: sin aguacate"; paper
+  prints a ticket that replaces the earlier one. A dish already made goes out as a REHACER with
+  the change. The corte counts it as a cancellation only for what the price went down by. A dish
+  sold by weight or with a discount stays Anular plus a new dish.
   **Replaces a ticket still open** (design addition, proposed, recommended default "reemplazar",
   waiter loop r22, #1673): when the dish's ticket is still open in Cocina (not marked Listo, or
   brought back with "Volver a cocina"), the REHACER replaces it instead of adding a second dish.
@@ -980,6 +992,16 @@ same N), so it holds after a reload or a payment on another tablet; a typed amou
 share or a dish added drops it and the sheet is as before, and a reversed payment simply stops
 counting. "c/u" only when the shares left are equal, else "la siguiente $25.01". The shares add
 up exactly to the bill ($33.34 + $33.33 + $33.33). Entry `docs/decisions/entries/pos-sync/TM-2206.md`.
+
+Design addition (#2259 "propina-total", waiter loop r149, ERMO's choice 2027-01-01; the helper
+line's wording and the details are proposed): once part of the bill is paid, a tip preset is a
+percent of the **whole bill**, as the printed Cuenta says it, minus the tips already taken on it,
+never below $0.00, rounded once. After $100.00 paid in cash on $260.00, "Cobrar el resto" on card
+shows **15% $39.00** (not $24.00), and a line under the chips says "15% de la cuenta completa
+($260.00)" (", menos la propina ya cobrada ($10.00)" once a tip was taken). Before anything is
+paid a preset is of what is charged, as before. **Entre N** keeps each share's own tip ($130.00 of
+$260.00 at 15% = $19.50); a share is a tapped share chip or the remembered split's share the sheet
+shows chosen. Entry `docs/decisions/entries/pos-sync/TM-2259.md`.
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
