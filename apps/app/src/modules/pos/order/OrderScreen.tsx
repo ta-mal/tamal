@@ -39,7 +39,7 @@ import { useStations } from '../../../local/useStations';
 import { owedPartsOf } from '../../../local/comboParts';
 import { lineOrigins } from '../../../local/lineOrigins';
 import { useJoinedBills } from '../../../local/useJoinedBills';
-import { lastTickets, lastVoidTickets } from './lastTickets';
+import { lastTickets, lastVoidTickets, roundTickets } from './lastTickets';
 import { closedElsewhereText, otherBillTarget } from './closedElsewhere';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
 import { noteWhere } from '../../../pin/resume';
@@ -420,6 +420,11 @@ export function OrderScreen({
   // prints it too when a printer is there.
   const [billing, setBilling] = useState<{ check?: { id: string; seq: number } } | null>(null);
   const reprints = useMemo(() => lastTickets(order, stations), [order, stations]);
+  // TM-2272: the tickets of one round, for the ⋯ of its header.
+  const roundReprints = useCallback(
+    (lineIds: readonly string[]) => roundTickets(order, stations, lineIds),
+    [order, stations],
+  );
   const voidReprints = useMemo(() => lastVoidTickets(order, stations), [order, stations]);
   // #1036: stations whose cancellation ticket of a whole-check cancel did not come out.
   const [cancelUnprinted, setCancelUnprinted] = useState<string | null>(null);
@@ -1760,6 +1765,7 @@ export function OrderScreen({
           // TODO: #1038 rush lines.
           reprints={reprints}
           onReprint={actions.reprintKitchen}
+          roundReprints={roundReprints}
           voidReprints={voidReprints}
           onReprintVoid={actions.reprintVoid}
           onBill={() => {

@@ -32,6 +32,53 @@ export function lastVoidTickets(order: Order | null, stations: readonly Station[
     .map((s) => ({ stationId: s.id, stationName: s.name }));
 }
 
+/** TM-2272: a station's ticket of one round, as its header's "Reimprimir comanda" copies it. */
+export interface RoundTicket extends LastTicket {
+  /** The `sent` event of that station in that round. */
+  sentEventId: string;
+}
+
+/**
+ * The tickets a round drew (design 5.8): for each station, the `sent` event whose dishes are in
+ * `roundLineIds` and still count (not voided, not replaced), kitchen first. A station the device
+ * no longer knows is left out.
+ */
+export function roundTickets(
+  order: Order | null,
+  stations: readonly Station[],
+  roundLineIds: readonly string[],
+): RoundTicket[] {
+  if (order === null) return [];
+  const inRound = new Set(roundLineIds);
+  const live = new Set(
+    (order.lines ?? [])
+      .filter((line) => line.void == null && line.superseded_by == null)
+      .map((line) => line.id),
+  );
+  const drawn = ticketLines(order, (e) => stationOf(e, stations));
+  const rank = { kitchen: 0, bar: 1, other: 2 };
+  const found: RoundTicket[] = [];
+  for (const station of stations) {
+    const event = [...(order.events ?? [])]
+      .filter(
+        (e) =>
+          e.kind === 'sent' &&
+          e.data?.station_id === station.id &&
+          (drawn.get(e.id) ?? []).some((id) => inRound.has(id) && live.has(id)),
+      )
+      .sort(bySend)
+      .at(-1);
+    if (event !== undefined) {
+      found.push({ stationId: station.id, stationName: station.name, sentEventId: event.id });
+    }
+  }
+  return found.sort((a, b) => rank[kindOf(a, stations)] - rank[kindOf(b, stations)]);
+}
+
+function kindOf(t: LastTicket, stations: readonly Station[]): Station['kind'] {
+  return stations.find((s) => s.id === t.stationId)?.kind ?? 'other';
+}
+
 /**
  * One entry per station that got a ticket whose lines still count (not voided, not replaced),
  * from the order's `sent` events, kitchen first. A station the device no longer knows is left

@@ -855,6 +855,47 @@
   min-width: 88px;
   padding: 0 14px;
 }
+/* TM-2272: the ⋯ of a round's header (design 5.8); its rows open below, at the right edge. */
+.pos-round-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pos-round-menu {
+  position: relative;
+}
+.pos-round-more {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 12px;
+  font-size: 20px;
+  line-height: 1;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pos-round-more::-webkit-details-marker {
+  display: none;
+}
+.pos-round-menu-list {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 100%;
+  z-index: 5;
+  display: grid;
+  gap: 6px;
+  padding: 6px;
+  min-width: 200px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+}
+.pos-round-reprint {
+  min-height: 48px;
+  white-space: nowrap;
+}
 /* "Send only some" (design 5.3): a circle at the left of each unsent dish; checked = goes. */
 .pos-tline:has(> .pos-hold) {
   grid-template-columns: 44px minmax(0, 1fr);

@@ -115,6 +115,55 @@ describe('reprint a kitchen ticket', () => {
     expect(jobs[0]?.id).not.toBe(jobs[1]?.id);
   });
 
+  // TM-2272 (design 5.8): "Reimprimir comanda" on a round's header copies that round's ticket.
+  it('given a round’s sent event, copies that round only, never billing or sending anything', async () => {
+    const { jobs, driver } = printer();
+    const { db, commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id, qty: 2 },
+    );
+    await commands.sendOrder(order.id);
+    order = await commands.addDish(
+      { orderId: order.id, tableId: null },
+      { menuItemId: SIN_ESTACION.id, qty: 3 },
+    );
+    await commands.sendOrder(order.id);
+    jobs.length = 0;
+    const before = await readOrder(db, order.id);
+    const [firstSend] = (before?.events ?? []).filter(
+      (e) => e.kind === 'sent' && e.data?.station_id === COCINA.id,
+    );
+
+    expect(await commands.reprintKitchen(order.id, COCINA.id, firstSend?.id)).toEqual({ ok: true });
+
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.ticket.copy).toBe(true);
+    expect(text(jobs[0])).toContain('taco');
+    expect(text(jobs[0])).not.toContain('elote');
+    // The first round's own time is on the copy, and it is not an addition.
+    expect(text(jobs[0])).not.toContain(paper.kitchen.addition.toLowerCase());
+    const after = await readOrder(db, order.id);
+    // The bill and the lines are as they were: no new line, no new `sent`.
+    expect(after?.lines).toEqual(before?.lines);
+    expect(after?.totals).toEqual(before?.totals);
+    expect((after?.events ?? []).filter((e) => e.kind === 'sent')).toHaveLength(2);
+    expect((after?.events ?? []).filter((e) => e.kind === 'reprinted')).toHaveLength(1);
+  });
+
+  it('refuses a sent event that is not a ticket of that station', async () => {
+    const { driver } = printer();
+    const { commands } = await tablet(driver);
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(order.id);
+    await expect(commands.reprintKitchen(order.id, COCINA.id, id(999))).rejects.toMatchObject({
+      code: 'nothing_sent',
+    });
+  });
+
   it('a copy is an addition when the earlier ticket was a dish with no station (cooked in Cocina)', async () => {
     const { jobs, driver } = printer();
     const { commands } = await tablet(driver);
