@@ -2,7 +2,7 @@ import type { MenuItem } from '@tamal/api-client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ItemSheet } from './ItemSheet';
-import { asksToConfirm, WEIGHT_CHIPS } from './weightCheck';
+import { asksToConfirm, showsWeightQuestion, WEIGHT_CHIPS } from './weightCheck';
 
 /**
  * TM-2102 (proposed, recommended default, waiter loop r115): "35" typed for "0.35" kg of
@@ -27,6 +27,13 @@ describe('when the weight sheet asks "¿Seguro?" (TM-2102)', () => {
   it('reads the weight as text, never as a float ("5.0001" is over 5 kg)', () => {
     expect(asksToConfirm('5.0001', 0)).toBe(true);
     expect(asksToConfirm('05', 0)).toBe(false);
+  });
+
+  it('a note typed past 80 while it asks brings back the normal footer (TM-2271: nothing lost)', () => {
+    expect(showsWeightQuestion(true, true, false)).toBe(true);
+    expect(showsWeightQuestion(true, true, true)).toBe(false);
+    expect(showsWeightQuestion(false, true, false)).toBe(false);
+    expect(showsWeightQuestion(true, false, false)).toBe(false);
   });
 });
 

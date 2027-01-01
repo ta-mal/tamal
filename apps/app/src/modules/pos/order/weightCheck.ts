@@ -28,3 +28,12 @@ export function asksToConfirm(kilos: string, centavos: number): boolean {
   const grams = BigInt((match[1] ?? '') + part.slice(0, 3).padEnd(3, '0'));
   return grams > CHECK_GRAMS || (grams === CHECK_GRAMS && /[1-9]/.test(part.slice(3)));
 }
+
+/**
+ * Whether the sheet's footer shows the "¿Seguro?" question. A note typed past 80 while the
+ * question is up (TM-2271, `held`) brings the normal footer back, whose button says the note is
+ * full, so "Agregar igual" can never add the dish and lose what overflowed.
+ */
+export function showsWeightQuestion(confirming: boolean, asked: boolean, held: boolean): boolean {
+  return confirming && asked && !held;
+}

@@ -9,7 +9,7 @@ import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
 import { estimateCentavos, kilosText, parseKilos, seatChoices, wholeQty } from './lines';
-import { asksToConfirm } from './weightCheck';
+import { asksToConfirm, showsWeightQuestion } from './weightCheck';
 import { WeightField } from './WeightField';
 import { stillMarking } from './allergy';
 import { type AllergyHints, AllergyRow, needsOtherNote } from './AllergyRow';
@@ -421,7 +421,7 @@ function ItemForm({
               : formatCentavos(item.price),
           })}
       footer={
-        confirming && weightCheck !== null ? (
+        showsWeightQuestion(confirming, weightCheck !== null, held) ? (
           // TM-2102: "Corregir" takes the place of "Agregar", so a second tap by reflex lands on
           // the safe answer.
           <>
