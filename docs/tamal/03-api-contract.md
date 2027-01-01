@@ -3442,6 +3442,21 @@ finishes each remake it names in `remake_ids`, and the first ticket of each dish
 ticket). So a remake of a dish already served is a dish of its own. Ids count only in their
 canonical spelling. The server stores `remake_ids` as sent and flags nothing for it.
 
+**One ticket per dish, however many tablets tapped "Enviar"** (TM-2126, proposed, recommended
+default, waiter loop r122). Two tablets that send one table's dishes before either pulls the other's
+send leave two `sent` events naming the same line (events are a union by id), while the line keeps
+its earliest `sent_at` and `round_id`. At each station a line is drawn by the earliest `sent` event
+of that station naming it (by the event's `at` to the microsecond, then the smaller id): the send the
+line keeps. A later event draws only the lines no earlier event of its station named, and an event
+whose lines were all named draws nothing: no ticket, no "Adición", no print (a held ticket printed at
+its time, "Reimprimir comanda"). Another station's event is its own (a combo's part, rule 4 below).
+Every screen that makes a kitchen ticket from `sent` events reads it so: Cocina and Barra, "Listas"
+and the table's tile. `tamal_pos_core.kitchen_tickets.ticket_lines` and the tablet's
+`apps/app/src/local/firstSends.ts` read the same cases (`packages/pos-core/tests/vectors/kitchen_tickets.json`).
+No field changes; the server stores both events as before. A slip the second tablet printed at its
+own "Enviar", before it knew of the first send, is not recalled; that tablet says
+"Mesa 6: Ana ya envió esto." when the pull brings the earlier send.
+
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),
 on an order in any status, and need no permission:

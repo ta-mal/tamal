@@ -101,7 +101,7 @@ import { TableAllergyButton, tableAllergyText } from './TableAllergy';
 import { useOnReselect } from '../../../shell/reselect';
 import { SCREEN, useBackAnswer } from '../../../shell/backGesture';
 import { OrderTwoBills } from './OrderTwoBills';
-import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
+import { JoinNotice, useJoinNotice, useSentTwiceWatch } from '../floor/JoinNotice';
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
 import { useAutoJoin } from '../floor/useJoinBills';
 import { useArrivingOrder } from './useArrivingOrder';
@@ -791,6 +791,8 @@ export function OrderScreen({
     // do not name a table.
     sayJoinedInto();
   }, [order, thisId, deviceId, sayJoinedInto]);
+  // TM-2126: a tablet with no printer stays on the order after Enviar: it is told here too.
+  useSentTwiceWatch(floor, deviceId, joinNotice.sentTwice);
   useAutoJoin(floor, {
     onNotice: joinNotice.joined,
     only: order?.table_id ?? null,
