@@ -10,7 +10,8 @@ Rules:
 3. A line's gross is qty x (unit price + modifiers), rounded half up once.
 4. A line discount comes off the gross. The order discount comes off what is left of all
    lines, and is shared out to the lines in proportion (largest remainder), so the lines
-   still add up to the order.
+   still add up to the order. A percent with a `cap` (TM-2111, proposed) is rounded once and
+   then takes at most the cap: what a manager's PIN allowed in pesos.
 5. The IVA of a line is the tax inside its net: net - round(net / (1 + rate)).
 6. An order split in N equal checks gives the first checks the leftover centavos.
 7. Tips are not sales: they are summed apart and never taxed.
@@ -121,9 +122,21 @@ def discount_amount(base: int, discount: Discount | None, *, qty: Decimal | None
         return min(base, units * each + min(units, left))
     if discount.kind is DiscountKind.percent:
         assert discount.percent is not None
-        return min(base, round_half_up(Decimal(base) * discount.percent / 100))
+        off = min(base, round_half_up(Decimal(base) * discount.percent / 100))
+        # TM-2111 (proposed): rounded once above, then held at what the manager's PIN allowed.
+        return off if discount.cap is None else min(off, discount.cap)
     assert discount.amount is not None
     return min(base, discount.amount)
+
+
+def order_discount_base(order: Order) -> int:
+    """What the order's discount comes off: the lines that count, each after its own discount
+    (rule 4). TM-2111: the base a tablet works a manager's cap out of."""
+    return sum(
+        line_gross(line) - discount_amount(line_gross(line), line.discount, qty=line.qty)
+        for line in order.lines
+        if counts(line)
+    )
 
 
 def _paid_and_tip(order: Order, check_id: UUID | None = None) -> tuple[int, int]:

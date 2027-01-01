@@ -28,7 +28,7 @@ const lineView = (id: string, name: string, extra: Partial<KitchenLineView>): Ki
 const ticket = (lines: KitchenLineView[]): KitchenTicketView => ({
   key: 'o1:s1',
   orderId: 'o1',
-  order: { channel: 'dine_in', table_label: '3', name: null, assigned_to: 'ana' },
+  order: { channel: 'dine_in', table_label: '3', name: null, assigned_to: 'ana', folio: 'A-0001' },
   stationId: 'k',
   sentAt: '2026-12-28T12:00:00Z',
   lineIds: lines.map((l) => l.id),

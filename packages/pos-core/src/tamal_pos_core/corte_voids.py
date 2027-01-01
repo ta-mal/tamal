@@ -277,6 +277,7 @@ def carried_once(
     return frozenset(found)
 
 
+# `_BY_DAY` (apps/api, v1/sales_report.py) repeats this rule in SQL: change both.
 def kitchen_voids(orders: Iterable[Order], known: Iterable[Order] = ()) -> tuple[int, int]:
     """The voids a report counts among `orders`, and the gross they took off: lines voided after
     a station received them, but a carried take-off tied to the take-off it carries on a bill
@@ -292,6 +293,7 @@ def kitchen_voids(orders: Iterable[Order], known: Iterable[Order] = ()) -> tuple
     return count, amount
 
 
+# `_BY_DAY` (apps/api, v1/sales_report.py) repeats this rule in SQL: change both.
 def counted_voids(
     orders: Iterable[Order], known: Iterable[Order] = ()
 ) -> list[tuple[Order, OrderLine]]:

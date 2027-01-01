@@ -84,10 +84,15 @@ describe('Mi turno counts her business day across cashier closes (#1507)', () =>
     });
   });
 
-  it('the next business day they go, from the screen and from the tablet', async () => {
+  it('the next business day they leave her screen; the tablet keeps the bill a week (TM-1844)', async () => {
     const { db } = await soldThenClosed();
     await applyPull(db, atServer(NEXT_DAY));
     expect(await readMyShift(db, ANA.id, NEXT_DAY)).toMatchObject({ sales: 0, tips: 0 });
+    expect(await db.query(`SELECT id FROM pos_order`)).toHaveLength(1);
+    // Seven business days later it is gone from the tablet.
+    const later = NEXT_DAY + 7 * 24 * 3600 * 1000;
+    await applyPull(db, atServer(later));
+    expect(await readMyShift(db, ANA.id, later)).toMatchObject({ sales: 0, tips: 0 });
     expect(await db.query(`SELECT id FROM pos_order`)).toEqual([]);
   });
 

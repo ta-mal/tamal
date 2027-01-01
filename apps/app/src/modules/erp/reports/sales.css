@@ -1,0 +1,117 @@
+/* Reportes › Ventas (#2062). The figures and the charts are Finanzas' board. */
+.sales-figures .is-sales {
+  grid-column: 1 / -1;
+}
+.board-block.is-tickets {
+  --tint: var(--block-tickets);
+  order: 2;
+}
+.board-block.is-average {
+  --tint: var(--block-average);
+  order: 2;
+}
+.board-charts.sales-charts:has(> .board-chart) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+.sales-charts .board-plot {
+  height: 190px;
+}
+.sales-limit {
+  margin: 0;
+  padding: 16px;
+  color: var(--muted-foreground);
+}
+.sales-by {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  container: sales-by / inline-size;
+}
+.sales-by-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 14px 16px;
+}
+.sales-by-head h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.sales-by .stack,
+.sales-by .finance-skeleton {
+  padding: 0 16px 16px;
+}
+.sales-name {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 16px;
+  overflow-wrap: anywhere;
+}
+.sales-table tfoot th {
+  font-weight: 400;
+}
+/* the name takes what the two figures leave */
+.sales-table :is(td, thead th + th) {
+  width: 1%;
+}
+.sales-name .grow-bar {
+  --grow-height: 12px;
+}
+@media (min-width: 720px) {
+  .board-blocks.sales-figures {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .sales-figures .board-block.board-block {
+    grid-column: span 4;
+  }
+}
+@media (max-width: 719px) {
+  .sales-name {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sales-name .grow-bar {
+    --grow-height: 8px;
+  }
+}
+
+/* Give the method its own line so both amounts still have room: on a phone, or beside the menu. */
+@container sales-by (max-width: 559px) {
+  .sales-methods {
+    display: grid;
+    grid-template-columns: minmax(max-content, 26fr) minmax(max-content, 41fr) minmax(
+        max-content,
+        33fr
+      );
+  }
+  .sales-methods :is(thead, tbody, tfoot, tr) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  .sales-methods tr {
+    border-top: 1px solid var(--border);
+  }
+  .sales-table.sales-methods tr > :is(th, td) {
+    width: auto;
+    height: auto;
+    border-top: 0;
+    white-space: nowrap;
+  }
+  .sales-methods tr > :first-child {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+  .sales-methods .sales-name {
+    grid-template-columns: 7rem minmax(0, 1fr);
+    column-gap: 8px;
+  }
+}
+@media (max-width: 349px) {
+  .sales-table.sales-methods .num {
+    padding-inline: 2px;
+    font-size: 0.75rem;
+  }
+}
