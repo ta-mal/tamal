@@ -1,85 +1,51 @@
-import type { CompareMode } from './periods';
+import type { Gap } from './periods';
 import type { Period } from './summary';
 
 /** Mexican Spanish texts of Finanzas › Resumen (#1111). */
 export const SUMMARY_ES = {
-  tabs: { label: 'Vista de finanzas', summary: 'Resumen', breakdown: 'Desglose' },
-  periods: {
-    day: 'Día',
-    week: 'Semana',
-    month: 'Mes',
-    year: 'Año',
-    custom: 'Elegir fechas',
-  } satisfies Record<Period, string>,
-  compare: {
-    previous: 'Periodo anterior',
-    year: 'Año pasado',
-    other: 'Otras fechas',
-  } satisfies Record<CompareMode, string>,
-  panel: {
-    title: 'Periodo',
-    view: 'Ver',
-    from: 'Desde',
-    to: 'Hasta',
-    compare: 'Comparar con',
-    previous: 'Periodo anterior',
-    year: 'Mismo periodo del año pasado',
-    other: 'Otras fechas',
-    otherHint: 'Las que tú elijas',
-    start: 'Empieza el',
-    ends: (date: string, days: number) =>
-      days === 1
-        ? { lead: 'Termina el ', date, tail: ': el mismo día.' }
-        : { lead: 'Termina el ', date, tail: `: los mismos ${days} días.` },
-    apply: 'Ver comparación',
-    errors: {
-      missing: 'Escribe las dos fechas.',
-      order: 'El inicio no puede ser después del fin.',
-      future: 'No se pueden elegir fechas futuras.',
-      long: 'Elige 366 días como máximo.',
-    },
-    otherError: (latest: string) =>
-      `Para terminar antes de hoy, empieza a más tardar el ${latest}.`,
-    otherMissing: 'Escribe en qué fecha empieza.',
+  /** The board (#2058): a short name and its figure. */
+  board: {
+    profit: 'Utilidad',
+    sales: 'Ventas',
+    noTax: 'sin IVA',
+    costs: 'Costos y gastos',
+    margin: 'Margen',
+    account: 'Cuenta completa',
+  },
+  costs: { supplies: 'Insumos', payroll: 'Nómina', expenses: 'Gastos', fees: 'Comisiones' },
+  total: 'Total',
+  /** A figure of the compared period and its difference (#2059). */
+  before: {
+    was: (value: string) => `Antes ${value}`,
+    noData: 'Sin datos',
+    notCompared: 'Antes —',
+    same: 'Igual',
+    perDay: 'por día',
+    points: 'puntos',
+    sales: 'Ventas antes',
+    line: (dates: string) => `Ventas, ${dates}`,
+    point: (dates: string, sales: string) => `Antes, ${dates}: ventas ${sales}`,
+    days: (now: number, before: number) => `${now} contra ${before} días`,
+    both: (now: string, before: string) => `${now} y ${before}`,
   },
   placeLabel: 'Sucursal',
   allPlaces: 'Todas las sucursales',
   newExpense: '+ Nuevo gasto',
-  figures: {
-    sales: 'Ventas netas',
-    ticket: 'Ticket promedio',
-    margin: 'Margen bruto',
-    prime: 'Costo primo',
-  },
-  before: (value: string) => `antes ${value}`,
-  noVat: 'sin IVA',
-  tickets: (n: number) => (n === 1 ? '1 cuenta' : `${n.toLocaleString('es-MX')} cuentas`),
-  noTickets: 'Sin cuentas',
-  normal: 'lo normal: 55–65%',
-  moved: { up: 'subió', down: 'bajó' },
-  same: (name: string) => `Igual que ${name}`,
-  noPrevious: 'Sin periodo anterior para comparar',
   // a compared period that cannot be compared in full (#1374)
   gap: {
-    none: 'Sin comparación',
-    noSales: 'sin ventas en ese periodo',
-    noCostsOf: (name: string) => `sin costos de ${name} para comparar`,
-    partCostsOf: (name: string) => `sin costos de parte de ${name} para comparar`,
-    hasNoCosts: (name: string) => `${name} no tiene costos`,
-    partHasNoCosts: (name: string) => `Parte de ${name} no tiene costos`,
-    noCostsWhy:
-      'Esas ventas vienen de Soft Restaurant, así que solo comparamos ventas y ticket promedio.',
-    partWhy:
-      'Algunas ventas vienen de Soft Restaurant, así que solo comparamos ventas y ticket promedio.',
-    noSalesTitle: (name: string) => `${name}: sin ventas en ese periodo`,
-    noSalesWhy: 'No hay con qué comparar.',
-  },
-  review: 'Revisa',
-  points: 'pts',
+    'part-history': (day: string) => `Datos desde el ${day}`,
+    'no-data': (dates: string) => `Sin datos: ${dates}`,
+    'no-sales': (dates: string) => `Sin ventas: ${dates}`,
+    'no-costs': (dates: string) => `Sin costos: ${dates}`,
+    'part-costs': (dates: string) => `Con costos incompletos: ${dates}`,
+    payroll: (dates: string) => `Falta nómina: ${dates}`,
+  } satisfies Record<Gap, (dates: string) => string>,
   empty: {
     day: 'Aún no hay ventas hoy',
     week: 'Aún no hay ventas esta semana',
+    'last-week': 'No hubo ventas la semana pasada',
     month: 'Aún no hay ventas este mes',
+    'last-month': 'No hubo ventas el mes pasado',
     year: 'Aún no hay ventas este año',
     custom: 'No hay ventas en esas fechas',
   } satisfies Record<Period, string>,
@@ -89,15 +55,10 @@ export const SUMMARY_ES = {
     open: 'Capturar',
   },
   chart: {
-    switch: 'Qué muestra la gráfica',
-    views: { sales: 'Ventas', profit: 'Utilidad' },
-    title: { sales: 'Ventas netas por día', profit: 'Utilidad por día' },
     by: { day: 'día', week: 'semana', month: 'mes' },
-    what: { sales: 'Ventas netas', profit: 'Utilidad' },
-    best: 'Mejor',
-    worst: 'Peor',
-    bar: (day: string, value: string) => `${day}: ${value}`,
-    lost: (value: string) => `pérdida de ${value}`,
+    both: 'Ventas y utilidad',
+    point: (day: string, sales: string, profit: string, loss: boolean) =>
+      `${day}: ventas ${sales}, ${loss ? 'pérdida' : 'utilidad'} ${profit}`,
     met: '✓ Meta',
     short: 'Faltó',
     going: 'Van',
@@ -108,9 +69,8 @@ export const SUMMARY_ES = {
   },
   goals: {
     open: 'Metas',
-    dayLine: 'Meta del día',
     progress: (reached: number, days: number, pct: number) =>
-      `Llegaste ${reached} de ${days} ${days === 1 ? 'día' : 'días'} · ${pct}% de la meta`,
+      `Llegaste ${reached} de ${days} ${days === 1 ? 'día' : 'días'}${pct === 0 ? '' : ` · ${pct}% de la meta`}`,
     title: 'Metas de venta',
     place: 'Sucursal',
     pickPlace: 'Elige una sucursal',
@@ -132,17 +92,6 @@ export const SUMMARY_ES = {
   result: {
     profit: 'Utilidad de operación',
     loss: 'Pérdida de operación',
-    ofSales: (pct: string) => `${pct}% de tus ventas`,
-    versus: (name: string) => `contra ${name}`,
-  },
-  share: {
-    title: 'Cómo se reparten tus ventas',
-    supplies: 'Insumos y merma',
-    payroll: 'Nómina',
-    expenses: 'Gastos',
-    fees: 'Comisiones',
-    profit: 'Utilidad',
-    loss: 'Pérdida',
   },
   loading: 'Cargando el resumen…',
   error: 'No pudimos cargar el resumen.',

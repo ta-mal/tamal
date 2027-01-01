@@ -68,25 +68,6 @@ export function payrollUpdateBody(
   };
 }
 
-export interface PayrollGroup {
-  key: string;
-  start: string;
-  end: string;
-  rows: PayrollEntry[];
-}
-
-/** Newest period first; the branches of one period stay together in the API's order. */
-export function groupByPeriod(entries: readonly PayrollEntry[]): PayrollGroup[] {
-  const groups = new Map<string, PayrollGroup>();
-  for (const e of entries) {
-    const key = `${e.period_start}/${e.period_end}`;
-    const g = groups.get(key) ?? { key, start: e.period_start, end: e.period_end, rows: [] };
-    g.rows.push(e);
-    groups.set(key, g);
-  }
-  return [...groups.values()].sort((a, b) => b.key.localeCompare(a.key));
-}
-
 /** The confirmation title of "Eliminar" in the edit sheet. */
 export const deleteQuestion = (place: string, start: string, end: string): string =>
   `¿Eliminar la nómina de ${place} del ${periodLabel(start, end)}?`;
