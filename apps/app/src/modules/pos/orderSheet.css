@@ -156,6 +156,35 @@
   color: var(--foreground);
   font: inherit;
 }
+/* TM-2271: under a dish note, the counter ("72/80") and the "Nota llena" tap. */
+.pos-note-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.pos-note-status:empty {
+  display: none;
+}
+.pos-note-count {
+  font-variant-numeric: tabular-nums;
+}
+.pos-note-count.is-full {
+  color: var(--destructive);
+  font-weight: 700;
+}
+.pos-note-full {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--destructive);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--destructive);
+  font: inherit;
+  font-weight: 700;
+}
 /* A weight or a price typed on the sheet: big digits that line up, easy to read at the counter. */
 .pos-input-number {
   font-size: 24px;
