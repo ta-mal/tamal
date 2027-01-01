@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { isApiError, type LocationRef } from '@tamal/api-client';
 import { connectionStatus } from '../../../../connectivity/connectivity';
 import { useConnectivity } from '../../../../connectivity/store';
 import { ConfirmArchive } from '../../../admin/kit';
-import { Sheet } from '../../../pos/floor/FloorSheet';
+import { SlidePanel } from '../../../../ui/SlidePanel';
 import '../../../pos/floor.css';
 import '../../../pos/orderSheet.css';
 import './expenses.css';
@@ -11,7 +11,8 @@ import './fixedCosts.css';
 import { isVersionConflict } from './fixedCosts';
 import { LEDGER_ES as T } from './ledgerStrings';
 
-export type SaveFailure = { kind: 'conflict' } | { kind: 'other'; message: string };
+export type SaveFailure =
+  { kind: 'conflict'; message?: string } | { kind: 'other'; message: string };
 
 /** What the sheet says when a save fails: a 401 is the caller's; a stale version has its own text. */
 export function failureOf(error: unknown): SaveFailure {
@@ -22,14 +23,66 @@ export function failureOf(error: unknown): SaveFailure {
   };
 }
 
+/** It may be stored: nothing came back, or a proxy answered for the server. */
+const noAnswer = (error: unknown) =>
+  !isApiError(error) || error.unreachable || error.code === 'bad_response' || error.status >= 500;
+
+/** Answers that say the write is not stored; others (too many requests) say nothing of a first try. */
+const NOT_STORED = ['validation_error', 'conflict', 'not_found', 'version_conflict'];
+
+type Write = 'save' | 'delete';
+
 /**
- * The sheet both forms share: the form, one Guardar (disabled while offline), and the failure.
+ * One write at a time. One with no answer may be stored, so the form locks and only the same
+ * write goes again (`again`), until the server says what it has.
+ */
+export function useLedgerWrite(onExpired: () => void) {
+  const [busy, setBusy] = useState<Write | null>(null);
+  const [unanswered, setUnanswered] = useState<Write | null>(null);
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
+  /** The list on the page may be old: closing reads it again. */
+  const stale = useRef(false);
+  const run = async (what: Write, call: (again: boolean) => Promise<void>) => {
+    const again = unanswered !== null;
+    setBusy(what);
+    setFailure(null);
+    try {
+      await call(again);
+    } catch (error) {
+      if (isApiError(error) && error.status === 401) onExpired();
+      else if (noAnswer(error)) {
+        stale.current = true;
+        setUnanswered(what);
+        setFailure({
+          kind: 'other',
+          message: what === 'save' ? T.common.unknown : T.common.deleteUnknown,
+        });
+      } else {
+        if (isApiError(error) && NOT_STORED.includes(error.code)) {
+          setUnanswered(null);
+          if (error.code !== 'validation_error') stale.current = true;
+        }
+        const failed = failureOf(error);
+        setFailure(
+          failed.kind === 'conflict' && again ? { ...failed, message: T.changed } : failed,
+        );
+      }
+      setBusy(null);
+    }
+  };
+  return { busy, unanswered, failure, stale, run };
+}
+
+/**
+ * The panel the forms share: the form, one Guardar (disabled while offline), and the failure.
  * A version conflict shows "Recargar" and never overwrites silently.
  */
 export function LedgerSheet({
   title,
+  dirty,
   ready,
   saving,
+  unanswered = null,
   failure,
   onSave,
   onClose,
@@ -38,8 +91,12 @@ export function LedgerSheet({
   children,
 }: {
   title: string;
+  /** Something is typed and not saved. */
+  dirty: boolean;
   ready: boolean;
   saving: boolean;
+  /** This write may be stored: only the same one can be sent again. */
+  unanswered?: Write | null;
   failure: SaveFailure | null;
   onSave: () => void;
   onClose: () => void;
@@ -52,27 +109,38 @@ export function LedgerSheet({
   const offline = connectionStatus(useConnectivity()) !== 'online';
   const conflict = failure?.kind === 'conflict';
   const [asking, setAsking] = useState(false);
+  const busy = saving || remove?.busy === true;
   return (
-    <Sheet
+    <SlidePanel
       title={title}
       onClose={onClose}
+      dirty={dirty}
+      busy={busy}
       footer={
         <button
           type="button"
           className="btn btn-primary btn-block"
-          disabled={saving || offline || !ready || conflict || remove?.busy === true}
+          disabled={busy || offline || !ready || conflict || unanswered === 'delete'}
           onClick={onSave}
         >
-          {saving ? T.common.saving : offline ? T.common.offline : T.common.save}
+          {saving
+            ? T.common.saving
+            : offline
+              ? T.common.offline
+              : unanswered === 'save'
+                ? T.common.retry
+                : T.common.save}
         </button>
       }
     >
       <div className="pos-item-form expense-form">
-        {children}
+        <fieldset className="ledger-fields" disabled={busy || unanswered !== null}>
+          {children}
+        </fieldset>
         {failure !== null && (
           <div className="stack">
             <p className="notice notice-error" role="alert">
-              {failure.kind === 'conflict' ? T.conflict : failure.message}
+              {failure.message ?? T.conflict}
             </p>
             {conflict && (
               <button type="button" className="btn btn-outline" onClick={onReload}>
@@ -97,7 +165,7 @@ export function LedgerSheet({
             <button
               type="button"
               className="btn btn-outline"
-              disabled={saving || offline}
+              disabled={busy || offline || conflict || unanswered === 'save'}
               onClick={() => {
                 setAsking(true);
               }}
@@ -106,7 +174,7 @@ export function LedgerSheet({
             </button>
           ))}
       </div>
-    </Sheet>
+    </SlidePanel>
   );
 }
 

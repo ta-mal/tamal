@@ -1,5 +1,6 @@
 import { useShowBranch } from '../../shell/branch';
-import { type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useId, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import {
   isApiError,
   type LocationRef,
@@ -8,38 +9,40 @@ import {
   type Staff,
 } from '@tamal/api-client';
 import { S, ROLE_ES } from '../../strings';
+import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Shell';
+import { SlideTabs } from '../../ui/SlideTabs';
 import type { AdminContextValue } from './AdminContext';
 import { checkName, dropRow, replaceRow } from './floor';
 import {
+  AskWrite,
+  FormPanel,
+  isGone,
+  type Problem,
+  sendEdit,
+  stillUnknown,
+  useShownRow,
+  useWrite,
+} from './FormPanel';
+import {
   ConfirmArchive,
-  EscForm,
+  LoadFailed,
   LocationPicker,
   type Note,
   Notes,
+  useFocusKept,
   useFocusReturn,
-  useRunner,
   useServerData,
 } from './kit';
 import { checkPin, clearsPin, isPinTaken, peopleAt, rolesYouMayGive } from './staff';
 
 const T = S.admin.staff;
 
-/** Why a write failed: its words, whether they are about the PIN, and whether to keep the PIN typed. */
-interface Problem {
-  text: string;
-  pin: boolean;
-  /** No answer came (offline): the PIN stays typed, so a retry is the same request. */
-  keepPin: boolean;
-  /** The person is gone or changed meanwhile (404, 409 other than a PIN taken). */
-  stale: boolean;
-}
-
 /**
  * The two PIN inputs of a form. They are uncontrolled on purpose: a controlled input makes React
  * copy what is typed into the element's `value` attribute, where the PIN would sit in the page's
  * HTML. The PIN lives only in the inputs themselves, is read on submit and cleared after every
- * answer of the server. Never in React state, never logged.
+ * answer of the server (with no answer it stays, so the retry is the same). Never in React state, never logged.
  */
 function usePinPair() {
   const pinRef = useRef<HTMLInputElement>(null);
@@ -67,7 +70,6 @@ function PinFields({
   pinRef,
   againRef,
   error,
-  focus,
   onType,
 }: {
   id: string;
@@ -75,12 +77,8 @@ function PinFields({
   pinRef: RefObject<HTMLInputElement | null>;
   againRef: RefObject<HTMLInputElement | null>;
   error: string | null;
-  focus?: boolean;
   onType: () => void;
 }) {
-  useEffect(() => {
-    if (focus === true) pinRef.current?.focus();
-  }, [focus, pinRef]);
   const described = [`${id}-ph`, ...(error === null ? [] : [`${id}-pe`])].join(' ');
   const common = {
     type: 'password',
@@ -104,11 +102,11 @@ function PinFields({
         <label htmlFor={`${id}-p2`}>{T.pinAgain}</label>
         <input id={`${id}-p2`} ref={againRef} {...common} />
       </div>
-      <p id={`${id}-ph`} className="hint admin-error">
+      <p id={`${id}-ph`} className="hint">
         {T.pinHint}
       </p>
       {error !== null && (
-        <p id={`${id}-pe`} className="field-error admin-error" role="alert">
+        <p id={`${id}-pe`} className="field-error" role="alert">
           {error}
         </p>
       )}
@@ -124,132 +122,204 @@ function pinProblem(pin: string, again: string): string | null {
   return null;
 }
 
-/** A person's name and role; on a create, also an optional PIN. */
-function PersonForm({
-  formLabel,
-  initial,
-  roles,
-  places,
-  withPin,
-  button,
-  focus,
-  busy,
-  onSubmit,
-  onCancel,
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id));
+
+/**
+ * A new person (name, role and an optional PIN), or one to change (name, role and places). What
+ * was not touched follows what the server last said.
+ */
+function PersonPanel({
+  admin,
+  person: now,
+  place,
+  reload,
+  onSaved,
+  onGone,
+  onClose,
 }: {
-  formLabel: string;
-  initial: { name: string; role: Role | null };
-  /** The places to choose from, and the ones picked now; absent: the form does not change them. */
-  places?: { options: readonly LocationRef[]; picked: readonly string[] };
-  /** The roles to offer; empty for a row whose role this account does not change (its own). */
-  roles: readonly Role[];
-  withPin: boolean;
-  button: string;
-  focus?: boolean;
-  busy: boolean;
-  /** `key` is for a create: the same until a field changes, so a retry is the same request. */
-  onSubmit: (
-    name: string,
-    role: Role | null,
-    pin: string | null,
-    key: string,
-    places: string[] | null,
-  ) => Promise<Problem | null>;
-  onCancel?: () => void;
+  admin: AdminContextValue;
+  /** The one to change; none for a new one. */
+  person: Staff | undefined;
+  place: string;
+  reload: () => void;
+  onSaved: (saved: Staff) => void;
+  onGone: (text: string) => void;
+  onClose: (unknown: boolean) => void;
 }) {
-  const [name, setName] = useState(initial.name);
-  const [picked, setPicked] = useState<string[]>([...(places?.picked ?? [])]);
-  const [placesError, setPlacesError] = useState<string | null>(null);
-  const [role, setRole] = useState<Role | null>(initial.role ?? roles[0] ?? null);
+  const { api, locations, onExpired, role: mine, staffId } = admin;
+  const { busy, write } = useWrite(onExpired, reload, T.gone);
+  // Nobody changes their own role: no roles are offered then.
+  const roles = now?.id === staffId ? [] : rolesYouMayGive(mine);
+  const [typed, setTyped] = useState<{ name?: string; role?: Role; places?: string[] }>({});
   const pins = usePinPair();
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [pinError, setPinError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  /** Only whether there is one: the PIN itself is never kept. */
+  const [pinTyped, setPinTyped] = useState(false);
+  const [errors, setErrors] = useState<
+    Partial<Record<'name' | 'places' | 'pin', string | undefined>>
+  >({});
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [adding, setAdding] = useState(false);
   const key = useRef(newIdempotencyKey());
   const id = useId();
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focus === true) input.current?.focus();
-  }, [focus]);
+  const person = useShownRow(
+    now,
+    (a, b) =>
+      a.display_name === b.display_name &&
+      a.role === b.role &&
+      sameIds(a.location_ids, b.location_ids),
+    Object.keys(typed).length > 0,
+    problem,
+  );
+  const was = {
+    name: person?.display_name ?? '',
+    role: person?.role ?? roles[0] ?? null,
+    places: person?.location_ids ?? [place],
+  };
+  const name = typed.name ?? was.name;
+  const role = typed.role ?? was.role;
+  const places = typed.places ?? was.places;
+  const pickPlaces = person !== undefined && locations.length > 1;
+  const dirty =
+    name.trim() !== was.name || role !== was.role || !sameIds(places, was.places) || pinTyped;
   const fresh = () => {
-    key.current = newIdempotencyKey();
-    setFormError(null);
+    setProblem(null);
+    key.current = newIdempotencyKey(); // another request; a retry with nothing typed is the same
+  };
+  const put = (next: typeof typed) => {
+    setTyped((now) => ({ ...now, ...next }));
+    fresh();
   };
 
-  async function submit() {
-    const checked = checkName(name);
-    const [pin, again] = withPin ? pins.read() : ['', ''];
-    const pinWrong = pin !== '' || again !== '' ? pinProblem(pin, again) : null;
-    setNameError(checked.ok ? null : T.nameError);
-    setPinError(pinWrong);
-    setFormError(null);
-    const noPlace = places !== undefined && picked.length === 0;
-    setPlacesError(noPlace ? T.placesError : null);
-    if (!checked.ok || pinWrong !== null || noPlace) return;
-    const problem = await onSubmit(
-      checked.value,
-      role,
-      pin === '' ? null : pin,
-      key.current,
-      places === undefined ? null : picked,
-    );
-    if (problem === null) {
-      pins.clear();
-      if (initial.name === '') {
-        setName('');
-        key.current = newIdempotencyKey();
+  async function send() {
+    const again = problem?.lost === true;
+    const pin = pins.read()[0];
+    const display_name = name.trim();
+    setProblem(null);
+    const problemNow = await write(async () => {
+      if (person === undefined) {
+        if (role === null) return;
+        const made = await api.call('createStaffMember', {
+          body: { display_name, role, location_ids: [place], ...(pin === '' ? {} : { pin }) },
+          idempotencyKey: key.current,
+        });
+        onSaved(made);
+        return;
       }
+      const path = { id: person.id };
+      const body = {
+        display_name,
+        ...(roles.length === 0 || role === null ? {} : { role }),
+        ...(sameIds(places, was.places) ? {} : { location_ids: places }),
+      };
+      const saved = await sendEdit(
+        again,
+        () => api.call('updateStaffMember', { path, body: { ...body, version: person.version } }),
+        () => api.call('getStaffMember', { path }),
+        (row) =>
+          row.display_name === display_name &&
+          row.role === role &&
+          sameIds(row.location_ids, places),
+      );
+      onSaved(saved);
+    });
+    setAdding(false);
+    if (problemNow === null) return;
+    const failed = stillUnknown(again, problemNow);
+    if (isGone(failed)) {
+      onGone(failed.text);
       return;
     }
-    if (!problem.keepPin) {
+    if (!failed.lost) {
+      // The PIN goes with every answer: the next try is a new request.
       pins.clear();
-      // The PIN is gone from the form: the next try is a new request.
+      setPinTyped(false);
       key.current = newIdempotencyKey();
     }
     // A form with no PIN fields shows a PIN refusal with the rest, never under a field it lacks.
-    if (problem.pin && withPin) setPinError(problem.text);
-    else setFormError(problem.text);
+    if (person === undefined && isPinTaken(failed.error)) setErrors({ pin: failed.text });
+    else setProblem(failed);
+  }
+
+  function submit() {
+    if (problem?.lost !== true) {
+      const [pin, again] = person === undefined ? pins.read() : ['', ''];
+      const pinWrong = pin !== '' || again !== '' ? pinProblem(pin, again) : null;
+      const wrong = {
+        ...(checkName(name).ok ? {} : { name: T.nameError }),
+        ...(places.length > 0 ? {} : { places: T.placesError }),
+        ...(pinWrong === null ? {} : { pin: pinWrong }),
+      };
+      setErrors(wrong);
+      setProblem(null);
+      if (Object.keys(wrong).length > 0) return;
+      // Adding a place removes the PIN: say so and ask, before anything is sent.
+      if (person !== undefined && clearsPin(person, places)) {
+        setAdding(true);
+        return;
+      }
+    }
+    void send();
   }
 
   return (
-    <EscForm
-      label={formLabel}
-      className="admin-form"
+    <FormPanel
+      title={person === undefined ? T.add : T.edit(person.display_name)}
+      button={person === undefined ? T.add : S.admin.common.save}
+      dirty={dirty}
       busy={busy}
-      onSubmit={() => void submit()}
-      {...(onCancel === undefined ? {} : { onCancel })}
+      problem={problem}
+      canSave={person === undefined || dirty}
+      question={
+        adding && person !== undefined ? (
+          <ConfirmArchive
+            title={T.addPlaceTitle(person.display_name)}
+            body={T.addPlaceBody}
+            yes={T.addPlaceYes}
+            busy={busy}
+            onYes={() => void send()}
+            onCancel={() => {
+              setAdding(false);
+            }}
+          />
+        ) : undefined
+      }
+      onSubmit={submit}
+      onClose={() => {
+        onClose(problem?.lost === true);
+      }}
     >
-      <div className="field admin-grow">
+      <div className="field">
         <label htmlFor={`${id}-n`}>{T.name}</label>
         <input
           id={`${id}-n`}
-          ref={input}
           value={name}
           placeholder={T.namePlaceholder}
           autoComplete="off"
-          aria-invalid={nameError !== null}
-          aria-describedby={nameError === null ? `${id}-nh` : `${id}-nh ${id}-ne`}
+          aria-invalid={errors.name !== undefined}
+          aria-describedby={errors.name === undefined ? `${id}-nh` : `${id}-nh ${id}-ne`}
           onChange={(e) => {
-            setName(e.target.value);
-            setNameError(null);
-            fresh();
+            setErrors((now) => ({ ...now, name: undefined }));
+            put({ name: e.target.value });
           }}
         />
-        {nameError !== null && (
-          <span id={`${id}-ne`} className="field-error">
-            {nameError}
+        {errors.name !== undefined && (
+          <span id={`${id}-ne`} className="field-error" role="alert">
+            {errors.name}
           </span>
         )}
+        <span id={`${id}-nh`} className="hint">
+          {T.nameHint}
+        </span>
       </div>
       {roles.length > 0 && role !== null && (
-        <div className="field admin-role">
+        <div className="field">
           <label htmlFor={`${id}-r`}>{T.role}</label>
           <select
             id={`${id}-r`}
             value={role}
             onChange={(e) => {
-              setRole(e.target.value as Role);
-              fresh();
+              put({ role: e.target.value as Role });
             }}
           >
             {roles.map((r) => (
@@ -260,137 +330,157 @@ function PersonForm({
           </select>
         </div>
       )}
-      <p id={`${id}-nh`} className="hint admin-error">
-        {T.nameHint}
-      </p>
-      {places !== undefined && (
-        <fieldset
-          className="admin-places"
-          aria-describedby={placesError === null ? undefined : `${id}-xe`}
-        >
-          <legend>{T.placesLabel}</legend>
-          {places.options.map((l) => (
-            <label key={l.id}>
-              <input
-                type="checkbox"
-                checked={picked.includes(l.id)}
-                onChange={(e) => {
-                  setPicked((now) =>
-                    e.target.checked ? [...now, l.id] : now.filter((x) => x !== l.id),
-                  );
-                  setPlacesError(null);
-                  fresh();
-                }}
-              />
-              {l.name}
-            </label>
-          ))}
-          {placesError !== null && (
-            <p id={`${id}-xe`} className="field-error admin-error" role="alert">
-              {placesError}
-            </p>
-          )}
-        </fieldset>
+      {pickPlaces && (
+        <Places
+          options={locations}
+          picked={places}
+          error={errors.places}
+          onPick={(next) => {
+            setErrors((now) => ({ ...now, places: undefined }));
+            put({ places: next });
+          }}
+        />
       )}
-      {withPin && (
+      {person === undefined && (
         <PinFields
           id={id}
           label={T.pinOptional}
           pinRef={pins.pinRef}
           againRef={pins.againRef}
-          error={pinError}
+          error={errors.pin ?? null}
           onType={() => {
-            setPinError(null);
+            setErrors((now) => ({ ...now, pin: undefined }));
+            setPinTyped(pins.read().some((one) => one !== ''));
             fresh();
           }}
         />
       )}
-      {formError !== null && (
-        <p className="field-error admin-error" role="alert">
-          {formError}
+    </FormPanel>
+  );
+}
+
+/** The places a person works at. */
+function Places({
+  options,
+  picked,
+  error,
+  onPick,
+}: {
+  options: readonly LocationRef[];
+  picked: readonly string[];
+  error: string | undefined;
+  onPick: (ids: string[]) => void;
+}) {
+  const id = useId();
+  return (
+    <fieldset className="admin-places" aria-describedby={error === undefined ? undefined : id}>
+      <legend>{T.placesLabel}</legend>
+      {options.map((l) => (
+        <label key={l.id}>
+          <input
+            type="checkbox"
+            checked={picked.includes(l.id)}
+            onChange={(e) => {
+              onPick(e.target.checked ? [...picked, l.id] : picked.filter((x) => x !== l.id));
+            }}
+          />
+          {l.name}
+        </label>
+      ))}
+      {error !== undefined && (
+        <p id={id} className="field-error" role="alert">
+          {error}
         </p>
       )}
-      <div className="row">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy && <Spinner />}
-          {button}
-        </button>
-        {onCancel !== undefined && (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onCancel}>
-            {S.admin.common.cancel}
-          </button>
-        )}
-      </div>
-    </EscForm>
+    </fieldset>
   );
 }
 
 /** Sets or replaces one person's PIN. Write-only: nothing of the old PIN is shown. */
-function PinForm({
+function PinPanel({
+  admin,
   person,
-  busy,
-  onSubmit,
-  onCancel,
+  said,
+  reload,
+  onSaved,
+  onGone,
+  onClose,
 }: {
+  admin: AdminContextValue;
   person: Staff;
-  busy: boolean;
-  onSubmit: (pin: string) => Promise<Problem | null>;
-  onCancel: () => void;
+  /** Why it opened by itself: what was just saved took the PIN away. */
+  said: string | undefined;
+  reload: () => void;
+  onSaved: () => void;
+  onGone: (text: string) => void;
+  onClose: (unknown: boolean) => void;
 }) {
+  const { api, onExpired } = admin;
+  const { busy, write } = useWrite(onExpired, reload, T.gone);
   const pins = usePinPair();
+  const [typed, setTyped] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const id = useId();
   async function submit() {
-    const [pin, again] = pins.read();
-    const wrong = pinProblem(pin, again);
+    const [pin, repeated] = pins.read();
+    const wrong = pinProblem(pin, repeated);
     setError(wrong);
     if (wrong !== null) return;
-    const problem = await onSubmit(pin);
-    if (problem === null) return; // the form closes, and its inputs with it
-    if (!problem.keepPin) pins.clear();
-    setError(problem.text);
+    const again = problem?.lost === true;
+    setProblem(null);
+    const problemNow = await write(async () => {
+      await api.call('setStaffPin', { path: { id: person.id }, body: { pin } });
+      onSaved();
+    });
+    if (problemNow === null) return; // the panel closes, and its inputs with it
+    const failed = stillUnknown(again, problemNow);
+    if (isGone(failed)) {
+      onGone(failed.text);
+      return;
+    }
+    setProblem(failed);
+    if (failed.lost) return; // it stays typed: the same PIN goes again
+    pins.clear();
+    setTyped(false);
+    setError(failed.text);
   }
   return (
-    <EscForm
-      label={T.pinTitle(person.display_name)}
-      className="admin-form"
+    <FormPanel
+      title={T.pinTitle(person.display_name)}
+      button={T.savePin}
+      dirty={typed}
       busy={busy}
+      problem={problem}
+      inField={error !== null}
       onSubmit={() => void submit()}
-      onCancel={onCancel}
+      onClose={() => {
+        onClose(problem?.lost === true);
+      }}
     >
+      {said !== undefined && (
+        <p className="notice notice-ok" role="status">
+          {said}
+        </p>
+      )}
       <PinFields
         id={id}
         label={T.pinNew}
         pinRef={pins.pinRef}
         againRef={pins.againRef}
         error={error}
-        focus
         onType={() => {
           setError(null);
+          setProblem(null);
+          setTyped(pins.read().some((one) => one !== ''));
         }}
       />
-      <div className="row">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy && <Spinner />}
-          {T.savePin}
-        </button>
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={onCancel}>
-          {S.admin.common.cancel}
-        </button>
-      </div>
-    </EscForm>
+    </FormPanel>
   );
 }
 
-type Open = { what: 'edit' | 'pin' | 'deactivate' | 'places'; id: string } | null;
-
-/** An edit waiting for the manager's yes: it would remove the person's PIN (adds a place). */
-interface Pending {
-  id: string;
-  name: string;
-  role: Role | null;
-  places: string[];
-}
+type Panel =
+  { what: 'person'; person: Staff | null } | { what: 'pin'; person: Staff; said?: string };
 
 /**
  * The team of one location (contract 3, "Staff and devices"): add a person with a role and a
@@ -402,9 +492,10 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
   const [place, setPlace] = useState(locations[0]?.id ?? '');
   useShowBranch(locations.find((l) => l.id === place)?.name);
   const [note, setNote] = useState<Note | null>(null);
-  const [open, setOpen] = useState<Open>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  /** The person asked about before they are given up. */
+  const [asking, setAsking] = useState<string | null>(null);
   const [view, setView] = useState<'active' | 'inactive'>('active');
-  const [pending, setPending] = useState<Pending | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const {
     data: staff,
@@ -417,397 +508,282 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
     onExpired,
     T.loadError,
   );
-  const { busy, run } = useRunner(onExpired, reload, T.gone);
-  const focusBack = useFocusReturn(open === null ? null : `${open.what}-${open.id}`, root);
+  const { busy, write } = useWrite(onExpired, reload, T.gone);
+  const [leaving, setLeaving] = useState(false);
+  const off = busy || leaving;
+  const focusBack = useFocusReturn(asking, root);
+  useFocusKept(
+    panel === null ? null : `${panel.what === 'pin' ? 'pin' : 'edit'}-${panel.person?.id ?? 'new'}`,
+    root,
+  );
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
 
   const shown = peopleAt(staff ?? [], place, view);
   const giveable = rolesYouMayGive(mine);
-  const say = (text: string) => {
-    setNote({ text, tone: 'ok' });
-  };
-  const close = (button?: string) => {
-    if (button !== undefined) focusBack(button);
-    setPending(null);
-    setOpen(null);
-  };
-
-  /** Runs a write; on failure, says why, and whether it was about the PIN. */
-  async function attempt(call: () => Promise<void>): Promise<Problem | null> {
+  const open = (what: Panel) => () => {
     setNote(null);
-    const seen: { error: unknown } = { error: null };
-    const text = await run(async () => {
-      try {
-        await call();
-      } catch (error) {
-        seen.error = error;
-        throw error;
-      }
-    });
-    if (text === null) return null;
-    const offline = isApiError(seen.error) && seen.error.unreachable;
-    const pin = isPinTaken(seen.error);
-    // Gone or changed meanwhile (the list is being read again): not a problem of what was typed.
-    const stale =
-      !pin && isApiError(seen.error) && (seen.error.status === 404 || seen.error.status === 409);
-    return { text, pin, keepPin: offline, stale };
-  }
-
-  /**
-   * A write from a row's open form. When the person is gone or changed meanwhile, the list is
-   * read again and the row may leave it: the words go to the screen, the form closes and focus
-   * goes to the screen, instead of vanishing with the row.
-   */
-  async function fromRow(call: () => Promise<void>): Promise<Problem | null> {
-    const problem = await attempt(call);
-    if (!problem?.stale) return problem;
-    setNote({ text: problem.text, tone: 'error' });
-    setPending(null);
-    setOpen(null);
+    setAsking(null);
+    setPanel(what);
+  };
+  const gone = (text: string) => {
+    setNote({ text, tone: 'error' });
+    setPanel(null);
+    setAsking(null);
     root.current?.focus();
-    return null;
-  }
+  };
+  const unknown = (text: string) => {
+    setNote({ text, tone: 'error' });
+    reload();
+  };
+  const closed = (text: string) => (lost: boolean) => {
+    setPanel(null);
+    if (lost) unknown(text);
+  };
+  /** As the list has them now; one who left the list keeps the panel, and the save says so. */
+  const now = (person: Staff) => staff?.find((p) => p.id === person.id) ?? person;
 
-  const add = (name: string, role: Role | null, pin: string | null, key: string) =>
-    attempt(async () => {
-      if (role === null) return;
-      const made = await api.call('createStaffMember', {
-        body: {
-          display_name: name,
-          role,
-          location_ids: [place],
-          ...(pin === null ? {} : { pin }),
-        },
-        idempotencyKey: key,
+  const saved = (before: Staff | null, after: Staff) => {
+    change((rows) => replaceRow(rows, after));
+    setPanel(null);
+    if (before === null) toast.success(T.added(after.display_name));
+    else if (!before.has_pin || after.has_pin) toast.success(T.saved(after.display_name));
+    // The API removed the PIN (a place was added): ask for the new one now.
+    else if (after.location_ids.includes(place))
+      setPanel({ what: 'pin', person: after, said: T.savedNoPin(after.display_name) });
+    // The PIN went too, but the person left this list: say where the new one is set.
+    else
+      setNote({
+        text: T.savedMovedNoPin(after.display_name, after.location_ids.length),
+        tone: 'ok',
       });
-      change((rows) => replaceRow(rows, made));
-      say(T.added(made.display_name));
-    });
-
-  /** Saves an edit. Places are sent only when they changed. */
-  const save = (person: Staff, name: string, role: Role | null, places: string[] | null) =>
-    fromRow(async () => {
-      const saved = await api.call('updateStaffMember', {
-        path: { id: person.id },
-        body: {
-          display_name: name,
-          ...(role === null ? {} : { role }),
-          ...(places === null ? {} : { location_ids: places }),
-          version: person.version,
-        },
-      });
-      change((rows) => replaceRow(rows, saved));
-      if (person.has_pin && !saved.has_pin && saved.location_ids.includes(place)) {
-        // The API removed the PIN (a place was added): ask for the new one now.
-        say(T.savedNoPin(saved.display_name));
-        setPending(null);
-        setOpen({ what: 'pin', id: person.id });
-      } else if (person.has_pin && !saved.has_pin) {
-        // The PIN went too, but the person left this list: say where the new one is set.
-        say(T.savedMovedNoPin(saved.display_name, saved.location_ids.length));
-        close();
-        // The row left this list with its buttons: focus goes to the screen, as on the stale path.
-        root.current?.focus();
-      } else {
-        say(T.saved(saved.display_name));
-        close(`edit-${person.id}`);
-      }
-    });
-
-  const edit = async (person: Staff, name: string, role: Role | null, places: string[] | null) => {
-    const button = `edit-${person.id}`;
-    const sameRole = role === null || role === person.role;
-    const samePlaces =
-      places === null ||
-      (places.length === person.location_ids.length &&
-        places.every((id) => person.location_ids.includes(id)));
-    if (name === person.display_name && sameRole && samePlaces) {
-      close(button);
-      return null;
-    }
-    const sent = samePlaces ? null : places;
-    if (sent !== null && clearsPin(person, sent)) {
-      // Adding a place removes the PIN: say so and ask, before anything is sent.
-      setPending({ id: person.id, name, role, places: sent });
-      setOpen({ what: 'places', id: person.id });
-      return null;
-    }
-    return save(person, name, role, sent);
   };
 
-  const confirmPlaces = async (person: Staff, p: Pending) => {
-    const problem = await save(person, p.name, p.role, p.places);
-    if (problem !== null) setNote({ text: problem.text, tone: 'error' });
+  const pinSaved = async (person: Staff) => {
+    toast.success(T.pinSaved(person.display_name));
+    setPanel(null);
+    // The PIN changed the row's version: read it again, so a later edit is not refused.
+    try {
+      const fresh = await api.call('getStaffMember', { path: { id: person.id } });
+      change((rows) => replaceRow(rows, fresh));
+    } catch (error) {
+      if (isApiError(error) && error.status === 401) onExpired();
+      else reload();
+    }
   };
 
   const reactivate = async (person: Staff) => {
-    const problem = await attempt(async () => {
-      const back = await api.call('updateStaffMember', {
-        path: { id: person.id },
-        body: { is_active: true, version: person.version },
-      });
-      change((rows) => replaceRow(rows, back));
-      say(T.reactivated(back.display_name));
-      // The old PIN is gone: the new one is asked for right away, among the active people.
-      setView('active');
-      setOpen({ what: 'pin', id: person.id });
-    });
+    setNote(null);
+    const problem = await write(
+      async () => {
+        const back = await api.call('updateStaffMember', {
+          path: { id: person.id },
+          body: { is_active: true, version: person.version },
+        });
+        change((rows) => replaceRow(rows, back));
+        // The old PIN is gone: the new one is asked for right away, among the active people.
+        setView('active');
+        setPanel({ what: 'pin', person: back, said: T.reactivated(back.display_name) });
+      },
+      { reload: true },
+    );
     if (problem !== null) setNote({ text: problem.text, tone: 'error' });
   };
-
-  const setPin = (person: Staff, pin: string) =>
-    fromRow(async () => {
-      await api.call('setStaffPin', { path: { id: person.id }, body: { pin } });
-      say(T.pinSaved(person.display_name));
-      close(`pin-${person.id}`);
-      // The PIN changed the row's version: read it again, so a later edit is not refused.
-      try {
-        const fresh = await api.call('getStaffMember', { path: { id: person.id } });
-        change((rows) => replaceRow(rows, fresh));
-      } catch (error) {
-        if (isApiError(error) && error.status === 401) onExpired();
-        else reload();
-      }
-    });
 
   const deactivate = async (person: Staff) => {
-    const problem = await attempt(async () => {
-      await api.call('archiveStaffMember', { path: { id: person.id } });
-      change((rows) => dropRow(rows, person.id));
-      say(T.deactivated(person.display_name));
-      close(`deactivate-${person.id}`);
-    });
-    if (problem !== null) setNote({ text: problem.text, tone: 'error' });
+    await api.call('archiveStaffMember', { path: { id: person.id } });
+    change((rows) => dropRow(rows, person.id));
+    toast.success(T.deactivated(person.display_name));
+    focusBack(`deactivate-${person.id}`);
+    setAsking(null);
   };
 
-  const opener = (what: 'edit' | 'pin' | 'deactivate', id: string) => () => {
-    setNote(null);
-    setPending(null);
-    setOpen({ what, id });
-  };
+  const list =
+    shown.length === 0 ? (
+      <p className="lead">{view === 'active' ? T.empty : T.emptyInactive}</p>
+    ) : (
+      <ul className="tablet-list" aria-label={T.list}>
+        {shown.map((p) => {
+          const self = p.id === staffId;
+          return (
+            <li key={p.id} className="tablet-row">
+              <div className="tablet-what">
+                <p className="tablet-name">
+                  {p.display_name}
+                  {self && (
+                    <>
+                      {' '}
+                      <span className="tablet-new">{T.you}</span>
+                    </>
+                  )}
+                </p>
+                <p className="tablet-meta staff-meta">
+                  <span>{ROLE_ES[p.role]}</span>
+                  {!p.is_active ? (
+                    <span>{T.inactiveChip}</span>
+                  ) : (
+                    <span className={p.has_pin ? undefined : 'chip chip-warn'}>
+                      {p.has_pin ? T.withPin : T.noPin}
+                    </span>
+                  )}
+                </p>
+                {p.is_active && !p.has_pin && <p className="tablet-meta">{T.noPinNote}</p>}
+                {!p.editable && !self && <p className="tablet-meta">{T.notYours}</p>}
+              </div>
+              {p.editable && !p.is_active && (
+                <div className="admin-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    aria-label={T.reactivate(p.display_name)}
+                    disabled={off}
+                    onClick={() => void reactivate(p)}
+                  >
+                    {T.reactivateWord}
+                  </button>
+                </div>
+              )}
+              {p.editable && p.is_active && asking !== p.id && (
+                <div className="admin-actions">
+                  <button
+                    type="button"
+                    id={`pin-${p.id}`}
+                    className={p.has_pin ? 'btn btn-outline' : 'btn btn-primary'}
+                    aria-label={p.has_pin ? T.changePin(p.display_name) : T.setPin(p.display_name)}
+                    disabled={off}
+                    onClick={open({ what: 'pin', person: p })}
+                  >
+                    {p.has_pin ? T.changePinWord : T.setPinWord}
+                  </button>
+                  <button
+                    type="button"
+                    id={`edit-${p.id}`}
+                    className="btn btn-outline"
+                    aria-label={T.edit(p.display_name)}
+                    disabled={off}
+                    onClick={open({ what: 'person', person: p })}
+                  >
+                    {S.admin.common.editWord}
+                  </button>
+                  {!self && (
+                    <button
+                      type="button"
+                      id={`deactivate-${p.id}`}
+                      className="btn btn-outline"
+                      aria-label={T.deactivate(p.display_name)}
+                      disabled={off}
+                      onClick={() => {
+                        setNote(null);
+                        setAsking(p.id);
+                      }}
+                    >
+                      {T.deactivateWord}
+                    </button>
+                  )}
+                </div>
+              )}
+              {asking === p.id && (
+                <AskWrite
+                  title={T.deactivateTitle(p.display_name)}
+                  body={T.deactivateBody}
+                  yes={T.deactivateYes}
+                  gone={T.gone}
+                  call={() => deactivate(p)}
+                  onExpired={onExpired}
+                  reload={reload}
+                  onBusy={setLeaving}
+                  onUnknown={() => {
+                    unknown(S.admin.common.leftUnknown);
+                  }}
+                  onGone={gone}
+                  onCancel={() => {
+                    focusBack(`deactivate-${p.id}`);
+                    setAsking(null);
+                  }}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    );
 
   return (
     <div className="stack admin-screen" ref={root} tabIndex={-1}>
-      <p className="hint">{T.intro}</p>
-      <LocationPicker
-        locations={locations}
-        value={place}
-        disabled={busy}
-        onChange={(id) => {
-          setPlace(id);
-          setNote(null);
-          setPending(null);
-          setOpen(null);
-        }}
-      />
-      <fieldset className="staff-view">
-        <legend>{T.viewLabel}</legend>
-        {(['active', 'inactive'] as const).map((v) => (
+      <div className="admin-bar">
+        <LocationPicker
+          locations={locations}
+          value={place}
+          disabled={off}
+          onChange={(id) => {
+            setPlace(id);
+            setNote(null);
+            setAsking(null);
+          }}
+        />
+        {staff !== null && giveable.length > 0 && (
           <button
-            key={v}
             type="button"
-            className="btn btn-outline"
-            aria-pressed={view === v}
-            disabled={busy}
-            onClick={() => {
-              setView(v);
-              setNote(null);
-              close();
-            }}
+            className="btn btn-primary"
+            disabled={off}
+            onClick={open({ what: 'person', person: null })}
           >
-            {v === 'active' ? T.viewActive : T.viewInactive}
+            <Icon name="plus" />
+            {T.add}
           </button>
-        ))}
-      </fieldset>
-      <Notes note={note} />
-      {failed !== null && (
+        )}
+      </div>
+      <SlideTabs
+        label={T.viewLabel}
+        options={[
+          { value: 'active', label: T.viewActive },
+          { value: 'inactive', label: T.viewInactive },
+        ]}
+        value={view}
+        onChange={(next) => {
+          if (off) return;
+          setView(next);
+          if (next === 'inactive') reload(); // who was just given up is there
+          setNote(null);
+          setAsking(null);
+        }}
+      >
         <div className="stack">
-          <p className="notice notice-error" role="alert">
-            {failed}
-          </p>
-          <button type="button" className="btn btn-outline" disabled={busy} onClick={reload}>
-            {S.admin.common.retry}
-          </button>
+          <Notes note={note} />
+          <LoadFailed failed={failed} onRetry={reload} />
+          {staff !== null
+            ? list
+            : failed === null && (
+                <p className="progress">
+                  <Spinner />
+                  {T.loading}
+                </p>
+              )}
         </div>
+      </SlideTabs>
+      {panel?.what === 'person' && (
+        <PersonPanel
+          admin={admin}
+          person={panel.person === null ? undefined : now(panel.person)}
+          place={place}
+          reload={reload}
+          onSaved={(after) => {
+            saved(panel.person === null ? null : now(panel.person), after);
+          }}
+          onGone={gone}
+          onClose={closed(S.admin.common.leftUnknown)}
+        />
       )}
-      {staff === null ? (
-        failed === null && (
-          <p className="progress">
-            <Spinner />
-            {T.loading}
-          </p>
-        )
-      ) : (
-        <>
-          {shown.length === 0 ? (
-            <p className="lead">{view === 'active' ? T.empty : T.emptyInactive}</p>
-          ) : (
-            <ul className="tablet-list" aria-label={T.list}>
-              {shown.map((p) => {
-                const self = p.id === staffId;
-                const allowed = p.editable;
-                const gone = !p.is_active;
-                const isOpen = open !== null && open.id === p.id;
-                return (
-                  <li key={p.id} className="tablet-row">
-                    <div className="tablet-what">
-                      <p className="tablet-name">
-                        {p.display_name}
-                        {self && (
-                          <>
-                            {' '}
-                            <span className="tablet-new">{T.you}</span>
-                          </>
-                        )}
-                      </p>
-                      <p className="tablet-meta staff-meta">
-                        <span>{ROLE_ES[p.role]}</span>
-                        {gone ? (
-                          <span className="chip chip-warn">{T.inactiveChip}</span>
-                        ) : (
-                          <span className={p.has_pin ? 'chip chip-ok' : 'chip chip-warn'}>
-                            {p.has_pin ? T.withPin : T.noPin}
-                          </span>
-                        )}
-                      </p>
-                      {!gone && !p.has_pin && <p className="tablet-meta">{T.noPinNote}</p>}
-                      {!allowed && !self && <p className="tablet-meta">{T.notYours}</p>}
-                    </div>
-                    {allowed && gone && (
-                      <div className="admin-actions">
-                        <button
-                          type="button"
-                          id={`reactivate-${p.id}`}
-                          className="btn btn-outline"
-                          aria-label={T.reactivate(p.display_name)}
-                          disabled={busy}
-                          onClick={() => void reactivate(p)}
-                        >
-                          {T.reactivateWord}
-                        </button>
-                      </div>
-                    )}
-                    {allowed && !gone && !isOpen && (
-                      <div className="admin-actions">
-                        <button
-                          type="button"
-                          id={`edit-${p.id}`}
-                          className="btn btn-outline"
-                          aria-label={T.edit(p.display_name)}
-                          disabled={busy}
-                          onClick={opener('edit', p.id)}
-                        >
-                          {S.admin.common.editWord}
-                        </button>
-                        <button
-                          type="button"
-                          id={`pin-${p.id}`}
-                          className="btn btn-outline"
-                          aria-label={
-                            p.has_pin ? T.changePin(p.display_name) : T.setPin(p.display_name)
-                          }
-                          disabled={busy}
-                          onClick={opener('pin', p.id)}
-                        >
-                          {p.has_pin ? T.changePinWord : T.setPinWord}
-                        </button>
-                        {!self && (
-                          <button
-                            type="button"
-                            id={`deactivate-${p.id}`}
-                            className="btn btn-outline"
-                            aria-label={T.deactivate(p.display_name)}
-                            disabled={busy}
-                            onClick={opener('deactivate', p.id)}
-                          >
-                            {T.deactivateWord}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    {isOpen && open.what === 'edit' && (
-                      <PersonForm
-                        formLabel={T.edit(p.display_name)}
-                        initial={{
-                          name: pending?.id === p.id ? pending.name : p.display_name,
-                          role: self
-                            ? null
-                            : ((pending?.id === p.id ? pending.role : null) ?? p.role),
-                        }}
-                        roles={self ? [] : giveable}
-                        {...(locations.length > 1
-                          ? {
-                              places: {
-                                options: locations,
-                                picked: pending?.id === p.id ? pending.places : p.location_ids,
-                              },
-                            }
-                          : {})}
-                        withPin={false}
-                        button={S.admin.common.save}
-                        focus
-                        busy={busy}
-                        onSubmit={(name, role, _pin, _key, places) => edit(p, name, role, places)}
-                        onCancel={() => {
-                          close(`edit-${p.id}`);
-                        }}
-                      />
-                    )}
-                    {isOpen && open.what === 'places' && pending !== null && (
-                      <ConfirmArchive
-                        title={T.addPlaceTitle(p.display_name)}
-                        body={T.addPlaceBody}
-                        yes={T.addPlaceYes}
-                        busy={busy}
-                        onYes={() => void confirmPlaces(p, pending)}
-                        onCancel={() => {
-                          setOpen({ what: 'edit', id: p.id });
-                        }}
-                      />
-                    )}
-                    {isOpen && open.what === 'pin' && (
-                      <PinForm
-                        person={p}
-                        busy={busy}
-                        onSubmit={(pin) => setPin(p, pin)}
-                        onCancel={() => {
-                          close(`pin-${p.id}`);
-                        }}
-                      />
-                    )}
-                    {isOpen && open.what === 'deactivate' && (
-                      <ConfirmArchive
-                        title={T.deactivateTitle(p.display_name)}
-                        body={T.deactivateBody}
-                        yes={T.deactivateYes}
-                        busy={busy}
-                        onYes={() => void deactivate(p)}
-                        onCancel={() => {
-                          close(`deactivate-${p.id}`);
-                        }}
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {giveable.length > 0 && (
-            <div className="admin-area">
-              <PersonForm
-                key={place}
-                formLabel={T.add}
-                initial={{ name: '', role: null }}
-                roles={giveable}
-                withPin
-                button={T.add}
-                busy={busy}
-                onSubmit={add}
-              />
-            </div>
-          )}
-        </>
+      {panel?.what === 'pin' && (
+        <PinPanel
+          admin={admin}
+          person={now(panel.person)}
+          said={panel.said}
+          reload={reload}
+          onSaved={() => void pinSaved(panel.person)}
+          onGone={gone}
+          onClose={closed(T.pinUnknown(panel.person.display_name))}
+        />
       )}
     </div>
   );
