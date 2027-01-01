@@ -1875,6 +1875,15 @@ class VoidItem(Model):
         description="The manager whose PIN allowed it. Named in `ShiftReport.staff_names`.",
     )
     at: AwareDatetime
+    kitchen_held: bool = Field(
+        default=False,
+        description="TM-2138 (proposed): the dish was taken off while its take-out for later was "
+        'still held from the kitchen ("Programado"), so no station ever had it. Read from the '
+        "documents' stamps (the void's `at` before the order's fire time and before any "
+        "`kitchen_fired`; never with an `authorized_by` or `was_prepared`): a label for the "
+        "corte. Whether the void needed a manager's PIN is "
+        "the server's, by its own receipts (contract section 5.12).",
+    )
 
 
 class RemakeItem(Model):

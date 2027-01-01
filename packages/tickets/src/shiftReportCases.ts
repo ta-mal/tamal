@@ -48,6 +48,7 @@ export function voidCaseBlocks(report: ShiftReport, context: TicketContext): Tic
     const note = oneLine(v.note);
     if (note !== '') blocks.push(text(`      ${S.note(note)}`));
     if (v.was_prepared) blocks.push(text(`      ${S.wasPrepared}`));
+    if (v.kitchen_held === true) blocks.push(text(`      ${S.kitchenHeld}`)); // TM-2138
     blocks.push(text(`      ${S.voidedBy(nameOf(report, v.by), formatClock(v.at, zone))}`));
     if (v.authorized_by != null) {
       blocks.push(text(`      ${S.authorizedBy(nameOf(report, v.authorized_by))}`));

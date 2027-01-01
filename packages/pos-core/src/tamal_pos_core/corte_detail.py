@@ -24,6 +24,7 @@ from tamal_contracts.pos import (
     VoidItem,
 )
 from tamal_pos_core.corte_voids import counted_voids
+from tamal_pos_core.held_takeout import taken_back_while_held
 from tamal_pos_core.remakes import remade_line
 from tamal_pos_core.voided_qty import change_of, voided_gross, voided_qty
 
@@ -47,6 +48,8 @@ def void_items(orders: Iterable[Order], known: Iterable[Order] = ()) -> list[Voi
                 amount=voided_gross(order.lines, line), reason_code=gone.reason_code,
                 note=gone.note, was_prepared=gone.was_prepared, by=gone.by,
                 authorized_by=gone.authorized_by, at=gone.at,
+                # TM-2138 (proposed): taken off while its take-out was still "Programado"
+                kitchen_held=taken_back_while_held(order, line),
             )
         )  # fmt: skip
     return sorted(rows, key=lambda r: (instant_ms(r.at), str(r.line_id)))

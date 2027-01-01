@@ -208,6 +208,9 @@ export const paper = {
     // remake and reversed payment under its total, with who did it, who allowed it and when.
     caseDish: (folio: string, qty: string, name: string) => `${folio} ${qty} ${name}`,
     wasPrepared: 'Ya se preparó (merma)',
+    // DECISION (proposed, recommended default, 2026-12-29, TM-2138): a dish taken off while its
+    // take-out for later was still held ("Programado"): the kitchen never had it.
+    kitchenHeld: 'Programado: no llegó a cocina',
     voidedBy: (name: string, time: string) => `Canceló ${name} ${time}`,
     remakeBy: (name: string, time: string) => `Pidió ${name} ${time}`,
     remakeChange: (what: string) => `Cambio: ${what}`,

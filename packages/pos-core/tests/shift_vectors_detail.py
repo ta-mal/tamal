@@ -92,6 +92,48 @@ def corte_detail() -> list[tuple[Any, ...]]:
         id=uid(9, 1),
         folio="D-0001",
     )
+    return [*_corte_detail(closed, mesa2, mesa1), *_held_takeout(closed)]
+
+
+def _held_takeout(closed: p.Shift) -> list[tuple[Any, ...]]:
+    """TM-2138 (proposed): a take-out for later (fires at second 900) whose beer was taken off
+    while it was still "Programado" (no PIN, never in the kitchen) and whose flan was taken off
+    after "Mandar ya" with a manager's PIN. Both are listed; only the beer is `kitchen_held`."""
+    beer = _sent(line(1, 3500, item=4), 5).model_copy(update={"void": void(60, by=WAITER)})
+    flan = _sent(line(2, 4000, item=5), 5).model_copy(
+        update={"void": void(130, by=WAITER, authorized_by=MANAGER)}
+    )
+    taco = _sent(line(3, 2500, item=3), 5)
+    nena = order(
+        [beer, flan, taco],
+        payments=[payment(1, 2500, t=150, method="cash", shift_id=S1)],
+        events=[event(4, "sent", t=5), event(5, "kitchen_fired", t=120)],
+        id=uid(9, 3),
+        folio="D-0003",
+        channel=p.OrderChannel.takeout,
+        name="Nena",
+        pickup_at=at(1800),
+        pickup_due_at=at(1800),
+    )
+    nena = edit(
+        nena, 151, status=p.OrderStatus.closed, closed_at=at(151),
+        events=[*nena.events, event(6, "closed", t=151)],
+    )  # fmt: skip
+    return [
+        (
+            "corte_detail_held_takeout",
+            "A take-out for later: a dish taken off while it was still held from the kitchen is "
+            "listed marked as never in the kitchen; one taken off after Mandar ya is not.",
+            closed.id,
+            [closed],
+            [nena],
+            [],
+            [],
+        )
+    ]
+
+
+def _corte_detail(closed: p.Shift, mesa2: p.Order, mesa1: p.Order) -> list[tuple[Any, ...]]:
     return [
         (
             "corte_detail",

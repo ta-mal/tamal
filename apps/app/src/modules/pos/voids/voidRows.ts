@@ -27,6 +27,8 @@ export interface VoidFacts {
   reason: string;
   prepared: boolean;
   note: string | null | undefined;
+  /** TM-2138: taken off while its take-out was still "Programado": no station ever had it. */
+  held?: boolean;
 }
 
 export interface VoidRow {
@@ -99,6 +101,7 @@ export function dayVoidRows(
         reason: voidReason(reasons, v.reason_code),
         prepared: v.was_prepared,
         note: v.note,
+        held: v.kitchen_held === true, // TM-2138
       },
       timeZone,
     ),
@@ -115,6 +118,7 @@ export function voidRow(facts: VoidFacts, timeZone: string): VoidRow {
     lines: [
       S.pos.ticket.voidedBy(facts.by, facts.allowed, formatClock(facts.at, timeZone)),
       S.pos.ticket.voidedWhy(facts.reason, facts.prepared),
+      ...(facts.held === true ? [paper.shift.kitchenHeld] : []),
       ...(note === '' ? [] : [S.pos.ticket.voidedNote(note)]),
     ],
   };

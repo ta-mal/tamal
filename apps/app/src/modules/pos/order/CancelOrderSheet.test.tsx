@@ -47,3 +47,31 @@ describe('the cancel sheet says why a manager is needed (#1036)', () => {
     expect(markup).not.toContain('cobro');
   });
 });
+
+describe('a take-out still held from the kitchen ("Programado", TM-2138)', () => {
+  const held = renderToStaticMarkup(
+    <CancelOrderSheet
+      folio="A-0001"
+      free={false}
+      held
+      dishesSent
+      hadPayment={false}
+      authority={authority}
+      reasons={[{ code: 'customer_changed', label: 'Ya no lo quiere' }] as never}
+      onConfirm={() => Promise.resolve()}
+      onClose={() => undefined}
+    />,
+  );
+
+  it('says nothing left for the kitchen and that no PIN is needed', () => {
+    expect(held).toContain('Todavía no ha salido a cocina. Se cancela sin PIN.');
+    expect(held).not.toContain('Ya hay platillos en cocina');
+  });
+
+  it('asks only the reason: no "¿Ya se prepararon?", no manager, no PIN pad', () => {
+    expect(held).toContain('Ya no lo quiere');
+    expect(held).not.toContain('¿Ya se prepararon los platillos?');
+    expect(held).not.toContain('Gerente que autoriza');
+    expect(held).not.toContain('pos-void-pad');
+  });
+});

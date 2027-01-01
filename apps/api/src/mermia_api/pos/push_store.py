@@ -313,6 +313,33 @@ def load_fold_receipts(
     return voids, events
 
 
+def load_hold_receipts(
+    conn: Conn, device_id: UUID, orders: Iterable[UUID]
+) -> tuple[dict[UUID, dt.datetime], dict[UUID, dt.datetime]]:
+    """TM-2138: when the server stored the void each line of these orders holds (by line id) and
+    each of their `kitchen_fired` events (by event id), by its own clock. The merge reads a void
+    of a take-out still held from the kitchen by them (`tamal_pos_core.held_takeout`)."""
+    wanted = sorted(set(orders), key=str)
+    if not wanted:
+        return {}, {}
+    rows = conn.execute(
+        "select kind, id, received_at from app.pos_push_hold_receipts(%s, %s)",
+        (device_id, wanted),
+    ).fetchall()
+    voids = {line_id: at for kind, line_id, at in rows if kind == "void"}
+    events = {event_id: at for kind, event_id, at in rows if kind == "event"}
+    return voids, events
+
+
+def transaction_now(conn: Conn) -> dt.datetime:
+    """TM-2138: the open transaction's `now()`, the instant the database stamps on every receipt
+    this push stores (`void_received_at`, an event's `created_at`)."""
+    row = conn.execute("select now()").fetchone()
+    if row is None or not isinstance(row[0], dt.datetime):
+        raise RuntimeError("select now() returned no instant")
+    return row[0]
+
+
 def load_left_received(
     conn: Conn, device_id: UUID, closed_shifts: Iterable[UUID]
 ) -> dict[tuple[UUID, UUID], int]:

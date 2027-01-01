@@ -74,6 +74,7 @@ export function CorteCases(props: {
                 reason: reasonLabel(context, v.reason_code),
                 prepared: v.was_prepared,
                 note: v.note,
+                held: v.kitchen_held === true, // TM-2138
               },
               zone,
             ),

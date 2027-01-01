@@ -121,4 +121,12 @@ describe('the cases to review above the corte (#1686)', () => {
     expect(onlyVoids.match(/<details/g)).toHaveLength(1);
     expect(html({ ...SAMPLE_SHIFT_REPORT, voids_count: 0 })).toBe('');
   });
+
+  it('marks a dish taken off while its take-out was "Programado" (TM-2138)', () => {
+    const [item] = DAY.void_items ?? [];
+    if (item === undefined) throw new Error('no row');
+    const held = { ...item, was_prepared: false, authorized_by: null, kitchen_held: true };
+    expect(text(html({ ...DAY, void_items: [held] }))).toContain('Programado: no llegó a cocina');
+    expect(text(html(DAY))).not.toContain('Programado');
+  });
 });

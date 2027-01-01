@@ -1208,7 +1208,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -1222,7 +1223,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:40-06:00"
+      "at": "2026-12-01T14:00:40-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -2561,7 +2563,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -2575,7 +2578,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:40-06:00"
+      "at": "2026-12-01T14:00:40-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -11977,7 +11981,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -11991,7 +11996,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895443",
@@ -12005,7 +12011,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -12019,7 +12026,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895445",
@@ -12033,7 +12041,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895446",
@@ -12047,7 +12056,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895447",
@@ -12061,7 +12071,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -66629,7 +66640,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:03:20-06:00"
+      "at": "2026-12-01T14:03:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -78748,7 +78760,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-00000089544a",
@@ -78762,7 +78775,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:05-06:00"
+      "at": "2026-12-01T14:00:05-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -98143,7 +98157,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:50-06:00"
+      "at": "2026-12-01T14:00:50-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -98157,7 +98172,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:02:30-06:00"
+      "at": "2026-12-01T14:02:30-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -98171,7 +98187,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:02:40-06:00"
+      "at": "2026-12-01T14:02:40-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895443",
@@ -98185,7 +98202,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:02:50-06:00"
+      "at": "2026-12-01T14:02:50-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895443",
@@ -98199,7 +98217,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:03:00-06:00"
+      "at": "2026-12-01T14:03:00-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -98213,7 +98232,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000d",
       "authorized_by": null,
-      "at": "2026-12-01T14:03:10-06:00"
+      "at": "2026-12-01T14:03:10-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -128974,7 +128994,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -130065,7 +130086,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -130079,7 +130101,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:11:40-06:00"
+      "at": "2026-12-01T14:11:40-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -130932,7 +130955,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -130946,7 +130970,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:10-06:00"
+      "at": "2026-12-01T14:08:10-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -131992,7 +132017,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -132006,7 +132032,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -132568,7 +132595,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -132582,7 +132610,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -133398,7 +133427,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:05:00-06:00"
+      "at": "2026-12-01T14:05:00-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -133412,7 +133442,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:06:00-06:00"
+      "at": "2026-12-01T14:06:00-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -133426,7 +133457,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:06:40-06:00"
+      "at": "2026-12-01T14:06:40-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -133440,7 +133472,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:06:40-06:00"
+      "at": "2026-12-01T14:06:40-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -134007,7 +134040,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -134574,7 +134608,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -134588,7 +134623,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -135155,7 +135191,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -135169,7 +135206,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -135731,7 +135769,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -136293,7 +136332,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -136307,7 +136347,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -136873,7 +136914,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -136887,7 +136929,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -137453,7 +137496,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -138269,7 +138313,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:05:00-06:00"
+      "at": "2026-12-01T14:05:00-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -138283,7 +138328,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:06:00-06:00"
+      "at": "2026-12-01T14:06:00-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -138297,7 +138343,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:06:40-06:00"
+      "at": "2026-12-01T14:06:40-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -138930,7 +138977,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -138944,7 +138992,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -139505,7 +139554,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -139519,7 +139569,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -140080,7 +140131,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -140094,7 +140146,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -140655,7 +140708,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -140669,7 +140723,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20.000400-06:00"
+      "at": "2026-12-01T14:08:20.000400-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -141230,7 +141285,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -141791,7 +141847,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -141805,7 +141862,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -142383,7 +142441,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:01:20-06:00"
+      "at": "2026-12-01T14:01:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
@@ -142397,7 +142456,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -142939,7 +142999,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:08:20-06:00"
+      "at": "2026-12-01T14:08:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -143703,7 +143764,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": null,
-      "at": "2026-12-01T14:00:19-06:00"
+      "at": "2026-12-01T14:00:19-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -151883,7 +151945,8 @@
       "was_prepared": true,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:00:20-06:00"
+      "at": "2026-12-01T14:00:20-06:00",
+      "kitchen_held": false
      },
      {
       "order_id": "00000000-0000-0000-0000-000000895442",
@@ -151897,7 +151960,8 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:00:20-06:00"
+      "at": "2026-12-01T14:00:20-06:00",
+      "kitchen_held": false
      }
     ],
     "void_items_omitted": 0,
@@ -152026,6 +152090,500 @@
     ],
     "open_orders_count": 1,
     "open_orders_due": 15000,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
+   }
+  },
+  {
+   "name": "corte_detail_held_takeout",
+   "why": "A take-out for later: a dish taken off while it was still held from the kitchen is listed marked as never in the kitchen; one taken off after Mandar ya is not.",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:03:20-06:00",
+      "by": "00000000-0000-0000-0000-00000000000d",
+      "counted": [
+       {
+        "denomination": 100000,
+        "count": 1
+       },
+       {
+        "denomination": 50000,
+        "count": 1
+       },
+       {
+        "denomination": 2000,
+        "count": 2
+       },
+       {
+        "denomination": 500,
+        "count": 1
+       }
+      ],
+      "counted_cash": 154500,
+      "expected_cash": 152500,
+      "difference": 2000,
+      "opening_float": 150000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "00000000-0000-0000-0000-000000895443",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "D-0003",
+     "channel": "takeout",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:02:31-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": "Nena",
+     "pickup_at": "2026-12-01T14:30:00-06:00",
+     "pickup_due_at": "2026-12-01T14:30:00-06:00",
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "pickup": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e8481",
+       "menu_item_id": "00000000-0000-0000-0000-000000000068",
+       "name": "Item 4",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 3500,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": "2026-12-01T14:00:05-06:00",
+       "held": false,
+       "round_id": null,
+       "void": {
+        "at": "2026-12-01T14:01:00-06:00",
+        "by": "00000000-0000-0000-0000-00000000000b",
+        "authorized_by": null,
+        "authorization_proof": null,
+        "reason_code": "wrong_item",
+        "note": null,
+        "was_prepared": false
+       },
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null,
+        "hold": null
+       },
+       "amounts": {
+        "gross": 3500,
+        "discount": 0,
+        "net": 0,
+        "tax": 0
+       }
+      },
+      {
+       "id": "00000000-0000-0000-0000-0000001e8482",
+       "menu_item_id": "00000000-0000-0000-0000-000000000069",
+       "name": "Item 5",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 4000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": "2026-12-01T14:00:05-06:00",
+       "held": false,
+       "round_id": null,
+       "void": {
+        "at": "2026-12-01T14:02:10-06:00",
+        "by": "00000000-0000-0000-0000-00000000000b",
+        "authorized_by": "00000000-0000-0000-0000-00000000000d",
+        "authorization_proof": null,
+        "reason_code": "wrong_item",
+        "note": null,
+        "was_prepared": false
+       },
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null,
+        "hold": null
+       },
+       "amounts": {
+        "gross": 4000,
+        "discount": 0,
+        "net": 0,
+        "tax": 0
+       }
+      },
+      {
+       "id": "00000000-0000-0000-0000-0000001e8483",
+       "menu_item_id": "00000000-0000-0000-0000-000000000067",
+       "name": "Item 3",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 2500,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": "2026-12-01T14:00:05-06:00",
+       "held": false,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null,
+        "hold": null
+       },
+       "amounts": {
+        "gross": 2500,
+        "discount": 0,
+        "net": 2500,
+        "tax": 345
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 2500,
+        "subtotal": 2155,
+        "discount": 0,
+        "tax": 345,
+        "total": 2500,
+        "tip": 0,
+        "paid": 2500,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b8d81",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 2500,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": false,
+       "created_at": "2026-12-01T14:02:30-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000c",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc4",
+       "kind": "sent",
+       "at": "2026-12-01T14:00:05-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      },
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc5",
+       "kind": "kitchen_fired",
+       "at": "2026-12-01T14:02:00-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      },
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc6",
+       "kind": "closed",
+       "at": "2026-12-01T14:02:31-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 2500,
+      "subtotal": 2155,
+      "discount": 0,
+      "tax": 345,
+      "total": 2500,
+      "tip": 0,
+      "paid": 2500,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:02:31-06:00",
+     "flags": []
+    }
+   ],
+   "cash_movements": [],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:03:20-06:00",
+      "by": "00000000-0000-0000-0000-00000000000d",
+      "counted": [
+       {
+        "denomination": 100000,
+        "count": 1
+       },
+       {
+        "denomination": 50000,
+        "count": 1
+       },
+       {
+        "denomination": 2000,
+        "count": 2
+       },
+       {
+        "denomination": 500,
+        "count": 1
+       }
+      ],
+      "counted_cash": 154500,
+      "expected_cash": 152500,
+      "difference": 2000,
+      "opening_float": 150000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
+     "00000000-0000-0000-0000-00000000000c": "Ana",
+     "00000000-0000-0000-0000-00000000000d": "Luis"
+    },
+    "orders_closed": 1,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 2500,
+    "tax": 345,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "discount_items": [],
+    "discount_items_omitted": 0,
+    "discount_reasons": [],
+    "courtesy_reasons": [],
+    "voids_count": 2,
+    "voids_amount": 7500,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "void_items": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895443",
+      "folio": "D-0003",
+      "line_id": "00000000-0000-0000-0000-0000001e8481",
+      "name": "Item 4",
+      "qty": "1",
+      "amount": 3500,
+      "reason_code": "wrong_item",
+      "note": null,
+      "was_prepared": false,
+      "by": "00000000-0000-0000-0000-00000000000b",
+      "authorized_by": null,
+      "at": "2026-12-01T14:01:00-06:00",
+      "kitchen_held": true
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895443",
+      "folio": "D-0003",
+      "line_id": "00000000-0000-0000-0000-0000001e8482",
+      "name": "Item 5",
+      "qty": "1",
+      "amount": 4000,
+      "reason_code": "wrong_item",
+      "note": null,
+      "was_prepared": false,
+      "by": "00000000-0000-0000-0000-00000000000b",
+      "authorized_by": "00000000-0000-0000-0000-00000000000d",
+      "at": "2026-12-01T14:02:10-06:00",
+      "kitchen_held": false
+     }
+    ],
+    "void_items_omitted": 0,
+    "remake_items": [],
+    "remake_items_omitted": 0,
+    "reversed_payments_count": 0,
+    "reversed_payments_amount": 0,
+    "reversed_payments": [],
+    "reversed_payments_omitted": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
+    "dish_refunds": 0,
+    "dish_refund_tips": 0,
+    "dish_refund_items": [],
+    "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
+    "by_method": [
+     {
+      "method": "cash",
+      "count": 1,
+      "amount": 2500,
+      "tips": 0
+     }
+    ],
+    "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
+    "opening_float": 150000,
+    "expected_cash": 152500,
+    "counted_cash": 154500,
+    "difference": 2000,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0,
     "owing_orders": [],
     "owing_orders_count": 0,
     "owing_orders_due": 0

@@ -77,6 +77,7 @@ from tamal_pos_core.flags import (
     state_flags_of_shift,
 )
 from tamal_pos_core.fold_receipts import FoldReceipts
+from tamal_pos_core.held_takeout import held_cancels, held_voids
 from tamal_pos_core.held_voids import held_voids_kept
 from tamal_pos_core.identity import (
     Act,
@@ -833,7 +834,15 @@ def merge_order(
         device=ctx.device_id,
         receipts=FoldReceipts(ctx.voids_received, ctx.events_received),  # #1539 items 4 and 7
     )
-    auto = replace(auto, lines=auto.lines | carried)
+    # TM-2138 (proposed): a dish of a take-out still held from the kitchen, taken back before the
+    # release by the server's receipts, needs no PIN; nor the cancel of an order whose every sent
+    # dish was taken back so.
+    kept_back = held_voids(stored, merged, ctx)
+    auto = replace(
+        auto,
+        lines=auto.lines | carried | kept_back,
+        events=auto.events | held_cancels(merged, kept_back),
+    )
     # #1334: a no-PIN undo the server received too long after the payment is stored, never
     # refused, and held `permission_missing` like any act without its permission.
     flags |= state_flags_of_order(merged, ctx, auto, unvouched_undos(stored, merged, ctx))

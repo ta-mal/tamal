@@ -8,6 +8,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cameToNothing,
+  heldCancelPossible,
   canCloseAgain,
   closedOnDevice,
   failedVoidStations,
@@ -1995,6 +1996,8 @@ export function OrderScreen({
         <CancelOrderSheet
           folio={order.folio}
           free={cameToNothing(order)}
+          // TM-2138: still "Programado", nobody paid, no replaced dish left standing: no PIN
+          held={heldNow && heldCancelPossible(order)}
           dishesSent={(order.lines ?? []).some(
             (l) => l.sent_at != null && l.void == null && l.superseded_by == null,
           )}
@@ -2026,6 +2029,8 @@ export function OrderScreen({
           line={voiding}
           authority={pos.authority}
           canVoid={hasPermission(pos.permissions, 'pos.void')}
+          // TM-2138: a dish of a take-out still "Programado" is taken off with no PIN
+          held={heldNow && canSell}
           paid={order !== null && voidWouldOverpay(order, voiding.id)}
           reasons={voidInfo.reasons}
           weightItems={weightItems}
