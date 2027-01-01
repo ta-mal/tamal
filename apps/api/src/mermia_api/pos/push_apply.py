@@ -432,6 +432,8 @@ def _merge_and_write(
         cross_receipts=push_store.load_cross_receipts(conn, device.device_id, left_from | aimed_at),
         business_date_of=day_of,
         proof_keys=keys,
+        # TM-2264: who has a PIN on record here, whether or not the key opens, read with the keys
+        pin_holders=frozenset(known.sealed_pin_keys),
         # #1689: a dish refund paid from no shift of this location is `sync_conflict`
         refund_shifts=frozenset(stored.shifts) | frozenset(refund_held),
     )
