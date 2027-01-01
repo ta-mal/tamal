@@ -29,12 +29,16 @@ import { clearUndo, offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
 import { appOfOrder, appReference, firstForm, followName, pickApp } from './appPay';
 import {
+  type CheckDue,
   type Draft,
   type Form,
+  guestShares,
+  isGuestShare,
+  partPaid,
+  presetTip,
   readDraft,
   switchMethod,
   takesNoTip,
-  tipOf,
   totalDue,
 } from './draft';
 import { terminalsInUse } from './terminals';
@@ -54,6 +58,7 @@ import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
 import { FacturaAsk } from '../order/FacturaAsk';
 import { leavesByItself } from './autoLeave';
+import { doneButtonClasses } from './doneButtons';
 import { TipAmountField } from './TipAmountField';
 import { DrawerAskChip, drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
 import { EarlyCashRow } from '../cash/EarlyCash';
@@ -271,7 +276,7 @@ export function PaySheet({
             {left > 0 && (
               <button
                 type="button"
-                className="btn btn-outline btn-pos"
+                className={doneButtonClasses(left).rest}
                 onClick={() => {
                   setDone(null);
                   setRound((n) => n + 1);
@@ -293,7 +298,7 @@ export function PaySheet({
                 } else setUndone(payment.id);
               }}
             />
-            <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={finish}>
+            <button type="button" className={doneButtonClasses(left).finish} onClick={finish}>
               {T.finish}
             </button>
           </>
@@ -459,6 +464,9 @@ function PayForm({
   // grows into the whole due on its own (`followTarget`).
   const isShare = memory !== null;
   const filled = useRef<Filled | null>({ amount: target, share: isShare });
+  // #2259 (skeptic R1): the share chip tapped ("Entre N", "Faltan 2 de 3"), and on which check:
+  // that amount tips itself while that check is the one open.
+  const [tappedShare, setTappedShare] = useState<{ checkId: string; amount: number } | null>(null);
   // #1888: an order named for a delivery app opens on that app, any other on Efectivo
   const [form, setForm] = useState<Form>(() => firstForm(order, target));
   // TODO: #2209 test this wiring in the sheet (another tablet pays, a dish is added while open).
@@ -516,7 +524,17 @@ function PayForm({
     setForm((before) => ({ ...before, ...patch }));
     setError(null);
   };
-  const checkDue = { due: check.totals.due, total: check.totals.total, tipped: check.totals.tip };
+  // #2259: a guest's share tips that share; any other amount tips the percent of the whole bill,
+  // minus the tips already taken (`presetTip`, `guestShares`).
+  const checkDue: CheckDue = {
+    due: check.totals.due,
+    total: check.totals.total,
+    tipped: check.totals.tip,
+    shares: guestShares({
+      tapped: tappedShare?.checkId === check.id ? tappedShare.amount : null,
+      remembered: memory?.next ?? null,
+    }),
+  };
   const offered = terminalsInUse(terminalList ?? [], order.business_date);
   const inUse = terminalList === null ? null : offered.map((t) => t.id);
   const draft = readDraft(form, checkDue, inUse);
@@ -528,9 +546,11 @@ function PayForm({
         ? T.referenceBad[form.method]
         : T.problems[draft.problem];
   const amount = parsePesos(form.amountText);
-  // What a tip preset is a percent of: what is being charged now (all that is due if unclear).
+  // What is being charged now (all that is due if unclear): a share tips itself, else the bill.
   const chargedNow =
     amount !== null && amount >= 1 && amount <= check.totals.due ? amount : check.totals.due;
+  // #2259: the chips are of the whole bill while this payment is not all of it: said under them.
+  const tipOfWhole = partPaid(checkDue) && !isGuestShare(chargedNow, checkDue);
   // The bills follow what is charged (amount plus tip), also while the cash typed is too short.
   const charge = readDraft({ ...form, tenderedText: '' }, checkDue, inUse);
   const need = charge.ok ? charge.charged : (amount ?? 0);
@@ -636,6 +656,7 @@ function PayForm({
     const share = memoryOf(each, from)?.next ?? null;
     const offer = share ?? each.totals.due;
     filled.current = { amount: offer, share: share !== null };
+    setTappedShare(null);
     setCheckId(each.id);
     set({
       amountText: pesosText(offer),
@@ -877,6 +898,7 @@ function PayForm({
                 aria-pressed={amount === memory.next}
                 onClick={() => {
                   filled.current = { amount: memory.next, share: true };
+                  setTappedShare({ checkId: check.id, amount: memory.next });
                   set({ amountText: pesosText(memory.next) });
                 }}
               >
@@ -889,7 +911,9 @@ function PayForm({
                 type="button"
                 className={`pos-chip pos-divide-part${parts === suggested ? ' is-suggested' : ''}`}
                 onClick={() => {
-                  set({ amountText: pesosText(firstShare(check.totals.due, parts)) });
+                  const share = firstShare(check.totals.due, parts);
+                  setTappedShare({ checkId: check.id, amount: share });
+                  set({ amountText: pesosText(share) });
                 }}
               >
                 {T.divideBy(parts)}
@@ -938,7 +962,7 @@ function PayForm({
                   }}
                 >
                   {`${Number(percent)}%`}
-                  <small>{formatCentavos(tipOf(percent, chargedNow))}</small>
+                  <small>{formatCentavos(presetTip(percent, chargedNow, checkDue))}</small>
                 </button>
               ))}
               <button
@@ -952,6 +976,16 @@ function PayForm({
                 {T.otherTip}
               </button>
             </div>
+            {/* #2259 ("propina-total"): the printed Cuenta and the chips agree on the same "15%". */}
+            {tipOfWhole && (
+              <p className="pos-pay-tip-base" data-testid="tip-base">
+                {T.tipBase(
+                  presets.includes(form.tip) ? `${Number(form.tip)}%` : null,
+                  formatCentavos(check.totals.total),
+                  check.totals.tip > 0 ? formatCentavos(check.totals.tip) : null,
+                )}
+              </p>
+            )}
             {/* #1610: a tip in the total is said in words before the cashier charges it. */}
             {draft.ok && draft.input.tip > 0 && (
               <p className="pos-pay-sum" data-testid="pay-sum">

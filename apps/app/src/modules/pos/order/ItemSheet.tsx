@@ -50,6 +50,11 @@ export interface ItemSheetTarget {
   /** #1623: the sold-out row this dish takes the place of ("Cambiar"); a new dish on that row. */
   swap?: string;
   /**
+   * #1831 "Cambiar extras" on a sent dish (with `mode` "extras" and `editing`): no option tap sends
+   * it; the button sends the change once one is made and says what the bill does.
+   */
+  sentChange?: boolean;
+  /**
    * #1903: the sent dish that ran out this new dish replaces ("Cambiar" on a sent line): the old
    * one's void sheet opens, and the new dish is added once that void stands.
    */

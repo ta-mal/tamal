@@ -55,6 +55,17 @@ describe('the day voids on Ventas de hoy (#1970)', () => {
     expect(words).toContain('Nota: Se cayó al piso');
   });
 
+  // #1831 with #1970: a "Cambiar extras" that lowered the price is in the day's voids with the
+  // corte's words for its reason, which no location's list has.
+  it('names a change of extras as the corte does, not by its code', () => {
+    const [first] = DAY.items;
+    if (first === undefined) throw new Error('no void');
+    const change = { ...first, reason_code: 'cambio_extras', note: 'sin aguacate' };
+    const words = text(html({ ...DAY, count: 1, items: [change] }));
+    expect(words).toContain('Cambió extras · No se preparó');
+    expect(words).not.toContain('cambio_extras');
+  });
+
   it('says how many the server left out, and nothing on a day with none', () => {
     expect(text(html({ ...DAY, count: 205, items_omitted: 203 }))).toContain('Y 203 más antes');
     expect(html({ ...DAY, count: 0, amount: centavos(0), items: [] })).toBe('');
