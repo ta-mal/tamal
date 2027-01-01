@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { centavos, decimal, type MenuItem } from '@tamal/api-client';
 import {
   createBody,
-  duplicateBody,
   formOf,
   type ItemForm,
   mergeFresh,
@@ -40,7 +39,7 @@ describe('dish info in the menu editor', () => {
     };
     expect(updateBody(newer, ticked)?.allergens).toEqual(['egg', lupin]);
     expect(updateBody(newer, formOf(newer))?.allergens).toBeUndefined();
-    expect(duplicateBody(newer).allergens).toEqual([lupin]);
+    expect(createBody(formOf(newer), null, newer).allergens).toEqual([lupin]);
   });
 
   it('refuses a description over 240 characters', () => {
@@ -85,6 +84,9 @@ describe('dish info in the menu editor', () => {
 
   it('copies them onto a duplicate', () => {
     const told = { ...ITEM, description: 'Con piña', allergens: ['peanut' as const] };
-    expect(duplicateBody(told)).toMatchObject({ description: 'Con piña', allergens: ['peanut'] });
+    expect(createBody(formOf(told), null, told)).toMatchObject({
+      description: 'Con piña',
+      allergens: ['peanut'],
+    });
   });
 });

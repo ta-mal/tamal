@@ -20,7 +20,7 @@ import { businessDay, ZONE } from '../finance/businessDay';
  * strings on the wire: here they are whole millionths (`bigint`), never floats.
  */
 
-const ONE = 1_000_000n;
+export const ONE = 1_000_000n;
 const DECIMAL = /^(-?)(\d*)\.?(\d*)$/;
 
 /** A decimal text (from the wire, or as typed: "5.", ".5") as millionths; null when it is not one. */
@@ -54,12 +54,21 @@ export function divide(value: bigint, by: bigint): bigint {
 export const big = (unit: BaseUnit): string => ({ g: 'kg', ml: 'L', pza: 'pza' })[unit];
 export const per = (unit: BaseUnit): bigint => (unit === 'pza' ? 1n : 1000n);
 export const unitsOf = (unit: BaseUnit): string[] => (unit === 'pza' ? ['pza'] : [big(unit), unit]);
+/** What says how much of it there is: its measure and its packs. */
+export type Bought = Pick<Ingredient, 'base_unit' | 'purchase_units'>;
+/** Those, and what it is bought by: "caja". */
+export const boughtBy = (ingredient: Bought): string[] => [
+  ...new Set([
+    ...unitsOf(ingredient.base_unit),
+    ...(ingredient.purchase_units ?? []).map((u) => shownUnit(u.name)),
+  ]),
+];
 /** The wire writes the litre "l"; people read "L". */
 export const wireUnit = (unit: string): string => (unit === 'L' ? 'l' : unit);
 export const shownUnit = (unit: string): string => (unit === 'l' ? 'L' : unit);
 
 /** Base units in one `unit` of this ingredient, in millionths; null when it does not have it. */
-function factor(ingredient: Ingredient, unit: string): bigint | null {
+function factor(ingredient: Bought, unit: string): bigint | null {
   const name = shownUnit(unit);
   if (name === ingredient.base_unit) return ONE;
   if (name === big(ingredient.base_unit)) return 1000n * ONE;
@@ -67,11 +76,73 @@ function factor(ingredient: Ingredient, unit: string): bigint | null {
 }
 
 /** A typed quantity in base units, in millionths; null when it is no quantity. */
-export function toBase(ingredient: Ingredient, qty: string, unit: string): bigint | null {
+export function toBase(ingredient: Bought, qty: string, unit: string): bigint | null {
   const typed = micro(qty);
   const each = factor(ingredient, unit);
   return typed === null || each === null ? null : divide(typed * each, ONE);
 }
+
+/** An amount in the first of these units that says it exactly; if none does, in the base unit. */
+export function inUnit(ingredient: Bought, base: bigint, units: readonly string[]) {
+  for (const unit of units) {
+    const each = factor(ingredient, unit);
+    if (each === null || each === 0n) continue;
+    const qty = wire(divide(base * ONE, each));
+    if (toBase(ingredient, qty, unit) === base) return { qty, unit };
+  }
+  return { qty: wire(base), unit: ingredient.base_unit as string };
+}
+
+/** What a new ingredient can be measured in, and the packs it can come in. */
+export const MEASURES = ['kg', 'g', 'L', 'ml', 'pza'] as const;
+export const PACKS = ['caja', 'paquete', 'bolsa', 'costal', 'lata', 'botella'] as const;
+type Measure = (typeof MEASURES)[number];
+type Pack = (typeof PACKS)[number];
+export type NewUnit = Measure | Pack;
+export const isPack = (unit: NewUnit): unit is Pack => (PACKS as readonly string[]).includes(unit);
+
+/** The largest amount and the largest pack the database keeps, in millionths. */
+const MOST = 10n ** 18n;
+const MOST_IN_PACK = 10n ** 16n;
+
+/**
+ * One `unit` in base units, in millionths, and the packs to keep (the outer one first): a box of
+ * 12 cans of 355 ml is 4260 ml. `holds` says what each pack brings, from the outside in. `bad` is
+ * the index of the one with no amount, or with one that cannot be kept.
+ */
+export function newUnit(
+  unit: NewUnit,
+  holds: readonly { qty: string; unit: NewUnit }[],
+): { base: BaseUnit; size: bigint; packs: { name: Pack; size: bigint }[] } | { bad: number } {
+  if (!isPack(unit)) {
+    const base = unit === 'pza' ? 'pza' : unit === 'kg' || unit === 'g' ? 'g' : 'ml';
+    return { base, size: unit === big(base) ? per(base) * ONE : ONE, packs: [] };
+  }
+  const [mine, ...rest] = holds;
+  const qty = micro(mine?.qty) ?? 0n;
+  if (mine === undefined || qty === 0n) return { bad: 0 };
+  const inside = newUnit(mine.unit, rest);
+  if ('bad' in inside) return { bad: inside.bad + 1 };
+  const size = divide(qty * inside.size, ONE);
+  if (size === 0n || size >= MOST_IN_PACK) return { bad: 0 };
+  return { base: inside.base, size, packs: [{ name: unit, size }, ...inside.packs] };
+}
+
+/** A typed amount of something of `size`, in base units; null when it cannot be kept: more than
+ * fits, or so little that it would be nothing. */
+export function amountOf(typed: string, size: bigint): bigint | null {
+  const value = micro(typed) ?? 0n;
+  const base = divide(value * size, ONE);
+  return base >= MOST || (value > 0n && base === 0n) ? null : base;
+}
+
+/** Pesos for something of `size`, as the wire's cost per base unit. */
+export const costPer = (typed: string, size: bigint): bigint =>
+  divide((micro(typed) ?? 0n) * ONE, size);
+
+/** What an amount is worth still fits in whole centavos. */
+export const worthFits = (base: bigint, cost: bigint): boolean =>
+  (base * cost * 100n) / (ONE * ONE) <= BigInt(Number.MAX_SAFE_INTEGER);
 
 function decimals(value: bigint, places: number): string {
   const step = 10n ** BigInt(6 - places);
@@ -143,7 +214,11 @@ export const plain = (s: string): string =>
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
+    .replace(/\s+/g, ' ')
     .trim();
+/** The one with this name: capitals, accents and spaces do not make another. */
+export const named = <N extends { name: string }>(all: readonly N[], name: string) =>
+  all.find((each) => plain(each.name) === plain(name));
 /** Every word typed is somewhere in the name. */
 export const matches = (name: string, text: string): boolean =>
   plain(text)
@@ -163,9 +238,38 @@ export interface Item {
   have: bigint;
   /** Null: no minimum here. */
   min: bigint | null;
+  /** Null: no maximum here. */
+  max: bigint | null;
 }
 
 export const isLow = (i: Item): boolean => i.have <= 0n || (i.min !== null && i.have < i.min);
+
+/** `count`: below zero, so nobody knows. `under`: below its minimum. `low`: about to be. */
+export type Level = 'count' | 'under' | 'low' | 'ok';
+
+/** `low` is up to 40 % over the minimum, but never a full shelf. A minimum of 0 warns of nothing. */
+export function levelOf({ have, min, max }: Pick<Item, 'have' | 'min' | 'max'>): Level {
+  if (have < 0n) return 'count';
+  if (min === null || min === 0n) return 'ok';
+  if (have < min) return 'under';
+  if (max !== null && have >= max) return 'ok';
+  return have * 10n <= min * 14n ? 'low' : 'ok';
+}
+
+/** The bar: full is the maximum, the line is the minimum. Null with no maximum: it would say
+ * nothing true. Numbers only to draw it. */
+export function barOf({ have, min, max }: Pick<Item, 'have' | 'min' | 'max'>) {
+  if (max === null || max === 0n) return null;
+  return {
+    max: Number(max),
+    value: have < 0n ? 0 : Number(have),
+    ...(min === null || min === 0n ? {} : { mark: Number(min) }),
+  };
+}
+
+/** What there is, as a person reads it. Below zero nobody knows, so the figure is not shown. */
+export const haveText = (have: bigint, unit: BaseUnit): string =>
+  have < 0n ? '—' : qtyText(have, unit);
 
 /** What is bought, with what the branch has (0 with no row), low ones first. */
 export function stockItems(
@@ -183,6 +287,7 @@ export function stockItems(
       ingredient: i,
       have: micro(rows.get(i.id)?.on_hand) ?? 0n,
       min: micro(levelAt(i.levels, place)?.min_qty),
+      max: micro(levelAt(i.levels, place)?.max_qty),
     }))
     .sort((a, b) => Number(isLow(b)) - Number(isLow(a)) || byName(a, b));
 }
@@ -190,29 +295,16 @@ export function stockItems(
 const levelAt = (levels: readonly StockLevel[] | undefined, place: string) =>
   levels?.find((l) => l.location_id === place);
 
-/** This branch's maximum, when `min` (millionths of a base unit) goes over it. */
-export function maximumUnder(
-  levels: readonly StockLevel[] | undefined,
-  place: string,
-  min: bigint,
-): bigint | null {
-  const max = micro(levelAt(levels, place)?.max_qty);
-  return max !== null && min > max ? max : null;
-}
-
-/** The levels to save: only this branch's minimum changes; other branches, areas, maximums and
- * tolerances stay. A maximum the new minimum goes over is taken out: the server refuses the pair. */
-export function withMinimum(
+/** The levels to save: only what `change` says of this branch; its area and tolerance, and the
+ * other branches, stay. */
+export function withLevels(
   levels: readonly StockLevel[],
   place: string,
-  min: DecimalString,
+  change: Pick<StockLevel, 'min_qty' | 'max_qty'>,
 ): StockLevel[] {
   const mine = levelAt(levels, place);
-  if (mine === undefined) return [...levels, { location_id: place, min_qty: min }];
-  const over = maximumUnder(levels, place, micro(min) ?? 0n) !== null;
-  return levels.map((l) =>
-    l === mine ? { ...l, min_qty: min, ...(over ? { max_qty: null } : {}) } : l,
-  );
+  if (mine === undefined) return [...levels, { location_id: place, ...change }];
+  return levels.map((l) => (l === mine ? { ...l, ...change } : l));
 }
 
 /** A count's differences: a gram or a hundredth of a piece is rounding, not a change. */
@@ -249,12 +341,15 @@ export function countFindings(lines: readonly VarianceLine[]) {
 /* ---- days ---- */
 
 const DAY = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const HOUR = new Intl.DateTimeFormat('es-MX', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-  timeZone: ZONE,
-});
+/** "09:05", or "09:05:12". */
+export const hourText = (instant: string, seconds = false): string =>
+  new Date(instant).toLocaleTimeString('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: seconds ? '2-digit' : undefined,
+    hourCycle: 'h23',
+    timeZone: ZONE,
+  });
 
 /** "2026-12-19" is "19 dic". */
 export const shortDay = (date: string): string =>
@@ -268,7 +363,7 @@ export function countNames(closed: readonly string[], today: string): string[] {
     const year = day.slice(0, 4);
     const name = year === today.slice(0, 4) ? shortDay(day) : `${shortDay(day)} ${year}`;
     const twice = days.indexOf(day) !== days.lastIndexOf(day);
-    return twice ? `${name}, ${HOUR.format(new Date(closed[n] ?? ''))}` : name;
+    return twice ? `${name}, ${hourText(closed[n] ?? '')}` : name;
   });
 }
 
@@ -303,27 +398,53 @@ export function newLine(ingredient: Ingredient, qty: string | null, unit: string
   return { ingredient, qty: text, unit: base, yieldPct: null, saved: null };
 }
 
-const FINE = 1_000_000_000_000n;
-/** What a line costs, in millionths of a millionth of a peso; null with no cost. */
-export function lineCost(line: Line): bigint | null {
-  const cost = micro(line.ingredient.current_cost);
-  if (cost === null) return null;
-  const typed = micro(line.qty) ?? 0n;
-  const known = toBase(line.ingredient, line.qty, line.unit);
+/** Millionths of a millionth of a peso in one peso: costs are added up in these. */
+export const FINE = 1_000_000_000_000n;
+/** What one base unit of an ingredient costs, in `FINE`; null with no cost. */
+export type UnitCost = (ingredient: Ingredient) => bigint | null;
+const ofRecord: UnitCost = (ingredient) => {
+  const cost = micro(ingredient.current_cost);
+  return cost === null ? null : cost * ONE;
+};
+
+/** What a line costs, in `FINE`; null with no cost. */
+export function lineCost(line: Line, unitCost: UnitCost = ofRecord): bigint | null {
+  const cost = unitCost(line.ingredient);
+  return cost === null ? null : usedCost(line.ingredient, line.yieldPct, lineBase(line), cost);
+}
+/** Its quantity in base units, in millionths. */
+export function lineBase(line: Line): bigint {
   const was = line.saved;
-  const base =
-    known ??
-    (was === null ? 0n : divide(typed * (micro(was.qty_base) ?? 0n), micro(was.qty) ?? ONE));
-  const pct = micro(line.yieldPct ?? line.ingredient.yield_pct) ?? 0n;
-  return pct === 0n ? null : divide(base * cost * 100n * ONE, pct);
+  return (
+    toBase(line.ingredient, line.qty, line.unit) ??
+    (was === null
+      ? 0n
+      : divide((micro(line.qty) ?? 0n) * (micro(was.qty_base) ?? 0n), micro(was.qty) ?? ONE))
+  );
+}
+
+/** Of what is bought, only the usable part goes on the plate; what a preparation loses is
+ * already in how much its recipe makes. */
+export function usedCost(
+  ingredient: Ingredient,
+  yieldPct: string | null | undefined,
+  base: bigint,
+  cost: bigint,
+): bigint | null {
+  if (ingredient.is_prepared === true) return divide(base * cost, ONE);
+  const pct = micro(yieldPct ?? ingredient.yield_pct) ?? 0n;
+  return pct <= 0n ? null : divide(base * cost * 100n, pct);
 }
 
 export const finePesos = (value: bigint): string => pesos(fineCents(value));
 const fineCents = (value: bigint): number => Number(divide(value * 100n, FINE));
 
 /** The whole recipe, and how many of its lines have no cost. */
-export function recipeCost(lines: readonly Line[]): { cost: bigint; missing: number } {
-  const costs = lines.map(lineCost);
+export function recipeCost(
+  lines: readonly Line[],
+  unitCost: UnitCost = ofRecord,
+): { cost: bigint; missing: number } {
+  const costs = lines.map((l) => lineCost(l, unitCost));
   return {
     cost: costs.reduce<bigint>((sum, c) => sum + (c ?? 0n), 0n),
     missing: costs.filter((c) => c === null).length,
