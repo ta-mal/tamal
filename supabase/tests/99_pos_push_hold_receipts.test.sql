@@ -1,5 +1,5 @@
 -- TM-2138. Layer: push apply. app.pos_push_hold_receipts
--- (20261230120000_pos_push_hold_receipts.sql): the server's own receipt of each line's void and of
+-- (20261231140000_pos_push_hold_receipts.sql): the server's own receipt of each line's void and of
 -- each `kitchen_fired` event ("Mandar ya"), for the paired device's location only; the tablet's
 -- `at` is never what it answers.
 begin;

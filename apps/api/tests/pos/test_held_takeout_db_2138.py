@@ -1,6 +1,6 @@
 """TM-2138 (proposed, recommended default, waiter loop r126): a dish of a take-out still held from
 the kitchen is taken back with no manager's PIN, judged by the server's own receipts
-(`app.pos_push_hold_receipts`, migration 20261230120000), never the tablet's clock.
+(`app.pos_push_hold_receipts`, migration 20261231140000), never the tablet's clock.
 
 The tablets' stamps are the rig's fixed ones (`at(minutes)`); the server's clock is the database's
 own now, as in production. A void is judged on the stamp the database puts on it (the
