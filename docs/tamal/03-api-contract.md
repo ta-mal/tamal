@@ -4327,7 +4327,7 @@ has not gone yet.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
 
-### 5.16 A dish moved to another station, "Pasar a…" (#1811, contract note TM-1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
+### 5.17 A dish moved to another station, "Pasar a…" (#1811, contract note TM-1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
 
 A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves it to Barra with
 `kitchen_moved`, an order event added by id like any other: never a rewrite of the line.
