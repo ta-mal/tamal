@@ -8,7 +8,7 @@ import {
 import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { localDb } from '../../../local/store';
+import { localDb, localSync } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { useKitchenStaff } from '../../../local/useKitchen';
 import { kitchenMissingOf } from '../floor/kitchenWait';
@@ -56,6 +56,7 @@ import { useDollarRateOn } from '../cash/DollarRateRow';
 import { DOLLARS, formatUsd } from '../../../stringsDollars';
 import { DollarPay } from './DollarPay';
 import { type DollarDraft, pickDollars, readDollarDraft, withoutDollars } from './dollars';
+import { TipAmountField } from './TipAmountField';
 import { DrawerAskChip, drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
 import { EarlyCashRow } from '../cash/EarlyCash';
 import { useDrawerState } from '../../../local/drawerState';
@@ -196,6 +197,13 @@ export function PaySheet({
   origins = null,
 }: PaySheetProps) {
   const commands = useOrderCommands();
+  // TM-2151 (proposed, recommended default (waiter loop r130)): opening Cobrar asks the server
+  // for what changed at once (a push and a pull) instead of waiting up to 5 seconds for the next
+  // one, so a payment another tablet just took shows before this one charges again. Nothing waits
+  // for it: offline, or slow, the sheet works as always.
+  useEffect(() => {
+    localSync.syncNow().catch(() => undefined);
+  }, []);
   const [done, setDone] = useState<{ payment: Payment; order: Order; quick: boolean } | null>(null);
   const [round, setRound] = useState(0);
   const [clean, setClean] = useState(false);
@@ -364,6 +372,9 @@ export function PaySheet({
           });
         }
         setDone({ payment, order: next, quick });
+        // TM-2151: the payment goes up and the bill comes back at once, so a payment another
+        // tablet took first is told while this one's "Deshacer cobro" still stands. Never waited.
+        localSync.syncNow().catch(() => undefined);
       }}
     />
   );
@@ -975,20 +986,12 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
               </p>
             )}
             {form.tip === 'other' && (
-              <span className="pos-money">
-                <span aria-hidden="true">$</span>
-                <input
-                  className="pos-input"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-label={T.tipAmount}
-                  value={form.tipText}
-                  onChange={(event) => {
-                    set({ tipText: event.target.value });
-                  }}
-                />
-              </span>
+              <TipAmountField
+                value={form.tipText}
+                onChange={(text) => {
+                  set({ tipText: text });
+                }}
+              />
             )}
           </div>
         )}
