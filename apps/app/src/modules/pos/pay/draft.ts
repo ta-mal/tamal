@@ -119,6 +119,7 @@ export function isGuestShare(amount: number, check: CheckDue): boolean {
  * tip follows what the sheet shows).
  */
 // TODO: #2265 count a remembered share only when its payments were marked as shares.
+// TODO: #2266 remember a split begun after a part payment, so its last guest tips her share.
 export function guestShares(facts: {
   /** The share chip tapped in this sheet for this check, or null. */
   tapped: number | null;
