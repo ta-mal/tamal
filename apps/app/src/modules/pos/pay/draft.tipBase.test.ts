@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type CheckDue, type Form, readDraft } from './draft';
+import { type CheckDue, type Form, guestShares, readDraft } from './draft';
 
 // #2259 ("propina-total", ERMO 2027-01-01): a tip preset is a percent of the whole bill, minus the
 // tips already taken on it; an "Entre N" share keeps its own tip.
@@ -53,6 +53,14 @@ describe('what a tip preset is a percent of (#2259)', () => {
     expect(tipOn(card('160', '15'), rest)).toBe(3900);
   });
 
+  it('a share never tips past the percent of the whole bill minus the tips taken (skeptic R1)', () => {
+    // $100.00 on card with 15 % ($39.00), then Entre 2 on the $160.00 left: $0.00 more, not $12.00.
+    const after = { total: 26000, due: 16000, tipped: 3900, shares: [8000] };
+    expect(tipOn(card('80', '15'), after)).toBe(0);
+    // $10.00 tipped on the cash part: the $80.00 share still tips its own $12.00 (under $29.00).
+    expect(tipOn(card('80', '15'), { ...after, tipped: 1000 })).toBe(1200);
+  });
+
   it('odd centavos: the percent of the bill is rounded once, then the tips taken come off exactly', () => {
     // 15 % of $100.03 = $15.0045 -> $15.00; $50.01 paid in cash, the $50.02 left tips $15.00.
     expect(tipOn(card('50.02', '15'), { total: 10003, due: 5002 })).toBe(1500);
@@ -62,5 +70,44 @@ describe('what a tip preset is a percent of (#2259)', () => {
     expect(tipOn(card('40', '12.5'), { total: 10001, due: 4000 })).toBe(1250);
     // An odd share keeps its own rounding: 15 % of $50.01 = $7.5015 -> $7.50.
     expect(tipOn(card('50.01', '15'), { total: 10001, due: 10001, shares: [5001] })).toBe(750);
+  });
+});
+
+describe('which amounts are a guest share (#2259, skeptic R1)', () => {
+  it('$130.00 typed as cash of $260.00 with no tip: the rest by card at 15 % is $39.00', () => {
+    // The payments look like "Entre 2" (rememberedSplit offers $130.00), but nobody tipped a share.
+    const shares = guestShares({ tapped: null, remembered: 13000, tipped: 0 });
+    expect(shares).toEqual([]);
+    expect(tipOn(card('130', '15'), { total: 26000, due: 13000, shares })).toBe(3900);
+  });
+
+  it('a typed amount that equals a share is no share: 15 % of the whole bill', () => {
+    const shares = guestShares({ tapped: null, remembered: null, tipped: 0 });
+    expect(tipOn(card('130', '15'), { total: 26000, due: 26000, shares })).toBe(3900);
+  });
+
+  it('"Entre 2" tapped: that guest tips her half; the next half, offered by the split, tips its own', () => {
+    const first = guestShares({ tapped: 13000, remembered: null, tipped: 0 });
+    expect(first).toEqual([13000]);
+    expect(tipOn(card('130', '15'), { total: 26000, due: 26000, shares: first })).toBe(1950);
+    const next = guestShares({ tapped: null, remembered: 13000, tipped: 1950 });
+    expect(next).toEqual([13000]);
+    expect(tipOn(card('130', '15'), { total: 26000, due: 13000, tipped: 1950, shares: next })).toBe(
+      1950,
+    );
+  });
+
+  it('"Entre 3" of $100.00 at 15 %: $5.00 each, the last one included, $15.00 in all', () => {
+    const tips = [0, 500, 1000].map((tipped, at) => {
+      const due = [10000, 6666, 3333][at] ?? 0;
+      const share = [3334, 3333, 3333][at] ?? 0;
+      const shares = guestShares({
+        tapped: at === 0 ? share : null,
+        remembered: at === 0 ? null : share,
+        tipped,
+      });
+      return tipOn(card(String(share / 100), '15'), { total: 10000, due, tipped, shares });
+    });
+    expect(tips).toEqual([500, 500, 500]);
   });
 });

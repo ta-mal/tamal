@@ -944,7 +944,9 @@ says it, minus the tips already taken on it, never below $0.00, rounded once. Af
 cash on $260.00, "Cobrar el resto" on card shows **15% $39.00** (not $24.00), and a line under the
 chips says "15% de la cuenta completa ($260.00)" (", menos la propina ya cobrada ($10.00)" once a
 tip was taken). A typed part is tipped the same way. **Entre N** keeps each share's own tip
-($130.00 of $260.00 at 15% = $19.50). Entry `docs/decisions/entries/pos-sync/TM-2259.md`.
+($130.00 of $260.00 at 15% = $19.50), never more than the whole bill's percent minus the tips
+taken; a share is a tapped share chip, or a remembered split's share once the check carries a tip
+(proposed detail). Entry `docs/decisions/entries/pos-sync/TM-2259.md`.
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts

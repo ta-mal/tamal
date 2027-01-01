@@ -32,6 +32,7 @@ import {
   type CheckDue,
   type Draft,
   type Form,
+  guestShares,
   isGuestShare,
   presetTip,
   readDraft,
@@ -454,6 +455,8 @@ function PayForm({
   // grows into the whole due on its own (`followTarget`).
   const isShare = memory !== null;
   const filled = useRef<Filled | null>({ amount: target, share: isShare });
+  // #2259 (skeptic R1): the share chip tapped ("Entre N", "Faltan 2 de 3"): that amount tips itself.
+  const [tappedShare, setTappedShare] = useState<number | null>(null);
   // #1888: an order named for a delivery app opens on that app, any other on Efectivo
   const [form, setForm] = useState<Form>(() => firstForm(order, target));
   // TODO: #2209 test this wiring in the sheet (another tablet pays, a dish is added while open).
@@ -511,15 +514,17 @@ function PayForm({
     setForm((before) => ({ ...before, ...patch }));
     setError(null);
   };
-  // #2259: the amounts that are one guest's share tip that share; any other amount tips the percent
-  // of the whole bill, minus the tips already taken (`presetTip`).
-  const shares = divideChips(order.guests).map((parts) => firstShare(check.totals.due, parts));
-  if (memory !== null) shares.push(memory.next);
+  // #2259: a guest's share tips that share; any other amount tips the percent of the whole bill,
+  // minus the tips already taken (`presetTip`, `guestShares`).
   const checkDue: CheckDue = {
     due: check.totals.due,
     total: check.totals.total,
     tipped: check.totals.tip,
-    shares,
+    shares: guestShares({
+      tapped: tappedShare,
+      remembered: memory?.next ?? null,
+      tipped: check.totals.tip,
+    }),
   };
   const offered = terminalsInUse(terminalList ?? [], order.business_date);
   const inUse = terminalList === null ? null : offered.map((t) => t.id);
@@ -644,6 +649,7 @@ function PayForm({
     const share = memoryOf(each, from)?.next ?? null;
     const offer = share ?? each.totals.due;
     filled.current = { amount: offer, share: share !== null };
+    setTappedShare(null);
     setCheckId(each.id);
     set({
       amountText: pesosText(offer),
@@ -885,6 +891,7 @@ function PayForm({
                 aria-pressed={amount === memory.next}
                 onClick={() => {
                   filled.current = { amount: memory.next, share: true };
+                  setTappedShare(memory.next);
                   set({ amountText: pesosText(memory.next) });
                 }}
               >
@@ -897,7 +904,9 @@ function PayForm({
                 type="button"
                 className={`pos-chip pos-divide-part${parts === suggested ? ' is-suggested' : ''}`}
                 onClick={() => {
-                  set({ amountText: pesosText(firstShare(check.totals.due, parts)) });
+                  const share = firstShare(check.totals.due, parts);
+                  setTappedShare(share);
+                  set({ amountText: pesosText(share) });
                 }}
               >
                 {T.divideBy(parts)}
