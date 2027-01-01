@@ -10,7 +10,7 @@ import {
 import { enter, openPay, pairByLink, tapDish } from './helpers';
 import { makeDishes, unique } from './r6-helpers';
 import { listOrderIds } from './server-orders';
-import { navigation } from './shell-helpers';
+import { navigation, openPlace } from './shell-helpers';
 
 /**
  * TM-2151 (waiter loop r130): two tablets charge the same bill. Marisol (manager) charges it in
@@ -102,9 +102,12 @@ async function openOwnShift(page: Page): Promise<void> {
   await navigation(page).getByRole('button', { name: 'Mesas' }).click();
 }
 
-/** Closes that drawer counting one $50.00 bill, and gives what its corte expected. */
+/**
+ * Closes that drawer counting one $50.00 bill, and gives what its corte expected. From wherever
+ * the tablet is: Alertas is on the office side since TM-2054, so Caja is across from it.
+ */
 async function closeOwnShift(page: Page): Promise<string> {
-  await navigation(page).getByRole('button', { name: 'Caja' }).click();
+  await openPlace(page, 'Caja');
   await page.getByRole('button', { name: 'Cerrar turno' }).click();
   const count = page.getByRole('dialog', { name: 'Contar el cajón' });
   await count.getByLabel('Cuántos $50.00').fill('1');
@@ -227,7 +230,8 @@ test.describe('a bill charged on two tablets (TM-2151)', () => {
 
     // Nothing is left to resolve: no "Cobros dobles" in the manager's Alertas or in Caja.
     await leaveClosed(beto);
-    await navigation(marisol).getByRole('button', { name: 'Alertas' }).click();
+    // Alertas is on the office side of the navigation, or in "Más" (TM-2054).
+    await openPlace(marisol, 'Alertas');
     await expect(marisol.getByRole('heading', { name: 'Alertas', exact: true })).toBeVisible();
     // (the mock is shared: only this test's table is looked for)
     await expect(

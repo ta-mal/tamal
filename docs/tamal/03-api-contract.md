@@ -3442,6 +3442,21 @@ finishes each remake it names in `remake_ids`, and the first ticket of each dish
 ticket). So a remake of a dish already served is a dish of its own. Ids count only in their
 canonical spelling. The server stores `remake_ids` as sent and flags nothing for it.
 
+**One ticket per dish, however many tablets tapped "Enviar"** (TM-2126, proposed, recommended
+default, waiter loop r122). Two tablets that send one table's dishes before either pulls the other's
+send leave two `sent` events naming the same line (events are a union by id), while the line keeps
+its earliest `sent_at` and `round_id`. At each station a line is drawn by the earliest `sent` event
+of that station naming it (by the event's `at` to the microsecond, then the smaller id): the send the
+line keeps. A later event draws only the lines no earlier event of its station named, and an event
+whose lines were all named draws nothing: no ticket, no "Adición", no print (a held ticket printed at
+its time, "Reimprimir comanda"). Another station's event is its own (a combo's part, rule 4 below).
+Every screen that makes a kitchen ticket from `sent` events reads it so: Cocina and Barra, "Listas"
+and the table's tile. `tamal_pos_core.kitchen_tickets.ticket_lines` and the tablet's
+`apps/app/src/local/firstSends.ts` read the same cases (`packages/pos-core/tests/vectors/kitchen_tickets.json`).
+No field changes; the server stores both events as before. A slip the second tablet printed at its
+own "Enviar", before it knew of the first send, is not recalled; that tablet says
+"Mesa 6: Ana ya envió esto." when the pull brings the earlier send.
+
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),
 on an order in any status, and need no permission:
@@ -4383,6 +4398,42 @@ has not gone yet.
    with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
+
+### 5.23 A station that reads on the Cocina screen (TM-2116, proposed, recommended default "recibe-en-pantalla")
+
+A restaurant that reads its tickets on the Cocina screen and owns no printer heard #1130's "No se
+imprimió ... avísale a cocina a mano" at every send.
+
+1. **The setting.** `Station.receives_on_screen` ("Recibe en pantalla"), off by default. Only
+   `PATCH /v1/stations/{id}` changes it, and that needs `catalog.write` (owner, admin, manager on
+   their own account; never a PIN session). The server refuses anyone else (`403`). Not in
+   `StationCreate`: a station starts off. The real API refuses the field (`422`) until #2124
+   adds its column; nothing is silently dropped.
+2. **The screen says so.** A device showing the Cocina screen sends the station it shows on every
+   pull: `GET /v1/pos/sync/pull?screen_station_id=`. The server notes, per device, that station
+   and its own clock (a clock that went back never moves it back); a pull of that device with
+   another station or none ends its sighting of the old one at once. It is not a change: no
+   cursor moves.
+3. **Every tablet hears it.** Every pull answers `station_screens`: for each station a device
+   still shows, `seen_at`, the server's clock of the latest such pull. The real API keeps only the
+   device's location's active stations (#2124); the mock, whose stations are fixed, keeps any.
+4. **Reached.** `tamal_pos_core.station_screen.screen_reaches` and the tablet's
+   `apps/app/src/local/stationScreens.ts` (vectors `packages/pos-core/tests/vectors/station_screen.json`):
+   a send to a station with no printer on the tablet counts as reached when the setting is on,
+   the tablet is online with its pushes going through (the send goes up, the screen gets it on
+   its next pull; a push the server keeps failing counts as offline here) and `seen_at` is
+   less than 2 minutes before the server's clock (the tablet: its estimate of it, from
+   `server_time`). Then the order returns to Mesas with "enviado a Cocina" and no banner, and the
+   Enviar button's second line says where it goes instead of "Sin impresora".
+5. **Otherwise, #1130 as before.** No screen for 2 minutes, the setting off, the tablet offline,
+   or the server's clock not known yet since the app started: the lines are marked sent and the
+   waiter gets "avísale a cocina a mano". A printer that fails (`paper_out`, `offline`,
+   `cover_open`, `timeout`) keeps its banner and Reimprimir whatever the setting: it is something
+   to fix.
+
+Nothing is stored on the order: a send with no printer records no `print_failed` either way, so
+the order's documents are the same as before. An older app ignores both fields and keeps #1130's
+warning.
 
 ## 6. Alert data
 

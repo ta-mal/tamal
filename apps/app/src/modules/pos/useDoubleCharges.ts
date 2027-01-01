@@ -10,7 +10,7 @@ const NO_NAMES: ReadonlyMap<string, string> = new Map();
 
 /**
  * TM-2151: the checks charged twice among every bill closed on this location in the last 12
- * hours (`readClosedSince`: no 30-row cap, take-outs included), read again whenever a sync or
+ * hours (`readClosedSince`: apart from the floor's list, take-outs included), read again whenever a sync or
  * this tablet changes them, and the names of the people this tablet holds.
  */
 export function useDoubleCharges(): {
