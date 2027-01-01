@@ -292,6 +292,23 @@ class Refund:
     """`Worked.shares`: they add up to `computed`."""
 
 
+@dataclass(frozen=True)
+class DayRefund:
+    """A dish refund the corte counts, as the day's lists place it: its `amount` (centavos, no
+    tip), the tip it gave back, the local hour of its `at` and the waiter it comes off (None:
+    nobody's), the payment method, and the bill and shares for the dish rows."""
+
+    amount: int
+    tip: int
+    hour: str
+    waiter: UUID | None
+    method: PaymentMethod
+    order: Order
+    refund: Refund
+    day: dt.date
+    """The business date it falls on."""
+
+
 # TODO: #1785 a courtesy on the whole order frees every line too: read it as `comped`.
 def _facts(order: Order) -> tuple[dict[str, LineFact], dict[str, PaymentFact]]:
     lines = {

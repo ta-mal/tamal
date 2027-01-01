@@ -1,5 +1,15 @@
 import { expect, type Page, test } from './base';
-import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish, typePin } from './helpers';
+import {
+  closedCheck,
+  enter,
+  floorDrawn,
+  handOutPaid,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+  typePin,
+} from './helpers';
 
 /**
  * #1750 (proposed, recommended default "devolver-sin-cortesia"), against the mock API: a takeout
@@ -48,6 +58,9 @@ async function closedWithCourtesy(page: Page, gringa: string, agua: string): Pro
     await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   }
   await expect(page.getByTestId('order-total')).toHaveText('$215.00');
+  const head = page.locator('.pos-order-head .pos-folio');
+  await expect(head).toHaveText(/\S/);
+  const folio = ((await head.textContent()) ?? '').trim();
   await ticket(page).locator('.pos-tline-main', { hasText: gringa }).click();
   await ticket(page)
     .getByRole('button', { name: `Descuento en ${gringa}` })
@@ -72,7 +85,11 @@ async function closedWithCourtesy(page: Page, gringa: string, agua: string): Pro
   await expect(notice).toContainText('Cuenta cerrada');
   await expect(notice).not.toContainText('Imprimiendo el recibo');
   await page.getByRole('button', { name: 'Listo' }).click();
-  await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+  // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar; and
+  // the shared mock brings other tests' closed checks to this floor, so find ours by its folio.
+  await floorDrawn(page);
+  await handOutPaid(page, folio);
+  await closedCheck(page, folio).click();
   await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
 }
 

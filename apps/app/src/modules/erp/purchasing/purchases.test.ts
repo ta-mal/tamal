@@ -5,6 +5,7 @@ import {
   type ExpenseCategory,
   type Ingredient,
   type PurchaseLine,
+  type PurchaseOrder,
   type PurchaseSummary,
 } from '@tamal/api-client';
 import {
@@ -13,10 +14,18 @@ import {
   type Came,
   comesIn,
   decision,
+  notBrought,
+  offered,
+  ofSupplier,
   orderCategories,
+  orderOf,
   pick,
+  seenAs,
   split,
+  type Same,
   startAnswer,
+  taken,
+  tellApart,
   twinsOf,
   typedByHand,
   withInvoice,
@@ -150,22 +159,26 @@ it('quantities read as people say them', () => {
   expect(T.unidad('2', 'costal')).toBe('2 costales');
   expect(T.unidad('10.5', 'kg')).toBe('10.5 kg');
   expect(T.unidad('3', 'l')).toBe('3 L');
-  expect(T.faltan(1, true)).toBe('Falta aclarar 1 producto y cómo la pagaste');
-  expect(T.faltan(0, true)).toBe('Falta elegir cómo la pagaste');
+  expect(T.faltan(1, true, false)).toBe('Falta aclarar 1 producto y cómo la pagaste');
+  expect(T.faltan(0, true, false)).toBe('Falta elegir cómo la pagaste');
+  expect(T.faltan(0, true, true)).toBe('Falta elegir su pedido y cómo la pagaste');
+  expect(T.faltan(0, false, true)).toBe('Falta elegir su pedido');
+  expect(T.faltan(0, false, false)).toBe('Todo aclarado');
+});
+
+const bought = (id: string, more: Partial<PurchaseSummary> = {}): PurchaseSummary => ({
+  id,
+  location_id: 'centro',
+  status: 'confirmed',
+  capture: 'manual',
+  document_date: '2026-12-01',
+  total: centavos(62000),
+  unmatched_lines: 0,
+  goods: [{ ingredient_id: 'jitomate', qty: decimal('20000') }],
+  ...more,
 });
 
 describe('the same goods, typed by hand and in an invoice', () => {
-  const bought = (id: string, more: Partial<PurchaseSummary> = {}): PurchaseSummary => ({
-    id,
-    location_id: 'centro',
-    status: 'confirmed',
-    capture: 'manual',
-    document_date: '2026-12-01',
-    total: centavos(62000),
-    unmatched_lines: 0,
-    goods: [{ ingredient_id: 'jitomate', qty: decimal('20000') }],
-    ...more,
-  });
   const two = [...(bought('x').goods ?? []), { ingredient_id: 'cola', qty: decimal('24') }];
   const list = [
     bought('hand'),
@@ -176,17 +189,99 @@ describe('the same goods, typed by hand and in an invoice', () => {
   const ids = (came: Came[]) => came.map((c) => `${c.purchase.id} ${c.ingredientId}`);
 
   it('tells apart what was typed from what an invoice brought', () => {
-    expect(ids(typedByHand(list))).toEqual(['hand jitomate']);
+    expect(ids(typedByHand(list))).toEqual(['hand jitomate', 'several jitomate', 'several cola']);
     expect(ids(withInvoice(list))).toEqual(['invoice jitomate', 'invoice cola']);
   });
 
-  it('is asked once per ingredient, and only of a line already known', () => {
-    const typed = typedByHand(list);
-    const known = said(line(), jitomate, { done: true });
-    const asked = twinsOf(
-      [{ ...known, done: false }, known, known, { ...known, what: 'other' }],
-      typed,
-    );
-    expect(asked.map((x) => x.length)).toEqual([0, 1, 0, 0]);
+  it('leaves out what came from another supplier', () => {
+    const all = [bought('nobody'), bought('mine', { supplier_id: 'yo' })];
+    expect(ofSupplier([...all, bought('other', { supplier_id: 'otro' })], 'yo')).toEqual(all);
+    expect(ofSupplier(all, null)).toEqual(all.slice(0, 1));
+  });
+
+  const known = said(line(), jitomate, { done: true });
+  const soda = said(line(), cola, { done: true });
+  const asked = (answers: Answer[]) =>
+    twinsOf(answers, typedByHand(list)).map((x) => x.map((t) => t.purchase.id));
+
+  it('is asked once, and only of a line already known', () => {
+    expect(asked([{ ...known, done: false }, known, known, { ...known, what: 'other' }])).toEqual([
+      [],
+      ['hand', 'several'],
+      [],
+      [],
+    ]);
+  });
+
+  it('a delivery of several is asked once, also when the invoice brings a part of it', () => {
+    expect(asked([known, soda])).toEqual([['hand', 'several'], []]);
+    expect(asked([known, { ...soda, what: 'other' }])).toEqual([['hand', 'several'], []]);
+    expect(asked([soda, known])).toEqual([['several'], ['hand']]);
+    expect(asked([soda, { ...known, done: false }])).toEqual([['several'], []]);
+    const several = bought('several', { goods: two });
+    expect(notBrought([known], several)).toEqual(['cola']);
+    expect(notBrought([known, soda], several)).toEqual([]);
+  });
+});
+
+describe('the order an invoice may be a delivery of', () => {
+  const order = (id: string, received: string, ...goods: string[]) =>
+    ({
+      id,
+      lines: goods.map((g) => ({
+        id: `${id} ${g}`,
+        ingredient_id: g,
+        received_base: decimal(received),
+      })),
+    }) as PurchaseOrder;
+  const orders = [order('a', '0', 'jitomate', 'cola'), order('b', '0', 'cola')];
+  const known = said(line(), jitomate, { done: true });
+
+  it('asked for something that the invoice brings', () => {
+    expect(offered([known], orders).map((o) => o.id)).toEqual(['a']);
+    expect(offered([{ ...known, done: false }], orders)).toEqual([]);
+    expect(offered([{ ...known, what: 'other' }], orders)).toEqual([]);
+  });
+
+  it('is another answer when an order or what came of it is not the same', () => {
+    const now = seenAs(orders);
+    expect(seenAs([...orders])).toBe(now);
+    expect(seenAs(orders.slice(1))).not.toBe(now);
+    expect(seenAs([order('a', '5', 'jitomate', 'cola'), ...orders.slice(1)])).not.toBe(now);
+  });
+
+  it('counts for the order of what it cancels, not of what nobody answered about', () => {
+    const typed = typedByHand([
+      bought('one', { purchase_order_id: 'a' }),
+      bought('two', { purchase_order_id: 'b' }),
+      bought('loose'),
+    ]);
+    const cancels = (same: Same) => taken(typed, same).map((t) => t.purchase.id);
+    expect(cancels({})).toEqual([]);
+    expect(cancels({ one: 'apart', loose: 'same' })).toEqual(['loose']);
+    expect(cancels({ two: 'order' })).toEqual(['two']);
+    expect(orderOf(taken(typed, { one: 'apart', two: 'order' }), orders)?.id).toBe('b');
+    expect(orderOf(taken(typed, { loose: 'same' }), orders)).toBeUndefined();
+    expect(orderOf(taken(typed, { one: 'order' }), orders.slice(1))).toBeUndefined();
+  });
+
+  it('is told from another that reads the same with as little as it takes', () => {
+    expect(tellApart([['a', 'a, x', 'a 9:00']])).toEqual(['a']);
+    expect(
+      tellApart([
+        ['a', 'a, x', 'a 9:00'],
+        ['a', 'a', 'a 9:01'],
+        ['b', 'b', 'b 9:02'],
+      ]),
+    ).toEqual(['a, x', 'a', 'b']);
+    expect(
+      tellApart([
+        ['a', 'a', 'a 9:00', 'a 9:00:01'],
+        ['a', 'a', 'a 9:00', 'a 9:00:02'],
+        ['a', 'a', 'a 9:05', 'a 9:05:00'],
+      ]),
+    ).toEqual(['a 9:00:01', 'a 9:00:02', 'a 9:05']);
+    const more = T.suPedido.ademas(['3 kg de Sal', '1 kg de Ajo', 'x', 'y']);
+    expect(more).toBe('. Además 3 kg de Sal, 1 kg de Ajo y 2 más');
   });
 });
