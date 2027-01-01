@@ -76,6 +76,7 @@ def ctx(minute: float, device: UUID = DEVICE0) -> PushContext:
         CHECKED,
         device_id=device,
         proof_keys=KEYS,
+        pin_holders=frozenset(KEYS),  # TM-2264: who has a PIN on record here
         pin_sessions=[s for s in SESSIONS if s.device_id == device],
         staff={**STAFF, OTHER_MANAGER: ROLE_PERMISSIONS[Role.manager]},
         received_at=at(minute * 60),

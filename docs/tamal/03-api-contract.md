@@ -2162,7 +2162,8 @@ The details:
      "recuento-marcado"): a closer who holds `pos.reopen` may name herself in
      `close.authorized_by` (with her own PIN proof of the recount, as above) when the server's own
      staff records, as the push arrives, show no other active person of the location with a PIN
-     who holds `pos.reopen` (vectors: `self_approved`). It then stands like an approved one, and
+     on record (whether or not the server can open that person's key) who holds `pos.reopen`
+     (vectors: `self_approved`). It then stands like an approved one, and
      the corte prints "Recontado sin segundo gerente · <name>". Self-allowed otherwise (another
      such person exists, the closer may not reopen, or the server cannot tell who has a PIN), the
      pushed shift is `rejected` with code `needs_second_manager` before anything of it is stored:

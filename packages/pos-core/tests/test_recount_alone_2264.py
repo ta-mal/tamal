@@ -1,8 +1,8 @@
 """TM-2264 (proposed, recommended default "recuento-marcado", blind loop r152): a manager who is
 the only person at her location with a PIN who may reopen counts her own drawer again with her own
 PIN. The server decides that she is alone from its own staff records as the push arrives
-(`PushContext.staff` and the people with a PIN, `PushContext.proof_keys`), never from the tablet's
-word.
+(`PushContext.staff` and the people with a PIN on record, `PushContext.pin_holders`), never from
+the tablet's word.
 
 - Alone: her recount, allowed by herself (`authorized_by` is the closer) with the proof of her
   PIN, stands like one another manager allowed; the corte and Alertas name it.
@@ -41,12 +41,14 @@ from tamal_pos_core.shifts import standing_count
 
 def alone(minute: float) -> PushContext:
     """The server's records: no other manager with a PIN here (the cashier and waiter have PINs)."""
-    return replace(ctx(minute), proof_keys=PROOF_KEYS, staff=dict(STAFF))
+    return replace(
+        ctx(minute), proof_keys=PROOF_KEYS, pin_holders=frozenset(PROOF_KEYS), staff=dict(STAFF)
+    )
 
 
 def with_second_manager(minute: float) -> PushContext:
     """The same location with another manager who has a PIN."""
-    return ctx(minute)  # KEYS and the staff both hold OTHER_MANAGER
+    return ctx(minute)  # KEYS, the PIN holders and the staff all hold OTHER_MANAGER
 
 
 def own(by: UUID = MANAGER, **change: object) -> p.Shift:
@@ -72,8 +74,19 @@ def test_a_second_manager_with_a_pin_gets_the_self_recount_refused_before_it_is_
     gone = replace(
         with_second_manager(21),
         proof_keys={k: v for k, v in KEYS.items() if k != OTHER_MANAGER},
+        pin_holders=frozenset(KEYS) - {OTHER_MANAGER},
     )
     assert standing_count(merged(first, own(), gone)) == RECOUNTED
+
+
+def test_a_second_manager_whose_key_does_not_open_still_counts() -> None:
+    """The real server leaves out of the proof keys a person whose sealed PIN key it cannot open
+    (`ServerSecrets.proof_keys`); she still has a PIN on record, so the closer is not alone."""
+    unopened = replace(
+        with_second_manager(21), proof_keys={k: v for k, v in KEYS.items() if k != OTHER_MANAGER}
+    )
+    result = merge_shift(closed(MANAGER), own(), unopened)
+    assert result.result.code is PushRejection.needs_second_manager
 
 
 def test_a_second_manager_without_a_pin_does_not_count() -> None:
@@ -84,7 +97,11 @@ def test_a_second_manager_without_a_pin_does_not_count() -> None:
 
 def test_the_server_refuses_when_it_cannot_tell_who_has_a_pin() -> None:
     first = closed(MANAGER)
-    unknown = [replace(alone(21), proof_keys=UNCHECKED), replace(alone(21), staff=None)]
+    unknown = [
+        replace(alone(21), proof_keys=UNCHECKED),
+        replace(alone(21), pin_holders=None),
+        replace(alone(21), staff=None),
+    ]
     for context in unknown:
         assert merge_shift(first, own(), context).result.code is PushRejection.needs_second_manager
 

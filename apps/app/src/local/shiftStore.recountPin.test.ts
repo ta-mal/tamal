@@ -5,6 +5,7 @@ import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
 import { recountAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import { applySnapshot } from './apply';
+import { nextCashBatch, settleCash } from './cashOutbox';
 import { ANA, id, snapshotOf } from './fixtures.testing';
 import { firstCount } from './recountPin';
 import { createShiftCommands, readRecountBlock } from './shiftStore';
@@ -163,12 +164,35 @@ describe("the closer's recount needs another manager's PIN (#175)", () => {
     ).rejects.toMatchObject({ code: 'approver_not_allowed' });
   });
 
-  it('says in its own words that the server found a second manager and kept the first count', async () => {
-    const { db, closed } = await closedBy(MAYA);
-    await db.query(
-      `INSERT INTO shift_pending (shift_id, rev, queued_at, refused) VALUES (?, 2, 0, ?)`,
-      [closed.id, 'needs_second_manager: the closer allowed her own recount'],
-    );
+  it('puts the first count back when the server found a second manager, and says so in its own words', async () => {
+    // the tablet did not know Luis has a PIN; the server does, and refuses her own recount
+    const { as, db, closed, docOf } = await closedBy(MAYA, [
+      ANA,
+      BETO,
+      MAYA,
+      { ...LUIS, pin: null },
+    ]);
+    await as(MAYA).recount(closed.id, {
+      counted: AGAIN,
+      reason: REASON,
+      approval: { staffId: MAYA.id, keys: keysOf(), alone: true },
+    });
+    const batch = await nextCashBatch(db, closed.location_id, Date.now());
+    expect(batch?.sent.shifts.map((s) => s.id)).toEqual([closed.id]);
+    if (batch === null) return;
+    await settleCash(db, batch, [
+      {
+        entity: 'shift',
+        id: closed.id,
+        outcome: 'rejected',
+        code: 'needs_second_manager',
+        message: 'the closer allowed her own recount',
+      },
+    ]);
+    // the server stored nothing: the corte is the first count again, as the server holds it
+    const doc = await docOf();
+    expect(doc.close).toEqual(closed.close);
+    expect(doc.close?.counted_cash).toBe(50000);
     expect(await readRecountBlock(db, closed.id)).toBe('recount_refused_second');
   });
 

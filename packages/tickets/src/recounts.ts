@@ -54,6 +54,19 @@ export function recountedAlone(shift: Shift): ShiftClose[] {
   return recountsOf(shift).filter((c) => c.by === closer && c.authorized_by === c.by);
 }
 
+/**
+ * TM-2264: the server's standing recount (`Shift.recount`) when it is one of `recountedAlone`, and
+ * the count stands on it: no manager fixed the count and the shift is not held. What Alertas lists
+ * for the owner; a self-allowed recount that never stood (held, or one a manager's count replaced)
+ * is not. Null otherwise.
+ */
+export function standingAlone(shift: Shift): ShiftClose | null {
+  const stood = shift.recount?.close;
+  if (stood == null || shift.resolution?.counted_cash != null) return null;
+  if ((shift.flags ?? []).includes('sync_conflict')) return null;
+  return recountedAlone(shift).find((c) => sameClose(c, stood)) ?? null;
+}
+
 /** Who the corte names for the recounts: each one's person and who allowed it. */
 export function recountPeople(shift: Shift): string[] {
   return recountsOf(shift).flatMap((c) =>

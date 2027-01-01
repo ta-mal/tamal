@@ -59,6 +59,32 @@ describe('Alertas: recounts without a second manager (TM-2264)', () => {
     ]);
   });
 
+  it('leaves out a self-allowed recount the count does not stand on (held, fixed, or only received)', () => {
+    const stood = row('a', again(MARISOL));
+    const held: ClosedShift = { ...stood, shift: { ...stood.shift, flags: ['sync_conflict'] } };
+    const fixed: ClosedShift = {
+      ...stood,
+      shift: {
+        ...stood.shift,
+        resolution: {
+          by: LUPE,
+          at: '2027-01-01T10:00:00Z',
+          counted_cash: centavos(7000),
+          opening_float: centavos(10000),
+        },
+      },
+    };
+    const onlyReceived: ClosedShift = {
+      ...stood,
+      shift: {
+        ...stood.shift,
+        recount: null,
+        received: [{ device_id: 'd1', received_at: first.at, close: again(MARISOL) }],
+      },
+    };
+    expect(aloneRows([held, fixed, onlyReceived], new Map([[MARISOL, 'Marisol']]))).toEqual([]);
+  });
+
   it('names the cashier when the staff names cannot be read', () => {
     const [only] = aloneRows([row('a', again(MARISOL))], new Map());
     expect(only?.line).toBe('Recontado sin segundo gerente · Marisol');

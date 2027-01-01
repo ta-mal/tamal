@@ -25,6 +25,27 @@ import { askAgain, dropRefetchFrom, unpin, WAITING_SHIFTS } from './refetch';
  * then movements, so a movement of a shift in the same push is never "not here yet".
  */
 
+/**
+ * TM-2264: where a recount keeps the shift as it was before it (`local_state`), until the server
+ * answers it. A refusal `needs_second_manager` stored nothing, so the shift goes back to it: the
+ * corte shows the first count the server kept, never the refused recount.
+ */
+export const recountBeforeKey = (shiftId: string): string => `recount_before:${shiftId}`;
+const SECOND_MANAGER = 'needs_second_manager';
+
+/** The shift as it was before its recount, put back while the refused revision still waits. */
+const putBackBeforeRecount = (shiftId: string, rev: number): SqlStatement => ({
+  sql: `UPDATE pos_shift SET doc = (SELECT value FROM local_state WHERE key = ?)
+        WHERE id = ? AND EXISTS (SELECT 1 FROM local_state WHERE key = ?)
+          AND EXISTS (SELECT 1 FROM shift_pending WHERE shift_id = ? AND rev = ?)`,
+  params: [recountBeforeKey(shiftId), shiftId, recountBeforeKey(shiftId), shiftId, rev],
+});
+
+const forgetBeforeRecount = (shiftId: string): SqlStatement => ({
+  sql: `DELETE FROM local_state WHERE key = ?`,
+  params: [recountBeforeKey(shiftId)],
+});
+
 /** Contract 5.3: at most 50 shifts and 200 movements in a push. */
 export const MAX_SHIFTS_IN_A_PUSH = 50;
 export const MAX_MOVEMENTS_IN_A_PUSH = 200;
@@ -184,6 +205,8 @@ export async function settleCash(
                 params: [words, result.id, rev],
               },
               unpin(WAITING_SHIFTS, result.id, rev),
+              ...(result.code === SECOND_MANAGER ? [putBackBeforeRecount(result.id, rev)] : []),
+              forgetBeforeRecount(result.id),
             ]
           : [
               {
@@ -204,6 +227,7 @@ export async function settleCash(
                 sql: `DELETE FROM shift_pending WHERE shift_id = ? AND rev = ?`,
                 params: [result.id, rev],
               },
+              forgetBeforeRecount(result.id),
             ]
           : [
               // #1502: the flags the server gave it (an answer `unchanged` carries the stored

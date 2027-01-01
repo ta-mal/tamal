@@ -18,6 +18,7 @@ import {
   proveRecountAuthorization,
 } from '../pin/pinCrypto';
 import { closerOf, recountNeedsManager } from './recountPin';
+import { recountBeforeKey } from './cashOutbox';
 import { type Actor, PosError } from './orderDocs';
 import { readState, serially, writable } from './orderStore';
 import {
@@ -1013,7 +1014,15 @@ export function createShiftCommands(
         close: { ...close, authorized_by: approver.staffId, authorization_proof: proof },
       };
     }
-    await db.batch(saveShift(counted, now));
+    await db.batch([
+      // TM-2264: the shift as the server holds it (the recount waits on a confirmed close), put
+      // back if the server refuses the recount before storing it (`cashOutbox.settleCash`)
+      {
+        sql: `INSERT OR REPLACE INTO local_state (key, value) VALUES (?, ?)`,
+        params: [recountBeforeKey(shiftId), String(row?.doc)],
+      },
+      ...saveShift(counted, now),
+    ]);
     notifyWrite();
     return counted;
   }

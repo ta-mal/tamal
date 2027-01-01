@@ -90,13 +90,14 @@ def recount_approval(
 def alone_at_location(closer: UUID, ctx: PushContext) -> bool:
     """TM-2264: the server's records as the push arrives say `closer` is the only active person
     of the location with a PIN who may reopen: she may, she has a PIN, and nobody else who may
-    has one. `ctx.proof_keys` holds exactly the location's active people with a PIN (what a PIN
-    proof is checked against) and `ctx.staff` what each may do. Either unknown (`UNCHECKED`, or
-    no staff list): False, the safe side."""
-    staff, keys = ctx.staff, ctx.proof_keys
-    if staff is None or not isinstance(keys, Mapping):
+    has one. `ctx.pin_holders` is the location's active people with a PIN on record, read from
+    the server's own rows, never from the keys it could open (a person whose key does not open
+    still counts), and `ctx.staff` what each may do. Any of them unknown (no PIN holders, no
+    staff list, or proofs `UNCHECKED`): False, the safe side."""
+    staff, holders = ctx.staff, ctx.pin_holders
+    if staff is None or holders is None or not isinstance(ctx.proof_keys, Mapping):
         return False
-    reopeners = {who for who in keys if _reopens(staff.get(who, ()))}
+    reopeners = {who for who in holders if _reopens(staff.get(who, ()))}
     return reopeners == {closer}
 
 
