@@ -1525,6 +1525,13 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    the lines still add up to the order. A discount for one check of a split is simply a line
    discount on its lines. "Earlier" is the order every merged document has: by `created_at`,
    then by `id` (section 5). A device must keep its lines in that order before it computes.
+   Since TM-2111 (proposed, recommended default "tope-descuento", waiter loop r118) a percent
+   with a `cap` (`Discount.cap`, centavos) takes the percent rounded half up once, then at most
+   the cap: `min(base, round(base x percent / 100), cap)`. A tablet sets it when a manager's PIN
+   allows a percent off the whole order: the percent of this base when the PIN was typed, the
+   pesos the PIN sheet showed. So a dish rung later never takes the discount past it, a dish taken
+   off lowers it under it, and a new PIN gives a new cap (vectors `percent_capped`,
+   `percent_under_cap`).
 6. **Line net** = gross - discounts. A line that does not count has net 0, no discount and
    no tax, and keeps its gross for the trail. A line counts unless it was voided (`void`) or
    another line replaced it (`superseded_by`, section 5.1 rule 10). Wherever these rules say
@@ -1703,7 +1710,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.166.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.166.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. Since TM-2184 (proposed): a line whose discount was ever written (it has one, or a clock) that charges the same as the line its `replaces_line_id` names (same `menu_item_id`, `qty` and gross) takes that line's `discount` and its clock when that clock is later, so a removal or a new discount on an old version reaches a carried one (section 5.7). |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -2399,6 +2406,15 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   to be stamped later than it (strict). A late event ends `permission_missing`,
   `identity_unverified` stays), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
+  Since TM-2111 (proposed, recommended default "tope-descuento") a percent on the whole order
+  that rests on a manager's PIN (`by` does not hold `pos.discount`) and has no `cap` (an older
+  tablet) is held too when it takes more now than it took on the dishes that counted at its `at`
+  (rung at or before it, not taken off or replaced by then; a dish whose own discount changed
+  after it counts as nothing then, so a dish discount added after the PIN holds the order too,
+  #2128): the PIN covered only those
+  (`tamal_pos_core.discount_cap`). A new PIN (a later `at`), or taking dishes off, ends the hold.
+  A capped percent never grows past its cap (section 4 rule 5): a device whose amounts took more
+  is stored and flagged `totals_mismatch`, never refused.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer; since v0.241.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
   at $0.00 with no payment), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
@@ -3635,7 +3651,9 @@ note, so a courtesy's reason cannot be edited after the proof. The message is
 discount's `at`, its `kind`, its value, its `reason_code` and its note (`discount_authorization_message`):
 a percent in its shortest form (`5.0000` is `5`, `012.50` is `12.5`), an amount in whole centavos, `-` for
 a courtesy (since v0.181.0, #1744, a courtesy with `qty` signs its `qty` as a whole number, `1`, so a proof
-for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
+for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`; since TM-2111,
+proposed, a percent with a `cap` signs `<percent>/<cap>`, the cap in whole centavos, `50/4500`, so a
+proof for $45.00 allows neither $150.00 nor no cap); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
 for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged
@@ -3656,6 +3674,16 @@ and the discount's `at` (the tablet gives the same kind, value, reason and note 
 line's `created_at`, with the manager's PIN). One that kept the old proof is `identity_unverified`, one
 with no authorizer from a person without `pos.discount` is `permission_missing`; stored, never refused.
 No `discount_removed` event is written: the old version keeps its discount, the new one the re-approval.
+Since TM-2184 (proposed, recommended default): a carried discount keeps the clock it had
+(`changed_at.discount`), so a device that had not heard of the change and takes the discount off
+the old version, or gives it another one with a manager's proof, with a later clock, wins: the
+server gives the version that counts the old version's discount and clock (section 5's table),
+whichever arrives first. This holds for a version whose discount was ever written (it has one,
+or a clock); one made with none and never given one stays so. A line discount the merge did not
+keep (it lost to its source's later one, or a copy pushed again lost to the server's later clock)
+is no act and raises nothing, and a carry is read from the versions as merged, so a version whose
+discount lost proves nothing for one built on it; the old version's `discount_removed` is the
+trail of the new one's removal too (#920).
 
 A discount or courtesy that is gone from the merged order, while the server held it, with no
 `discount_removed` event of that line (of the order, for the order's) whose `at` equals the removal's own

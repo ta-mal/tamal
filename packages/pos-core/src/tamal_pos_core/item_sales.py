@@ -151,6 +151,8 @@ def items_by_refund_date(closed: Iterable[Order], refunds: Iterable[DayRefund]) 
         r = parts[0]
         given = sum(part.amount for part in parts)
         # No reliable attribution if over the rule or only some parts fall in the range.
+        # TODO: #1785 one over only because it names a unit a courtesy freed (#1750) took its
+        # paid units (`ledger.done`, as `tablet_items` counts them); here they stay sold.
         if r.refund.over or given != r.refund.computed:
             unassigned += given
             continue
