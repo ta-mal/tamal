@@ -351,7 +351,8 @@ def _remember_category(body: c.MenuCategoryCreate) -> c.MenuCategory:
 
 
 def _may_write_categories(auth: HTTPAuthorizationCredentials | None) -> None:
-    """TM-1934, as the real API: a category is written only with `catalog.write`."""
+    """TM-1934, as the real API: a category (TM-2116: and a station) is written only with
+    `catalog.write`."""
     if P.catalog_write not in me_of(auth.credentials if auth else "").permissions:
         raise forbidden()
 
@@ -675,9 +676,12 @@ crud(
     resource=c.Station,
     create=c.StationCreate,
     update=c.StationUpdate,
-    items=lambda: demo.STATIONS,
+    items=STATE.stations,
+    changed=STATE.keep_screen_setting,
     read=P.catalog_read,
     write=P.catalog_write,
     what_es="station",
     build=lambda b: c.Station(id=uuid4(), version=1, **b.model_dump()),
+    # TM-2116: "Recibe en pantalla" is a station setting; as the real API, only `catalog.write`.
+    guard=_may_write_categories,
 )

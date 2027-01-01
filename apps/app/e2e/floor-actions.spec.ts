@@ -353,6 +353,10 @@ test.describe('table actions from Mesas: the other ways in (#1242)', () => {
     await join.getByRole('button', { name: new RegExp(`Mesa ${first}`) }).click();
     await join.getByRole('button', { name: `Unir con Mesa ${first}` }).click();
     await expect(join).toHaveCount(0);
+    // TM-2197: the floor says it too, and a join has no Deshacer.
+    await expect(page.getByTestId('floor-toast')).toHaveText(
+      `Mesa ${second} pasó a Mesa ${first}. Unir no se puede deshacer.`,
+    );
     await expect(tile(page, second)).toContainText(`Unida a Mesa ${first}`);
     await expect(tile(page, first)).toContainText('$80.00');
   });

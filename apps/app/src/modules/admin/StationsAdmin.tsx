@@ -173,6 +173,7 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
   } = useServerData<Station[]>(() => api.listAll('listStations'), api, onExpired, T.loadError);
   const focusBack = useFocusReturn(asking, root);
   useFocusKept(panel === null ? null : panel === 'new' ? 'new' : `edit-${panel.id}`, root);
+  const { busy: toggling, write } = useWrite(onExpired, reload);
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
 
@@ -192,6 +193,25 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
     setNote({ text, tone: 'error' });
     setPanel(null);
     setAsking(null);
+  };
+
+  // TM-2116: "Recibe en pantalla", one tap in the row; the server checks `catalog.write`.
+  const screen = async (station: Station, on: boolean) => {
+    setNote(null);
+    const failed = await write(async () => {
+      const saved = await api.call('updateStation', {
+        path: { id: station.id },
+        body: { receives_on_screen: on, version: station.version },
+      });
+      change((rows) => replaceRow(rows, saved));
+      toast.success(
+        saved.receives_on_screen ? T.onScreenOn(saved.name) : T.onScreenOff(saved.name),
+      );
+    });
+    if (failed === null) return;
+    if (isGone(failed)) gone(failed.text);
+    else if (failed.lost) unknown();
+    else setNote({ text: failed.text, tone: 'error' });
   };
 
   const archive = async (station: Station) => {
@@ -244,7 +264,24 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
             <li key={s.id} className="tablet-row">
               <div className="tablet-what">
                 <p className="tablet-name">{s.name}</p>
-                <p className="tablet-meta">{T.kinds[s.kind]}</p>
+                <p className="tablet-meta">
+                  {s.receives_on_screen === true
+                    ? `${T.kinds[s.kind]} · ${T.onScreen}`
+                    : T.kinds[s.kind]}
+                </p>
+                <label className="admin-check">
+                  <input
+                    type="checkbox"
+                    checked={s.receives_on_screen === true}
+                    disabled={toggling || archiving}
+                    aria-describedby={`screen-help-${s.id}`}
+                    onChange={(e) => void screen(s, e.target.checked)}
+                  />
+                  {T.onScreen}
+                </label>
+                <p className="hint" id={`screen-help-${s.id}`}>
+                  {T.onScreenHelp}
+                </p>
               </div>
               {asking === s.id ? (
                 <AskWrite

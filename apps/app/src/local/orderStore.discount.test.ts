@@ -218,7 +218,8 @@ describe('discounts and courtesies (#169)', () => {
       'order_discount',
       order.id,
       Date.parse(after.discount?.at ?? ''),
-      { kind: 'percent', percent: '10', reasonCode: 'promo', note: null },
+      // TM-2111: a whole-bill percent a manager allows signs its cap, 10 % of $120.00
+      { kind: 'percent', percent: '10', cap: 1200, reasonCode: 'promo', note: null },
     );
     expect(after.discount?.authorization_proof).toBe(await hmac(secret, message));
     expect(after.changed_at?.discount).toBeTruthy();
@@ -240,6 +241,7 @@ describe('discounts and courtesies (#169)', () => {
       discountAuthorizationMessage(MANAGER, who.deviceId, 'order_discount', order.id, at, {
         kind: 'percent',
         percent: '10',
+        cap: 1200, // TM-2111
         reasonCode: 'promo',
         note,
       });

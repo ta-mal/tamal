@@ -462,6 +462,15 @@ class Station(Model):
     name: Name
     kind: StationKind
     is_active: bool = True
+    receives_on_screen: bool = Field(
+        default=False,
+        description='TM-2116 (proposed, recommended default "recibe-en-pantalla"): the station '
+        'reads its tickets on a Cocina screen ("Recibe en pantalla"). A send to it with no '
+        "printer on the tablet counts as reached while a Cocina screen showing this station was "
+        "seen by the server less than 2 minutes ago (`PullResponse.station_screens`, server "
+        "time) and the tablet is online; otherwise the waiter keeps #1130's warning. Off by "
+        "default. Changed with `PATCH /v1/stations/{id}`, which needs `catalog.write`.",
+    )
     version: int
 
 
@@ -475,4 +484,7 @@ class StationUpdate(Model):
     name: Name | None = None
     kind: StationKind | None = None
     is_active: bool | None = None
+    receives_on_screen: bool | None = Field(
+        default=None, description='TM-2116: "Recibe en pantalla" on or off.'
+    )
     version: int | None = None
