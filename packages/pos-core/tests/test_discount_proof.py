@@ -226,3 +226,24 @@ def test_a_note_the_server_masks_still_checks_against_what_the_manager_signed() 
     asked = with_text(given("5"), note="tarjeta 4111 1111 1111 1111")
     found = flags("line_discount", proven(asked, "line_discount", LINE_ID))
     assert SyncFlag.identity_unverified not in found
+
+
+# TM-2111 (proposed): the proof of a whole-bill percent signs its cap in pesos --------------------
+
+
+def capped(cap: int | None) -> p.Discount:
+    return p.Discount.model_validate({**given("50").model_dump(), "cap": cap})
+
+
+def test_a_proof_for_a_capped_percent_goes_through_clean() -> None:
+    assert flags("order_discount", proven(capped(4500), "order_discount", ORDER_ID)) == []
+
+
+def test_a_proof_for_a_cap_of_45_pesos_does_not_allow_150() -> None:
+    wider = proven(capped(15000), "order_discount", ORDER_ID, allowed=capped(4500))
+    assert flags("order_discount", wider) == [SyncFlag.identity_unverified]
+
+
+def test_a_proof_for_a_cap_does_not_allow_dropping_it() -> None:
+    loose = proven(capped(None), "order_discount", ORDER_ID, allowed=capped(4500))
+    assert flags("order_discount", loose) == [SyncFlag.identity_unverified]
