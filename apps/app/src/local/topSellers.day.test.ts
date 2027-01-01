@@ -1,9 +1,9 @@
-import type { Order } from '@tamal/api-client';
+import type { MenuItem, Order } from '@tamal/api-client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { applySnapshot } from './apply';
-import { GRINGA, id, LOCATION_ID, order, PASTOR, snapshotOf } from './fixtures.testing';
+import { AGUA, GRINGA, id, item, LOCATION_ID, order, PASTOR, snapshotOf } from './fixtures.testing';
 import { noteServerTime, resetServerClock } from './serverClock';
 import { readTopSellersOfDay } from './topSellers';
 
@@ -41,10 +41,32 @@ function sold(n: number, lines: { item: { id: string }; qty: string; at: string 
   } as unknown as Order;
 }
 
-async function tablet(orders: Order[]) {
+/** Every dish the orders sold is on the tablet's menu; `archived` ones are not active. */
+async function tablet(orders: Order[], archived: string[] = []) {
   const db = openTestDb();
   await migrate(db);
-  await applySnapshot(db, snapshotOf({ open_orders: [], shift_orders: orders }));
+  const known = new Set([PASTOR.id, GRINGA.id, AGUA.id]);
+  const extra: MenuItem[] = [];
+  for (const o of orders) {
+    for (const line of o.lines ?? []) {
+      if (known.has(line.menu_item_id)) continue;
+      known.add(line.menu_item_id);
+      extra.push({
+        ...item(0, `Plato ${String(extra.length)}`, 1000),
+        id: line.menu_item_id,
+        sort_order: 100 + extra.length,
+        is_active: !archived.includes(line.menu_item_id),
+      });
+    }
+  }
+  await applySnapshot(
+    db,
+    snapshotOf({
+      open_orders: [],
+      shift_orders: orders,
+      menu_items: [PASTOR, GRINGA, AGUA, ...extra],
+    }),
+  );
   return db;
 }
 
@@ -114,6 +136,41 @@ describe('Lo más pedido keeps its order through the business day (#1770)', () =
     const got = await readTopSellersOfDay(db, NOW);
     expect(got.slice(0, 12)).toEqual([...ranked.slice(0, 11).map((i) => i.id), SPECIAL.id]);
     expect(got.slice(12)).toEqual(ranked.slice(11).map((i) => i.id));
+  });
+
+  it('a dish ranked past the 40 the tab reads is not new today (TM-2248)', async () => {
+    const many = Array.from({ length: 50 }, (_, n) => ({ id: id(1000 + n) }));
+    const db = await tablet([
+      sold(
+        613,
+        many.map((item, n) => ({ item, qty: String(100 - n), at: YESTERDAY })),
+      ),
+      // rank 45 of the 14 days sells today: it has a history, so it is not pushed up as new
+      sold(614, [{ item: many[44] ?? SPECIAL, qty: '9', at: THIS_MORNING }]),
+    ]);
+    const got = await readTopSellersOfDay(db, NOW);
+    expect(got.slice(0, 12)).toEqual(many.slice(0, 12).map((i) => i.id));
+  });
+
+  it('an archived dish does not take one of the three new places (TM-2248)', async () => {
+    const olds = Array.from({ length: 12 }, (_, n) => ({ id: id(700 + n) }));
+    const gone = [1, 2, 3].map((n) => ({ id: id(960 + n) }));
+    const db = await tablet(
+      [
+        sold(
+          615,
+          olds.map((item, n) => ({ item, qty: String(20 - n), at: YESTERDAY })),
+        ),
+        sold(616, [
+          ...gone.map((item, n) => ({ item, qty: String(9 - n), at: THIS_MORNING })),
+          { item: SPECIAL, qty: '1', at: THIS_MORNING },
+        ]),
+      ],
+      gone.map((g) => g.id),
+    );
+    const got = await readTopSellersOfDay(db, NOW);
+    // only the special is new and on the menu: it takes the 12th place, behind 11 ranked dishes
+    expect(got.slice(9, 12)).toEqual([olds[9]?.id, olds[10]?.id, SPECIAL.id]);
   });
 
   it("a location's first day ranks what it has sold today", async () => {
