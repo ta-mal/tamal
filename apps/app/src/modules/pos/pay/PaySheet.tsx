@@ -29,12 +29,14 @@ import { clearUndo, offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
 import { appOfOrder, appReference, firstForm, followName, pickApp } from './appPay';
 import {
+  type CheckDue,
   type Draft,
   type Form,
+  isGuestShare,
+  presetTip,
   readDraft,
   switchMethod,
   takesNoTip,
-  tipOf,
   totalDue,
 } from './draft';
 import { terminalsInUse } from './terminals';
@@ -509,7 +511,16 @@ function PayForm({
     setForm((before) => ({ ...before, ...patch }));
     setError(null);
   };
-  const checkDue = { due: check.totals.due, total: check.totals.total, tipped: check.totals.tip };
+  // #2259: the amounts that are one guest's share tip that share; any other amount tips the percent
+  // of the whole bill, minus the tips already taken (`presetTip`).
+  const shares = divideChips(order.guests).map((parts) => firstShare(check.totals.due, parts));
+  if (memory !== null) shares.push(memory.next);
+  const checkDue: CheckDue = {
+    due: check.totals.due,
+    total: check.totals.total,
+    tipped: check.totals.tip,
+    shares,
+  };
   const offered = terminalsInUse(terminalList ?? [], order.business_date);
   const inUse = terminalList === null ? null : offered.map((t) => t.id);
   const draft = readDraft(form, checkDue, inUse);
@@ -521,9 +532,13 @@ function PayForm({
         ? T.referenceBad[form.method]
         : T.problems[draft.problem];
   const amount = parsePesos(form.amountText);
-  // What a tip preset is a percent of: what is being charged now (all that is due if unclear).
+  // What is being charged now (all that is due if unclear): a share tips itself, else the bill.
   const chargedNow =
     amount !== null && amount >= 1 && amount <= check.totals.due ? amount : check.totals.due;
+  // #2259: the chips are of the whole bill while this payment is not all of it: said under them.
+  const tipOfWhole =
+    !isGuestShare(chargedNow, checkDue) &&
+    (chargedNow !== check.totals.total || check.totals.tip > 0);
   // The bills follow what is charged (amount plus tip), also while the cash typed is too short.
   const charge = readDraft({ ...form, tenderedText: '' }, checkDue, inUse);
   const need = charge.ok ? charge.charged : (amount ?? 0);
@@ -931,7 +946,7 @@ function PayForm({
                   }}
                 >
                   {`${Number(percent)}%`}
-                  <small>{formatCentavos(tipOf(percent, chargedNow))}</small>
+                  <small>{formatCentavos(presetTip(percent, chargedNow, checkDue))}</small>
                 </button>
               ))}
               <button
@@ -945,6 +960,16 @@ function PayForm({
                 {T.otherTip}
               </button>
             </div>
+            {/* #2259 ("propina-total"): the printed Cuenta and the chips agree on the same "15%". */}
+            {tipOfWhole && (
+              <p className="pos-pay-tip-base" data-testid="tip-base">
+                {T.tipBase(
+                  presets.includes(form.tip) ? `${Number(form.tip)}%` : null,
+                  formatCentavos(check.totals.total),
+                  check.totals.tip > 0 ? formatCentavos(check.totals.tip) : null,
+                )}
+              </p>
+            )}
             {/* #1610: a tip in the total is said in words before the cashier charges it. */}
             {draft.ok && draft.input.tip > 0 && (
               <p className="pos-pay-sum" data-testid="pay-sum">

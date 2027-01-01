@@ -72,6 +72,11 @@ export interface CheckDue {
   due: number;
   /** The tips already on the check: with this one they stay within `total`. 0 when left out. */
   tipped?: number;
+  /**
+   * #2259: the amounts that are one guest's share ("Entre N" on what is due, or the share a split
+   * already taken leaves next): a preset on one of them tips that share only. Empty when left out.
+   */
+  shares?: readonly number[];
 }
 
 export type Problem =
@@ -96,14 +101,31 @@ export type Draft =
     }
   | { ok: false; problem: Problem; missing?: number };
 
-/**
- * The tip a preset percent gives on what is charged now (`@tamal/money`, rule 16). Paying the
- * whole check, that is the check's total; in parts, each part carries its own share, so the
- * percent is never added twice.
- */
+/** That percent of `amount`, rounded half up once (`@tamal/money`, rule 16). */
 export function tipOf(percent: string, amount: number): number {
   const [only] = tipSuggestions(amount as Centavos, [percent as DecimalString]);
   return only?.amount ?? 0;
+}
+
+/** Whether `amount` is one guest's share of the check (`CheckDue.shares`). */
+export function isGuestShare(amount: number, check: CheckDue): boolean {
+  return check.shares?.includes(amount) === true;
+}
+
+/**
+ * #2259 ("propina-total", ERMO 2027-01-01): the tip a preset adds when `amount` is charged. The
+ * percent is of the whole check's total, as the printed Cuenta says it, minus the tips already
+ * taken on the check, never below 0: after $100.00 paid in cash on $260.00, 15 % adds $39.00 to
+ * the rest, and parts of a bill never add the percent twice. Rounded once (the percent of the
+ * total), then the tips taken come off exactly. An "Entre N" share tips its own share instead.
+ */
+export function presetTip(percent: string, amount: number, check: CheckDue): number {
+  if (isGuestShare(amount, check)) return tipOf(percent, amount);
+  const left = cashDifference(
+    tipOf(percent, check.total) as Centavos,
+    (check.tipped ?? 0) as Centavos,
+  );
+  return left > 0 ? left : 0;
 }
 
 /** What the checks still owe together: dues of 0 or less are left out, and the sum stops at the cap. */
@@ -130,7 +152,7 @@ export function readDraft(
     if (typed === null) return { ok: false, problem: 'tip_bad' };
     tip = typed;
   } else if (form.tip !== 'none') {
-    tip = tipOf(form.tip, amount);
+    tip = presetTip(form.tip, amount, check);
   }
   // No tip is never over the cap, whatever the check's total has become since. A tip that would
   // take the tips past the money limit is over too (#999): refused here, never thrown.

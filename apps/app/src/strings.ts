@@ -1763,6 +1763,11 @@ export const S = {
       tipIncluded: (tip: string) => `Incluye propina ${tip}`,
       sumWithTip: (bill: string, tip: string, total: string) =>
         `Cuenta ${bill} + Propina ${tip} = ${total}`,
+      // DECISION (ERMO's choice "propina-total", 2027-01-01, TM-2259; the wording is proposed):
+      // once this payment is not the whole bill, the tip chips are a percent of the whole bill
+      // minus the tips already taken, and a line under them says so.
+      tipBase: (percent: string | null, bill: string, tipped: string | null) =>
+        `${percent ?? 'Porcentajes'} de la cuenta completa (${bill})${tipped === null ? '' : `, menos la propina ya cobrada (${tipped})`}`,
       // DECISION (proposed, recommended default, 2026-12-26, #1610): Cobrar on Tarjeta only writes
       // down what the terminal took.
       cardFirst: 'Cobra primero en la terminal. Aquí solo se anota el pago.',
