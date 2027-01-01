@@ -9,7 +9,7 @@ import {
   pairByLink,
   tapDish,
 } from './helpers';
-import { navigation } from './shell-helpers';
+import { navigation, openPlace } from './shell-helpers';
 import { addWaiter, giveUp, makeDish, OWNER, ownTeam } from './team';
 
 /**
@@ -89,20 +89,6 @@ async function fits(page: Page, where: string): Promise<void> {
   ).toBeLessThanOrEqual(inner);
 }
 
-/** A place of the navigation: on a phone the bar holds only some, the rest are behind "Más". */
-async function goTo(page: Page, place: string, phone: boolean): Promise<void> {
-  const bar = navigation(page);
-  if (phone && place !== 'Mesas') {
-    await bar.getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: new RegExp(`^${place}`) })
-      .click();
-    return;
-  }
-  await bar.getByRole('button', { name: place, exact: true }).click();
-}
-
 interface Seated {
   name: string;
   pin: string;
@@ -165,10 +151,9 @@ test('six waiters on the strip and a long category list never widen the page', a
     await expect(strip.getByTestId('waiter-chip')).toHaveCount(6, { timeout: 30_000 });
 
     for (const size of [TABLET, PHONE]) {
-      const phone = size === PHONE;
       const at = `${String(size.width)}x${String(size.height)}`;
       await page.setViewportSize(size);
-      await goTo(page, 'Mesas', phone);
+      await openPlace(page, 'Mesas');
       await floorDrawn(page);
       await fits(page, `Mesas at ${at}`);
 
@@ -180,17 +165,17 @@ test('six waiters on the strip and a long category list never widen the page', a
       await leaveOrder(page);
       await floorDrawn(page);
 
-      await goTo(page, 'Cocina', phone);
+      await openPlace(page, 'Cocina');
       await expect(page.getByTestId('cocina')).toBeVisible();
       await fits(page, `Cocina at ${at}`);
-      await goTo(page, 'Mesas', phone);
+      await openPlace(page, 'Mesas');
       await floorDrawn(page);
     }
 
     // On the phone "Más" opens whole inside the screen and "Ventas de hoy" loads.
     await page.setViewportSize(PHONE);
     await navigation(page).getByRole('button', { name: 'Más' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Más secciones' });
+    const sheet = page.getByRole('dialog', { name: 'Más' });
     await expect(sheet).toBeVisible();
     await expect
       .poll(async () => {

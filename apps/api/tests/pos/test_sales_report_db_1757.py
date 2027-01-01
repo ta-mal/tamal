@@ -18,6 +18,7 @@ from push_rig import T0, Rig, at
 from route_rig import auth, seal_pins
 from sales_rig import edited
 from shift_rig import a_shift
+from test_qr_hold_repush_db import knows_qr  # noqa: F401 (fixture)
 
 from mermia_api.v1 import sales_report as route
 from tamal_contracts import pos as p
@@ -153,12 +154,13 @@ def test_today_is_the_server_s_business_day_not_the_tablet_s_date(
         assert [(r.key, r.net_sales) for r in asked.rows] == [(f"{next_day}T05:00", 4000)]
 
 
-def test_a_cashier_or_a_waiter_is_refused_and_reads_no_figure(pins: Pins) -> None:
+@pytest.mark.parametrize("group", ["staff", "payment_method"])
+def test_a_cashier_or_a_waiter_is_refused_and_reads_no_figure(pins: Pins, group: str) -> None:
     for role in ("cashier", "waiter", "kitchen"):
         person = pins.rig.person(role)
         seal_pins(pins.rig)
         token = pins.staff_token(pins.session(who=person))
-        answer = pins.api.get(PATH, params={"group_by": "staff"}, headers=auth(token))
+        answer = pins.api.get(PATH, params={"group_by": group}, headers=auth(token))
         assert error(answer) == (403, "forbidden"), role
         assert "net_sales" not in answer.text
     with account(pins, "cashier") as bearer:
@@ -166,14 +168,15 @@ def test_a_cashier_or_a_waiter_is_refused_and_reads_no_figure(pins: Pins) -> Non
         assert error(answer) == (403, "forbidden")
 
 
-def test_an_account_names_its_location_and_sees_only_its_own(pins: Pins) -> None:
+@pytest.mark.parametrize("group", ["hour", "payment_method"])
+def test_an_account_names_its_location_and_sees_only_its_own(pins: Pins, group: str) -> None:
     with account(pins, "owner") as bearer:
-        many = pins.api.get(PATH, params={"group_by": "hour"}, headers=bearer)
+        many = pins.api.get(PATH, params={"group_by": group}, headers=bearer)
         assert error(many) == (422, "validation_error")
-        here = {"group_by": "hour", "location_id": str(pins.rig.here)}
+        here = {"group_by": group, "location_id": str(pins.rig.here)}
         assert pins.api.get(PATH, params=here, headers=bearer).status_code == 200
     token = pins.staff_token(pins.session())
-    there = {"group_by": "hour", "location_id": str(pins.rig.there)}
+    there = {"group_by": group, "location_id": str(pins.rig.there)}
     assert error(pins.api.get(PATH, params=there, headers=auth(token))) == (404, "not_found")
 
 
@@ -183,7 +186,56 @@ def test_one_date_alone_a_long_range_or_another_grouping_is_refused(pins: Pins) 
         {"group_by": "hour", "start": "2026-12-01"},
         {"group_by": "hour", "start": "2026-12-01", "end": "2026-12-08"},
         {"group_by": "hour", "start": "2026-12-02", "end": "2026-12-01"},
+        {"group_by": "payment_method", "start": "2026-12-01", "end": "2026-12-08"},
         {"group_by": "category"},  # #1859: `item` is answered now
     ):
         answer = pins.api.get(PATH, params=query, headers=auth(token))
         assert error(answer) == (422, "validation_error"), query
+
+
+def test_cash_tip_change_reversal_and_open_bill_by_method(rig: Rig, db_url: str) -> None:
+    day = str(_day(rig))
+    ana, cashier = rig.person("waiter"), rig.person("cashier")
+    till = rig.device()
+    shift = a_shift(till, rig.here, cashier, closed=False)
+    a = _sold(rig, till, ana, cashier, shift.id, 18000, minute=0, tip=2000)
+    cash = a.payments[0].model_copy(
+        update={"method": p.PaymentMethod.cash, "tendered": 50000, "change": 30000}
+    )
+    b = _sold(rig, till, ana, cashier, shift.id, 5500, minute=30, tip=500)
+    reversal = p.PaymentReversal(at=at(52), by=rig.person("manager"), reason_code="wrong_method")
+    gone = b.payments[0].model_copy(update={"reversal": reversal})
+    c = _sold(rig, till, ana, cashier, shift.id, 8200, minute=60, tip=300)
+    partial = c.payments[0].model_copy(update={"amount": 4000})
+    orders = [
+        edited(a, payments=[cash]),
+        edited(b, payments=[gone], updated_at=at(52)),
+        edited(c, status=p.OrderStatus.open, closed_at=None, payments=[partial]),
+    ]
+    _push(rig, till, orders, [shift])
+    with pin_rig(rig, db_url) as pins:
+        token = pins.staff_token(pins.session())
+        report = _report(pins, token, group_by="payment_method", start=day, end=day)
+        assert [(r.key, r.net_sales, r.tips, r.tickets) for r in report.rows] == [
+            ("cash", 18000, 2000, 1),
+            ("card", 0, 300, 0),
+            ("unpaid", 5500, 0, 1),
+        ]
+        assert (report.total.net_sales, report.total.tips, report.total.tickets) == (23500, 2300, 2)
+
+
+@pytest.mark.usefixtures("knows_qr")
+def test_qr_in_review_leaves_the_closed_sale_unpaid(rig: Rig, db_url: str) -> None:
+    day = str(_day(rig))
+    ana, cashier = rig.person("waiter"), rig.person("cashier")
+    till = rig.device()
+    shift = a_shift(till, rig.here, cashier, closed=False)
+    bill = _sold(rig, till, ana, cashier, shift.id, 12000, minute=0, tip=500)
+    qr = bill.payments[0].model_copy(
+        update={"method": p.PaymentMethod.qr, "reference": "pi_forged"}
+    )
+    _push(rig, till, [edited(bill, payments=[qr])], [shift])
+    with pin_rig(rig, db_url) as pins:
+        token = pins.staff_token(pins.session())
+        report = _report(pins, token, group_by="payment_method", start=day, end=day)
+        assert [(r.key, r.net_sales, r.tips) for r in report.rows] == [("unpaid", 12000, 0)]

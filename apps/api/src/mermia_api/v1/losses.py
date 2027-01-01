@@ -90,8 +90,9 @@ with b as materialized (
     m.created_at, i.id as ingredient_id, i.name, i.base_unit::text, sum(m.qty_delta) as qty,
     sum(m.value)::bigint as paid
   from public.purchase_doc d
+  join public.purchase_line l on l.tenant_id = d.tenant_id and l.purchase_doc_id = d.id
   join public.stock_movement m on m.tenant_id = d.tenant_id and m.source_type = 'purchase'
-    and m.source_id = d.id and m.kind = 'purchase' and m.value > 0
+    and m.source_line_id = l.id and m.kind = 'purchase' and m.value > 0
   join public.ingredient i on i.tenant_id = m.tenant_id and i.id = m.ingredient_id
   where d.tenant_id = %(tenant)s and d.status = 'confirmed' and d.reverses_purchase_id is null
     and d.document_date >= %(start)s

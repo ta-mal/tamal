@@ -35,6 +35,7 @@ def _left_by(voided: OrderLine, each: OrderLine) -> bool:
     )
 
 
+# `_BY_DAY` (apps/api, v1/sales_report.py) repeats this rule in SQL: change both.
 def remainder_of(lines: Sequence[OrderLine], voided: OrderLine) -> OrderLine | None:
     """The line a partial void left in place of `voided`, or None. #1831 review: one to one and
     never back: the only line so shaped, made after `voided` (so two lines are never each other's),
