@@ -46,7 +46,6 @@ from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.recount_pin import recount_people
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.table_cash import CROSS_HELD_BY
-from tamal_pos_core.tip_payout import is_tip_payout
 
 log = logging.getLogger(__name__)
 
@@ -446,12 +445,10 @@ def read_shift_report(
         m for text in row[16] if (m := _parsed(CashMovement, "payout of " + str(row[0]), text))
     ]
     people = {shift.opened_by, *(m.created_by for m in movements)}
-    # #1592: the waiter of each payout, so a tip paid and then reversed is listed by her name
-    people |= {
-        m.from_staff_id
-        for m in [*movements, *payouts]
-        if is_tip_payout(m) and m.from_staff_id is not None
-    }
+    # #1592: the waiter of each payout, so a tip paid and then reversed is listed by her name;
+    # #2063: and of each receipt and write-off of her cash, and who took cash at the table
+    people |= {m.from_staff_id for m in [*movements, *payouts] if m.from_staff_id is not None}
+    people |= {pay.created_by for o in orders for pay in o.payments if pay.at_table}
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     people |= {z.opened_by for z in others}  # the other side of a moved sale (#383)
     # who gave and who allowed each courtesy (#847) and each other discount (#1800) the corte lists

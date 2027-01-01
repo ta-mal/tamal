@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, type Route, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Nuevo gasto with a receipt photo (#1116) against the mock API. The mock keeps no memory, so the
@@ -58,19 +58,8 @@ const ONE_PIXEL = Buffer.from(
 
 async function openExpenses(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
-  const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
-  if ((await sections.count()) > 0)
-    await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
-  else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await openPlace(page, 'Finanzas');
+  await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
 }
 

@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { pickPeriod } from './finance-helpers';
 import { expect, type Page, test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { signInDemo, openPlace } from './shell-helpers';
 
 /**
  * Finanzas › Resumen › Dinero perdido (#210), against the mock API, which adds it up from its own
@@ -19,25 +19,13 @@ test.beforeEach(async ({ page }) => {
 
 async function openFinance(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const more = navigation(page).getByRole('button', { name: 'Más' });
-  if (await more.isVisible()) {
-    await more.click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  } else await navigation(page).getByRole('button', { name: 'Finanzas', exact: true }).click();
+  await openPlace(page, 'Finanzas');
   await expect(card(page)).toBeVisible();
 }
 
 async function pickDates(page: Page, from: string, to: string): Promise<void> {
-  await page.getByRole('button', { name: /^Ver (?!comparación)/ }).click();
-  const panel = page.getByRole('dialog', { name: 'Periodo' });
-  await panel.getByRole('button', { name: 'Elegir fechas' }).click();
-  await panel.getByLabel('Desde').fill(from);
-  await panel.getByLabel('Hasta').fill(to);
-  await panel.getByRole('button', { name: 'Ver comparación' }).click();
-  await expect(panel).toHaveCount(0);
+  await page.getByLabel('Desde', { exact: true }).fill(from);
+  await page.getByLabel('Hasta', { exact: true }).fill(to);
 }
 
 /** The mock's answer with something else in it. */
@@ -116,7 +104,7 @@ test('the days are the month of the last day chosen', async ({ page }) => {
   });
   await openFinance(page);
   await expect(page.getByTestId('lost')).toHaveText('$852.50');
-  await pickPeriod(page, 'Mes'); // it ends today too: the same days, not read again
+  await pickPeriod(page, 'Este mes'); // it ends today too: the same days, not read again
   await expect(page.getByTestId('lost')).toHaveText('$852.50');
   expect(new Set(asked)).toEqual(new Set(['?start=2026-12-01&end=2026-12-01']));
 
@@ -177,7 +165,7 @@ test('Ver conteos shows the counts, and a half typed one is still there', async 
   await seeCounts();
   await page.getByRole('button', { name: 'Contar', exact: true }).click();
   await typed.fill('3');
-  await navigation(page).getByRole('button', { name: 'Finanzas', exact: true }).click();
+  await openPlace(page, 'Finanzas');
   await seeCounts();
   await expect(typed).toHaveCount(0);
   await page.getByRole('button', { name: 'Contar', exact: true }).click();

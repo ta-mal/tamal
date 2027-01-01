@@ -4,6 +4,7 @@ import { markAvailability, refusals } from '../../../local/availability';
 import {
   cutoffLabel,
   dishesMatching,
+  firstSectionFor,
   soldOutDishes,
   soldOutMeta,
   useMarkMenu,
@@ -59,7 +60,7 @@ const untilOf = (item: MenuEntry): SoldOutUntil =>
  * the dish is still 2 taps; "Hasta que lo quite" is one more. Each "Agotados" row says who marked
  * it, when and for how long ("Toño · 21:04 · por hoy").
  */
-export function KitchenSoldOut() {
+export function KitchenSoldOut({ stationId }: { stationId: string }) {
   const pos = usePosContext();
   const menu = useMarkMenu();
   const place = useSoldOutPlace();
@@ -195,6 +196,7 @@ export function KitchenSoldOut() {
       {open === 'pick' && (
         <PickSheet
           menu={menu}
+          stationId={stationId}
           cutoff={cutoff}
           onConfirm={async (items, until) => {
             const marked = await markAll(items, false, until);
@@ -253,6 +255,8 @@ export function KitchenSoldOut() {
 
 interface PickProps {
   menu: ReturnType<typeof useMarkMenu>;
+  /** TM-2191: the station on screen; the sheet opens on its first category. */
+  stationId: string;
   /** When "Por hoy" ends, as people read it ("5:00"). */
   cutoff: string;
   /** Marks the dishes (one fact each); answers the ids that were marked. */
@@ -273,7 +277,7 @@ const UNTIL: readonly { value: SoldOutUntil; label: string }[] = [
  * #1877 (proposed, "agotar-varios"): a tap ticks a dish and the sheet stays open, so several can be
  * ticked (across searches and categories); one button, "Agotar 3 platillos", marks them all.
  */
-function PickSheet({ menu, cutoff, onConfirm, onClose, problem }: PickProps) {
+function PickSheet({ menu, stationId, cutoff, onConfirm, onClose, problem }: PickProps) {
   const [query, setQuery] = useState('');
   const [sectionId, setSectionId] = useState<string | null>(null);
   const [until, setUntil] = useState<SoldOutUntil>('day_end');
@@ -281,7 +285,11 @@ function PickSheet({ menu, cutoff, onConfirm, onClose, problem }: PickProps) {
   const [busy, setBusy] = useState(false);
   const sections = menu ?? [];
   const searching = query.trim() !== '';
-  const section = sections.find((s) => s.id === sectionId) ?? sections[0];
+  // TM-2191: until a category is tapped, the first one with a dish for the station on screen;
+  // none has: today's first. A search still covers the whole menu.
+  const home = firstSectionFor(sections, stationId);
+  const section =
+    sections.find((s) => s.id === sectionId) ?? sections.find((s) => s.id === home) ?? sections[0];
   const shown = searching ? dishesMatching(sections, query) : (section?.items ?? []);
   // Ticked dishes still for sale, in the menu's order (one just marked drops out by itself).
   const chosen = sections

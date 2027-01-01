@@ -5,6 +5,7 @@ refused."""
 
 import datetime as dt
 from dataclasses import replace
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -145,6 +146,50 @@ def test_the_manager_proof_of_a_far_off_open_price_is_checked_as_sent(at: dt.dat
     [held] = merged.orders
     assert held.lines[0].price_approval is not None
     assert held.lines[0].price_approval.server_verified
+
+
+def _far_discount_order(at: dt.datetime, proof_at: dt.datetime) -> p.Order:
+    """TM-2184: the waiter's 20 % off a dish, allowed by the manager, on a clock that read `at`."""
+    mine = line(1).model_copy(update={"created_at": at})
+    given = p.Discount(
+        kind=p.DiscountKind.percent,
+        percent=Decimal("20"),
+        reason_code="promo",
+        at=at,
+        by=WAITER,
+        authorized_by=MANAGER,
+    )
+    message = pin.discount_authorization_message(
+        MANAGER, DEVICE0, "line_discount", mine.id, proof_at, "percent",
+        percent=Decimal("20"), amount=None, qty=None, reason_code="promo", note=None,
+    )  # fmt: skip
+    given = given.model_copy(
+        update={"authorization_proof": pin.prove(PROOF_KEYS[MANAGER], message)}
+    )
+    clocks = mine.changed_at.model_copy(update={"discount": at})
+    return order(
+        [mine.model_copy(update={"discount": given, "changed_at": clocks})],
+        opened_at=at,
+        updated_at=at,
+    )
+
+
+@pytest.mark.parametrize("at", FAR)
+def test_the_manager_proof_of_a_far_off_line_discount_is_checked_as_sent(at: dt.datetime) -> None:
+    mine = _far_discount_order(at, at)
+
+    merged = merge_push(push_with([_far_session(at)], mine), StoredDocuments(), CHECKED)
+
+    assert SyncFlag.clock_skew in merged.results[1].flags
+    assert SyncFlag.identity_unverified not in merged.results[1].flags
+
+
+def test_a_far_off_line_discount_whose_proof_is_of_another_time_is_still_unverified() -> None:
+    mine = _far_discount_order(YEAR_2200, YEAR_1)
+
+    merged = merge_push(push_with([_far_session(YEAR_2200)], mine), StoredDocuments(), CHECKED)
+
+    assert SyncFlag.identity_unverified in merged.results[1].flags
 
 
 @pytest.mark.parametrize("at", FAR)

@@ -154,6 +154,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const count = standingCount(shift);
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);
+  // #2063: whose cash a receipt, a write-off or a payout is
+  for (const m of movements) if (m.from_staff_id != null) people.add(m.from_staff_id);
   if (shift.close != null) people.add(shift.close.by);
   for (const who of recountPeople(shift)) people.add(who); // #175: who counted again, who allowed it
   const hands = handIns(

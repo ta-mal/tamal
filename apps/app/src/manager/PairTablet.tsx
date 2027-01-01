@@ -139,9 +139,9 @@ export function PairTablet({
     const isTyped = code.way === 'typed';
     return (
       <section className="card card-glass stack pair-qr" aria-labelledby="qr-title">
-        <h1 id="qr-title" className="title" tabIndex={-1} ref={qrTitle}>
+        <h2 id="qr-title" className="title" tabIndex={-1} ref={qrTitle}>
           {S.manager.pairTitle}
-        </h1>
+        </h2>
         {!expired && (
           <p>{isTyped ? S.manager.typeThis(name.trim()) : S.manager.scanThis(name.trim())}</p>
         )}
@@ -192,9 +192,9 @@ export function PairTablet({
     // The way out is the restaurant settings, for whoever may save them; the others are told who can.
     return (
       <section className="card card-glass stack narrow" aria-labelledby="settings-title">
-        <h1 id="settings-title" className="title">
+        <h2 id="settings-title" className="title">
           {S.manager.settingsTitle}
-        </h1>
+        </h2>
         <p className="notice" role="alert">
           {problem.text}
         </p>
@@ -225,9 +225,9 @@ export function PairTablet({
       onSubmit={submit}
       noValidate
     >
-      <h1 id="pair-title" className="title">
+      <h2 id="pair-title" className="title">
         {S.manager.pairTitle}
-      </h1>
+      </h2>
       {locations.length > 1 && (
         <div className="field">
           <label htmlFor="location">{S.manager.location}</label>

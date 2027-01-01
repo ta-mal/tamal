@@ -9,7 +9,9 @@
   capture; `pending_change` stays for the AI) and answers `201`; `Idempotency-Key` replays the
   first answer. `migrations/20261213120000_recipe_writes.sql` has the rules: version = max + 1,
   `effective_from` null = today, a past date is `422`, the previous version is closed, a line
-  with a prepared ingredient points at its sub-recipe, a cycle is `422`.
+  with a prepared ingredient points at its sub-recipe, a cycle is `422`. A `recipe_version` that is
+  not the one in effect today (0: none) is `409 version_conflict`, unless the recipe sent is the
+  one already stored (`migrations/20261230170000_recipe_seen_version.sql`, #2231).
 - A line reads back with the `qty` and `unit` captured (one the AI wrote has none: `qty_base` in
   the base unit); costs are today's (`app.recipe_cost`), null when a price is missing.
 """
@@ -18,15 +20,16 @@ import datetime as dt
 from typing import Annotated, Any
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
 from tamal_contracts import inventory as inv
-from tamal_contracts.common import Page
+from tamal_contracts.common import ErrorCode, Page
 from tamal_contracts.permissions import Permission as P
 
 from .core import perm
-from .errors import not_found
+from .errors import ApiError, not_found
 from .inventory import _RESPONSES, _create, _load
 from .pages import CursorParam, Limit, after, page
 from .session import Session, UserSession
@@ -35,6 +38,7 @@ from .writes import IdempotencyKey
 router = APIRouter()
 TAG = "Inventory"
 RECIPE_IN_USE_ES = "Esta receta está en uso."
+RECIPE_CHANGED_ES = "Esta receta cambió desde que la viste. No se guardó."
 
 # One recipe with its lines as JSON (decimals as text, so the wire keeps them exact). A line's
 # cost is its share of one batch in centavos: a bought ingredient at its price of record and
@@ -161,13 +165,23 @@ def get_recipe(id: UUID, s: UserSession) -> inv.Recipe:
 def upsert_recipe(
     body: inv.RecipeUpsert, s: UserSession, idempotency_key: IdempotencyKey = None
 ) -> JSONResponse:
-    return _create(
-        s,
-        "recipe",
-        "upsert_recipe",
-        body,
-        idempotency_key,
-        "POST /v1/recipes",
-        _read_recipe,
-        RECIPE_IN_USE_ES,
-    )
+    try:
+        return _create(
+            s,
+            "recipe",
+            "upsert_recipe",
+            body,
+            idempotency_key,
+            "POST /v1/recipes",
+            _read_recipe,
+            RECIPE_IN_USE_ES,
+        )
+    except psycopg.DatabaseError as exc:
+        if exc.sqlstate != "TM409":  # the function's "not the recipe you saw" (#2231)
+            raise
+        raise ApiError(
+            409,
+            ErrorCode.version_conflict,
+            "The recipe changed since it was read.",
+            RECIPE_CHANGED_ES,
+        ) from None
