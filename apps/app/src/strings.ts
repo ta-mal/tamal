@@ -1084,6 +1084,11 @@ export const S = {
       note: 'Nota para cocina',
       optional: 'Opcional',
       notePlaceholder: 'Otra indicación',
+      // TM-2271 "nota-contador" (ERMO's choice; the wording is proposed): a full dish note.
+      noteFull: 'Nota llena · sigue en nota de mesa',
+      noteMoved: 'Pasó a la nota de mesa',
+      noteTableFull: 'La nota de mesa no tiene lugar para tanto (máximo 500 caracteres).',
+      noteDropped: (count: number) => `Nota llena · se quitaron ${count} caracteres`,
       // #1883 (proposed, recommended default, waiter loop r62): "Porción de niño" is a note only;
       // the price does not change.
       quickNotes: [
