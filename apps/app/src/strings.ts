@@ -1881,6 +1881,29 @@ export const S = {
       stillPaid: 'La cuenta sigue pagada.',
       printFailed: (why: string) =>
         `El rehacer quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
+      // DECISION (proposed, recommended default "cambiar-extras", waiter loop r53, 2026-12-27,
+      // #1831): Rehacer never changes the price, so it says where a change of extras goes, and
+      // typing "Sin aguacate" for an extra the guest pays for points there instead of sending.
+      extrasHint: '¿Quitó o agregó un extra? Usa Cambiar extras: el precio sí cambia.',
+      pricedExtra: (extra: string, price: string) =>
+        `${extra} cuesta ${price}. Para quitarlo usa Cambiar extras y la cuenta baja; Rehacer no cambia el precio.`,
+      toChangeExtras: 'Cambiar extras',
+    },
+    changeExtras: {
+      // DECISION (proposed, recommended default "cambiar-extras", waiter loop r53, 2026-12-27,
+      // #1831): a sent dish's extras change in one flow: tap the dish, "Cambiar extras", tick or
+      // untick, "Enviar cambio". The bill follows at once; a lower price asks a manager's PIN.
+      button: 'Cambiar extras',
+      buttonLine: (name: string) => `Cambiar extras de ${name}`,
+      subtitle: 'Ya está en cocina: les llega el cambio.',
+      send: 'Enviar cambio',
+      sendWith: (amount: string) => `Enviar cambio · ${amount}`,
+      noChange: 'Marca o quita un extra',
+      pinTitle: (name: string) => `Cambiar extras de ${name}`,
+      pinSubtitle: (amount: string) => `La cuenta baja ${amount}: un gerente lo autoriza.`,
+      sentToast: 'Cambio enviado a cocina.',
+      printFailed: (why: string) =>
+        `El cambio quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
     },
     voidSheet: {
       // DECISION (proposed, 2026-12-13, #168): the sheet where a manager allows a void.
@@ -2958,6 +2981,10 @@ export const S = {
     },
     errors: {
       prepared_needed: 'Di si los platillos ya se prepararon.',
+      // #1831 (proposed): the dish was rung on a tablet whose clock was ahead of this one, so a
+      // change from here would read as a cancellation; nothing is saved.
+      change_clock:
+        'No se pudo cambiar: la hora de esta tablet va atrás de la de la tablet que pidió el platillo. Revisa la hora o usa Anular y pídelo de nuevo.',
       nothing_voided: 'Esa estación no tiene platillos cancelados.',
       table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',

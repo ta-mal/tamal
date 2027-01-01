@@ -69,6 +69,7 @@ import { useTipPaidOut } from './useTipPaidOut';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
 import { RemakeSheet } from './RemakeSheet';
+import { useChangeExtras } from './useChangeExtras';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
 import { releasedOn, releasedOverALine, undoDishes } from '../../../local/release';
 import { orderTitle } from '../orders';
@@ -871,6 +872,15 @@ export function OrderScreen({
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
   );
+  // #1831: "Cambiar extras" on a sent dish.
+  const changeExtras = useChangeExtras({
+    catalog,
+    items,
+    pos,
+    actions,
+    openSheet: setSheet,
+    onError: setSoldOut,
+  });
 
   // #1204: a save that lands after "Deshacer" (or after a sheet took the notice away) must not
   // bring it back.
@@ -1765,6 +1775,9 @@ export function OrderScreen({
             setVoiding(line);
           }}
           {...(canRemake ? { onRemake: setRemaking } : {})}
+          {...(canRemake && order?.status === 'open'
+            ? { onChangeExtras: changeExtras.open, canChangeExtras: changeExtras.canChange }
+            : {})}
           {...(canSell && order?.status === 'open' ? { onMove: actions.moveLine } : {})}
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
@@ -2042,11 +2055,21 @@ export function OrderScreen({
           }}
         />
       )}
+      {changeExtras.pinSheet}
       {remaking !== null && (
         <RemakeSheet
           line={remaking}
           quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
           stations={stations}
+          {...(order?.status === 'open' && changeExtras.canChange(remaking)
+            ? {
+                onChangeExtras: () => {
+                  const line = remaking;
+                  setRemaking(null);
+                  changeExtras.open(line);
+                },
+              }
+            : {})}
           onClose={() => {
             setRemaking(null);
           }}
@@ -2084,6 +2107,10 @@ export function OrderScreen({
           setSheet(null);
         }}
         onSubmit={(choice, chosen) => {
+          if (chosen.sentChange === true) {
+            changeExtras.submit(choice, chosen);
+            return;
+          }
           // An extra just added says so, with the way to add another to the same line.
           const withExtra = chosen.mode === 'extras';
           const extraNames = chosen.rules

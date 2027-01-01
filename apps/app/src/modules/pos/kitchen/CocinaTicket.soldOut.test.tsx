@@ -21,6 +21,7 @@ const lineView = (id: string, name: string, extra: Partial<KitchenLineView>): Ki
   done: false,
   doneBy: [],
   plates: 4,
+  change: null,
   ...extra,
 });
 

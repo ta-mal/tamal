@@ -17,6 +17,7 @@ function line(id: string, patch: Partial<KitchenLineView> = {}): KitchenLineView
     done: false,
     doneBy: [],
     plates: 1,
+    change: null,
     ...patch,
   };
 }
@@ -46,6 +47,16 @@ describe('groupLines (#1924)', () => {
       line('h', { soldOut: true }),
     ]);
     expect(rows).toHaveLength(7);
+  });
+
+  // #1831 with #1924: "CAMBIO: sin aguacate" belongs to the one dish whose extras changed; a
+  // dish that now reads alike but never changed is its own row.
+  it('keeps a dish whose extras changed apart from one that did not', () => {
+    const rows = groupLines([line('a'), line('b', { change: 'sin aguacate' })]);
+    expect(rows.map((r) => [r.qty, r.line.change])).toEqual([
+      ['1', null],
+      ['1', 'sin aguacate'],
+    ]);
   });
 
   // #2004: the seat and the done state no longer split a row (`cocinaSeats.test.ts`).
