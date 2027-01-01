@@ -12,7 +12,12 @@ export const ADMIN_ES = {
     save: 'Guardar',
     cancel: 'Cancelar',
     confirmYes: 'Sí, archivar',
+    // Only said when no answer came: it may be stored.
     saveError: 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.',
+    // No answer came: it may be stored.
+    saveUnknown: 'No sabemos si se guardó. Revisa tu conexión e intenta de nuevo.',
+    stillUnknown: (why: string) => `No sabemos si se guardó. ${why}`,
+    leftUnknown: 'No sabemos si se guardó. Revísalo en la lista.',
     gone: 'Eso ya no existe o cambió. Estamos actualizando la lista.',
     editWord: 'Editar',
     archiveWord: 'Archivar',
@@ -22,12 +27,9 @@ export const ADMIN_ES = {
     archive: (what: string) => `Archivar ${what}`,
   },
   floor: {
-    intro: 'Las áreas del restaurante y las mesas de cada una. Así las ve el mesero en la tablet.',
     loading: 'Cargando el salón…',
     loadError: 'No se pudo cargar el salón.',
     noAreas: 'Todavía no hay áreas. Agrega la primera, por ejemplo “Salón” o “Terraza”.',
-    noTables: 'Esta área todavía no tiene mesas.',
-    addAreaTitle: 'Agregar un área',
     areaName: 'Nombre del área',
     areaPlaceholder: 'Terraza',
     addArea: 'Agregar área',
@@ -42,6 +44,11 @@ export const ADMIN_ES = {
     tableLabel: 'Número o nombre de la mesa',
     tableSeats: 'Lugares (opcional)',
     addTable: 'Agregar mesa',
+    tables: (n: number) => (n === 1 ? '1 mesa' : `${n} mesas`),
+    upWord: 'Subir',
+    downWord: 'Bajar',
+    archiveTable: 'Archivar mesa',
+    moveUnknown: 'No sabemos si se movió. Revisa el orden e intenta de nuevo.',
     // A label is a number or a name ("5", "T1", "Barra 1"); one that already says "Mesa" stays.
     tableName: (label: string) => (isMesa(label) ? label : `Mesa ${label}`),
     tableWhat: (label: string) => (isMesa(label) ? label : `mesa ${label}`),
@@ -64,8 +71,17 @@ export const ADMIN_ES = {
       on: 'El pago por QR está encendido en esta sucursal.',
       off: 'El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda.',
       loadError: 'No se pudo cargar el estado de los códigos QR.',
-      button: 'Código QR',
-      buttonFor: (what: string) => `Código QR de ${what}`,
+      title: 'Código QR',
+      once: 'Mientras no salgas de Salón y mesas ni cambies de sucursal, puedes volver a abrir esta mesa para imprimirlo.',
+      // Closing the panel with the code on screen.
+      leaveTitle: '¿Cerrar el código?',
+      leaveText:
+        'Hasta que salgas de Salón y mesas o cambies de sucursal, puedes volver a abrir esta mesa para imprimirlo.',
+      leaveTyped: 'También se perderá lo que escribiste.',
+      leave: 'Cerrar código',
+      makeUnknown:
+        'No sabemos si se generó, y el código anterior puede haber dejado de funcionar. Genera uno nuevo.',
+      revokeUnknown: 'No sabemos si se desactivó. Revisa tu conexión e intenta de nuevo.',
       codeOf: (what: string) => `Código QR de ${what}`,
       none: 'Esta mesa todavía no tiene código QR.',
       make: 'Generar código',
@@ -88,10 +104,14 @@ export const ADMIN_ES = {
       printHint: 'Imprímelos en papel adhesivo y pega cada código en su mesa.',
       printNow: 'Imprimir',
       close: 'Cerrar',
+      closeTitle: '¿Cerrar los códigos?',
+      closeText:
+        'Puedes volver a imprimirlos hasta que salgas de Salón y mesas o cambies de sucursal.',
+      closeYes: 'Cerrar códigos',
       printAsk: (n: number) =>
         n === 1
-          ? 'Para imprimir hay que generar un código nuevo en 1 mesa que ya tenía uno. El código anterior de esa mesa dejará de funcionar. ¿Continuar?'
-          : `Para imprimir hay que generar un código nuevo en ${n} mesas que ya tenían uno. Los códigos anteriores de esas mesas dejarán de funcionar. ¿Continuar?`,
+          ? 'Se imprimen todas las mesas de la sucursal. 1 ya tiene un código que no se puede volver a mostrar: se generará uno nuevo y el anterior dejará de funcionar. ¿Continuar?'
+          : `Se imprimen todas las mesas de la sucursal. ${n} ya tienen un código que no se puede volver a mostrar: se generará uno nuevo para cada una y los anteriores dejarán de funcionar. ¿Continuar?`,
       printYes: 'Sí, continuar',
       noTables: 'No hay mesas para imprimir.',
       instruction:
@@ -99,8 +119,6 @@ export const ADMIN_ES = {
     },
   },
   stations: {
-    intro:
-      'Las estaciones son los lugares donde se prepara lo que se pide: la cocina, la barra. Cada platillo del menú se manda a una.',
     loading: 'Cargando las estaciones…',
     loadError: 'No se pudieron cargar las estaciones.',
     empty: 'Todavía no hay estaciones. Agrega la primera, por ejemplo “Cocina”.',
@@ -118,8 +136,6 @@ export const ADMIN_ES = {
       'Deja de aparecer en las tablets. Si un platillo del menú se manda a esta estación, cámbialo primero.',
   },
   staff: {
-    intro:
-      'Las personas que usan el punto de venta en esta sucursal. Cada una entra a la tablet con su PIN.',
     list: 'Equipo de la sucursal',
     loading: 'Cargando el equipo…',
     loadError: 'No se pudo cargar el equipo.',
@@ -137,6 +153,7 @@ export const ADMIN_ES = {
     pinMismatch: 'Los dos PIN no son iguales. Escríbelos otra vez.',
     add: 'Agregar persona',
     savePin: 'Guardar PIN',
+    pinUnknown: (name: string) => `No sabemos si se guardó el PIN de ${name}. Ponlo otra vez.`,
     you: 'Tú',
     withPin: 'Con PIN',
     noPin: 'Sin PIN',
@@ -162,7 +179,7 @@ export const ADMIN_ES = {
     pinSaved: (name: string) => `Se guardó el PIN de ${name}.`,
     deactivated: (name: string) => `Se dio de baja a ${name}.`,
     // TM-694: see the people who were given up (dados de baja) and bring one back.
-    viewLabel: 'Ver',
+    viewLabel: 'Equipo',
     viewActive: 'Activos',
     viewInactive: 'Dados de baja',
     emptyInactive: 'Nadie está dado de baja en esta sucursal.',

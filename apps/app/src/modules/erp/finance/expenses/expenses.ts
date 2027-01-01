@@ -1,6 +1,17 @@
 /** The pure rules of Finanzas › Gastos y nómina › Nuevo gasto (#1115). */
-import { roleHasPermission, type PaymentMethod, type Role } from '@tamal/api-client';
+import {
+  roleHasPermission,
+  type ExpenseCategory,
+  type PaletteColor,
+  type PaymentMethod,
+  type Role,
+} from '@tamal/api-client';
 import { formatCentavos } from '../../../../strings';
+import type { CategoryPart } from '../../../../ui/CategoryBar';
+import { COLORS } from '../../../../ui/ColorPicker';
+import { parseDay } from '../periods';
+import type { DateRange } from '../summary';
+import { EXPENSES_ES as T } from './expensesStrings';
 
 /** 9,999,999.99 pesos: the same 7 digits of pesos the POS accepts (`parsePesos`). */
 export const MAX_CENTAVOS = 99_999_999;
@@ -75,6 +86,52 @@ export function newestFirst<E extends ExpenseLike>(rows: readonly E[]): E[] {
     (a, b) =>
       b.business_date.localeCompare(a.business_date) || b.created_at.localeCompare(a.created_at),
   );
+}
+
+/** The colour of a category, everywhere it shows; grey when the category is not known. */
+export const categoryColor = (category: { color: PaletteColor } | undefined): string =>
+  `var(--palette-${category?.color ?? 'gris'})`;
+
+/** Where the drawer's expenses with no type land: the API neither renames nor deactivates it. */
+export const FALLBACK_CATEGORY = 'Sin categoría';
+
+/** The colour the API would give a new category: the one used least, in the palette's order. */
+export function leastUsedColor(categories: readonly { color: PaletteColor }[]): PaletteColor {
+  const uses = (color: PaletteColor) => categories.filter((c) => c.color === color).length;
+  return COLORS.reduce((least, color) => (uses(color) < uses(least) ? color : least));
+}
+
+export { noAnswer } from '../../../../noAnswer';
+
+/**
+ * What the listed expenses add up to per category, in the API's order of categories, with a 0 for
+ * the ones without expenses: their part of the bar can shrink and grow. The API has no such sum:
+ * the income statement's by category has the fixed costs in it.
+ */
+export function categoryParts(
+  rows: readonly { category_id: string; amount: number }[],
+  categories: readonly Pick<ExpenseCategory, 'id' | 'name' | 'color'>[],
+): CategoryPart[] {
+  const sums = new Map(categories.map((c) => [c.id, 0]));
+  for (const e of rows) sums.set(e.category_id, (sums.get(e.category_id) ?? 0) + e.amount);
+  return [...sums].map(([id, value]) => {
+    const category = categories.find((c) => c.id === id);
+    return {
+      id,
+      name: category?.name ?? T.unknownCategory,
+      value,
+      color: categoryColor(category),
+    };
+  });
+}
+
+/** A day for the filter, or null: also for the year 0202, on the way to typing 2026. */
+export const filterDay = (raw: string): string | null => (raw >= '2000' ? parseDay(raw) : null);
+
+/** The dates the list is of; '' is the side of `month` nobody changed. */
+export function filterRange(from: string, to: string, month: DateRange): DateRange {
+  const range = { start: from || month.start, end: to || month.end };
+  return range.start > range.end ? month : range;
 }
 
 // "+ Nuevo gasto" on Resumen opens Gastos y nómina with the form open: a one-shot mark in the

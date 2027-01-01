@@ -1,5 +1,6 @@
 import { expect, type Page, test } from './base';
 import { DEMO, enter, pairByLink, typePin } from './helpers';
+import { openPlace } from './shell-helpers';
 
 /**
  * Screenshots of every screen and state, for design review (`TAMAL_SHOTS=<folder>`). Not part of
@@ -63,6 +64,7 @@ for (const size of SIZES) {
     await expect(page.getByRole('button', { name: 'Probar como gerente' })).toBeVisible();
     await shot(page, size.name, '20-signin');
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await openPlace(page, 'Dispositivos');
     await expect(page.getByRole('button', { name: 'Crear QR' })).toBeVisible();
     await page.getByRole('button', { name: 'Crear QR' }).click();
     await shot(page, size.name, '21-name-missing');

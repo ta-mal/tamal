@@ -1,9 +1,9 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
-import { navigation, signInDemo } from './shell-helpers';
+import { navigation, signInDemo, openPlace } from './shell-helpers';
 
 /**
- * Finanzas › Gastos y nómina › Nuevo gasto (#1115) against the mock API (which answers the
+ * Finanzas › Gastos › Nuevo gasto (#1115) against the mock API (which answers the
  * create with the stored row but keeps no memory; the screen shows the API's own answer).
  * Screenshots go where SHOTS says (not committed).
  */
@@ -11,19 +11,8 @@ const SHOTS = process.env.TAMAL_SHOTS_DIR;
 
 async function openExpenses(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
-  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
-  if ((await direct.count()) > 0) await direct.click();
-  else {
-    await navigation(page).getByRole('button', { name: 'Más' }).click();
-    await page
-      .getByRole('dialog', { name: 'Más secciones' })
-      .getByRole('button', { name: /^Finanzas/ })
-      .click();
-  }
-  const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
-  if ((await sections.count()) > 0)
-    await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
-  else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await openPlace(page, 'Finanzas');
+  await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
 }
 

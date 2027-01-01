@@ -71,7 +71,7 @@ interface Read {
 
 /**
  * "Tu resumen del sábado" (#214): the last day with sales, told short. The money is one
- * read of the income statement by day, the same one behind Resumen and Desglose, so the figures
+ * read of the income statement by day, the same one behind Resumen, so the figures
  * and the charts cannot differ; no model writes any of it.
  */
 export function DailySummary({

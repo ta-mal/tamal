@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { centavos, decimal, type MenuItem } from '@tamal/api-client';
 import {
-  afterAvailability,
   afterDishRefusal,
   availabilityBody,
+  copyName,
   createBody,
-  duplicateBody,
   formOf,
   formatCents,
   type ItemForm,
+  markOf,
+  markPending,
   mergeFresh,
+  mergeMark,
+  nameTaken,
+  settleForm,
+  settleMark,
   normRate,
   pesosToCents,
   ratePercent,
@@ -118,10 +123,6 @@ describe('a create for one location (TM-743)', () => {
     expect(createBody(form, PLACE)).toMatchObject({ location_id: PLACE, price: 4000 });
     expect(createBody(form, null)).not.toHaveProperty('location_id');
     expect(createBody(form)).not.toHaveProperty('location_id');
-  });
-  it('a copy carries the location when one is given, and none otherwise', () => {
-    expect(duplicateBody(ITEM, PLACE)).toMatchObject({ location_id: PLACE });
-    expect(duplicateBody(ITEM)).not.toHaveProperty('location_id');
   });
 });
 
@@ -234,27 +235,142 @@ describe('availabilityBody', () => {
   });
 });
 
-describe('afterAvailability', () => {
-  it('takes only the new version: the saved answer shows a location own price and tax', () => {
-    const saved: MenuItem = {
-      ...ITEM,
-      price: centavos(3500),
-      tax_rate: decimal('0.08'),
-      is_available: false,
-      version: 5,
-    };
-    const next = afterAvailability(ITEM, saved);
-    expect(next).toEqual({ ...ITEM, version: 5 });
-    expect(next.price).toBe(2800);
+describe('a sold-out mark not saved yet', () => {
+  const out = (since: string, by: string | null = null): MenuItem => ({
+    ...ITEM,
+    is_available: false,
+    sold_out: { since, ends_at: null, by },
+  });
+  it('waits only while it differs from what was read', () => {
+    expect(markPending(markOf(ITEM))).toBe(false);
+    expect(markPending({ seen: ITEM, available: false })).toBe(true);
+    expect(markPending(markOf(out('2026-12-30T10:00:00Z')))).toBe(false);
+  });
+  it('is kept when nobody touched the mark, though the dish changed', () => {
+    const fresh = { ...ITEM, name: 'Otro', version: 5 };
+    expect(mergeMark({ seen: ITEM, available: false }, fresh)).toEqual({
+      seen: fresh,
+      available: false,
+    });
+  });
+  it('gives way to a mark made meanwhile, also one that looks the same', () => {
+    const first = out('2026-12-30T10:00:00Z', 'chuy');
+    const second = out('2026-12-30T11:00:00Z', 'beto');
+    expect(mergeMark({ seen: first, available: true }, second)).toEqual(markOf(second));
+    expect(mergeMark({ seen: ITEM, available: false }, first)).toEqual(markOf(first));
   });
 });
 
-describe('duplicateBody', () => {
-  it('copies what the dish is, with a new name, and leaves its SKU and ids behind', () => {
-    const body = duplicateBody(ITEM);
-    expect(body).toEqual({
+describe('a save with no answer, once the dish is read again', () => {
+  const was = formOf(ITEM);
+  const sent = { ...was, price: '30' };
+  it('went in: the form that repeats it has nothing left, one put back does', () => {
+    const now = { ...was, price: '30.00' };
+    expect(settleForm(was, sent, now, sent)).toMatchObject({
+      form: now,
+      stored: true,
+      others: false,
+    });
+    expect(settleForm(was, sent, now, was)).toMatchObject({
+      form: was,
+      stored: true,
+      others: false,
+    });
+  });
+  it('did not go in: what is typed waits', () => {
+    expect(settleForm(was, sent, was, sent)).toMatchObject({
+      form: sent,
+      stored: false,
+      others: false,
+    });
+  });
+  it('is not mistaken for a change of someone else, in any field', () => {
+    const third = { ...was, price: '31.00' };
+    expect(settleForm(was, sent, third, sent)).toMatchObject({
+      form: sent,
+      stored: false,
+      others: true,
+    });
+    const other = { ...was, price: '30.00', description: 'Con piña' };
+    expect(settleForm(was, sent, other, sent)).toMatchObject({
+      form: other,
+      stored: true,
+      others: true,
+    });
+  });
+  it('takes the rate that "Como el restaurante" became', () => {
+    const old = { ...was, taxRate: '0.08' };
+    expect(settleForm(old, { ...old, taxRate: '' }, was, { ...old, taxRate: '' })).toMatchObject({
+      form: was,
+      stored: true,
+      others: false,
+    });
+  });
+  it('says that the same rate as before may be "Como el restaurante" already', () => {
+    const sentRate = { ...was, taxRate: '' };
+    const same = { ...was, taxRate: '0.16' };
+    expect(settleForm(same, sentRate, same, sentRate)).toEqual({
+      form: sentRate,
+      stored: false,
+      others: false,
+      untold: true,
+    });
+  });
+  it('a price for every location went in only when each of them has it', () => {
+    const now = { ...was, price: sent.price };
+    expect(settleForm(was, sent, now, sent, true)).toMatchObject({ form: now, stored: true });
+    // another person put that same price at the location that shows
+    expect(settleForm(was, sent, now, sent, false)).toMatchObject({
+      form: sent,
+      stored: false,
+      others: true,
+    });
+  });
+  it('knows a mark of the back office from the one of a tablet', () => {
+    const out = (by: string | null): MenuItem => ({
+      ...ITEM,
+      is_available: false,
+      sold_out: { since: '2026-12-30T10:00:00Z', ends_at: null, by },
+    });
+    const putBack = { seen: ITEM, available: true };
+    expect(settleMark(putBack, false, out(null))).toEqual({
+      mark: { seen: out(null), available: true },
+      stored: true,
+      others: false,
+    });
+    expect(settleMark(putBack, false, out('beto'))).toEqual({
+      mark: markOf(out('beto')),
+      stored: false,
+      others: true,
+    });
+    expect(settleMark(markOf(ITEM), undefined, out('beto')).others).toBe(false);
+  });
+});
+
+describe('a name used twice', () => {
+  const menu = [ITEM, { ...ITEM, id: 'b', name: 'Café de olla' }];
+  it('is found whatever its accents, capitals and spaces', () => {
+    expect(nameTaken(' CAFE de olla ', null, menu)).toBe(true);
+    expect(nameTaken('Café', null, menu)).toBe(false);
+    expect(nameTaken('Café de olla', ITEM, menu)).toBe(true);
+  });
+  it('never stops a dish that keeps its own name', () => {
+    expect(nameTaken(ITEM.name, ITEM, [...menu, { ...ITEM, id: 'c' }])).toBe(false);
+  });
+});
+
+describe('a copy of a dish', () => {
+  const copyOf = (dish: MenuItem, change: Partial<ItemForm> = {}) =>
+    createBody({ ...formOf(dish), name: copyName(dish.name), ...change }, null, dish);
+  it('takes what the dish is and leaves its SKU, kitchen name, mark and ids behind', () => {
+    const sold: MenuItem = {
+      ...ITEM,
+      is_available: false,
+      sold_out: { since: null, ends_at: null, by: null },
+      has_recipe: true,
+    };
+    expect(copyOf(sold)).toEqual({
       name: 'Taco de bistec (copia)',
-      short_name: 'T bistec',
       category_id: CAT,
       kind: 'dish',
       price: 2800,
@@ -265,20 +381,30 @@ describe('duplicateBody', () => {
       open_price: false,
       sold_by_weight: false,
     });
-    expect(body).not.toHaveProperty('sku');
-    expect(body).not.toHaveProperty('id');
-    expect(body).not.toHaveProperty('version');
   });
   it('keeps the name within 120 characters', () => {
-    const long = { ...ITEM, name: 'a'.repeat(120) };
-    const name = duplicateBody(long).name;
-    expect(name.length).toBeLessThanOrEqual(120);
+    const name = copyName('a'.repeat(120));
+    expect(name).toHaveLength(120);
     expect(name.endsWith(' (copia)')).toBe(true);
   });
-  it('copies the weight rules of an item sold by weight', () => {
-    const body = duplicateBody({ ...ITEM, sold_by_weight: true, min_weight_kg: decimal('0.1') });
-    expect(body.sold_by_weight).toBe(true);
-    expect(body.min_weight_kg).toBe('0.1');
+  it('never cuts an emoji in half', () => {
+    expect(copyName(`${'a'.repeat(111)}🌮🌮`)).toBe(`${'a'.repeat(111)} (copia)`);
+  });
+  it('takes the weight rules of an item sold by weight', () => {
+    expect(copyOf({ ...ITEM, sold_by_weight: true, min_weight_kg: decimal('0.1') })).toMatchObject({
+      sold_by_weight: true,
+      min_weight_kg: '0.1',
+    });
+  });
+  it('sends what the form says over what the dish had', () => {
+    const body = copyOf(ITEM, { taxRate: '', stationId: '', groupIds: [] });
+    expect(body).not.toHaveProperty('tax_rate');
+    expect(body).not.toHaveProperty('station_id');
+    expect(body).not.toHaveProperty('modifier_group_ids');
+  });
+  it('takes the tax rate of the dish when the form does not show one', () => {
+    const form = { name: 'Copia', categoryId: CAT, price: '28.00' };
+    expect(createBody(form, null, { ...ITEM, tax_rate: decimal('0.08') }).tax_rate).toBe('0.08');
   });
 });
 
@@ -372,6 +498,7 @@ describe('station and tax on the form (#158)', () => {
     const fresh: MenuItem = { ...ITEM, tax_rate: decimal('0.08'), station_id: OTHER_STATION };
     expect(mergeFresh(ITEM, fresh, { ...was, taxRate: '0' })).toEqual({
       ...was,
+      price: '28.00', // "28" is the price it had, so it is the server's
       taxRate: '0',
       stationId: OTHER_STATION,
     });
@@ -413,8 +540,9 @@ describe('the floor of an open-price dish (#750)', () => {
     expect(mergeFresh(FISH, fresh, { ...base, minPrice: '180' }).minPrice).toBe('180');
   });
 
-  it('copies the floor into a duplicate', () => {
-    expect(duplicateBody(FISH)).toMatchObject({ open_price: true, min_price: 15000 });
-    expect(duplicateBody(ITEM)).not.toHaveProperty('min_price');
+  it('goes into a copy, unless it is emptied', () => {
+    const copy = (minPrice: string) => createBody({ ...base, minPrice }, null, FISH);
+    expect(copy('150.00')).toMatchObject({ open_price: true, min_price: 15000 });
+    expect(copy('')).not.toHaveProperty('min_price');
   });
 });
