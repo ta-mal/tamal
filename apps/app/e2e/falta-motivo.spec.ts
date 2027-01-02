@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, keepCloseReason, test } from './base';
 import { enter, keepSalesOnTablet, lockTablet, pairByLink } from './helpers';
-import { navigation } from './shell-helpers';
+import { navigation, openPlace } from './shell-helpers';
 
 /**
  * #1998 (proposed, recommended default "falta-motivo"; waiter loop r100; design 08 section 6.2):
@@ -59,7 +59,7 @@ test('a $50.00 short corte asks why, and the manager reads the reason in Alertas
   await lockTablet(page);
   await enter(page, 'Marisol', '1111');
   const reason = `Cambio mal dado · ${tag}`;
-  await navigation(page).getByRole('button', { name: 'Alertas' }).click();
+  await openPlace(page, 'Alertas'); // on the office side since TM-2054
   const row = page
     .getByRole('list', { name: 'Alertas pendientes' })
     .getByRole('listitem')
@@ -68,7 +68,7 @@ test('a $50.00 short corte asks why, and the manager reads the reason in Alertas
   await expect(row).toContainText('Caja de Beto');
   await expect(row).toContainText(`falta $50.00 · ${reason}`);
 
-  await navigation(page).getByRole('button', { name: 'Ventas de hoy' }).click();
+  await openPlace(page, 'Ventas de hoy');
   const day = page.getByTestId('today-cash-row').filter({ hasText: tag });
   await expect(day).toHaveText(`Caja de Beto · Falta $50.00 · ${reason}`);
 });
