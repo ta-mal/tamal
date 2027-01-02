@@ -274,6 +274,17 @@ export interface OrderCommands {
    * A dish with a discount is not changed: take the discount off first.
    */
   discountLine(orderId: string, lineId: string, input: DiscountCommandInput): Promise<Order>;
+  /**
+   * TM-2277 (waiter loop r155): one percent or courtesy on several dishes, one manager PIN: each
+   * dish gets its own discount, with its own proof signed by the key of that one PIN (zeroed
+   * whatever happens). A dish that cannot take it is left as it was and listed in `skipped`
+   * (a courtesy stays a courtesy); none that can is refused. Never a courtesy on some units.
+   */
+  discountLines(
+    orderId: string,
+    lineIds: readonly string[],
+    input: DiscountCommandInput,
+  ): Promise<DiscountLinesResult>;
   /** #169: a percent or an amount off the whole order; the same permission and PIN. */
   discountOrder(orderId: string, input: DiscountCommandInput): Promise<Order>;
   /** #169: takes a dish's discount or courtesy off. Needs no PIN: it only raises the price. */
@@ -420,8 +431,10 @@ export interface OrderCommands {
    * "Reimprimir comanda" (#166): a copy, marked as a copy, of the last ticket a station got for
    * this order (its lines that still count). Records `reprinted`, or `print_failed` when it did
    * not come out; marks nothing sent. Refuses (`nothing_sent`) a station that got nothing.
+   * TM-2272 (design 5.8): with `sentEventId`, the copy is of that round's ticket (the `sent`
+   * event of this station) and only its dishes: never billed, sent or queued again.
    */
-  reprintKitchen(orderId: string, stationId: string): Promise<PrintOutcome>;
+  reprintKitchen(orderId: string, stationId: string, sentEventId?: string): Promise<PrintOutcome>;
   /**
    * #1036: a copy, marked as a copy, of the last cancellation ticket a station got for this
    * order. Records `reprinted`, or `print_failed`. Refuses (`nothing_voided`) a station whose
@@ -697,6 +710,16 @@ export type PayCommandInput = Omit<PaymentInput, 'tipApproval' | 'fixed' | 'mayA
 export type DiscountCommandInput = Omit<DiscountInput, 'authorizedBy' | 'authorizationProof'> & {
   authorizer?: { staffId: string; keys: PinKeys };
 };
+
+/**
+ * TM-2277: what one Descuento for several dishes did. `skipped`: the dishes left as they were
+ * and why (`courtesy_kept`: already a courtesy; else the refusal's code, e.g. `line_voided`,
+ * `paid_over_total`).
+ */
+export interface DiscountLinesResult {
+  order: Order;
+  skipped: readonly { lineId: string; code: string }[];
+}
 
 export interface ReversePaymentInput {
   reasonCode: string;
@@ -2057,6 +2080,90 @@ export function createOrderCommands(
     }
   }
 
+  /**
+   * TM-2277 (waiter loop r155): one Descuento for several dishes. Each dish goes through
+   * `discountLine` as one dish does (a dish with a discount gets it replaced; never below $0.00;
+   * never past what a check already paid), and with a manager's PIN each gets its own proof,
+   * signed with a copy of the one PIN's key; the key itself is zeroed whatever happens. A dish
+   * that is already a courtesy, or that `discountLine` refuses, is skipped and said.
+   */
+  async function discountingLines(
+    orderId: string,
+    lineIds: readonly string[],
+    input: DiscountCommandInput,
+  ): Promise<DiscountLinesResult> {
+    const { authorizer, ...base } = input;
+    const ids = [...new Set(lineIds)];
+    let skipped: { lineId: string; code: string }[] = [];
+    try {
+      requireSell(who);
+      // "¿Cuántos?" is for one dish; a group of dishes is for the whole bill's percent.
+      if (base.qty !== undefined || base.scope != null || base.kind === 'amount') {
+        throw new PosError('discount_invalid', 'several dishes take a percent or a courtesy');
+      }
+      if (ids.length === 0) throw new PosError('not_found', 'no dish to discount');
+      const order = await onOrder(orderId, async (order, actor, db) => {
+        skipped = [];
+        if (authorizer === undefined) {
+          if (!hasPermission(who.permissions, 'pos.discount')) {
+            throw new PosError(
+              'authorization_needed',
+              'a discount needs a person who may give it, or a manager PIN',
+            );
+          }
+        } else {
+          await requireDiscountApprover(db, authorizer.staffId);
+        }
+        let now = order;
+        let first: PosError | null = null;
+        for (const lineId of ids) {
+          const line = now.lines?.find((each) => each.id === lineId);
+          if (line?.discount?.kind === 'courtesy') {
+            skipped.push({ lineId, code: 'courtesy_kept' });
+            first ??= new PosError('courtesy_kept', `"${line.name}" is already a courtesy`);
+            continue;
+          }
+          try {
+            if (authorizer === undefined) {
+              now = discountLine(now, lineId, base, actor);
+              continue;
+            }
+            const asked = { ...base, authorizedBy: authorizer.staffId };
+            // Validated first (no proof is made for a discount that will be refused).
+            const checked = discountLine(
+              now,
+              lineId,
+              { ...asked, authorizationProof: 'checking' },
+              actor,
+            );
+            const given = checked.lines?.find((each) => each.id === lineId)?.discount;
+            if (given == null) throw new PosError('invalid', 'the discount to prove was not made');
+            const proof = await proveDiscountAuthorization(
+              { proofKey: authorizer.keys.proofKey.slice() },
+              authorizer.staffId,
+              actor.deviceId,
+              'line_discount',
+              lineId,
+              Date.parse(given.at),
+              discountSignedOf(given),
+            );
+            now = discountLine(now, lineId, { ...asked, authorizationProof: proof }, actor);
+          } catch (error) {
+            if (!(error instanceof PosError)) throw error;
+            skipped.push({ lineId, code: error.code });
+            first ??= error;
+          }
+        }
+        // Nothing could take it: the refusal itself, in words, and nothing is saved.
+        if (skipped.length === ids.length && first !== null) throw first;
+        return now;
+      });
+      return { order, skipped };
+    } finally {
+      authorizer?.keys.proofKey.fill(0);
+    }
+  }
+
   return {
     addDish: (target, input, options) =>
       forgetting(input, () => {
@@ -2287,6 +2394,7 @@ export function createOrderCommands(
         orderId,
         (order, asked, actor) => discountLine(order, lineId, asked, actor),
       ),
+    discountLines: (orderId, lineIds, input) => discountingLines(orderId, lineIds, input),
     discountOrder: (orderId, input) =>
       discounting(
         input,
@@ -2986,12 +3094,17 @@ export function createOrderCommands(
               percent: held.percent,
               reasonCode: held.reason_code,
               note: held.note ?? null,
+              // TM-2277: given again for the same group of dishes
+              scope: held.scope ?? null,
             };
             if (mayGive || authorizer === undefined) return discountOrder(kept, asked, actor);
             // The PIN allows the percent of the dishes that come in, never of dishes rung on the
             // bill since the first PIN (the old cap held those back; "Pedir PIN para ampliar"
-            // gives them): the old cap plus the percent of what the join brought.
-            const brought = (orderDiscountBase(kept) - orderDiscountBase(target)) as Centavos;
+            // gives them): the old cap plus the percent of what the join brought (TM-2277: of the
+            // discount's group alone).
+            const group = held.scope ?? null;
+            const brought = (orderDiscountBase(kept, group) -
+              orderDiscountBase(target, group)) as Centavos;
             const added = brought > 0 ? discountAmount(brought, { ...held, cap: null }) : 0;
             const signing = {
               ...asked,
@@ -3409,7 +3522,7 @@ export function createOrderCommands(
       });
     },
 
-    reprintKitchen: async (orderId, stationId) => {
+    reprintKitchen: async (orderId, stationId, sentEventId) => {
       requireSell(who);
       return printOne(
         orderId,
@@ -3431,6 +3544,7 @@ export function createOrderCommands(
               (e) =>
                 e.kind === 'sent' &&
                 e.data?.station_id === stationId &&
+                (sentEventId === undefined || e.id === sentEventId) &&
                 (drawn.get(e.id)?.length ?? 0) > 0,
             )
             .sort(bySend)
@@ -3439,8 +3553,9 @@ export function createOrderCommands(
           const wanted = liveLineIds(first, sent === undefined ? [] : (drawn.get(sent.id) ?? []));
           // #1130: dishes sent anyway whose ticket never came out go on the copy too, and the
           // copy says the first may be missing: "a REIMPRESIÓN with no original is the order".
+          // TM-2272: a copy of one round holds that round's dishes only.
           const owedIds = unprintedKitchenLines(first, stationId);
-          for (const id of owedIds) wanted.add(id);
+          if (sentEventId === undefined) for (const id of owedIds) wanted.add(id);
           const lines = (first.lines ?? []).filter(
             (line) => wanted.has(line.id) && line.void == null && line.superseded_by == null,
           );

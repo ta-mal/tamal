@@ -503,6 +503,7 @@ class PosState:
             option_groups={o.id: g.id for g in groups for o in g.options},
             group_max={g.id: g.max_select for g in groups},
             item_groups={m.id: frozenset(m.modifier_group_ids) for m in items},
+            kinds={m.id: m.kind for m in items},  # TM-2277: "Solo comida" / "Solo bebidas"
         )
 
     def pos_settings(self) -> PosSettings:
