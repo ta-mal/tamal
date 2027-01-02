@@ -423,8 +423,10 @@ export interface OrderCommands {
    * "Reimprimir comanda" (#166): a copy, marked as a copy, of the last ticket a station got for
    * this order (its lines that still count). Records `reprinted`, or `print_failed` when it did
    * not come out; marks nothing sent. Refuses (`nothing_sent`) a station that got nothing.
+   * TM-2272 (design 5.8): with `sentEventId`, the copy is of that round's ticket (the `sent`
+   * event of this station) and only its dishes: never billed, sent or queued again.
    */
-  reprintKitchen(orderId: string, stationId: string): Promise<PrintOutcome>;
+  reprintKitchen(orderId: string, stationId: string, sentEventId?: string): Promise<PrintOutcome>;
   /**
    * #1036: a copy, marked as a copy, of the last cancellation ticket a station got for this
    * order. Records `reprinted`, or `print_failed`. Refuses (`nothing_voided`) a station whose
@@ -3510,7 +3512,7 @@ export function createOrderCommands(
       });
     },
 
-    reprintKitchen: async (orderId, stationId) => {
+    reprintKitchen: async (orderId, stationId, sentEventId) => {
       requireSell(who);
       return printOne(
         orderId,
@@ -3532,6 +3534,7 @@ export function createOrderCommands(
               (e) =>
                 e.kind === 'sent' &&
                 e.data?.station_id === stationId &&
+                (sentEventId === undefined || e.id === sentEventId) &&
                 (drawn.get(e.id)?.length ?? 0) > 0,
             )
             .sort(bySend)
@@ -3540,8 +3543,9 @@ export function createOrderCommands(
           const wanted = liveLineIds(first, sent === undefined ? [] : (drawn.get(sent.id) ?? []));
           // #1130: dishes sent anyway whose ticket never came out go on the copy too, and the
           // copy says the first may be missing: "a REIMPRESIÓN with no original is the order".
+          // TM-2272: a copy of one round holds that round's dishes only.
           const owedIds = unprintedKitchenLines(first, stationId);
-          for (const id of owedIds) wanted.add(id);
+          if (sentEventId === undefined) for (const id of owedIds) wanted.add(id);
           const lines = (first.lines ?? []).filter(
             (line) => wanted.has(line.id) && line.void == null && line.superseded_by == null,
           );

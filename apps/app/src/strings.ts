@@ -1249,6 +1249,8 @@ export const S = {
         `Repetir última ronda, de las ${time}, ${count === 1 ? '1 artículo' : `${String(count)} artículos`}`,
       roundSpoken: (time: string, count: number) =>
         `Repetir la ronda de ${time}, ${count === 1 ? '1 artículo' : `${String(count)} artículos`}`,
+      // DECISION (proposed, recommended default, 2027-01-01, TM-2272): the ⋯ of a round's header.
+      roundMoreSpoken: (time: string) => `Más opciones de la ronda de ${time}`,
       repeat: {
         done: (n: number) => (n === 1 ? 'Se repitió 1' : `Se repitieron ${n}`),
         none: 'No se repitió nada',

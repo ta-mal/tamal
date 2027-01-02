@@ -37,7 +37,7 @@ import {
 import type { Origins } from '../../../local/lineOrigins';
 import { dishOriginText, roundOriginText } from './origins';
 import { payTarget } from './payTarget';
-import { RoundHead } from './RoundHead';
+import { type RoundCopy, RoundHead } from './RoundHead';
 import { SoldOutSentRow } from './SoldOutSentRow';
 import { inRoundOrder, latestRound, roundsOf } from './rounds';
 import { roundWho } from './senders';
@@ -535,7 +535,9 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   reprints?: readonly { stationId: string; stationName: string }[];
   /** #1811: the location's stations, to name where the kitchen moved a sent dish. */
   stations?: readonly Pick<Station, 'id' | 'name'>[];
-  onReprint?: (stationId: string, stationName: string) => void;
+  onReprint?: (stationId: string, stationName: string, sentEventId?: string) => void;
+  /** TM-2272: the tickets a round drew (design 5.8); each copies from its header's ⋯ menu. */
+  roundReprints?: (lineIds: readonly string[]) => readonly RoundCopy[];
   /** #1036: the stations with a cancelled dish; each can print a copy of its last cancellation. */
   voidReprints?: readonly { stationId: string; stationName: string }[];
   onReprintVoid?: (stationId: string, stationName: string) => void;
@@ -609,6 +611,7 @@ export function Ticket({
   reprints = [],
   stations = [],
   onReprint,
+  roundReprints,
   voidReprints = [],
   onReprintVoid,
   onVoid,
@@ -977,6 +980,15 @@ export function Ticket({
                         onRepeat={() => {
                           onRepeat(round.lineIds);
                         }}
+                        copies={roundReprints?.(round.lineIds) ?? []}
+                        busy={sending}
+                        {...(onReprint === undefined
+                          ? {}
+                          : {
+                              onReprint: (copy: RoundCopy) => {
+                                onReprint(copy.stationId, copy.stationName, copy.sentEventId);
+                              },
+                            })}
                       />
                     )}
                   <li
