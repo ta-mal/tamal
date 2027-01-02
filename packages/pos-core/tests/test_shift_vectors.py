@@ -67,6 +67,17 @@ def test_the_vectors_cover_the_cases_the_tablet_must_match() -> None:
         ("undo_charge", None),
         ("charged_wrong", str(MANAGER)),
     ]
+    # #1930: the dishes not on the menu, one row per name and price, biggest amount first
+    free = cases["off_menu_dishes"]
+    assert len(free["off_menu"]) == 1
+    assert [
+        (i["name"], i["price"], i["qty"], i["amount"]) for i in free["expected"]["off_menu_items"]
+    ] == [
+        ("Quesadillas de flor", 9500, "3", 28500),
+        ("Quesadillas de flor", 12000, "1", 12000),
+        ("Atole", 8000, "1", 8000),
+        ("Tamal", 8000, "1", 8000),
+    ]
     # #1822: round 50's $205.00 on Mesa 5 (open at the close) and the four open tables
     r50 = cases["round_50_open_tables"]["expected"]
     assert (r50["net_sales"], r50["dish_refunds"], r50["tips"]) == (17500, 8500, 3750)

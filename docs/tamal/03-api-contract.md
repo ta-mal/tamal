@@ -2524,7 +2524,14 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   line that charges nothing or a part of a plate),
   charging less than 1 peso in all, or with another tax rate or option than the
   catalog's still raises it; a line of an item the catalog does not know is
-  `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
+  `unknown_menu_item`'s. Since #1930 (proposed, recommended default "platillo-libre",
+  waiter loop r78), a line of the location's `MenuItem.off_menu` item (a dish not on the menu:
+  the waiter typed its `name`, `price` and `station_id`) is checked as an open price (the 1 peso
+  floor on its price and on what it charges, no part of a plate, its tax rate, no options) and is
+  never compared with a menu price; above `Location.off_menu_pin_above` a unit (default 30000,
+  $300.00) it raises `price_changed` unless a manager's proven `price_approval` comes with it
+  (the same proof as an open price's, by a person who may discount). Stored either way, never
+  refused. A discount sent as a discount leaves `price` at the menu's and is
   `permission_missing`'s business (`pos.discount`). Since v0.22 (#463, proposed), when the server
   receives the line on another business date than the order's (a tablet that backdates an order,
   or a new line on an order of an earlier day), its `price` must also be the menu's on the server's

@@ -145,6 +145,7 @@ function FloorBody({
     floor,
     who,
     weightItems: catalog?.weightItems,
+    offMenuItems: catalog?.offMenuItems,
     onOrder,
   });
   // #1923: a free table's "⋯" (apartar, fuera de servicio) and the question before a marked one.

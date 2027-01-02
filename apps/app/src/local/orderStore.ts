@@ -49,6 +49,7 @@ import {
   discountOrder,
   instantOf,
   type LineInput,
+  OFF_MENU_PIN_ABOVE,
   openOrder,
   PosError,
   recordBillShown,
@@ -190,6 +191,10 @@ export interface DishInput {
   weightKg?: string;
   /** An open-price dish: its price in centavos, per kilo when sold by weight (#720). */
   unitPrice?: number;
+  /** #1930 (proposed): a dish not on the menu (`off_menu`): the name the waiter typed. */
+  name?: string;
+  /** #1930: a dish not on the menu: the station the waiter chose. */
+  stationId?: string | null;
   options?: readonly { optionId: string; qty?: number }[];
   note?: string | null;
   /** #1547: the guest's allergy, marked with the note sheet's "Alergia" chips. */
@@ -1225,7 +1230,13 @@ async function lineInput(
   // #1725: where the dish goes on this device, so an option made there is its own part.
   const stations = await readStations(db);
   const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
-  const sentTo = stations.find((s) => s.id === item.station_id)?.id ?? fallback?.id ?? null;
+  const where = item.off_menu === true ? (input.stationId ?? item.station_id) : item.station_id;
+  const sentTo = stations.find((s) => s.id === where)?.id ?? fallback?.id ?? null;
+  // #1930: the limit above which a dish not on the menu needs a manager's PIN.
+  const offMenuPinAbove =
+    item.off_menu === true
+      ? (await readState<Location>(db, 'location'))?.off_menu_pin_above
+      : undefined;
   // #750 (proposed): the manager's proof is for the id the line will take and the instant of
   // this change, both picked here before the line is built.
   const allowed = input.priceApproval;
@@ -1254,6 +1265,9 @@ async function lineInput(
     ...(input.qty === undefined ? {} : { qty: input.qty }),
     ...(input.weightKg === undefined ? {} : { weightKg: input.weightKg }),
     ...(input.unitPrice === undefined ? {} : { unitPrice: input.unitPrice }),
+    ...(input.name === undefined ? {} : { name: input.name }),
+    ...(input.stationId === undefined ? {} : { stationId: input.stationId }),
+    ...(offMenuPinAbove === undefined ? {} : { offMenuPinAbove }),
     ...(input.options === undefined ? {} : { options: input.options }),
     note: input.note ?? null,
     allergy: input.allergy ?? null,
@@ -1288,12 +1302,16 @@ async function repricedOnDevice(
   const rows = await db.query(
     `SELECT id, json_extract(doc, '$.price') AS price, json_extract(doc, '$.name') AS name,
        json_extract(doc, '$.short_name') AS short_name,
-       json_extract(doc, '$.open_price') AS open_price
+       json_extract(doc, '$.open_price') AS open_price,
+       json_extract(doc, '$.off_menu') AS off_menu
      FROM menu_item WHERE id IN (${dishIds.map(() => '?').join(', ')})`,
     dishIds,
   );
   const moved = new Set(
     rows
+      // #1930: a dish not on the menu keeps the name and price the waiter typed: the hidden
+      // item's own are never the line's, so it is never repriced or renamed.
+      .filter((row) => Number(row.off_menu ?? 0) !== 1)
       .filter((row) =>
         mine.some(
           (line) =>
@@ -4590,6 +4608,7 @@ const NO_VOID_INFO: VoidInfo = {
   timeZone: null,
   quickNotes: [],
   seatsEnabled: false,
+  offMenuPinAbove: OFF_MENU_PIN_ABOVE,
 };
 
 /** The void reasons of the settings and the names of the staff, from the local database. */

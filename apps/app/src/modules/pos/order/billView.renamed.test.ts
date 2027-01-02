@@ -55,4 +55,28 @@ describe('a renamed dish is one row of the Cuenta (#2135)', () => {
     const rows = billView(computeOrder(order), undefined, []).rows;
     expect(rows.map((r) => r.name)).toEqual([GRINGA.name, RENAMED.name]);
   });
+
+  it('two dishes not on the menu at one price stay two rows, each under its own name (#1930)', () => {
+    const FUERA = {
+      ...GRINGA,
+      id: id(290),
+      name: 'Fuera de menú',
+      short_name: 'Fuera',
+      open_price: true,
+      off_menu: true,
+    };
+    let order = openOrder(
+      { location: LOCATION, folio: 'A-0003', table: { id: id(404), label: '4' } },
+      ana(0),
+    );
+    order = sent(addLine(order, { item: FUERA, name: 'Pastel', unitPrice: 15000 }, ana(1)), 2);
+    order = sent(addLine(order, { item: FUERA, name: 'Vino', unitPrice: 15000 }, ana(3)), 4);
+
+    const rows = billView(computeOrder(order), undefined, [], undefined, new Set([FUERA.id])).rows;
+
+    expect(rows.map((r) => [r.name, r.qty, r.gross])).toEqual([
+      ['Pastel', '1', 15000],
+      ['Vino', '1', 15000],
+    ]);
+  });
 });

@@ -20,6 +20,7 @@ export function BillSheet({
   order,
   checkId,
   weightItems,
+  offMenuItems,
   note,
   busy,
   onPrintAgain,
@@ -30,6 +31,8 @@ export function BillSheet({
   /** One check of a split; left out, the whole order. */
   checkId?: string | undefined;
   weightItems?: ReadonlySet<string> | undefined;
+  /** #1930: the hidden "Fuera de menú" items, so two such dishes stay two rows. */
+  offMenuItems?: ReadonlySet<string> | undefined;
   /** What the print did, in words: "Cuenta impresa." or why no paper came out. */
   note: { tone: 'ok' | 'warn' | 'bad'; text: string } | null;
   busy: boolean;
@@ -55,8 +58,8 @@ export function BillSheet({
     };
   }, []);
   const view = useMemo(
-    () => billView(order, checkId, presets, weightItems),
-    [order, checkId, presets, weightItems],
+    () => billView(order, checkId, presets, weightItems, offMenuItems),
+    [order, checkId, presets, weightItems, offMenuItems],
   );
   // #1429: a check of a split by seat is "Asiento 2", as the strip and Cobrar name it.
   const seatTitle = useMemo(() => {

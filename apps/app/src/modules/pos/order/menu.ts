@@ -32,19 +32,22 @@ export function indexMenu(
   groups: Readonly<Record<string, ModifierGroup>> = {},
 ): SearchIndex {
   return {
-    entries: items.map((item) => {
-      const named = wordsOf(item.name);
-      const pairs = named.slice(1).map((word, i) => `${named[i] ?? ''}${word}`);
-      return {
-        item,
-        words: [...named, ...wordsOf(item.short_name ?? ''), ...wordsOf(item.sku ?? '')],
-        info: infoWords(item),
-        joined: named.length > 1 ? [...pairs, named.join('')] : [],
-        options: rulesOf(item, groups).flatMap((rule) =>
-          rule.options.flatMap((option) => wordsOf(option.name)),
-        ),
-      };
-    }),
+    // #1930: the off-menu item is never found: it is offered from an empty search instead.
+    entries: items
+      .filter((item) => item.off_menu !== true)
+      .map((item) => {
+        const named = wordsOf(item.name);
+        const pairs = named.slice(1).map((word, i) => `${named[i] ?? ''}${word}`);
+        return {
+          item,
+          words: [...named, ...wordsOf(item.short_name ?? ''), ...wordsOf(item.sku ?? '')],
+          info: infoWords(item),
+          joined: named.length > 1 ? [...pairs, named.join('')] : [],
+          options: rulesOf(item, groups).flatMap((rule) =>
+            rule.options.flatMap((option) => wordsOf(option.name)),
+          ),
+        };
+      }),
   };
 }
 
@@ -174,7 +177,7 @@ export function topSellerItems(
   const found: MenuItem[] = [];
   for (const id of ranked) {
     const item = byId.get(id);
-    if (item === undefined || found.includes(item)) continue;
+    if (item === undefined || item.off_menu === true || found.includes(item)) continue;
     found.push(item);
   }
   // TM-2248: dishes that can be sold first, the sold-out ones after them, before the cut.
@@ -187,4 +190,19 @@ export function topSellerItems(
 /** A dish that can be tapped onto an order now. The manager marks the others as sold out. */
 export function isAvailable(item: MenuItem): boolean {
   return item.is_active !== false && item.is_available !== false;
+}
+
+/** #1930 (proposed): the hidden item a dish not on the menu is rung as; never a tile. */
+export const isOffMenu = (item: MenuItem): boolean => item.off_menu === true;
+
+/** #1930: the catalog's active off-menu item, which the empty search offers; none: no offer. */
+export function offMenuItemOf(items: readonly MenuItem[]): MenuItem | undefined {
+  return items.find((item) => isOffMenu(item) && item.is_active !== false);
+}
+
+/** #1930: the categories as the menu shows them: without the off-menu item (and so its counts). */
+export function menuSections<T extends { items: MenuItem[] }>(sections: readonly T[]): T[] {
+  return sections
+    .map((section) => ({ ...section, items: section.items.filter((item) => !isOffMenu(item)) }))
+    .filter((section) => section.items.length > 0);
 }

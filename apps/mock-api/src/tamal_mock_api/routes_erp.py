@@ -85,7 +85,9 @@ _FILE_REFUSED: dict[int | str, dict[str, Any]] = {
 )
 def get_import_template() -> Response:
     return Response(
-        ingredient_import.template([m.name for m in STATE.full_menu() if m.is_active]),
+        ingredient_import.template(
+            [m.name for m in STATE.full_menu() if m.is_active and not m.off_menu]
+        ),
         media_type=XLSX,
     )
 
@@ -832,8 +834,12 @@ def cancel_purchase_order(id: UUID) -> pu.PurchaseOrder:
 
 
 def _made_dishes() -> dict[UUID, MenuItem]:
-    """The dishes created since the mock started that are on the menu."""
-    return {m.id: m for m in STATE.full_menu() if m.id not in demo.ITEM and m.is_active}
+    """The dishes created since the mock started that are on the menu (never "Fuera de menú")."""
+    return {
+        m.id: m
+        for m in STATE.full_menu()
+        if m.id not in demo.ITEM and m.is_active and not m.off_menu
+    }
 
 
 def _dish_costs(category_id: UUID | None = None) -> list[f.DishCost]:
