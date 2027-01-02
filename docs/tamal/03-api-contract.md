@@ -2775,8 +2775,10 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    that cannot be placed (section 5.1, TM-2153), the stored `seat`, `check_id` and
    `share_check_ids` stand together with both clocks, even a `check` change whose own clock was
    fine, so a dish never sits on one seat billed to another's check; such a dish stays where the
-   server had it until the fast clock passes, and the order carries `clock_skew` (accepted,
-   proposed, skeptic round 6). A move a tablet made without seeing a cobro (offline, or the two
+   server had it until a later push of the order carries a clock that can be placed; the order
+   is flagged `clock_skew` only when that push's `sent_at` or `updated_at` is off (section 5.2),
+   not for the held clock alone, as for every fact TM-2153 holds (accepted, proposed, skeptic
+   rounds 6 and 7). A move a tablet made without seeing a cobro (offline, or the two
    crossed) is applied like any other, and the order is flagged `totals_mismatch` for a person
    (`tamal_pos_core.seat_moves`) when the server sees the race: when either version is split by
    dish or by seat, the stored and the pushed line differ in `seat`, one version holds a payment
