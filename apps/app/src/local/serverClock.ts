@@ -125,6 +125,14 @@ export function stampOf(tabletMs: number): number {
   return tabletMs + stampOffsetMs;
 }
 
+/**
+ * A stamped instant put back on the tablet's own clock, for a wait this tablet counts on its own
+ * clock (the band's "Unir", `joinMode`), so both sides of one wait read the same clock.
+ */
+export function tabletOfStamp(stampedMs: number): number {
+  return stampedMs - stampOffsetMs;
+}
+
 /** A stamped instant, put on the server's clock as it reads now (for holds the server wrote). */
 export function stampedToServer(stampedMs: number): number {
   return stampedMs + (offsetMs - stampOffsetMs);
