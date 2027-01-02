@@ -25,6 +25,7 @@ from uuid import UUID
 
 from tamal_contracts.pos import MovedSale, Order, OrderStatus, Shift
 from tamal_pos_core.sale_shift import ENDS, first_end, sale_shift_id
+from tamal_pos_core.walkout import sale_total
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,7 +166,8 @@ def moved_sales(
         cashier = shifts[other].opened_by if other is not None and other in shifts else None
         row = MovedSale(
             order_id=order.id, folio=order.folio,
-            amount=order.totals.total if order.status is OrderStatus.closed else 0,
+            # #1994 (proposed): a walkout's unpaid rest is no sale
+            amount=sale_total(order) if order.status is OrderStatus.closed else 0,
             from_shift_id=before, to_shift_id=now, other_cashier_id=cashier,
         )  # fmt: skip
         found.append((ended[0], order.id, row))

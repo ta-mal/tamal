@@ -2423,7 +2423,9 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   #732, section 5.9).
 - `sync_conflict`, when the merged order has any of: a check that was paid more than it owes
   (two devices charged it, or a line was voided or discounted after it was paid); status
-  closed with something still due; status cancelled with a live payment; a check with
+  closed with something still due (since TM-1994, #1994: unless a counted walkout of its
+  current cycle stands and its `data.amount` is what is due, section 5.5 "A guest who left
+  without paying"); status cancelled with a live payment; a check with
   `in_split: false`; a check whose live tips together are more than its `total` (two tablets
   offline whose tips were each under the cap, or a void or discount that took the total below
   the tips; stored as sent); two lines of one family that were both sent (section 5.1, rule 10);
@@ -2551,7 +2553,14 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   line that charges nothing or a part of a plate),
   charging less than 1 peso in all, or with another tax rate or option than the
   catalog's still raises it; a line of an item the catalog does not know is
-  `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
+  `unknown_menu_item`'s. Since #1930 (proposed, recommended default "platillo-libre",
+  waiter loop r78), a line of the location's `MenuItem.off_menu` item (a dish not on the menu:
+  the waiter typed its `name`, `price` and `station_id`) is checked as an open price (the 1 peso
+  floor on its price and on what it charges, no part of a plate, its tax rate, no options) and is
+  never compared with a menu price; above `Location.off_menu_pin_above` a unit (default 30000,
+  $300.00) it raises `price_changed` unless a manager's proven `price_approval` comes with it
+  (the same proof as an open price's, by a person who may discount). Stored either way, never
+  refused. A discount sent as a discount leaves `price` at the menu's and is
   `permission_missing`'s business (`pos.discount`). Since v0.22 (#463, proposed), when the server
   receives the line on another business date than the order's (a tablet that backdates an order,
   or a new line on an order of an earlier day), its `price` must also be the menu's on the server's
@@ -3285,6 +3294,37 @@ say the same thing.
   which the database refuses: an endpoint answers that as `422`, never `500`.
 - **A PIN session** is stored once, with the flags it got when it arrived, and takes no
   sequence number: no device ever pulls one.
+- **A guest who left without paying** (since TM-1994, #1994, proposed, recommended default
+  "fuga-gerente", waiter loop r98): "Se fue sin pagar" closes an open bill that owes money with
+  a manager's PIN. The device writes status `closed`, `closed_at`, a `closed` event (so the sale
+  ends and counts in a shift as any close) and a `walked_out` event at the same instant, `data`
+  `{cycle, amount}` (the `reopen_count`, and the bill's `totals.due` on the device), optional
+  `note`. Nothing is rewritten: the payments taken stay as collected. A walkout counts
+  (`tamal_pos_core.walkout.standing_walkout`) on a bill stored closed that still owes, when it is
+  of the current cycle, has an `authorized_by`, and the server did not mark it `unproven` (or a
+  manager vouched for it) and a `data.amount` that is a whole number above 0; the earliest by
+  (`at`, id) stands. Its amount is the bill's `totals.due`, up to that `data.amount` (what the
+  manager's proof signed: a dish, a reversal or a payment held back after it never leaves the
+  sales); the sale is `totals.total` less it (`sale_total`), and its IVA less the share of
+  IVA in it (`sale_tax`, `tax * amount / total`, rounded once half up). The corte's `net_sales`
+  and `tax`, `moved_sales`, `GET /v1/reports/sales` (every row and the total) and each waiter's
+  sales (`waiter_sales`) read the sale; the corte lists each walkout (`walkouts_count`,
+  `walkouts_amount`, `walkout_items`: folio, table, the waiter who held the table at the close,
+  the manager, the amount, what was paid, the note) and the day's total counts them apart
+  (`SalesRow.walkouts_count`, `walkouts_amount`). The dishes stay cooked: no void, no waste, no
+  stock back. Nothing is charged or deducted from the waiter: the waiter is named for the
+  manager's information only. Its `authorized_by` needs `pos.void`, every time, and its proof is
+  its own message, `pin.walkout_authorization_message` (v4: the event, its `at`, the order,
+  `data.cycle` and `data.amount`), so a proof made for one amount never passes for a bigger one
+  and a cancel's or the v3 event proof never checks; its `by` needs `pos.sell`. One with no `authorized_by`
+  holding `pos.void`, or whose proof does not check, is stored and marked `unproven`
+  (`permission_missing` or `identity_unverified`) and counts for nothing, so the bill reads closed
+  with money due (`sync_conflict`) and its whole total stays a sale. A bill whose `due` differs
+  from its standing walkout's `data.amount` (a dish or a payment another tablet added after it)
+  is `sync_conflict`; the walkout amount stays at most what it signed. The client must: offer it
+  only on an open bill that owes money with something sent or paid, no dish left unsent or "En
+  espera" (those are sent or taken off first: an unsent dish was never cooked), and no guest
+  paying by QR; write `data.amount` = the bill's `totals.due`; and ask a manager's PIN every time.
 - **A dish refunded on a closed bill** (since v0.151.0, #1679, proposed, recommended default
   "devolver-platillo"): a `dish_refunded` event (`DishRefundData`), added by id; the bill, its
   lines and its payments are never rewritten. Its amount is each dish's line `amounts.net` shared
@@ -3732,7 +3772,9 @@ event's id, `at`, the event's `kind` (`reopened` or `cancelled`) and the order's
 Since v0.57.0 (#1090, proposed) the message is `tamal/pin-authorization/v3`: the same parts,
 then the event's cycle as a decimal number (`data.cycle`, 0 to 9999: the `reopen_count` a
 `cancelled` event ends, or the one a `reopened` event starts, one more than before it). A tablet
-writes `data: {"cycle": n}` on both events and signs that `n`. The server accepts only a v3
+writes `data: {"cycle": n}` on both events and signs that `n`. A `walked_out` event ("Se fue sin
+pagar", #1994, proposed) is not proven this way: its own v4 message also signs `data.amount`
+(section 5.5, "A guest who left without paying"). The server accepts only a v3
 proof of the kind, the order and the cycle it stores. A v1 or v2 proof (from a tablet not yet
 updated), an event with no cycle, or a proof of another kind, order or cycle does not check:
 the event is stored, the order is flagged `identity_unverified`, and nothing is refused.
@@ -4481,6 +4523,40 @@ its own station); the server stores it as it does any pushed sale.
 
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
+
+### 5.22 A free table held or out of service (#1923, proposed, recommended default "apartar-mesa")
+
+A table document (`Table`, catalog) carries two facts a tablet can change, each with its own clock:
+
+1. **The hold** (`Table.hold`, null when never set): `held`, `held_for` (a time "HH:MM" in the
+   location's day, or null), `name` (at most 24 printable characters, or null), `changed_at`, `by`
+   (the staff id). Taking the hold off writes `held: false` with no time nor name.
+2. **The service** (`Table.service`, null when never set): `out_of_service`, `changed_at`, `by`.
+3. **Writing.** `PUT /v1/pos/tables/{table_id}/marks` with `TableMarkRequest` (`kind` `hold` or
+   `out_of_service`, `on`, `held_for` and `name` only with a hold put on, `changed_at` and the
+   person's `pin_session`, proven as in section 5.11). It answers `TableMarks`: both facts as they
+   stand and `applied` (false when a later change already stands; the answer is still 200). The
+   hold needs `pos.sell`, the service `pos.void`, held by the session's person at the table's
+   location: `403` otherwise, or for a session that is not this device's, unproven, or out of its
+   window. `404` for a table that is not an active one at the device's location; `422` for a
+   `changed_at` more than 5 minutes ahead of the server's clock or a malformed body. The name is
+   cleaned (printable characters, whitespace collapsed; empty is null) before the 24-character
+   limit applies.
+4. **Merging.** For each fact the later `changed_at` stands. At an equal clock the server and the
+   tablet compare a fixed tuple, the larger standing, an equal one standing too: the hold
+   `(changed_at, held, held_for or "", name or "", by or "")`, the service
+   `(changed_at, out_of_service, by)`, strings by code point. Any number of tablets in any order
+   of arrival end the same (`tamal_pos_core.table_marks`, the tablet's
+   `apps/app/src/local/tableMarks.ts`, vectors `packages/api-contracts/vectors/table_marks.json`).
+   A stored change reaches every tablet as a table upsert on the next pull.
+5. **Seating.** A device that seats a held table sends the hold's clear itself (`held: false`) when
+   the person confirms. The service is not changed by seating. A sale on a held or out-of-service
+   table is stored as any sale: never refused nor flagged for it.
+6. **Privacy.** The name is the hold's only personal data. It is never logged; the audit row says
+   only whether one was given.
+
+Not in this version: a reservations book (v1.1, #1938) and a hold that ends by itself (#1939). The tablet's
+"Cambiar de mesa" pick does not offer a held or out-of-service table as a target.
 
 ### 5.16 A guest asks for a factura (#1904, proposed, recommended default "nota-factura")
 

@@ -18,12 +18,14 @@ import { recountPeople, type TicketContext, shiftReportTicket } from '@tamal/tic
 import type { LocalDb } from '../db/types';
 import { changeFixedSum, changeFixRows, keptChangeFixes } from './changeFix';
 import { deliveryAppTotals } from './corteApps';
-import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
+import { offMenuItems, peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
 import { discountItems, reasonTotals } from './corteDiscounts';
 import { withKeptOrders } from './corteKept';
 import { keptOpenOrders, openOrdersOf, paidOnOpenOrders } from './corteOpenOrders';
 import { keptOwingOrders, owingOrdersDue, owingOrdersOf } from './corteOwingOrders';
 import { remakeTotals } from './corteRemakes';
+import { keptWalkouts, walkoutItems } from './corteWalkouts';
+import { saleTax, saleTotal } from './walkout';
 import { kitchenVoids } from './corteVoids';
 import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
 import { readState } from './orderStore';
@@ -85,6 +87,8 @@ export interface LocalReportInput {
    * them); the server reads them apart too.
    */
   tipPayouts?: readonly CashMovement[];
+  /** #1930: the ids of the catalog's off-menu items (`MenuItem.off_menu`); none when left out. */
+  offMenu?: ReadonlySet<string>;
 }
 
 // The order of `PaymentMethod` in the contract, as the server's report lists them.
@@ -228,6 +232,13 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     people.add(f.by);
     if (f.authorized_by != null) people.add(f.authorized_by);
   }
+  // #1994 (proposed, "fuga-gerente"): the bills a guest left without paying: no sale
+  const walkouts = walkoutItems(closed);
+  const walkoutsKept = keptWalkouts(walkouts);
+  for (const w of walkoutsKept) {
+    people.add(w.waiter_id);
+    if (w.authorized_by != null) people.add(w.authorized_by);
+  }
   const courtesies = courtesyItems(closed);
   for (const r of inReviewKept) people.add(r.created_by);
   for (const c of courtesies.kept) {
@@ -253,6 +264,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const reversals = reversedPayments(reversedHere, taken, tipPaidTo);
   const reversalsKept = keepBiggest(reversals, (r) => BigInt(r.amount) + BigInt(r.tip));
   for (const who of peopleOf(voidsKept, remakesKept, reversalsKept)) people.add(who);
+  // #1930 (proposed, "platillo-libre"): the dishes not on the menu the closed sales sold
+  const offMenuAll = offMenuItems(closed, input.offMenu ?? new Set());
   // the payments in the money of orders whose sale is not a closed ticket of the shift
   const notInSales = new Map(
     taken
@@ -277,8 +290,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     orders_closed: closed.length,
     orders_cancelled: tickets.filter((o) => o.status === 'cancelled').length,
     orders_reopened: tickets.filter((o) => (o.reopen_count ?? 0) > 0).length,
-    net_sales: cappedSum(closed.map((o) => o.totals.total)),
-    tax: cappedSum(closed.map((o) => o.totals.tax)),
+    // #1994: less what a walkout left unpaid, and its share of IVA
+    net_sales: cappedSum(closed.map(saleTotal)),
+    tax: cappedSum(closed.map(saleTax)),
     tips: cappedSum(payments.map((p) => p.tip ?? ZERO)),
     discounts: cappedSum(closed.map((o) => o.totals.discount)),
     courtesies: cappedSum(courtesies.all.map((c) => c.amount)),
@@ -297,6 +311,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     void_items_omitted: omittedOf(voidsAll),
     remake_items: remakesKept,
     remake_items_omitted: omittedOf(remakesAll),
+    off_menu_items: offMenuAll.slice(0, LIST_MAX),
+    off_menu_items_omitted: omittedOf(offMenuAll),
     reversed_payments_count: reversals.length,
     reversed_payments_amount: cappedSum(reversals.map((r) => r.amount)),
     reversed_payments: reversalsKept,
@@ -319,6 +335,10 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     dish_refund_tips: cappedSum(refunds.map((r) => r.tip)),
     dish_refund_items: refundsKept,
     dish_refund_items_omitted: refunds.length - refundsKept.length,
+    walkouts_count: walkouts.length,
+    walkouts_amount: cappedSum(walkouts.map((w) => w.amount)),
+    walkout_items: walkoutsKept,
+    walkout_items_omitted: walkouts.length - walkoutsKept.length,
     change_fixed: cappedSum([changeFixedSum(fixes) as Centavos]),
     change_fix_items: fixesKept,
     change_fix_items_omitted: fixes.length - fixesKept.length,
@@ -627,6 +647,12 @@ export async function readShiftReport(
       )
     ).map((row) => JSON.parse(String(row.doc)) as CashMovement),
   };
+  // #1930: the catalog's off-menu items, so the corte lists the dishes not on the menu
+  input.offMenu = new Set(
+    (await db.query(`SELECT id FROM menu_item WHERE json_extract(doc, '$.off_menu') = 1`)).map(
+      (row) => String(row.id),
+    ),
+  );
   const report = localShiftReport(input);
   const cardsNoReference = cardsWithoutReference(input);
   // #1888: what each delivery app pays, apart in the corte

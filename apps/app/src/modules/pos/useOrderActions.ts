@@ -289,6 +289,11 @@ export interface OrderActions {
   /** "Deshacer" after a face tap: takes off one of the row, or the row when it is the last. */
   undoOne: (rowKey: string) => void;
   /**
+   * TM-2317 "Solo 2": the row's note is made by `change` from the note and the quantity it has in
+   * the saved order (not the screen's), so a second tap never works from an old copy.
+   */
+  changeNote: (rowKey: string, change: (note: string, qty: number) => string) => void;
+  /**
    * #1241 "Repetir": copies the sent lines as new unsent lines; `onDone` hears what came back
    * and what was left out, once it is saved. #1737: `checkId`, the current check after a split
    * by dish, takes the copies.
@@ -485,12 +490,14 @@ export function useOrderActions(
         const qty = row === undefined ? 1 : (wholeQty(row.line.qty) ?? 1);
         // #1737: after a split by dish, the check it went on ("en la Cuenta 2").
         const where = row === undefined ? null : addedWhere(saved, row.line.check_id);
+        // #1930: a dish not on the menu is announced by the name the waiter typed.
+        const said = row?.line.name ?? item.name;
         setSaid(
           row?.weight === true
-            ? S.pos.ticket.addedKilos(kilosText(row.line.qty), item.name)
+            ? S.pos.ticket.addedKilos(kilosText(row.line.qty), said)
             : where === null
-              ? S.pos.ticket.added(qty, item.name)
-              : S.pos.ticket.addedIn(qty, item.name, where),
+              ? S.pos.ticket.added(qty, said)
+              : S.pos.ticket.addedIn(qty, said, where),
         );
         return saved;
       }, input.priceApproval?.keys);
@@ -553,6 +560,22 @@ export function useOrderActions(
           seat: row.line.seat ?? null,
         });
       }, input.priceApproval?.keys);
+    },
+    [queue],
+  );
+
+  const changeNote = useCallback<OrderActions['changeNote']>(
+    (rowKey, change) => {
+      queue((cmd, now) => {
+        const row = rowOf(now, rowKey);
+        const count = row === undefined ? null : wholeQty(row.line.qty);
+        if (row === undefined || count === null || now === null) return null;
+        const note = change(row.line.note ?? '', count);
+        return cmd.replaceDish(now.id, row.line.id, {
+          ...inputOf(row.line, count),
+          note: note === '' ? null : note,
+        });
+      });
     },
     [queue],
   );
@@ -1374,6 +1397,7 @@ export function useOrderActions(
     add,
     step,
     undoOne,
+    changeNote,
     repeat,
     undoRows,
     replace,

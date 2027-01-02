@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 949905d05ba44f7139bb0d88dee56c96ec41f71a8bc6115515fcb983c3d24117
+migrations_sha256: ecfb6e6bc8a10609c7c3891dab5839a2edeb192eec0f363c1d2d85e14bf9517b
 """
 
 import datetime as dt
@@ -183,6 +183,7 @@ class OrderEventKind(StrEnum):
     table_allergy = "table_allergy"
     picked_up = "picked_up"
     kitchen_moved = "kitchen_moved"
+    walked_out = "walked_out"
 
 
 class OrderStatus(StrEnum):
@@ -361,6 +362,7 @@ class AlertRow(RowModel):
     acknowledged_at: AwareDatetime | None = None
     stock_count_id: UUID | None = None
     data: JsonValue | None = None
+    shift_id: UUID | None = None
 
 
 class ApiIdempotencyKeyRow(RowModel):
@@ -1547,6 +1549,23 @@ class PosShiftRow(RowModel):
     close_hand_ins_left: JsonValue | None = None
     close_authorized_by: UUID | None = None
     close_authorization_proof: str | None = None
+
+
+class PosTableMarkRow(RowModel):
+    """Row of public.pos_table_mark. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    table_id: UUID
+    held: bool | None = None
+    held_for: str | None = None
+    hold_name: str | None = None
+    hold_changed_at: AwareDatetime | None = None
+    hold_by: UUID | None = None
+    out_of_service: bool | None = None
+    service_changed_at: AwareDatetime | None = None
+    service_by: UUID | None = None
 
 
 class PrepStationRow(RowModel):

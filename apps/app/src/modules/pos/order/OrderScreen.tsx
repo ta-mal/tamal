@@ -13,6 +13,7 @@ import {
   closedOnDevice,
   failedVoidStations,
   cancelVoidedLineIds,
+  hasUnsentDish,
   CENTER_PICK,
   PosError,
   voidWouldOverpay,
@@ -45,7 +46,9 @@ import { lastTickets, lastVoidTickets, roundTickets } from './lastTickets';
 import { closedElsewhereText, otherBillTarget } from './closedElsewhere';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
 import { noteWhere } from '../../../pin/resume';
-import { S } from '../../../strings';
+import { formatCentavos, S } from '../../../strings';
+import { walkoutOffered } from '../../../local/walkout';
+import { WalkoutSheet } from './WalkoutSheet';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
@@ -83,21 +86,35 @@ import { rowWhere } from './checkNames';
 import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
-import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
+import {
+  counts,
+  pieces,
+  ticketRows,
+  unsentByItem,
+  unsentRows,
+  voidedRows,
+  wholeQty,
+} from './lines';
 import { leaveAsks, othersDrafts } from './leaveUnsent';
 import { usePrintConfig, useStationPrints } from '../../../print/service';
 import { sendTargets } from '../stationNames';
 import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
+import { ClosedFactura } from './ClosedFactura';
 import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
 import { usePayAsk } from './usePayAsk';
 import { ChangeMethodSheet } from './ChangeMethodSheet';
 import { ClosedBill } from './ClosedBill';
 import { MenuPane } from './MenuPane';
+import { OffMenuSheet } from './OffMenuSheet';
+import { offMenuItemOf } from './menu';
+import { pesosText } from '../pay/pesos';
+import type { OffMenuChoice } from './offMenu';
 import { isAvailable } from './menu';
 import { type ReplacementInput, sentReplacement, swapOptions } from './swap';
 import { rulesOf } from './modifiers';
 import { quickNotesOf } from './quickNotes';
+import { canNarrow, narrowNote as narrowUnitNote, unitsOf, wholeQuick } from './unitNote';
 import { SeatStrip } from './SeatStrip';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
@@ -170,6 +187,11 @@ interface OrderScreenProps {
    * why ("Quedó como Comida de personal."). Left out, the screen shows the closed bill.
    */
   onClosedAtZero?: (done: { orderId: string; text: string }) => void;
+  /**
+   * #1994: "Se fue sin pagar" closed the bill: back to Mesas with a toast that says so and what
+   * was recorded. Left out, the screen shows the closed bill.
+   */
+  onWalkedOut?: (done: { orderId: string; text: string }) => void;
 }
 
 /**
@@ -210,6 +232,7 @@ export function OrderScreen({
   onOpenAnother,
   onReleased,
   onClosedAtZero,
+  onWalkedOut,
 }: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
   // TM-2147: the order this screen took from another tablet before any dish of its own.
@@ -227,6 +250,11 @@ export function OrderScreen({
   }, [target, orderId]);
   const { catalog } = useLocalCatalog();
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
+  // #1930: the sheet of a dish the menu does not have: what was typed, or the line being changed.
+  const [offMenuAsk, setOffMenuAsk] = useState<{
+    typed: string;
+    editing?: { rowKey: string; line: OrderLine };
+  } | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
   const [joined, setJoined] = useState<JoinedNotice | null>(null);
   const clearJoined = useCallback(() => {
@@ -277,6 +305,8 @@ export function OrderScreen({
   // #1259: the join sheet was opened from the "Unir" band: it starts on "Unir cuentas".
   const [fromBand, setFromBand] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  // #1994: "Se fue sin pagar" open
+  const [walkingOut, setWalkingOut] = useState(false);
   const { floor, failed: floorFailed } = useLocalFloor();
   // #1348: "Mover o unir" tapped before this screen's floor read answered, and the read failed:
   // no sheet will ever open, so the tap is let go instead of leaving the screen "busy".
@@ -849,6 +879,7 @@ export function OrderScreen({
       notingTable ||
       guestsOpen ||
       cancelling ||
+      walkingOut ||
       leaving ||
       billing !== null ||
       actions.sending ||
@@ -889,6 +920,12 @@ export function OrderScreen({
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
+  );
+  // #1930: the catalog's "Fuera de menú" item, and its id as a set for the lines that carry it.
+  const offMenuItem = useMemo(() => offMenuItemOf([...items.values()]), [items]);
+  const offMenuItems = useMemo(
+    () => new Set([...items.values()].filter((item) => item.off_menu === true).map((i) => i.id)),
+    [items],
   );
   // #1831: "Cambiar extras" on a sent dish.
   const changeExtras = useChangeExtras({
@@ -1084,6 +1121,11 @@ export function OrderScreen({
         setSoldOut(S.pos.errors.item_archived);
         return;
       }
+      // #1930: a dish not on the menu is changed in its own sheet (name, price, count, station).
+      if (item.off_menu === true) {
+        setOffMenuAsk({ typed: row.line.name, editing: { rowKey, line: row.line } });
+        return;
+      }
       setSheet({
         item,
         rules: rulesOf(item, catalog.groups),
@@ -1111,6 +1153,23 @@ export function OrderScreen({
       });
     },
     [catalog, rows, items, order, guestState.target, seatNow],
+  );
+
+  // TM-2317 "Solo 2": the quick note just added for all the units becomes "2 sin cebolla". A line
+  // that merged with another since (more units than the notice counted) is left as it is.
+  const { changeNote } = actions;
+  const narrowNote = useCallback(
+    (rowKey: string, quick: string, count: number, units: number) => {
+      setAdded(null);
+      const row = unsentRows(rows).find((each) => each.key === rowKey);
+      const item = row === undefined ? undefined : items.get(row.line.menu_item_id);
+      if (row === undefined || item === undefined) return;
+      // Checked again on the saved order, whose quantity may have moved since this screen.
+      changeNote(rowKey, (note, qty) =>
+        unitsOf(item.name, qty) === units ? narrowUnitNote(note, quick, count, units) : note,
+      );
+    },
+    [rows, items, changeNote, setAdded],
   );
 
   // "+ Extras" on a dish just added plain (its "Deshacer" notice still up, one unit): the extra
@@ -1429,6 +1488,7 @@ export function OrderScreen({
                 names={voidInfo.names}
                 discountReasons={discountLabels}
                 weightItems={weightItems}
+                offMenuItems={catalog.offMenuItems}
                 // #2095: the remake sheet of a closed bill is drawn there (this branch returns
                 // before the open order's sheets)
                 remake={canRemake ? actions.remakeSent : null}
@@ -1685,6 +1745,13 @@ export function OrderScreen({
             {closeFailed !== null && <span role="alert">{closeFailed}</span>}
           </ReopenBand>
         )}
+        {/* TM-2322: a reopened bill paid in full has no Cuenta button; the factura goes here,
+            outside the band (its form is a sheet, and the band is a live region). */}
+        {order !== null && (order.reopen_count ?? 0) > 0 && closable && (
+          <div className="pos-reopen-factura">
+            <ClosedFactura order={order} />
+          </div>
+        )}
         {order !== null && <QrNotes order={order} now={toTabletClock(now)} />}
         {swapName !== null && (
           <div className="pos-swap-pick" role="status" data-testid="swap-pick">
@@ -1729,6 +1796,10 @@ export function OrderScreen({
           onExtras={openExtras}
           onNote={openNote}
           openAt={menuAt}
+          onOffMenu={(typed) => {
+            setSoldOut(null);
+            setOffMenuAsk({ typed });
+          }}
         />
         <Ticket
           order={order}
@@ -1812,6 +1883,13 @@ export function OrderScreen({
             setSplitting(true);
           }}
           {...(order === null ? {} : { splitWords: splitWords(order) })}
+          onWalkOut={
+            canSell && order !== null && walkoutOffered(order, now)
+              ? () => {
+                  setWalkingOut(true);
+                }
+              : undefined
+          }
           onVoid={(line: OrderLine) => {
             dropPending();
             setVoidOut(false);
@@ -1858,6 +1936,7 @@ export function OrderScreen({
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
           weightItems={weightItems}
+          offMenuItems={offMenuItems}
           names={voidInfo.names}
           reasons={reasonLabels}
           discountReasons={discountLabels}
@@ -1935,6 +2014,7 @@ export function OrderScreen({
           order={order}
           checkId={billing.check?.id}
           weightItems={weightItems}
+          offMenuItems={catalog.offMenuItems}
           note={actions.sendNote}
           busy={actions.sending}
           onPrintAgain={() => {
@@ -2085,6 +2165,32 @@ export function OrderScreen({
           }}
         />
       )}
+      {walkingOut && order !== null && pos !== null && commands !== null && (
+        <WalkoutSheet
+          where={
+            order.table_label != null ? S.pos.orderTitle.table(order.table_label) : order.folio
+          }
+          due={order.totals.due}
+          paid={order.totals.paid}
+          unsent={hasUnsentDish(order)}
+          authority={pos.authority}
+          onClose={() => {
+            setWalkingOut(false);
+          }}
+          onConfirm={async (input) => {
+            const closed = await commands.walkOut(order.id, input);
+            setWalkingOut(false);
+            const where =
+              closed.table_label != null
+                ? S.pos.orderTitle.table(closed.table_label)
+                : closed.folio;
+            onWalkedOut?.({
+              orderId: closed.id,
+              text: S.pos.walkoutSheet.toast(where, formatCentavos(closed.totals.due)),
+            });
+          }}
+        />
+      )}
       {cancelling && order !== null && pos !== null && commands !== null && (
         <CancelOrderSheet
           folio={order.folio}
@@ -2184,6 +2290,56 @@ export function OrderScreen({
           }}
         />
       )}
+      {offMenuAsk !== null && offMenuItem !== undefined && (
+        <OffMenuSheet
+          // A new sheet for each dish and for each line changed.
+          key={offMenuAsk.editing?.rowKey ?? offMenuAsk.typed}
+          item={offMenuItem}
+          typed={offMenuAsk.typed}
+          stations={stations}
+          limit={voidInfo.offMenuPinAbove}
+          authority={pos?.authority ?? null}
+          {...(offMenuAsk.editing === undefined
+            ? {}
+            : {
+                initial: {
+                  name: offMenuAsk.editing.line.name,
+                  priceText: pesosText(offMenuAsk.editing.line.price),
+                  qty: wholeQty(offMenuAsk.editing.line.qty) ?? 1,
+                  stationId: offMenuAsk.editing.line.station_id ?? null,
+                },
+              })}
+          onClose={() => {
+            setOffMenuAsk(null);
+          }}
+          onSubmit={(choice: OffMenuChoice, approval) => {
+            const { editing } = offMenuAsk;
+            const input = {
+              name: choice.name,
+              unitPrice: choice.unitPrice,
+              qty: choice.qty,
+              stationId: choice.stationId,
+              ...(approval === undefined ? {} : { priceApproval: approval }),
+            };
+            if (editing === undefined) {
+              actions.add(
+                offMenuItem,
+                { ...input, ...(seatNow === null ? {} : { seat: seatNow }), ...checkFor(seatNow) },
+                false,
+              );
+            } else {
+              actions.replace(editing.rowKey, {
+                ...input,
+                options: [],
+                note: editing.line.note ?? null,
+                allergy: editing.line.allergy ?? null,
+                seat: editing.line.seat ?? null,
+              });
+            }
+            setOffMenuAsk(null);
+          }}
+        />
+      )}
       <ItemSheet
         target={
           // #1775: what was typed as "Otra" on this table, and the table's allergy.
@@ -2233,6 +2389,17 @@ export function OrderScreen({
             withExtra && extraNames.length > 0
               ? S.pos.item.addedWith(chosen.item.name, extraNames)
               : null;
+          // TM-2317: a quick note added for all the units of a line says so, and offers "Solo 2".
+          const noteUnits = unitsOf(chosen.item.name, choice.qty ?? 1);
+          const wholeQuickOf =
+            withExtra || noteUnits < 2
+              ? undefined
+              : wholeQuick(choice.note, quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes));
+          // No notice when "Solo N" would not fit the 80 characters of the note (TM-2271).
+          const wholeQuickNote =
+            wholeQuickOf !== undefined && canNarrow(choice.note ?? '', wholeQuickOf, noteUnits)
+              ? wholeQuickOf
+              : undefined;
           if (chosen.swap !== undefined) {
             actions.swap(chosen.swap, chosen.item, choice);
           } else if (chosen.replacesSent !== undefined) {
@@ -2259,19 +2426,26 @@ export function OrderScreen({
                       kind: 'extra',
                     };
                   })
-                : chosen.mode === 'face'
-                  ? later((rowKey, saved) => {
-                      const where = rowWhere(saved, rowKey, origins);
-                      return {
-                        rowKey,
-                        text:
-                          where === null
-                            ? S.pos.item.addedOne(chosen.item.name)
-                            : S.pos.item.addedOneIn(chosen.item.name, where),
-                        kind: 'one',
-                      };
-                    })
-                  : undefined,
+                : wholeQuickNote !== undefined
+                  ? later((rowKey) => ({
+                      rowKey,
+                      text: S.pos.item.noteForAll(wholeQuickNote, noteUnits),
+                      kind: 'units',
+                      whole: { quick: wholeQuickNote, units: noteUnits },
+                    }))
+                  : chosen.mode === 'face'
+                    ? later((rowKey, saved) => {
+                        const where = rowWhere(saved, rowKey, origins);
+                        return {
+                          rowKey,
+                          text:
+                            where === null
+                              ? S.pos.item.addedOne(chosen.item.name)
+                              : S.pos.item.addedOneIn(chosen.item.name, where),
+                          kind: 'one',
+                        };
+                      })
+                    : undefined,
             );
           } else {
             actions.replace(chosen.editing.rowKey, choice);
@@ -2298,6 +2472,7 @@ export function OrderScreen({
             : null
         }
         onAnother={anotherExtra}
+        onNarrow={narrowNote}
         onUndo={undoAdded}
         onUndoRepeat={undoRepeat}
         onGone={clearAdded}

@@ -1,6 +1,7 @@
 import { VoidItems } from '../voids/VoidItems';
 import { voidRow, whereOf } from '../voids/voidRows';
 import { centavos, type ShiftReport } from '@tamal/api-client';
+import { cappedSum } from '@tamal/money';
 import {
   formatClock,
   formatQty,
@@ -43,10 +44,21 @@ export function CorteCases(props: {
   const reversals = report.reversed_payments ?? [];
   const reversedCount = report.reversed_payments_count ?? 0;
   const remakesCount = report.remakes_count ?? 0;
+  // #1930 (proposed, "platillo-libre"): the dishes not on the menu the sales sold
+  const offMenu = report.off_menu_items ?? [];
+  const offMenuOmitted = report.off_menu_items_omitted ?? 0;
   // TODO: #1691 a fourth group, "Cuentas reabiertas": folio, reason, who and who allowed it
   // #1800: and the discounts and courtesies
   const given = (report.discount_reasons ?? []).length + (report.courtesy_reasons ?? []).length > 0;
-  if (report.voids_count === 0 && remakesCount === 0 && reversedCount === 0 && !given) return null;
+  if (
+    report.voids_count === 0 &&
+    remakesCount === 0 &&
+    reversedCount === 0 &&
+    offMenu.length === 0 &&
+    !given
+  ) {
+    return null;
+  }
   return (
     <section className="corte-cases" aria-labelledby="corte-cases-title" data-testid="corte-cases">
       <h3 id="corte-cases-title">{T.casesTitle}</h3>
@@ -133,6 +145,22 @@ export function CorteCases(props: {
               ],
               [r.tip_paid_to == null ? null : P.reversedTipPaid(who(r.tip_paid_to))],
             ]}
+          />
+        ))}
+      </Group>
+      <Group
+        id="offmenu"
+        label={P.offMenu}
+        count={offMenu.length + offMenuOmitted}
+        amount={formatCentavos(cappedSum(offMenu.map((r) => r.amount)))}
+        omitted={offMenuOmitted}
+      >
+        {offMenu.map((r) => (
+          <Case
+            key={`${r.name}|${r.price}`}
+            title={P.offMenuDish(formatQty(r.qty), r.name)}
+            amount={formatCentavos(r.amount)}
+            lines={[]}
           />
         ))}
       </Group>

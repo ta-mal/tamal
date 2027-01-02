@@ -126,10 +126,11 @@ test.describe('a take-out card says it is ready and what is in the bag (#1600)',
       const slow1 = cardOf(waiting);
 
       // The two ready bags are on the floor with no "Ver todos"; the one in the kitchen is behind it.
-      await expect(named1.getByTestId('card-kitchen-ready')).toHaveText('Lista para entregar', {
+      // TM-2309: the pill says how long the bag has waited, "Lista hace N min".
+      await expect(named1.getByTestId('card-kitchen-ready')).toContainText(/Lista hace \d+ min/, {
         timeout: 40_000,
       });
-      await expect(bare1.getByTestId('card-kitchen-ready')).toHaveText('Lista para entregar');
+      await expect(bare1.getByTestId('card-kitchen-ready')).toContainText(/Lista hace \d+ min/);
       await expect(named1.getByTestId('card-dishes')).toHaveText(`1 ${named}`);
       await expect(bare1.getByTestId('card-dishes')).toHaveText(`1 ${bare}`);
       await expect(named1).toBeVisible();

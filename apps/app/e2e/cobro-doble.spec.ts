@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  acceptCloseReason,
   acceptOpenTablesAsk,
   type Browser,
   type BrowserContext,
@@ -87,6 +88,7 @@ async function tablet(
   await shareTable(context, own);
   const page = await context.newPage();
   await acceptOpenTablesAsk(page); // #1822: other tests' tables are open on the mock
+  await acceptCloseReason(page); // #1998: a count that differs asks why first
   await pairByLink(page);
   await enter(page, who.name, who.pin);
   await expect(tile(page, own.label)).toBeVisible({ timeout: 30_000 });
@@ -112,6 +114,8 @@ async function closeOwnShift(page: Page): Promise<string> {
   const count = page.getByRole('dialog', { name: 'Contar el cajón' });
   await count.getByLabel('Cuántos $50.00').fill('1');
   await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+  // #1998: an assertion, not a read, so the "Diferencia en el cajón" handler passes that step first
+  await expect(page.getByTestId('result-expected')).toBeVisible();
   const expected = (await page.getByTestId('result-expected').textContent()) ?? '';
   // The close is on the server only when the recount button comes on (#1019).
   await expect(page.getByRole('button', { name: 'Volver a contar el cajón' })).toBeEnabled({

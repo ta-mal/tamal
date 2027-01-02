@@ -14,6 +14,7 @@ from tamal_contracts.catalog import MenuItem
 from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import alerts, costs, demo, ingredient_import, losses, purchasing
+from tamal_mock_api.cash_alerts import SeesShifts, scope_cash
 from tamal_mock_api.costs import SeesCosts, Spends
 from tamal_mock_api.inventory import in_scope
 from tamal_mock_api.kit import (
@@ -85,7 +86,9 @@ _FILE_REFUSED: dict[int | str, dict[str, Any]] = {
 )
 def get_import_template() -> Response:
     return Response(
-        ingredient_import.template([m.name for m in STATE.full_menu() if m.is_active]),
+        ingredient_import.template(
+            [m.name for m in STATE.full_menu() if m.is_active and not m.off_menu]
+        ),
         media_type=XLSX,
     )
 
@@ -832,8 +835,12 @@ def cancel_purchase_order(id: UUID) -> pu.PurchaseOrder:
 
 
 def _made_dishes() -> dict[UUID, MenuItem]:
-    """The dishes created since the mock started that are on the menu."""
-    return {m.id: m for m in STATE.full_menu() if m.id not in demo.ITEM and m.is_active}
+    """The dishes created since the mock started that are on the menu (never "Fuera de menú")."""
+    return {
+        m.id: m
+        for m in STATE.full_menu()
+        if m.id not in demo.ITEM and m.is_active and not m.off_menu
+    }
 
 
 def _dish_costs(category_id: UUID | None = None) -> list[f.DishCost]:
@@ -1160,7 +1167,7 @@ def replace_sales_goals(location_id: UUID, body: f.SalesGoalWeekPut) -> f.SalesG
     **perm(P.finance_read),
 )
 def get_dashboard(start: Start, end: End, location_id: OptionalLocation = None) -> f.Dashboard:
-    told = alerts.refresh(STATE.inventory, _dish_costs())
+    told = alerts.refresh(STATE.inventory, _dish_costs(), scope_cash())
     waiting = sum(a.status is f.AlertStatus.open for a in told)
     return demo.dashboard().model_copy(  # TM-1111: the asked range
         update={"start": start, "end": end, "open_alerts": waiting}
@@ -1193,10 +1200,11 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     "For `hour`, `staff`, `payment_method` and `item`, a caller who can see more than one "
     "location names one (`location_id`, else `422`). `group_by` "
     "`hour`, `staff`, `payment_method` and `item` are worked out from the POS bills of those "
-    "business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` "
-    "keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the "
-    "waiter who held the table at each payment (key the person's id, label the name), with "
-    "`tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, "
+    "business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip), less what a "
+    "guest left without paying (#1994, `walked_out`: counted apart on the total), is a sale, "
+    "`hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` "
+    "by the waiter who held the table at each payment (key the person's id, label the name), "
+    "with `tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, "
     'proposed, recommended default "mas-vendido"), `item` keys each dish by its menu item (label '
     "the name its latest line was sold under), `units` the units paid for (voided, courtesy and "
     "refunded units out) and `net_sales` what they sold for, most units first, then the most "
@@ -1348,22 +1356,25 @@ def get_voids_report(
     summary="List alerts",
     description="A caller without `costing.read` (a PIN session) gets no cost alert: "
     "`price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money "
-    "or a dish's food cost. A seen alert is open again when its problem gets worse. Without "
+    "or a dish's food cost. A caller without `reports.read` gets no `cash_difference`: a "
+    "drawer's money. A seen alert is open again when its problem gets worse. Without "
     "`status`, the ones that ended (`resolved`) are left out.",
     **perm(P.alerts_read),
 )
 def list_alerts(
     sees_costs: SeesCosts,
+    sees_shifts: SeesShifts,
     location_id: OptionalLocation = None,
     status: Annotated[f.AlertStatus | None, Query()] = None,
     kind: Annotated[f.AlertKind | None, Query()] = None,
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[f.Alert]:
-    rows = [
-        a for a in alerts.refresh(STATE.inventory, _dish_costs()) if kind is None or a.kind is kind
-    ]
+    told = alerts.refresh(STATE.inventory, _dish_costs(), scope_cash())
+    rows = [a for a in told if kind is None or a.kind is kind]
     rows = [a for a in rows if sees_costs or a.kind not in costs.COST_ALERTS]
+    # #1998: a drawer's difference is shift money, `reports.read`'s (as `pos_shift`)
+    rows = [a for a in rows if sees_shifts or a.kind is not f.AlertKind.cash_difference]
     return page([a for a in rows if status is None or a.status is status], limit, cursor)
 
 

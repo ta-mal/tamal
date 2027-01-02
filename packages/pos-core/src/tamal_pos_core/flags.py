@@ -39,6 +39,7 @@ from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.discount_cap import grew_past_its_pin
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
+from tamal_pos_core.event_proofs import MANAGER_EVENTS
 from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.joined_discount import joins_under_discount
 from tamal_pos_core.joined_table import on_joined_table
@@ -50,6 +51,7 @@ from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
 from tamal_pos_core.tip_payout import paid_twice, payout_flags
 from tamal_pos_core.undo_charge import undo_charge_of
 from tamal_pos_core.voided_qty import free_changes
+from tamal_pos_core.walkout import standing_walkout, walkout_differs
 from tamal_pos_core.zero_close import missed_by_zero_close, zero_closers
 
 Staff = Mapping[UUID, Collection[Permission]]
@@ -101,6 +103,8 @@ SELLING_EVENTS = frozenset(
         OrderEventKind.kitchen_fired,
         OrderEventKind.table_allergy,
         OrderEventKind.picked_up,
+        # #1994 (proposed): "Se fue sin pagar", whose manager is checked below
+        OrderEventKind.walked_out,
     }
 )
 
@@ -253,9 +257,9 @@ def _order_has_permissions(
         if event.kind in KITCHEN_EVENTS and event.by in staff
     ]
     # A manager's vouch for a marked event (#1580), and a dish refunded on a closed bill (#1679,
-    # proposed): its authorizer needs `pos.void`, always.
+    # proposed): its authorizer needs `pos.void`, always. #1994 (proposed): so does a walkout.
     for event in order.events:
-        if event.kind in (OrderEventKind.event_vouched, OrderEventKind.dish_refunded):
+        if event.kind in MANAGER_EVENTS:
             if event.authorized_by is None:
                 return False
             needs.append((Permission.pos_void, event.authorized_by, None))
@@ -398,7 +402,13 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
         # but paying offline together they went over it (#713)
         or any(check.totals.tip > check.totals.total for check in order.checks)
         # "closed" means fully paid, but a line the closing device never saw is still owed
-        or (order.status is OrderStatus.closed and order.totals.due != 0)
+        # (#1994, proposed: a walkout a manager allowed closes it owing, as long as what it owes
+        # is what the walkout saw)
+        or (
+            order.status is OrderStatus.closed
+            and order.totals.due != 0
+            and (standing_walkout(order) is None or walkout_differs(order))
+        )
         # one device cancelled what another one charged
         or (order.status is OrderStatus.cancelled and order.totals.paid > 0)
         # a line or a payment sits on a check that the split no longer has
@@ -469,6 +479,8 @@ def state_flags_of_order(
     if ctx.staff is not None:
         if not _known(order_staff(order), ctx.staff):
             flags.add(SyncFlag.unknown_staff)
+        # TODO: #2316 judge each fact once, when it first arrives: today a later role change
+        # adds or clears this hold on facts that came earlier.
         if not _order_has_permissions(order, ctx.staff, auto, unvouched):
             flags.add(SyncFlag.permission_missing)
     return flags

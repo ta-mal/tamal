@@ -83,6 +83,7 @@ Every table has `id`, `tenant_id`, `created_at`, `updated_at`, `version` and a u
 | `menu_item_location` | L | `location_id`, `menu_item_id`, `station_id` (a station of the same location), `is_available`. Unique `(tenant_id, menu_item_id, location_id)`. No row means: prints nowhere, available. |
 | `dining_area` | L | `location_id`, `name`, `sort_order`, `is_active` |
 | `dining_table` | L | `location_id` (the area's), `area_id`, `label`, `seats`, `sort_order`, `is_active`. Unique `(tenant_id, area_id, label)` among active rows. |
+| `pos_table_mark` | X | (#1923, contract 5.22) A table's hold and service, one row per table at most: `location_id`, `table_id` (to `dining_table`), `held`, `held_for` ("HH:MM" or null), `hold_name` (at most 24 characters, the only personal data, never logged), `hold_changed_at`, `hold_by`, `out_of_service`, `service_changed_at`, `service_by`. Unique `(tenant_id, table_id)`. Written only by `app.pos_set_table_mark` (security definer, the backend's): checks the device, the person's `pos.sell` (hold) or `pos.void` (service) at the location, the table and the clock, keeps the change that stands (contract 5.22 step 4) and writes `table.hold_set` or `table.service_set` audit rows with `has_name`, never the name. A change touches the table's catalog row for the pull (`sync_catalog`). |
 | `modifier_group` | T | `name`, `min_select`, `max_select`, `is_active`. Check `min_select >= 0`, `max_select >= 1`, `min_select <= max_select`. |
 | `modifier_option` | T | `group_id`, `name`, `price_delta bigint`, `sort_order`, `is_active` |
 | `modifier_option_effect` | T + `costing.read` | `option_id`, `ingredient_id`, `qty_delta numeric(18,6)` (base unit, signed, not zero). Unique `(tenant_id, option_id, ingredient_id)`. |
@@ -347,6 +348,14 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   what to add back to work out a cost (the food was used). It is held, removed and re-projected
   with its bill, and one dated past tomorrow holds the bill as `out_of_window`. The money is
   `tamal_pos_core.dish_refund`'s, never worked out in SQL.
+- A bill a guest left without paying (`walked_out`, "Se fue sin pagar"; #1994) is a `paid` ticket
+  worth only what its payments took (`tamal_pos_core.walkout.sale_total` and `sale_tax`), so the
+  payments add up to it and it is never `payments_differ`. Its lines keep every dish with its
+  units (cooked: the cost counts them; never a void or waste) and share what was not paid out of
+  their `net` and `tax`, so every sum of tickets or lines leaves the walkout amount out. Nothing
+  is charged to the waiter. One the server marked `unproven` counts for nothing until vouched:
+  the bill is held with money due. The money is `sales_facts.project`'s; the database adds only
+  the enum value (20261230240000).
 - The discount is on the lines (their own plus their share of the order's), and the ticket's
   `discount` is 0: the readers add the two, so a ticket day's line nets add up to its sales.
 - A superseded line is no fact. A voided line is `is_void`, worth its gross less its own

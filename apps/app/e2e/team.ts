@@ -21,7 +21,7 @@ export async function ownTeam(context: BrowserContext): Promise<Record<string, s
 export const person = (page: Page, name: string): Locator =>
   page.getByRole('button', { name: new RegExp(`^${name} `) });
 
-async function locationId(page: Page): Promise<string> {
+export async function locationId(page: Page): Promise<string> {
   const answer = await page.request.get('/v1/locations', { headers: MANAGER });
   const [first] = ((await answer.json()) as { items: { id: string }[] }).items;
   if (first === undefined) throw new Error('The demo has no location.');

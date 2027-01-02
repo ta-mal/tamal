@@ -20,6 +20,7 @@ from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderChannel, OrderEventKind, OrderStatus
 from tamal_pos_core.dish_refund import standing_refunds
+from tamal_pos_core.walkout import standing_walkout
 
 _CANONICAL = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
@@ -41,12 +42,16 @@ def awaiting_pickup(order: Order) -> bool:
     """A take-out paid in full (closed) that nobody handed over yet: it waits on Mesas. An open
     one keeps today's place ("Sin mesa"); a table's order and a quick sale never wait, nor does a
     take-out given back in full (#1851's "Devolver toda la cuenta"): there is nothing to hand
-    over, so it goes to "Cuentas cerradas"; one dish given back leaves the rest waiting."""
+    over, so it goes to "Cuentas cerradas"; one dish given back leaves the rest waiting. Nor does
+    a take-out the guest walked out on (#1994's "Se fue sin pagar", while it stands): the guest
+    is gone, so there is no bag to hand over. (The vectors carry no money; both exceptions are
+    held alike by each side's own tests.)"""
     return (
         order.channel is OrderChannel.takeout
         and order.status is OrderStatus.closed
         and handed_out_at(order) is None
         and not given_back_in_full(order)
+        and standing_walkout(order) is None
     )
 
 

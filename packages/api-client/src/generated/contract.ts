@@ -174,6 +174,7 @@ export const OPERATION_ACCESS = {
   setCutover: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: false },
   setItemAvailability: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   setStaffPin: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
+  setTableMark: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   startCount: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: true },
   startPinSession: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   undoCount: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },

@@ -1,6 +1,7 @@
+import type { Order, OrderEvent } from '@tamal/api-client';
 import { computeOrder } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
-import { id } from '../../local/fixtures.testing';
+import { id, LOCATION_ID } from '../../local/fixtures.testing';
 import { closedDue, MAX_CANDIDATES } from './closedDue';
 import { r96, r96BRangMore } from './closedDue.testing';
 
@@ -60,5 +61,51 @@ describe('what a closed bill still owes (#1988, waiter loop r96)', () => {
 
   it('is nothing on an open bill', () => {
     expect(closedDue({ ...r96().merged, status: 'open' })).toBeNull();
+  });
+});
+
+describe('a bill a guest left without paying (#1994) owes no "Falta cobrar"', () => {
+  const walk: OrderEvent = {
+    id: id(501),
+    kind: 'walked_out',
+    at: '2026-12-28T20:00:40Z',
+    by: id(11),
+    authorized_by: id(301),
+    device_id: id(900),
+    data: { cycle: 0, amount: 8000 },
+  };
+  const walkedOut = (due: number, events: OrderEvent[] = [walk]): Order =>
+    ({
+      id: id(9),
+      location_id: LOCATION_ID,
+      status: 'closed',
+      folio: 'A-1',
+      lines: [],
+      checks: [],
+      payments: [],
+      events,
+      reopen_count: 0,
+      totals: {
+        gross: 13000 + due - 8000,
+        subtotal: 0,
+        discount: 0,
+        tax: 0,
+        total: 13000 + due - 8000,
+        tip: 0,
+        paid: 5000,
+        due,
+      },
+    }) as unknown as Order;
+
+  it('is nothing when the manager let the unpaid rest go', () => {
+    expect(closedDue(walkedOut(8000))).toBeNull();
+  });
+
+  it('is only a dish added after the walkout, never the rest the manager allowed', () => {
+    expect(closedDue(walkedOut(10000))?.due).toBe(2000);
+  });
+
+  it('is the whole due while the walkout does not count (no manager)', () => {
+    expect(closedDue(walkedOut(8000, [{ ...walk, authorized_by: null }]))?.due).toBe(8000);
   });
 });

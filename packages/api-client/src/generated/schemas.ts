@@ -98,10 +98,11 @@ export interface JsonValue {}
  */
 export type AlertData = { [key: string]: JsonValue };
 
-export type AlertKind = 'low_stock' | 'price_increase' | 'inventory_variance' | 'margin_breach';
+export type AlertKind =
+  'low_stock' | 'price_increase' | 'inventory_variance' | 'margin_breach' | 'cash_difference';
 export type AlertSeverity = 'info' | 'warning' | 'urgent';
 export type AlertStatus = 'open' | 'acknowledged' | 'resolved';
-export type AlertSubjectKind = 'ingredient' | 'menu_item' | 'count';
+export type AlertSubjectKind = 'ingredient' | 'menu_item' | 'count' | 'shift';
 /**
  * One problem, not one notification: an alert is updated while its condition lasts.
  */
@@ -481,6 +482,8 @@ export interface MenuItem {
    * @maxLength 120
    */
   name: string;
+  /** Since #1930 (proposed, recommended default "platillo-libre"): the item a POS rings a dish that is not on the menu as ("Fuera de menú": the guest asks for something the menu does not have). The app never shows it as a tile or a search result; it offers it from an empty search, with the name the waiter typed (the line's `name`), a typed price (the line's `price`, like `open_price`), a whole quantity and a station (the line's `station_id`). A line of it is checked as an open price (the 1 peso floor, its tax rate, no options, no fraction) and, above the location's `Location.off_menu_pin_above` a unit, needs a manager's proven `OrderLine.price_approval`; without one the sale is stored and raises `price_changed` (never refused). The corte lists its lines apart (`ShiftReport.off_menu_items`). At most one per location's catalog. On the real API none is marked yet (#1937): always false there. */
+  off_menu?: boolean;
   /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight) or under its own floor `min_price` (since v0.37.0, #750), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean;
   /** With IVA, for the location asked for. */
@@ -666,8 +669,40 @@ export interface ChangesStation {
   upserts?: Station[];
 }
 
+/**
+ * #1923 (proposed, recommended default "apartar-mesa"): a free table kept for a
+ * reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.22).
+ */
+export interface TableHold {
+  /** Who changed it last. */
+  by?: string | null;
+  /** The fact's own clock: the latest one wins. */
+  changed_at: string;
+  /** True: Apartada. False: the hold was taken off (or seated). */
+  held: boolean;
+  /** The hour it is kept for, "21:00", in the location's time; null: no hour. */
+  held_for?: string | null;
+  /** Who it is kept for, a short name; null: none. Personal data: never logged or written to the audit trail. */
+  name?: string | null;
+}
+
+/**
+ * #1923 (proposed): a table out of use ("Fuera de servicio": a broken chair). Its own
+ * fact with its own clock, apart from the hold, so who may change it never depends on the hold.
+ */
+export interface TableService {
+  /** Who changed it last. */
+  by?: string | null;
+  /** The fact's own clock: the latest one wins. */
+  changed_at: string;
+  /** True: Fuera de servicio. False: back in service. */
+  out_of_service: boolean;
+}
+
 export interface Table {
   area_id: string;
+  /** Since #1923 (proposed): the table's hold, kept with its clock also once taken off; null: never held. Only a POS device sets it (`PUT /v1/pos/tables/{table_id}/marks`). */
+  hold?: TableHold | null;
   id: string;
   is_active?: boolean;
   /**
@@ -676,6 +711,8 @@ export interface Table {
    */
   label: string;
   seats?: number | null;
+  /** Since #1923 (proposed): whether the table is out of service, with its clock; null: never marked (in service). */
+  service?: TableService | null;
   sort_order?: number;
   version: number;
 }
@@ -863,6 +900,7 @@ export interface ShiftClose {
    * @maxItems 200
    */
   hand_ins_left?: HandInLeft[];
+  /** Since #1998 (proposed, "falta-motivo"): why the count differs from `expected_cash`, as the person who counted said it ("Cambio mal dado"). The app asks it when `difference` is not 0 and requires it past $100.00 either way. A closed shift whose standing close differs is a `cash_difference` alert (section 6) for who holds `reports.read`. A recount by the app keeps the close's note. */
   note?: string | null;
   /** Since v0.43 (#718): the opening float `expected_cash` was summed from, the one that stood on the device when it closed (a clearance it had pulled, else the shift's). Part of the close, so set once with it. A float a person clears after it moves the cash the shift was counted against by the float that stands minus this one. Null: a close from before v0.43; a tablet then takes a float cleared while the shift was open (`resolution.counted_cash` null) as already in `expected_cash`, and one cleared with a count as not. */
   opening_float?: Centavos | null;
@@ -2310,6 +2348,9 @@ export interface LineModifier {
  * version v2 since v0.39.0, #791, proposed: the line's id, `at` and the line's `price`); the
  * server checks the proof like a void's. Set once with the line
  * and fixed like its price. `by` is the line's `created_by`.
+ *
+ * Since #1930 (proposed): also a manager's allowance of a dish not on the menu
+ * (`MenuItem.off_menu`) above `Location.off_menu_pin_above` a unit, with the same message.
  */
 export interface LinePriceApproval {
   at: string;
@@ -2375,6 +2416,8 @@ export interface Location {
    * @maxLength 120
    */
   name: string;
+  /** Since #1930 (proposed, recommended default "platillo-libre"): the most a dish not on the menu (`MenuItem.off_menu`) may cost a unit, with IVA, without a manager's PIN. Up to it any waiter rings it; above it the tablet asks a manager's PIN (`OrderLine.price_approval`), and a line pushed above it without a proven one is stored and raises `price_changed`. The same value everywhere until it is stored per location: 30000 ($300.00). */
+  off_menu_pin_above?: Centavos;
   /** The one-tap notes of the POS note sheet ('Sin cebolla'), in order. Up to 12, 1 to 40 characters, no comma. Empty: the app offers its starter list. */
   quick_notes?: string[];
   receipt?: ReceiptHeader;
@@ -2732,6 +2775,26 @@ export interface MovedSale {
   to_shift_id: string | null;
 }
 
+/**
+ * Since #1930 (proposed, recommended default "platillo-libre"): a dish not on the
+ * menu the corte's sales sold (lines of the `MenuItem.off_menu` item that count: not voided,
+ * not superseded), one row per name and unit price, so the owner sees what guests asked for
+ * and can add it to the menu.
+ */
+export interface OffMenuItem {
+  /** What they charged (their net, with IVA). */
+  amount: Centavos;
+  /**
+   * The name the waiter typed.
+   * @pattern \S
+   */
+  name: string;
+  /** The unit price typed, with IVA. */
+  price: Centavos;
+  /** The units sold at that name and price. */
+  qty: DecimalString;
+}
+
 export type OrderChannel = 'dine_in' | 'takeout' | 'counter' | 'delivery';
 /**
  * Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
@@ -2816,7 +2879,8 @@ export type OrderEventKind =
   | 'change_corrected'
   | 'table_allergy'
   | 'picked_up'
-  | 'kitchen_moved';
+  | 'kitchen_moved'
+  | 'walked_out';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -4523,6 +4587,10 @@ export interface SalesRow {
   /** Centavos, >= 0. */
   voids_amount: Centavos;
   voids_count: number;
+  /** Since TM-1994: what those bills still owe; never in `net_sales` (by `item`, it comes off each of their dishes' money in proportion). Null elsewhere. */
+  walkouts_amount?: Centavos | null;
+  /** Since TM-1994 (#1994, proposed, recommended default "fuga-gerente"): only on the total of a POS day's sales (`group_by` `hour`, `staff`, `payment_method`, `item` or `day`) and on each `day` row (that day's): the closed bills a guest left without paying (`walked_out`). Null elsewhere. */
+  walkouts_count?: number | null;
 }
 
 export interface SalesReport {
@@ -4645,6 +4713,28 @@ export interface VoidItem {
 }
 
 /**
+ * Since TM-1994 (#1994, proposed, "fuga-gerente"): a bill a guest left without paying
+ * ("Se fue sin pagar"), printed under "Se fueron sin pagar". Never charged to the waiter.
+ */
+export interface Walkout {
+  /** What the bill still owes (`totals.due`), up to the walkout's signed `data.amount`: no sale, not in `net_sales`. */
+  amount: Centavos;
+  at: string;
+  /** The manager whose PIN allowed it. Named in `staff_names`. */
+  authorized_by?: string | null;
+  /** The `walked_out` event. */
+  event_id: string;
+  folio: string;
+  note?: string | null;
+  order_id: string;
+  /** What its standing payments collected before the guest left (in the sales). */
+  paid: Centavos;
+  table_label?: string | null;
+  /** Who held the table when it closed. Named in `staff_names`, for the manager's information only: nothing is charged to the waiter. */
+  waiter_id: string;
+}
+
+/**
  * What prints at the end of a shift, computed by the server from what was synced.
  *
  * Since v0.9 (#358) an order's sale (its ticket, sales, tax, discounts, courtesies and voids)
@@ -4763,6 +4853,16 @@ export interface ShiftReport {
   moved_sales_omitted?: number;
   /** With IVA, after discounts, without tips. */
   net_sales: Centavos;
+  /**
+   * Since #1930 (proposed): the dishes not on the menu the shift's sales sold, printed "Fuera de menú" with name, quantity and amount. One row per name and unit price, the biggest `amount` first, then the name. At most 50; `off_menu_items_omitted` counts the rest. Their money is in `net_sales` already.
+   * @maxItems 50
+   */
+  off_menu_items?: OffMenuItem[];
+  /**
+   * Since #1930: how many rows beyond the 50 listed are left out.
+   * @minimum 0
+   */
+  off_menu_items_omitted?: number;
   /**
    * Since v0.205.0 (#1822, proposed): the location's orders open at the corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, the biggest `due` kept, listed in order; `open_orders_count` counts every one.
    * @maxItems 50
@@ -4931,6 +5031,23 @@ export interface ShiftReport {
   /** Centavos, >= 0. */
   voids_amount: Centavos;
   voids_count: number;
+  /**
+   * Since TM-1994: each walkout in `walkouts_amount`, by `at` (then the event's id). At most 50: the biggest `amount` are kept, listed in that order; `walkout_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  walkout_items?: Walkout[];
+  /**
+   * Since TM-1994: how many walkouts beyond the 50 listed are left out.
+   * @minimum 0
+   */
+  walkout_items_omitted?: number;
+  /** Since TM-1994: what those bills still owe: left out of `net_sales` (and its share of IVA out of `tax`), in no money. Printed "Se fueron sin pagar: N · $X". Never charged to the waiter. */
+  walkouts_amount?: Centavos;
+  /**
+   * Since TM-1994 (#1994, proposed, recommended default "fuga-gerente"): the closed bills whose sale is this shift's with a counted walkout (`walked_out`, `tamal_pos_core.walkout`). They are in `orders_closed` too.
+   * @minimum 0
+   */
+  walkouts_count?: number;
 }
 
 export interface StaffCreate {
@@ -5083,6 +5200,39 @@ export interface TableCreate {
   label: string;
   seats?: number | null;
   sort_order?: number;
+}
+
+/**
+ * Which fact of the table a request changes.
+ */
+export type TableMarkKind = 'hold' | 'out_of_service';
+/**
+ * One change of one fact of one table of the device's location.
+ */
+export interface TableMarkRequest {
+  /** When the person tapped, by the device's estimate of the server's clock: the fact's own clock. More than 5 minutes ahead of the server's clock: `422`. */
+  changed_at: string;
+  /** Only with `kind: hold` and `on: true`: "21:00", or null for no hour. */
+  held_for?: string | null;
+  kind: TableMarkKind;
+  /** Only with `kind: hold` and `on: true`: a short name (at most 24 characters once trimmed), or null. */
+  name?: string | null;
+  /** hold: true Apartada, false Quitar apartado. out_of_service: true Fuera de servicio, false Volver a servicio. */
+  on: boolean;
+  /** The PIN session of the person at the screen, on this device. Its `flags` are ignored. */
+  pin_session: PinSession;
+}
+
+/**
+ * What the server holds for the table after the request, which may not be what it asked
+ * for: a change with a later clock already stood.
+ */
+export interface TableMarks {
+  /** True: this request's change is the one that stands. False: a later change of the same fact stands; the tablet shows what this answer holds. */
+  applied: boolean;
+  hold: TableHold | null;
+  service: TableService | null;
+  table_id: string;
 }
 
 /**
