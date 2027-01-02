@@ -1,4 +1,4 @@
-import type { Order, OrderLine } from '@tamal/api-client';
+import type { Order, OrderLine, Station } from '@tamal/api-client';
 import { courtesyUnitsOf, heldAtCap } from '@tamal/money';
 import {
   Fragment,
@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { canCloseAtZero } from '../../../local/closeAtZero';
+import { movesOf } from '../../../local/kitchenRecall';
 import { useKitchenStaff } from '../../../local/useKitchen';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -513,6 +514,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   splitWords?: string;
   /** #166: the stations that got a ticket; each can print a copy of its last one. */
   reprints?: readonly { stationId: string; stationName: string }[];
+  /** #1811: the location's stations, to name where the kitchen moved a sent dish. */
+  stations?: readonly Pick<Station, 'id' | 'name'>[];
   onReprint?: (stationId: string, stationName: string) => void;
   /** #1036: the stations with a cancelled dish; each can print a copy of its last cancellation. */
   voidReprints?: readonly { stationId: string; stationName: string }[];
@@ -585,6 +588,7 @@ export function Ticket({
   onSplit,
   splitWords,
   reprints = [],
+  stations = [],
   onReprint,
   voidReprints = [],
   onReprintVoid,
@@ -736,6 +740,14 @@ export function Ticket({
   // #1547: the sent dishes whose allergy the kitchen checked ("Revisado por cocina").
   const allergyChecked =
     order === null ? new Map<string, string>() : checkedAllergies(order, kitchen);
+  // #1811: the sent dishes the kitchen moved to another station ("Enviado 17:14 · En Barra").
+  const movedTo = new Map<string, string>();
+  if (order !== null) {
+    for (const [lineId, move] of movesOf(order, kitchen)) {
+      const name = stations.find((s) => s.id === move.stationId)?.name;
+      if (name !== undefined) movedTo.set(lineId, name);
+    }
+  }
   const orderDiscount = order?.discount ?? null;
   // TM-2111: a whole-bill percent a manager allowed is held at its pesos once dishes are added;
   // the foot says so and asks again in one tap.
@@ -971,13 +983,20 @@ export function Ticket({
                       }}
                     />
                     <span
-                      className={`pos-sent-mark${lineWho === undefined ? '' : ' has-who'}`}
+                      className={`pos-sent-mark${lineWho === undefined ? '' : ' has-who'}${
+                        movedTo.has(row.line.id) ? ' has-moved' : ''
+                      }`}
                       data-testid={lineWho === undefined ? undefined : 'line-who'}
                     >
                       <Icon name="check" />
                       {lineWho === undefined
                         ? S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))
                         : S.pos.ticket.sentBy(clockOf(row.line.sent_at, timeZone), lineWho)}
+                      {movedTo.has(row.line.id) && (
+                        <span className="pos-moved-to" data-testid="moved-to">
+                          {S.pos.ticket.movedTo(movedTo.get(row.line.id) ?? '')}
+                        </span>
+                      )}
                       {readyLines?.has(row.line.id) === true && (
                         <span className="pos-line-ready" data-testid="line-ready">
                           {S.pos.ticket.lineReady}

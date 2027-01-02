@@ -11,7 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb, localSync } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { useKitchenStaff } from '../../../local/useKitchen';
-import { kitchenMissingOf } from '../floor/kitchenWait';
+import { kitchenMissingNow } from './kitchenMissing';
 import { type CardTerminal, readCardTerminals, readTipPresets } from '../../../local/queries';
 import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
 import { payableChecks } from '../../../local/leftoverChecks';
@@ -420,7 +420,7 @@ function PayForm({
   const stations = useStations();
   const kitchenStaff = useKitchenStaff();
   const missing = useMemo(
-    () => kitchenMissingOf([order], Date.now(), { stations, kitchen: kitchenStaff }),
+    () => kitchenMissingNow([order], { stations, kitchen: kitchenStaff }),
     [order, stations, kitchenStaff],
   );
   const checks = useMemo(() => payableChecks(order), [order]);

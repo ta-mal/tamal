@@ -23,6 +23,7 @@ function line(id: string, patch: Partial<KitchenLineView> = {}): KitchenLineView
     done: false,
     doneBy: [],
     plates: 1,
+    movable: true,
     change: null,
     ...patch,
   };
@@ -51,6 +52,7 @@ function ticketOf(lines: KitchenLineView[]): KitchenTicketView {
     remakeIds: [],
     remake: null,
     pickupMs: null,
+    movedFrom: null,
     noteNewAt: null,
   };
 }
@@ -59,6 +61,7 @@ function render(
   lines: KitchenLineView[],
   doneOf: (l: KitchenLineView) => boolean,
   busyOf: (l: KitchenLineView) => boolean,
+  moving: string | null = null,
 ): string {
   return renderToStaticMarkup(
     <ol>
@@ -73,6 +76,11 @@ function render(
         nameOf={() => 'Beto'}
         canVouch={false}
         checking={false}
+        others={[{ id: 'b', name: 'Barra' }]}
+        moving={moving}
+        onMoveAsk={() => undefined}
+        onMove={() => undefined}
+        onMoveCancel={() => undefined}
         noteNew={false}
         onNoteSeen={() => undefined}
         onDish={() => undefined}
@@ -139,5 +147,15 @@ describe('CocinaTicket rows (#1924)', () => {
     const lines = ['a', 'b', 'c', 'd', 'e'].map((id) => line(id, { name: `Plato ${id}` }));
     expect(render(lines, no, no)).toContain('data-big="true"');
     expect(render(lines.slice(0, 4), no, no)).toContain('data-big="false"');
+  });
+});
+
+describe('"Pasar a…" on a grouped row (#1811 with #1924)', () => {
+  it('names and moves one plate of "2 Pastor": the row\'s first line', () => {
+    const html = render([line('a'), line('b')], no, no, 'a');
+    expect(html).toContain('Hecho: 2 Pastor, Mesa 3');
+    expect(html).toContain('aria-label="Pasar a otra estación: 1 Pastor"');
+    expect(html).toContain('aria-label="Pasar 1 Pastor a Barra"');
+    expect(html).not.toContain('Pasar 2 Pastor');
   });
 });

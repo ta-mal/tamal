@@ -9,12 +9,15 @@ import {
   typePin,
 } from './helpers';
 import { test } from './scoped';
+import { serverClockFollows } from './server-clock-follows';
 import { voidedRows } from './ticket-helpers';
 
 /**
  * The tablet takes the staff list again every 5 minutes. A manager's PIN half typed in the void
  * sheet must survive that (#727): the same list is not a new list. The clock is the page's own
  * (`page.clock`), so no test waits 5 minutes. Own table and own dish, sales kept on the tablet.
+ * TM-2153: the server's answers move with it, or the tablet would take the minutes for its own
+ * clock running ahead and, if Ana's PIN came before it heard the server, ask her PIN again.
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
@@ -49,6 +52,7 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
   });
   await keepSalesOnTablet(page);
   await page.clock.install();
+  const fastForward = await serverClockFollows(page);
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   await page
@@ -64,7 +68,7 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
   await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
 
   // Under the 3 minutes of idle lock; every tap below starts that count again.
-  await page.clock.fastForward('02:30');
+  await fastForward(150_000);
   await ticket(page)
     .getByRole('button', { name: `Anular ${name}` })
     .click();
@@ -75,7 +79,7 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
 
   // The 5 minutes of the staff refresh come due here.
   const refreshed = page.waitForResponse((r) => r.url().includes('/v1/pos/snapshot') && r.ok());
-  await page.clock.fastForward('02:45');
+  await fastForward(165_000);
   await refreshed;
   // The page handles the answer on its own turn: let it, then look.
   await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));

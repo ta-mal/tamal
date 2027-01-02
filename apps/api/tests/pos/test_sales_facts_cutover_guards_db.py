@@ -107,7 +107,8 @@ def test_a_date_change_re_projects_a_bounded_range(rig: Rig) -> None:
         paid_order(rig, tablet, cashier, on(day), 2800)
         for day in (today - dt.timedelta(days=1), today, today + dt.timedelta(days=3))
     ]
-    rig.push(tablet, orders=orders)
+    for order in orders:  # each on its own day (TM-2153)
+        rig.push(tablet, orders=[order])
     start = today - dt.timedelta(days=1)
 
     # the re-project ends at the business tomorrow: the order dated 3 days ahead is not read;

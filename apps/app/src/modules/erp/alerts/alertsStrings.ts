@@ -45,6 +45,14 @@ export const ALERTS_ES = {
   pendientes: (n: number) => (n === 1 ? '1 pendiente' : `${n} pendientes`),
   agotadosAhora: 'Agotados ahora',
   agotadosNinguno: 'Nada está agotado.',
+  // TM-2153 (proposed): a tablet whose hour is wrong, for the manager to fix.
+  horaMalTitulo: 'Hora de las tablets',
+  horaMalDe: (who: string, way: string, amount: string) =>
+    `La tablet de ${who} tiene la hora mal (${amount} ${way}).`,
+  horaMalTablet: (device: string, way: string, amount: string) =>
+    `La tablet ${device} tiene la hora mal (${amount} ${way}).`,
+  horaMalAyuda:
+    'Sus ventas se guardan en el día de hoy. Corrijan la hora en Ajustes > Fecha y hora de esa tablet.',
   // DECISION (proposed, recommended default "recuento-marcado", TM-2264, blind loop r152): the
   // cortes of the last 7 days a manager counted again with her own PIN, no second manager there
   recontados: 'Recontados sin segundo gerente',

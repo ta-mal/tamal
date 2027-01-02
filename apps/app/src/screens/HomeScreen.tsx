@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tamal/api-client';
 import type { Paired, Tablet } from '../device/tablet';
 import { createAuthority } from '../pin/authority';
@@ -11,8 +11,8 @@ import type { ReadyTable } from '../modules/pos/floor/readyNotice';
 import { useWaitersCollect, withWaiterCollect } from '../modules/pos/waiterCollect';
 import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabletErp';
 import { ClockRefused, measuredClockGap, PinAgain, type StaffTokens } from '../pin/pinSession';
-import { lockAfterPinAgain } from '../pin/clockNote';
-import { serverClockMoves } from '../local/serverClock';
+import { CLOCK_ES, CLOCK_RIGHT_MS, clockNoteOf, lockAfterPinAgain } from '../pin/clockNote';
+import { serverClockMoves, stampingBroken } from '../local/serverClock';
 import { ClockNote } from '../shell/ClockNote';
 import { useBackGuard } from '../shell/backGesture';
 import { ExitHint } from '../shell/ExitHint';
@@ -96,6 +96,20 @@ export function HomeScreen({
    */
   const [clockOff, setClockOff] = useState<number | null>(null);
   const waitingOnClock = useRef(false);
+  // TM-2153: the sales are stamped right now, so the token is given; the note stays while the
+  // measured gap says the tablet's hour is wrong (read again when the offset moves).
+  useSyncExternalStore(
+    serverClockMoves.subscribe,
+    serverClockMoves.getVersion,
+    serverClockMoves.getVersion,
+  );
+  const note = clockNoteOf(clockOff, measuredClockGap());
+  // The hour was fixed mid-session (what this PIN stamps would now fall before the PIN itself),
+  // or the PIN was typed before the gap was known: the next PIN stamps on the server's clock.
+  const restamp = stampingBroken(CLOCK_RIGHT_MS);
+  useEffect(() => {
+    if (restamp !== null) onLock(restamp === 'fixed' ? CLOCK_ES.fixed : CLOCK_ES.learned, true);
+  }, [restamp, onLock]);
 
   useEffect(() => {
     let stopped = false;
@@ -330,7 +344,7 @@ export function HomeScreen({
         </div>
       </header>
       <ExitHint />
-      <ClockNote offsetMs={clockOff} />
+      <ClockNote offsetMs={note?.offsetMs ?? null} refused={note?.refused ?? true} />
       <ReadyLine tables={ready.shown} onSee={seeReady} />
       {current === null ? (
         // Nothing of the POS for this person: the rest needs the server's answer first.
