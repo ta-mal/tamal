@@ -28,6 +28,7 @@ from pos_documents import (
     PROOF_KEYS,
     STAFF,
     VERIFIER_KEY,
+    WAITER,
     at,
     authorization,
     cash,
@@ -40,6 +41,7 @@ from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Role
 from tamal_contracts.pos import SyncFlag
+from tamal_contracts.sync import PushRejection
 from tamal_pos_core import merge_shift
 from tamal_pos_core.context import PushContext
 from tamal_pos_core.shift_values import values_of
@@ -74,6 +76,7 @@ def ctx(minute: float, device: UUID = DEVICE0) -> PushContext:
         CHECKED,
         device_id=device,
         proof_keys=KEYS,
+        pin_holders=frozenset(KEYS),  # TM-2264: who has a PIN on record here
         pin_sessions=[s for s in SESSIONS if s.device_id == device],
         staff={**STAFF, OTHER_MANAGER: ROLE_PERMISSIONS[Role.manager]},
         received_at=at(minute * 60),
@@ -202,15 +205,21 @@ def test_a_pin_typed_on_another_tablet_is_rejected() -> None:
 
 
 def test_the_approver_may_reopen_and_is_not_the_closer() -> None:
-    # a cashier's PIN is no manager's
-    by_cashier = merged(closed(), recount(CASHIER, approver=CASHIER), ctx(21))
-    assert SyncFlag.permission_missing in by_cashier.flags
-    assert standing_count(by_cashier) == FIRST
-    # a manager who counts their own shift is its closer: their own PIN does not approve it ...
-    own = merged(closed(MANAGER), recount(MANAGER, approver=MANAGER, opened_by=MANAGER), ctx(21))
-    assert SyncFlag.permission_missing in own.flags
-    assert SyncFlag.sync_conflict in own.flags
-    assert standing_count(own) == FIRST
+    # a cashier's PIN is no manager's: her own is refused before it is stored (TM-2264) ...
+    by_cashier = merge_shift(closed(), recount(CASHIER, approver=CASHIER), ctx(21))
+    assert by_cashier.document is None
+    assert by_cashier.result.code is PushRejection.needs_second_manager
+    # ... and a waiter's, who may not reopen, is stored and held
+    by_waiter = merged(closed(), recount(CASHIER, approver=WAITER), ctx(21))
+    assert SyncFlag.permission_missing in by_waiter.flags
+    assert standing_count(by_waiter) == FIRST
+    # a manager who counts their own shift is its closer: with another manager with a PIN here
+    # their own PIN does not approve it (TM-2264: refused; alone, it would) ...
+    own = merge_shift(
+        closed(MANAGER), recount(MANAGER, approver=MANAGER, opened_by=MANAGER), ctx(21)
+    )
+    assert own.document is None
+    assert own.result.code is PushRejection.needs_second_manager
     # ... nor does no PIN; another manager's does
     bare = merged(closed(MANAGER), recount(MANAGER, opened_by=MANAGER), ctx(21))
     assert standing_count(bare) == FIRST and SyncFlag.permission_missing in bare.flags

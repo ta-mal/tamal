@@ -119,6 +119,9 @@ def test_a_refund_after_the_close_moves_no_sale_and_stays_in_the_counted_money()
     # #1686: and the reversed payments name it too
     listed = {"after_close", "reversed_payments", "reversed_payments_count"}
     listed.add("reversed_payments_amount")
+    # #2168: the closed bill now owes the 120.00 given back (its card says "Falta cobrar")
+    listed |= {"owing_orders", "owing_orders_count", "owing_orders_due"}
+    assert (b.owing_orders_count, b.owing_orders_due) == (1, 12000)
     assert b.model_dump(exclude=listed) == b_before.model_dump(exclude=listed)
     assert (b.reversed_payments_count, b.reversed_payments_amount) == (1, 12000)
     assert [r.payment_id for r in b.reversed_payments] == [paid.payments[1].id]

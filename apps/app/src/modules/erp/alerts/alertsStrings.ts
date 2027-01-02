@@ -51,5 +51,12 @@ export const ALERTS_ES = {
   pendientes: (n: number) => (n === 1 ? '1 pendiente' : `${n} pendientes`),
   agotadosAhora: 'Agotados ahora',
   agotadosNinguno: 'Nada está agotado.',
+  // DECISION (proposed, recommended default "recuento-marcado", TM-2264, blind loop r152): the
+  // cortes of the last 7 days a manager counted again with her own PIN, no second manager there
+  recontados: 'Recontados sin segundo gerente',
+  recontado: (name: string) => `Recontado sin segundo gerente · ${name}`,
+  recontadoDetalle: (cashier: string, day: string, first: string, again: string) =>
+    `Turno de ${cashier} · ${day} · Primer conteo ${first} · Nuevo conteo ${again}`,
+  sinNombre: 'Sin nombre',
   noCargo: 'No pudimos cargar las alertas. Revisa tu conexión.',
 };

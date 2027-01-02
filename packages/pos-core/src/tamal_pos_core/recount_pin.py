@@ -15,6 +15,13 @@ allowed each one.
 The server enforces it (`shift_values.stands_as_recount`, `flags`), the tablet asks for the PIN
 by it (`apps/app/src/local/recountPin.ts`); both test themselves against the contract's cases
 (`packages/api-contracts/vectors/recount_pin.json`). Nothing here touches a database.
+
+TM-2264 (proposed, recommended default "recuento-marcado", blind loop r152): a closer who may
+reopen and is the only active person of the location with a PIN who may (`alone_at_location`,
+from the server's own staff records as the push arrives, never the tablet's word) allows her own
+recount with her own PIN (`RecountApproval.self_approved`). Anyone else's self-allowed recount is
+refused before it is stored (`refuses_self_recount`): a manager's act that has not happened yet,
+not a sale. The corte names such a recount and Alertas lists it (`recounted_alone`).
 """
 
 from collections.abc import Collection, Mapping
@@ -23,7 +30,8 @@ from uuid import UUID
 
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import Shift, ShiftClose
-from tamal_pos_core.shift_values import same_close, values_of
+from tamal_pos_core.context import PushContext
+from tamal_pos_core.shift_values import same_close, seen_close, values_of
 
 RECOUNT_APPROVER = Permission.pos_reopen
 """Who may allow the closer's recount: whoever may reopen, other than the closer."""
@@ -38,7 +46,12 @@ class RecountApproval(StrEnum):
     missing = "missing"
     """The closer's recount with no manager named."""
     not_allowed = "not_allowed"
-    """The closer's recount allowed by the closer, or by someone who may not reopen."""
+    """The closer's recount allowed by someone who may not reopen (the closer included, when
+    she may not)."""
+    self_approved = "self_approved"
+    """TM-2264: the closer's recount allowed by the closer, who may reopen. The server stores
+    one only after `refuses_self_recount` found her alone at the location as it arrived, so a
+    stored one stands; the corte and Alertas name it (`recounted_alone`)."""
 
 
 def needs_manager(recounter: UUID, closer: UUID) -> bool:
@@ -46,8 +59,12 @@ def needs_manager(recounter: UUID, closer: UUID) -> bool:
     return recounter == closer
 
 
+def _reopens(permissions: Collection[Permission | str]) -> bool:
+    return any(str(p) == RECOUNT_APPROVER.value for p in permissions)
+
+
 def may_approve(approver: UUID, closer: UUID, permissions: Collection[Permission | str]) -> bool:
-    return approver != closer and any(str(p) == RECOUNT_APPROVER.value for p in permissions)
+    return approver != closer and _reopens(permissions)
 
 
 def recount_approval(
@@ -61,9 +78,58 @@ def recount_approval(
     if approver is None:
         return RecountApproval.missing
     permissions = (RECOUNT_APPROVER,) if staff is None else staff.get(approver, ())
+    if approver == closer:
+        return (
+            RecountApproval.self_approved if _reopens(permissions) else RecountApproval.not_allowed
+        )
     if not may_approve(approver, closer, permissions):
         return RecountApproval.not_allowed
     return RecountApproval.approved
+
+
+def alone_at_location(closer: UUID, ctx: PushContext) -> bool:
+    """TM-2264: the server's records as the push arrives say `closer` is the only active person
+    of the location with a PIN who may reopen: she may, she has a PIN, and nobody else who may
+    has one. `ctx.pin_holders` is the location's active people with a PIN on record, read from
+    the server's own rows, never from the keys it could open (a person whose key does not open
+    still counts), and `ctx.staff` what each may do. Any of them unknown (no PIN holders, no
+    staff list, or proofs `UNCHECKED`): False, the safe side."""
+    staff, holders = ctx.staff, ctx.pin_holders
+    if staff is None or holders is None or not isinstance(ctx.proof_keys, Mapping):
+        return False
+    reopeners = {who for who in holders if _reopens(staff.get(who, ()))}
+    return reopeners == {closer}
+
+
+def _self_allowed(close: ShiftClose) -> bool:
+    return close.recount_reason is not None and close.authorized_by == close.by
+
+
+def refuses_self_recount(stored: Shift | None, pushed: Shift, ctx: PushContext) -> bool:
+    """TM-2264: the pushed shift brings a close the server does not hold yet that is the
+    closer's recount allowed by herself, and she is not alone at the location
+    (`alone_at_location`). The whole shift is refused before anything is stored: a manager's
+    act that has not happened yet, not a sale. A close the server already holds was judged when
+    it arrived, so sending it again (or hiring a second manager later) changes nothing."""
+    close = pushed.close
+    if close is None or not _self_allowed(close):
+        return False
+    if stored is not None and seen_close(stored, close):
+        return False
+    kept = stored.close if stored is not None else None
+    closer = close.by if kept is None else kept.by
+    return close.by == closer and not alone_at_location(closer, ctx)
+
+
+def recounted_alone(shift: Shift) -> list[ShiftClose]:
+    """TM-2264: the shift's recounts by its closer allowed by herself, by instant: what the corte
+    prints as "Recontado sin segundo gerente" and Alertas lists for the owner. The server holds
+    one only after it found her alone (`refuses_self_recount`)."""
+    if shift.close is None:
+        return []
+    closer = shift.close.by
+    kept = [shift.close] if shift.close.recount_reason is not None else []
+    return [c for c in [*kept, *recounts_of(shift)] if c.by == closer and _self_allowed(c)]
 
 
 def recounts_of(shift: Shift) -> list[ShiftClose]:
