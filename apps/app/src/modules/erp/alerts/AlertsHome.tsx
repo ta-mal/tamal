@@ -126,6 +126,7 @@ export function AlertsHome({
   };
   // the sections of Inventario as `registry.ts` opens them, and no ingredient to a PIN session
   const canGo = (alert: Alert) =>
+    alert.kind !== 'cash_difference' && // #1998: a drawer's difference has nothing to open
     onInventory !== undefined &&
     {
       stock: access.canWrite || access.canSeeCosts,

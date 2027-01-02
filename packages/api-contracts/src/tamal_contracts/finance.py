@@ -662,6 +662,8 @@ class AlertKind(StrEnum):
     price_increase = "price_increase"
     inventory_variance = "inventory_variance"
     margin_breach = "margin_breach"
+    # #1998 (proposed, "falta-motivo"): a closed drawer whose count differs from what it should hold
+    cash_difference = "cash_difference"
 
 
 class AlertSeverity(StrEnum):
@@ -680,6 +682,7 @@ class AlertSubjectKind(StrEnum):
     ingredient = "ingredient"
     menu_item = "menu_item"
     stock_count = "count"
+    shift = "shift"  # #1998: a `cash_difference`'s cash shift
 
 
 class Alert(Model):

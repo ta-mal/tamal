@@ -99,6 +99,8 @@ test('a drawer closed short on a tablet reads in the office with its whole accou
       (r.request().postData() ?? '').includes('counted_cash'),
   );
   await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+  // #1998: an assertion, not a read, so the "Diferencia en el cajón" handler passes that step first
+  await expect(page.getByTestId('result-expected')).toBeVisible();
   const expected = await page.getByTestId('result-expected').innerText();
   const difference = await page.getByTestId('result-difference').innerText();
   expect((await pushed).ok()).toBe(true);
