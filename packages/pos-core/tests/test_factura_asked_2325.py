@@ -202,6 +202,13 @@ def test_more_data_than_the_row_is_never_closed_or_hidden_under_it() -> None:
     assert (row.lead.id, [a.id for a in row.repeats], row.data_differs) == (b.id, [less.id], False)
 
 
+def test_two_mailboxes_that_casefold_alike_are_not_the_same() -> None:
+    first = _ask(1, 0, email="straße@correo.example")
+    other = _ask(2, 1, email="strasse@correo.example")
+    [row] = fold_requests([first, other])
+    assert (row.repeats, row.data_differs) == ((), True)
+
+
 def test_a_check_is_placed_by_its_earliest_pending_request() -> None:
     made = replace(_ask(1, 0), done=True)
     hidden = _ask(2, 1)  # repeats the factura made: not listed

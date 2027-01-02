@@ -85,6 +85,9 @@ _MAX_ALONG = 200
 _CHECK_BATCH = 50
 """TM-2325: how many checks the pending list reads and folds at a time (it reads more batches
 until its page is full, so none is ever out of reach)."""
+_MAX_BATCHES = 20
+"""TM-2325: the most batches one pending page reads; past it the page is short and its
+`next_cursor` reads on."""
 
 
 def _text(value: str | None) -> str | None:
@@ -323,14 +326,20 @@ def _pending_page(
     """TM-2325: one row per check, paged by check in SQL. Each check with a pending request is
     placed by its earliest pending (`requested_at`, id), the cursor's key; a batch of checks
     after the cursor is read with every request of theirs (AS THE CALLER, so row-level security
-    decides; all of a check's requests share its location) and folded. A check whose pending
-    requests all repeat a factura already made folds to nothing and the next batch is read, so
-    every check is reached however many requests came before it."""
+    decides; all of a check's requests share its location) and folded: of each check, its oldest
+    `_MAX_ALONG` pending and oldest `_MAX_ALONG` done requests, so a flood of one check costs a
+    bounded read. A check whose pending requests all repeat a factura already made folds to
+    nothing and the next batch is read, at most `_MAX_BATCHES`; a page cut there is short and
+    its `next_cursor` is the last check read, so every check is reached and each call is bounded."""
     # TODO: #2336 close (or leave out in SQL) a repeat of a factura already made, not read it here.
+    # TODO: #2336 read the batches and their rows in one snapshot (a row shown on two pages once).
     found: list[tuple[FacturaRow, tuple[Any, ...]]] = []
     cursor_at, cursor_key = at, key
     batch = max(limit + 1, _CHECK_BATCH)
-    while len(found) <= limit:
+    more_checks = False
+    for _ in range(_MAX_BATCHES):
+        if len(found) > limit:
+            break
         checks = s.conn.execute(
             """with firsts as (
                  select distinct on (p.tenant_id, p.location_id, p.order_id, p.check_id)
@@ -344,38 +353,58 @@ def _pending_page(
             {"loc": location_id, "at": cursor_at, "key": cursor_key, "n": batch},
         ).fetchall()
         if not checks:
+            more_checks = False
             break
         rows = s.conn.execute(
-            f"""select {_COLUMNS} from public.pos_factura_request f
-                join unnest(%(t)s::uuid[], %(l)s::uuid[], %(o)s::uuid[], %(c)s::uuid[])
-                  as g(tenant_id, location_id, order_id, check_id)
-                  on g.tenant_id = f.tenant_id and g.location_id = f.location_id
-                  and g.order_id = f.order_id and g.check_id is not distinct from f.check_id""",
+            f"""select {_COLUMNS} from (
+                  select q.*, row_number() over (
+                      partition by q.tenant_id, q.location_id, q.order_id, q.check_id,
+                        q.done_at is null
+                      order by q.requested_at, q.id) as nth
+                  from public.pos_factura_request q
+                  join unnest(%(t)s::uuid[], %(l)s::uuid[], %(o)s::uuid[], %(c)s::uuid[])
+                    as g(tenant_id, location_id, order_id, check_id)
+                    on g.tenant_id = q.tenant_id and g.location_id = q.location_id
+                    and g.order_id = q.order_id and g.check_id is not distinct from q.check_id
+                ) f where f.nth <= %(most)s""",
             {
                 "t": [c[0] for c in checks],
                 "l": [c[1] for c in checks],
                 "o": [c[2] for c in checks],
                 "c": [c[3] for c in checks],
+                "most": _MAX_ALONG,
             },
         ).fetchall()
         by_id = {r[0]: r for r in rows}
         found.extend((row, by_id[row.lead.id]) for row in fold_requests(_ask_of(r) for r in rows))
         cursor_at, cursor_key = checks[-1][4], checks[-1][5]
-        if len(checks) < batch:
+        more_checks = len(checks) == batch
+        if not more_checks:
             break
     found.sort(key=lambda pair: pair[0].first)
-    page_rows = found[: limit + 1]
-    loaded = {x.id: x for x in _backend_load(s, [r for _, r in page_rows])}
-    items = [
-        loaded[row.lead.id].model_copy(
-            update={"repeat_ids": [a.id for a in row.repeats], "data_differs": row.data_differs}
+    if len(found) <= limit and more_checks:  # cut at `_MAX_BATCHES`: a short page, read on
+        return Page[FacturaRequest](
+            items=_with_fold(s, found), next_cursor=_cursor_at(cursor_at, str(cursor_key))
         )
-        for row, _ in page_rows
-    ]
+    page_rows = found[: limit + 1]
+    items = _with_fold(s, page_rows)
     if len(items) <= limit:
         return Page[FacturaRequest](items=items, next_cursor=None)
     last_at, last_id = page_rows[limit - 1][0].first
     return Page[FacturaRequest](items=items[:limit], next_cursor=_cursor_at(last_at, last_id))
+
+
+def _with_fold(
+    s: UserSession, rows: list[tuple[FacturaRow, tuple[Any, ...]]]
+) -> list[FacturaRequest]:
+    """Each folded row's lead as the API answers it, with its `repeat_ids` and `data_differs`."""
+    loaded = {x.id: x for x in _backend_load(s, [r for _, r in rows])}
+    return [
+        loaded[row.lead.id].model_copy(
+            update={"repeat_ids": [a.id for a in row.repeats], "data_differs": row.data_differs}
+        )
+        for row, _ in rows
+    ]
 
 
 def _backend_load(s: Session, rows: list[tuple[Any, ...]]) -> list[FacturaRequest]:

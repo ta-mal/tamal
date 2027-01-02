@@ -159,8 +159,8 @@ class FacturaRequest(Model):
         "same RFC and email, and no name, postal code or regime this row lacks or has otherwise), "
         "oldest first: the list shows one row per check, the earliest request, whose data wins. "
         "Marking this row done marks them done too; a request of the check with other or more "
-        "data is not here and stays pending. From `done`: the ones this call marked done with it. Empty "
-        "in the `done` list, which shows each request marked done as stored.",
+        "data is not here and stays pending. From `done`: the ones this call marked done with "
+        "it. Empty in the `done` list, which shows each request marked done as stored.",
     )
     data_differs: bool = Field(
         default=False,

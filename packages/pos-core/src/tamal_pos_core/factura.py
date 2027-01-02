@@ -95,7 +95,8 @@ class FacturaRow:
 def _plain(value: str | None) -> str | None:
     if value is None:
         return None
-    clean = _SPACES.sub(" ", value).strip().casefold()
+    # lower(), not casefold(): "straße@" and "strasse@" are two mailboxes
+    clean = _SPACES.sub(" ", value).strip().lower()
     return clean or None
 
 

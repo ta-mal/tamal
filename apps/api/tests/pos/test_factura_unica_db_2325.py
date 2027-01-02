@@ -169,6 +169,32 @@ def test_every_check_is_reached_past_checks_that_fold_to_nothing(
     assert [i["id"] for i in rest["items"]] == [str(second)] and rest["next_cursor"] is None
 
 
+def test_a_flood_of_one_check_is_read_in_bounds_and_a_cut_page_reads_on(
+    pins: Pins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(factura_requests, "_MAX_ALONG", 2)
+    monkeypatch.setattr(factura_requests, "_CHECK_BATCH", 1)
+    monkeypatch.setattr(factura_requests, "_MAX_BATCHES", 1, raising=False)
+    order, _ = an_order(pins)
+    waiter = pins.rig.person("waiter")
+    s = pins.session()
+    token = pins.staff_token(s)
+    flooded = uuid4()
+    lead = _ask(pins, order, flooded, waiter, 0)
+    repeats = [_ask(pins, order, flooded, waiter, m) for m in (1, 2, 3)]
+    made = uuid4()  # a check whose only pending request repeats a factura already made
+    assert done(pins, _ask(pins, order, made, waiter, 4), s).status_code == 200
+    _ask(pins, order, made, waiter, 5)
+    last = _ask(pins, order, uuid4(), waiter, 6)
+    # limit 1: batches of 2 checks, one batch per call
+    page = listed(pins, token, limit="1").json()
+    [row] = page["items"]
+    assert row["id"] == str(lead) and row["repeat_ids"] == [str(repeats[0])]  # 2 read of 4
+    assert page["next_cursor"]  # the made check folded to nothing: a short page that reads on
+    rest = listed(pins, token, limit="1", cursor=page["next_cursor"]).json()
+    assert [i["id"] for i in rest["items"]] == [str(last)] and rest["next_cursor"] is None
+
+
 def test_the_pending_rows_page_by_their_check(pins: Pins) -> None:
     order, check = an_order(pins)
     other_check = uuid4()  # a check the server does not know: a row of its own all the same

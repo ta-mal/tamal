@@ -120,7 +120,7 @@ test.describe('one factura per check (TM-2325)', () => {
       expect(JSON.stringify(order)).not.toContain(RFC);
       await expect.poll(async () => (await pendingOf(anaPage, order.id)).length).toBe(1);
 
-      // Beto, on tablet B, after his next pull: "Factura pedida", nothing to ask again.
+      // Beto, on tablet B, after his next pull: "Factura pedida", no "Pide factura" button.
       await nextPull(betoPage);
       await expect(tile(betoPage, own.label)).toContainText('$85.00');
       await tile(betoPage, own.label).click();
