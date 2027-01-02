@@ -4557,6 +4557,19 @@ export interface SalesReviewResult {
 export type ShiftReportStaffNames = { [key: string]: string };
 
 /**
+ * Since TM-2298 (proposed, recommended default (blind loop r160)): what the drawer still owes
+ * one waiter of `ShiftReport.tips_owed_to_waiters`: the owed tips of the payments whose waiter
+ * (who held the table when it was paid, `tip_payout.waiter_at`) she is. So the close can say
+ * "Debes $25.50 de propinas a Ana".
+ */
+export interface WaiterTipsOwed {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  /** The waiter. Named in `ShiftReport.staff_names`. */
+  staff_id: string;
+}
+
+/**
  * A tip paid to a waiter and no longer earned (since v0.136.0, #1592, proposed, recommended
  * default "pagada-sin-ganar"): a standing `tip_payout` paid it (`tip_payout.pays`, the earliest
  * that pays it), and its payment was reversed or refunded, before or after the payout. The
@@ -4856,6 +4869,18 @@ export interface ShiftReport {
   tax: Centavos;
   /** Centavos, >= 0. */
   tips: Centavos;
+  /** Since TM-2298 (proposed, recommended default (blind loop r160)): the tips of this shift's money that waiters took in cash at the table (`Payment.at_table`) and keep (#1576): the sum of every `hand_ins` row's `tips`, listed or not. Printed "Propina en efectivo (se la quedó el mesero)" under the tips, before "Pagadas a meseros" and "Por pagar a meseros", so the block adds up: where every tip is a waiter's and paid out in this drawer, `tips` = this + `tips_paid_to_waiters` + `tips_owed_to_waiters`. The paper prints what is left apart (a cash tip of a counter sale stays in the drawer; a payout may pay another shift's tips). */
+  tips_kept_by_waiters?: Centavos;
+  /**
+   * Since TM-2298 (proposed, recommended default (blind loop r160)): `tips_owed_to_waiters` by waiter, one row per waiter owed more than 0, the biggest `amount` first (then the staff id as text). At most 50; `tips_owed_by_waiter_omitted` counts the rest. Empty where waiters do not collect. The close names them ("Debes $25.50 de propinas a Ana").
+   * @maxItems 50
+   */
+  tips_owed_by_waiter?: WaiterTipsOwed[];
+  /**
+   * Since TM-2298: how many waiters beyond the 50 listed are left out of `tips_owed_by_waiter`. `tips_owed_to_waiters` still counts them.
+   * @minimum 0
+   */
+  tips_owed_by_waiter_omitted?: number;
   /** Since v0.133.0 (#1632, proposed, recommended default "como-tarjeta"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`; since v0.158.0, #1693, the table the order had when it was paid, by its `table_changed` events, not `Order.table_id`). Printed "Por pagar a meseros" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out). Since v0.161.0 (#1708, proposed, recommended default "spei-caja"): transfer, voucher and `other` tips too, as card tips (the restaurant holds that money; the drawer pays the waiter in cash); a `qr` tip is not owed. */
   tips_owed_to_waiters?: Centavos;
   /** Since v0.136.0 (#1592, proposed, recommended default "pagada-sin-ganar"): the tips of this shift's payments (those whose drawer is this shift's) that a standing payout of any drawer paid to the waiter and that were reversed or refunded since, whichever arrived first: paid, but no longer earned. Never owed again and never taken back by itself; a manager decides. Every one, not only those the list below keeps. Printed "Pagadas y revertidas" under the tips, each by waiter and folio. */

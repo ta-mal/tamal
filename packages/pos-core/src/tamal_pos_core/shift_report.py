@@ -88,6 +88,7 @@ from tamal_contracts.pos import (
     SyncFlag,
     TipPaidReversed,
     VoidItem,
+    WaiterTipsOwed,
 )
 from tamal_pos_core.change_fix import change_fix_rows
 from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
@@ -131,7 +132,7 @@ from tamal_pos_core.table_cash import (
     received_after_close,
     written_off_after_close,
 )
-from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_of
+from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_by_waiter
 from tamal_pos_core.voided_qty import counts_as_void, voided_gross
 
 UNKNOWN_CASHIER = "?"
@@ -492,6 +493,18 @@ def shift_report(
     people |= {f.authorized_by for f in fixes_kept if f.authorized_by is not None}
     unearned_kept = _kept(unearned, [-r.tip for r in unearned])
     people |= {r.staff_id for r in unearned_kept}
+    # TM-2298 (proposed): what of the tips is owed to each waiter, the biggest first, named
+    owed_by = (
+        tips_owed_by_waiter(payments, ours, [*listed_movements, *tip_payouts])
+        if waiters_collect
+        else {}
+    )
+    owed_rows = [
+        WaiterTipsOwed(staff_id=who, amount=min(amount, MAX_CENTS))
+        for who, amount in sorted(owed_by.items(), key=lambda item: (-item[1], str(item[0])))
+    ]
+    owed_kept = owed_rows[:SHIFT_REPORT_LIST_MAX]  # already the biggest first
+    people |= {r.staff_id for r in owed_kept}
     courtesies = _courtesies(closed)
     for c in _kept(courtesies, [-c.amount for c in courtesies]):
         people.add(c.by)
@@ -562,12 +575,11 @@ def shift_report(
         tips_paid_to_waiters=capped(
             m.amount for m in movements if m.kind is CashMovementKind.tip_payout
         ),
-        tips_owed_to_waiters=min(
-            MAX_CENTS,
-            tips_owed_of(payments, ours, [*listed_movements, *tip_payouts])
-            if waiters_collect
-            else 0,
-        ),
+        tips_owed_to_waiters=min(MAX_CENTS, sum(owed_by.values())),
+        tips_owed_by_waiter=owed_kept,
+        tips_owed_by_waiter_omitted=max(0, len(owed_rows) - SHIFT_REPORT_LIST_MAX),
+        # TM-2298 (proposed): the cash tips waiters took at the table and keep (the hand-ins')
+        tips_kept_by_waiters=capped(pay.tip for pay in payments if at_table(pay)),
         tips_paid_reversed=capped(r.tip for r in unearned),
         tips_paid_reversed_items=unearned_kept,
         tips_paid_reversed_omitted=_omitted(unearned),

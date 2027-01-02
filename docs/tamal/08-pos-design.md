@@ -1074,6 +1074,18 @@ typing; a drop above what the drawer held is said in words, with no amount, afte
 server never sends an open shift's report to her either. Entry in `docs/decisions/pos-sync.md`
 ("The blind count stays blind").
 
+Note, proposed (TM-2298 "propinas-cuadran", 2027-01-02, blind loop r160, recommended default; no
+tap added): the corte's tip block adds up. Under **Propinas** it prints **Propina en efectivo**
+"(se la quedó el mesero)" (the cash tips waiters took at the table), then **Pagadas a meseros** and
+**Por pagar a meseros**; what is left prints as **Otras** "(caja u otro turno)" (a counter sale's
+cash tip in the drawer, or a payout of another shift's tips), so the lines make the total:
+"Propinas $42.50 · Propina en efectivo $17.00 · Pagadas a meseros $0.00 · Por pagar a meseros
+$25.50". Under **Cuadra** the close names the tips the drawer still owes, beside the cash still to
+hand in: "Debes $25.50 de propinas a Ana." (several: "Debes $52.00 de propinas: Luz $36.83, Ana
+$15.17."). Caja's buttons show what the one tap moves: **Recibir $170.00** (the tips it pays stay
+on the line above) and **Pagar $25.50**, with no confirm step. "Corregir" on a tip payout is not
+offered (#1758); #2299 asks ERMO. Entry `docs/decisions/entries/pos-sync/TM-2298.md`.
+
 Note, proposed (#175 "recontar-pin", 2026-12-26, recommended default that keeps the blind count
 above; ERMO did not answer): once the result is shown, the person who closed changes the count only
 with another manager's PIN (someone else who may reopen), checked by the server; the recount sheet

@@ -126,15 +126,35 @@ function remakeBlocks(report: ShiftReport): TicketBlock[] {
  * what of its tips is still owed to them, both lines once either is not 0 (so the expected cash
  * reads honestly); none on a corte with neither (or from before v0.133.0).
  */
+// TM-2298 (proposed, recommended default (blind loop r160)): first the cash tips the waiters kept,
+// so the lines under "Propinas" add up; what is left of the total prints as "Otras" (a counter
+// sale's cash tip stays in the drawer; a payout may pay another shift's tips), never on a report
+// from before TM-2298 (it has no kept line, so its rest would be made up).
 function waiterTipBlocks(report: ShiftReport): TicketBlock[] {
   const paid = report.tips_paid_to_waiters ?? centavos(0);
   const owed = report.tips_owed_to_waiters ?? centavos(0);
-  if (paid === 0 && owed === 0) return reversedTipBlocks(report);
-  return [
+  const kept = report.tips_kept_by_waiters;
+  if (paid === 0 && owed === 0 && (kept ?? 0) === 0) return reversedTipBlocks(report);
+  const blocks: TicketBlock[] = [];
+  if (kept !== undefined) {
+    blocks.push(
+      row(`   ${paper.shift.tipsKeptByWaiters}`, formatCentavos(kept)),
+      text(`     ${paper.shift.tipsKeptByWaitersNote}`),
+    );
+  }
+  blocks.push(
     row(`   ${paper.shift.tipsPaidToWaiters}`, formatCentavos(paid)),
     row(`   ${paper.shift.tipsOwedToWaiters}`, formatCentavos(owed)),
-    ...reversedTipBlocks(report),
-  ];
+  );
+  // one subtraction of whole centavos, each bounded by the money cap: no rounding
+  const rest = Number(report.tips) - Number(kept ?? 0) - Number(paid) - Number(owed);
+  if (kept !== undefined && rest !== 0) {
+    blocks.push(
+      row(`   ${paper.shift.tipsOther}`, formatCentavos(centavos(rest))),
+      text(`     ${paper.shift.tipsOtherNote}`),
+    );
+  }
+  return [...blocks, ...reversedTipBlocks(report)];
 }
 
 /**

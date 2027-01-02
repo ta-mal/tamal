@@ -176,7 +176,14 @@ export function HandIns(props: {
                 receive(h.staffId);
               }}
             >
-              {h.pending > 0 ? T.receive : T.payTips}
+              {/* TM-2298: what the one tap moves, on the button */}
+              {h.pending > 0
+                ? T.receiveAmount(formatCentavos(h.pending as Centavos))
+                : T.payTipsAmount(
+                    formatCentavos(
+                      (h.tips + h.cashTips + h.transferTips + h.otherTips) as Centavos,
+                    ),
+                  )}
             </button>
           </li>
         ))}

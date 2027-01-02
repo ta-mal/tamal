@@ -2846,6 +2846,17 @@ export const S = {
       fromWaiter: (name: string) => `de ${name}`,
       resultOwed: (amount: string, names: string) =>
         `Quedan ${amount} por entregar de meseros (${names}). No cuentan en el cajón.`,
+      // DECISION (proposed, recommended default (blind loop r160), 2027-01-02, TM-2298): the
+      // close also names the tips the drawer still owes each waiter ("con tarjeta" is left out:
+      // cash tips rung at the register and transfer tips are owed the same way, #1632, #1708)
+      resultTipsOwedOne: (amount: string, name: string) => `Debes ${amount} de propinas a ${name}.`,
+      resultTipsOwedMany: (amount: string, each: string) => `Debes ${amount} de propinas: ${each}.`,
+      resultTipsOwedMore: (count: number) =>
+        count === 1 ? '1 mesero más' : `${String(count)} meseros más`,
+      resultTipsOwedNobody: 'un mesero',
+      // TM-2298: the button says what the one tap moves (no confirm step, design section 12)
+      receiveAmount: (amount: string) => `Recibir ${amount}`,
+      payTipsAmount: (amount: string) => `Pagar ${amount}`,
       // DECISION (proposed, recommended default, 2026-12-25, #1513): a movement the server
       // refused stays listed, counted nowhere; a refused receipt is received again.
       movementRefused:

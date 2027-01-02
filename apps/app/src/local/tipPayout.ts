@@ -108,20 +108,59 @@ export function tipsOwedOfPayments(
   orders: readonly Order[],
   movements: readonly CashMovement[],
 ): Centavos {
+  const owed = tipsOwedByWaiter(payments, orders, movements);
+  return cappedSum([...owed.values()].flat());
+}
+
+/**
+ * TM-2298 (proposed): `tipsOwedOfPayments` by waiter: each owed tip under the waiter who held the
+ * table when it was paid (`waiterAt`), only waiters owed more than 0, each tip on its own (the
+ * caller sums them). The server's `tips_owed_by_waiter`.
+ */
+export function tipsOwedByWaiter(
+  payments: readonly Payment[],
+  orders: readonly Order[],
+  movements: readonly CashMovement[],
+): Map<string, Centavos[]> {
   const byPayment = new Map<string, Order>();
   for (const o of orders) for (const p of o.payments ?? []) byPayment.set(p.id, o);
   const paid = tipsPaidOf(movements, undefined, orders);
-  const owed: Centavos[] = [];
+  const owed = new Map<string, Centavos[]>();
   for (const pay of payments) {
     const order = byPayment.get(pay.id);
     if (order === undefined || pay.reversal != null || paid.has(pay.id)) continue;
     // #1679 (proposed): a tip a dish refund gave back to the guest is owed to nobody
     if (tipRefundedAt(order, pay.id) !== null) continue;
-    if (owedByDrawer(pay, order) && waiterAt(order, Date.parse(pay.created_at)) !== null) {
-      owed.push(pay.tip ?? (0 as Centavos));
+    const waiter = waiterAt(order, Date.parse(pay.created_at));
+    const tip = pay.tip ?? (0 as Centavos);
+    if (owedByDrawer(pay, order) && waiter !== null && tip > 0) {
+      owed.set(waiter, [...(owed.get(waiter) ?? []), tip]);
     }
   }
-  return cappedSum(owed);
+  return owed;
+}
+
+/**
+ * TM-2298 (proposed, recommended default (blind loop r160)): the corte's `tips_owed_by_waiter`
+ * rows, the biggest first (then the staff id), each stopped at the money cap, at most `max`; and
+ * how many it left out. The server's sort in `shift_report`.
+ */
+export function owedRows(
+  owed: ReadonlyMap<string, readonly Centavos[]>,
+  max: number,
+): { rows: { staff_id: string; amount: Centavos }[]; omitted: number } {
+  const sums = [...owed.entries()].map(([staff_id, tips]) => ({
+    staff_id,
+    whole: tips.reduce((sum, tip) => sum + BigInt(tip), 0n),
+    amount: cappedSum(tips),
+  }));
+  sums.sort((a, b) =>
+    a.whole !== b.whole ? (a.whole > b.whole ? -1 : 1) : a.staff_id < b.staff_id ? -1 : 1,
+  );
+  return {
+    rows: sums.slice(0, max).map(({ staff_id, amount }) => ({ staff_id, amount })),
+    omitted: Math.max(0, sums.length - max),
+  };
 }
 
 /**
