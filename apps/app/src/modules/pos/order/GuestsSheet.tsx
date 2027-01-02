@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
-import { moreGuests } from './GuestChips';
+import { GuestPad } from './GuestPad';
 
 const T = S.pos.orderScreen.guestsSheet;
 
-/** A number from 1 to 6, or a clear, ends the question; "+" goes on from 7, one tap each. */
+/** A number from 1 to 6, or a clear, ends the question; "+" opens the pad (TM-2287). */
 export function closesOnChoice(next: number | null): boolean {
   return next === null || next <= 6;
 }
@@ -36,6 +36,7 @@ export function GuestsSheet({ guests: read, onChoose, onClose }: Props) {
   const [last, setLast] = useState<number | null | undefined>(undefined);
   const guests = countShown(last, read);
   const big = guests !== null && guests > 6;
+  const [padOpen, setPadOpen] = useState(false);
   const choose = (next: number | null) => {
     setLast(next);
     onChoose(next);
@@ -74,13 +75,27 @@ export function GuestsSheet({ guests: read, onChoose, onClose }: Props) {
             aria-pressed={big}
             aria-label={S.pos.orderScreen.guestsMore}
             onClick={() => {
-              choose(moreGuests(guests));
+              setPadOpen(true);
             }}
           >
             {big ? `${String(guests)}+` : '+'}
           </button>
         </div>
       </div>
+      {padOpen && (
+        <GuestPad
+          onOk={(n) => {
+            // The count is said: the pad and the sheet both end (4 taps in all for 14).
+            setPadOpen(false);
+            setLast(n);
+            onChoose(n);
+            onClose();
+          }}
+          onClose={() => {
+            setPadOpen(false);
+          }}
+        />
+      )}
     </Sheet>
   );
 }

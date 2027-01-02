@@ -121,11 +121,11 @@ test('after the grandparents paid, the rest regroup by family and share the flan
       await pairByLink(page);
       await enter(page, 'Beto', '2222');
       await tile(page, label).click();
-      // Chips 1 to 6, then "+" one more each tap: 7, then 8.
+      // Chips 1 to 6, then "+" opens the pad (TM-2287): 8 typed.
       const more = page.getByRole('button', { name: 'Más personas' }).first();
       await more.click();
-      await expect(more).toHaveText('7+');
-      await more.click();
+      await page.getByRole('button', { name: '8', exact: true }).click();
+      await page.getByRole('button', { name: 'OK', exact: true }).click();
       await expect(more).toHaveText('8+');
       await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
 

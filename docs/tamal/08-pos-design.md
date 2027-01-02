@@ -270,6 +270,11 @@ agent knows the contract part). "Today" names the file it changes.
   fine. "+" adds one from 7 (up to 99); tapping the chosen chip again clears it. Before the order
   exists the tap is held and goes in with the first dish. ERMO decided 2026-12-19 (#1134): optional,
   like Toast, never a sheet or a keyboard.
+- **"+" opens a number pad (#2287, proposed, recommended default (blind loop r157)):** chips 1 to
+  6 stay; "+" opens a small sheet "¿Cuántos?" with digits, a delete key ("Borrar") and "OK". A party
+  of 14 is "+", 1, 4, OK (4 taps, not 8) and a slip is fixed with the delete key. 1 to 99, two
+  digits at most, OK off until there is a count; the guests sheet below uses the same pad and
+  closes on OK. Rules: `docs/decisions/entries/pos-sync/TM-2287.md`.
 - **The count after the first send (#2172, proposed, recommended default (waiter loop r135)):**
   the folded title "Mesa 7 · 4 pers." is a button: one tap opens the chips as a small sheet
   "Personas" (a number or a clear saves and closes it: 2 taps in all; "+" goes on from 7, "Listo"

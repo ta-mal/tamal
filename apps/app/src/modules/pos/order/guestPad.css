@@ -1,0 +1,37 @@
+/* TM-2287: the guests' number pad, three columns of 64 px keys under the number typed. */
+.pos-pad {
+  display: grid;
+  gap: 12px;
+}
+.pos-pad-screen {
+  display: block;
+  min-height: 64px;
+  padding: 8px 16px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 48px;
+  text-align: center;
+}
+.pos-pad-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.pos-pad-key {
+  min-height: 64px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 24px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pos-pad-key:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
