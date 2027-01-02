@@ -49,7 +49,10 @@ import {
 } from './shiftRules';
 import { afterClose, keptAfterClose, omittedOf, paidIntoClosed, strayPayments } from './shiftLists';
 import { heldOrders, heldShifts } from './shiftStore';
-import { paidThenReversed, tipsOwedOfPayments } from './tipPayout';
+import { owedRows, paidThenReversed, payoutSplit, tipsOwedByWaiter, tipsPaidOf } from './tipPayout';
+
+/** The most waiters `tips_owed_by_waiter` lists (`SHIFT_REPORT_LIST_MAX`). */
+const OWED_ROWS_MAX = 50;
 
 /**
  * The corte of a shift as this tablet can work it out alone (contract 03 section 5.5, money
@@ -187,6 +190,23 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   ]);
   const unearnedKept = keepBiggest(unearned, (r) => BigInt(r.tip));
   for (const r of unearnedKept) people.add(r.staff_id);
+  // TM-2298 (proposed): what of the tips is owed to each waiter, the biggest first, named
+  const owedBy =
+    input.waitersCollect === true
+      ? tipsOwedByWaiter(payments, ours, [...input.movements, ...(input.tipPayouts ?? [])])
+      : new Map<string, Centavos[]>();
+  const owed = owedRows(owedBy, OWED_ROWS_MAX);
+  for (const r of owed.rows) people.add(r.staff_id);
+  // TM-2298 (skeptic review round 1): what this drawer's payouts paid beyond the tips of its
+  // money (another shift's, or reversed before this close), taken off under the tips. The
+  // server's `paid_outside`.
+  const paidBy = tipsPaidOf([...input.movements, ...(input.tipPayouts ?? [])], undefined, ours);
+  const split = payoutSplit(
+    movements.filter((m) => m.kind === 'tip_payout'),
+    new Set(payments.map((p) => p.id)),
+    new Map(ours.flatMap((o) => (o.payments ?? []).map((p) => [p.id, BigInt(p.tip ?? 0)]))),
+    paidBy,
+  );
   // #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills
   const refunds = dishRefundsOf(shift, ours, known, weekdays);
   // #1689 (proposed): a flagged row (`over`, `unverified`) is listed before any clean one, so
@@ -285,10 +305,13 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     tips_paid_to_waiters: cappedSum(
       movements.filter((m) => m.kind === 'tip_payout').map((m) => m.amount),
     ),
-    tips_owed_to_waiters:
-      input.waitersCollect === true
-        ? tipsOwedOfPayments(payments, ours, [...input.movements, ...(input.tipPayouts ?? [])])
-        : ZERO,
+    tips_owed_to_waiters: cappedSum([...owedBy.values()].flat()),
+    tips_owed_by_waiter: owed.rows,
+    tips_owed_by_waiter_omitted: owed.omitted,
+    // TM-2298 (proposed): the cash tips waiters took at the table and keep (the hand-ins')
+    tips_kept_by_waiters: cappedSum(payments.filter(atTable).map((p) => p.tip ?? ZERO)),
+    tips_paid_outside: split.outside,
+    tips_paid_unmatched: split.unmatched,
     tips_paid_reversed: cappedSum(unearned.map((r) => r.tip)),
     tips_paid_reversed_items: unearnedKept,
     tips_paid_reversed_omitted: unearned.length - unearnedKept.length,

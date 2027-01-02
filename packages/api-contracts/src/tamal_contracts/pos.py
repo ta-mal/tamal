@@ -1845,6 +1845,16 @@ class TipPaidReversed(Model):
     )
 
 
+class WaiterTipsOwed(Model):
+    """Since TM-2298 (proposed, recommended default (blind loop r160)): what the drawer still owes
+    one waiter of `ShiftReport.tips_owed_to_waiters`: the owed tips of the payments whose waiter
+    (who held the table when it was paid, `tip_payout.waiter_at`) she is. So the close can say
+    "Debes $25.50 de propinas a Ana"."""
+
+    staff_id: UUID = Field(description="The waiter. Named in `ShiftReport.staff_names`.")
+    amount: NonNegativeCents
+
+
 class DishRefund(Model):
     """Since v0.151.0 (#1679, proposed): one "Devolver un platillo" a shift's drawer paid."""
 
@@ -2239,6 +2249,51 @@ class ShiftReport(Model):
         'Since v0.161.0 (#1708, proposed, recommended default "spei-caja"): transfer, voucher '
         "and `other` tips too, as card tips (the restaurant holds that money; the drawer pays "
         "the waiter in cash); a `qr` tip is not owed.",
+    )
+    tips_owed_by_waiter: list[WaiterTipsOwed] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since TM-2298 (proposed, recommended default (blind loop r160)): "
+        "`tips_owed_to_waiters` by waiter, one row per waiter owed more than 0, the biggest "
+        "`amount` first (then the staff id as text). At most 50; `tips_owed_by_waiter_omitted` "
+        "counts the rest. Empty where waiters do not collect. The close names them "
+        '("Debes $25.50 de propinas a Ana").',
+    )
+    tips_owed_by_waiter_omitted: Omitted = Field(
+        default=0,
+        description="Since TM-2298: how many waiters beyond the 50 listed are left out of "
+        "`tips_owed_by_waiter`. `tips_owed_to_waiters` still counts them.",
+    )
+    tips_kept_by_waiters: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2298 (proposed, recommended default (blind loop r160)): the tips "
+        "of this shift's money that waiters took in cash at the table (`Payment.at_table`) and "
+        "keep (#1576): the sum of every `hand_ins` row's `tips`, listed or not. Printed "
+        '"Propina en efectivo (se la quedó el mesero)" under the tips, before "Pagadas a '
+        'meseros" and "Por pagar a meseros", so the block adds up: where every tip is a '
+        "waiter's and paid out in this drawer, `tips` = this + `tips_paid_to_waiters` + "
+        "`tips_owed_to_waiters`. The paper prints what is left apart (see "
+        "`tips_paid_outside`; a cash tip of a counter sale stays in the drawer).",
+    )
+    tips_paid_outside: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2298 (proposed, skeptic review round 1): of "
+        "`tips_paid_to_waiters`, what this drawer's payouts paid of tips that are not in "
+        "`tips` (each tip paid by the earliest standing payout of any drawer that pays it, "
+        "`tip_payout.tips_paid_of`): tips of another shift's money, or of a payment reversed "
+        "before this close; and what a payout paid beyond the tips it pays when it names a "
+        "payment the server does not hold for this corte (another shift's, unpriced). Printed "
+        'under the tips, taken off, as "Fuera de este corte" "(otro turno o revertidas)".',
+    )
+    tips_paid_unmatched: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2298 (proposed, skeptic review round 2): of "
+        "`tips_paid_to_waiters`, what this drawer's payouts paid that pays no tip at all: a "
+        "payout to a waiter who did not earn the tips it names (`tip_not_theirs`), one held as "
+        "not a cashier's, a second payout of tips already paid (`duplicate_hand_in`), or what "
+        "a payout paid beyond the tips it pays, all of whose payments the server holds. "
+        'Printed under the tips, taken off, as "Pagadas sin propina" "(revisa el pago a '
+        'mesero)". With `tips_paid_outside` the tip block adds up; what is left is "Otras".',
     )
     tips_paid_reversed: NonNegativeCents = Field(
         default=0,
