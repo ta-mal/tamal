@@ -633,6 +633,21 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   join into the bill (#2001) widens the cap by the percent of the dishes that come in, as the
   join sheet says, never by dishes the cap held back. The server holds the cap too:
   a sale whose discount went past it is stored, never refused, and flagged for the manager.
+  **Only the food or only the drinks** (design addition, ERMO's choice "descuento-grupo", waiter
+  loop r155, TM-2277, 2027-01-01): for a percent the sheet adds a chip row **"Todo · Solo comida ·
+  Solo bebidas"**, Todo chosen. A group takes the percent of its dishes alone, by the menu's own
+  kind of each dish (a dish marked drink is a drink, everything else is food), and the preview and
+  the PIN sheet say that group's pesos: on $205.00 with $45.00 of drinks, 20 % "Solo comida" is
+  $32.00 ("quedaría en $173.00"), and the foot says the group. The manager's PIN signs the group
+  and its pesos (the cap above holds the group too); a dish of the other group rung later never
+  takes it. A food coupon is then 8 touches with one PIN, where it was 9 touches and one PIN per
+  dish. No coupon code field.
+- **Several dishes at once** (design addition, ERMO's choice "descuento-grupo", TM-2277,
+  2027-01-01): tick the dishes (the same ticking as Enviar and Dividir) and tap **Descuento**
+  once: one sheet, one reason, **one manager's PIN** for all of them. Each dish still gets its own
+  discount (its own line on the bill, its own trail "Lo dio Ana · Autorizó Marisol"), so a refund,
+  a split and the corte stay per dish. A dish that cannot take it (voided, paid) is left out and
+  the sheet says so; Cortesía with "¿Cuántos?" stays one dish at a time.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet
   "Rehacer Gringa" says "Se manda otra vez a cocina. El precio no cambia.", offers the dish's
