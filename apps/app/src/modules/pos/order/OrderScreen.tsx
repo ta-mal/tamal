@@ -1451,7 +1451,7 @@ export function OrderScreen({
                 names={voidInfo.names}
                 discountReasons={discountLabels}
                 weightItems={weightItems}
-                offMenuItems={catalog?.offMenuItems}
+                offMenuItems={catalog.offMenuItems}
                 // #2095: the remake sheet of a closed bill is drawn there (this branch returns
                 // before the open order's sheets)
                 remake={canRemake ? actions.remakeSent : null}
@@ -1929,7 +1929,7 @@ export function OrderScreen({
           order={order}
           checkId={billing.check?.id}
           weightItems={weightItems}
-          offMenuItems={catalog?.offMenuItems}
+          offMenuItems={catalog.offMenuItems}
           note={actions.sendNote}
           busy={actions.sending}
           onPrintAgain={() => {
