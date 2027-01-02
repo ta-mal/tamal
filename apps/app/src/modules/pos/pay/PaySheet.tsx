@@ -53,6 +53,7 @@ import {
   suggestedParts,
 } from './divide';
 import { parsePesos, pesosText } from './pesos';
+import { amountReason, selectOnFocus } from './amountField';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
@@ -546,6 +547,8 @@ function PayForm({
         ? T.referenceBad[form.method]
         : T.problems[draft.problem];
   const amount = parsePesos(form.amountText);
+  // #2349: why Cobrar cannot take the amount, said under the field (not again at the foot).
+  const amountWhy = amountReason(form.amountText, check.totals.due, form.method);
   // What is being charged now (all that is due if unclear): a share tips itself, else the bill.
   const chargedNow =
     amount !== null && amount >= 1 && amount <= check.totals.due ? amount : check.totals.due;
@@ -871,6 +874,9 @@ function PayForm({
                 inputMode="decimal"
                 autoComplete="off"
                 value={form.amountText}
+                onFocus={selectOnFocus}
+                aria-invalid={amountWhy !== null}
+                aria-describedby={amountWhy === null ? undefined : `${formId}-amount-reason`}
                 onChange={(event) => {
                   set({ amountText: event.target.value });
                 }}
@@ -886,6 +892,16 @@ function PayForm({
               {T.all}
             </button>
           </div>
+          {amountWhy !== null && (
+            <p
+              id={`${formId}-amount-reason`}
+              className="pos-amount-reason"
+              role="status"
+              data-testid="amount-reason"
+            >
+              {amountWhy}
+            </p>
+          )}
           <div className="pos-quick pos-divide" role="group" aria-label={T.divide}>
             <span className="pos-divide-label">{T.divide}</span>
             {/* #2206 ("dividir-sigue", proposed): after a share is paid, who is left and what
@@ -1102,7 +1118,7 @@ function PayForm({
           </div>
         )}
 
-        {(error !== null || (shown && problem !== null)) && (
+        {(error !== null || (shown && problem !== null && amountWhy === null)) && (
           <p className="pos-ticket-error pos-pay-error" role="alert">
             <span>{error ?? problem}</span>
           </p>

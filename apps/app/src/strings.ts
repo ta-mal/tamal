@@ -1799,6 +1799,10 @@ export const S = {
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
       amount: 'Monto a cobrar',
       amountHint: 'Cobra solo una parte para dividir el pago.',
+      // #2349 (waiter loop r178): said under "Monto a cobrar" when Cobrar cannot take it.
+      amountOver: (due: string, cash: boolean) =>
+        cash ? `Son ${due} por cobrar. Lo que te dieron va en Recibido.` : `Son ${due} por cobrar`,
+      amountNotPositive: 'El monto debe ser mayor a $0.00.',
       all: 'Todo',
       // Wording proposed (D22), not yet approved.
       divide: 'Dividir el pago',

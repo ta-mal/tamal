@@ -221,8 +221,13 @@ test.describe('payments (#173)', () => {
 
     await pay.getByLabel('Recibido').fill('');
     await pay.getByLabel('Monto a cobrar').fill('430.01');
+    // #2349: said under the field before any tap, and not again at the foot after one.
+    await expect(pay.getByTestId('amount-reason')).toHaveText(
+      'Son $430.00 por cobrar. Lo que te dieron va en Recibido.',
+    );
     await pay.getByRole('button', { name: /^Cobrar/ }).click({ force: true });
-    await expect(pay.getByRole('alert')).toHaveText('Es más de lo que falta por cobrar.');
+    await expect(pay.getByTestId('amount-reason')).toBeVisible();
+    await expect(pay.getByRole('alert')).toHaveCount(0);
     await pay.getByLabel('Monto a cobrar').fill('430');
     // A card number is never kept: only the last digits or a code.
     await pay.getByRole('radio', { name: 'Tarjeta' }).check();
