@@ -1,4 +1,4 @@
-import { partsOf } from './noteParts';
+import { NOTE_MAX, partsOf } from './noteParts';
 
 /** The most numbers the "¿A cuántos?" row shows (the last one is always "todos"). */
 const ROW_MAX = 12;
@@ -62,11 +62,20 @@ export function wholeQuick(
   return quickNotes.find((quick) => parts.includes(quick));
 }
 
-/** The note with its quick part for all the units made "2 sin cebolla"; the rest stays. */
+/**
+ * The note with its quick part for all the units made "2 sin cebolla"; the rest stays. A note
+ * that would go past the 80 characters (TM-2271) stays as it is: nothing is cut.
+ */
 export function narrowNote(note: string, quick: string, count: number, units: number): string {
-  return partsOf(note)
+  const narrowed = partsOf(note)
     .map((part) => (part === quick ? unitNote(quick, count, units) : part))
     .join(', ');
+  return narrowed.length > NOTE_MAX ? note : narrowed;
+}
+
+/** Whether "Solo N" has room in the note, so the notice never offers a tap that does nothing. */
+export function canNarrow(note: string, quick: string, units: number): boolean {
+  return narrowNote(note, quick, Math.max(1, units - 1), units) !== note;
 }
 
 /** The part of a note that is this quick note, for all or for some units; undefined if none. */

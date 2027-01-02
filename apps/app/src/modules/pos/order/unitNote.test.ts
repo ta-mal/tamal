@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toggleNote } from './noteParts';
 import {
+  canNarrow,
   countChoices,
   narrowCounts,
   narrowNote,
@@ -68,6 +69,14 @@ describe('narrowing a note that is for all the units (TM-2317)', () => {
     expect(wholeQuick('Bien dorado, Sin cilantro', quick)).toBe('Sin cilantro');
     expect(wholeQuick('2 sin cebolla', quick)).toBeUndefined();
     expect(wholeQuick(null, quick)).toBeUndefined();
+  });
+
+  it('never takes the note past 80 characters: it stays whole and the notice is not offered', () => {
+    const long = `${'a'.repeat(67)}, Sin cebolla`; // 80 characters
+    expect(long).toHaveLength(80);
+    expect(narrowNote(long, 'Sin cebolla', 2, 3)).toBe(long);
+    expect(canNarrow(long, 'Sin cebolla', 3)).toBe(false);
+    expect(canNarrow('Sin cebolla', 'Sin cebolla', 3)).toBe(true);
   });
 
   it('rewrites that part to "2 sin cebolla" and keeps the rest in its place', () => {

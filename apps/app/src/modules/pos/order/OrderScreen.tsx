@@ -109,7 +109,7 @@ import { isAvailable } from './menu';
 import { type ReplacementInput, sentReplacement, swapOptions } from './swap';
 import { rulesOf } from './modifiers';
 import { quickNotesOf } from './quickNotes';
-import { narrowNote as narrowUnitNote, unitsOf, wholeQuick } from './unitNote';
+import { canNarrow, narrowNote as narrowUnitNote, unitsOf, wholeQuick } from './unitNote';
 import { SeatStrip } from './SeatStrip';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
@@ -1145,8 +1145,10 @@ export function OrderScreen({
       const row = unsentRows(rows).find((each) => each.key === rowKey);
       const item = row === undefined ? undefined : items.get(row.line.menu_item_id);
       if (row === undefined || item === undefined) return;
-      if (unitsOf(item.name, wholeQty(row.line.qty) ?? 1) !== units) return;
-      changeNote(rowKey, (note) => narrowUnitNote(note, quick, count, units));
+      // Checked again on the saved order, whose quantity may have moved since this screen.
+      changeNote(rowKey, (note, qty) =>
+        unitsOf(item.name, qty) === units ? narrowUnitNote(note, quick, count, units) : note,
+      );
     },
     [rows, items, changeNote, setAdded],
   );
@@ -2285,10 +2287,15 @@ export function OrderScreen({
               : null;
           // TM-2317: a quick note added for all the units of a line says so, and offers "Solo 2".
           const noteUnits = unitsOf(chosen.item.name, choice.qty ?? 1);
-          const wholeQuickNote =
+          const wholeQuickOf =
             withExtra || noteUnits < 2
               ? undefined
               : wholeQuick(choice.note, quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes));
+          // No notice when "Solo N" would not fit the 80 characters of the note (TM-2271).
+          const wholeQuickNote =
+            wholeQuickOf !== undefined && canNarrow(choice.note ?? '', wholeQuickOf, noteUnits)
+              ? wholeQuickOf
+              : undefined;
           if (chosen.swap !== undefined) {
             actions.swap(chosen.swap, chosen.item, choice);
           } else if (chosen.replacesSent !== undefined) {

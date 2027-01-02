@@ -289,10 +289,10 @@ export interface OrderActions {
   /** "Deshacer" after a face tap: takes off one of the row, or the row when it is the last. */
   undoOne: (rowKey: string) => void;
   /**
-   * TM-2317 "Solo 2": the row's note is made by `change` from the note it has in the saved order
-   * (not the screen's), so a second tap never works from an old copy.
+   * TM-2317 "Solo 2": the row's note is made by `change` from the note and the quantity it has in
+   * the saved order (not the screen's), so a second tap never works from an old copy.
    */
-  changeNote: (rowKey: string, change: (note: string) => string) => void;
+  changeNote: (rowKey: string, change: (note: string, qty: number) => string) => void;
   /**
    * #1241 "Repetir": copies the sent lines as new unsent lines; `onDone` hears what came back
    * and what was left out, once it is saved. #1737: `checkId`, the current check after a split
@@ -570,7 +570,7 @@ export function useOrderActions(
         const row = rowOf(now, rowKey);
         const count = row === undefined ? null : wholeQty(row.line.qty);
         if (row === undefined || count === null || now === null) return null;
-        const note = change(row.line.note ?? '');
+        const note = change(row.line.note ?? '', count);
         return cmd.replaceDish(now.id, row.line.id, {
           ...inputOf(row.line, count),
           note: note === '' ? null : note,
