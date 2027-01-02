@@ -446,6 +446,7 @@ def read_shift_report(
         m for text in row[16] if (m := _parsed(CashMovement, "payout of " + str(row[0]), text))
     ]
     people = {shift.opened_by, *(m.created_by for m in movements)}
+    # TODO: #2302 name the waiters owed tips (TM-2298 `tips_owed_by_waiter`), with a DB test
     # #1592: the waiter of each payout, so a tip paid and then reversed is listed by her name;
     # #2063: and of each receipt and write-off of her cash, and who took cash at the table
     people |= {m.from_staff_id for m in [*movements, *payouts] if m.from_staff_id is not None}

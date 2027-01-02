@@ -39,6 +39,20 @@
   color: var(--muted-foreground);
   font-size: 14px;
 }
+/* TM-2289: "Hay de nuevo" on a row of "Agotados ahora" (the name and who on the left, the button on the right) */
+.alert-out-back-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+}
+.alert-out-back-row > small {
+  grid-column: 1;
+}
+.alert-out-back {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-height: 48px;
+}
 .alerts .inv-top {
   padding-bottom: 8px;
 }

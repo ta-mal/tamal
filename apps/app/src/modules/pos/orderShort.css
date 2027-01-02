@@ -488,24 +488,6 @@
   }
 }
 
-/* #1306, round 8: the arrow that says "more tabs" is beside the row of tabs, not over its third
-   tab and the active one (a phone and a tablet up to 1100 px, where the row scrolls). */
-@media (max-width: 1100px) {
-  .pos-cats-bar:has(.pos-cats-next) {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .pos-cats-bar:has(.pos-cats-next) > .pos-cats {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .pos-cats-bar > .pos-cats-next {
-    position: static;
-    flex: none;
-  }
-}
-
 /* Round 8 (#1260, #1320), every phone: what sits over and under the menu is as low as its 44 px
    taps allow, so the second row of dishes is whole with the parts of a split up. The parts' row
    is 52 px (was 60), the tabs' row 48, the seats' strip 52. */

@@ -416,6 +416,12 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   price and options (contract §5.3 rule 14, so no `price_changed` hold); sold-out and archived
   dishes are skipped and the aviso says so ("Se repitieron 3; Guacamole está agotado"), with
   **Deshacer** for 5 s, which removes the unsent copies.
+- **A dish the owner changes while it is unsent** (design addition, waiter loop r123 and r125,
+  TM-2129 and #2135; proposed, recommended default): an unsent line takes the menu's price,
+  name and short name as soon as the tablet has the new menu, and again at Enviar; two lines
+  that become the same dish join ("3 × Cerveza Corona"). One quiet notice on the order, no tap:
+  "Cerveza Corona ahora cuesta $55.00. Se actualizaron 2 líneas sin enviar." A sent line never
+  changes. The Cuenta shows one dish of one price as one row under its newest name.
 - **Seats** (only if the restaurant turns them on, open question 7): a seat strip
   `Mesa · 1 · 2 · 3 · 4` above the order lines; dishes go to the selected seat. Off by default.
 - **Search:** the field above the categories; results replace the tiles. Unchanged.
@@ -426,6 +432,16 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   that has sold today (a new dish, tonight's special) goes in the last places of the tab's 12, before
   the tail of the ranked dishes (at most 3 such dishes; after all of them when fewer than 12
   minus the number of new dishes are ranked), and sold-out dishes sort last and are left out of the tab's count.
+  **A big menu (TM-2211, proposed, recommended default, waiter loop r144; the 1024 x 768 rule
+  below also proposed, recommended default, 2027-01-01):** a tablet shows every
+  tab, wrapped into a second row when they do not fit in one, so any category is 1 tap; a menu
+  that needs more than two rows, and every phone, gets one row that scrolls: an arrow at each
+  end with more behind it ("Ver categorías anteriores", "Ver más categorías"), a fade at that
+  edge, the chosen tab kept whole in view, and **Todas** as the last chip, which opens a sheet
+  with every category as a 48 px button (a tap jumps there and closes it). A window 800 px tall
+  or less (a 1024 x 768 tablet) has no height for a second row of tabs without costing the menu
+  its two whole rows of dishes (ERMO 2026-12-20), so it takes the scrolling row with **Todas**
+  (2 taps to any category) from the first tab that does not fit; a taller tablet wraps.
 
 ### 5.3 Send to the kitchen (rows 9, 10)
 
@@ -506,6 +522,15 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   guest. It prints too when a printer is there; with none, or a failure, the sheet says "No se
   imprimió la cuenta: <why> Enséñasela en la pantalla." with **Imprimir otra vez**, and the
   table still reads "Cuenta pedida".
+- **A bill that changed** (design addition, #2303 "cuenta-vieja", waiter loop r161, proposed,
+  recommended default; ERMO to confirm the wording). Once the bill was shown or printed and the
+  total then changes (a dish sent, a void, a discount), the order panel, above the total, says
+  "La cuenta de $130.00 ya no vale: ahora $175.00" with one tap, **Enseñar de nuevo**, that does
+  what **Cuenta** does (1 tap to the new bill). The table tile keeps "Cuenta pedida", marked
+  "· cambió", and the header's count of bills asked keeps it, until a new bill is shown or the
+  table is paid. No PIN, money display only. The bill's total rides in the `precheck_printed`
+  event's `data.total`, so every tablet sees it; a bill from an older tablet has none and behaves
+  as before.
 - **Pide factura** (design addition, #1904 "nota-factura", waiter loop r69, proposed, recommended
   default; ERMO to confirm). Until Tamal makes CFDI invoices (#215), the Cuenta sheet and the
   Cobrado sheet end with a quiet secondary button **Pide factura** in place of the old line ("¿Pide
@@ -633,6 +658,23 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   join into the bill (#2001) widens the cap by the percent of the dishes that come in, as the
   join sheet says, never by dishes the cap held back. The server holds the cap too:
   a sale whose discount went past it is stored, never refused, and flagged for the manager.
+  **Only the food or only the drinks** (design addition, ERMO's choice "descuento-grupo", waiter
+  loop r155, TM-2277, 2027-01-01): for a percent the sheet adds a chip row **"Todo · Solo comida ·
+  Solo bebidas"**, Todo chosen. A group takes the percent of its dishes alone, by the menu's own
+  kind of each dish (a dish marked drink is a drink, everything else is food), and the preview and
+  the PIN sheet say that group's pesos: on $205.00 with $45.00 of drinks, 20 % "Solo comida" is
+  $32.00 ("quedaría en $173.00"), and the foot says the group. The manager's PIN signs the group
+  and its pesos (the cap above holds the group too); a dish of the other group rung later never
+  takes it. A food coupon is then 8 touches with one PIN, where it was 9 touches and one PIN per
+  dish. No coupon code field.
+- **Several dishes at once** (design addition, ERMO's choice "descuento-grupo", TM-2277,
+  2027-01-01): a dish's **Descuento** sheet lists the other dishes of the bill as **"También a"**
+  chips; tick them (the sheet's title says "Descuento en 2 platillos" and the preview "2 platillos
+  · −$32.00") and pick the percent and reason once: one sheet, one reason, **one manager's PIN**
+  for all of them (the ticket's own checkboxes stay for Enviar and Dividir). Each dish still gets its own
+  discount (its own line on the bill, its own trail "Lo dio Ana · Autorizó Marisol"), so a refund,
+  a split and the corte stay per dish. A dish that cannot take it (voided, paid) is left out and
+  the sheet says so; Cortesía with "¿Cuántos?" stays one dish at a time.
 - **Se fue sin pagar** (design addition, proposed, recommended default "fuga-gerente", waiter
   loop r98, #1994): in the same **⋯** menu while the bill owes money and something was sent or
   paid. The sheet shows "Falta por cobrar" and what was already paid ("se queda como venta"), an
@@ -906,6 +948,22 @@ default; design addition). Agotar opens on the first category that has a dish fo
 screen (Barra opens on Bebidas, Cocina on Tacos), and on today's first category when the station
 has none; the other categories stay one tap away and the search still covers the whole menu.
 
+**Agotar from an alert, and Alertas' "Agotados ahora"** (TM-2289, waiter loop r158, proposed,
+recommended default "agotar-desde-alerta"; design addition; Alertas has no screen of its own in
+this document yet, so both are written here). In **Negocio > Más > Alertas**, a manager taps
+"Queda poco: Aguacate Hass". The window lists **Platillos que lo llevan** (from the alert's recipes,
+not from descriptions) and, for whoever holds `pos.sold_out` on a PIN tablet, one button,
+**Agotar platillos con Aguacate Hass**. It opens the usual Agotar sheet with only those dishes,
+all ticked, "Por hoy" chosen and no search or categories, so it is 3 taps with no typing (alert
+row, that button, "Agotar 2 platillos"; was 6 taps and a typed word). The sheet closes and Alertas
+says "2 platillos quedaron agotados." A dish already out shows "Agotado" and is not ticked. The
+button shows for nobody else (a session without `pos.sold_out`, or the manager's browser, which
+holds no local database); the server checks the permission on every mark as it does for Cocina.
+Each dish stays its own sold-out fact. The **Agotados ahora** card on Alertas is Cocina's list on a
+tablet: "Marisol · 22:21 · por hoy" under each name and, for whoever holds `pos.sold_out`,
+**Hay de nuevo** (1 tap, the row leaves); without the permission, and in the manager's browser, it
+is text only. A server that does not send the dishes of an alert yet (#2294) shows no button.
+
 **The morning notice** (#1740, proposed, recommended default "agotados-de-ayer"; design
 addition). The first time a manager (whoever holds `pos.sold_out`) opens **Mesas** in a business
 day and some "por hoy" dish came back, one quiet line sits over the floor (no modal, the tables
@@ -1081,6 +1139,21 @@ menos fondo** without its amount, which shows on the movement's row once saved; 
 typing; a drop above what the drawer held is said in words, with no amount, after the save). The
 server never sends an open shift's report to her either. Entry in `docs/decisions/pos-sync.md`
 ("The blind count stays blind").
+
+Note, proposed (TM-2298 "propinas-cuadran", 2027-01-02, blind loop r160, recommended default; no
+tap added): the corte's tip block adds up. Under **Propinas** it prints **Propina en efectivo**
+"(se la quedó el mesero)" (the cash tips waiters took at the table), then **Pagadas a meseros** and
+**Por pagar a meseros**; what the payouts paid of tips not in this corte is taken off as **Fuera
+de este corte** "(otro turno o revertidas)", what they paid that pays no tip (the wrong waiter, a
+second payout, more than the tip) as **Pagadas sin propina** "(revisa el pago a mesero)", and what
+is left prints as **Otras** "(caja, devolución, etc.)" (a counter sale's cash tip in the drawer),
+so the lines make the total:
+"Propinas $42.50 · Propina en efectivo $17.00 · Pagadas a meseros $0.00 · Por pagar a meseros
+$25.50". Under **Cuadra** the close names the tips the drawer still owes, beside the cash still to
+hand in: "Debes $25.50 de propinas a Ana." (several: "Debes $52.00 de propinas: Luz $36.83, Ana
+$15.17."). Caja's buttons show what the one tap moves: **Recibir $170.00** (the tips it pays stay
+on the line above) and **Pagar $25.50**, with no confirm step. "Corregir" on a tip payout is not
+offered (#1758); #2299 asks ERMO. Entry `docs/decisions/entries/pos-sync/TM-2298.md`.
 
 Note, proposed (#175 "recontar-pin", 2026-12-26, recommended default that keeps the blind count
 above; ERMO did not answer): once the result is shown, the person who closed changes the count only
