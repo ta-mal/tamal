@@ -248,18 +248,25 @@ function paymentBlocks(payment: Payment, check: Check | undefined): TicketBlock[
  * #2135: a dish renamed in the menu while the table had it prints under one name, the newest a
  * line of that dish and price took (the menu's now: an unsent line follows the menu, a new one
  * takes its name), so the guest never reads one dish as two. The kitchen tickets keep each
- * line's own name.
+ * line's own name. #1930: a dish not on the menu keeps the name the waiter typed: every such line
+ * shares one hidden item, so two of one price are still two dishes.
  */
-function renamedTo(lines: readonly OrderLine[]): (line: OrderLine) => OrderLine {
+function renamedTo(
+  lines: readonly OrderLine[],
+  offMenuItems: ReadonlySet<string> | undefined,
+): (line: OrderLine) => OrderLine {
   const newest = new Map<string, OrderLine>();
   const keyOf = (line: OrderLine) => `${line.menu_item_id}:${String(line.price)}`;
+  const offMenu = (line: OrderLine) => offMenuItems?.has(line.menu_item_id) === true;
   for (const line of lines) {
+    if (offMenu(line)) continue;
     const held = newest.get(keyOf(line));
     if (held === undefined || Date.parse(line.created_at) >= Date.parse(held.created_at)) {
       newest.set(keyOf(line), line);
     }
   }
   return (line) => {
+    if (offMenu(line)) return line;
     const name = newest.get(keyOf(line))?.name ?? line.name;
     return name === line.name ? line : { ...line, name };
   };
@@ -277,7 +284,7 @@ function build(input: BillInput, paid: boolean): Ticket {
   }
   const equal = order.split_mode === 'equal';
   const allLines = (order.lines ?? []).filter(live);
-  const newestNamed = renamedTo(allLines);
+  const newestNamed = renamedTo(allLines, context.offMenuItems);
   // In an equal split every check shares every line; otherwise a check owns its lines.
   // #1289: in a split by seat a dish with no seat is no check's own: each check prints its part.
   const bySeat = order.split_mode === 'by_seat';

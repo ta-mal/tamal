@@ -36,6 +36,7 @@ export function ClosedAccount({
   order,
   names,
   weightItems,
+  offMenuItems,
   onRemake,
   onRefund,
   onRefundWhole,
@@ -50,6 +51,8 @@ export function ClosedAccount({
   /** #1854: the labels of the discount reasons, for "Cerrada sin cobro · Comida de personal". */
   discountReasons?: Readonly<Record<string, string>>;
   weightItems?: ReadonlySet<string> | undefined;
+  /** #1930: the hidden "Fuera de menú" items, so two such dishes stay two rows. */
+  offMenuItems?: ReadonlySet<string> | undefined;
   /** #1597: "Rehacer" on a sent dish of this paid check (it stays closed). Left out: no button. */
   onRemake?: (line: OrderLine) => void;
   /** #2095: what the last "Rehacer" on this bill did ("La cuenta sigue pagada"), or null. */
@@ -75,7 +78,10 @@ export function ClosedAccount({
   }, [undoPayment]);
   const pos = usePosContext();
   const commands = useOrderCommands();
-  const view = useMemo(() => billView(order, undefined, [], weightItems), [order, weightItems]);
+  const view = useMemo(
+    () => billView(order, undefined, [], weightItems, offMenuItems),
+    [order, weightItems, offMenuItems],
+  );
   // #1787: after a dish refund, what it gave back and what the bill is worth now (the receipt
   // reprinted then prints the same two figures)
   const after = useMemo(() => billNow(order), [order]);

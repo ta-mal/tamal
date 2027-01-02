@@ -46,11 +46,14 @@ export function useFloorActions({
   floor,
   who,
   weightItems,
+  offMenuItems,
   onOrder,
 }: {
   floor: Floor;
   who: (staffId: string) => string | null;
   weightItems: ReadonlySet<string> | undefined;
+  /** #1930: the hidden "Fuera de menú" items, for the bill's rows. */
+  offMenuItems?: ReadonlySet<string> | undefined;
   onOrder: (target: OrderTarget) => void;
 }) {
   const pos = usePosContext();
@@ -392,6 +395,7 @@ export function useFloorActions({
         <BillSheet
           order={billOrder}
           weightItems={weightItems}
+          offMenuItems={offMenuItems}
           note={bill.note}
           busy={bill.busy}
           printLabel={bill.held ? S.pos.floor.actions.printAnyway : undefined}

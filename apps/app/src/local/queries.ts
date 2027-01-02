@@ -103,6 +103,8 @@ export interface Catalog {
   groups: Readonly<Record<string, ModifierGroup>>;
   /** Ids of the dishes sold by weight, archived ones too: an order may still name them (#749). */
   weightItems: ReadonlySet<string>;
+  /** #1930: ids of the hidden "Fuera de menú" items, archived ones too: the bill tells them apart. */
+  offMenuItems?: ReadonlySet<string>;
   /** Dish ids sold most in the last 14 days, most first: the "Lo más pedido" tab (#1243). */
   topSellers: readonly string[];
 }
@@ -143,8 +145,10 @@ export async function readCatalog(db: LocalDb): Promise<Catalog> {
   const items = await db.query(`SELECT doc FROM menu_item ORDER BY sort_order, name, id`);
   const groupRows = await db.query(`SELECT doc FROM modifier_group`);
   const byCategory = new Map<string, MenuItem[]>();
+  const offMenuItems = new Set<string>();
   for (const row of items) {
     const item = JSON.parse(String(row.doc)) as MenuItem;
+    if (item.off_menu === true) offMenuItems.add(item.id);
     if (item.is_active === false) continue;
     byCategory.set(item.category_id, [...(byCategory.get(item.category_id) ?? []), item]);
   }
@@ -163,6 +167,7 @@ export async function readCatalog(db: LocalDb): Promise<Catalog> {
       .filter((c) => c.items.length > 0),
     groups,
     weightItems: await readWeightItems(db),
+    offMenuItems,
     // #1770: one order for the whole business day
     topSellers: await readTopSellersOfDay(db, Date.now()),
   };

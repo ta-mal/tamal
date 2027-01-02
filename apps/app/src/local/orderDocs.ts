@@ -719,6 +719,7 @@ function lineOf(
     sold_by_weight: byWeight,
     // TM-2277: the menu item's kind when rung decides "Solo comida" / "Solo bebidas"; a line
     // never changes kind after (the server holds one that is not the menu's).
+    // TODO: #2250 off-menu line kind for group discounts (proposed: treat as its own kind)
     kind: keptKind ?? item.kind,
     qty,
     price,

@@ -1260,12 +1260,16 @@ async function repricedOnDevice(
   const rows = await db.query(
     `SELECT id, json_extract(doc, '$.price') AS price, json_extract(doc, '$.name') AS name,
        json_extract(doc, '$.short_name') AS short_name,
-       json_extract(doc, '$.open_price') AS open_price
+       json_extract(doc, '$.open_price') AS open_price,
+       json_extract(doc, '$.off_menu') AS off_menu
      FROM menu_item WHERE id IN (${dishIds.map(() => '?').join(', ')})`,
     dishIds,
   );
   const moved = new Set(
     rows
+      // #1930: a dish not on the menu keeps the name and price the waiter typed: the hidden
+      // item's own are never the line's, so it is never repriced or renamed.
+      .filter((row) => Number(row.off_menu ?? 0) !== 1)
       .filter((row) =>
         mine.some(
           (line) =>

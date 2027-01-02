@@ -143,6 +143,7 @@ function FloorBody({
     floor,
     who,
     weightItems: catalog?.weightItems,
+    offMenuItems: catalog?.offMenuItems,
     onOrder,
   });
   const joinNotice = useJoinNotice(floor);
