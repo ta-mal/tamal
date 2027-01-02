@@ -51,6 +51,7 @@ They are in no sum (`by_method`, `tips`, the expected cash, `paid_not_in_sales`,
 still counts.
 """
 
+import datetime as dt
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
@@ -88,8 +89,10 @@ from tamal_contracts.pos import (
     SyncFlag,
     TipPaidReversed,
     VoidItem,
+    WaiterTipsOwed,
 )
 from tamal_pos_core.change_fix import change_fix_rows
+from tamal_pos_core.change_method import change_pairs
 from tamal_pos_core.corte_detail import (
     off_menu_items,
     people_of,
@@ -137,7 +140,7 @@ from tamal_pos_core.table_cash import (
     received_after_close,
     written_off_after_close,
 )
-from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_of
+from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_by_waiter, tips_paid_of
 from tamal_pos_core.voided_qty import counts_as_void, voided_gross
 
 UNKNOWN_CASHIER = "?"
@@ -217,11 +220,15 @@ def _hand_ins(
 
 
 def _paid(
-    o: Order, pay: Payment, known: Mapping[UUID, Shift], closed: Collection[int]
+    o: Order,
+    pay: Payment,
+    known: Mapping[UUID, Shift],
+    closed: Collection[int],
+    at: dt.datetime | None = None,
 ) -> AfterClose:
     drawer = drawer_of(pay, known.values(), closed_weekdays=closed)
     return AfterClose(
-        kind=AfterCloseKind.paid, at=pay.created_at, order_id=o.id, folio=o.folio,
+        kind=AfterCloseKind.paid, at=at or pay.created_at, order_id=o.id, folio=o.folio,
         payment_id=pay.id, amount=pay.amount, shift_id=pay.shift_id,
         drawer_shift_id=drawer if drawer in known else None,
     )  # fmt: skip
@@ -310,11 +317,20 @@ def _after_close(
     ]  # fmt: skip
     mine = {o.id for o in sold}
     for o in {o.id: o for o in [*sold, *taken]}.values():
+        # #1829: a whole change's new payment is dated the one it replaced, but was taken when
+        # its reversal was made: after the close, it is listed as paid then (flagged
+        # `shift_closed` when pushed)
+        swapped = {
+            new_id: old.reversal.at
+            for new_id, old in change_pairs(o).items()
+            if old.reversal is not None
+        }
         for pay in o.payments:
             if pay.id in review:  # #950: no money, so no "paid" or "refunded" row
                 continue
-            if pay.created_at > closed and (pay.shift_id == shift.id or o.id in mine):
-                found.append(_paid(o, pay, known, weekdays))
+            taken_at = swapped.get(pay.id, pay.created_at)
+            if taken_at > closed and (pay.shift_id == shift.id or o.id in mine):
+                found.append(_paid(o, pay, known, weekdays, taken_at))
             # TODO: #1567 list a refund of this drawer stored after the close, as #1560 does
             if (
                 pay.reversal is not None
@@ -501,6 +517,28 @@ def shift_report(
     people |= {f.authorized_by for f in fixes_kept if f.authorized_by is not None}
     unearned_kept = _kept(unearned, [-r.tip for r in unearned])
     people |= {r.staff_id for r in unearned_kept}
+    # TM-2298 (proposed): what of the tips is owed to each waiter, the biggest first, named
+    owed_by = (
+        tips_owed_by_waiter(payments, ours, [*listed_movements, *tip_payouts])
+        if waiters_collect
+        else {}
+    )
+    owed_rows = [
+        WaiterTipsOwed(staff_id=who, amount=min(amount, MAX_CENTS))
+        for who, amount in sorted(owed_by.items(), key=lambda item: (-item[1], str(item[0])))
+    ]
+    owed_kept = owed_rows[:SHIFT_REPORT_LIST_MAX]  # already the biggest first
+    people |= {r.staff_id for r in owed_kept}
+    # TM-2298 (skeptic review round 1): the tips this drawer's payouts paid that are not in its
+    # money (another shift's, or reversed before this close), taken off under the tips
+    paid_by = tips_paid_of([*listed_movements, *tip_payouts], orders=ours)
+    # (round 2: apart from what they paid that pays no tip at all, "Pagadas sin propina")
+    paid_outside, paid_unmatched = _payout_split(
+        [m for m in movements if m.kind is CashMovementKind.tip_payout],
+        {pay.id for pay in payments},
+        {pay.id: pay.tip for o in ours for pay in o.payments},
+        paid_by,
+    )
     courtesies = _courtesies(closed)
     for c in _kept(courtesies, [-c.amount for c in courtesies]):
         people.add(c.by)
@@ -575,12 +613,13 @@ def shift_report(
         tips_paid_to_waiters=capped(
             m.amount for m in movements if m.kind is CashMovementKind.tip_payout
         ),
-        tips_owed_to_waiters=min(
-            MAX_CENTS,
-            tips_owed_of(payments, ours, [*listed_movements, *tip_payouts])
-            if waiters_collect
-            else 0,
-        ),
+        tips_owed_to_waiters=min(MAX_CENTS, sum(owed_by.values())),
+        tips_owed_by_waiter=owed_kept,
+        tips_owed_by_waiter_omitted=max(0, len(owed_rows) - SHIFT_REPORT_LIST_MAX),
+        # TM-2298 (proposed): the cash tips waiters took at the table and keep (the hand-ins')
+        tips_kept_by_waiters=capped(pay.tip for pay in payments if at_table(pay)),
+        tips_paid_outside=paid_outside,
+        tips_paid_unmatched=paid_unmatched,
         tips_paid_reversed=capped(r.tip for r in unearned),
         tips_paid_reversed_items=unearned_kept,
         tips_paid_reversed_omitted=_omitted(unearned),
@@ -644,6 +683,38 @@ def shift_report(
 
 
 # `_BY_DAY` (apps/api, v1/sales_report.py) repeats this rule in SQL: change both.
+def _payout_split(
+    payouts: Iterable[CashMovement],
+    in_money: Collection[UUID],
+    tips: Mapping[UUID, int],
+    paid_by: Mapping[UUID, UUID],
+) -> tuple[int, int]:
+    """TM-2298 (proposed, skeptic review rounds 1 and 2): of this drawer's payouts (all of them,
+    as `tips_paid_to_waiters`), what paid tips outside this corte's money (`in_money`) and what
+    paid no tip at all. Each payout pays the tips `paid_by` says it pays (the earliest standing
+    payout of any drawer that pays each); a tip of a payment the caller holds (`tips`) and not in
+    the money is outside. What a payout paid beyond the tips it pays is outside when it names a
+    payment the caller does not hold (another shift's, unpriced), else it paid no tip: a payout
+    to the wrong waiter, one held as not a cashier's, the second of two, or more than its tips.
+    A payout's amount goes to the tips of this money it pays first, then to the outside ones, so
+    what it puts outside or unmatched never passes what it paid (skeptic review round 3); what a
+    short payout left unpaid of this money's tips stays in "Otras" (the server flags the short
+    payout when it arrives). In centavos, each stopped at the money cap. The app's
+    `payoutSplit`."""
+    outside = unmatched = 0
+    for m in payouts:
+        mine = [i for i in dict.fromkeys(m.covers_payment_ids or ()) if paid_by.get(i) == m.id]
+        inside = min(m.amount, sum(tips[i] for i in mine if i in tips and i in in_money))
+        away = min(m.amount - inside, sum(tips[i] for i in mine if i in tips and i not in in_money))
+        rest = m.amount - inside - away
+        outside += away
+        if rest > 0 and any(i not in tips for i in mine):
+            outside += rest
+        elif rest > 0:
+            unmatched += rest
+    return min(outside, MAX_CENTS), min(unmatched, MAX_CENTS)
+
+
 def _in_review_ids(orders: Iterable[Order]) -> set[UUID]:
     """The ids of the `qr` payments of the orders marked `device_qr_fact` (#950): a device made a
     QR fact on the order, and the mark cannot say which payment, so every `qr` payment of it is

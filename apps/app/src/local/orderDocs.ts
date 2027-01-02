@@ -1299,6 +1299,8 @@ export function recordPrint(
   actor: Actor,
   /** A bill of one check of a split (#172). */
   checkId?: string,
+  /** TM-2303: the total the paper showed, when the order moved while it printed. */
+  printedTotal?: number,
 ): Order {
   const at = instantOf(actor.now);
   if (document === 'bill') {
@@ -1307,6 +1309,8 @@ export function recordPrint(
     return saved(order, at, {}, [
       eventOf('precheck_printed', actor, at, {
         ticket: 'precheck',
+        // TM-2303: what the bill came to, so a later change to the total is seen.
+        total: printedTotal ?? order.totals.total,
         ...(checkId === undefined ? {} : { check_id: checkId }),
       }),
     ]);
@@ -1430,6 +1434,8 @@ export function recordBillShown(order: Order, actor: Actor, checkId?: string): O
     eventOf('precheck_printed', actor, at, {
       ticket: 'precheck',
       on_screen: true,
+      // TM-2303: what the bill came to, so a later change to the total is seen.
+      total: order.totals.total,
       ...(checkId === undefined ? {} : { check_id: checkId }),
     }),
   ]);

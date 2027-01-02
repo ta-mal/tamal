@@ -533,6 +533,15 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   guest. It prints too when a printer is there; with none, or a failure, the sheet says "No se
   imprimió la cuenta: <why> Enséñasela en la pantalla." with **Imprimir otra vez**, and the
   table still reads "Cuenta pedida".
+- **A bill that changed** (design addition, #2303 "cuenta-vieja", waiter loop r161, proposed,
+  recommended default; ERMO to confirm the wording). Once the bill was shown or printed and the
+  total then changes (a dish sent, a void, a discount), the order panel, above the total, says
+  "La cuenta de $130.00 ya no vale: ahora $175.00" with one tap, **Enseñar de nuevo**, that does
+  what **Cuenta** does (1 tap to the new bill). The table tile keeps "Cuenta pedida", marked
+  "· cambió", and the header's count of bills asked keeps it, until a new bill is shown or the
+  table is paid. No PIN, money display only. The bill's total rides in the `precheck_printed`
+  event's `data.total`, so every tablet sees it; a bill from an older tablet has none and behaves
+  as before.
 - **Pide factura** (design addition, #1904 "nota-factura", waiter loop r69, proposed, recommended
   default; ERMO to confirm). Until Tamal makes CFDI invoices (#215), the Cuenta sheet and the
   Cobrado sheet end with a quiet secondary button **Pide factura** in place of the old line ("¿Pide
@@ -1134,6 +1143,21 @@ typing; a drop above what the drawer held is said in words, with no amount, afte
 server never sends an open shift's report to her either. Entry in `docs/decisions/pos-sync.md`
 ("The blind count stays blind").
 
+Note, proposed (TM-2298 "propinas-cuadran", 2027-01-02, blind loop r160, recommended default; no
+tap added): the corte's tip block adds up. Under **Propinas** it prints **Propina en efectivo**
+"(se la quedó el mesero)" (the cash tips waiters took at the table), then **Pagadas a meseros** and
+**Por pagar a meseros**; what the payouts paid of tips not in this corte is taken off as **Fuera
+de este corte** "(otro turno o revertidas)", what they paid that pays no tip (the wrong waiter, a
+second payout, more than the tip) as **Pagadas sin propina** "(revisa el pago a mesero)", and what
+is left prints as **Otras** "(caja, devolución, etc.)" (a counter sale's cash tip in the drawer),
+so the lines make the total:
+"Propinas $42.50 · Propina en efectivo $17.00 · Pagadas a meseros $0.00 · Por pagar a meseros
+$25.50". Under **Cuadra** the close names the tips the drawer still owes, beside the cash still to
+hand in: "Debes $25.50 de propinas a Ana." (several: "Debes $52.00 de propinas: Luz $36.83, Ana
+$15.17."). Caja's buttons show what the one tap moves: **Recibir $170.00** (the tips it pays stay
+on the line above) and **Pagar $25.50**, with no confirm step. "Corregir" on a tip payout is not
+offered (#1758); #2299 asks ERMO. Entry `docs/decisions/entries/pos-sync/TM-2298.md`.
+
 Note, proposed (#175 "recontar-pin", 2026-12-26, recommended default that keeps the blind count
 above; ERMO did not answer): once the result is shown, the person who closed changes the count only
 with another manager's PIN (someone else who may reopen), checked by the server; the recount sheet
@@ -1290,6 +1314,25 @@ three PINs and three terminal refunds. Each payment lists "Devuelto $175.00 de T
 cuenta". Once "Total actual" is $0.00 the bill says "Cuenta devuelta por completo" and offers no
 **Devolver toda la cuenta**, **Devolver un platillo** or **Reabrir cuenta**. Entry in
 `docs/decisions/pos-sync.md`.
+
+### 6.4 Change how a closed bill was paid (addition)
+
+Note, proposed (#1829 "cambiar-forma-de-pago", 2026-12-27, waiter loop r51, design addition,
+recommended default; ERMO did not answer): on the closed bill each payment a person who may take
+payments can change is a row that opens with a tap (a chevron turns) and shows **Cambiar forma de
+pago** under it. The sheet offers the other methods as chips (**Tarjeta · Transferencia ·
+Efectivo**; a transfer opens its tracking key, focused; a card's last digits are optional) and the
+manager's pad (the PIN alone says who, #1216; the picker only when PIN lengths differ). The last
+digit saves it; the panel says what to do with the money ("Cobra $154.00 en la terminal de
+tarjeta." and "Devuelve al cliente los $154.00 en efectivo del cajón.", or the waiter's name when
+the cash is still in her hand) and **Listo**. Payment, Cambiar forma de pago, method, PIN, Listo =
+4 taps and one PIN, where reopening, reversing and charging again took 17 taps and two PINs. The
+bill stays closed and reads "Cambiado a Tarjeta a las 14:32. Autorizó Marisol." under the old
+payment and "En lugar de Efectivo." under the new one. Not offered on a QR payment, a payment a dish
+refund named, one whose change a counted "Corregir cambio" (#1810) corrected, one whose tip a
+payout already paid, or one another register's drawer or a closed shift took (the drawer that
+took the money gives it back; each said in words above the pad, which stays off; Reabrir cuenta
+stays). No drawer figure (6.2). Entry in `docs/decisions/pos-sync.md`.
 
 ## 7. Layout per device
 
