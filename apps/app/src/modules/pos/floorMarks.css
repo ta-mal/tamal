@@ -63,7 +63,10 @@
   min-inline-size: 84px;
   font-size: 18px;
 }
-.pos-seat-ask {
+/* Its own class: `.pos-seat-ask` is the seat strip's label in order.css (#2319). */
+.pos-mark-ask {
+  display: block;
+  inline-size: 100%;
   margin: 0;
   font-size: 18px;
   line-height: 1.4;
