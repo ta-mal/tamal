@@ -2269,6 +2269,17 @@ class ShiftReport(Model):
         "section flags this amount. Read from the documents alone, so any order of arrival ends "
         "the same.",
     )
+    over_drawer_cash_outs: list[UUID] = Field(
+        default=[],
+        description='Since TM-2278 (proposed, recommended default "salida-aviso", Retiro\'s rule '
+        "above): the Salidas (`cash_out` movements of this shift) the corte marks, by id in "
+        "their text order: on a corte whose `expected_cash` is below 0, each one whose amount, "
+        "less what its corrections gave back, is at least how far it is below 0 (the drawer "
+        "would not be below 0 without it), whatever its flags. Empty while `expected_cash` is 0 "
+        "or more. A Salida of more than the drawer held is stored, never refused; the corte "
+        "marks it under its line. Read from the documents alone, so any order of arrival ends "
+        "the same.",
+    )
     opening_float: NonNegativeCents = Field(
         description="The float that stands (since v0.8): the resolution's, else the shift's. "
         "While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has "

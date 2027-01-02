@@ -1,4 +1,4 @@
-import type { CashMovement, DenominationCount, Shift } from '@tamal/api-client';
+import type { CashMovement, Centavos, DenominationCount, Shift } from '@tamal/api-client';
 import { PosError } from '../../../local/orderDocs';
 import { useOrderCommands } from '../../../local/orderStore';
 import { FixChangeSheet } from '../order/FixChangeSheet';
@@ -121,6 +121,8 @@ export function CashScreen() {
   // #1666: the shift whose drawer a cashier's drop overdrew, said on that shift's Caja after
   // the save (a later shift, on this tablet or after a close elsewhere, does not show it)
   const [dropOver, setDropOver] = useState<string | null>(null);
+  // TM-2278: the same for a cashier's Salida
+  const [outOver, setOutOver] = useState<string | null>(null);
   const [finished, setFinished] = useState<string | null>(null);
   const [past, setPast] = useState(false);
   const [reasons, setReasons] = useState<Reason[]>([]);
@@ -368,6 +370,11 @@ export function CashScreen() {
           {T.safeDropOverSaved}
         </p>
       )}
+      {outOver === desk.shift.id && (
+        <p className="alert alert-warning" role="status" data-testid="cash-out-over-saved">
+          {T.cashOutOverSaved}
+        </p>
+      )}
       <div className="cash-actions">
         <button
           type="button"
@@ -382,6 +389,7 @@ export function CashScreen() {
           type="button"
           className="btn btn-outline btn-pos"
           onClick={() => {
+            setOutOver(null);
             setPanel({ kind: 'move', type: 'cash_out' });
           }}
         >
@@ -446,6 +454,12 @@ export function CashScreen() {
           sales={desk.cashSales}
           onFixChange={(sale) => {
             setPanel({ kind: 'fixChange', sale });
+          }}
+          cashNow={desk.expected}
+          seesCash={seesCash}
+          onSavedOver={() => {
+            // TODO: #1677 a Salida and its correction can probe the drawer through this notice
+            setOutOver(desk.shift.id);
           }}
           onSave={(input) => commands.record({ kind: panel.type, ...input })}
           onClose={close}
@@ -807,6 +821,12 @@ function MovementSheet(props: {
   sales: readonly DeskCashSale[];
   /** #1810: a sale picked for "Corregir cambio": this sheet closes and its own sheet opens. */
   onFixChange: (sale: DeskCashSale) => void;
+  /** TM-2278: the drawer's cash now (the desk's `expected`); null: too big. */
+  cashNow: Centavos | null;
+  /** TM-2278, #1666: the person may see what the drawer should hold (`maySeeDrawerCash`). */
+  seesCash: boolean;
+  /** TM-2278: a Salida saved by one who does not see the drawer was more than it held. */
+  onSavedOver: () => void;
   onSave: (input: {
     amount: number;
     reasonCode: string;
@@ -820,13 +840,25 @@ function MovementSheet(props: {
   const [note, setNote] = useState('');
   const [picking, setPicking] = useState(false);
   const noteId = useId();
-  const save = useSave(props.onClose);
   const typed = parsePesos(amount);
+  // TM-2278 (proposed, "salida-aviso"): Retiro's rule (#1656, #1666) for the other cash out: the
+  // cash now in the subtitle and the warning while typing for one who sees the drawer; words
+  // with no amount after the save for one who does not. Stored either way, marked on the corte.
+  const cashOut = props.type === 'cash_out';
+  const over =
+    cashOut && typed !== null && typed > 0 && props.cashNow !== null && typed > props.cashNow;
+  const saved = () => {
+    if (over && !props.seesCash) props.onSavedOver();
+    props.onClose();
+  };
+  const save = useSave(saved);
   // #1810 (proposed, "corregir-cambio"): a cash out for "Cambio" is often change given wrong
-  const changeHint = props.type === 'cash_out' && reason === CHANGE_FUND_REASON;
+  const changeHint = cashOut && reason === CHANGE_FUND_REASON;
+  const now = props.cashNow === null ? '—' : formatCentavos(props.cashNow);
   return (
     <SaveSheet
       title={props.type === 'cash_in' ? T.newIn : T.newOut}
+      {...(cashOut && props.seesCash ? { hint: `${T.cashNow}: ${now}` } : {})}
       error={save.error}
       busy={save.busy}
       noSave={props.authority !== null}
@@ -841,6 +873,11 @@ function MovementSheet(props: {
       }}
     >
       <AmountField label={T.amount} value={amount} onChange={setAmount} />
+      {over && props.seesCash && props.cashNow !== null && (
+        <p className="alert alert-warning" role="status" data-testid="cash-out-over">
+          {T.safeDropOver(formatCentavos(props.cashNow))}
+        </p>
+      )}
       <ReasonField
         reasons={props.reasons}
         value={reason}
@@ -912,7 +949,7 @@ function MovementSheet(props: {
               note,
               approval: { staffId: manager.id, keys },
             });
-            props.onClose();
+            saved();
           }}
         />
       )}

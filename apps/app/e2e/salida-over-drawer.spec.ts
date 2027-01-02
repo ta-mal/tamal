@@ -1,0 +1,64 @@
+import { expect, type Page, test } from './base';
+import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { navigation } from './shell-helpers';
+
+/**
+ * TM-2278 (proposed, recommended default "salida-aviso", waiter loop r156): a Salida of more than
+ * the drawer holds follows Retiro's rule (#1656): the sheet shows the cash now and warns while
+ * typing, it is saved as typed (never refused), and the corte marks it under its line. Marisol,
+ * the manager (PIN 1111), sees the drawer. The test pairs a tablet of its own and opens its own
+ * shift, which keeps what it writes (`keepSalesOnTablet`), so the shared mock is untouched.
+ */
+
+async function openShift(page: Page, float: string): Promise<void> {
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Marisol', '1111');
+  await expect(page.getByRole('heading', { name: 'Hola, Marisol' })).toBeVisible();
+  await navigation(page).getByRole('button', { name: 'Caja' }).click();
+  await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
+  await page.getByLabel('Fondo de caja').fill(float);
+  await page.getByRole('button', { name: 'Abrir turno' }).click();
+  await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+}
+
+test('a Salida of 900 on a $500.00 drawer warns, is saved, and the corte marks it', async ({
+  page,
+}) => {
+  await openShift(page, '500');
+  const now = page.getByTestId('cash-now');
+  await expect(now).toContainText('$500.00');
+
+  await page.getByRole('button', { name: 'Salida de efectivo' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Salida de efectivo' });
+  await expect(sheet).toContainText('Efectivo en caja ahora: $500.00');
+  const warning = sheet.getByTestId('cash-out-over');
+  await sheet.getByLabel('Monto').fill('90');
+  await expect(warning).toHaveCount(0);
+  await sheet.getByLabel('Monto').fill('900');
+  await expect(warning).toHaveText(
+    'Es más de lo que hay en caja ($500.00). Se guarda y queda marcado en el corte.',
+  );
+  const reason = sheet.getByLabel('Motivo');
+  await expect(reason.locator('option').nth(1)).toBeAttached(); // the location's reasons came
+  await reason.selectOption({ label: 'Compra de insumos' });
+  await sheet.getByRole('button', { name: 'Guardar' }).click();
+  await expect(sheet).toBeHidden();
+  // saved as typed: nothing refused it
+  await expect(now).toContainText('-$400.00');
+  await expect(page.getByTestId('cash-row')).toContainText('$900.00');
+
+  await page.getByRole('button', { name: 'Cerrar turno' }).click();
+  const counting = page.getByRole('dialog', { name: 'Contar el cajón' });
+  await expect(counting).toBeVisible();
+  await counting.getByLabel('Cuántos $100.00').fill('1');
+  await counting.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+  await expect(page.getByTestId('result-expected')).toHaveText('-$400.00');
+  const ticket = page.getByTestId('cash-ticket');
+  // a long line wraps on the paper: read it as one line of words; the mark is under the Salida
+  await expect
+    .poll(async () => ((await ticket.textContent()) ?? '').replace(/\s+/g, ' '))
+    .toMatch(
+      /Salida Compra de \$900\.00 insumos Registró Marisol Salió más de lo que había en caja: el efectivo esperado quedó \$400\.00 bajo cero\./,
+    );
+});

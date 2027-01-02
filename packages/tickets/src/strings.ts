@@ -335,6 +335,10 @@ export const paper = {
     safeDropsNote: 'Salió del cajón y quedó en la caja fuerte. No es un gasto.',
     safeDropsOver: (amount: string) =>
       `El efectivo esperado quedó ${amount} bajo cero: salió más efectivo del que había. Revisa los retiros y las salidas.`,
+    // DECISION (proposed, recommended default, 2027-01-01, TM-2278 "salida-aviso"): a Salida of
+    // more than the drawer held is marked under its line, as the drops are above
+    cashOutOver: (amount: string) =>
+      `Salió más de lo que había en caja: el efectivo esperado quedó ${amount} bajo cero.`,
     // #175 (proposed, "recontar-pin"): the first count beside every recount of the drawer
     counts: 'CONTEOS DEL CAJÓN',
     firstCount: (time: string) => `Primer conteo ${time}`,
