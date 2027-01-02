@@ -10,88 +10,77 @@ A cobro is never rewritten, and the server never refuses a sale that happened. A
 move while a payment stands on the dish's check or on its new seat's check; a tablet that had not
 seen the payment (offline, or the two crossed) may still push one. Then, when either version is
 split by dish or by seat (the only splits where a seat or its check decides who pays), the two
-versions of the line disagree on the seat, and a payment taken on a check the line is on in
-either version is held by one version and not the other, the version that holds the payment
-keeps the line's seat and its check, with their clocks. The other side's move is not applied; the
-order is stored and flagged `totals_mismatch` (sticky: the moving tablet's amounts are not the
-server's).
+versions of the line disagree on the seat, one version holds a payment of the order the other
+does not (and not the reverse), and the fact-by-fact merge would bill the dish elsewhere than
+that version does (another check, other shares, or in a split by seat spread over every check
+or no longer), the version that holds the payment keeps the line's seat and its check, with
+their clocks. The other side's move is not applied; the order is stored and flagged
+`totals_mismatch` (sticky: the moving tablet's amounts are not the server's). A move that bills
+the dish where it was (a seat label in a split by dish) stands.
 
 It reads only what the two versions hold, so any order of arrival ends the same: the payment and
 the old seat travel together in the paying tablet's copy, whichever reaches the server first. A
 payment counts as held whether or not it was reversed since, because a reversal reaches the
-server on its own (skeptic round 1: reading "stands" made the end depend on when it arrived); a
-tablet that sees the reversal may move the dish again, and that move holds the payment too. A
-tablet that saw the move before it charged holds the moved seat with its payment, so its cobro
-keeps the move. When both versions hold the payment or neither does, the later clock wins as for
-any fact.
+server on its own (skeptic round 1), and wherever it was taken, because where the dish was when
+it was taken is gone once a later version moved it (skeptic round 3: reading only the checks the
+dish is on now let the server's history decide). So a move made without seeing every cobro of
+the order is kept out whenever it would change who pays the dish; a tablet that sees them moves
+it again. A tablet that saw the move before it charged holds the moved seat with its payment, so
+its cobro keeps the move. When both versions hold the same payments, or each holds one the other
+lacks, the later clock wins as for any fact.
 """
 
 from collections.abc import Mapping, Sequence
 from uuid import UUID
 
-from tamal_contracts.pos import Order, OrderLine, Payment, SplitMode
+from tamal_contracts.pos import Order, OrderLine, SplitMode
 
 _SPLITS = (SplitMode.by_item, SplitMode.by_seat)
 
 
-def _checks_of(line: OrderLine, side: Order, split_mode: SplitMode) -> set[UUID]:
-    """The checks the line is on in one version: its check and its shares, and in a split by
-    seat, when it has no seat and no share, every check of that version's split (money rule 10
-    divides it among them)."""
-    checks = {line.check_id, *line.share_check_ids}
-    if split_mode is SplitMode.by_seat and line.seat is None and not line.share_check_ids:
-        checks |= {check.id for check in side.checks if check.in_split}
-    return checks
-
-
-def _payments_on(checks: set[UUID], payments: Sequence[Payment]) -> set[UUID]:
-    """The ids of the payments taken on any of `checks`, reversed or not: whether a version has
-    seen a cobro is what it holds, never whether a reversal (which travels on its own) reached it
-    yet (skeptic round 1)."""
-    return {x.id for x in payments if x.check_id in checks}
-
-
-def _kept_side(
-    old: OrderLine, new: OrderLine, held: tuple[set[UUID], set[UUID]], taken: set[UUID]
-) -> OrderLine | None:
-    """The version of the line whose payment the other never saw, or None."""
-    old_only = (taken & held[0]) - held[1]
-    new_only = (taken & held[1]) - held[0]
-    if old_only and not new_only:
+def _holder(old: Order, new: Order) -> Order | None:
+    """The version that holds a payment the other does not, reversed or not and on any check,
+    when the other holds none it lacks; None otherwise (skeptic rounds 1 and 3)."""
+    mine, theirs = {x.id for x in old.payments}, {x.id for x in new.payments}
+    if mine - theirs and not theirs - mine:
         return old
-    if new_only and not old_only:
+    if theirs - mine and not mine - theirs:
         return new
     return None
 
 
-def _placed(line: OrderLine) -> tuple[int | None, UUID, tuple[UUID, ...]]:
-    return line.seat, line.check_id, tuple(line.share_check_ids)
+def _billed(line: OrderLine, spread_seatless: bool) -> tuple[UUID, tuple[UUID, ...], bool]:
+    """Where the line is billed: its check, its shares, and, in a split by seat, whether it has
+    no seat and no share and so is spread over every check (money rule 10). Its seat alone bills
+    nothing in a split by dish (skeptic round 3)."""
+    shares = tuple(sorted(line.share_check_ids))
+    spread = spread_seatless and line.seat is None and not shares
+    return line.check_id, shares, spread
 
 
 def paid_seats_kept(
     old: Order, new: Order, merged: Mapping[UUID, OrderLine]
 ) -> dict[UUID, OrderLine]:
     """The lines whose seat move the merge must not apply, each with the version that keeps its
-    seat and check: the one that holds a payment (reversed or not) on the line's checks which the
-    other version does not, whenever the fact-by-fact merge (`merged`, the lines as `merge._union`
-    joins them) would take the seat or the check from the other version, whichever clocks it
-    sent (security round 2: reading one clock for both facts let a mix of clocks through). Only
-    when either version is split by dish or by seat (each version's checks read with its own
-    split). Empty when no seat moved across a payment."""
+    seat and check: the one that holds a payment (reversed or not, on any check) the other does
+    not, whenever the fact-by-fact merge (`merged`, the lines as `merge._union` joins them) would
+    bill the dish elsewhere than that version does, whichever clocks the other sent (security
+    round 2). Only when either version is split by dish or by seat. Empty when no seat move would
+    change who pays across a payment."""
     if old.split_mode not in _SPLITS and new.split_mode not in _SPLITS:
         return {}
-    held = ({x.id for x in old.payments}, {x.id for x in new.payments})
-    payments = list({x.id: x for x in (*old.payments, *new.payments)}.values())
+    holder = _holder(old, new)
+    if holder is None:
+        return {}
+    spread = SplitMode.by_seat in (old.split_mode, new.split_mode)
     theirs = {line.id: line for line in new.lines}
+    held = {line.id: line for line in holder.lines}
     kept: dict[UUID, OrderLine] = {}
     for mine in old.lines:
-        other = theirs.get(mine.id)
-        if other is None or mine.seat == other.seat:
+        other, joined, side = theirs.get(mine.id), merged.get(mine.id), held.get(mine.id)
+        if other is None or joined is None or side is None or mine.seat == other.seat:
             continue
-        checks = _checks_of(mine, old, old.split_mode) | _checks_of(other, new, new.split_mode)
-        side = _kept_side(mine, other, held, _payments_on(checks, payments))
-        joined = merged.get(mine.id)
-        if side is not None and joined is not None and _placed(joined) != _placed(side):
+        if _billed(joined, spread) != _billed(side, spread):
             kept[mine.id] = side
     return kept
 

@@ -194,8 +194,9 @@ def _seated_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
     tablet never moves a dish onto or off a charged check (`seatMove.ts`), so a tablet broke that
     rule; a move it made without seeing the cobro is not applied at all (`seat_moves`). Read from
     the merged document."""
-    # TODO: #2021 also flag a dish a tablet holding the cobro seated off a check paid in part
-    # (the merged document alone no longer shows where it was; security review TM-2295 round 2).
+    # TODO: #2021 also flag a dish a tablet holding the cobro seated off a check paid in part,
+    # including a seatless dish given a seat so a later carried void skips the PIN (the merged
+    # document alone no longer shows where it was; security review TM-2295 rounds 2 and 3).
     owing = {c.id for c in order.checks if c.totals.due > 0}
     in_split = {c.id for c in order.checks if c.in_split}
     for line in order.lines:

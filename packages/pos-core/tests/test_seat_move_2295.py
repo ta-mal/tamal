@@ -329,15 +329,76 @@ def test_a_dish_seated_onto_a_charged_check_by_the_tablet_that_charged_it_is_fla
     assert p.SyncFlag.sync_conflict not in flags
 
 
-def test_in_a_split_by_dish_a_late_seat_label_on_a_charged_check_is_not_applied() -> None:
+def test_in_a_split_by_dish_a_late_seat_label_that_keeps_its_check_stands() -> None:
+    """Skeptic round 3: in a split by dish a seat alone bills nothing, so a late move that leaves
+    the dish on its charged check (the new seat has no check of its own) stands, unflagged."""
     lines = [_seated(1, 1, check_n=1), _seated(2, 2, check_n=2), _seated(3, 1, check_n=1)]
     base = order(lines, checks=[check(1), check(2)], guests=2, split_mode=p.SplitMode.by_item)
     paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
     moved = _moved(base, 3, 60)
     for docs in ((paid, moved), (moved, paid)):
         merged, flags = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (3, uid(1, 1))
+        assert p.SyncFlag.totals_mismatch not in flags
+
+
+def test_a_blind_move_that_changes_who_pays_is_kept_out_even_off_an_unpaid_check() -> None:
+    """Skeptic round 3: where the dish was when a cobro was taken is gone once a version moves
+    it, so a move made without seeing a cobro of the order is kept out whenever it would bill the
+    dish elsewhere, even from a check with no cobro; the tablet that sees the cobro moves it
+    again. Flagged, in both orders."""
+    base = _three_seats(p.SplitMode.by_seat)
+    paid = _paid(base, 1, 2500, check_n=2, t=40)  # seat 2's check, not the beer's
+    blind = _moved(base, 3, 60, check_n=3)
+    for docs in ((paid, blind), (blind, paid)):
+        merged, flags = _end(docs)
         assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
         assert p.SyncFlag.totals_mismatch in flags
+    seen = _moved(paid, 3, 70, check_n=3)
+    merged, _ = _end((paid, blind, seen))
+    assert (_beer(merged).seat, _beer(merged).check_id) == (3, uid(1, 3))
+
+
+def test_versions_each_holding_a_payment_the_others_lack_end_the_same_in_every_order() -> None:
+    base = _three_seats(p.SplitMode.by_seat)
+    one = _paid(base, 1, 2500, check_n=2, t=40)
+    two = _moved(_paid(base, 2, 1000, check_n=3, t=45), 3, 60, check_n=3)
+    blind = _moved(base, 2, 70, check_n=2)
+    ends = [_dump(_end(docs)[0]) for docs in permutations([one, two, blind])]
+    assert all(end == ends[0] for end in ends)
+
+
+def _three_seats(split_mode: p.SplitMode) -> p.Order:
+    """Gringas on seats 1, 2 and 3, each on its own check, and the beer on seat 1 (check 1)."""
+    lines = [
+        _seated(1, 1, check_n=1),
+        _seated(2, 2, check_n=2),
+        _seated(3, 1, check_n=1),
+        _seated(4, 3, check_n=3),
+    ]
+    checks = [check(1), check(2), check(3)]
+    return order(lines, checks=checks, guests=3, split_mode=split_mode)
+
+
+def test_three_versions_across_a_reversed_cobro_end_the_same_in_every_order() -> None:
+    """Skeptic round 3: A charges check 1 (:40); D is A's copy once the cobro was reversed (:60)
+    with the beer moved to seat 3 (:70); B, offline, never saw the cobro and moves it to seat 2
+    (:80). Only the versions decide, never what the server held in between: D saw the cobro, B
+    did not, so D's move stands in every order of arrival."""
+    for split_mode in (p.SplitMode.by_seat, p.SplitMode.by_item):
+        base = _three_seats(split_mode)
+        paid = _paid(base, 1, 2500, check_n=1, t=40)
+        moved_after = _moved(_reversed(paid, 60), 3, 70, check_n=3)
+        blind = _moved(base, 2, 80, check_n=2)
+        ends = []
+        for docs in permutations([paid, moved_after, blind]):
+            merged, _ = _end(docs)
+            assert (_beer(merged).seat, _beer(merged).check_id) == (3, uid(1, 3)), (
+                split_mode,
+                docs,
+            )
+            ends.append(_dump(merged))
+        assert all(end == ends[0] for end in ends), split_mode
 
 
 def test_with_no_split_the_seat_is_a_label_and_a_late_move_stands() -> None:

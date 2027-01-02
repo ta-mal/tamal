@@ -2747,14 +2747,17 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    (the tablet's `seatMove.ts`). The server merges the seat as any changeable fact and never
    refuses one, with one rule of its own (`tamal_pos_core.seat_moves`): when either version is
    split by dish or by seat, the stored and the pushed line differ in `seat`, one version holds
-   a payment (reversed or not: a reversal travels on its own) taken on the dish's checks as
-   either version places it that the other does not (and not the reverse), and the fact-by-fact
-   merge would take the seat or the check from
-   the other version (whatever mix of clocks it sent), the paying version's `seat`, `check_id`,
-   `share_check_ids` and both clocks are kept: a late move made on a tablet that had not seen
-   the cobro is stored (the push is answered) but not applied, and the order is flagged
-   `totals_mismatch`. Any order of arrival ends the same. A cobro taken after the move was seen
-   keeps the move; after a reversal the waiter moves the dish again. In a split by seat, a dish
+   a payment of the order that the other does not (and not the reverse; reversed or not, since
+   a reversal travels on its own; on any check, since where the dish was when it was taken is
+   gone once a version moved it), and the fact-by-fact merge would bill the dish elsewhere than
+   the paying version does (another `check_id` or `share_check_ids`, or in a split by seat a
+   dish with no seat spread over every check or no longer), whatever mix of clocks the other
+   sent, the paying version's `seat`, `check_id`, `share_check_ids` and both clocks are kept: a
+   late move made on a tablet that had not seen every cobro is stored (the push is answered) but
+   not applied, and the order is flagged `totals_mismatch`. A late move that bills the dish
+   where it was (a seat label in a split by dish) stands. Any order of arrival ends the same. A
+   cobro taken after the move was seen keeps the move; after a reversal, or once the tablet has
+   the cobro, the waiter moves the dish again. In a split by seat, a dish
    whose `changed_at.seat` is later than a payment standing on a check it is now on, while that
    check owes, is flagged `sync_conflict` as in a split by dish (`active_check.moved_onto_paid`).
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
