@@ -48,11 +48,16 @@ export function billRequested(order: Order): boolean {
 
 /**
  * TM-2303: the kitchen's side of an order still counts (a dish to serve, dishes unsent or held):
- * it is open, or its bill was asked but the total moved since (dishes came after the bill).
+ * it is open, or its bill was asked and a dish came after it (even at the same total, as a swap
+ * for one of the same price) or the total moved since.
  */
 export function kitchenLive(order: Order, nowMs?: number): boolean {
   const stage = stageOf(order, nowMs);
-  return stage === 'open' || (stage === 'bill' && staleBill(order) !== null);
+  if (stage === 'open') return true;
+  if (stage !== 'bill') return false;
+  if (staleBill(order) !== null) return true;
+  const last = lastBill(order);
+  return last !== null && liveLines(order).some((line) => Date.parse(line.created_at) > last.at);
 }
 
 /** The latest bill shown or printed, and what it came to (null when the event did not say). */
