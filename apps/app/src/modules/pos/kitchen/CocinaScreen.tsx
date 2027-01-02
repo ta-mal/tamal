@@ -47,7 +47,9 @@ import {
 import { K } from './kitchenStrings';
 import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
+import { dishTally } from './cocinaTally';
 import { StationChip } from './StationChip';
+import { TodoStrip } from './TodoStrip';
 import { otherStationWithTickets, stationCounts } from './stationCounts';
 import { VouchSheet } from './VouchSheet';
 import './kitchen.css';
@@ -631,6 +633,12 @@ export function CocinaScreen() {
   // #1915: "atrasadas" are this station's tickets sent 10 minutes ago or more (a cancelled
   // order's ticket stays until Listo, so it counts, as its red age says).
   const lateCount = waiting.filter((t) => isLate(t.sentAt, now)).length;
+  // TM-2306: "Por hacer": each dish across every waiting ticket of this station (the late filter
+  // only narrows the wall), a dish just tapped done counting as done before the list reads it.
+  const totals = dishTally(
+    waiting,
+    (ticket, line) => toggled.get(dishKey(ticket, line))?.done ?? line.done,
+  );
   const shown = lateOnly ? waiting.filter((t) => isLate(t.sentAt, now)) : waiting;
   const counts = stationCounts(
     stations,
@@ -699,6 +707,9 @@ export function CocinaScreen() {
             {K.late(lateCount)}
           </button>
         )}
+        {/* TM-2306: inside the pinned bar, so it stays in view while the tickets scroll. Hidden
+            while "Listas" is open (no tickets to make then). */}
+        {!listasOpen && <TodoStrip totals={totals} />}
       </div>
       {/* TM-2122: the notice is one pill over the bottom of the screen, never in the list's
           flow (08-pos-design.md section 9: one at a time, a new one replaces it), so the

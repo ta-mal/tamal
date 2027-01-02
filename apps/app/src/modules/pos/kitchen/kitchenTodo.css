@@ -1,0 +1,42 @@
+/* TM-2306: "Por hacer" sits in the pinned bar, beside the chips and the count, so a tablet loses
+   no height to it (a rush still shows 6 tickets whole); on a screen too narrow for it, it takes
+   the next row of the bar. One line of fixed height: a long list scrolls sideways and never
+   wraps, so the tickets below do not move. */
+.cocina-todo {
+  flex: 1 1 260px;
+  min-inline-size: 0;
+  /* Its long list never widens the bar (the wall is a grid whose column would grow to it): the
+     strip's own width is the bar's, and the list scrolls inside it. */
+  contain: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 36px;
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.cocina-todo-label {
+  flex: none;
+}
+.cocina-todo-list {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cocina-todo-item {
+  flex: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--input);
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

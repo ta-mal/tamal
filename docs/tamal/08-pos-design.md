@@ -886,6 +886,20 @@ new arrival, on by default, with a switch "Avisar con sonido y vibración" in Mi
 device. Never other waiters' tables; the line is thin, never a modal, takes no focus and covers no
 order button (on a phone it takes the header strip).
 
+Addition (TM-2306, waiter loop r162, proposed, recommended default; ERMO said to take defaults
+without asking): a live **Por hacer:** strip in the pinned bar shows, for the station on screen,
+the total of each dish across its open tickets, counting only plates not yet Listo: "Por hacer:
+18 × Gringa · 6 × Pastor · 4 × Agua de jamaica", the most first (a tie keeps the dish seen first).
+It sits beside the station chips and the count, so it takes no height from the tickets (a
+rush still shows 6 whole on a 1024x768 tablet), and takes the bar's next row only on a screen too
+narrow for it. It is one line: a long list scrolls sideways, never wraps into a row that pushes
+the tickets down, and the pinned bar and the undo pill are as before. A dish's options and note
+never split its count (the notes stay on the tickets); struck, replaced and agotado dishes and
+weights are not counted; a plate tapped done drops out at once, a ticket's **Listo** drops its
+plates, and a new ticket adds to it. No tap and no stored fact: it is built from the tickets
+Cocina already has (so it works offline). "Listas" hides it. A tap on a dish to filter the wall
+is not done here.
+
 ### 5.11 Cocina: Agotar and Agotados
 
 Design addition (#1664, waiter loop r21, proposed, recommended default "cocina-agota"; not in the
