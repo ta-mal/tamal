@@ -120,6 +120,8 @@ def tablet_items(closed: Iterable[Order]) -> tuple[list[SalesRow], int]:
             if not counts(line):
                 continue
             gone, gave = back.get(line.id, (Decimal(0), 0))
+            # TODO: #1937 lines of the off-menu item (#1930) all land on one row named after the
+            # newest typed dish; split them by name and price, as the corte does, once it is marked.
             item = items.setdefault(line.menu_item_id, _Item(line))
             item.add(
                 line,

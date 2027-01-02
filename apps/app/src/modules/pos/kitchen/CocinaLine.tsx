@@ -25,12 +25,15 @@ export function LineBody({
   done,
   seats = null,
   hideSeat = false,
+  offMenu = false,
 }: {
   line: KitchenLineView;
   qty: string;
   done: boolean;
   seats?: readonly SeatPart[] | null;
   hideSeat?: boolean;
+  /** #1930: a dish the menu does not have. */
+  offMenu?: boolean;
 }) {
   return (
     <>
@@ -45,6 +48,11 @@ export function LineBody({
         {line.voided || line.replaced || done ? <s>{line.name}</s> : line.name}
         {done && <span className="cocina-dish-undo">{K.undo}</span>}
       </span>
+      {offMenu && (
+        <span className="cocina-mod" data-testid="cocina-off-menu">
+          {K.offMenu}
+        </span>
+      )}
       {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
       {line.replaced && !line.voided && (
         <span className="cocina-replaced" data-testid="cocina-replaced">

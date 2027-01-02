@@ -167,6 +167,17 @@ def test_the_name_of_an_order_is_masked_like_any_typed_text() -> None:
     assert not hit and same.name == "Barra 2"
 
 
+def test_the_name_of_an_off_menu_line_is_masked_like_a_note() -> None:
+    """#1930: a line's name is typed by the waiter (a dish not on the menu)."""
+    typed = line(1, 12000).model_copy(update={"name": "Pastel 4242 4242 4242 4242"})
+    out, hit = redact_order_texts(order([typed]))
+    assert hit and out.lines[0].name == "Pastel **** **** **** 4242"
+    assert "4242 4242 4242 4242" not in out.model_dump_json()
+    plain = line(1, 12000).model_copy(update={"name": "Quesadillas de flor"})
+    same, hit = redact_order_texts(order([plain]))
+    assert not hit and same.lines[0].name == "Quesadillas de flor"
+
+
 def test_an_order_with_clean_labels_is_returned_as_it_is() -> None:
     clean = order(
         [line(1, 12000)],

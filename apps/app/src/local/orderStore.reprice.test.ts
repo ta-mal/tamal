@@ -371,3 +371,48 @@ describe('Enviar sends unsent lines at the menu price (TM-2129)', () => {
     expect(asked.filter((sql) => /FROM menu_item WHERE id\b/.test(sql))).toHaveLength(1);
   });
 });
+
+describe('a dish not on the menu is never repriced (#1930 review)', () => {
+  // The hidden item's own name and price are never the line's: the line keeps what was typed.
+  const FUERA = item(290, 'Fuera de menú', 100, {
+    category_id: BEBIDAS.id,
+    station_id: BARRA.id,
+    open_price: true,
+    off_menu: true,
+  });
+
+  it('keeps its typed name and price, and the reprice reads no dish for it', async () => {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(db, snapshotOf({ stations: [BARRA], menu_items: [FUERA], staff: [ANA] }));
+    let clock = Date.parse('2026-12-13T18:00:00Z');
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => (clock += 1000),
+      () => driver,
+    );
+    const first = await commands.addDish(
+      { orderId: null, tableId: TABLE },
+      { menuItemId: FUERA.id, name: 'Pastel de la casa', unitPrice: 15000, stationId: BARRA.id },
+      { merge: true },
+    );
+    const before = live(await readOrder(db, first.id));
+    const asked: string[] = [];
+    const real = db.query.bind(db);
+    Object.defineProperty(db, 'query', {
+      value: (...args: Parameters<typeof real>) => {
+        asked.push(args[0]);
+        return real(...args);
+      },
+    });
+
+    expect(await commands.repriceUnsent()).toBe(0);
+
+    expect(live(await readOrder(db, first.id))).toEqual(before);
+    expect(before[0]).toMatchObject({ name: 'Pastel de la casa', price: 15000 });
+    // Skipped on purpose, never rebuilt and refused for its missing name.
+    expect(asked.filter((sql) => /FROM menu_item WHERE id\b/.test(sql))).toHaveLength(1);
+  });
+});
