@@ -133,6 +133,18 @@ export function stepReceived(
   };
 }
 
+/**
+ * What the notice names: the tables still marked, less those whose notice she tapped. A tap on
+ * the notice of several tables only takes the notice away: each tile keeps "te la pasó Ana"
+ * until she opens that table.
+ */
+export function noticeTables(
+  shown: readonly ReceivedTable[],
+  tapped: ReadonlySet<string>,
+): ReceivedTable[] {
+  return shown.filter((each) => !tapped.has(each.eventId));
+}
+
 /** "Ana te pasó la Mesa 5 · 1 sin enviar", or null when nothing was handed over. */
 export function receivedLine(tables: readonly ReceivedTable[]): string | null {
   const [only, ...rest] = tables;

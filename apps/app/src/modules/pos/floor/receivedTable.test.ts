@@ -5,6 +5,7 @@ import type { Floor } from '../../../local/queries';
 import { ANA_ID, BETO_ID, lineOf, MINUTE, openOrderOf, T0_MS } from './orders.testing';
 import {
   EMPTY_RECEIVED,
+  noticeTables,
   receivedCandidatesOf,
   receivedLine,
   stepReceived,
@@ -167,6 +168,25 @@ describe('when she is told', () => {
       handOver(ANA_ID, ANA_ID, BETO_ID, 6),
     ]);
     expect(read(arrived.memory, [back], null, NOW + MINUTE).fresh).toHaveLength(1);
+  });
+});
+
+describe('a tap on the notice', () => {
+  const [a, b] = ['5', '2'].map((label, i) => ({
+    tableId: id(430 + i),
+    label,
+    orderId: id(440 + i),
+    eventId: id(450 + i),
+    at: 0,
+    from: 'Ana',
+    unsent: 0,
+  }));
+
+  it('takes only the notice away: the other tables stay marked for their tiles', () => {
+    if (a === undefined || b === undefined) throw new Error('fixture');
+    expect(noticeTables([a, b], new Set())).toEqual([a, b]);
+    expect(noticeTables([a, b], new Set([a.eventId, b.eventId]))).toEqual([]);
+    expect(noticeTables([a, b], new Set([a.eventId]))).toEqual([b]);
   });
 });
 

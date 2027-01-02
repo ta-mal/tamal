@@ -6,6 +6,7 @@ import { useNow } from './floor/useNow';
 import {
   EMPTY_RECEIVED,
   receivedCandidatesOf,
+  noticeTables,
   receivedLine,
   stepReceived,
   type ReceivedMemory,
@@ -46,6 +47,8 @@ export function useReceivedNotice(staffId: string, enabled: boolean) {
   const now = useNow();
   const inside = useSyncExternalStore(openRequest.subscribeInside, openRequest.inside);
   const [shown, setShown] = useState<ReceivedTable[]>([]);
+  // Hand-overs whose notice she tapped (the notice is gone; the tiles are not).
+  const [tapped, setTapped] = useState<ReadonlySet<string>>(new Set());
   const memory = useRef<ReceivedMemory>(EMPTY_RECEIVED);
   // Null until the floor is read: the first real reading is the baseline and never tells.
   const candidates = useMemo(
@@ -54,8 +57,6 @@ export function useReceivedNotice(staffId: string, enabled: boolean) {
   );
   const nowRef = useRef(now);
   nowRef.current = now;
-  const shownRef = useRef(shown);
-  shownRef.current = shown;
 
   useEffect(() => {
     const step = stepReceived(memory.current, candidates, inside, nowRef.current);
@@ -75,16 +76,14 @@ export function useReceivedNotice(staffId: string, enabled: boolean) {
     [],
   );
 
-  /** She tapped the notice: the tables are read as seen (the next reading drops them). */
+  /**
+   * She tapped the notice: it goes away. The tiles keep "te la pasó Ana" until she opens each
+   * table (opening one drops it at the next reading).
+   */
   const dismiss = useCallback((tables: readonly ReceivedTable[]) => {
-    const pending = new Set(memory.current.pending);
-    for (const each of tables) pending.delete(each.eventId);
-    memory.current = { ...memory.current, pending };
-    const rest = shownRef.current.filter((each) => pending.has(each.eventId));
-    setShown(rest);
-    mark(rest);
+    setTapped((before) => new Set([...before, ...tables.map((each) => each.eventId)]));
   }, []);
-  return { shown, dismiss };
+  return { shown: noticeTables(shown, tapped), dismiss };
 }
 
 interface ReceivedLineProps {
@@ -97,17 +96,17 @@ export function ReceivedLine({ tables, onSee }: ReceivedLineProps) {
   const text = receivedLine(tables);
   if (text === null) return null;
   return (
-    <button
-      type="button"
-      className="pos-received-notice"
-      role="status"
-      data-testid="received-notice"
-      onClick={() => {
-        onSee(tables);
-      }}
-    >
-      {text}
-    </button>
+    <div className="pos-received-notice" role="status">
+      <button
+        type="button"
+        data-testid="received-notice"
+        onClick={() => {
+          onSee(tables);
+        }}
+      >
+        {text}
+      </button>
+    </div>
   );
 }
 

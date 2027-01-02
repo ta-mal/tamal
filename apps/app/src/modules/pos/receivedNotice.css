@@ -1,36 +1,60 @@
 /* TM-2337: "Ana te pasó la Mesa 5", one quiet line over any screen that stays until it is tapped.
-   It sits under the "Mesa 4 lista" line (which has the top edge), is never a modal, and the tap on
-   it opens the table. */
+   It takes the top edge as the "Mesa 4 lista" line does (order screens keep no buttons of their own
+   beside the title) and goes just under that line when both show. Never a modal; only its own
+   button takes taps, and that tap opens the table. */
 .pos-received-notice {
   position: fixed;
-  inset: 62px auto auto 50%;
+  inset: 6px auto auto 50%;
   transform: translateX(-50%);
   z-index: 54;
-  display: block;
-  max-inline-size: min(460px, calc(100vw - 24px));
-  min-block-size: 44px;
-  padding: 0 18px;
+  max-inline-size: min(420px, calc(100vw - 24px));
   border: 1px solid var(--warning-line);
   border-radius: 99px;
   background: var(--warning-soft);
   color: var(--warning-foreground);
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+.pos-ready-notice ~ .pos-received-notice {
+  inset-block-start: 62px;
+}
+/* A phone's header is too narrow to share: the line takes the header's strip (under the "lista"
+   line when that shows too). */
+@media (max-width: 599px) {
+  .pos-received-notice {
+    inset: 0 0 auto 0;
+    transform: none;
+    max-inline-size: none;
+    min-block-size: calc(56px + env(safe-area-inset-top));
+    padding-block-start: env(safe-area-inset-top);
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+  .pos-ready-notice ~ .pos-received-notice {
+    inset-block-start: calc(56px + env(safe-area-inset-top));
+  }
+}
+.pos-received-notice button {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
   font: inherit;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-/* A phone's header is too narrow to share: the line sits under the header's strip. */
-@media (max-width: 599px) {
-  .pos-received-notice {
-    inset: calc(56px + env(safe-area-inset-top)) 12px auto 12px;
-    transform: none;
-    max-inline-size: none;
-  }
+  pointer-events: auto;
 }
 .pos-table-received {
   display: block;
   font-weight: 700;
   color: var(--warning-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
