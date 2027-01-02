@@ -907,6 +907,14 @@ not all, dishes are done; **Lista para servir** only once all are. A dish marked
 Listo for that dish in Rehacer's replace-or-separate rule (§5.6). Options, seat and the age read
 18 px in ink.
 
+Addition (TM-2350, blind loop r179, proposed, recommended default; ERMO to accept). Every station
+card (Cocina, Barra, any other) names the waiter by first name in its header, next to the table:
+"Mesa 2 · Ana", small and grey, on the same line (it is cut with "…" rather than growing the
+header). It uses only the name the tablet already holds; an order with no waiter (QR or app) shows
+nothing there. The recall is worded by the station's own name from the data: on Barra the button
+reads **Volver a barra** and the notice "Mesa 2: vuelve a barra."; on Cocina it stays **Volver a
+cocina**. No tap is added.
+
 Addition (#1811, waiter loop r47, approved by ERMO 2026-12-27, "pasar-a-estacion"). A dish whose
 menu slip sends it to the wrong station (a beer on Cocina) is moved in 2 taps: a long press on the
 dish (or a right click) opens a row under it, "Pasar a…", with one big button per other station

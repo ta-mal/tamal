@@ -183,6 +183,17 @@
   font-size: 22px;
   letter-spacing: -0.01em;
 }
+/* TM-2350: "· Ana" next to the table: small, one line, cut with "…" rather than growing the header. */
+.cocina-waiter {
+  min-width: 0;
+  max-width: 9em;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .cocina-age {
   margin-inline-start: auto;
   color: var(--foreground);
