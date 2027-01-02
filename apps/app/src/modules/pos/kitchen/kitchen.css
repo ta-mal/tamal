@@ -470,7 +470,9 @@
 }
 .cocina-ready {
   /* #1924: bottom of the ticket, and (TM-2254) stuck to the screen's bottom only while a ticket
-     taller than the screen scrolls (`data-tall`); on any other it stays under its last dish. */
+     taller than the screen scrolls (`data-tall`); on any other it stays under its last dish.
+     Cards of a row share its height (the grid stretches them), so "Listo" stays put for the
+     tickets of a row that hold alike (TM-2122); a taller row-mate moves it down with the row. */
   margin-block-start: auto;
   box-shadow: 0 0 0 6px var(--card);
   min-block-size: 64px;

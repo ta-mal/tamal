@@ -54,6 +54,37 @@ async function sell(page: Page, dishes: string[]): Promise<void> {
   await expect(done).toHaveCount(0);
 }
 
+/**
+ * The mock is shared and so is its Cocina station: tickets other tests sent reach every tablet
+ * that pulls, and would sit ahead of ours in shared rows. This tablet's own `fetch` drops the
+ * orders the server sends (the snapshot's and every pull's), so Cocina shows only what this test
+ * sold on the tablet (as `cocina-listo-fijo.spec.ts` does). In the page, before the app loads.
+ */
+async function ownOrdersOnly(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await send(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      const path = new URL(url, window.location.href).pathname;
+      const snapshot = path.endsWith('/v1/pos/snapshot');
+      if (!response.ok || (!snapshot && !path.endsWith('/v1/pos/sync/pull'))) return response;
+      const body = (await response.clone().json()) as Record<string, unknown>;
+      if (snapshot) {
+        body.open_orders = [];
+        body.shift_orders = [];
+      } else if (typeof body.changes === 'object' && body.changes !== null) {
+        (body.changes as Record<string, unknown>).orders = [];
+      }
+      return new Response(JSON.stringify(body), {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    };
+  });
+}
+
 /** One frame later, so a scroll or a resize has settled before anything is measured. */
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
@@ -115,6 +146,7 @@ test('a rush of 15 tickets on a tablet: short cards, 6 or more on screen, Listo 
   sales.push(tall);
 
   await keepSalesOnTablet(page);
+  await ownOrdersOnly(page);
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
   for (const dishes of sales) await sell(page, dishes);
@@ -124,8 +156,13 @@ test('a rush of 15 tickets on a tablet: short cards, 6 or more on screen, Listo 
   await expect(wall).toBeVisible();
   const cards = page.getByTestId('cocina-ticket').filter({ hasText: /Rush|Alta/ });
   await expect(cards).toHaveCount(sales.length);
-  // The mock is shared: the count also holds tickets other tests sent, never fewer than ours.
-  await expect(page.locator('.cocina-count')).toContainText(/\d+ comandas/);
+  // The count is the number on screen: only this test's tickets (see ownOrdersOnly).
+  await expect
+    .poll(async () => {
+      const text = (await page.locator('.cocina-count').textContent()) ?? '';
+      return Number.parseInt(/\d+/.exec(text)?.[0] ?? '-1', 10);
+    })
+    .toBe(sales.length);
 
   // The settled screen: nothing moves one frame later.
   const bar = page.locator('.cocina-bar');
