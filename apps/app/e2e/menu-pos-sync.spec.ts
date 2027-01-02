@@ -85,7 +85,12 @@ test('a change in the panel reaches an open tablet, and an archived dish keeps i
   const label = await floorAsAna(page);
   await openOwnTable(page, label);
   await tapFace(page, name);
-  const face = tabletMenu(page).getByRole('button', { name: new RegExp(name) });
+  // The tiles only: a search with no tile left also offers "Agregar «…» fuera de menú" (#1930).
+  const face = tabletMenu(page)
+    .locator('.pos-items')
+    .getByRole('button', {
+      name: new RegExp(name),
+    });
   await expect(face).toContainText('$45.00');
 
   const manager = await browser.newContext({
