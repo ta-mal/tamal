@@ -147,7 +147,8 @@
   filter: grayscale(1);
 }
 /* TM-2169: amber, the tiles' warning wash: the guests wait for a dish nobody sent. */
-.pos-pill.is-late {
+.pos-pill.is-late,
+.pos-pill.is-ready.is-late {
   border: 1px solid var(--warning-line);
   background: var(--warning-soft);
   color: var(--warning-foreground);

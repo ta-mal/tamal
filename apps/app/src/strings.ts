@@ -589,6 +589,12 @@ export const S = {
       // DECISION (proposed, recommended default, waiter loop r11, #1600): a take-out card in
       // "Sin mesa" says its bag is ready the way a tile does, in the words of a bag.
       readyTakeout: 'Lista para entregar',
+      // DECISION (proposed, recommended default, blind loop r163, TM-2309): a finished bag or
+      // table says how long it has waited, from the last dish's Listo, amber from 10 minutes.
+      // New Spanish: "Lista hace 6 min", "Lista hace 25 minutos, se enfría" (spoken).
+      readyAge: (minutes: number) => `Lista hace ${elapsedText(minutes)}`,
+      readyAgeSpoken: (minutes: number, late: boolean) =>
+        `Lista hace ${elapsedSpokenText(minutes)}${late ? ', se enfría' : ''}`,
       // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out for
       // later says when the guest comes, and while its dishes are held from the kitchen its pill
       // reads "Programado" in place of "En cocina N min".
@@ -596,6 +602,9 @@ export const S = {
       pickup: (clock: string) => `Recoge ${clock}`,
       // DECISION (proposed, 2026-12-25, #1543): one tap on the chip marks the dishes served.
       serveSpoken: (table: string) => `Mesa ${table}, Lista para servir. Toca cuando la sirvas.`,
+      // TM-2309: once its age reads on the tile ("Lista hace 12 min"), the button says it too.
+      serveAgedSpoken: (table: string, minutes: number, late: boolean) =>
+        `Mesa ${table}, Lista hace ${elapsedSpokenText(minutes)}${late ? ', se enfría' : ''}. Toca cuando la sirvas.`,
       served: (table: string) => `Mesa ${table}: servida.`,
     },
     floor: {

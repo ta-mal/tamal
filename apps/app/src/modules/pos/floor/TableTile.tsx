@@ -20,6 +20,7 @@ import {
 import { type HeldAge, type HeldSend } from './heldAge';
 import { HeldFact, heldOnTile, SendHeldChip } from './HeldChip';
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
+import { type ReadyAge, readyAgeOf } from './readyAge';
 import { Said } from './Said';
 import { initialsOf } from './tableActions';
 import { holdParts, tableMark } from './tableMarkView';
@@ -173,6 +174,10 @@ export const TableTile = memo(function TableTile({
   const live = joined || tableKitchenLive(orders, now);
   const wait = live ? kitchenWaitOf(orders, now, { stations, served: held, kitchen }) : null;
   const unsent = live && wait === null ? unsentWaitOf(orders, now) : null;
+  // TM-2309: from its first minute a ready table says how long it has waited, amber from 10.
+  const age =
+    wait?.state === 'ready' ? readyAgeOf(orders, now, { stations, served: held, kitchen }) : null;
+  const readyAge = age !== null && age.minutes >= 1 ? age : null;
   // #1923: a free table has its "⋯" too (hold it, take it out of service) when the floor offers it.
   const withActions = onActions !== undefined;
   const mark = first === undefined && !joined ? tableMark(table) : null;
@@ -220,6 +225,7 @@ export const TableTile = memo(function TableTile({
           stage={stage}
           minutes={minutes}
           wait={wait}
+          readyAge={readyAge}
           unsent={unsent}
           heldAge={heldNow.age}
           serve={serve}
@@ -235,14 +241,18 @@ export const TableTile = memo(function TableTile({
           type="button"
           className="pos-table-serve"
           data-testid="tile-kitchen-ready"
-          aria-label={S.pos.kitchen.serveSpoken(table.label)}
+          aria-label={
+            readyAge === null
+              ? S.pos.kitchen.serveSpoken(table.label)
+              : S.pos.kitchen.serveAgedSpoken(table.label, readyAge.minutes, readyAge.late)
+          }
           onClick={() => {
             onServed(floorTable);
           }}
         >
-          <span className="pos-pill is-ready">
+          <span className={readyPillClass(readyAge)}>
             <Icon name="check" />
-            {S.pos.kitchen.ready}
+            <ReadyWords age={readyAge} />
           </span>
         </button>
       )}
@@ -270,11 +280,31 @@ export const TableTile = memo(function TableTile({
   );
 });
 
+/**
+ * TM-2309 (proposed): a table ready for a minute or more says "Lista hace N min" in place of
+ * "Lista para servir" (its button still says who to serve, and amber from 10 minutes); in the
+ * first minute the words stay, so the chip keeps the width it always had.
+ */
+function readyPillClass(age: ReadyAge | null): string {
+  return `pos-pill is-ready${age?.late === true ? ' is-late' : ''}`;
+}
+
+function ReadyWords({ age }: { age: ReadyAge | null }) {
+  if (age === null) return <>{S.pos.kitchen.ready}</>;
+  return (
+    <Said
+      seen={S.pos.kitchen.readyAge(age.minutes)}
+      spoken={S.pos.kitchen.readyAgeSpoken(age.minutes, age.late)}
+    />
+  );
+}
+
 function TileBody({
   floorTable,
   stage,
   minutes,
   wait,
+  readyAge,
   unsent,
   heldAge,
   serve,
@@ -285,6 +315,8 @@ function TileBody({
   billChanged,
 }: {
   floorTable: FloorTable;
+  /** TM-2309: how long the ready dishes have waited (from one minute), or null. */
+  readyAge: ReadyAge | null;
   /** TM-2303: "Cuenta pedida" whose bill no longer holds. */
   billChanged: boolean;
   /** #1903: the sent dishes that ran out before the kitchen finished them (none: empty). */
@@ -366,13 +398,13 @@ function TileBody({
           )}
           <span className={`pos-table-foot${unsent !== null ? ' has-unsent' : ''}`}>
             {wait?.state === 'ready' && serve ? (
-              <span className="pos-pill is-ready is-placeholder" aria-hidden="true">
+              <span className={`${readyPillClass(readyAge)} is-placeholder`} aria-hidden="true">
                 <Icon name="check" />
-                {S.pos.kitchen.ready}
+                {readyAge === null ? S.pos.kitchen.ready : S.pos.kitchen.readyAge(readyAge.minutes)}
               </span>
             ) : wait?.state === 'ready' ? (
-              <span className="pos-pill is-ready" data-testid="tile-kitchen-ready">
-                {S.pos.kitchen.ready}
+              <span className={readyPillClass(readyAge)} data-testid="tile-kitchen-ready">
+                <ReadyWords age={readyAge} />
               </span>
             ) : wait?.state === 'waiting' && wait.done !== undefined ? (
               // #1712: some dishes done, not all: "2 de 3 listos" in the ready pill's style.
