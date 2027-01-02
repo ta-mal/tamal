@@ -90,6 +90,9 @@ export function OffMenuSheet(props: Props) {
           ? T.offMenuNoApprover(formatCentavos(limit))
           : S.pos.errors[check.problem];
   const nameProblem = check.problem === 'name_required';
+  // TM-2327: while the manager's pad is open the PIN finishes the sheet, as in the other PIN
+  // sheets: no footer button, so a tap on the pad's last row can never land on it.
+  const padOpen = check.needsManager && asking && approvers !== null;
 
   const submit = () => {
     if (check.problem !== null) {
@@ -105,31 +108,28 @@ export function OffMenuSheet(props: Props) {
     onSubmit(offMenuChoice(form));
   };
 
-  return (
-    <Sheet
-      onClose={onClose}
-      title={T.offMenuTag}
-      subtitle={T.offMenuSubtitle}
-      footer={
-        <button
-          type="submit"
-          form={formId}
-          className="btn btn-primary btn-pos pos-submit"
-          data-testid="off-menu-add"
-        >
-          {check.needsManager ? (
-            <span>{T.askManager}</span>
-          ) : (
-            <>
-              <span>{T.add}</span>
-              {check.amount !== null && check.problem === null && (
-                <span>{formatCentavos(check.amount)}</span>
-              )}
-            </>
-          )}
-        </button>
-      }
+  const footer = padOpen ? undefined : (
+    <button
+      type="submit"
+      form={formId}
+      className="btn btn-primary btn-pos pos-submit"
+      data-testid="off-menu-add"
     >
+      {check.needsManager ? (
+        <span>{T.askManager}</span>
+      ) : (
+        <>
+          <span>{T.add}</span>
+          {check.amount !== null && check.problem === null && (
+            <span>{formatCentavos(check.amount)}</span>
+          )}
+        </>
+      )}
+    </button>
+  );
+
+  return (
+    <Sheet onClose={onClose} title={T.offMenuTag} subtitle={T.offMenuSubtitle} footer={footer}>
       <form
         id={formId}
         className="pos-item-form"
@@ -193,7 +193,7 @@ export function OffMenuSheet(props: Props) {
               ? T.offMenuNoApprover(formatCentavos(limit))
               : T.offMenuNeedsManager(formatCentavos(limit))}
           </p>
-          {check.needsManager && asking && approvers !== null && (
+          {padOpen && (
             <PriceApproval
               authority={approvers}
               onApproved={(manager, keys) => {
