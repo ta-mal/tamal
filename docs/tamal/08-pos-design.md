@@ -1087,7 +1087,7 @@ Note, proposed (TM-2278 "salida-aviso", 2027-01-01, waiter loop r156, recommende
 follows Retiro's rule above): **Salida de efectivo** shows "Efectivo en caja ahora: $X" under its
 title and, above the cash now, Retiro's line while typing, for one who sees the drawer; a cashier
 gets no figure, and words with no amount after the save. It is saved as typed (no extra tap), and
-the corte prints under that Salida "Salió más de lo que había en caja: el efectivo esperado quedó
+the corte prints under that Salida "Revisa esta salida: sin ella el efectivo esperado no quedaría
 $X bajo cero." Entry `docs/decisions/entries/pos-sync/TM-2278.md`.
 
 Note, proposed (#2000 "cortes-anteriores", 2026-12-28, waiter loop r101, recommended default, design

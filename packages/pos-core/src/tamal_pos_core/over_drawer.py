@@ -26,6 +26,7 @@ def over_drawer_cash_outs(
         return []
     moves = [m for m in cash_movements if m.shift_id == shift_id]
     standing = {m.id: m.amount for m in moves if m.kind is CashMovementKind.cash_out}
+    # TODO: #2286 follow a chain of corrections, as "Debía haber" does (`uncounted_corrections`)
     for m in moves:
         if m.kind is CashMovementKind.correction and m.corrects_id in standing:
             standing[m.corrects_id] -= m.amount

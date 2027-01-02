@@ -336,9 +336,10 @@ export const paper = {
     safeDropsOver: (amount: string) =>
       `El efectivo esperado quedó ${amount} bajo cero: salió más efectivo del que había. Revisa los retiros y las salidas.`,
     // DECISION (proposed, recommended default, 2027-01-01, TM-2278 "salida-aviso"): a Salida of
-    // more than the drawer held is marked under its line, as the drops are above
+    // more than the drawer held is marked under its line, as the drops are above; it says what
+    // the rule proves (without it the drawer would not be below zero), never when it happened
     cashOutOver: (amount: string) =>
-      `Salió más de lo que había en caja: el efectivo esperado quedó ${amount} bajo cero.`,
+      `Revisa esta salida: sin ella el efectivo esperado no quedaría ${amount} bajo cero.`,
     // #175 (proposed, "recontar-pin"): the first count beside every recount of the drawer
     counts: 'CONTEOS DEL CAJÓN',
     firstCount: (time: string) => `Primer conteo ${time}`,

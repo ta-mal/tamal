@@ -18,6 +18,7 @@ export function overDrawerCashOuts(
   const ours = movements.filter((m) => m.shift_id === shiftId);
   const standing = new Map<string, bigint>();
   for (const m of ours) if (m.kind === 'cash_out') standing.set(m.id, BigInt(m.amount));
+  // TODO: #2286 follow a chain of corrections, as "Debía haber" does (`uncountedCorrections`)
   for (const m of ours) {
     const target = m.kind === 'correction' ? m.corrects_id : null;
     const left = target == null ? undefined : standing.get(target);

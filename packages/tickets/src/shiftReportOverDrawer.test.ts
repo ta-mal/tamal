@@ -39,7 +39,7 @@ function printed(report: ShiftReport): string {
     .replace(/\s+/g, ' ');
 }
 
-const MARK = 'Salió más de lo que había en caja: el efectivo esperado quedó $400.00 bajo cero.';
+const MARK = 'Revisa esta salida: sin ella el efectivo esperado no quedaría $400.00 bajo cero.';
 
 describe('the corte marks a Salida of more than the drawer held (TM-2278)', () => {
   it('marks the Salida the report names, under its own line, and not the small one', () => {
@@ -62,6 +62,6 @@ describe('the corte marks a Salida of more than the drawer held (TM-2278)', () =
       cash_movements: [ICE, TYPO],
       expected_cash: centavos(-40000),
     });
-    expect(text).not.toContain('Salió más de lo que había en caja');
+    expect(text).not.toContain('Revisa esta salida');
   });
 });

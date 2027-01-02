@@ -812,7 +812,8 @@ function AmountField(props: {
   );
 }
 
-function MovementSheet(props: {
+/** Exported for its tests (`MovementSheet.test.tsx`). */
+export function MovementSheet(props: {
   type: 'cash_in' | 'cash_out';
   reasons: Reason[];
   /** Set for a person without `pos.cash_movement`: a manager's PIN saves it (#1028). */

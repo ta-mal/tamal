@@ -59,6 +59,6 @@ test('a Salida of 900 on a $500.00 drawer warns, is saved, and the corte marks i
   await expect
     .poll(async () => ((await ticket.textContent()) ?? '').replace(/\s+/g, ' '))
     .toMatch(
-      /Salida Compra de \$900\.00 insumos Registró Marisol Salió más de lo que había en caja: el efectivo esperado quedó \$400\.00 bajo cero\./,
+      /Salida Compra de \$900\.00 insumos Registró Marisol Revisa esta salida: sin ella el efectivo esperado no quedaría \$400\.00 bajo cero\./,
     );
 });
