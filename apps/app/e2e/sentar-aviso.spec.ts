@@ -23,6 +23,26 @@ test('the question of an out-of-service table is on screen and wide on a phone a
   page,
 }) => {
   const label = await giveOwnTable(page);
+  // The mock has never heard of this test's own table, so it answers a mark with `404` a few
+  // seconds later and the tablet takes the mark off again (and closes the question): on a loaded
+  // runner that came mid-test. The mark is the tablet's own here; the server says "applied".
+  await page.route(/\/v1\/pos\/tables\/[^/]+\/marks$/, async (route) => {
+    const body = route.request().postDataJSON() as {
+      kind: string;
+      on: boolean;
+      changed_at: string;
+      pin_session: { staff_id: string };
+    };
+    const fact = { changed_at: body.changed_at, by: body.pin_session.staff_id };
+    await route.fulfill({
+      json: {
+        table_id: route.request().url().split('/').at(-2),
+        hold: null,
+        service: body.kind === 'out_of_service' ? { out_of_service: body.on, ...fact } : null,
+        applied: true,
+      },
+    });
+  });
   let marked = false;
   try {
     await pairByLink(page);
