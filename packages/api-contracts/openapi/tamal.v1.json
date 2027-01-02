@@ -9376,7 +9376,8 @@
           "kitchen_fired",
           "change_corrected",
           "table_allergy",
-          "picked_up"
+          "picked_up",
+          "kitchen_moved"
         ],
         "title": "OrderEventKind",
         "type": "string"

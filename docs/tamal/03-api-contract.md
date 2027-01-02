@@ -4493,6 +4493,49 @@ has not gone yet.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
 
+### 5.17 A dish moved to another station, "Pasar a…" (#1811, contract note TM-1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
+
+A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves it to Barra with
+`kitchen_moved`, an order event added by id like any other: never a rewrite of the line.
+
+1. **The fact.** `kitchen_moved.data` is `{line_id, from_station_id, to_station_id}`, ids in
+   canonical form; `by` needs `pos.kitchen` (`permission_missing` otherwise, stored as always).
+   `from_station_id` is where the device saw the dish (information only).
+2. **Which moves count.** A move counts by "Listo"'s rule (counted unless `unproven` and not
+   vouched; never by a person the staff list shows without `pos.kitchen`; a person off the list
+   still counts) and only when its line exists, was sent (`sent_at`), has no part at another
+   station (section 5.14: a combo is not moved), and `to_station_id` differs from the station the
+   dish is at when the move happens. Moves are read in order of `at` in whole milliseconds, ties to
+   the higher event id; the dish is at the `to_station_id` of the last counted move, else at its
+   own station. "Deshacer" is a move back (a new event).
+3. **A dish already done stays.** A move does not count once a counted `kitchen_ready` not taken
+   back (section 5.6, a recall's line cut applied) names the dish at the station it is at, dated
+   at or before the move (any station's while it was never moved). Tablets refuse it first and
+   say why; the server reads it the same way whatever arrives first.
+4. **Listo after a move.** Once moved, only a `kitchen_ready` whose `station_id` is the station the
+   dish is at now marks it ready; a stale "Listo" at the old station does not.
+5. **Shared reading.** `tamal_pos_core.line_stations` and `kitchen_ready_lines` (server) and the
+   tablet's `movesOf` / `readyLineIds` (`apps/app/src/local/kitchenMoves.ts`) read the same rule;
+   vectors `packages/api-contracts/vectors/kitchen_moves.json`, every case in every order of
+   arrival.
+6. **Where it goes.** The dish leaves its first station's screen and shows on the new one as a
+   ticket of its own ("Pasó de Cocina", "De otra estación" when the first station is unknown),
+   aged from when it was sent, with its note and allergy; it prints there ("PASÓ DE COCINA") once
+   the cook's "Deshacer" time is over; a "Rehacer" of it goes there; the waiter's order reads
+   "Enviado 17:14 · En Barra". A failed print is `print_failed` with `ticket.move_id` and
+   `line_ids: []` (Enviar owes nothing).
+7. **The server checks the station.** A `kitchen_moved` whose `to_station_id` is not a station
+   of the device's location (another location's or tenant's, unknown, not canonical) flags the
+   order `sync_conflict`; it is stored, as every sale is. Archived stations of the location count
+   as its own (as tables do, TM-850): flags are worked out again on every push, so a move made
+   before its station was archived holds nothing later. A tablet shows a dish moved to a station
+   it does not have (unknown or archived) at the location's first kitchen station, as a ticket of
+   its own that prints there; its `kitchen_ready` names the station the move names (rule 4).
+
+It raises the minimum app (min_app note TM-1811): an older tablet does not read `kitchen_moved`, so its Barra never shows the
+dish and its Cocina keeps it. Follow-ups: "¿Siempre a Barra?" to fix the menu slip (#1818); reprint,
+cancellation and the table's tile at the new station (#1819).
+
 ### 5.21 Cambiar extras on a sent dish (#1831, proposed, recommended default "cambiar-extras")
 
 A guest drops the avocado (+$20) from a dish the kitchen already has. "Rehacer" never changes the

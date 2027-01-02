@@ -1,5 +1,5 @@
 import { hasPermission } from '@tamal/api-client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fireClock, heldOrders, pickupClock } from '../../../local/pickupView';
 import { onServerClock } from '../../../local/serverClock';
 import { showStation } from '../../../local/stationScreens';
@@ -51,6 +51,18 @@ import { StationChip } from './StationChip';
 import { VouchSheet } from './VouchSheet';
 import './kitchen.css';
 import './kitchenBig.css';
+
+/** #1811: a dish this screen moved to another station, while its "Deshacer" lasts. */
+interface MovedDish {
+  orderId: string;
+  lineId: string;
+  eventId: string;
+  /** Where it was: "Deshacer" moves it back here. */
+  fromStationId: string;
+  /** The station it went to, by name. */
+  toName: string;
+  text: string;
+}
 
 /** #1580: the kitchen event a manager is confirming with their PIN. */
 interface Vouching {
@@ -151,6 +163,28 @@ export function CocinaScreen() {
   const writing = useRef(new Set<string>());
   const alive = useRef(true);
   const ordersRef = useRef<unknown>(null);
+  // #1811: the dish whose "Pasar a…" is open, and the last move still in its "Deshacer" time; its
+  // paper prints at the other station once that time is over (or when the screen goes).
+  const [moving, setMoving] = useState<{ ticketKey: string; lineId: string } | null>(null);
+  const [moved, setMoved] = useState<MovedDish | null>(null);
+  // TODO: #1819 keep the waiting paper on the tablet, so a reload inside the 5 s still prints it.
+  const movedRef = useRef<{ dish: MovedDish; timer: number } | null>(null);
+  // The paper of a move still waiting prints when the screen goes, with the commands of then.
+  const commandsRef = useRef(commands);
+  commandsRef.current = commands;
+  const printMoved = useCallback((dish: MovedDish) => {
+    void Promise.resolve(commandsRef.current?.printKitchenMove(dish.orderId, dish.eventId)).catch(
+      () => undefined,
+    );
+  }, []);
+  const settleMove = useCallback(() => {
+    const waiting = movedRef.current;
+    if (waiting === null) return;
+    window.clearTimeout(waiting.timer);
+    movedRef.current = null;
+    printMoved(waiting.dish);
+  }, [printMoved]);
+  useEffect(() => settleMove, [settleMove]);
   const readAtRef = useRef(0);
   const tapCount = useRef(0);
 
@@ -281,10 +315,10 @@ export function CocinaScreen() {
   // #1915: opened from Mesas' chip while a bar was the last station chosen, Cocina moves to the
   // kitchen once; after that the person's own station choice stands.
   const kitchenId = stations.find((s) => s.kind === 'kitchen')?.id;
-  const moved = useRef(false);
+  const toKitchen = useRef(false);
   useEffect(() => {
-    if (moved.current || station === undefined) return;
-    moved.current = true;
+    if (toKitchen.current || station === undefined) return;
+    toKitchen.current = true;
     if (lateOnly && station.kind !== 'kitchen' && kitchenId !== undefined) setPicked(kitchenId);
   }, [lateOnly, station, kitchenId]);
 
@@ -465,6 +499,80 @@ export function CocinaScreen() {
     }
   }
 
+  // #1811: a long press on a dish opens "Pasar a…" under it; a dish done here is not moved, and
+  // the screen says so (the cook takes the "hecho" back first).
+  function askMove(ticket: KitchenTicketView, line: KitchenLineView) {
+    const done = toggled.get(dishKey(ticket, line))?.done ?? line.done;
+    if (done || !line.movable) {
+      setMoving(null);
+      setError(done ? K.moveDone : null);
+      return;
+    }
+    if (stations.length < 2) {
+      setError(K.moveNoStation);
+      return;
+    }
+    setError(null);
+    setMoving({ ticketKey: ticket.key, lineId: line.id });
+  }
+
+  // #1811: one tap on the other station moves the dish there at once (a new fact, `kitchen_moved`);
+  // the toast keeps "Deshacer" for UNDO_MS and the other station's paper prints once it is over.
+  async function move(
+    ticket: KitchenTicketView,
+    line: KitchenLineView,
+    to: { id: string; name: string },
+  ) {
+    setMoving(null);
+    setError(null);
+    if (commands === null) return;
+    try {
+      const { eventId } = await commands.moveKitchenDish(ticket.orderId, line.id, to.id);
+      if (eventId === null) return;
+      settleMove();
+      const dish: MovedDish = {
+        orderId: ticket.orderId,
+        lineId: line.id,
+        eventId,
+        // Back to the station the ticket names, or this screen's when it stands in for one this
+        // tablet does not have (a move must name a station the tablet knows).
+        fromStationId: stations.some((s) => s.id === ticket.stationId)
+          ? ticket.stationId
+          : (station?.id ?? ticket.stationId),
+        toName: to.name,
+        text: K.moved(line.name, to.name),
+      };
+      const timer = window.setTimeout(() => {
+        settleMove();
+        setMoved((shown) => (shown?.eventId === eventId ? null : shown));
+      }, UNDO_MS);
+      movedRef.current = { dish, timer };
+      setMoved(dish);
+    } catch (failure) {
+      const code = (failure as { code?: unknown } | null)?.code;
+      setError(code === 'dish_ready' ? K.moveDone : K.moveFailed);
+    }
+  }
+
+  // #1811: "Deshacer" moves the dish back where it was (a new fact too); nothing was printed yet.
+  async function undoMove() {
+    const waiting = movedRef.current;
+    if (waiting === null) return;
+    window.clearTimeout(waiting.timer);
+    movedRef.current = null;
+    setMoved(null);
+    const { dish } = waiting;
+    try {
+      if (commands === null) throw new Error('no order commands');
+      await commands.moveKitchenDish(dish.orderId, dish.lineId, dish.fromStationId);
+    } catch (failure) {
+      // The move stands: say why (marked done over there meanwhile) and print it there.
+      const code = (failure as { code?: unknown } | null)?.code;
+      setError(code === 'dish_ready' ? K.moveUndoDone(dish.toName) : K.moveUndoFailed);
+      printMoved(dish);
+    }
+  }
+
   /** Ends a ticket's "Deshacer" here and hands back its "Listo" (null: none was showing). */
   function endUndo(key: string): Held | null {
     const timer = timers.current.get(key);
@@ -569,7 +677,22 @@ export function CocinaScreen() {
             <span>{recalled}</span>
           </p>
         )}
-        {recalled === null && pill !== undefined && (
+        {/* #1811: a move's "Deshacer" is the one pill while it lasts (one at a time). */}
+        {recalled === null && moved !== null && (
+          <p className="cocina-undo" role="status" data-testid="cocina-moved">
+            <span>{moved.text}</span>
+            <button
+              type="button"
+              className="cocina-undo-button"
+              onClick={() => {
+                void undoMove();
+              }}
+            >
+              {K.undo}
+            </button>
+          </p>
+        )}
+        {recalled === null && moved === null && pill !== undefined && (
           <p key={pill.ticket.key} className="cocina-undo" role="status">
             <span>
               {allVoided(pill.ticket.lines) ? K.dismissDone(pill.title) : K.readyDone(pill.title)}
@@ -664,6 +787,18 @@ export function CocinaScreen() {
                 nameOf={(staffId) => names.get(staffId) ?? K.someone}
                 canVouch={pos !== null}
                 checking={checking.has(checkKey(ticket))}
+                // Never this screen's own station, which also stands in for one it lacks.
+                others={stations.filter((s) => s.id !== ticket.stationId && s.id !== station.id)}
+                moving={moving?.ticketKey === ticket.key ? moving.lineId : null}
+                onMoveAsk={(line) => {
+                  askMove(ticket, line);
+                }}
+                onMove={(line, to) => {
+                  void move(ticket, line, to);
+                }}
+                onMoveCancel={() => {
+                  setMoving(null);
+                }}
                 noteNew={unseenNote(ticket, noteSeen)}
                 onNoteSeen={() => {
                   seeNote(ticket);

@@ -3,6 +3,7 @@ import {
   KITCHEN_HOURS,
   KITCHEN_SLOW_MIN,
   minutesSince,
+  moveStationOf,
   readyIdsOf,
   replacementsAt,
   stationOf,
@@ -10,7 +11,7 @@ import {
 import { partKey, partOf } from '../../../local/comboParts';
 import { remadeLine } from '../../../local/corteRemakes';
 import { ticketLines } from '../../../local/firstSends';
-import { readyLineIds, readyPartKeys, readyRemakeIds } from '../../../local/kitchenRecall';
+import { movesOf, readyLineIds, readyPartKeys, readyRemakeIds } from '../../../local/kitchenRecall';
 import { liveLineIds } from '../../../local/orderDocs';
 import { type Replacements, servedRemakeIds } from '../../../local/remakeReplaces';
 import { heldFromKitchen } from '../../../local/pickup';
@@ -209,6 +210,7 @@ function waitingTickets(
       return heads.length > 0 && heads.every((remakeId) => readyRemakes.has(remakeId));
     };
     const served = namedIds(order, 'served');
+    const moves = movesOf(order, kitchen ?? NOBODY);
     // #1605: this tablet's own "Lista para servir" not saved yet serves the REHACERs it names (by
     // remake id: a Rehacer made after that tap is not served by it).
     const remade = remadeDishes(order, stations, since, replaced, chained).filter(
@@ -224,7 +226,13 @@ function waitingTickets(
       // TODO: #1545 a station's own "uses its Cocina screen" setting, in place of its kind.
       const station = stationOf(event, stations);
       if (station !== null && stations.find((s) => s.id === station)?.kind !== 'kitchen') continue;
-      const ids = drawn.get(event.id) ?? [];
+      // #1811: a dish "Pasar a…" moved to another station is no longer this ticket's.
+      // TODO: #1819 a dish moved to a kitchen station (from a bar or another kitchen) holds the
+      // tile up there too, and gets #1916's "Listo para llevar" once done there.
+      const ids = (drawn.get(event.id) ?? []).filter((id) => {
+        const move = moves.get(id);
+        return move === undefined || moveStationOf(move, stations) === station;
+      });
       if (ids.length === 0) continue;
       const keyOf = (id: string): string => {
         const line = byId.get(id);
