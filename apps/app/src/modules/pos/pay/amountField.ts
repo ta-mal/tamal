@@ -8,6 +8,7 @@ const T = S.pos.pay;
  * #2349 (waiter loop r178): "Monto a cobrar" comes filled with what is owed, so a tap selects it
  * all, as "Otro monto" does, and the amount typed replaces it (50, never 5080.00).
  */
+// TODO: #2353 keep the selection after the finger lifts in WebKit (iPad); announce the reason.
 export function selectOnFocus(event: { currentTarget: { select(): void } }): void {
   event.currentTarget.select();
 }
