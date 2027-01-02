@@ -90,6 +90,7 @@ import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
 import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
 import { usePayAsk } from './usePayAsk';
+import { ChangeMethodSheet } from './ChangeMethodSheet';
 import { ClosedBill } from './ClosedBill';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
@@ -262,6 +263,8 @@ export function OrderScreen({
   // #1679: "Devolver un platillo" open on a closed account
   const [refundingDish, setRefundingDish] = useState(false);
   const [refundingWhole, setRefundingWhole] = useState(false);
+  // #1829: the closed account's payment whose method is being changed
+  const [changingMethod, setChangingMethod] = useState<Payment | null>(null);
   // #1810: "Corregir cambio" open on a cash payment of a closed account
   const [fixingChange, setFixingChange] = useState<Payment | null>(null);
   const [transferring, setTransferring] = useState(false);
@@ -833,6 +836,7 @@ export function OrderScreen({
       reopening ||
       refundingDish ||
       refundingWhole ||
+      changingMethod !== null ||
       fixingChange !== null ||
       transferring ||
       naming ||
@@ -1435,6 +1439,7 @@ export function OrderScreen({
                         setRefundingWhole(true);
                       },
                       onFixChange: setFixingChange,
+                      onChangeMethod: setChangingMethod,
                     })}
                 onReopen={() => {
                   setReopening(true);
@@ -1469,6 +1474,21 @@ export function OrderScreen({
             onConfirm={async (input) => {
               if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
               await commands.refundDish(order.id, input);
+            }}
+          />
+        )}
+        {changingMethod !== null && order !== null && pos !== null && (
+          <ChangeMethodSheet
+            order={order}
+            payment={changingMethod}
+            authority={pos.authority}
+            names={voidInfo.names}
+            onClose={() => {
+              setChangingMethod(null);
+            }}
+            onConfirm={async (input) => {
+              if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
+              await commands.changePaymentMethod(order.id, changingMethod.id, input);
             }}
           />
         )}
