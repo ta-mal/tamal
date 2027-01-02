@@ -129,8 +129,9 @@
 .cocina-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  /* TM-2254: a card is as tall as its own dishes, not as its row's tallest ticket. */
-  align-items: start;
+  /* TM-2122 wins over a per-card height: the cards of a row share its height, so each "Listo" sits
+     at the row's bottom whatever the ticket in that slot holds, and the next "Listo" is under the
+     thumb after a tap. A row of one-dish tickets is still short (TM-2254). */
   gap: 12px;
   margin: 0;
   /* TM-2122: the bottom ticket's "Listo" can be scrolled above the floating pill. */
