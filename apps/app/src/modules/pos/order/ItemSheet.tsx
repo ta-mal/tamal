@@ -1,6 +1,6 @@
 import type { Discount, LineAllergy, MenuItem, OrderLine } from '@tamal/api-client';
 import { MONEY_LIMITS } from '@tamal/money';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { chargesTheSame, OPEN_PRICE_FLOOR, PosError, weightQty } from '../../../local/orderDocs';
 import type { Authority } from '../../../pin/authority';
 import type { PinKeys } from '../../../pin/pinCrypto';
@@ -214,7 +214,6 @@ function ItemForm({
   const [asking, setAsking] = useState(false);
   // TM-2117 (proposed): the PIN pad of the manager who allows the discount again at a new price.
   const [askingDiscount, setAskingDiscount] = useState(false);
-  const discountPad = useRef<HTMLDivElement>(null);
   const groupRefs = useRef(new Map<string, HTMLDivElement>());
   const weightRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
@@ -306,9 +305,14 @@ function ItemForm({
   const needsDiscountPin =
     discountMoves && discountProblem === null && !canDiscount && !needsManager;
   const showDiscountPad = needsDiscountPin && askingDiscount && approvers !== null;
-  useEffect(() => {
-    if (showDiscountPad) discountPad.current?.scrollIntoView({ block: 'nearest' });
-  }, [showDiscountPad]);
+  // TM-2327: while a manager's pad is open its PIN finishes the sheet, so the save button, which
+  // would only say "Pedir PIN de gerente" again, goes away: a tap on the pad's last row can never
+  // land on it (the pad scrolls itself into view). It stays when it points at something missing.
+  const padAlone =
+    ((needsManager && asking) || showDiscountPad) &&
+    pending.length === 0 &&
+    !needsOtherNote(allergy, note) &&
+    !held;
 
   const submit = () => {
     const [first] = pending;
@@ -405,33 +409,35 @@ function ItemForm({
               {S.pos.item.remove}
             </button>
           )}
-          <button
-            type="submit"
-            form={formId}
-            className="btn btn-primary btn-pos pos-submit"
-            aria-disabled={pending.length > 0}
-          >
-            {pending.length > 0 ? (
-              S.pos.menu.choose(pending.map((rule) => rule.group.name))
-            ) : needsOtherNote(allergy, note) ? (
-              <span>{S.pos.allergy.writeOther}</span>
-            ) : held ? (
-              <span>{S.pos.item.noteFull}</span>
-            ) : needsManager || needsDiscountPin ? (
-              <span>{S.pos.item.askManager}</span>
-            ) : (
-              <>
-                <span>{editing === undefined ? S.pos.item.add : S.pos.item.save}</span>
-                {estimate !== null && (
-                  <span>
-                    {varies
-                      ? S.pos.item.estimate(formatCentavos(estimate))
-                      : formatCentavos(estimate)}
-                  </span>
-                )}
-              </>
-            )}
-          </button>
+          {!padAlone && (
+            <button
+              type="submit"
+              form={formId}
+              className="btn btn-primary btn-pos pos-submit"
+              aria-disabled={pending.length > 0}
+            >
+              {pending.length > 0 ? (
+                S.pos.menu.choose(pending.map((rule) => rule.group.name))
+              ) : needsOtherNote(allergy, note) ? (
+                <span>{S.pos.allergy.writeOther}</span>
+              ) : held ? (
+                <span>{S.pos.item.noteFull}</span>
+              ) : needsManager || needsDiscountPin ? (
+                <span>{S.pos.item.askManager}</span>
+              ) : (
+                <>
+                  <span>{editing === undefined ? S.pos.item.add : S.pos.item.save}</span>
+                  {estimate !== null && (
+                    <span>
+                      {varies
+                        ? S.pos.item.estimate(formatCentavos(estimate))
+                        : formatCentavos(estimate)}
+                    </span>
+                  )}
+                </>
+              )}
+            </button>
+          )}
         </>
       }
     >
@@ -738,7 +744,7 @@ function ItemForm({
         </div>
         {showDiscountPad && (
           // TM-2117: one PIN keeps the discount on the new price; Cancelar leaves the dish as it was.
-          <div ref={discountPad} data-testid="item-discount-pin">
+          <div data-testid="item-discount-pin">
             <PriceApproval
               authority={approvers}
               typePin={S.pos.item.discountTypePin}
