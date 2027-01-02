@@ -294,7 +294,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   );
   // TM-2312: one whose role or powers a manager changed in Personal is signed out the same way at
   // the next sync, keeping their place: their PIN then opens the new role's screens. The server
-  // already judges what they send by their role when it arrives.
+  // judges each push by the roles held when it arrives (#2316: earlier facts are judged again).
   const powersChanged = person !== null && accessChanged(staff, person.who);
   useEffect(() => {
     if (powersChanged) homeLock(S.lock.accessChanged, true);
@@ -307,7 +307,10 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   }, []);
 
   const enter = useCallback(
-    (who: PosStaff, session: PinSession) => {
+    (picked: PosStaff, session: PinSession) => {
+      // TM-2312: their entry in the list now, so a role changed while the PIN pad was open
+      // starts the session with the new role, not the copy taken when their name was picked.
+      const who = staff?.find((p) => p.id === picked.id) ?? picked;
       if (who.id !== returning) dropHeld();
       setReturning(null);
       const tokens = new StaffTokens((s) => api.call('startPinSession', { body: s }), session);
@@ -317,7 +320,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         setPerson({ who, tokens });
       });
     },
-    [api, returning],
+    [api, returning, staff],
   );
 
   switch (view.k) {

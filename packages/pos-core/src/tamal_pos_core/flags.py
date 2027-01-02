@@ -469,6 +469,8 @@ def state_flags_of_order(
     if ctx.staff is not None:
         if not _known(order_staff(order), ctx.staff):
             flags.add(SyncFlag.unknown_staff)
+        # TODO: #2316 judge each fact once, when it first arrives: today a later role change
+        # adds or clears this hold on facts that came earlier.
         if not _order_has_permissions(order, ctx.staff, auto, unvouched):
             flags.add(SyncFlag.permission_missing)
     return flags

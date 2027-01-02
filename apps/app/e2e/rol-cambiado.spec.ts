@@ -40,9 +40,8 @@ test('Rene is demoted from manager to waiter while signed in: the next sync sign
       data: { role: 'waiter', version: rene.version },
     });
     expect(changed.status()).toBe(200);
-    const changedAt = Date.now();
+    // within one sync cycle, with room for a slow runner
     await expect(page.getByText(NOTICE)).toBeVisible({ timeout: 15_000 });
-    expect(Date.now() - changedAt).toBeLessThan(15_000);
     await expect(navigation(page)).toHaveCount(0);
 
     // His place is kept: his name is picked, one PIN and he is back, now with a waiter's tabs.

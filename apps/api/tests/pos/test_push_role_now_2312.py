@@ -1,10 +1,11 @@
-"""TM-2312 (waiter loop r164): the real push judges what a person sends by the role the database
-gives them when the push arrives (`app.pos_push_context` reads `staff.pos_role` at that moment),
-never by anything the tablet says about them: the pushed documents carry no role, and the PIN
-session stands for who typed the PIN, not for what they may do. A manager demoted to waiter while
-signed in gives a discount alone: stored and flagged `permission_missing`. A waiter moved to the
-kitchen rings a dish: the same. The PIN token's holder is read again on every call as well
-(`pin_tokens._find` selects `s.pos_role`)."""
+"""TM-2312 (waiter loop r164): the real push's checks hold the role `app.pos_push_context` gives
+each person for that push, and nothing the tablet says about them (the pushed documents carry no
+role). The SQL reads `staff.pos_role` when the push arrives
+(`20261229050000_pos_push_context_joined_tables.sql`); this test, with no database, stands in
+for its rows as they read after a demotion and checks what the push then makes of them: a
+manager demoted to waiter who gives a discount alone is flagged `permission_missing`, and so is
+a waiter moved to the kitchen who rings a dish. The PIN token's holder is read again on every
+call as well (`pin_tokens._find` selects `s.pos_role`)."""
 
 import datetime as dt
 from decimal import Decimal
