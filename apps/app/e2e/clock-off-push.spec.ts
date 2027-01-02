@@ -1,5 +1,6 @@
 import { expect, type Page, test } from './base';
 import { enter, pairByLink } from './helpers';
+import { serverClockHeardOnPairing } from './server-clock-follows';
 import { navigation } from './shell-helpers';
 
 /**
@@ -58,9 +59,12 @@ for (const hours of [-30, 30]) {
   }) => {
     const results = pushResults(page);
     await page.clock.install();
+    const heard = serverClockHeardOnPairing(page);
     await pairByLink(page);
     // Beto types his PIN on a right clock (a PIN session's token is asked within minutes of the
     // PIN, on the server's clock: #1776's follow-up); then the tablet's clock is a day off.
+    // TM-2153: a right clock the tablet has measured, else the jump locks it for a new PIN.
+    await heard;
     await enter(page, 'Beto', '2222');
     await page.clock.setSystemTime(new Date(Date.now() + hours * HOUR));
     await navigation(page).getByRole('button', { name: 'Caja' }).click();

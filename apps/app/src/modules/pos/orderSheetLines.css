@@ -19,8 +19,8 @@
   }
   /* "Enviado 09:06" under every line repeats the round's head ("Ronda de 09:06"): a word for a
      screen reader, no row of its own. A line that says whose it is (#1935, a round of two people)
-     stays in view. */
-  .pos-ticket.is-open .pos-tline:not(.is-voided) .pos-sent-mark:not(.has-who) {
+     stays in view, and so does one the kitchen moved to another station (#1811, "· En Barra"). */
+  .pos-ticket.is-open .pos-tline:not(.is-voided) .pos-sent-mark:not(.has-who):not(.has-moved) {
     position: absolute;
     width: 1px;
     height: 1px;

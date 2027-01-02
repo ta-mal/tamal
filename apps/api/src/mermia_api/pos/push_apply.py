@@ -426,6 +426,8 @@ def _merge_and_write(
         table_cash_staff=known.table_cash_staff,
         former_staff=known.former_staff,
         table_ids=known.table_ids,
+        # #1811: a dish moved to a station that is not one of the location's (archived count)
+        station_ids=known.station_ids,
         # TM-1830: an order opened on a table another open bill took in is `sync_conflict`
         joined_tables=known.joined_tables,
         # #1496: a receipt of cash another stored receipt received is `duplicate_hand_in`;

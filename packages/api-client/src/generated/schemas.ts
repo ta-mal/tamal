@@ -1234,6 +1234,31 @@ export interface Device {
 }
 
 /**
+ * TM-2153: a tablet whose clock was off at its latest push (`GET
+ * /v1/locations/{id}/device-clocks`). A manager is told, so the tablet is fixed.
+ */
+export interface DeviceClock {
+  /**
+   * The device's clock less the server's at its latest push, in milliseconds: positive = ahead, negative = behind.
+   * @minimum -10000000000000
+   * @maximum 10000000000000
+   */
+  ahead_ms: number;
+  device_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  device_name: string;
+  /** The server's clock at that push. */
+  seen_at: string;
+  /** The person of the device's latest PIN session the server holds (the latest by when the server received it); null: it holds none. */
+  staff_id: string | null;
+  /** That person's display name, so a manager on a PIN session (who may not list the staff) reads "La tablet de Ana"; null with `staff_id`. */
+  staff_name: string | null;
+}
+
+/**
  * `PATCH /v1/devices/{id}` (v0.25.0, #325, proposed): the only thing a manager changes about
  * a device is its name; the name is cosmetic, so the last write wins.
  */
@@ -2783,7 +2808,8 @@ export type OrderEventKind =
   | 'kitchen_fired'
   | 'change_corrected'
   | 'table_allergy'
-  | 'picked_up';
+  | 'picked_up'
+  | 'kitchen_moved';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -4731,6 +4757,8 @@ export interface ShiftReport {
   orders_cancelled: number;
   orders_closed: number;
   orders_reopened: number;
+  /** Since TM-2278 (proposed, recommended default "salida-aviso", Retiro's rule above): the Salidas (`cash_out` movements of this shift) the corte marks, by id in their text order: on a corte whose `expected_cash` is below 0, each one whose amount, less what its corrections gave back, is at least how far it is below 0 (the drawer would not be below 0 without it), whatever its flags. Empty while `expected_cash` is 0 or more. A Salida of more than the drawer held is stored, never refused; the corte marks it under its line. Read from the documents alone, so any order of arrival ends the same. */
+  over_drawer_cash_outs?: string[];
   /**
    * Since TM-2168 (proposed; #1991): the shift's closed bills that still owe (`OwingOrder`), by `closed_at` then id. Printed "Cuentas cerradas con saldo". At most 50, the biggest `due` kept, listed in order; `owing_orders_count` counts every one.
    * @maxItems 50
