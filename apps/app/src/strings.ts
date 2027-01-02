@@ -757,6 +757,11 @@ export const S = {
       // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
       // owes is marked on its card, so a manager on Mesas sees it without opening it.
       closedDue: (amount: string) => `Falta cobrar ${amount}`,
+      // DECISION (proposed, recommended default, TM-2342, blind loop r175): a bill a guest left
+      // without paying says so on its card and on the closed bill, in the warning style; the
+      // manager's first name only when the tablet knows it.
+      closedWalkout: (amount: string, who: string | null) =>
+        `Se fue sin pagar · ${amount} sin cobrar${who === null ? '' : ` · autorizó ${who}`}`,
       // DECISION (proposed, 2026-12-14, #727): a copy of a closed check's receipt from that list,
       // for people who can take payments. It never opens the cash drawer.
       reprint: 'Reimprimir recibo',

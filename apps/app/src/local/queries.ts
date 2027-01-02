@@ -19,7 +19,7 @@ import { OFF_MENU_PIN_ABOVE } from './orderDocs';
 import { readTopSellersOfDay } from './topSellers';
 import { awaitingPickup, handedOutAtMs } from './handedOut';
 import { stampNow } from './serverClock';
-import { walkoutAmount } from './walkout';
+import { standingWalkout, walkoutAmount } from './walkout';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
 
@@ -240,6 +240,8 @@ export interface ClosedCheck {
   handed_out_at: string | null;
   /** `due` is what a closed bill still owes (#1988, "Falta cobrar"); 0 when nothing is. */
   totals: { total: number; due: number };
+  /** TM-2342: the walkout that stands on this bill (what was let go, and the manager's staff id), or null. */
+  walkout: { amount: number; by: string | null } | null;
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -250,6 +252,14 @@ function owedOf(due: unknown, walkoutDoc: unknown): number {
   const owed = Number(due ?? 0);
   if (typeof walkoutDoc !== 'string') return owed;
   return Math.max(0, owed - walkoutAmount(JSON.parse(walkoutDoc) as Order));
+}
+
+/** TM-2342: the standing walkout of a bill read whole (`walkout_doc`), for its card. */
+function walkoutOfDoc(walkoutDoc: unknown): ClosedCheck['walkout'] {
+  if (typeof walkoutDoc !== 'string') return null;
+  const order = JSON.parse(walkoutDoc) as Order;
+  const amount = walkoutAmount(order);
+  return amount > 0 ? { amount, by: standingWalkout(order)?.authorized_by ?? null } : null;
 }
 
 /**
@@ -331,6 +341,7 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Clos
           closed_at: text(row.closed_at),
           handed_out_at: out === null ? null : new Date(out).toISOString(),
           totals: { total: Number(row.total ?? 0), due: owedOf(row.due, row.walkout_doc) },
+          walkout: walkoutOfDoc(row.walkout_doc),
         };
       })
       .filter((check) => Date.parse(check.closed_at) >= since)
