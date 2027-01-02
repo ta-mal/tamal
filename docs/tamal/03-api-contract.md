@@ -2674,6 +2674,14 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      gone, is never sent to a station and is never printed on a bill. A line with a discount
      (TM-2117) keeps it as it was when the dish, count and gross stay the same; at another
      price it gets the discount again, with a manager's proof for the new line (section 5.7).
+     Since TM-2129 and #2135 (proposed, recommended default) the device does the same by
+     itself when the menu it holds changes the price, the name or the short name of a dish: a
+     line it made that nobody sent gets a new version from the menu as it is now, after a pull
+     and again at Enviar, so the push carries the menu's price and raises no `price_changed`;
+     two unsent lines that become the same dish become one. A sent line never changes. A
+     version the device rang at the old price before it learnt the change is still a line the
+     server did not have: it is stored as sent and held `price_changed` (section 5.2). A line
+     with a discount is left as it is (its proof is for that line's id).
    - **of a line a station received**: void it, which needs the permission, and add another
      without `replaces_line_id`. Since #1831 (proposed) a change of only the options
      of such a line ("Cambiar extras") is the void and the new line of section 5.21: it needs
@@ -4686,7 +4694,7 @@ whoever only shows text.
 
 | `kind` | When (#212) | Keys |
 |---|---|---|
-| `low_stock` | The stock is under the ingredient's minimum at that location (never at it) | `name`, `base_unit`, `on_hand`, `min_qty`, `suggested_qty` (up to the maximum, else to the minimum) |
+| `low_stock` | The stock is under the ingredient's minimum at that location (never at it) | `name`, `base_unit`, `on_hand`, `min_qty`, `suggested_qty` (up to the maximum, else to the minimum), `dishes` (TM-2289, optional: `menu_item_id`, `name`; the active dishes that use it, also through a preparation, by name; names only, no cost; an app treats a missing list as none) |
 | `price_increase` | The cost rose 20 % or more against the one before it. No location. It lasts until the cost is less than 20 % over `old_unit_price` | `name`, `base_unit`, `since` (the day the rise began), `old_unit_price`, `new_unit_price`, `change_pct`, `affected_menu_item_ids`, `dishes` (`menu_item_id`, `name`; the active dishes that use it, also through a preparation, by name) |
 | `inventory_variance` | A closed count has shortages over the tolerance worth money, of ingredients not counted again there since (counting the salt does not end the alert of the beef) | `count_id`, `closed_at`, `difference_value`, `over_tolerance_value` (as the variance route), `missing_value` (the "Faltó" of Conteos, less what was counted again or archived), `missing` (`ingredient_id`, `name`, `value`; the biggest first) |
 | `margin_breach` | A dish is over its effective food cost target at that location, as `GET /v1/costing/dishes` says it today | `name`, `food_cost_pct`, `target_food_cost_pct`, `suggested_price` (null when no price reaches it) |

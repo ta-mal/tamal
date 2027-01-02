@@ -728,7 +728,8 @@ function lineOf(
 
 const counts = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
 
-function sameThing(a: OrderLine, b: OrderLine): boolean {
+/** Two lines that are the very same dish (a tap joins them); TM-2129 joins repriced ones too. */
+export function sameThing(a: OrderLine, b: OrderLine): boolean {
   const mine = a.modifiers ?? [];
   const theirs = b.modifiers ?? [];
   return (

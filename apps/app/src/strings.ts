@@ -953,6 +953,10 @@ export const S = {
       // DECISION (proposed, 2026-12-21, #1284): the arrow at the right of the tabs when some
       // are cut off.
       moreCategories: 'Ver más categorías',
+      // DECISION (proposed, recommended default, 2026-12-29, TM-2211): a mirror arrow on the left,
+      // and a "Todas" chip at the end of a scrolling row that opens a sheet of every category.
+      earlierCategories: 'Ver categorías anteriores',
+      allCategories: 'Todas',
       topSellers: 'Lo más pedido',
       results: (n: number) => (n === 1 ? '1 resultado' : `${n} resultados`),
       // DECISION (proposed, recommended default (waiter loop r112), 2026-12-29, TM-2090): the
@@ -1197,6 +1201,14 @@ export const S = {
       emptyBody: 'Toca un platillo del menú para agregarlo.',
       pieces: (n: number) => (n === 1 ? '1 artículo' : `${n} artículos`),
       added: (qty: number, name: string) => `${qty} × ${name} en el pedido`,
+      // DECISION (proposed, recommended default, waiter loop r123, 2026-12-29, TM-2129): a dish
+      // whose price changed while lines of it were unsent; one sentence per dish.
+      priceUpdated: (name: string, price: number, lines: number) =>
+        `${name} ahora cuesta ${formatCentavos(price)}. ${
+          lines === 1
+            ? 'Se actualizó 1 línea sin enviar.'
+            : `Se actualizaron ${String(lines)} líneas sin enviar.`
+        }`,
       // #1737: after a split by dish, the check the dish went on ("en la Cuenta 2").
       addedIn: (qty: number, name: string, where: string) => `${qty} × ${name} ${where}`,
       // DECISION (proposed, recommended default, blind loop r159, TM-2295, design 08 section
