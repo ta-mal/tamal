@@ -46,6 +46,9 @@ def test_the_vectors_carry_both_and_the_rows_sum_to_the_owed_tips() -> None:
     assert len(rows) == 2  # Pedro's card tip and Ana's cash tip at the register
     assert sum(r["amount"] for r in rows) == owed["tips_owed_to_waiters"]
     assert [r["amount"] for r in rows] == sorted((r["amount"] for r in rows), reverse=True)
+    # a tip paid and then reversed: its payout is taken off as outside this corte's tips
+    spei = cases["drawer_tips_not_cash"]
+    assert 0 < spei["tips_paid_outside"] <= spei["tips_paid_to_waiters"]
 
 
 def test_the_openapi_file_carries_them() -> None:
@@ -53,4 +56,5 @@ def test_the_openapi_file_carries_them() -> None:
     props = schemas["ShiftReport"]["properties"]
     assert props["tips_owed_by_waiter"]["type"] == "array"
     assert props["tips_kept_by_waiters"]["type"] == "integer"
+    assert props["tips_paid_outside"]["type"] == "integer"
     assert set(schemas["WaiterTipsOwed"]["required"]) == {"staff_id", "amount"}

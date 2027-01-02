@@ -49,7 +49,7 @@ import {
 } from './shiftRules';
 import { afterClose, keptAfterClose, omittedOf, paidIntoClosed, strayPayments } from './shiftLists';
 import { heldOrders, heldShifts } from './shiftStore';
-import { owedRows, paidThenReversed, tipsOwedByWaiter } from './tipPayout';
+import { owedRows, paidThenReversed, tipsOwedByWaiter, tipsPaidOf } from './tipPayout';
 
 /** The most waiters `tips_owed_by_waiter` lists (`SHIFT_REPORT_LIST_MAX`). */
 const OWED_ROWS_MAX = 50;
@@ -197,6 +197,18 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
       : new Map<string, Centavos[]>();
   const owed = owedRows(owedBy, OWED_ROWS_MAX);
   for (const r of owed.rows) people.add(r.staff_id);
+  // TM-2298 (skeptic review round 1): what this drawer's payouts paid beyond the tips of its
+  // money (another shift's, or reversed before this close), taken off under the tips. The
+  // server's `paid_outside`.
+  const paidBy = tipsPaidOf([...input.movements, ...(input.tipPayouts ?? [])], undefined, ours);
+  const payoutsHere = new Map(
+    movements.filter((m) => m.kind === 'tip_payout').map((m) => [m.id, BigInt(m.amount)]),
+  );
+  const paidInMoney = payments
+    .filter((p) => payoutsHere.has(paidBy.get(p.id) ?? ''))
+    .reduce((sum, p) => sum + BigInt(p.tip ?? 0), 0n);
+  const paidHere = [...payoutsHere.values()].reduce((sum, a) => sum + a, 0n);
+  const paidOutside = paidHere > paidInMoney ? paidHere - paidInMoney : 0n;
   // #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills
   const refunds = dishRefundsOf(shift, ours, known, weekdays);
   // #1689 (proposed): a flagged row (`over`, `unverified`) is listed before any clean one, so
@@ -300,6 +312,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     tips_owed_by_waiter_omitted: owed.omitted,
     // TM-2298 (proposed): the cash tips waiters took at the table and keep (the hand-ins')
     tips_kept_by_waiters: cappedSum(payments.filter(atTable).map((p) => p.tip ?? ZERO)),
+    tips_paid_outside: cappedSum([Number(paidOutside) as Centavos]),
     tips_paid_reversed: cappedSum(unearned.map((r) => r.tip)),
     tips_paid_reversed_items: unearnedKept,
     tips_paid_reversed_omitted: unearned.length - unearnedKept.length,

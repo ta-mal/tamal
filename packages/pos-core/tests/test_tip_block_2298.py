@@ -20,7 +20,7 @@ Ana (id 15) gets a table by a hand-over.
 
 from uuid import UUID
 
-from pos_documents import CASHIER, MANAGER, WAITER, shift
+from pos_documents import CASHIER, MANAGER, WAITER, edit, reversal, shift
 from shift_vectors_drawer_tips import ANA, S1, _closed, _handed_to_ana, _pay, _payout
 
 from tamal_contracts import pos as p
@@ -131,6 +131,44 @@ def test_where_waiters_do_not_collect_nothing_is_owed_and_nobody_is_named() -> N
     assert report.tips_owed_by_waiter == []
     # the cash tip taken at the table is still in the waiter's hand
     assert report.tips_kept_by_waiters == 1700
+
+
+def _adds_up_with_outside(report: p.ShiftReport) -> bool:
+    paid, owed = report.tips_paid_to_waiters, report.tips_owed_to_waiters
+    kept, outside = report.tips_kept_by_waiters, report.tips_paid_outside
+    return report.tips == kept + paid + owed - outside
+
+
+def test_a_payout_of_another_shift_is_taken_off_as_outside() -> None:
+    """Skeptic review round 1: Recibir in the next shift pays the first shift's card tip. The
+    second corte has no tips of its own; its payout is "Fuera de este corte", not "Otras"."""
+    orders = _r160()
+    payout = _payout(1, WAITER, 2550, [orders[0].payments[0].id], into=OTHER.id)
+    later = shift_report(
+        OTHER, orders, [payout], location_name="Centro", names={}, shifts=[OPEN, OTHER],
+        waiters_collect=True,
+    )  # fmt: skip
+    assert (later.tips, later.tips_paid_to_waiters, later.tips_paid_outside) == (0, 2550, 2550)
+    assert _adds_up_with_outside(later)
+    # the first corte: the tip is no longer owed, and no payout of its own drawer paid it
+    first = _corte(orders, [payout])
+    assert (first.tips_paid_to_waiters, first.tips_owed_to_waiters) == (0, 0)
+    assert first.tips_paid_outside == 0
+
+
+def test_a_tip_paid_then_reversed_before_the_close_is_outside() -> None:
+    """Skeptic review round 1: the card payment is reversed after its tip was paid out, before the
+    close: its tip leaves `tips`, the payout stays in Pagadas, and the difference is outside."""
+    orders = _r160()
+    card = orders[0].payments[0]
+    payout = _payout(1, WAITER, 2550, [card.id])
+    gone = card.model_copy(update={"reversal": reversal(70)})
+    reversed_doc = edit(orders[0], 70, payments=[gone])
+    report = _corte([reversed_doc, orders[1]], [payout])
+    assert (report.tips, report.tips_paid_to_waiters) == (1700, 2550)
+    assert report.tips_paid_outside == 2550
+    assert report.tips_paid_reversed == 2550
+    assert _adds_up_with_outside(report)
 
 
 def test_a_counter_sale_tip_stays_in_the_drawer_outside_the_three_lines() -> None:

@@ -240,8 +240,10 @@ export const paper = {
     // Each label fits a 32-column row; its note goes on the line under it.
     tipsKeptByWaiters: 'Propina en efectivo',
     tipsKeptByWaitersNote: '(se la quedó el mesero)',
+    tipsPaidOutside: 'Fuera de este corte',
+    tipsPaidOutsideNote: '(otro turno o revertidas)',
     tipsOther: 'Otras',
-    tipsOtherNote: '(caja u otro turno)',
+    tipsOtherNote: '(en caja o pagó otra caja)',
     // DECISION (proposed, recommended default "pagada-sin-ganar", 2026-12-26, #1592): tips paid
     // to waiters whose payment was refunded or reversed since; the manager decides.
     tipsPaidReversed: 'Pagadas y revertidas',

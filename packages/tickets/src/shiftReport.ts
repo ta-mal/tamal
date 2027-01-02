@@ -127,9 +127,10 @@ function remakeBlocks(report: ShiftReport): TicketBlock[] {
  * reads honestly); none on a corte with neither (or from before v0.133.0).
  */
 // TM-2298 (proposed, recommended default (blind loop r160)): first the cash tips the waiters kept,
-// so the lines under "Propinas" add up; what is left of the total prints as "Otras" (a counter
-// sale's cash tip stays in the drawer; a payout may pay another shift's tips), never on a report
-// from before TM-2298 (it has no kept line, so its rest would be made up).
+// so the lines under "Propinas" add up: what the payouts paid of tips not in this corte is taken
+// off ("Fuera de este corte"), and what is left of the total prints as "Otras" (a counter sale's
+// cash tip stays in the drawer; another drawer paid a tip of this one), never on a report from
+// before TM-2298 (it has no kept line, so its rest would be made up).
 function waiterTipBlocks(report: ShiftReport): TicketBlock[] {
   const paid = report.tips_paid_to_waiters ?? centavos(0);
   const owed = report.tips_owed_to_waiters ?? centavos(0);
@@ -146,8 +147,17 @@ function waiterTipBlocks(report: ShiftReport): TicketBlock[] {
     row(`   ${paper.shift.tipsPaidToWaiters}`, formatCentavos(paid)),
     row(`   ${paper.shift.tipsOwedToWaiters}`, formatCentavos(owed)),
   );
-  // one subtraction of whole centavos, each bounded by the money cap: no rounding
-  const rest = Number(report.tips) - Number(kept ?? 0) - Number(paid) - Number(owed);
+  // skeptic review round 1: what the payouts paid of tips not in this corte (another shift's, or
+  // reversed before the close) is taken off on its own line, never folded into "Otras"
+  const outside = Number(report.tips_paid_outside ?? 0);
+  if (kept !== undefined && outside > 0) {
+    blocks.push(
+      row(`   ${paper.shift.tipsPaidOutside}`, formatCentavos(centavos(-outside))),
+      text(`     ${paper.shift.tipsPaidOutsideNote}`),
+    );
+  }
+  // whole centavos, each bounded by the money cap: no rounding
+  const rest = Number(report.tips) - Number(kept ?? 0) - Number(paid) - Number(owed) + outside;
   if (kept !== undefined && rest !== 0) {
     blocks.push(
       row(`   ${paper.shift.tipsOther}`, formatCentavos(centavos(rest))),

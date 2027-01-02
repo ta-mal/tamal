@@ -2854,7 +2854,8 @@ export const S = {
       resultTipsOwedMore: (count: number) =>
         count === 1 ? '1 mesero más' : `${String(count)} meseros más`,
       resultTipsOwedNobody: 'un mesero',
-      // TM-2298: the button says what the one tap moves (no confirm step, design section 12)
+      // TM-2298: the amount on the button (no confirm step, design section 12): the cash Recibir
+      // takes in (the tips it pays are said above it), or every tip Pagar pays
       receiveAmount: (amount: string) => `Recibir ${amount}`,
       payTipsAmount: (amount: string) => `Pagar ${amount}`,
       // DECISION (proposed, recommended default, 2026-12-25, #1513): a movement the server

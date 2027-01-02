@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { centavos, type ShiftReport } from '@tamal/api-client';
 import { composeTicket, ticketToText } from '@tamal/escpos';
 import { describe, expect, it } from 'vitest';
@@ -22,12 +23,17 @@ const printed = (more: Partial<ShiftReport>): string =>
     ),
   ).join('\n');
 
-/** The tip block: from "Propinas" to the last line indented under it. */
+/** The shared corte vectors, as the server works them out. */
+const vectors = JSON.parse(
+  readFileSync(new URL('../../api-contracts/vectors/shift_report.json', import.meta.url), 'utf8'),
+) as { cases: { name: string; expected: ShiftReport }[] };
+
+/** The tip block: from "Propinas" to the last line of its sum (before "Pagadas y revertidas"). */
 function block(text: string): string[] {
   const lines = text.split('\n');
   const start = lines.findIndex((l) => l.startsWith('Propinas'));
   const rest = lines.slice(start + 1);
-  const end = rest.findIndex((l) => !l.startsWith('   '));
+  const end = rest.findIndex((l) => !l.startsWith('   ') || l.includes('Pagadas y revertidas'));
   return [lines[start] ?? '', ...rest.slice(0, end === -1 ? rest.length : end)];
 }
 
@@ -72,21 +78,34 @@ describe('the tip block adds up (TM-2298)', () => {
         tips_owed_to_waiters: centavos(333),
       }),
     );
-    expect(lines.join('\n')).toMatch(/Otras\s+\$1\.34\n\s+\(caja u otro turno\)/);
+    expect(lines.join('\n')).toMatch(/Otras\s+\$1\.34\n\s+\(en caja o pagó otra caja\)$/m);
     expect(underTotal(lines)).toBe(5151);
   });
 
-  it('a payout of another shift prints "Otras" below zero', () => {
+  it('a payout of another shift is taken off as "Fuera de este corte", not folded into "Otras"', () => {
     const lines = block(
       printed({
         tips: centavos(0),
         tips_kept_by_waiters: centavos(0),
         tips_paid_to_waiters: centavos(2550),
         tips_owed_to_waiters: centavos(0),
+        tips_paid_outside: centavos(2550),
       }),
     );
-    expect(lines.join('\n')).toMatch(/Otras\s+-\$25\.50\n\s+\(caja u otro turno\)/);
+    const text = lines.join('\n');
+    expect(text).toMatch(/Fuera de este corte\s+-\$25\.50\n\s+\(otro turno o revertidas\)$/m);
+    expect(text).not.toContain('Otras');
     expect(underTotal(lines)).toBe(0);
+  });
+
+  it('the shared vectors print no "Otras" for paid-then-reversed tips (skeptic review round 1)', () => {
+    for (const name of ['drawer_tips_not_cash', 'drawer_tips_paid_then_reversed']) {
+      const found = vectors.cases.find((c) => c.name === name);
+      if (found === undefined) throw new Error(`No vector ${name}`);
+      const lines = block(printed(found.expected));
+      expect(underTotal(lines)).toBe(Number(found.expected.tips));
+      expect(lines.join('\n')).toMatch(/Fuera de este corte\s+-\$/);
+    }
   });
 
   it('prints the kept line alone when nothing is paid or owed, and nothing on a corte with none', () => {
@@ -104,7 +123,6 @@ describe('the tip block adds up (TM-2298)', () => {
     // a report from before TM-2298 has no kept line: the block is as before
     const old = printed({
       tips: centavos(2550),
-      tips_kept_by_waiters: undefined,
       tips_paid_to_waiters: centavos(0),
       tips_owed_to_waiters: centavos(2550),
     });

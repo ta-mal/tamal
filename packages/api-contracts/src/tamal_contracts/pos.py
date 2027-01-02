@@ -2236,8 +2236,19 @@ class ShiftReport(Model):
         '"Propina en efectivo (se la quedó el mesero)" under the tips, before "Pagadas a '
         'meseros" and "Por pagar a meseros", so the block adds up: where every tip is a '
         "waiter's and paid out in this drawer, `tips` = this + `tips_paid_to_waiters` + "
-        "`tips_owed_to_waiters`. The paper prints what is left apart (a cash tip of a counter "
-        "sale stays in the drawer; a payout may pay another shift's tips).",
+        "`tips_owed_to_waiters`. The paper prints what is left apart (see "
+        "`tips_paid_outside`; a cash tip of a counter sale stays in the drawer).",
+    )
+    tips_paid_outside: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2298 (proposed, skeptic review round 1): of "
+        "`tips_paid_to_waiters`, what this drawer's payouts paid beyond the tips of this "
+        "corte's money they pay (each tip paid by the earliest standing payout of any drawer "
+        "that pays it, `tip_payout.tips_paid_of`), never below 0: tips of another shift's "
+        "money, or of a payment reversed before this close, which are not in `tips` (and a "
+        "payout flagged as paying more than its tips). Printed under the tips, taken off, as "
+        '"Fuera de este corte" "(de otro turno o revertidas)", so the tip block still adds '
+        'up; what is left after it is printed "Otras".',
     )
     tips_paid_reversed: NonNegativeCents = Field(
         default=0,

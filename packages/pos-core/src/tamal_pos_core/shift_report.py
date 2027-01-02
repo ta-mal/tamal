@@ -132,7 +132,7 @@ from tamal_pos_core.table_cash import (
     received_after_close,
     written_off_after_close,
 )
-from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_by_waiter
+from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_by_waiter, tips_paid_of
 from tamal_pos_core.voided_qty import counts_as_void, voided_gross
 
 UNKNOWN_CASHIER = "?"
@@ -505,6 +505,14 @@ def shift_report(
     ]
     owed_kept = owed_rows[:SHIFT_REPORT_LIST_MAX]  # already the biggest first
     people |= {r.staff_id for r in owed_kept}
+    # TM-2298 (skeptic review round 1): the tips this drawer's payouts paid that are not in its
+    # money (another shift's, or reversed before this close), taken off under the tips
+    paid_by = tips_paid_of([*listed_movements, *tip_payouts], orders=ours)
+    # (what they paid less the tips of this money they paid: read without the other shifts'
+    # orders, which the caller may not hold)
+    payouts_here = {m.id: m.amount for m in movements if m.kind is CashMovementKind.tip_payout}
+    paid_in_money = sum(pay.tip for pay in payments if paid_by.get(pay.id) in payouts_here)
+    paid_outside = min(MAX_CENTS, max(0, sum(payouts_here.values()) - paid_in_money))
     courtesies = _courtesies(closed)
     for c in _kept(courtesies, [-c.amount for c in courtesies]):
         people.add(c.by)
@@ -580,6 +588,7 @@ def shift_report(
         tips_owed_by_waiter_omitted=max(0, len(owed_rows) - SHIFT_REPORT_LIST_MAX),
         # TM-2298 (proposed): the cash tips waiters took at the table and keep (the hand-ins')
         tips_kept_by_waiters=capped(pay.tip for pay in payments if at_table(pay)),
+        tips_paid_outside=paid_outside,
         tips_paid_reversed=capped(r.tip for r in unearned),
         tips_paid_reversed_items=unearned_kept,
         tips_paid_reversed_omitted=_omitted(unearned),

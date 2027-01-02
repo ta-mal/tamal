@@ -1077,8 +1077,9 @@ server never sends an open shift's report to her either. Entry in `docs/decision
 Note, proposed (TM-2298 "propinas-cuadran", 2027-01-02, blind loop r160, recommended default; no
 tap added): the corte's tip block adds up. Under **Propinas** it prints **Propina en efectivo**
 "(se la quedó el mesero)" (the cash tips waiters took at the table), then **Pagadas a meseros** and
-**Por pagar a meseros**; what is left prints as **Otras** "(caja u otro turno)" (a counter sale's
-cash tip in the drawer, or a payout of another shift's tips), so the lines make the total:
+**Por pagar a meseros**; what the payouts paid of tips not in this corte is taken off as **Fuera
+de este corte** "(otro turno o revertidas)", and what is left prints as **Otras** "(en caja o pagó
+otra caja)" (a counter sale's cash tip in the drawer), so the lines make the total:
 "Propinas $42.50 · Propina en efectivo $17.00 · Pagadas a meseros $0.00 · Por pagar a meseros
 $25.50". Under **Cuadra** the close names the tips the drawer still owes, beside the cash still to
 hand in: "Debes $25.50 de propinas a Ana." (several: "Debes $52.00 de propinas: Luz $36.83, Ana
