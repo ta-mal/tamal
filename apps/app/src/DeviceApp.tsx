@@ -307,10 +307,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   }, []);
 
   const enter = useCallback(
-    (picked: PosStaff, session: PinSession) => {
-      // TM-2312: their entry in the list now, so a role changed while the PIN pad was open
-      // starts the session with the new role, not the copy taken when their name was picked.
-      const who = staff?.find((p) => p.id === picked.id) ?? picked;
+    (who: PosStaff, session: PinSession) => {
       if (who.id !== returning) dropHeld();
       setReturning(null);
       const tokens = new StaffTokens((s) => api.call('startPinSession', { body: s }), session);
@@ -320,7 +317,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         setPerson({ who, tokens });
       });
     },
-    [api, returning, staff],
+    [api, returning],
   );
 
   switch (view.k) {
