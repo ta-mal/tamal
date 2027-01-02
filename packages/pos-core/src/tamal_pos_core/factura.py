@@ -9,12 +9,12 @@ a check is one request, whatever tablet asked and however many times.
 2. Caja lists each check once. The requests (with the personal data) still have their own route
    and table, each stored by its own id and never refused; `fold_requests` groups the pending
    ones by check (location, order, `check_id`): the earliest (`requested_at`, then id) is the row
-   and its data wins; the repeats with the same data ride along and are marked done with it. A
-   request whose data differs from the row's (another RFC or email, or another name, postal code
-   or regime where both gave one) makes the row say "Datos distintos, revisa"; it is never
-   closed with the row (nobody saw its data), so once the row is done it is the check's row. A
-   request with the same data as one of its check already marked done is not pending: that
-   factura was made.
+   and its data wins; a repeat the row `covers` (the same RFC and email, and nothing the row
+   lacks or has otherwise) rides along and is marked done with it. Any other request of the
+   check (another RFC or email, or a name, postal code or regime the row lacks or has otherwise)
+   makes the row say "Datos distintos, revisa"; it is never closed with the row (nobody saw its
+   data), so once the row is done it is the check's row. A request that one of its check already
+   marked done covers is not pending: that factura was made.
 
 Pure functions: the mock and the real API read the same rules. The rules never log, print or
 raise with the data they compare.
@@ -28,7 +28,7 @@ from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderEventKind
 
-__all__ = ["FacturaAsk", "FacturaRow", "factura_asked_at", "fold_requests", "same_data"]
+__all__ = ["FacturaAsk", "FacturaRow", "covers", "factura_asked_at", "fold_requests"]
 
 _CANONICAL = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _SPACES = re.compile(r"\s+")
@@ -83,10 +83,13 @@ class FacturaRow:
 
     lead: FacturaAsk
     repeats: tuple[FacturaAsk, ...]
-    """The check's other pending requests with the row's own data (`same_data`), oldest first:
-    marked done with the row. A pending request with other data is not one of them."""
+    """The check's other pending requests the row `covers`, oldest first: marked done with the
+    row. A pending request with anything the row lacks or has otherwise is not one of them."""
     data_differs: bool
-    """Some request of the check (pending, or already done) has data that is not the row's."""
+    """Some request of the check (pending, or already done) has data the row does not cover."""
+    first: tuple[dt.datetime, str]
+    """(`requested_at`, id) of the check's earliest pending request, the row's place in the list
+    and in its pages: the lead's, unless an earlier one repeats a factura already made."""
 
 
 def _plain(value: str | None) -> str | None:
@@ -96,9 +99,12 @@ def _plain(value: str | None) -> str | None:
     return clean or None
 
 
-def same_data(a: FacturaAsk, b: FacturaAsk) -> bool:
-    """The same RFC and email (case and spaces aside), and no optional field that both gave and
-    that differs: a guest who gave the name once and not again asked for the same factura."""
+def covers(a: FacturaAsk, b: FacturaAsk) -> bool:
+    """`b` asks for nothing `a` does not: the same RFC and email (case and spaces aside), and
+    every name, postal code or regime `b` gave, `a` gave too, the same. A guest who gave the name
+    once and not again asked for the same factura; one who adds a postal code asked for more
+    (a CFDI needs it), so that request is never closed or hidden under one without it. One way
+    only, so a request with nothing optional never covers two that disagree."""
     if _SPACES.sub("", a.rfc).upper() != _SPACES.sub("", b.rfc).upper():
         return False
     if _plain(a.email) != _plain(b.email):
@@ -108,8 +114,8 @@ def same_data(a: FacturaAsk, b: FacturaAsk) -> bool:
         (a.postal_code, b.postal_code),
         (a.tax_regime, b.tax_regime),
     ):
-        px, py = _plain(x), _plain(y)
-        if px is not None and py is not None and px != py:
+        given = _plain(y)
+        if given is not None and _plain(x) != given:
             return False
     return True
 
@@ -119,30 +125,29 @@ def _order_key(ask: FacturaAsk) -> tuple[dt.datetime, str]:
 
 
 def fold_requests(asks: Iterable[FacturaAsk]) -> list[FacturaRow]:
-    """The pending rows of Caja, one per check, oldest row first. `asks` holds the requests of
-    the checks to list: the pending ones and, to tell a factura already made, the done ones of
-    the same checks. The same set in any order gives the same rows."""
+    """The pending rows of Caja, one per check, by `first`. `asks` holds the requests of the
+    checks to list: the pending ones and, to tell a factura already made, the done ones of the
+    same checks. The same set in any order gives the same rows."""
     groups: dict[tuple[UUID, UUID, UUID | None], list[FacturaAsk]] = {}
     for ask in asks:
         groups.setdefault((ask.location_id, ask.order_id, ask.check_id), []).append(ask)
     rows: list[FacturaRow] = []
     for members in groups.values():
         made = [a for a in members if a.done]
-        pending = sorted(
-            (a for a in members if not a.done and not any(same_data(a, d) for d in made)),
-            key=_order_key,
-        )
+        waiting = sorted((a for a in members if not a.done), key=_order_key)
+        pending = [a for a in waiting if not any(covers(d, a) for d in made)]
         if not pending:
             continue
         lead = pending[0]
         rows.append(
             FacturaRow(
                 lead=lead,
-                # only a repeat of the row's own data closes with it: a request with other data
-                # is never closed unseen, it is the check's row once this one is done
-                repeats=tuple(a for a in pending[1:] if same_data(lead, a)),
-                data_differs=any(not same_data(lead, other) for other in members),
+                # only what the row covers closes with it: any other request is never closed
+                # unseen, it is the check's row once this one is done
+                repeats=tuple(a for a in pending[1:] if covers(lead, a)),
+                data_differs=any(not covers(lead, other) for other in members),
+                first=_order_key(waiting[0]),
             )
         )
-    rows.sort(key=lambda row: _order_key(row.lead))
+    rows.sort(key=lambda row: row.first)
     return rows

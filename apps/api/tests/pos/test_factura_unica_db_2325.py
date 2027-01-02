@@ -19,6 +19,7 @@ from sales_rig import edited, on, paid_order
 from test_factura_requests_db_1904 import an_order, body, done, listed, pins, put, row
 from test_push_sync_numbers_db import pushed
 
+from mermia_api.v1 import factura_requests
 from tamal_contracts import pos as p
 from tamal_contracts.factura import FacturaRequest
 from tamal_contracts.sync import PushOutcome
@@ -129,6 +130,43 @@ def test_other_data_is_never_closed_unseen_and_a_repeat_of_one_made_is_not_pendi
     again = _ask(pins, order, check, waiter, 21, email="otro@example.com")
     [lead] = _items(pins, token)
     assert (lead.id, lead.repeat_ids, lead.data_differs) == (again, [], True)
+
+
+def test_a_request_with_more_data_than_the_row_is_never_closed_with_it(pins: Pins) -> None:
+    order, check = an_order(pins)
+    waiter = pins.rig.person("waiter")
+    s = pins.session()
+    token = pins.staff_token(s)
+    bare = _ask(pins, order, check, waiter, 0, name=None, postal_code=None, tax_regime=None)
+    fuller = _ask(pins, order, check, waiter, 1)  # gives the name, postal code and regime
+    [lead] = _items(pins, token)
+    assert (lead.id, lead.repeat_ids, lead.data_differs) == (bare, [], True)
+    assert done(pins, bare, s).json()["repeat_ids"] == []
+    [lead] = _items(pins, token)
+    assert (lead.id, lead.data_differs) == (fuller, False)
+    assert lead.postal_code is not None
+
+
+def test_every_check_is_reached_past_checks_that_fold_to_nothing(
+    pins: Pins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(factura_requests, "_CHECK_BATCH", 2)
+    order, _ = an_order(pins)
+    waiter = pins.rig.person("waiter")
+    s = pins.session()
+    token = pins.staff_token(s)
+    for minute in (0, 2, 4):  # three checks whose only pending request repeats a made factura
+        made_check = uuid4()
+        made = _ask(pins, order, made_check, waiter, minute)
+        assert done(pins, made, s).status_code == 200
+        _ask(pins, order, made_check, waiter, minute + 1)
+    first = _ask(pins, order, uuid4(), waiter, 10)
+    second = _ask(pins, order, uuid4(), waiter, 11)
+    assert [i.id for i in _items(pins, token)] == [first, second]
+    page = listed(pins, token, limit="1").json()
+    assert [i["id"] for i in page["items"]] == [str(first)] and page["next_cursor"]
+    rest = listed(pins, token, limit="1", cursor=page["next_cursor"]).json()
+    assert [i["id"] for i in rest["items"]] == [str(second)] and rest["next_cursor"] is None
 
 
 def test_the_pending_rows_page_by_their_check(pins: Pins) -> None:

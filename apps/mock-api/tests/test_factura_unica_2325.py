@@ -168,6 +168,20 @@ def test_a_repeat_of_a_factura_already_made_is_not_pending_other_data_is() -> No
     assert (row.id, row.repeat_ids, row.data_differs) == (other, [], True)
 
 
+def test_a_request_with_more_data_than_the_row_is_never_closed_with_it() -> None:
+    order_id, check = str(uuid4()), str(uuid4())
+    bare = _ask(order_id, check, 0)  # RFC and email only
+    fuller = _ask(order_id, check, 1, postal_code="44100", tax_regime="612")
+    other = _ask(order_id, check, 2, postal_code="44600", tax_regime="626")
+    [row] = _mine(order_id)
+    assert (row.id, row.repeat_ids, row.data_differs) == (bare, [], True)
+    device, session, _ = _session(demo.MARISOL)
+    assert FacturaRequest.model_validate(_done(bare, device, session).json()).repeat_ids == []
+    [row] = _mine(order_id)  # the postal code and regime are seen, never closed unseen
+    assert (row.id, row.postal_code, row.data_differs) == (fuller, "44100", True)
+    assert other != fuller
+
+
 def test_two_checks_of_one_order_are_two_rows() -> None:
     order_id = str(uuid4())
     one, two = _ask(order_id, str(uuid4()), 0), _ask(order_id, str(uuid4()), 1)

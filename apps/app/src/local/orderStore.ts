@@ -3254,8 +3254,10 @@ export function createOrderCommands(
         if (!(failure instanceof PosError) || failure.code !== 'not_found') throw failure;
         const db = await writable(database);
         await ask(db, { by: who.staffId, deviceId: who.deviceId, now: clock() });
-        notifyWrite();
       }
+      // An order already asked ("Pedir de nuevo") saves no event, so nothing else wakes the push:
+      // the new request goes up now, not at the next tick.
+      notifyWrite();
     },
 
     handOut: (orderIds) =>

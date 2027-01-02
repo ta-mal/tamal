@@ -182,6 +182,35 @@ def test_a_later_ask_with_other_data_says_the_data_differs_and_is_never_closed_u
     assert row.data_differs is True  # both gave a name, and not the same one
 
 
+def test_more_data_than_the_row_is_never_closed_or_hidden_under_it() -> None:
+    bare = _ask(1, 0)  # RFC and email only
+    b = replace(_ask(2, 1), postal_code="44100", tax_regime="612")
+    c = replace(_ask(3, 2), postal_code="44600", tax_regime="626")
+    for arrival in itertools.permutations([bare, b, c]):
+        [row] = fold_requests(arrival)
+        assert row.lead.id == bare.id and row.repeats == () and row.data_differs is True
+    # Hecha on the bare row leaves B (its postal code and regime) as the check's row, and C,
+    # which disagrees with B, still says the data differs
+    [row] = fold_requests([replace(bare, done=True), b, c])
+    assert (row.lead.id, row.repeats, row.data_differs) == (b.id, (), True)
+    # a factura made without a postal code does not hide a later request that gives one
+    [row] = fold_requests([replace(bare, done=True), b])
+    assert (row.lead.id, row.data_differs) == (b.id, False)
+    # while one with less than the row is its repeat
+    less = _ask(4, 3)
+    [row] = fold_requests([b, less])
+    assert (row.lead.id, [a.id for a in row.repeats], row.data_differs) == (b.id, [less.id], False)
+
+
+def test_a_check_is_placed_by_its_earliest_pending_request() -> None:
+    made = replace(_ask(1, 0), done=True)
+    hidden = _ask(2, 1)  # repeats the factura made: not listed
+    other = _ask(3, 5, rfc=OTHER_RFC)
+    [row] = fold_requests([other, made, hidden])
+    assert row.lead.id == other.id
+    assert row.first == (hidden.requested_at, str(hidden.id))
+
+
 def test_two_checks_and_two_orders_are_rows_of_their_own_oldest_first() -> None:
     rows = fold_requests(
         [

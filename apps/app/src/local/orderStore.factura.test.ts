@@ -8,6 +8,7 @@ import { facturaAsked } from './factura';
 import { ANA, id, PASTOR, snapshotOf } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
+import { localWrites } from './writes';
 
 // TM-2325 (proposed, "factura-unica"): "Pide factura" also writes a bare `factura_requested`
 // event on the order (no RFC, no email), so every tablet reads "Factura pedida" after one sync.
@@ -58,10 +59,14 @@ describe('Pide factura tells every tablet, with no personal data on the order', 
     const pending = await a.db.query(`SELECT 1 FROM order_pending WHERE order_id = ?`, [open.id]);
     expect(pending).toHaveLength(1); // it goes up with the next push
 
-    // a second ask on this tablet (the button is gone, but a slow double tap) adds no event
+    // a second ask on this tablet ("Pedir de nuevo") adds no event, yet its request goes up now
+    const before = localWrites.getCount();
     await waiter.askFactura({ orderId: open.id, checkId: check, ...form });
     const again = await readOrder(a.db, open.id);
     expect((again?.events ?? []).filter((e) => e.kind === 'factura_requested')).toHaveLength(1);
+    expect(localWrites.getCount()).toBeGreaterThan(before); // the push engine is woken
+    const rows = await a.db.query(`SELECT 1 FROM factura_request`, []);
+    expect(rows).toHaveLength(2);
   });
 
   it('needs no permission to sell: a cashier or anyone at the tablet may write it down', async () => {

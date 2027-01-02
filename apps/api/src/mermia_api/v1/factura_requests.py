@@ -47,7 +47,7 @@ from tamal_contracts.factura import (
 )
 from tamal_contracts.permissions import Permission as P
 from tamal_pos_core.availability import kitchen_mark_in_window
-from tamal_pos_core.factura import FacturaAsk, fold_requests, same_data
+from tamal_pos_core.factura import FacturaAsk, FacturaRow, covers, fold_requests
 from tamal_pos_core.identity import session_is_proven
 
 from .core import perm
@@ -82,9 +82,9 @@ _COLUMNS = """f.id, f.location_id, f.order_id, f.check_id, f.rfc, f.email, f.nam
   f.tax_regime, f.requested_at, f.requested_by, f.flags, f.done_at, f.done_by"""
 _MAX_ALONG = 200
 """TM-2325: the most repeats one "Hecha" marks with the row (a flood is rate-limited per device)."""
-_MAX_FOLDED = 5000
-"""TM-2325: the most requests one pending list reads to fold, oldest first (a bound on a flood;
-a restaurant's pending facturas are a handful a day)."""
+_CHECK_BATCH = 50
+"""TM-2325: how many checks the pending list reads and folds at a time (it reads more batches
+until its page is full, so none is ever out of reach)."""
 
 
 def _text(value: str | None) -> str | None:
@@ -265,7 +265,11 @@ def _after(cursor: str | None) -> tuple[dt.datetime, UUID]:
 
 
 def _cursor(row: FacturaRequest) -> str:
-    raw = f"{row.requested_at.isoformat()}|{row.id}".encode()
+    return _cursor_at(row.requested_at, str(row.id))
+
+
+def _cursor_at(at: dt.datetime, key: str) -> str:
+    raw = f"{at.isoformat()}|{key}".encode()
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
@@ -316,39 +320,62 @@ def _ask_of(r: tuple[Any, ...]) -> FacturaAsk:
 def _pending_page(
     s: UserSession, location_id: UUID | None, at: dt.datetime, key: UUID, limit: int
 ) -> Page[FacturaRequest]:
-    """TM-2325: every request of each check that has one pending (read AS THE CALLER, so
-    row-level security decides; all of a check's requests share its location), folded into one
-    row per check, then paged by the row's request. Pending requests are few (a manager clears
-    them in Caja), so the set is read and folded here, oldest first up to `_MAX_FOLDED`."""
+    """TM-2325: one row per check, paged by check in SQL. Each check with a pending request is
+    placed by its earliest pending (`requested_at`, id), the cursor's key; a batch of checks
+    after the cursor is read with every request of theirs (AS THE CALLER, so row-level security
+    decides; all of a check's requests share its location) and folded. A check whose pending
+    requests all repeat a factura already made folds to nothing and the next batch is read, so
+    every check is reached however many requests came before it."""
     # TODO: #2336 close (or leave out in SQL) a repeat of a factura already made, not read it here.
-    rows = s.conn.execute(
-        f"""with open as (
-              select distinct p.tenant_id, p.location_id, p.order_id, p.check_id
-              from public.pos_factura_request p
-              where (%(loc)s::uuid is null or p.location_id = %(loc)s) and p.done_at is null)
-            select {_COLUMNS} from public.pos_factura_request f
-            join open o on o.tenant_id = f.tenant_id and o.order_id = f.order_id
-              and o.location_id = f.location_id and o.check_id is not distinct from f.check_id
-            order by f.requested_at, f.id limit %(most)s""",
-        {"loc": location_id, "most": _MAX_FOLDED},
-    ).fetchall()
-    by_id = {r[0]: r for r in rows}
-    after = (at, str(key))
-    folded = [
-        row
-        for row in fold_requests(_ask_of(r) for r in rows)
-        if (row.lead.requested_at, str(row.lead.id)) > after
-    ][: limit + 1]
-    loaded = {x.id: x for x in _backend_load(s, [by_id[row.lead.id] for row in folded])}
+    found: list[tuple[FacturaRow, tuple[Any, ...]]] = []
+    cursor_at, cursor_key = at, key
+    batch = max(limit + 1, _CHECK_BATCH)
+    while len(found) <= limit:
+        checks = s.conn.execute(
+            """with firsts as (
+                 select distinct on (p.tenant_id, p.location_id, p.order_id, p.check_id)
+                   p.tenant_id, p.location_id, p.order_id, p.check_id, p.requested_at, p.id
+                 from public.pos_factura_request p
+                 where (%(loc)s::uuid is null or p.location_id = %(loc)s) and p.done_at is null
+                 order by p.tenant_id, p.location_id, p.order_id, p.check_id, p.requested_at, p.id)
+               select tenant_id, location_id, order_id, check_id, requested_at, id from firsts
+               where (requested_at, id) > (%(at)s, %(key)s)
+               order by requested_at, id limit %(n)s""",
+            {"loc": location_id, "at": cursor_at, "key": cursor_key, "n": batch},
+        ).fetchall()
+        if not checks:
+            break
+        rows = s.conn.execute(
+            f"""select {_COLUMNS} from public.pos_factura_request f
+                join unnest(%(t)s::uuid[], %(l)s::uuid[], %(o)s::uuid[], %(c)s::uuid[])
+                  as g(tenant_id, location_id, order_id, check_id)
+                  on g.tenant_id = f.tenant_id and g.location_id = f.location_id
+                  and g.order_id = f.order_id and g.check_id is not distinct from f.check_id""",
+            {
+                "t": [c[0] for c in checks],
+                "l": [c[1] for c in checks],
+                "o": [c[2] for c in checks],
+                "c": [c[3] for c in checks],
+            },
+        ).fetchall()
+        by_id = {r[0]: r for r in rows}
+        found.extend((row, by_id[row.lead.id]) for row in fold_requests(_ask_of(r) for r in rows))
+        cursor_at, cursor_key = checks[-1][4], checks[-1][5]
+        if len(checks) < batch:
+            break
+    found.sort(key=lambda pair: pair[0].first)
+    page_rows = found[: limit + 1]
+    loaded = {x.id: x for x in _backend_load(s, [r for _, r in page_rows])}
     items = [
         loaded[row.lead.id].model_copy(
             update={"repeat_ids": [a.id for a in row.repeats], "data_differs": row.data_differs}
         )
-        for row in folded
+        for row, _ in page_rows
     ]
-    more = len(items) > limit
-    items = items[:limit]
-    return Page[FacturaRequest](items=items, next_cursor=_cursor(items[-1]) if more else None)
+    if len(items) <= limit:
+        return Page[FacturaRequest](items=items, next_cursor=None)
+    last_at, last_id = page_rows[limit - 1][0].first
+    return Page[FacturaRequest](items=items[:limit], next_cursor=_cursor_at(last_at, last_id))
 
 
 def _backend_load(s: Session, rows: list[tuple[Any, ...]]) -> list[FacturaRequest]:
@@ -421,12 +448,12 @@ def mark_factura_request_done(
 def _mark_check_done(
     conn: Any, tenant_id: UUID, device_id: UUID, id: UUID, staff_id: UUID
 ) -> list[UUID]:
-    """TM-2325: Caja showed a check's pending requests with the same data as one row, so the
-    call that marks the row also marks those (each with its own audit row, by the same database
-    function and checks). One with other data stays pending: nobody saw it, it is the check's
-    row now. Only when this call marked the row: a repeat of the call, or one for a row already
-    done, marks nothing more. Oldest first, at most `_MAX_ALONG` (a flood of repeats is
-    rate-limited per device; any left over match a done one, so they are not listed)."""
+    """TM-2325: Caja showed the row and the check's pending requests it `covers` as one row, so
+    the call that marks the row also marks those (each with its own audit row, by the same
+    database function and checks). One with other or more data stays pending: nobody saw it, it
+    is the check's row now. Only when this call marked the row: a repeat of the call, or one for
+    a row already done, marks nothing more. Oldest first, at most `_MAX_ALONG` (a flood of
+    repeats is rate-limited per device; any left over the row covers, so they are not listed)."""
     # TODO: #2336 lock the check's rows oldest first, so two managers' "Hecha" never deadlock.
     [marked] = conn.execute(
         f"select {_COLUMNS} from public.pos_factura_request f where f.tenant_id = %s and f.id = %s",
@@ -448,7 +475,7 @@ def _mark_check_done(
             "most": _MAX_ALONG,
         },
     ).fetchall()
-    along = [r[0] for r in others if same_data(lead, _ask_of(r))]
+    along = [r[0] for r in others if covers(lead, _ask_of(r))]
     for other in along:
         conn.execute(
             "select app.set_factura_request_done(%s, %s, %s)", (device_id, other, staff_id)

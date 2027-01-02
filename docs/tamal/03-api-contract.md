@@ -4567,12 +4567,14 @@ it has its own route, its own table and its own readers.
 6. **One row per check** (TM-2325, proposed, "factura-unica"). A repeat request for a check is
    stored by its own id as any other (never refused), and the `pending` list folds the requests
    of one check (same order and `check_id`) into one row (`tamal_pos_core.factura`): the
-   earliest (`requested_at`, then id) is the row and its data wins; the others with the same data
-   are in `repeat_ids`; `data_differs` when one of the check's requests gave other data ("Datos
-   distintos, revisa"). A request with the same data as one of its check already done is not
-   pending. **Done** on the row marks its `repeat_ids` done too, in the call that marks the row (a
-   repeat call marks nothing more); a request with other data is never closed with it: it is the
-   check's row once the first is done. The `done` list shows each request as stored.
+   earliest (`requested_at`, then id) is the row and its data wins; the others it covers (the
+   same RFC and email, and no name, postal code or regime the row lacks or has otherwise) are in
+   `repeat_ids`; `data_differs` when one of the check's requests gave other or more data ("Datos
+   distintos, revisa"). A request that one of its check already done covers is not pending.
+   **Done** on the row marks its `repeat_ids` done too, in the call that marks the row (a repeat
+   call marks nothing more); any other request is never closed with it: it is the check's row
+   once the first is done. Rows and their pages go by each check's earliest pending request. The
+   `done` list shows each request as stored.
 
 Not in this version: the CFDI itself (#215), a QR on the ticket for the guest to invoice on their
 own (follow-up), and the request on a closed bill from "Cuentas cerradas".
