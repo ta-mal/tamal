@@ -1247,6 +1247,11 @@ export interface DeviceUpdate {
 
 export type DiscountKind = 'percent' | 'amount' | 'courtesy';
 /**
+ * TM-2277 ("descuento-grupo"): which lines a percent off the whole order covers. A line's
+ * group is its `OrderLine.kind`: `drink` is a drink, any other kind is food.
+ */
+export type DiscountScope = 'food' | 'drinks';
+/**
  * On one line or on the whole order. Per-check discounts are line discounts on its lines.
  */
 export interface Discount {
@@ -1270,6 +1275,8 @@ export interface Discount {
    * @pattern ^[a-z0-9_]+$
    */
   reason_code: string;
+  /** Since TM-2277 (ERMO, 2027-01-01, "descuento-grupo", waiter loop r155): only for kind = percent on the order: the lines it covers, "Solo comida" (`food`: lines whose `kind` is set and is not `drink`) or "Solo bebidas" (`drinks`: lines whose `kind` is `drink`). The percent comes off those lines alone, rounded once, and is shared over them alone (section 4 rule 5); a cap holds it as usual. Null (or left out, from an older device): every line, as before. It means nothing on a line's discount. The manager's proof signs it (section 5.7). */
+  scope?: DiscountScope | null;
 }
 
 /**
@@ -2820,6 +2827,8 @@ export interface OrderLine {
   /** Since v0.166.0 (#1714, proposed, recommended default "en-espera"): the waiter holds this dish back to send it later ("En espera": the main course after the starters). It can change: it has its own clock, `changed_at.hold`, the later change wins. It means something only while the line is unsent and counts (not voided, not superseded): once `sent_at` is set it holds nothing (`tamal_pos_core.line_hold`). The kitchen never sees a held dish until it is sent. A device's plain Enviar leaves it out; "Enviar en espera" sends it. False (or absent, from an older device): not held. */
   held?: boolean;
   id: string;
+  /** Since TM-2277 ("descuento-grupo"): the item's kind when it was sold (`MenuItem.kind`), which puts the line in a group for a percent off the whole order (`Discount.scope`: `drink` is a drink, any other kind is food). Null (or left out, from an older device): in neither group. Set once; the server checks it against the menu when it first receives the line, like its price (`price_changed`). */
+  kind?: MenuItemKind | null;
   menu_item_id: string;
   modifiers?: LineModifier[];
   /**

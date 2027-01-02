@@ -189,6 +189,11 @@ def _off_menu(
     rate_on = prices.tax_rate_on
     if rate_on is not None and not _rate_ok(line.tax_rate, [rate_on(item, day) for day in days]):
         return True
+    # TM-2277 ("descuento-grupo"): the kind a line says decides whether "Solo comida" or "Solo
+    # bebidas" takes money off it, so a beer said to be a dish is held like a wrong price.
+    known = prices.kinds.get(item)
+    if line.kind is not None and known is not None and line.kind is not known:
+        return True
     offered = prices.item_groups.get(line.menu_item_id, ())
     for m in line.modifiers:
         if (
