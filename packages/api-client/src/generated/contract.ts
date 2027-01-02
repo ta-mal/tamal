@@ -124,6 +124,7 @@ export const OPERATION_ACCESS = {
   listClosedShifts: { auth: 'userAuth', permission: 'pos.shift', idempotencyKey: false },
   listCounts: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: false },
   listCutovers: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
+  listDeviceClocks: { auth: 'userAuth', permission: 'alerts.read', idempotencyKey: false },
   listDevices: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
   listDishCosts: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   listExpenseCategories: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },

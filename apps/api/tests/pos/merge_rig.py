@@ -14,7 +14,7 @@ from mermia_api.pos import sales_reproject
 from tamal_contracts import pos as p
 
 HOLDING = {p.SyncFlag.permission_missing, p.SyncFlag.sync_conflict, p.SyncFlag.identity_unverified}
-"""The flags that hold an order's facts (`clock_skew` is the rig's fixed `sent_at`, not a hold)."""
+"""The flags that hold an order's facts (`clock_skew` is not a hold)."""
 
 
 def holds(answer: Any) -> list[set[p.SyncFlag]]:

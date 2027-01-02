@@ -74,7 +74,7 @@ def test_pedro_rings_the_plate_at_20_and_the_owner_sees_it_held(review: Review, 
     order = _rung(menu, 2000, by=pedro)
     answer = menu.push(menu.devices[-1], orders=[order])
 
-    assert PRICE in answer.results[0].flags  # (and clock_skew: the rig's clock is 2026)
+    assert PRICE in answer.results[0].flags
     assert gap(menu, order.id) == "held: price_changed"
     assert ticket(menu, order.id) is None  # a new order: nothing counts until it is cleared
     row = review.rows(OWNER)[order.id]
