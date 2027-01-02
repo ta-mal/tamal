@@ -5,9 +5,12 @@ import './guestPad.css';
 
 const T = S.pos.orderScreen.guestPad;
 
-/** A digit typed on the pad: two at most (99 is the top), never a leading zero. */
-export function padType(now: string, key: string): string {
-  if (!/^[0-9]$/u.test(key) || now.length >= 2) return now;
+/**
+ * A digit typed on the pad: as many as `max` has (99 is the top by default), never a leading
+ * zero.
+ */
+export function padType(now: string, key: string, max = 99): string {
+  if (!/^[0-9]$/u.test(key) || now.length >= String(max).length) return now;
   if (now === '' && key === '0') return now;
   return now + key;
 }
@@ -17,11 +20,11 @@ export function padDelete(now: string): string {
   return now.slice(0, -1);
 }
 
-/** The count the pad holds, 1 to 99, or null while there is none to give OK. */
-export function padCount(now: string): number | null {
-  if (!/^[0-9]{1,2}$/u.test(now)) return null;
+/** The count the pad holds, 1 to `max` (99 by default), or null while there is none to give OK. */
+export function padCount(now: string, max = 99): number | null {
+  if (!/^[0-9]+$/u.test(now)) return null;
   const n = Number(now);
-  return n >= 1 && n <= 99 ? n : null;
+  return n >= 1 && n <= max ? n : null;
 }
 
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
@@ -33,20 +36,25 @@ const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 export function GuestPad({
   onOk,
   onClose,
+  max = 99,
+  title = T.title,
 }: {
-  /** The count typed, 1 to 99. */
+  /** The count typed, 1 to `max`. */
   onOk: (guests: number) => void;
   onClose: () => void;
+  /** TM-2344: the quantity pad is this pad with a higher top and its own title. */
+  max?: number;
+  title?: string;
 }) {
   const [typed, setTyped] = useState('');
-  const count = padCount(typed);
+  const count = padCount(typed, max);
   const key = (digit: string) => (
     <button
       key={digit}
       type="button"
       className="pos-pad-key"
       onClick={() => {
-        setTyped((now) => padType(now, digit));
+        setTyped((now) => padType(now, digit, max));
       }}
     >
       {digit}
@@ -55,7 +63,7 @@ export function GuestPad({
   return (
     <Sheet
       onClose={onClose}
-      title={T.title}
+      title={title}
       footer={
         <button
           type="button"
@@ -73,7 +81,7 @@ export function GuestPad({
         <output className="pos-pad-screen" aria-live="polite">
           {typed === '' ? '\u00a0' : typed}
         </output>
-        <div className="pos-pad-keys" role="group" aria-label={T.title}>
+        <div className="pos-pad-keys" role="group" aria-label={title}>
           {DIGITS.map(key)}
           <span aria-hidden="true" />
           {key('0')}

@@ -275,6 +275,14 @@ agent knows the contract part). "Today" names the file it changes.
   of 14 is "+", 1, 4, OK (4 taps, not 8) and a slip is fixed with the delete key. 1 to 99, two
   digits at most, OK off until there is a count; the guests sheet below uses the same pad and
   closes on OK. Rules: `docs/decisions/entries/pos-sync/TM-2287.md`.
+- **The quantity is typed on the same pad (#2344, proposed, recommended default (waiter loop
+  r177); a gap in the design, not a departure):** the number between "−" and "+" on an unsent
+  line, and the dish sheet's "Cantidad", are buttons that open the pad titled "Cantidad"; 12
+  Coronas are the tile, the number, 1, 2, OK. "−" and "+" stay. 1 to 9999 (what the stepper's
+  "+" stops at), four digits at most, OK off until there is a count, so 0 is never a quantity
+  (a line is taken off with its own button). A sent line has no pad: its number changes only
+  through the void flow. Quantities stay decimal strings on the wire. Rules:
+  `docs/decisions/entries/pos-sync/TM-2344.md`.
 - **The count after the first send (#2172, proposed, recommended default (waiter loop r135)):**
   the folded title "Mesa 7 · 4 pers." is a button: one tap opens the chips as a small sheet
   "Personas" (a number or a clear saves and closes it: 2 taps in all; "+" goes on from 7, "Listo"

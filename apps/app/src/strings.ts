@@ -1189,6 +1189,7 @@ export const S = {
       addedWithIn: (name: string, extras: readonly string[], check: string) =>
         `${check} · ${name} + ${extras.join(' + ')}`,
       quantity: 'Cantidad',
+      typeQty: 'Escribir la cantidad',
       less: 'Menos',
       more: 'Más',
       // DECISION (proposed, recommended default, waiter loop r70, #1905): the "−" beside an option
@@ -1280,6 +1281,9 @@ export const S = {
       addedKilos: (kilos: string, name: string) => `${kilos} de ${name} en el pedido`,
       oneLess: (name: string) => `Quitar uno de ${name}`,
       oneMore: (name: string) => `Agregar uno de ${name}`,
+      // DECISION (proposed, recommended default, waiter loop r177, TM-2344): the number between
+      // "−" and "+" opens the number pad "Cantidad".
+      typeQty: (name: string) => `Escribir la cantidad de ${name}`,
       edit: 'Cambiar',
       editSpoken: (name: string) => `Cambiar ${name}`,
       remove: (name: string) => `Quitar ${name}`,
