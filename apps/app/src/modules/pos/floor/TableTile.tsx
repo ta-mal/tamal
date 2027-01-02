@@ -24,6 +24,7 @@ import { type ReadyAge, readyAgeOf } from './readyAge';
 import { Said } from './Said';
 import { initialsOf } from './tableActions';
 import { holdParts, tableMark } from './tableMarkView';
+import { ReceivedTileLine } from '../ReceivedNotice';
 import { TileNote } from './TileNote';
 import { useLongPress } from './useLongPress';
 import { unsentWaitOf } from './waiterWaits';
@@ -391,6 +392,7 @@ function TileBody({
             )}
           </span>
           <TileNote orders={orders} />
+          <ReceivedTileLine orders={orders} />
           {joinedInto !== undefined && orders.some((o) => openedAfterJoin(o, joinedInto.since)) && (
             <b className="pos-unsent" data-testid="tile-joined-review">
               {S.pos.floor.joinedReview(joinedInto.table.label)}
