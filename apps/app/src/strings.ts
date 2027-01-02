@@ -2113,6 +2113,31 @@ export const S = {
       // is now; a dish added later never takes the discount past them.
       capPreview: (percent: string, off: string, left: string) =>
         `${percent} % = ${off} sobre lo pedido ahora · quedaría en ${left}`,
+      // TM-2277 (ERMO's choice "descuento-grupo", 2027-01-01, waiter loop r155): a whole-bill percent for
+      // the food alone or the drinks alone ("20 % en comida, no aplica en bebidas").
+      scope: 'Aplica a',
+      scopes: { all: 'Todo', food: 'Solo comida', drinks: 'Solo bebidas' },
+      scopeGroup: { food: 'la comida', drinks: 'las bebidas' },
+      scopeTag: { food: 'comida', drinks: 'bebidas' },
+      scopedPreview: (percent: string, group: string, off: string, left: string) =>
+        `${percent} % de ${group} = ${off} · quedaría en ${left}`,
+      scopedCapPreview: (percent: string, group: string, off: string, left: string) =>
+        `${percent} % de ${group} = ${off} sobre lo pedido ahora · quedaría en ${left}`,
+      rowScoped: (tag: string) => `Descuento ${tag}`,
+      // TM-2277 (ERMO's choice "descuento-grupo"): one Descuento, one manager PIN, for several dishes; each dish
+      // keeps its own trail ("Lo dio Ana · Autorizó Marisol").
+      also: 'También a',
+      linesTitle: (count: number) => `Descuento en ${String(count)} platillos`,
+      linesPreview: (count: number, off: string) => `${String(count)} platillos · −${off}`,
+      linesToast: (count: number) => `Descuento en ${String(count)} platillos`,
+      skipped: (names: string) => `No se aplicó a: ${names}.`,
+      skippedWhy: (name: string, why: string) => `${name} (${why})`,
+      skipReasons: {
+        courtesy_kept: 'ya es cortesía',
+        line_voided: 'ya no está en el pedido',
+        paid_over_total: 'ya está pagado',
+      } as Readonly<Record<string, string>>,
+      skipOther: 'no se pudo',
       capFoot: (cap: string) => `Descuento hasta ${cap}`,
       widen: 'Pedir PIN para ampliar',
       apply: 'Aplicar descuento',
@@ -3090,6 +3115,8 @@ export const S = {
       reason_needed: 'Elige el motivo.',
       // DECISION (proposed, 2026-12-14, #169): refusals of a discount.
       discount_invalid: 'Revisa el descuento: un porcentaje de 0 a 100 o un monto en pesos.',
+      // DECISION (proposed, TM-2277): every ticked dish was already free.
+      courtesy_kept: 'Ese platillo ya es cortesía: no se le puede dar otro descuento.',
       // DECISION (proposed, recommended default, TM-2117, waiter loop r120): a new price on a dish
       // with a discount is changed with the pencil, where a manager allows the discount again.
       line_discounted:

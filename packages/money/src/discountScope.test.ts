@@ -22,7 +22,12 @@ function line(n: number, price: number, kind: OrderLine['kind']): OrderLine {
     created_at: AT,
     created_by: CHECK,
     device_id: CHECK,
-    amounts: { gross: 0 as Centavos, discount: 0 as Centavos, net: 0 as Centavos, tax: 0 as Centavos },
+    amounts: {
+      gross: 0 as Centavos,
+      discount: 0 as Centavos,
+      net: 0 as Centavos,
+      tax: 0 as Centavos,
+    },
   } as OrderLine;
 }
 
@@ -55,7 +60,7 @@ describe('a percent for one group of the bill (TM-2277)', () => {
     const result = computeOrder(bill(coupon('food')));
     expect(result.totals.discount).toBe(3200);
     expect(result.totals.total).toBe(17300);
-    expect(result.lines.map((x) => x.amounts.discount)).toEqual([1700, 1500, 0]);
+    expect((result.lines ?? []).map((x) => x.amounts.discount)).toEqual([1700, 1500, 0]);
   });
 
   it('works out what each group is worth before the discount is given', () => {
@@ -85,7 +90,14 @@ describe('a percent for one group of the bill (TM-2277)', () => {
   });
 
   it('refuses a group on anything but a percent', () => {
-    const amount = { kind: 'amount', amount: 500, scope: 'food', reason_code: 'promo', at: AT, by: CHECK };
+    const amount = {
+      kind: 'amount',
+      amount: 500,
+      scope: 'food',
+      reason_code: 'promo',
+      at: AT,
+      by: CHECK,
+    };
     expect(() => computeOrder({ ...bill(null), discount: amount } as unknown as Order)).toThrow();
   });
 });

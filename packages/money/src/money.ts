@@ -135,7 +135,7 @@ function readDiscount(discount: Discount | null | undefined, where: string): Dis
       kind,
       percent,
       cap: cap == null ? null : integer(cap, `${where}: cap`, 0n),
-      scope: scope == null ? null : (scope as DiscountScope),
+      scope: scope ?? null,
     };
   }
   if (kind === 'amount') {

@@ -643,8 +643,10 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   takes it. A food coupon is then 8 touches with one PIN, where it was 9 touches and one PIN per
   dish. No coupon code field.
 - **Several dishes at once** (design addition, ERMO's choice "descuento-grupo", TM-2277,
-  2027-01-01): tick the dishes (the same ticking as Enviar and Dividir) and tap **Descuento**
-  once: one sheet, one reason, **one manager's PIN** for all of them. Each dish still gets its own
+  2027-01-01): a dish's **Descuento** sheet lists the other dishes of the bill as **"También a"**
+  chips; tick them (the sheet's title says "Descuento en 2 platillos" and the preview "2 platillos
+  · −$32.00") and pick the percent and reason once: one sheet, one reason, **one manager's PIN**
+  for all of them (the ticket's own checkboxes stay for Enviar and Dividir). Each dish still gets its own
   discount (its own line on the bill, its own trail "Lo dio Ana · Autorizó Marisol"), so a refund,
   a split and the corte stay per dish. A dish that cannot take it (voided, paid) is left out and
   the sheet says so; Cortesía with "¿Cuántos?" stays one dish at a time.

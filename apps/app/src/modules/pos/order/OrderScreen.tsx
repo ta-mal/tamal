@@ -5,6 +5,7 @@ import {
   type OrderLine,
   type Payment,
 } from '@tamal/api-client';
+import { orderDiscountBase } from '@tamal/money';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cameToNothing,
@@ -1565,7 +1566,12 @@ export function OrderScreen({
   const billOff = order?.discount;
   const widening =
     discounting?.widen === true && billOff?.kind === 'percent' && billOff.percent != null
-      ? { percent: String(Number(billOff.percent)), reasonCode: billOff.reason_code }
+      ? {
+          percent: String(Number(billOff.percent)),
+          reasonCode: billOff.reason_code,
+          // TM-2277: given again for the same group of dishes
+          scope: billOff.scope ?? null,
+        }
       : null;
   return (
     <div className="pos-order">
@@ -1969,6 +1975,19 @@ export function OrderScreen({
         <DiscountSheet
           dish={discounting.line?.name ?? null}
           base={discounting.line === null ? orderBase(order) : discounting.line.amounts.gross}
+          // TM-2277: "Solo comida" / "Solo bebidas" come off their own dishes
+          baseOf={(scope) => (scope === null ? orderBase(order) : orderDiscountBase(order, scope))}
+          // TM-2277: the order's other dishes, to tick for the same discount with one PIN
+          others={
+            discounting.line === null
+              ? []
+              : (order.lines ?? [])
+                  .filter(
+                    (l) =>
+                      counts(l) && l.id !== discounting.line?.id && l.discount?.kind !== 'courtesy',
+                  )
+                  .map((l) => ({ id: l.id, name: l.name, line: l }))
+          }
           qty={discounting.line?.qty ?? null}
           units={discounting.line === null ? null : wholeUnits(discounting.line, weightItems)}
           totalWith={(value) =>
@@ -1981,12 +2000,17 @@ export function OrderScreen({
           onClose={() => {
             setDiscounting(null);
           }}
-          onConfirm={async (input) => {
+          onConfirm={async (input, also) => {
             // TM-2111: asked again with the same percent, reason and note, at what it is worth now
             const note = widening === null ? {} : { note: order.discount?.note ?? null };
             await (discounting.line === null
               ? actions.discountOrder({ ...input, ...note })
-              : actions.discountLine(discounting.line, input));
+              : also.length > 0
+                ? actions.discountLines(
+                    [discounting.line, ...(order.lines ?? []).filter((l) => also.includes(l.id))],
+                    input,
+                  )
+                : actions.discountLine(discounting.line, input));
             setDiscounting(null);
           }}
         />

@@ -366,6 +366,11 @@ export interface OrderActions {
   changeExtrasSent: (line: OrderLine, input: ChangeExtrasCommand) => Promise<void>;
   /** #169: a discount or courtesy on a dish; rejects with a `PosError`. The PIN is spent by then. */
   discountLine: (line: OrderLine, input: DiscountCommandInput) => Promise<void>;
+  /**
+   * TM-2277: one discount on several dishes, one PIN. Dishes that could not take it are said on
+   * the ticket; rejects with a `PosError` when none could.
+   */
+  discountLines: (lines: readonly OrderLine[], input: DiscountCommandInput) => Promise<void>;
   /** #169: a discount on the whole order. */
   discountOrder: (input: DiscountCommandInput) => Promise<void>;
   /** #169: takes a dish's discount off (`line`), or the order's (`null`); a refusal is `error`. */
@@ -1301,6 +1306,36 @@ export function useOrderActions(
       ),
     [onKnownOrder],
   );
+  const discountLines = useCallback<OrderActions['discountLines']>(
+    (lines, input) => {
+      const D = S.pos.discount;
+      let skipped: readonly { lineId: string; code: string }[] = [];
+      return onKnownOrder(
+        async (cmd, orderId) => {
+          const done = await cmd.discountLines(
+            orderId,
+            lines.map((l) => l.id),
+            input,
+          );
+          skipped = done.skipped;
+          return done.order;
+        },
+        D.appliedToast(D.linesToast(lines.length)),
+        input.authorizer?.keys,
+      ).then(() => {
+        if (skipped.length === 0) return;
+        // "No se aplicó a: Taco al pastor (ya es cortesía)."
+        const names = skipped.map((s) =>
+          D.skippedWhy(
+            lines.find((l) => l.id === s.lineId)?.name ?? '',
+            D.skipReasons[s.code] ?? D.skipOther,
+          ),
+        );
+        setError(D.skipped(names.join(', ')));
+      });
+    },
+    [onKnownOrder],
+  );
   const discountOrder = useCallback<OrderActions['discountOrder']>(
     (input) =>
       onKnownOrder(
@@ -1362,6 +1397,7 @@ export function useOrderActions(
     changeExtrasSent,
     moveLine,
     discountLine,
+    discountLines,
     discountOrder,
     removeDiscount,
   };
