@@ -1642,6 +1642,8 @@ export const S = {
       // "Asiento 3" (the seat of its dishes), on the strip, in Cobrar and on the printed note.
       seatName: (seat: number) => `Asiento ${seat}`,
       seatPrinted: (name: string) => `Cuenta del ${name.toLowerCase()} impresa.`,
+      // TM-2333: the word a narrow strip leaves out, keeping the number ("1", "2"): see ChecksStrip.
+      checkWord: 'Cuenta',
       checkOf: (seq: number, count: number) => `Cuenta ${seq} de ${count}`,
       partOf: (part: number, parts: number) => `Parte ${part} de ${parts}`,
       // #1054: one check left in the split (another one was dropped): no "de 1".
