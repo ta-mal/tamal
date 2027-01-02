@@ -11,7 +11,9 @@ Rules:
 4. A line discount comes off the gross. The order discount comes off what is left of all
    lines, and is shared out to the lines in proportion (largest remainder), so the lines
    still add up to the order. A percent with a `cap` (TM-2111, proposed) is rounded once and
-   then takes at most the cap: what a manager's PIN allowed in pesos.
+   then takes at most the cap: what a manager's PIN allowed in pesos. A percent with a `scope`
+   (TM-2277) comes off the lines of that group alone and is shared over them alone
+   (`in_scope`).
 5. The IVA of a line is the tax inside its net: net - round(net / (1 + rate)).
 6. An order split in N equal checks gives the first checks the leftover centavos.
 7. Tips are not sales: they are summed apart and never taxed.
@@ -38,12 +40,14 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
+from tamal_contracts.catalog import MenuItemKind
 from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.pos import (
     Check,
     CheckStatus,
     Discount,
     DiscountKind,
+    DiscountScope,
     LineAmounts,
     Order,
     OrderLine,
@@ -129,13 +133,25 @@ def discount_amount(base: int, discount: Discount | None, *, qty: Decimal | None
     return min(base, discount.amount)
 
 
+def in_scope(line: OrderLine, discount: Discount | None) -> bool:
+    """TM-2277 ("descuento-grupo"): whether the order's discount covers `line`. No scope: every
+    line. "Solo comida": a line whose kind is set and is not a drink. "Solo bebidas": a drink. A
+    line with no kind (an older tablet's) is in neither group."""
+    if discount is None or discount.scope is None:
+        return True
+    if line.kind is None:
+        return False
+    return (line.kind is MenuItemKind.drink) is (discount.scope is DiscountScope.drinks)
+
+
 def order_discount_base(order: Order) -> int:
-    """What the order's discount comes off: the lines that count, each after its own discount
-    (rule 4). TM-2111: the base a tablet works a manager's cap out of."""
+    """What the order's discount comes off: the lines that count and that it covers (TM-2277),
+    each after its own discount (rule 4). TM-2111: the base a tablet works a manager's cap out
+    of."""
     return sum(
         line_gross(line) - discount_amount(line_gross(line), line.discount, qty=line.qty)
         for line in order.lines
-        if counts(line)
+        if counts(line) and in_scope(line, order.discount)
     )
 
 
@@ -289,9 +305,12 @@ def compute_order(order: Order) -> Order:
     own_discount = {
         line.id: discount_amount(gross[line.id], line.discount, qty=line.qty) for line in live
     }
-    after_own = [gross[line.id] - own_discount[line.id] for line in live]
+    # TM-2277: the order's discount comes off the lines it covers and is shared over them alone.
+    covered = [line for line in live if in_scope(line, order.discount)]
+    after_own = [gross[line.id] - own_discount[line.id] for line in covered]
     order_discount = discount_amount(sum(after_own), order.discount)
-    shared = dict(zip((line.id for line in live), allocate(order_discount, after_own), strict=True))
+    shared = {line.id: 0 for line in live}
+    shared.update(zip((x.id for x in covered), allocate(order_discount, after_own), strict=True))
 
     lines: list[OrderLine] = []
     for line in order.lines:

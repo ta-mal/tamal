@@ -43,6 +43,8 @@ export const ALERTS_ES = {
   vistas: (n: number) => `Ya vistas (${n})`,
   vistasAyuda: 'Solo vuelven a avisarte si el problema empeora.',
   pendientes: (n: number) => (n === 1 ? '1 pendiente' : `${n} pendientes`),
+  /** TM-2289 (proposed): the button of a "Queda poco" window; it opens Agotar with its dishes ticked. */
+  agotarCon: (insumo: string) => `Agotar platillos con ${insumo}`,
   agotadosAhora: 'Agotados ahora',
   agotadosNinguno: 'Nada está agotado.',
   // TM-2153 (proposed): a tablet whose hour is wrong, for the manager to fix.

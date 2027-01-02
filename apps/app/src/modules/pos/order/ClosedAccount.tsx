@@ -40,6 +40,7 @@ export function ClosedAccount({
   onRefund,
   onRefundWhole,
   onFixChange,
+  onChangeMethod,
   onReopen,
   onSame,
   remakeNote = null,
@@ -60,6 +61,8 @@ export function ClosedAccount({
   onRefundWhole?: (() => void) | undefined;
   /** #1810: "Corregir cambio" on a cash payment (a person who may take payments). Left out: none. */
   onFixChange?: ((payment: Payment) => void) | undefined;
+  /** #1829: "Cambiar forma de pago" on a payment (a manager's PIN asks for itself). */
+  onChangeMethod?: ((payment: Payment) => void) | undefined;
   onReopen: () => void;
   /** TM-1844: "Pedir lo mismo" (a person who may sell; no PIN, it only starts a draft). */
   onSame?: (() => void) | undefined;
@@ -251,6 +254,8 @@ export function ClosedAccount({
             names={names}
             detail
             onFixChange={mayReprint ? onFixChange : undefined}
+            // #1829: for a person who may take payments, as Reimprimir and Devolver
+            onChangeMethod={mayReprint ? onChangeMethod : undefined}
           />
         </div>
       </div>

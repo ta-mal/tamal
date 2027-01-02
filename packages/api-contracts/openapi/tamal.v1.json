@@ -3047,6 +3047,17 @@
             "pattern": "^[a-z0-9_]+$",
             "title": "Reason Code",
             "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscountScope"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-2277 (ERMO, 2027-01-01, \"descuento-grupo\", waiter loop r155): only for kind = percent on the order: the lines it covers, \"Solo comida\" (`food`: lines whose `kind` is set and is not `drink`) or \"Solo bebidas\" (`drinks`: lines whose `kind` is `drink`). The percent comes off those lines alone, rounded once, and is shared over them alone (section 4 rule 5); a cap holds it as usual. Null (or left out, from an older device): every line, as before. A line's discount never carries one. The manager's proof signs it (section 5.7)."
           }
         },
         "required": [
@@ -3205,6 +3216,15 @@
           "courtesy"
         ],
         "title": "DiscountKind",
+        "type": "string"
+      },
+      "DiscountScope": {
+        "description": "TM-2277 (\"descuento-grupo\"): which lines a percent off the whole order covers. A line's\ngroup is its `OrderLine.kind`: `drink` is a drink, any other kind is food.",
+        "enum": [
+          "food",
+          "drinks"
+        ],
+        "title": "DiscountScope",
         "type": "string"
       },
       "DishCost": {
@@ -9457,6 +9477,17 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MenuItemKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-2277 (\"descuento-grupo\"): the item's kind when it was sold (`MenuItem.kind`), which puts the line in a group for a percent off the whole order (`Discount.scope`: `drink` is a drink, any other kind is food). Null (or left out, from an older device): in neither group. Set once; the server checks it against the menu when it first receives the line, like its price (`price_changed`)."
+          },
           "menu_item_id": {
             "format": "uuid",
             "title": "Menu Item Id",
@@ -11311,6 +11342,19 @@
             "description": "Card last digits, transfer ref.",
             "title": "Reference"
           },
+          "replaces_payment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since #1829 (proposed, recommended default \"cambiar-forma-de-pago\"): this payment replaces that one in a \"Cambiar forma de pago\" on a closed bill, which is never reopened. The tablet writes both facts: the replaced payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with the PIN proof; its `at` is when it changed) and this payment, of the same check, `amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. Such a whole change is no payment reversed while the order stood closed (`sync_conflict`); anything short of it still is (section 5.19). Set once with the payment. Null: a payment that replaces none.",
+            "title": "Replaces Payment Id"
+          },
           "reversal": {
             "anyOf": [
               {
@@ -11558,7 +11602,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`.",
+            "description": "Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp; since #1829, any, its own included, when either is a `change_method` reversal) flags the order `totals_mismatch`.",
             "title": "Device Id"
           },
           "note": {
@@ -17379,12 +17423,45 @@
             "title": "Tips",
             "type": "integer"
           },
+          "tips_kept_by_waiters": {
+            "default": 0,
+            "description": "Since TM-2298 (proposed, recommended default (blind loop r160)): the tips of this shift's money that waiters took in cash at the table (`Payment.at_table`) and keep (#1576): the sum of every `hand_ins` row's `tips`, listed or not. Printed \"Propina en efectivo (se la quedó el mesero)\" under the tips, before \"Pagadas a meseros\" and \"Por pagar a meseros\", so the block adds up: where every tip is a waiter's and paid out in this drawer, `tips` = this + `tips_paid_to_waiters` + `tips_owed_to_waiters`. The paper prints what is left apart (see `tips_paid_outside`; a cash tip of a counter sale stays in the drawer).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tips Kept By Waiters",
+            "type": "integer"
+          },
+          "tips_owed_by_waiter": {
+            "default": [],
+            "description": "Since TM-2298 (proposed, recommended default (blind loop r160)): `tips_owed_to_waiters` by waiter, one row per waiter owed more than 0, the biggest `amount` first (then the staff id as text). At most 50; `tips_owed_by_waiter_omitted` counts the rest. Empty where waiters do not collect. The close names them (\"Debes $25.50 de propinas a Ana\").",
+            "items": {
+              "$ref": "#/components/schemas/WaiterTipsOwed"
+            },
+            "maxItems": 50,
+            "title": "Tips Owed By Waiter",
+            "type": "array"
+          },
+          "tips_owed_by_waiter_omitted": {
+            "default": 0,
+            "description": "Since TM-2298: how many waiters beyond the 50 listed are left out of `tips_owed_by_waiter`. `tips_owed_to_waiters` still counts them.",
+            "minimum": 0.0,
+            "title": "Tips Owed By Waiter Omitted",
+            "type": "integer"
+          },
           "tips_owed_to_waiters": {
             "default": 0,
             "description": "Since v0.133.0 (#1632, proposed, recommended default \"como-tarjeta\"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`; since v0.158.0, #1693, the table the order had when it was paid, by its `table_changed` events, not `Order.table_id`). Printed \"Por pagar a meseros\" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out). Since v0.161.0 (#1708, proposed, recommended default \"spei-caja\"): transfer, voucher and `other` tips too, as card tips (the restaurant holds that money; the drawer pays the waiter in cash); a `qr` tip is not owed.",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Tips Owed To Waiters",
+            "type": "integer"
+          },
+          "tips_paid_outside": {
+            "default": 0,
+            "description": "Since TM-2298 (proposed, skeptic review round 1): of `tips_paid_to_waiters`, what this drawer's payouts paid of tips that are not in `tips` (each tip paid by the earliest standing payout of any drawer that pays it, `tip_payout.tips_paid_of`): tips of another shift's money, or of a payment reversed before this close; and what a payout paid beyond the tips it pays when it names a payment the server does not hold for this corte (another shift's, unpriced). Printed under the tips, taken off, as \"Fuera de este corte\" \"(otro turno o revertidas)\".",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tips Paid Outside",
             "type": "integer"
           },
           "tips_paid_reversed": {
@@ -17418,6 +17495,14 @@
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Tips Paid To Waiters",
+            "type": "integer"
+          },
+          "tips_paid_unmatched": {
+            "default": 0,
+            "description": "Since TM-2298 (proposed, skeptic review round 2): of `tips_paid_to_waiters`, what this drawer's payouts paid that pays no tip at all: a payout to a waiter who did not earn the tips it names (`tip_not_theirs`), one held as not a cashier's, a second payout of tips already paid (`duplicate_hand_in`), or what a payout paid beyond the tips it pays, all of whose payments the server holds. Printed under the tips, taken off, as \"Pagadas sin propina\" \"(revisa el pago a mesero)\". With `tips_paid_outside` the tip block adds up; what is left is \"Otras\".",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tips Paid Unmatched",
             "type": "integer"
           },
           "void_items": {
@@ -20575,6 +20660,31 @@
           "staff_names"
         ],
         "title": "VoidsReport",
+        "type": "object"
+      },
+      "WaiterTipsOwed": {
+        "additionalProperties": false,
+        "description": "Since TM-2298 (proposed, recommended default (blind loop r160)): what the drawer still owes\none waiter of `ShiftReport.tips_owed_to_waiters`: the owed tips of the payments whose waiter\n(who held the table when it was paid, `tip_payout.waiter_at`) she is. So the close can say\n\"Debes $25.50 de propinas a Ana\".",
+        "properties": {
+          "amount": {
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "staff_id": {
+            "description": "The waiter. Named in `ShiftReport.staff_names`.",
+            "format": "uuid",
+            "title": "Staff Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "staff_id",
+          "amount"
+        ],
+        "title": "WaiterTipsOwed",
         "type": "object"
       },
       "WasteCreate": {

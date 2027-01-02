@@ -68,6 +68,8 @@ interface Case {
     qty: number | null;
     /** TM-2111: the centavos a whole-bill percent a manager allowed takes at most. */
     cap: number | null;
+    /** TM-2277: the group of lines a whole-bill percent covers, or null for the whole bill. */
+    scope: 'food' | 'drinks' | null;
     value: string;
     reason_code: string;
     note: string | null;
@@ -261,6 +263,8 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
                 percent: a.percent ?? a.value,
                 // TM-2111: a capped whole-bill percent signs `<percent>/<cap>`
                 ...(a.cap == null ? {} : { cap: a.cap }),
+                // TM-2277: a whole-bill percent for one group signs `@<scope>` last
+                ...(a.scope == null ? {} : { scope: a.scope }),
                 ...text,
               }
             : a.kind === 'amount'

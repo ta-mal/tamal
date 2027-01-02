@@ -3,22 +3,46 @@
 
 /* ---- the category tabs (#1284, #1260) ------------------------------------------------------ */
 
+/* TM-2211: the bar is the row of tabs with an arrow at each end that has more behind it. */
 .pos-cats-bar {
   position: relative;
   min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
 }
-/* A tablet shows every category: the tabs wrap to a second row instead of being cut at the edge. */
+.pos-cats-bar > .pos-cats {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* A tablet shows every category: the tabs wrap to a second row instead of being cut at the edge.
+   The row (useCatsFade) marks itself `data-scroll` when they would need over two rows: it then
+   scrolls like a phone's, with its arrows and its "Todas" chip. */
 @media (min-width: 721px) {
-  .pos-cats {
+  .pos-cats:not([data-scroll]) {
     flex-wrap: wrap;
     overflow-x: hidden;
   }
 }
-/* The arrow the tabs cut at the right say "there is more" with: a 44 px circle over the fade. */
+/* "Todas", the last chip of a scrolling row: the sheet of every category. */
+.pos-cats-all {
+  color: var(--primary);
+  font-weight: 600;
+}
+.pos-cat-sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+.pos-cat-sheet .pos-chip {
+  min-height: 48px;
+  justify-content: center;
+}
+/* The arrows the tabs cut at an edge say "there is more" with: a 44 px circle beside the row. */
 .pos-cats-next {
-  position: absolute;
-  top: 2px;
-  right: 0;
+  position: static;
+  flex: none;
+  align-self: center;
   z-index: 1;
   display: grid;
   place-items: center;
@@ -36,6 +60,9 @@
   width: 22px;
   height: 22px;
   transform: rotate(180deg);
+}
+.pos-cats-next.pos-cats-prev .icon {
+  transform: none;
 }
 .pos-cats-next:focus-visible {
   outline: 3px solid var(--ring);

@@ -65,6 +65,11 @@ export const KS = {
   pickTitle: 'Agotar platillos',
   pickSub: (cutoff: string) =>
     `Toca los platillos que se acabaron. Con “Por hoy” vuelven a la venta en automático ${atHour(cutoff)}.`,
+  /** TM-2289: opened from an alert of an ingredient running out. */
+  pickFromSub: (ingredient: string, cutoff: string) =>
+    `Los platillos que llevan ${ingredient}. Con “Por hoy” vuelven a la venta en automático ${atHour(cutoff)}.`,
+  /** TM-2289: every dish of the alert went out meanwhile (another tablet marked them). */
+  pickFromNone: 'Ya no queda ningún platillo a la venta con este insumo.',
   agotarN: (n: number) => (n === 1 ? 'Agotar 1 platillo' : `Agotar ${String(n)} platillos`),
   agotarNone: 'Elige los platillos que se acabaron',
   pickAll: (n: number) => `Elegir los ${String(n)}`,

@@ -17,6 +17,18 @@ export function soldOutDishes(sections: readonly MenuSection[]): MenuEntry[] {
 }
 
 /**
+ * TM-2289: the dishes an alert names (by id) that are on this tablet's menu and still for sale,
+ * in the menu's order. The ones "Agotar platillos con ..." ticks.
+ */
+export function agotableDishes(
+  sections: readonly MenuSection[] | null,
+  ids: readonly string[],
+): MenuEntry[] {
+  const wanted = new Set(ids);
+  return (sections ?? []).flatMap((s) => s.items).filter((d) => d.available && wanted.has(d.id));
+}
+
+/**
  * TM-2191 (proposed, recommended default, waiter loop r139): the first category with a dish sent
  * to this station, which "Agotar" opens on (Barra: Bebidas). Null when the station has none, and
  * the sheet then keeps its first category.
