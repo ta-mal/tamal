@@ -2,6 +2,7 @@ import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import { enter, pairByLink } from './helpers';
 import { makeDishes, OWNER, shot, unique } from './r6-helpers';
+import { serverClockHeardOnPairing } from './server-clock-follows';
 
 /**
  * #1728 (proposed, recommended default "agotado-por-hoy", waiter loop r32): "Agotar un platillo"
@@ -58,7 +59,11 @@ async function metaIs(
 /** The kitchen's own tablet (its own device), Chuy signed in, on Cocina. */
 async function cocina(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1024, height: 768 });
+  const heard = serverClockHeardOnPairing(page);
   await pairByLink(page);
+  // TM-2153: the PIN after the tablet heard the server, so a later shift of its answers is the
+  // tablet's gap, not a reason to ask the PIN again
+  await heard;
   await enter(page, 'Chuy', '4444');
   await expect(page.getByTestId('cocina')).toBeVisible();
   await expect(page.getByTestId('cocina-agotar-chip')).toBeEnabled();

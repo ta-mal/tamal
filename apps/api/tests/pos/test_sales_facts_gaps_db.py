@@ -81,7 +81,8 @@ def test_the_reconcile_finds_missing_and_stale_facts_and_a_range_re_project_rest
     first, second = DAY + dt.timedelta(days=1), DAY + dt.timedelta(days=2)
     gone = paid_order(rig, tablet, cashier, on(first), 2800)
     stale = paid_order(rig, tablet, cashier, on(second), 4500)
-    rig.push(tablet, orders=[gone, stale])
+    rig.push(tablet, orders=[gone])  # each on its own day (TM-2153)
+    rig.push(tablet, orders=[stale])
     want = found(rig, gone.id), found(rig, stale.id)
 
     # an order stored before the projection existed, and facts that drifted from their order
@@ -188,7 +189,8 @@ def test_no_facts_after_the_locations_today_plus_one_day_until_that_day_comes(ri
     inside = paid_order(rig, tablet, cashier, on(tomorrow), 2800)
     ahead = paid_order(rig, tablet, cashier, on(later), 2800)
 
-    rig.push(tablet, orders=[inside, ahead])
+    rig.push(tablet, orders=[inside])  # each on its own day (TM-2153)
+    rig.push(tablet, orders=[ahead])
 
     assert found(rig, inside.id)["business_date"] == str(tomorrow)
     assert rig.stored(ahead.id) is not None

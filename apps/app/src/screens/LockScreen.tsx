@@ -3,6 +3,7 @@ import type { PinSession, PosStaff } from '@tamal/api-client';
 import type { PickerRefreshResult } from '../device/pickerRefresh';
 import type { Paired, Tablet } from '../device/tablet';
 import { fromBase64 } from '../lib/bytes';
+import { startStamping, stampOf } from '../local/serverClock';
 import { hiddenForNoPin } from '../local/staffToday';
 import { assertCheckable, checkPin, UnsupportedVerifierError } from '../pin/pinCrypto';
 import { newPinSession } from '../pin/pinSession';
@@ -212,7 +213,10 @@ export function LockScreen({
           keys.proofKey.fill(0);
           throw error;
         }
-        onEnter(person, await newPinSession(keys, person.id, paired.deviceId, at.wall));
+        // TM-2153: from this PIN on, everything this person saves is dated on the server's clock
+        // as the tablet knows it now, so a tablet with the wrong hour still sells on today.
+        startStamping();
+        onEnter(person, await newPinSession(keys, person.id, paired.deviceId, stampOf(at.wall)));
       } catch (error) {
         if (error instanceof UnsupportedVerifierError) setMessage(S.lock.cantCheck);
         else throw error;

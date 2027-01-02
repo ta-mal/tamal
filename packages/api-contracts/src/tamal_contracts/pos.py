@@ -797,6 +797,22 @@ class OrderEventKind(StrEnum):
     # on such an order may carry `data.add_on_of`, that order's id in canonical form: a bill of
     # its own, paid on its own, that goes out with it. Stored as sent; only the tablet reads it.
     picked_up = "picked_up"
+    # Since #1811 (contract note TM-1811, approved by ERMO 2026-12-27, "pasar-a-estacion",
+    # waiter loop r47):
+    # "Pasar a…" on a dish of a Cocina ticket: the dish goes to another station's screen and
+    # printer (a drink whose menu slip said Cocina goes to Barra). `data` is
+    # `{line_id, from_station_id, to_station_id}`, each id in its canonical form. Added like any
+    # event (union by id); the line is never rewritten. The dish is at the `to_station_id` of its
+    # latest move that counts (its own clock, `at` to the millisecond; the higher event id breaks
+    # a tie), else where it was sent. A move counts by "Listo"'s rule (`unproven` and the staff
+    # list), only for a sent line with no part at another station, and not once the dish was
+    # ready where it was at the move's instant (a counted, not recalled `kitchen_ready` naming
+    # it, dated at or before the move). Once moved, only a "Listo" of the station the dish is at
+    # marks it ready (`tamal_pos_core.line_stations`, vectors `kitchen_moves.json`). Its `by`
+    # needs `pos.kitchen` (else `permission_missing`), and a `to_station_id` that is not one of
+    # the order's location's stations (archived ones count) flags the order `sync_conflict`;
+    # never refused.
+    kitchen_moved = "kitchen_moved"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
@@ -2303,6 +2319,17 @@ class ShiftReport(Model):
         "left the drawer than it held, by a drop of more than the drawer held or by any other "
         "cash out; it blames no one movement. A drop is stored, never refused; the corte's drops "
         "section flags this amount. Read from the documents alone, so any order of arrival ends "
+        "the same.",
+    )
+    over_drawer_cash_outs: list[UUID] = Field(
+        default=[],
+        description='Since TM-2278 (proposed, recommended default "salida-aviso", Retiro\'s rule '
+        "above): the Salidas (`cash_out` movements of this shift) the corte marks, by id in "
+        "their text order: on a corte whose `expected_cash` is below 0, each one whose amount, "
+        "less what its corrections gave back, is at least how far it is below 0 (the drawer "
+        "would not be below 0 without it), whatever its flags. Empty while `expected_cash` is 0 "
+        "or more. A Salida of more than the drawer held is stored, never refused; the corte "
+        "marks it under its line. Read from the documents alone, so any order of arrival ends "
         "the same.",
     )
     opening_float: NonNegativeCents = Field(

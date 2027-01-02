@@ -30,7 +30,7 @@ import {
 import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
-import { onServerClock } from '../../../local/serverClock';
+import { stampNow, toTabletClock } from '../../../local/serverClock';
 import { screenOnline } from '../../../local/screenOnline';
 import { soldOutSentLines } from '../../../local/soldOutSent';
 import { screenReaches, useScreensVersion } from '../../../local/stationScreens';
@@ -285,7 +285,7 @@ export function OrderScreen({
   const tipPaidOut = useTipPaidOut(order, reversing?.id ?? null);
   // TM-1895: no internet or unsent changes: the ticket never says "Todo enviado".
   const syncState = useSyncState();
-  const pending = sendPending(syncState, Date.now());
+  const pending = sendPending(syncState, stampNow());
   const now = useNow();
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
   // #1854: why "Cerrar cuenta · $0.00" did not close, on the ticket.
@@ -648,7 +648,7 @@ export function OrderScreen({
   // #1649 with #1673: no "Rehacer" while a take-out for later is held from the kitchen: no ticket
   // of the dish is there yet, so a REHACER would "replace" nothing and the dish would be cooked
   // twice at the fire time. It comes back once the hold ends ("Mandar ya" or the time).
-  const heldNow = order !== null && heldFromKitchen(order, onServerClock(now));
+  const heldNow = order !== null && heldFromKitchen(order, now); // `useNow`: the server's clock
   const canRemake = canSell && !heldNow;
   // #1649 with #1679: nor "Devolver un platillo" on a held take-out paid ahead: its dishes were
   // never cooked, the held ticket would still print them, and a refund keeps the kitchen's cost.
@@ -1651,7 +1651,7 @@ export function OrderScreen({
             {closeFailed !== null && <span role="alert">{closeFailed}</span>}
           </ReopenBand>
         )}
-        {order !== null && <QrNotes order={order} now={now} />}
+        {order !== null && <QrNotes order={order} now={toTabletClock(now)} />}
         {swapName !== null && (
           <div className="pos-swap-pick" role="status" data-testid="swap-pick">
             <span>{S.pos.ticket.swapPick(swapName)}</span>
@@ -1697,6 +1697,7 @@ export function OrderScreen({
         />
         <Ticket
           order={order}
+          stations={stations}
           readyLines={readyLines}
           rows={rows}
           origins={origins}
@@ -1728,7 +1729,7 @@ export function OrderScreen({
             // #1854: never while a guest pays by QR (their hold could still capture)
             pos !== null &&
             hasPermission(pos.permissions, 'pos.pay') &&
-            (order === null || activeQrCheckouts(order, now).length === 0)
+            (order === null || activeQrCheckouts(order, toTabletClock(now)).length === 0)
               ? closeAtZeroNow
               : undefined
           }

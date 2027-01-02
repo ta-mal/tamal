@@ -322,22 +322,22 @@ test.describe('the PIN (contract 5.7)', () => {
       if (new URL(r.url()).pathname === '/v1/pos/sync/pull' && r.ok()) pulls += 1;
     });
     await pairByLink(page);
-    // The tablet's clock runs 6 minutes behind: to the server every PIN session it stamps is
-    // older than the 5 minutes a first token is given in, so typing the PIN again never helps
-    // (the tablet's line is 4.5 minutes, `CLOCK_RIGHT_MS`). The tablet measured the gap (the
-    // pull answers) and says so instead of locking. No reload: right after one the sync may
+    // The tablet's clock runs 6 minutes behind, past the 5 minutes a first token is given in
+    // (the tablet's line is 4.5 minutes, `CLOCK_RIGHT_MS`). TM-2153: the tablet measured the gap
+    // (the pull answers), so the PIN session is stamped on the server's clock and gets its
+    // token; the note still says the hour is wrong. No reload: right after one the sync may
     // restart and drop its first answers, and a clock not measured yet asks for the PIN.
     await page.clock.setSystemTime(Date.now() - 6 * 60_000);
     const from = pulls;
     await expect.poll(() => pulls - from, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
-    const refused = page.waitForResponse(
-      (r) => new URL(r.url()).pathname === '/v1/pos/sessions' && r.status() === 401,
+    const given = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/v1/pos/sessions' && r.status() === 201,
     );
     await enter(page, 'Marisol', '1111');
-    await refused;
-    await expect(page.getByTestId('clock-note')).toContainText(
-      'La hora de esta tablet está mal (atrasada 6 min).',
-    );
+    await given;
+    const note = page.getByTestId('clock-note');
+    await expect(note).toContainText('La hora de esta tablet está mal (atrasada 6 min).');
+    await expect(note).toContainText('Tus ventas se guardan con la hora correcta.');
     await expect(page.getByRole('heading', { name: 'Hola, Marisol', exact: true })).toBeVisible();
     await expect(page.getByText('Escribe tu PIN de nuevo.')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toHaveCount(0);

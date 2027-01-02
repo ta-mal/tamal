@@ -10,10 +10,11 @@ import {
   readyIdsOf,
   kitchenLineView,
   type KitchenLineView,
+  moveStationOf,
   replacementsAt,
   stationOf,
 } from './kitchenDocs';
-import { countedReady, countedReadyLines, idsOf } from './kitchenRecall';
+import { countedReady, countedReadyLines, idsOf, movesOf } from './kitchenRecall';
 import { liveLineIds } from './orderDocs';
 import { heldFromKitchen } from './pickup';
 
@@ -138,13 +139,22 @@ export function readyTickets(
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
     // #1775: a done dish of a table with an allergy still says it, as on its ticket.
     const table = tableAllergyOf(order);
+    // #1811: a dish moved to another station is off this station's ticket, and on that station's
+    // "Listas" as a ticket of its own once its "Listo" there clears it.
+    const moves = movesOf(order, kitchen);
+    const here = (id: string) => {
+      const move = moves.get(id);
+      return move === undefined || move.stationId === stationId;
+    };
+    const sentHere = new Set<string>();
     const drawn = ticketLines(order, (event) => stationOf(event, stations));
     for (const event of order.events ?? []) {
       if (Date.parse(event.at) < sentSince || stationOf(event, stations) !== stationId) continue;
       const base = { key: `${order.id}:${event.id}`, orderId: order.id, order, stationId };
       if (event.kind === 'sent') {
+        for (const id of idsOf(event.data?.line_ids)) sentHere.add(id);
         // TM-2126: only the dishes this send drew (its station's earliest send of each).
-        const ids = drawn.get(event.id) ?? [];
+        const ids = (drawn.get(event.id) ?? []).filter(here);
         const gone = (id: string) => byLine.has(id) || replaced.firstTickets.has(id);
         // TM-1960: a voided dish is not waited for while another dish of the ticket is live.
         const named = new Set(readyIdsOf(order, ids));
@@ -194,6 +204,45 @@ export function readyTickets(
         const row = rowOf(head, covering, replacing, since);
         if (row !== null) found.push(row);
       }
+    }
+    for (const [lineId, move] of moves) {
+      if (moveStationOf(move, stations) !== stationId) continue;
+      if (move.stationId === stationId && sentHere.has(lineId)) continue;
+      const moved = byId.get(lineId);
+      if (moved?.sent_at == null || Date.parse(moved.sent_at) < sentSince) continue;
+      // A part void after the move: the rest of the dish stands on a line of its own (#1302), as
+      // on its Cocina ticket; the "Listo" still names the moved line's id.
+      const [shownId] = liveLineIds(order, [lineId]);
+      const line = (shownId === undefined ? undefined : byId.get(shownId)) ?? moved;
+      const covering = byLine.get(lineId) ?? [];
+      const replacing = replaced.by.get(lineId) ?? [];
+      if (covering.length === 0 && !replaced.firstTickets.has(lineId)) continue;
+      const struck = replaced.firstTickets.has(lineId);
+      const doneBy = struck ? [] : [...new Set(covering.map((e) => e.id))];
+      const lines = [
+        {
+          ...kitchenLineView(line, weightItems, table),
+          replaced: struck,
+          done: doneBy.length > 0,
+          doneBy,
+        },
+      ];
+      // TM-1960: as on a sent ticket, "anulada" only when the dish was voided before its "Listo".
+      const firstReady = Math.min(...covering.map((e) => Date.parse(e.at)));
+      const voided =
+        allVoided(lines) && (line.void == null || Date.parse(line.void.at) <= firstReady);
+      const head = {
+        key: `${order.id}:${move.eventId}`,
+        orderId: order.id,
+        order,
+        stationId,
+        sentAt: moved.sent_at,
+        lines,
+        remake: false,
+        voided,
+      };
+      const row = rowOf(head, covering, replacing, since);
+      if (row !== null) found.push(row);
     }
   }
   return found.sort((a, b) => b.readyAt.localeCompare(a.readyAt) || a.key.localeCompare(b.key));
