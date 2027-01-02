@@ -45,6 +45,25 @@ async function dueOf(bill: Order): Promise<number | undefined> {
   return card?.totals.due;
 }
 
+async function walkoutOf(bill: Order) {
+  const db = openTestDb();
+  await migrate(db);
+  await applySnapshot(db, snapshotOf({ shift_orders: [bill] }));
+  const [card] = await readClosedChecks(db, NOW);
+  return card?.walkout;
+}
+
+describe('Cuentas cerradas card names a walkout (TM-2342)', () => {
+  it('carries the amount and who allowed it', async () => {
+    expect(await walkoutOf(walkedOut(4, 8000))).toEqual({ amount: 8000, by: id(301) });
+  });
+
+  it('carries nothing without a manager, or on a bill that was not walked out', async () => {
+    expect(await walkoutOf(walkedOut(5, 8000, [{ ...walk, authorized_by: null }]))).toBeNull();
+    expect(await walkoutOf(walkedOut(6, 0, []))).toBeNull();
+  });
+});
+
 describe('Cuentas cerradas and a walkout (#1994)', () => {
   it('owes nothing when the manager let the unpaid rest go', async () => {
     expect(await dueOf(walkedOut(1, 8000))).toBe(0);

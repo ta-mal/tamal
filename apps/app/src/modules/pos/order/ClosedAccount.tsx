@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { freeReason } from '../../../local/closeAtZero';
 import { billNow, paymentLeft, refundableLines } from '../../../local/dishRefund';
 import { useOrderCommands } from '../../../local/orderStore';
+import { standingWalkout, walkoutAmount } from '../../../local/walkout';
 import { wholeBillRefund } from '../../../local/wholeBill';
 import { formatCentavos, S } from '../../../strings';
 import { closedDue } from '../closedDue';
@@ -20,6 +21,7 @@ import { ClosedFactura } from './ClosedFactura';
 import { ClosedVoids } from './ClosedVoids';
 import { counts } from './lines';
 import { PaymentsStrip } from './PaymentsStrip';
+import { firstNameOf } from './senders';
 
 /** The live, sent line a bill row stands for, or null (an unsent line has nothing to remake). */
 function remakeable(order: Order, lineId: string): OrderLine | null {
@@ -114,6 +116,11 @@ export function ClosedAccount({
   const freeCode = free ? freeReason(order) : null;
   // #1988: closed with something still due (a dish another tablet rang offline before the close)
   const owed = closedDue(order);
+  // TM-2342: a guest who left without paying, with a manager's say-so: said plainly, and no
+  // "Pide factura" (nothing was paid for the part that was let go)
+  const walkout = standingWalkout(order);
+  const walkoutWho =
+    walkout?.authorized_by == null ? '' : firstNameOf(names[walkout.authorized_by] ?? '');
   const closed = order.closed_at == null ? null : new Date(order.closed_at);
   const time =
     closed === null || Number.isNaN(closed.getTime())
@@ -148,8 +155,18 @@ export function ClosedAccount({
       <div className="pos-closed-head">
         <b>{T.closedTitle}</b>
         {/* #1988: "Ya está pagada" never sits above "Falta cobrar" */}
-        {(time !== null || owed === null) && (
+        {(time !== null || (owed === null && walkout === null)) && (
           <span>{time === null ? T.closedBody : T.closedAt(time)}</span>
+        )}
+        {walkout !== null && (
+          <p className="pos-receipt-note is-bad" role="alert" data-testid="closed-walkout">
+            <b>
+              {S.pos.floor.closedWalkout(
+                formatCentavos(walkoutAmount(order)),
+                walkoutWho === '' ? null : walkoutWho,
+              )}
+            </b>
+          </p>
         )}
         {free && (
           <span data-testid="closed-free">
@@ -334,7 +351,7 @@ export function ClosedAccount({
           </button>
         )}
         {/* TM-2322: a guest asks for a factura after the table closed: no reopen, no PIN. */}
-        <ClosedFactura order={order} />
+        {walkout === null && <ClosedFactura order={order} />}
         {pos !== null && !allBack && (
           <button type="button" className="btn btn-outline btn-pos" onClick={onReopen}>
             {T.button}

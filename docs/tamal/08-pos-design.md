@@ -593,6 +593,15 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   paid in full shows it too, under its band. A bill with several checks has one button per check,
   named as Cuenta names them ("Pide factura · Cuenta 2"). The request goes to **Facturas
   pendientes** as before. 2 taps plus typing plus **Guardar**, where it was 7 taps and a PIN.
+- **A walkout on the closed bill** (design addition, TM-2342 "se-fue-visible", blind loop r175,
+  proposed, recommended default; ERMO to confirm). A bill a guest left without paying (the
+  "Se fue sin pagar" of §5.6, with a manager's PIN) says so where a cashier looks for it: its row
+  in **Cuentas cerradas** and the closed bill both carry, in the warning red of "Falta cobrar"
+  and never the paid style, "Se fue sin pagar · $130.00 sin cobrar · autorizó Marisol" (the
+  manager's first name, left out when the tablet does not know it); the closed bill never says
+  "Ya está pagada" then. **Pide factura** is hidden on it (nothing was paid to
+  invoice); **Pedir lo mismo** and **Reabrir cuenta** stay. Display only: no amount, sync or
+  server rule changes.
 
 ### 5.5 Split (rows 12, 13)
 
