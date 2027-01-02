@@ -421,6 +421,8 @@ export function mergeOrders(
   if (home === undefined) throw new PosError('not_found', 'the order has no check to join into');
 
   // #1440: the planned copies (each dish with its earlier versions, oldest first), then the old way.
+  // TODO: #1819 a copy gets a new id, so a "Pasar a…" move (and kitchen marks) on the source dish
+  // stays on the closed bill: the joined dish shows at its first station again.
   const copied = [...planned, ...standing(source).filter((line) => plan[line.id] === undefined)];
   const copies: OrderLine[] = copied.map((line) => {
     const id = copyIds[line.id] ?? uuidv7(actor.now);

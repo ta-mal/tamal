@@ -1,0 +1,175 @@
+{
+  "about": "#1811 (proposed, recommended default \"pasar-a-estacion\", waiter loop r47): where a dish moved with \"Pasar a…\" (a `kitchen_moved` event, data {line_id, from_station_id, to_station_id}) is, and which dishes read ready. Read by packages/pos-core/tests/test_kitchen_moves_1811.py (tamal_pos_core.line_stations, kitchen_ready_lines with canonical=True) and apps/app/src/local/kitchenMoves.vectors.test.ts (the tablet's movesOf and readyLineIds), every case in every order of arrival. `t`: the event's instant, in seconds after 13:00:00 UTC on 2026-12-27. `staff`: each person on the staff list with whether they hold pos.kitchen; a person left out is not on it. `lines`: the order's dishes (`station`, `sent`, and `part`, the station of an option at another station, #1725). `stations` in `expect`: each moved dish and the station it is at; a dish left out is where it was sent. A symbol ending in `!upper` is that id in capitals (not canonical).",
+  "people": {
+    "cook": "00000000-0000-0000-0000-00000000c001",
+    "cook2": "00000000-0000-0000-0000-00000000c002",
+    "support": "00000000-0000-0000-0000-00000000c003",
+    "gone": "00000000-0000-0000-0000-00000000c004",
+    "manager": "00000000-0000-0000-0000-00000000c005"
+  },
+  "staff": { "cook": true, "cook2": true, "support": false, "manager": true },
+  "stations": {
+    "COCINA": "00000000-0000-0000-0000-0000000000b1",
+    "BARRA": "00000000-0000-0000-0000-0000000000b2",
+    "POSTRES": "00000000-0000-0000-0000-0000000000b3"
+  },
+  "lines": {
+    "L1": { "id": "00000000-0000-0000-0000-0000000000a1", "station": "COCINA", "sent": true },
+    "L2": { "id": "00000000-0000-0000-0000-0000000000a2", "station": "COCINA", "sent": true },
+    "L3": { "id": "00000000-0000-0000-0000-0000000000a3", "station": "COCINA", "sent": false },
+    "L4": {
+      "id": "00000000-0000-0000-0000-0000000000a4",
+      "station": "COCINA",
+      "sent": true,
+      "part": "BARRA"
+    }
+  },
+  "ids": {
+    "M1": "abcdef00-0000-4000-8000-0000000000f1",
+    "M2": "abcdef00-0000-4000-8000-0000000000f2",
+    "M3": "abcdef00-0000-4000-8000-0000000000f3",
+    "R1": "abcdef00-0000-4000-8000-0000000000e1",
+    "R2": "abcdef00-0000-4000-8000-0000000000e2",
+    "C1": "abcdef00-0000-4000-8000-0000000000d1",
+    "V1": "abcdef00-0000-4000-8000-0000000000c1",
+    "LX": "00000000-0000-0000-0000-0000000000a9"
+  },
+  "cases": [
+    {
+      "name": "a move takes the drink to Barra",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } }
+      ],
+      "expect": { "stations": { "L1": "BARRA" }, "ready": [] }
+    },
+    {
+      "name": "Barra's Listo after the move marks it ready",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } },
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook2", "t": 20, "data": { "station_id": "BARRA", "line_ids": ["L1"] } }
+      ],
+      "expect": { "stations": { "L1": "BARRA" }, "ready": ["L1"] }
+    },
+    {
+      "name": "a dish already Listo at Cocina is not moved",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "t": 5, "data": { "station_id": "COCINA", "line_ids": ["L1", "L2"] } },
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook2", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } }
+      ],
+      "expect": { "stations": {}, "ready": ["L1", "L2"] }
+    },
+    {
+      "name": "a Listo at the move's own millisecond keeps the dish where it was",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "t": 10, "data": { "station_id": "COCINA", "line_ids": ["L1"] } },
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook2", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } }
+      ],
+      "expect": { "stations": {}, "ready": ["L1"] }
+    },
+    {
+      "name": "Cocina's Listo after the move, from a screen that did not see it, leaves the drink on Barra",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } },
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook2", "t": 20, "data": { "station_id": "COCINA", "line_ids": ["L1", "L2"] } }
+      ],
+      "expect": { "stations": { "L1": "BARRA" }, "ready": ["L2"] }
+    },
+    {
+      "name": "a Listo taken back does not stop the move",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "t": 5, "data": { "station_id": "COCINA", "line_ids": ["L1"] } },
+        { "id": "C1", "kind": "kitchen_recalled", "by": "cook", "t": 8, "data": { "station_id": "COCINA", "event_ids": ["R1"] } },
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } }
+      ],
+      "expect": { "stations": { "L1": "BARRA" }, "ready": [] }
+    },
+    {
+      "name": "two moves from two devices: the later one stands",
+      "events": [
+        { "id": "M2", "kind": "kitchen_moved", "by": "cook2", "t": 12, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "POSTRES" } },
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } }
+      ],
+      "expect": { "stations": { "L1": "POSTRES" }, "ready": [] }
+    },
+    {
+      "name": "two moves at one instant: the higher event id stands",
+      "events": [
+        { "id": "M2", "kind": "kitchen_moved", "by": "cook2", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "POSTRES" } },
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } }
+      ],
+      "expect": { "stations": { "L1": "POSTRES" }, "ready": [] }
+    },
+    {
+      "name": "Deshacer moves it back, and Cocina's later Listo counts",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } },
+        { "id": "M3", "kind": "kitchen_moved", "by": "cook", "t": 13, "data": { "line_id": "L1", "from_station_id": "BARRA", "to_station_id": "COCINA" } },
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "t": 20, "data": { "station_id": "COCINA", "line_ids": ["L1"] } }
+      ],
+      "expect": { "stations": { "L1": "COCINA" }, "ready": ["L1"] }
+    },
+    {
+      "name": "Barra's Listo before a move back keeps the drink at Barra",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } },
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook2", "t": 11, "data": { "station_id": "BARRA", "line_ids": ["L1"] } },
+        { "id": "M3", "kind": "kitchen_moved", "by": "cook", "t": 13, "data": { "line_id": "L1", "from_station_id": "BARRA", "to_station_id": "COCINA" } }
+      ],
+      "expect": { "stations": { "L1": "BARRA" }, "ready": ["L1"] }
+    },
+    {
+      "name": "a move by a person without pos.kitchen does not count",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "support", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } }
+      ],
+      "expect": { "stations": {}, "ready": [] }
+    },
+    {
+      "name": "a move by a person no longer on the list still counts",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "gone", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } }
+      ],
+      "expect": { "stations": { "L1": "BARRA" }, "ready": [] }
+    },
+    {
+      "name": "a move the server marked unproven does not count",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "unproven": true, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } }
+      ],
+      "expect": { "stations": {}, "ready": [] }
+    },
+    {
+      "name": "a marked move counts once a manager vouches for it",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "unproven": true, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "BARRA" } },
+        { "id": "V1", "kind": "event_vouched", "by": "cook", "t": 30, "data": { "event_id": "M1", "cycle": 0 } }
+      ],
+      "expect": { "stations": { "L1": "BARRA" }, "ready": [] }
+    },
+    {
+      "name": "an unsent dish, a combo with a part at Barra and a dish not on the order are not moved",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L3", "from_station_id": "COCINA", "to_station_id": "BARRA" } },
+        { "id": "M2", "kind": "kitchen_moved", "by": "cook", "t": 11, "data": { "line_id": "L4", "from_station_id": "COCINA", "to_station_id": "BARRA" } },
+        { "id": "M3", "kind": "kitchen_moved", "by": "cook", "t": 12, "data": { "line_id": "LX", "from_station_id": "COCINA", "to_station_id": "BARRA" } }
+      ],
+      "expect": { "stations": {}, "ready": [] }
+    },
+    {
+      "name": "ids in another spelling move nothing",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L1!upper", "from_station_id": "COCINA", "to_station_id": "BARRA" } },
+        { "id": "M2", "kind": "kitchen_moved", "by": "cook", "t": 11, "data": { "line_id": "L2", "from_station_id": "COCINA", "to_station_id": "BARRA!upper" } }
+      ],
+      "expect": { "stations": {}, "ready": [] }
+    },
+    {
+      "name": "a move to where the dish already is changes nothing",
+      "events": [
+        { "id": "M1", "kind": "kitchen_moved", "by": "cook", "t": 10, "data": { "line_id": "L1", "from_station_id": "COCINA", "to_station_id": "COCINA" } },
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "t": 20, "data": { "station_id": "BARRA", "line_ids": ["L1"] } }
+      ],
+      "expect": { "stations": {}, "ready": ["L1"] }
+    }
+  ]
+}

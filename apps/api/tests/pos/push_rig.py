@@ -383,12 +383,18 @@ class Rig:
         location: UUID | None = None,
         conn: Conn | None = None,
     ) -> PushResponse:
-        """One push from `device`, on the rig's connection or on `conn`, at `sent` (else `T0`,
-        or the orders' latest edit with `sent_on_order_day`)."""
+        """One push from `device`, on the rig's connection or on `conn`, at `sent` (else `T0`, or
+        the orders' latest edit or act when that is later; their latest edit with
+        `sent_on_order_day`)."""
         orders = list(orders)
         if sent is None:
+            edits = [o.updated_at for o in orders]
+            # TM-2153: an honest tablet pushes after its work, never before it: a clock of
+            # `changed_at` past the server's is held, and an order opened past it is filed on
+            # the server's day, so a push at `T0` of later work would be a fast tablet's.
+            work = [act.at for o in orders for act in new_acts_of_order(None, o)]
             on_day = self.sent_on_order_day and orders
-            sent = max(o.updated_at for o in orders) if on_day else T0
+            sent = max(edits) if on_day else max([T0, *edits, *work])
             if self.prove and orders:
                 # #1098: a PIN session covers work only while the server's clock is inside its
                 # window, so a tablet that proves its people pushes work of days before `T0`

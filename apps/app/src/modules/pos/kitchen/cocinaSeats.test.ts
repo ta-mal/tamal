@@ -22,6 +22,7 @@ function line(id: string, patch: Partial<KitchenLineView> = {}): KitchenLineView
     done: false,
     doneBy: [],
     plates: 1,
+    movable: true,
     change: null,
     ...patch,
   };

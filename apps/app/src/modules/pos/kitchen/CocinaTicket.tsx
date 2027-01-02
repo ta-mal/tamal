@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import type { Station } from '@tamal/api-client';
+import { useRef, useState } from 'react';
 import {
   allVoided,
   type KitchenLineView,
@@ -7,6 +8,9 @@ import {
 import { groupLines, isBigTicket, tapLines } from './cocinaGroups';
 import { LineBody, SeatButtons } from './CocinaLine';
 import { K } from './kitchenStrings';
+
+/** #1811: how long a press on a dish lasts before it opens "Pasar a…" in place of "hecho". */
+export const LONG_PRESS_MS = 500;
 
 /**
  * #1903 (proposed, recommended default "avisar-meseros"): what "Avisar al mesero" says: whose
@@ -40,6 +44,17 @@ interface CocinaTicketProps {
   /** #1580: a manager can confirm here (a PIN pad is reachable). */
   canVouch: boolean;
   checking: boolean;
+  /** #1811: the other stations "Pasar a…" offers, in the bar's order. */
+  others: readonly Pick<Station, 'id' | 'name'>[];
+  /** #1811: the dish whose "Pasar a…" row is open on this ticket; null: none. */
+  moving: string | null;
+  /**
+   * #1811: a long press (or a right click) on a dish: open its "Pasar a…", or say why not. On a
+   * row of the same dish grouped (#1924) it is the row's first line: one plate moves at a time.
+   */
+  onMoveAsk: (line: KitchenLineView) => void;
+  onMove: (line: KitchenLineView, to: Pick<Station, 'id' | 'name'>) => void;
+  onMoveCancel: () => void;
   /** #1924: the lines of the row tapped (more than one when the same dish is grouped). */
   onDish: (lines: KitchenLineView[]) => void;
   /** TM-2156: the table's note changed after this ticket was sent and the cook has not seen it. */
@@ -73,6 +88,11 @@ export function CocinaTicket({
   nameOf,
   canVouch,
   checking,
+  others,
+  moving,
+  onMoveAsk,
+  onMove,
+  onMoveCancel,
   noteNew,
   onNoteSeen,
   onDish,
@@ -80,6 +100,7 @@ export function CocinaTicket({
   onCheck,
   onVouch,
 }: CocinaTicketProps) {
+  const press = useLongPress(onMoveAsk);
   // TM-1960: every dish voided: "Quitar" clears it, it was never made.
   const cancelled = allVoided(ticket.lines);
   const live = ticket.lines.filter(tappable);
@@ -114,6 +135,10 @@ export function CocinaTicket({
         {ticket.remake !== null ? (
           <span className="cocina-tag is-remake" data-testid="cocina-remake-tag">
             {K.remakeTag}
+          </span>
+        ) : ticket.movedFrom !== null ? (
+          <span className="cocina-tag is-moved" data-testid="cocina-moved-tag">
+            {K.movedFrom(ticket.movedFrom)}
           </span>
         ) : (
           ticket.addition && <span className="cocina-tag">{K.addition}</span>
@@ -154,6 +179,9 @@ export function CocinaTicket({
         {rows.map((row) => {
           const { line } = row;
           const done = tappable(line) && row.lines.every(doneOf);
+          // #1811 with #1924: "Pasar a…" moves the row's first line, so it names that plate only.
+          // TODO: #2167 move a whole grouped row at once.
+          const moved = `${line.qty} ${line.name}`;
           // #2004: what the row's tap writes (the plates left, or all of them to take back), and
           // the count it names: "Hecho: 2 Gringa" when 1 of 3 is already done.
           const tap = tapLines(row.lines, doneOf);
@@ -191,7 +219,9 @@ export function CocinaTicket({
                   disabled={busy}
                   aria-busy={busy}
                   aria-label={done ? K.dishUndoFor(dish, title) : K.dishDoneFor(dish, title)}
+                  {...press.handlers(line)}
                   onClick={() => {
+                    if (press.consumed()) return;
                     onDish(tap);
                   }}
                 >
@@ -209,6 +239,32 @@ export function CocinaTicket({
                   busy={busy}
                   onDish={onDish}
                 />
+              )}
+              {moving === line.id && (
+                <div
+                  className="cocina-move"
+                  role="group"
+                  aria-label={K.moveAsk(moved)}
+                  data-testid="cocina-move"
+                >
+                  <span className="cocina-move-title">{K.moveTitle}</span>
+                  {others.map((station) => (
+                    <button
+                      key={station.id}
+                      type="button"
+                      className="cocina-move-to"
+                      aria-label={K.moveFor(moved, station.name)}
+                      onClick={() => {
+                        onMove(line, station);
+                      }}
+                    >
+                      {station.name}
+                    </button>
+                  ))}
+                  <button type="button" className="cocina-move-cancel" onClick={onMoveCancel}>
+                    {K.moveCancel}
+                  </button>
+                </div>
               )}
               {/* TODO: #1913 "Solo salen 3": the cook says how many of the line can still come. */}
               {line.soldOut &&
@@ -290,4 +346,53 @@ export function CocinaTicket({
       </button>
     </li>
   );
+}
+
+/**
+ * #1811: a press held `LONG_PRESS_MS` on a dish (or a right click, a keyboard's context-menu key)
+ * asks to move it; the tap that ends a long press is not also a "hecho".
+ */
+function useLongPress(onLong: (line: KitchenLineView) => void) {
+  const timer = useRef<number | null>(null);
+  const fired = useRef(false);
+  const down = useRef(false);
+  const stop = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    down.current = false;
+  };
+  return {
+    handlers: (line: KitchenLineView) => ({
+      onPointerDown: (event: { button: number }) => {
+        stop();
+        fired.current = false;
+        // Only the main button (a finger, a left click) holds; a right click is the context menu.
+        if (event.button !== 0) return;
+        down.current = true;
+        timer.current = window.setTimeout(() => {
+          timer.current = null;
+          fired.current = true;
+          onLong(line);
+        }, LONG_PRESS_MS);
+      },
+      onPointerUp: stop,
+      onPointerLeave: stop,
+      onPointerCancel: stop,
+      onContextMenu: (event: { preventDefault: () => void }) => {
+        event.preventDefault();
+        // A finger held down (Android sends a context menu on a long press too): the click a
+        // browser may send when it lifts is swallowed. A right click sends no click after it.
+        fired.current = down.current;
+        if (timer.current !== null) window.clearTimeout(timer.current);
+        timer.current = null;
+        onLong(line);
+      },
+    }),
+    /** The click that ends a long press: swallowed once. */
+    consumed: () => {
+      const was = fired.current;
+      fired.current = false;
+      return was;
+    },
+  };
 }

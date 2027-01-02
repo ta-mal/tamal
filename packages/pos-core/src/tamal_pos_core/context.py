@@ -232,6 +232,12 @@ class PushContext:
     """TM-850: every table of the location, archived ones too. An order on a table not here is
     stored and held `sync_conflict`. None: tables are not checked."""
 
+    station_ids: Collection[UUID] | None = None
+    """#1811: every station of the location, archived ones too (as `table_ids`: flags are worked
+    out again on every push, so a move made before its station was archived holds nothing
+    later). A dish moved with "Pasar a…" (`kitchen_moved`) to a station not here (another
+    location's, unknown or not in its canonical spelling) is stored and the order held
+    `sync_conflict`. None: not checked."""
     joined_tables: Mapping[UUID, tuple[UUID, dt.datetime]] | None = None
     """TM-1830 (proposed): the tables of the location another table's bill took in while that bill
     is still open, by table id: the bill that holds it and the instant of the join (the joined
