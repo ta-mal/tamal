@@ -27,9 +27,10 @@ that is no more than ringing the same dishes on the discounted bill, which needs
 """
 
 import datetime as dt
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from uuid import UUID
 
+from tamal_contracts.money import in_scope
 from tamal_contracts.pos import DiscountKind, Order, OrderEventKind, OrderLine
 from tamal_pos_core.voided_qty import change_of
 
@@ -41,7 +42,8 @@ def joins_under_discount(order: Order) -> list[tuple[UUID, UUID | None]]:
     given = order.discount
     if given is None or given.kind not in WIDENED:
         return []
-    brought = _standing(order.lines)
+    # TM-2277: a percent for one group ("Solo comida") widens only with dishes of that group.
+    brought = _standing(order.lines, lambda x: in_scope(x, given))
     return [
         (event.by, event.authorized_by)
         for event in order.events
@@ -52,12 +54,14 @@ def joins_under_discount(order: Order) -> list[tuple[UUID, UUID | None]]:
     ]
 
 
-def _standing(lines: Sequence[OrderLine]) -> set[dt.datetime]:
-    """When each dish that still stands was made: a live line, or a voided one a "Cambiar extras"
-    replaced, change after change, by a live line (#1831: still the same dish, so a change that
-    needs no permission never ends a join's hold)."""
+def _standing(lines: Sequence[OrderLine], covered: Callable[[OrderLine], bool]) -> set[dt.datetime]:
+    """When each dish that still stands and that the discount `covered` was made: a live line, or
+    a voided one a "Cambiar extras" replaced, change after change, by a live line (#1831: still
+    the same dish, so a change that needs no permission never ends a join's hold)."""
     made: set[dt.datetime] = set()
     for line in lines:
+        if not covered(line):
+            continue
         now: OrderLine | None = line
         seen: set[UUID] = set()
         while now is not None and now.void is not None and now.id not in seen:

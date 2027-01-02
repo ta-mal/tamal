@@ -16,7 +16,7 @@ from typing import Final, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from tamal_contracts.catalog import OFF_MENU_PIN_ABOVE
+from tamal_contracts.catalog import OFF_MENU_PIN_ABOVE, MenuItemKind
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
 
@@ -95,6 +95,10 @@ class MenuPrices:
     tax_rate_on: Callable[[UUID, dt.date], Decimal | None] | None = None
     """The tax rate of an item at the location on a business date, as the snapshot gives it
     (#462): a new line at another one is off the menu. None: the rate is not checked."""
+
+    kinds: Mapping[UUID, MenuItemKind] = field(default_factory=dict)
+    """TM-2277 ("descuento-grupo"): each item's kind in the catalog. A new line that says
+    another kind (`OrderLine.kind`) is off the menu. An item not here: its kind is not checked."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

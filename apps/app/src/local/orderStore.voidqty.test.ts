@@ -5,6 +5,7 @@ import { migrate } from '../db/schema';
 import type { PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver, PrintJob } from '../print/queue';
 import { applySnapshot } from './apply';
+import { roundTickets } from '../modules/pos/order/lastTickets';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, VOID_MANAGER } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
@@ -102,5 +103,28 @@ describe('voiding one of two (#1302)', () => {
     expect(jobs).toHaveLength(1);
     expect(text(jobs[0])).toContain('taco');
     expect(text(jobs[0])).toContain('1 x');
+  });
+
+  // TM-2272: the ⋯ of the round's header still offers the copy, and it lists the unit that stays.
+  it('a round’s copy after the void is offered and lists the unit that stays', async () => {
+    const { commands, order, jobs } = await sentPair();
+    const line = order.lines?.[0];
+    const after = await commands.voidDish(order.id, line?.id ?? '', {
+      reasonCode: 'wrong_item',
+      note: null,
+      wasPrepared: false,
+      qty: 1,
+      authorizer: { staffId: MANAGER, keys: keys() },
+    });
+    const roundLineIds = (after.lines ?? []).filter((l) => l.void == null).map((l) => l.id);
+    const [offered] = roundTickets(after, [COCINA], roundLineIds);
+    expect(offered?.stationId).toBe(COCINA.id);
+    jobs.length = 0;
+
+    await commands.reprintKitchen(after.id, COCINA.id, offered?.sentEventId);
+
+    expect(jobs).toHaveLength(1);
+    expect(text(jobs[0])).toContain('1 x');
+    expect(text(jobs[0])).not.toContain('2 x');
   });
 });

@@ -3041,6 +3041,17 @@
             "pattern": "^[a-z0-9_]+$",
             "title": "Reason Code",
             "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscountScope"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-2277 (ERMO, 2027-01-01, \"descuento-grupo\", waiter loop r155): only for kind = percent on the order: the lines it covers, \"Solo comida\" (`food`: lines whose `kind` is set and is not `drink`) or \"Solo bebidas\" (`drinks`: lines whose `kind` is `drink`). The percent comes off those lines alone, rounded once, and is shared over them alone (section 4 rule 5); a cap holds it as usual. Null (or left out, from an older device): every line, as before. A line's discount never carries one. The manager's proof signs it (section 5.7)."
           }
         },
         "required": [
@@ -3199,6 +3210,15 @@
           "courtesy"
         ],
         "title": "DiscountKind",
+        "type": "string"
+      },
+      "DiscountScope": {
+        "description": "TM-2277 (\"descuento-grupo\"): which lines a percent off the whole order covers. A line's\ngroup is its `OrderLine.kind`: `drink` is a drink, any other kind is food.",
+        "enum": [
+          "food",
+          "drinks"
+        ],
+        "title": "DiscountScope",
         "type": "string"
       },
       "DishCost": {
@@ -9501,6 +9521,17 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MenuItemKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-2277 (\"descuento-grupo\"): the item's kind when it was sold (`MenuItem.kind`), which puts the line in a group for a percent off the whole order (`Discount.scope`: `drink` is a drink, any other kind is food). Null (or left out, from an older device): in neither group. Set once; the server checks it against the menu when it first receives the line, like its price (`price_changed`)."
           },
           "menu_item_id": {
             "format": "uuid",

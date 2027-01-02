@@ -108,6 +108,7 @@ def load(
                 archived.add(option_id)
     # TODO: #1937 pass the catalog's off-menu items (`off_menu`) and the location's limit
     # (`off_menu_pin_above`) once the database stores them; until then none is marked here.
+    # TODO: #2284 fill `kinds` from the menu so a line's kind is checked (TM-2277), like the mock.
     return MenuPrices(
         price_on=lambda item, day: prices.get((item, day)),
         open_price=frozenset(open_price),

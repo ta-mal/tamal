@@ -5,6 +5,7 @@ import {
   type OrderLine,
   type Payment,
 } from '@tamal/api-client';
+import { orderDiscountBase } from '@tamal/money';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cameToNothing,
@@ -39,7 +40,7 @@ import { useStations } from '../../../local/useStations';
 import { owedPartsOf } from '../../../local/comboParts';
 import { lineOrigins } from '../../../local/lineOrigins';
 import { useJoinedBills } from '../../../local/useJoinedBills';
-import { lastTickets, lastVoidTickets } from './lastTickets';
+import { lastTickets, lastVoidTickets, roundTickets } from './lastTickets';
 import { closedElsewhereText, otherBillTarget } from './closedElsewhere';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
 import { noteWhere } from '../../../pin/resume';
@@ -116,6 +117,7 @@ import { useOnReselect } from '../../../shell/reselect';
 import { SCREEN, useBackAnswer } from '../../../shell/backGesture';
 import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice, useSentTwiceWatch } from '../floor/JoinNotice';
+import { PriceNotice, usePriceNotice } from './PriceNotice'; // TM-2129
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
 import { useAutoJoin } from '../floor/useJoinBills';
 import { useArrivingOrder } from './useArrivingOrder';
@@ -437,6 +439,11 @@ export function OrderScreen({
   // prints it too when a printer is there.
   const [billing, setBilling] = useState<{ check?: { id: string; seq: number } } | null>(null);
   const reprints = useMemo(() => lastTickets(order, stations), [order, stations]);
+  // TM-2272: the tickets of one round, for the ⋯ of its header.
+  const roundReprints = useCallback(
+    (lineIds: readonly string[]) => roundTickets(order, stations, lineIds),
+    [order, stations],
+  );
   const voidReprints = useMemo(() => lastVoidTickets(order, stations), [order, stations]);
   // #1036: stations whose cancellation ticket of a whole-check cancel did not come out.
   const [cancelUnprinted, setCancelUnprinted] = useState<string | null>(null);
@@ -794,6 +801,7 @@ export function OrderScreen({
   // while a dish is held back from the send.
   const joinNotice = useJoinNotice(floor);
   const { joinedAway } = joinNotice;
+  const priceNotice = usePriceNotice(orderId); // TM-2129
   // #1283: the other tablet folded the bill on this screen into an older one: follow it, and say so.
   const foldedInto = order?.merged_into_order_id ?? null;
   // Not while a payment is open or money was taken on this bill: those screens have their own
@@ -1593,13 +1601,19 @@ export function OrderScreen({
   const billOff = order?.discount;
   const widening =
     discounting?.widen === true && billOff?.kind === 'percent' && billOff.percent != null
-      ? { percent: String(Number(billOff.percent)), reasonCode: billOff.reason_code }
+      ? {
+          percent: String(Number(billOff.percent)),
+          reasonCode: billOff.reason_code,
+          // TM-2277: given again for the same group of dishes
+          scope: billOff.scope ?? null,
+        }
       : null;
   return (
     <div className="pos-order">
       {header}
       <OrderSyncNote />
       <JoinNotice text={joinNotice.text} />
+      <PriceNotice text={priceNotice} />
       {order !== null && (
         <OrderTwoBills
           order={order}
@@ -1793,6 +1807,7 @@ export function OrderScreen({
           // TODO: #1038 rush lines.
           reprints={reprints}
           onReprint={actions.reprintKitchen}
+          roundReprints={roundReprints}
           voidReprints={voidReprints}
           onReprintVoid={actions.reprintVoid}
           onBill={() => {
@@ -2003,6 +2018,19 @@ export function OrderScreen({
         <DiscountSheet
           dish={discounting.line?.name ?? null}
           base={discounting.line === null ? orderBase(order) : discounting.line.amounts.gross}
+          // TM-2277: "Solo comida" / "Solo bebidas" come off their own dishes
+          baseOf={(scope) => (scope === null ? orderBase(order) : orderDiscountBase(order, scope))}
+          // TM-2277: the order's other dishes, to tick for the same discount with one PIN
+          others={
+            discounting.line === null
+              ? []
+              : (order.lines ?? [])
+                  .filter(
+                    (l) =>
+                      counts(l) && l.id !== discounting.line?.id && l.discount?.kind !== 'courtesy',
+                  )
+                  .map((l) => ({ id: l.id, name: l.name, line: l }))
+          }
           qty={discounting.line?.qty ?? null}
           units={discounting.line === null ? null : wholeUnits(discounting.line, weightItems)}
           totalWith={(value) =>
@@ -2015,12 +2043,17 @@ export function OrderScreen({
           onClose={() => {
             setDiscounting(null);
           }}
-          onConfirm={async (input) => {
+          onConfirm={async (input, also) => {
             // TM-2111: asked again with the same percent, reason and note, at what it is worth now
             const note = widening === null ? {} : { note: order.discount?.note ?? null };
             await (discounting.line === null
               ? actions.discountOrder({ ...input, ...note })
-              : actions.discountLine(discounting.line, input));
+              : also.length > 0
+                ? actions.discountLines(
+                    [discounting.line, ...(order.lines ?? []).filter((l) => also.includes(l.id))],
+                    input,
+                  )
+                : actions.discountLine(discounting.line, input));
             setDiscounting(null);
           }}
         />

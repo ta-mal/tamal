@@ -19,6 +19,7 @@ export {
   heldAtCap,
   lineGross,
   orderDiscountBase,
+  inScope,
   type LineShare,
   lineShares,
   shareParts,

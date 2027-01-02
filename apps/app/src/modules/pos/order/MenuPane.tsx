@@ -20,6 +20,7 @@ import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { usePosContext } from '../PosContext';
 import { emptySearchText, isAllergenQuery } from './dishInfo';
+import { CategorySheet } from './CategorySheet';
 import { DishInfoSheet } from './DishInfoSheet';
 import { MarkSheet } from './MarkSheet';
 import { cutMiddle, TILE_NAME_MAX } from './nameCut';
@@ -478,7 +479,29 @@ export function MenuPane({
     ? undefined
     : (sections.find((section) => section.id === sectionId) ?? sections[0]);
   const catsRow = useRef<HTMLDivElement>(null);
-  const moreCats = useCatsFade(catsRow, searching ? '' : onTop ? TOP_TAB : (current?.id ?? ''));
+  const chosenTab = searching ? '' : onTop ? TOP_TAB : (current?.id ?? '');
+  const allTabs = useMemo(
+    () => [
+      ...(top.length > 0 ? [{ id: TOP_TAB, name: S.pos.menu.topSellers, count: top.length }] : []),
+      ...sections.map((section) => ({
+        id: section.id,
+        name: section.name,
+        count: section.items.length,
+      })),
+    ],
+    [top, sections],
+  );
+  // The tabs' text: a rename or a swap that keeps their number still re-measures the row.
+  const tabsKey = useMemo(
+    () => allTabs.map((tab) => `${tab.id}:${tab.name}:${String(tab.count)}`).join('|'),
+    [allTabs],
+  );
+  const cats = useCatsFade(catsRow, chosenTab, tabsKey);
+  const [catsSheet, setCatsSheet] = useState(false);
+  const slideCats = (way: 1 | -1) => {
+    const row = catsRow.current;
+    row?.scrollBy({ left: way * Math.max(120, row.clientWidth * 0.7), behavior: 'smooth' });
+  };
   const shown = useMemo(
     () => (searching ? search(index, deferredQuery) : onTop ? top : (current?.items ?? [])),
     [searching, index, deferredQuery, current, onTop, top],
@@ -544,6 +567,20 @@ export function MenuPane({
 
       {sections.length > 0 && (
         <div className="pos-cats-bar">
+          {/* TM-2211: tabs cut at the left say so with a mirror arrow. */}
+          {cats.before && (
+            <button
+              type="button"
+              className="pos-cats-next pos-cats-prev"
+              data-testid="cats-prev"
+              aria-label={S.pos.menu.earlierCategories}
+              onClick={() => {
+                slideCats(-1);
+              }}
+            >
+              <Icon name="back" />
+            </button>
+          )}
           <div ref={catsRow} className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
             {hasTop && (
               <button
@@ -573,21 +610,47 @@ export function MenuPane({
                 {section.name} <small>{section.items.length}</small>
               </button>
             ))}
+            {/* TM-2211: a row that scrolls ends with "Todas": a sheet of every category. */}
+            {cats.scrolling && (
+              <button
+                type="button"
+                className="pos-chip pos-cats-all"
+                data-tab="all"
+                data-testid="cats-all"
+                onClick={() => {
+                  setCatsSheet(true);
+                }}
+              >
+                {S.pos.menu.allCategories}
+              </button>
+            )}
           </div>
           {/* #1284: tabs cut at the right say so with an arrow; one tap brings the next ones. */}
-          {moreCats && (
+          {cats.more && (
             <button
               type="button"
               className="pos-cats-next"
               data-testid="cats-next"
               aria-label={S.pos.menu.moreCategories}
               onClick={() => {
-                const row = catsRow.current;
-                row?.scrollBy({ left: Math.max(120, row.clientWidth * 0.7), behavior: 'smooth' });
+                slideCats(1);
               }}
             >
               <Icon name="back" />
             </button>
+          )}
+          {catsSheet && (
+            <CategorySheet
+              tabs={allTabs}
+              chosen={chosenTab}
+              onPick={(id) => {
+                setSectionId(id);
+                setQuery('');
+              }}
+              onClose={() => {
+                setCatsSheet(false);
+              }}
+            />
           )}
         </div>
       )}
