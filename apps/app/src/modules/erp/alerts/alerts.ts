@@ -9,7 +9,15 @@ type Unit = Parameters<typeof big>[0];
 
 /** `Alert.data`, by kind (03-api-contract.md section 6). */
 interface Data {
-  low_stock: { name: string; base_unit: Unit; on_hand: string; min_qty: string };
+  low_stock: {
+    name: string;
+    base_unit: Unit;
+    on_hand: string;
+    min_qty: string;
+    /** TM-2289: the dishes that use it; the database does not send it yet, so it may be missing. */
+    // TODO: #2294 the database (`app.alert_problems`) sends `dishes` for a low_stock too
+    dishes?: { menu_item_id: string; name: string }[];
+  };
   price_increase: {
     name: string;
     base_unit: Unit;
@@ -61,7 +69,19 @@ export function tell(alert: Alert): Told {
     const lead = T.poco(
       ...haveAndLeast(micro(d.on_hand) ?? 0n, micro(d.min_qty) ?? 0n, d.base_unit),
     );
-    return { title: d.name, lead, more: '', list: null };
+    const dishes = d.dishes ?? [];
+    return {
+      title: d.name,
+      lead,
+      more: '',
+      list:
+        dishes.length === 0
+          ? null
+          : {
+              title: T.platillosTitulo,
+              rows: dishes.map((x) => ({ id: x.menu_item_id, name: x.name, money: null })),
+            },
+    };
   }
   if (alert.kind === 'price_increase') {
     const d = data as Data['price_increase'];
@@ -110,6 +130,17 @@ export function tell(alert: Alert): Told {
     more: d.suggested_price === null ? '' : T.conPrecio(pesos(d.suggested_price)),
     list: null,
   };
+}
+
+/**
+ * TM-2289 (proposed, recommended default "agotar-desde-alerta"): the dishes a "Queda poco" alert
+ * says use the ingredient, for "Agotar platillos con ...". None for any other kind of alert, and
+ * none from a server that does not send the list yet.
+ */
+export function dishesOf(alert: Alert): { id: string; name: string }[] {
+  if (alert.kind !== 'low_stock') return [];
+  const { dishes = [] } = alert.data as unknown as Data['low_stock'];
+  return dishes.map((x) => ({ id: x.menu_item_id, name: x.name }));
 }
 
 const ORDER: readonly Alert['kind'][] = [

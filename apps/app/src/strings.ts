@@ -476,6 +476,9 @@ export const S = {
       free: 'Libre',
       open: 'Abierta',
       bill: 'Cuenta pedida',
+      // DECISION (proposed, recommended default, blind loop r161, TM-2303): the bill the guest
+      // holds no longer holds (a dish, a void or a discount came after it): "Cuenta pedida · cambió".
+      billChanged: 'cambió',
       paying: 'Pago parcial',
       // DECISION (proposed, 2026-12-14, #880): a guest is paying by QR; paid, only the close left.
       qr: 'Pagando por QR…',
@@ -953,6 +956,10 @@ export const S = {
       // DECISION (proposed, 2026-12-21, #1284): the arrow at the right of the tabs when some
       // are cut off.
       moreCategories: 'Ver más categorías',
+      // DECISION (proposed, recommended default, 2026-12-29, TM-2211): a mirror arrow on the left,
+      // and a "Todas" chip at the end of a scrolling row that opens a sheet of every category.
+      earlierCategories: 'Ver categorías anteriores',
+      allCategories: 'Todas',
       topSellers: 'Lo más pedido',
       results: (n: number) => (n === 1 ? '1 resultado' : `${n} resultados`),
       // DECISION (proposed, recommended default (waiter loop r112), 2026-12-29, TM-2090): the
@@ -1197,6 +1204,14 @@ export const S = {
       emptyBody: 'Toca un platillo del menú para agregarlo.',
       pieces: (n: number) => (n === 1 ? '1 artículo' : `${n} artículos`),
       added: (qty: number, name: string) => `${qty} × ${name} en el pedido`,
+      // DECISION (proposed, recommended default, waiter loop r123, 2026-12-29, TM-2129): a dish
+      // whose price changed while lines of it were unsent; one sentence per dish.
+      priceUpdated: (name: string, price: number, lines: number) =>
+        `${name} ahora cuesta ${formatCentavos(price)}. ${
+          lines === 1
+            ? 'Se actualizó 1 línea sin enviar.'
+            : `Se actualizaron ${String(lines)} líneas sin enviar.`
+        }`,
       // #1737: after a split by dish, the check the dish went on ("en la Cuenta 2").
       addedIn: (qty: number, name: string, where: string) => `${qty} × ${name} ${where}`,
       // DECISION (proposed, 2026-12-14, #720): what a screen reader hears after a weighed dish.
@@ -1215,6 +1230,10 @@ export const S = {
       // is at the printer the Enviar button names the station, "Imprimiendo en Cocina…".
       printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
+      // DECISION (proposed, recommended default, blind loop r161, TM-2303): the order panel when
+      // the total changed after the bill was shown or printed, with one tap to show it again.
+      billStale: (shown: string, now: string) => `La cuenta de ${shown} ya no vale: ahora ${now}`,
+      billReshow: 'Enseñar de nuevo',
       sentAt: (time: string) => `Enviado ${time}`,
       // DECISION (proposed, recommended default "pasar-a-estacion", waiter loop r47, 2026-12-27,
       // #1811): a sent dish the kitchen moved to another station says where it is now.
@@ -1249,6 +1268,8 @@ export const S = {
         `Repetir última ronda, de las ${time}, ${count === 1 ? '1 artículo' : `${String(count)} artículos`}`,
       roundSpoken: (time: string, count: number) =>
         `Repetir la ronda de ${time}, ${count === 1 ? '1 artículo' : `${String(count)} artículos`}`,
+      // DECISION (proposed, recommended default, 2027-01-01, TM-2272): the ⋯ of a round's header.
+      roundMoreSpoken: (time: string) => `Más opciones de la ronda de ${time}`,
       repeat: {
         done: (n: number) => (n === 1 ? 'Se repitió 1' : `Se repitieron ${n}`),
         none: 'No se repitió nada',
@@ -2116,6 +2137,31 @@ export const S = {
       // is now; a dish added later never takes the discount past them.
       capPreview: (percent: string, off: string, left: string) =>
         `${percent} % = ${off} sobre lo pedido ahora · quedaría en ${left}`,
+      // TM-2277 (ERMO's choice "descuento-grupo", 2027-01-01, waiter loop r155): a whole-bill percent for
+      // the food alone or the drinks alone ("20 % en comida, no aplica en bebidas").
+      scope: 'Aplica a',
+      scopes: { all: 'Todo', food: 'Solo comida', drinks: 'Solo bebidas' },
+      scopeGroup: { food: 'la comida', drinks: 'las bebidas' },
+      scopeTag: { food: 'comida', drinks: 'bebidas' },
+      scopedPreview: (percent: string, group: string, off: string, left: string) =>
+        `${percent} % de ${group} = ${off} · quedaría en ${left}`,
+      scopedCapPreview: (percent: string, group: string, off: string, left: string) =>
+        `${percent} % de ${group} = ${off} sobre lo pedido ahora · quedaría en ${left}`,
+      rowScoped: (tag: string) => `Descuento ${tag}`,
+      // TM-2277 (ERMO's choice "descuento-grupo"): one Descuento, one manager PIN, for several dishes; each dish
+      // keeps its own trail ("Lo dio Ana · Autorizó Marisol").
+      also: 'También a',
+      linesTitle: (count: number) => `Descuento en ${String(count)} platillos`,
+      linesPreview: (count: number, off: string) => `${String(count)} platillos · −${off}`,
+      linesToast: (count: number) => `Descuento en ${String(count)} platillos`,
+      skipped: (names: string) => `No se aplicó a: ${names}.`,
+      skippedWhy: (name: string, why: string) => `${name} (${why})`,
+      skipReasons: {
+        courtesy_kept: 'ya es cortesía',
+        line_voided: 'ya no está en el pedido',
+        paid_over_total: 'ya está pagado',
+      } as Readonly<Record<string, string>>,
+      skipOther: 'no se pudo',
       capFoot: (cap: string) => `Descuento hasta ${cap}`,
       widen: 'Pedir PIN para ampliar',
       apply: 'Aplicar descuento',
@@ -2301,6 +2347,54 @@ export const S = {
       // a refund that does not fit the bill (over): the server flags it, a manager checks it
       billRefundedReview: 'Devuelto · revisar',
       billNow: 'Total actual',
+    },
+    // DECISION (proposed, recommended default "cambiar-forma-de-pago", 2026-12-27, #1829, waiter
+    // loop r51): on a closed bill, a manager changes how a payment was paid with one PIN: tap the
+    // payment, "Cambiar forma de pago", the method, the PIN, then "Listo" on what to do with the
+    // money. The bill stays closed and shows the change with who allowed it and when. No drawer
+    // figure is shown (a cashier counts blind).
+    changeMethod: {
+      button: 'Cambiar forma de pago',
+      // the payment's line on the closed bill is a button that shows the action under it
+      pick: (what: string) => `${what}: ver acciones`,
+      title: (folio: string, what: string) => `Cambiar forma de pago de ${what} en ${folio}`,
+      subtitle: 'Un gerente lo autoriza con su PIN. La cuenta sigue cerrada.',
+      to: 'Nueva forma de pago',
+      cardReference: 'Últimos 4 dígitos de la tarjeta (opcional)',
+      transferReference: 'Clave de rastreo de la transferencia',
+      who: 'Gerente que autoriza',
+      choose: 'Elige la nueva forma de pago para escribir el PIN.',
+      chooseTransfer: 'Escribe la clave de rastreo para escribir el PIN.',
+      chooseWho: 'Elige la forma de pago y quién autoriza para escribir el PIN.',
+      typePin: (name: string) => pinAsk(name, 'para cambiar la forma de pago'),
+      noManagers:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      // #1592: the tip already left the drawer for a waiter; a new payment would owe it again
+      tipPaidOut: (tip: string, waiter: string) =>
+        `La propina de ${tip} ya se le pagó a ${waiter}. Para cambiar este cobro, un gerente reabre la cuenta.`,
+      unknownWaiter: 'un mesero',
+      doneTitle: 'Forma de pago cambiada',
+      // what to do with the money, the new method first: "Cobra $154.00 en la terminal de
+      // tarjeta. Devuelve al cliente los $154.00 en efectivo."
+      take: (money: string, to: string) =>
+        to === 'card'
+          ? `Cobra ${money} en la terminal de tarjeta.`
+          : to === 'cash'
+            ? `Recibe ${money} en efectivo y guárdalos en el cajón.`
+            : `Confirma que llegó la transferencia de ${money}.`,
+      back: (money: string, from: string, waiter: string | null) =>
+        from === 'card'
+          ? `Devuelve ${money} en la terminal de tarjeta. Aquí solo se anota.`
+          : from === 'cash'
+            ? waiter === null
+              ? `Devuelve al cliente los ${money} en efectivo del cajón.`
+              : `${waiter} devuelve al cliente los ${money} en efectivo que cobró: ya no los entrega en caja.`
+            : `Devuelve ${money} al cliente. Aquí solo se anota.`,
+      done: 'Listo',
+      // the closed bill: under the old payment and under the new one
+      changedTo: (method: string, time: string, who: string | null) =>
+        `Cambiado a ${method}${time === '' ? '' : ` a las ${time}`}.${who === null ? '' : ` Autorizó ${who}.`}`,
+      changedFrom: (method: string) => `En lugar de ${method}.`,
     },
     // DECISION (proposed, recommended default, TM-1844, waiter loop r56): a closed bill has "Pedir
     // lo mismo": the waiter picks a table and every dish with its extras and notes comes back as
@@ -2846,6 +2940,18 @@ export const S = {
       fromWaiter: (name: string) => `de ${name}`,
       resultOwed: (amount: string, names: string) =>
         `Quedan ${amount} por entregar de meseros (${names}). No cuentan en el cajón.`,
+      // DECISION (proposed, recommended default (blind loop r160), 2027-01-02, TM-2298): the
+      // close also names the tips the drawer still owes each waiter ("con tarjeta" is left out:
+      // cash tips rung at the register and transfer tips are owed the same way, #1632, #1708)
+      resultTipsOwedOne: (amount: string, name: string) => `Debes ${amount} de propinas a ${name}.`,
+      resultTipsOwedMany: (amount: string, each: string) => `Debes ${amount} de propinas: ${each}.`,
+      resultTipsOwedMore: (count: number) =>
+        count === 1 ? '1 mesero más' : `${String(count)} meseros más`,
+      resultTipsOwedNobody: 'un mesero',
+      // TM-2298: the amount on the button (no confirm step, design section 12): the cash Recibir
+      // takes in (the tips it pays are said above it), or every tip Pagar pays
+      receiveAmount: (amount: string) => `Recibir ${amount}`,
+      payTipsAmount: (amount: string) => `Pagar ${amount}`,
       // DECISION (proposed, recommended default, 2026-12-25, #1513): a movement the server
       // refused stays listed, counted nowhere; a refused receipt is received again.
       movementRefused:
@@ -3111,6 +3217,8 @@ export const S = {
       reason_needed: 'Elige el motivo.',
       // DECISION (proposed, 2026-12-14, #169): refusals of a discount.
       discount_invalid: 'Revisa el descuento: un porcentaje de 0 a 100 o un monto en pesos.',
+      // DECISION (proposed, TM-2277): every ticked dish was already free.
+      courtesy_kept: 'Ese platillo ya es cortesía: no se le puede dar otro descuento.',
       // DECISION (proposed, recommended default, TM-2117, waiter loop r120): a new price on a dish
       // with a discount is changed with the pencil, where a manager allows the discount again.
       line_discounted:
@@ -3183,6 +3291,20 @@ export const S = {
       // DECISION (proposed, recommended default "devolver-platillo", 2026-12-26, #1679): a refund
       // of a dish of a closed bill is paid from this tablet's drawer, so it needs its open shift.
       no_open_shift_refund: 'Abre turno primero: la devolución sale del cajón de esta caja.',
+      // DECISION (proposed, recommended default "cambiar-forma-de-pago", 2026-12-27, #1829): the
+      // drawer that took the payment gives it back, so it is changed only there, while its shift
+      // is open; else a manager reopens the bill.
+      no_open_shift_change:
+        'No hay turno abierto: un cobro solo se cambia en el cajón que lo recibió, con su turno abierto. Un gerente puede reabrir la cuenta.',
+      other_drawer:
+        'Ese cobro entró a otro cajón (otra caja o un turno ya cerrado): cámbialo desde esa caja, o un gerente reabre la cuenta.',
+      tip_paid_out:
+        'La propina de ese cobro ya se le pagó al mesero. Para cambiarlo, un gerente reabre la cuenta.',
+      same_method: 'Ese cobro ya es de esa forma de pago.',
+      change_refunded:
+        'A ese cobro ya se le devolvió un platillo: para cambiarlo, un gerente reabre la cuenta.',
+      change_fixed:
+        'A ese cobro ya se le corrigió el cambio: para cambiarlo, un gerente reabre la cuenta.',
       dish_not_refundable: 'Ese platillo ya no se puede devolver. Revisa la cuenta.',
       refund_over_payment: 'Es más de lo que queda por devolver en ese cobro.',
       // #1851: another tablet's refund arrived while the sheet was open

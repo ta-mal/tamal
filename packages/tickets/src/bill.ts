@@ -240,6 +240,27 @@ function paymentBlocks(payment: Payment, check: Check | undefined): TicketBlock[
   return blocks;
 }
 
+/**
+ * #2135: a dish renamed in the menu while the table had it prints under one name, the newest a
+ * line of that dish and price took (the menu's now: an unsent line follows the menu, a new one
+ * takes its name), so the guest never reads one dish as two. The kitchen tickets keep each
+ * line's own name.
+ */
+function renamedTo(lines: readonly OrderLine[]): (line: OrderLine) => OrderLine {
+  const newest = new Map<string, OrderLine>();
+  const keyOf = (line: OrderLine) => `${line.menu_item_id}:${String(line.price)}`;
+  for (const line of lines) {
+    const held = newest.get(keyOf(line));
+    if (held === undefined || Date.parse(line.created_at) >= Date.parse(held.created_at)) {
+      newest.set(keyOf(line), line);
+    }
+  }
+  return (line) => {
+    const name = newest.get(keyOf(line))?.name ?? line.name;
+    return name === line.name ? line : { ...line, name };
+  };
+}
+
 function build(input: BillInput, paid: boolean): Ticket {
   const { order, context } = input;
   const checks = splitChecks(order);
@@ -252,6 +273,7 @@ function build(input: BillInput, paid: boolean): Ticket {
   }
   const equal = order.split_mode === 'equal';
   const allLines = (order.lines ?? []).filter(live);
+  const newestNamed = renamedTo(allLines);
   // In an equal split every check shares every line; otherwise a check owns its lines.
   // #1289: in a split by seat a dish with no seat is no check's own: each check prints its part.
   const bySeat = order.split_mode === 'by_seat';
@@ -299,7 +321,7 @@ function build(input: BillInput, paid: boolean): Ticket {
   }
   blocks.push(rule());
   for (const line of lines) {
-    blocks.push(...lineBlocks(order, line, input.context, parts.get(line.id)));
+    blocks.push(...lineBlocks(order, newestNamed(line), input.context, parts.get(line.id)));
   }
   if (check !== undefined && sharedLines.length > 0 && check.in_split !== false) {
     // What is left of the check once its own dishes are taken out is its part of the shared
@@ -308,7 +330,7 @@ function build(input: BillInput, paid: boolean): Ticket {
       (sum, line) => sum + (parts.get(line.id)?.total ?? line.amounts.net),
       0,
     );
-    const names = [...new Set(sharedLines.map((line) => line.name))].join(', ');
+    const names = [...new Set(sharedLines.map((line) => newestNamed(line).name))].join(', ');
     blocks.push(
       row(
         paper.bill.sharedPart(names, checks.length),

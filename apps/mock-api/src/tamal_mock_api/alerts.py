@@ -56,9 +56,13 @@ def problems(
             and s.on_hand < s.min_qty
             and not state.ingredients[s.ingredient_id].is_prepared
         ):
+            # TM-2289: the dishes that use it, as the price rise lists them, for "Agotar platillos con ..."
+            using: list[dict[str, JsonValue]] = [{"menu_item_id": str(d.menu_item_id), "name": d.name}
+                    for d in sorted(dishes, key=lambda d: d.name) if _uses(state, d.menu_item_id, s.ingredient_id)]  # fmt: skip
             found[f.AlertKind.low_stock, s.ingredient_id] = (demo.LOC, ingredient, D(s.on_hand <= 0), {
                 "name": s.name, "base_unit": s.base_unit, "on_hand": _text(s.on_hand), "min_qty": _text(s.min_qty),
-                "suggested_qty": _text((s.max_qty or s.min_qty) - s.on_hand)})  # fmt: skip
+                "suggested_qty": _text((s.max_qty or s.min_qty) - s.on_hand),
+                "dishes": list[JsonValue](using)})  # fmt: skip
     for id, history in state.prices.items():
         row = state.ingredients.get(id)
         was = _risen([history[0].before, *(p.after for p in history)]) if history else None

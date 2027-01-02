@@ -178,6 +178,7 @@ export function Ledger(props: {
               {/* #1502: a write-off is in no drawer, so it has no correction; nor has a
                   movement the server refused (#1513), nor (#1576) a payout of card tips, nor
                   (#1669) a drop whose amount is hidden (the correction sheet shows it) */}
+              {/* TODO: #2299 offer "Corregir" on a tip payout once ERMO decides (reverses #1758) */}
               {!hidden.has(m.id) &&
               m.kind !== 'correction' &&
               m.kind !== 'write_off' &&

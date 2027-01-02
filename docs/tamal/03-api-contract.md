@@ -1549,7 +1549,18 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    allows a percent off the whole order: the percent of this base when the PIN was typed, the
    pesos the PIN sheet showed. So a dish rung later never takes the discount past it, a dish taken
    off lowers it under it, and a new PIN gives a new cap (vectors `percent_capped`,
-   `percent_under_cap`).
+   `percent_under_cap`). Since TM-2277 (ERMO, 2027-01-01, "descuento-grupo", waiter loop r155) a
+   percent on the order may carry a `scope`: `food` ("Solo comida") covers the lines whose
+   `OrderLine.kind` is set and is not `drink`, `drinks` ("Solo bebidas") the lines whose kind is
+   `drink`; a line with no kind (an older device's) is in neither group. The base is then what is
+   left of the lines of that group alone, the percent is rounded once on it (and held at the cap,
+   when there is one), and it is shared out over those lines alone; every other line keeps its
+   price. A group with no lines takes nothing (vectors `percent_food_only`,
+   `percent_drinks_only_odd_centavos`, `percent_group_with_no_lines`, `percent_food_capped`). A
+   line's `kind` is set once, copied from the menu when rung; the server holds a line whose kind
+   is not the menu item's `price_changed`, as it holds a wrong price. A copy a join, a move or a
+   change makes keeps the kind of the line it copies exactly, never the menu's kind of today: a
+   join's copy with another kind than its line is checked against the menu as a new line.
 6. **Line net** = gross - discounts. A line that does not count has net 0, no discount and
    no tax, and keeps its gross for the trail. A line counts unless it was voided (`void`) or
    another line replaced it (`superseded_by`, section 5.1 rule 10). Wherever these rules say
@@ -2374,7 +2385,8 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   device sends facts that give another gross or another `tax_rate`; or for a payment, another
   `amount`, `tip` or `method`. The server keeps its own. Since v0.108.0 (#1560, proposed), also
   a payment whose reversal the server holds sent with a different reversal by another device
-  than the one stamped on it (`PaymentReversal.device_id`; any device when it has none): the
+  than the one stamped on it (`PaymentReversal.device_id`; any device when it has none; since
+  #1829, any device, its own included, when either reversal is a `change_method` one): the
   earliest reversal stands as before, and it keeps the stamp the server gave it first. (c) On a shift: its close has no
   `counted` rows (since v0.34.1, #718; a counted empty drawer is a row with count 0). The close
   is stored as sent: it already happened on the tablet, so refusing it would leave the shift
@@ -2458,7 +2470,12 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   #2128): the PIN covered only those
   (`tamal_pos_core.discount_cap`). A new PIN (a later `at`), or taking dishes off, ends the hold.
   A capped percent never grows past its cap (section 4 rule 5): a device whose amounts took more
-  is stored and flagged `totals_mismatch`, never refused.
+  is stored and flagged `totals_mismatch`, never refused. Since TM-2277 ("descuento-grupo") a
+  percent for one group (`Discount.scope`) counts only that group's dishes, then and now, so a
+  drink rung after a "Solo comida" PIN holds nothing. Several dishes discounted with one
+  manager's PIN are one `pos.discount` act each: every line carries its own discount, its own
+  `authorized_by` and its own proof (subject `line_discount`, its own id), all made from the one
+  PIN, and each is checked alone.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer; since v0.241.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
   at $0.00 with no payment), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
@@ -2658,6 +2675,14 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      gone, is never sent to a station and is never printed on a bill. A line with a discount
      (TM-2117) keeps it as it was when the dish, count and gross stay the same; at another
      price it gets the discount again, with a manager's proof for the new line (section 5.7).
+     Since TM-2129 and #2135 (proposed, recommended default) the device does the same by
+     itself when the menu it holds changes the price, the name or the short name of a dish: a
+     line it made that nobody sent gets a new version from the menu as it is now, after a pull
+     and again at Enviar, so the push carries the menu's price and raises no `price_changed`;
+     two unsent lines that become the same dish become one. A sent line never changes. A
+     version the device rang at the old price before it learnt the change is still a line the
+     server did not have: it is stored as sent and held `price_changed` (section 5.2). A line
+     with a discount is left as it is (its proof is for that line's id).
    - **of a line a station received**: void it, which needs the permission, and add another
      without `replaces_line_id`. Since #1831 (proposed) a change of only the options
      of such a line ("Cambiar extras") is the void and the new line of section 5.21: it needs
@@ -3533,6 +3558,7 @@ Their `data` says which ticket:
 | `line_ids` | The lines on a kitchen ticket. |
 | `check_id` | The check of a bill or a receipt, when it was for one check of a split. |
 | `on_screen` | For `precheck_printed`: `true` when the bill was shown on the tablet and no paper came out (since v0.57.3, #1131). Absent when it was printed. |
+| `total` | For `precheck_printed`: what the bill came to, in integer centavos (the order's `totals.total` when it was shown or printed), so a tablet can tell that the total changed afterwards (TM-2303). Absent on a bill from an older tablet: nothing is then said about it. |
 | `printer` | The name of the printer it was sent to: the one that failed, or the one it went to instead. |
 | `from_printer` | For `print_rerouted`: the printer it should have gone to. |
 | `sent_anyway` | For `print_failed` of a kitchen ticket: `true` when the lines were marked sent although no ticket came out (since v0.57.3, #1130); absent when they stayed unsent (a `timeout`, a failed copy). |
@@ -3742,7 +3768,9 @@ a percent in its shortest form (`5.0000` is `5`, `012.50` is `12.5`), an amount 
 a courtesy (since v0.181.0, #1744, a courtesy with `qty` signs its `qty` as a whole number, `1`, so a proof
 for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`; since TM-2111,
 proposed, a percent with a `cap` signs `<percent>/<cap>`, the cap in whole centavos, `50/4500`, so a
-proof for $45.00 allows neither $150.00 nor no cap); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
+proof for $45.00 allows neither $150.00 nor no cap; since TM-2277, "descuento-grupo", a percent for
+one group of lines signs `@<scope>` last, `20/3200@food` or `15@drinks`, so a proof for "Solo comida"
+allows neither the whole bill nor the drinks); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
 for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged
@@ -4493,6 +4521,74 @@ has not gone yet.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
 
+### 5.19 Cambiar forma de pago on a closed bill (#1829, proposed, recommended default "cambiar-forma-de-pago")
+
+A guest paid in cash and then wants to pay by card (or the other way round). Before, a manager
+reopened the bill, reversed the payment and charged again: 17 taps and two PINs. Now one manager's
+PIN changes the payment on the closed bill, which is never reopened.
+
+1. **Two facts.** The device adds, never rewriting anything: the payment's `reversal` with
+   `reason_code` `change_method`, `by` the person signed in and `authorized_by` a manager with the
+   usual reversal proof (section 5.7, subject `reversal`); its `at` and `by` say when the payment
+   was changed and by whom. And a new payment (`Payment.replaces_payment_id` naming the reversed
+   one) of the same check, `amount`, `tip` and drawer (`shift_id`), another method (`card`,
+   `transfer` or `cash`; never `qr`, on either side), `created_by` the reversal's `by` and
+   `created_at` the reversed payment's own `created_at` (to the millisecond): the guest paid then,
+   so the business day, the waiter who held the table (her tip and sale, section 5.5) and every
+   rule that reads when a payment was taken read the same as before. Cash is carried as handed
+   over (`tendered` = amount + tip, `change` 0). A big carried tip (#858) is allowed by the same
+   PIN (`tip_approval` for the new payment, signed at its `created_at`). The server looks up the
+   PIN session behind such a new payment at the reversal's `at` (the reversal's own act checks it
+   there too; the earliest of the one it holds and the pushed one, the one the merge keeps), and
+   only for the one new payment paired with each replaced payment (`change_method.change_pairs`:
+   the lowest id, as the tablet); a half pushed alone is looked up at its own `created_at`. New
+   cash is the waiter's at the table (`at_table`) only when the person changing it held the
+   table when the guest paid (`waiter_at`, read on the merged order with the server's marks: its
+   header, the hand-overs it holds even if a push leaves one out, and, only when the replaced
+   payment is new in the same push, new ones once proven, #1602; a hand-over a push brings
+   backdated before a payment the server holds moves nothing); otherwise the server stores it
+   as drawer cash
+   (`table_cash_cleared`, section 5.5), as the tablet writes it.
+2. **Only in the drawer that took it.** The drawer that received the payment gives it back, so the
+   device offers the change only while that drawer's shift is open and it is the one the device
+   pays into; a payment of another register's drawer or of a closed shift is changed by reopening
+   the bill (held as before). Nor when a tip payout already paid the payment's tip to the waiter
+   (#1592): the new payment's tip would be owed again. The server reads the new payment of a
+   whole change as taken at its reversal's `at`, on the device it stamped on the reversal
+   (#1485): a push that completes a change (either half may come first; read on the merged
+   order) made after its drawer closed, or on another device than the drawer's, is flagged
+   `shift_closed`, and the closed shift's report lists it in `after_close` as paid then (its
+   money is still counted in that drawer: #1850). A `change_method` reversal the server holds
+   that a push brings back different (an earlier `at` replaces it, set once) is flagged
+   `totals_mismatch` from any device, its own included.
+3. **A whole change is no reversal on a closed bill.** `tamal_pos_core.change_method.changed_payments`
+   (the tablet's `changedPayments`, shared vectors `packages/api-contracts/vectors/change_method.json`)
+   gives the payments replaced by a whole change, as in rule 1. Their reversals are not "a payment
+   reversed while the order stood closed" (section 5.2, `sync_conflict`); anything short of rule 1
+   (another tip, amount or drawer, the same method, another millisecond or person, another
+   reason, the new payment missing) still is. Read from the merged document alone: any order of
+   arrival ends the same.
+4. **The manager's permission is the server's.** A `change_method` reversal needs an
+   `authorized_by` who holds `pos.void`, whoever is signed in (a manager signed in types her own
+   PIN), and a `by` who holds `pos.pay`; without one, or with someone without it, the order is
+   stored and flagged `permission_missing`. The new payment's `created_by` needs `pos.pay`, as any
+   payment.
+5. **Two devices.** Each fact merges as it always has: the earliest reversal stands, payments are
+   added by id. Two devices that change the same payment offline both keep their new payments
+   (each charged the guest): the check is paid twice and the bill is held (`sync_conflict`, and
+   `totals_mismatch` for the two reversals) for a person, as for any double charge. A device that still holds the closed copy changes nothing.
+6. **The money follows with no rule of its own.** The reversed payment leaves its drawer, the
+   corte and the method totals as any reversal; a waiter's cash at the table that is reversed is
+   no longer hers to hand over, and cash a drawer already received is given back from that drawer
+   (#1824's rules). The new payment counts as any payment in the same drawer, its tip still the
+   waiter's.
+
+The server never refuses any of it. Minimum app version unchanged: an older tablet reads the change
+as a reversal and a payment. Not in this version (follow-ups): the server flagging a change whose
+tip a payout already paid (only the device checks it, #1842), a PIN proof that also signs the new
+payment's id, method and drawer (#1843), and a late change's money leaving the closed drawer
+(#1850).
+
 ### 5.17 A dish moved to another station, "Pasar a…" (#1811, contract note TM-1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
 
 A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves it to Barra with
@@ -4633,7 +4729,7 @@ whoever only shows text.
 
 | `kind` | When (#212) | Keys |
 |---|---|---|
-| `low_stock` | The stock is under the ingredient's minimum at that location (never at it) | `name`, `base_unit`, `on_hand`, `min_qty`, `suggested_qty` (up to the maximum, else to the minimum) |
+| `low_stock` | The stock is under the ingredient's minimum at that location (never at it) | `name`, `base_unit`, `on_hand`, `min_qty`, `suggested_qty` (up to the maximum, else to the minimum), `dishes` (TM-2289, optional: `menu_item_id`, `name`; the active dishes that use it, also through a preparation, by name; names only, no cost; an app treats a missing list as none) |
 | `price_increase` | The cost rose 20 % or more against the one before it. No location. It lasts until the cost is less than 20 % over `old_unit_price` | `name`, `base_unit`, `since` (the day the rise began), `old_unit_price`, `new_unit_price`, `change_pct`, `affected_menu_item_ids`, `dishes` (`menu_item_id`, `name`; the active dishes that use it, also through a preparation, by name) |
 | `inventory_variance` | A closed count has shortages over the tolerance worth money, of ingredients not counted again there since (counting the salt does not end the alert of the beef) | `count_id`, `closed_at`, `difference_value`, `over_tolerance_value` (as the variance route), `missing_value` (the "Faltó" of Conteos, less what was counted again or archived), `missing` (`ingredient_id`, `name`, `value`; the biggest first) |
 | `margin_breach` | A dish is over its effective food cost target at that location, as `GET /v1/costing/dishes` says it today | `name`, `food_cost_pct`, `target_food_cost_pct`, `suggested_price` (null when no price reaches it) |

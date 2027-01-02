@@ -20,7 +20,7 @@ import datetime as dt
 from collections.abc import Collection, Mapping
 from uuid import UUID
 
-from tamal_contracts.money import discount_amount, line_gross, order_discount_base
+from tamal_contracts.money import discount_amount, in_scope, line_gross, order_discount_base
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import DiscountKind, Order, OrderLine
 
@@ -49,7 +49,10 @@ def grew_past_its_pin(order: Order, staff: Mapping[UUID, Collection[Permission]]
     if off.authorized_by is None or Permission.pos_discount in staff.get(off.by, ()):
         return False  # no PIN behind it (the permission check's business), or the giver's own
     # TODO: #2182 count the dishes a join brought as covered when that join was approved (#2001).
-    then = sum(_worth_then(x, off.at) for x in order.lines if _counted_then(x, order))
+    # TM-2277: a percent for one group of lines ("Solo comida") counted only that group then.
+    then = sum(
+        _worth_then(x, off.at) for x in order.lines if _counted_then(x, order) and in_scope(x, off)
+    )
     return discount_amount(order_discount_base(order), off) > discount_amount(then, off)
 
 

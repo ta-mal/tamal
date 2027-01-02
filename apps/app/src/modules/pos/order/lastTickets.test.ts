@@ -1,6 +1,6 @@
 import type { Order, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { lastTickets, lastVoidTickets } from './lastTickets';
+import { lastTickets, lastVoidTickets, roundTickets } from './lastTickets';
 
 const station = (id: string, name: string, kind: Station['kind']): Station => ({
   id,
@@ -40,6 +40,33 @@ describe('lastVoidTickets (#1036)', () => {
   it('counts a dish with no station for the first kitchen station', () => {
     const o = order([{ id: '1', sent_at: 'x', void: { reason_code: 'wrong_item' } }], []);
     expect(lastVoidTickets(o, [BARRA, COCINA]).map((t) => t.stationName)).toEqual(['Cocina']);
+  });
+});
+
+describe('roundTickets (TM-2272)', () => {
+  it('names each station’s ticket of one round, kitchen first, not the last one', () => {
+    const o = order(
+      [{ id: '1' }, { id: '2' }, { id: '3' }],
+      [
+        sent('b', ['2'], '2026-12-16T10:00:00Z'),
+        sent('c', ['1'], '2026-12-16T10:00:01Z'),
+        sent('c', ['3'], '2026-12-16T10:05:00Z'),
+      ],
+    );
+    const tickets = roundTickets(o, [BARRA, COCINA], ['1', '2']);
+    expect(tickets.map((t) => [t.stationName, t.sentEventId])).toEqual([
+      ['Cocina', 'e2026-12-16T10:00:01Zc'],
+      ['Barra', 'e2026-12-16T10:00:00Zb'],
+    ]);
+  });
+
+  it('leaves out a station whose dishes of the round were all voided, and a null order', () => {
+    const o = order(
+      [{ id: '1', void: { reason_code: 'x' } }, { id: '2' }],
+      [sent('c', ['1'], '2026-12-16T10:00:00Z')],
+    );
+    expect(roundTickets(o, [COCINA], ['1', '2'])).toEqual([]);
+    expect(roundTickets(null, [COCINA], ['1'])).toEqual([]);
   });
 });
 

@@ -3,13 +3,14 @@ import { toast } from 'sonner';
 import { type Alert, isApiError } from '@tamal/api-client';
 import { useShowBranch } from '../../../shell/branch';
 import { counted, onePendingMore, setPendingAlerts } from '../../../shell/pendingAlerts';
-import { Icon, type IconName } from '../../../ui/Icon';
+import { Icon } from '../../../ui/Icon';
 import { LocationPicker, useServerData } from '../../admin/kit';
 import '../../pos/floor.css';
 import '../inventory/inventory.css';
 import { type Asked, askInventory } from '../inventory/ask';
 import { INVENTORY_ES } from '../inventory/inventoryStrings';
-import { FormSheet, type InventoryAccess, Loading, sayWithUndo } from '../inventory/kit';
+import { type InventoryAccess, Loading, sayWithUndo } from '../inventory/kit';
+import { AlertDetail, Kind } from './AlertDetail';
 import { alertsAt, opens, pendingIn, tell } from './alerts';
 import './alerts.css';
 import { ALERTS_ES as T } from './alertsStrings';
@@ -18,25 +19,8 @@ import { RecountAloneAlerts } from './RecountAloneAlerts';
 import { SoldOutAlerts } from './SoldOutAlerts';
 import { DoubleChargeAlerts } from '../../pos/DoubleChargeList';
 
-const ICONS: Record<Alert['kind'], IconName> = {
-  low_stock: 'boxOpen',
-  price_increase: 'rise',
-  inventory_variance: 'count',
-  margin_breach: 'percent',
-  cash_difference: 'cash',
-};
-
 /** The list on screen, if there is one: Deshacer may be pressed after leaving it, or after coming back. */
 let onScreen: ((row: Alert) => void) | null = null;
-
-function Kind({ alert }: { alert: Alert }) {
-  return (
-    <span className="alert-kind">
-      <Icon name={ICONS[alert.kind]} />
-      {T.tipo[alert.kind]}
-    </span>
-  );
-}
 
 /** Alertas (#212): what ran low, rose, was missing or leaves too little, one row per problem. */
 export function AlertsHome({
@@ -54,6 +38,11 @@ export function AlertsHome({
   const [place, setPlace] = useState(locations[0]?.id ?? '');
   useShowBranch(locations.find((l) => l.id === place)?.name);
   const [open, setOpen] = useState<string | null>(null);
+  /** TM-2289: "2 platillos quedaron agotados.", said here because a tablet shows no notices. */
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (open !== null) setSaid(null);
+  }, [open]);
   /** The ones being marked: a second tap on the same one does nothing, another one goes. */
   const busy = useRef(new Set<string>());
   const list = useRef<HTMLDivElement>(null);
@@ -156,6 +145,11 @@ export function AlertsHome({
           {waiting.length > 0 && T.pendientes(waiting.length)}
         </p>
       </header>
+      {said !== null && (
+        <p className="notice alert-said" role="status" data-testid="alert-said">
+          {said}
+        </p>
+      )}
       {locations.length > 1 && (
         <div className="inv-tools">
           <LocationPicker
@@ -244,11 +238,12 @@ export function AlertsHome({
         </div>
       )}
       {shown !== undefined && (
-        <Detail
+        <AlertDetail
           alert={shown}
           onClose={() => {
             setOpen(null);
           }}
+          onSoldOut={setSaid}
           onSee={canMark && shown.status === 'open' ? () => void see(shown) : undefined}
           onGo={
             canGo(shown)
@@ -260,51 +255,5 @@ export function AlertsHome({
         />
       )}
     </div>
-  );
-}
-
-function Detail({
-  alert,
-  onClose,
-  onSee,
-  onGo,
-}: {
-  alert: Alert;
-  onClose: () => void;
-  onSee: (() => void) | undefined;
-  onGo: (() => void) | undefined;
-}) {
-  const { title, lead, more, list } = tell(alert);
-  return (
-    <FormSheet
-      title={title}
-      onClose={onClose}
-      {...(onGo &&
-        alert.kind !== 'cash_difference' && { main: T.abrir[alert.kind], onSubmit: onGo })}
-      {...(onSee && {
-        second: (
-          <button type="button" className="btn btn-outline" onClick={onSee}>
-            {T.vista}
-          </button>
-        ),
-      })}
-    >
-      <Kind alert={alert} />
-      <p className="alert-lead">{lead}</p>
-      {list === null && more !== '' && <p>{more}</p>}
-      {list !== null && (
-        <section>
-          <h3>{list.title}</h3>
-          <ul className="alert-list">
-            {list.rows.map((r) => (
-              <li key={r.id}>
-                <span>{r.name}</span>
-                {r.money !== null && <span className="mono inv-lost">{r.money}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </FormSheet>
   );
 }

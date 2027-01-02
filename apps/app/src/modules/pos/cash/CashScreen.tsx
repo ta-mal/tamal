@@ -29,7 +29,7 @@ import { HandIns } from './HandIns';
 import { FacturasPending } from './FacturasPending';
 import { EarlyCashRow } from './EarlyCash';
 import { takeFloatFocus } from '../../../local/drawerState';
-import { owedOf } from './owed';
+import { owedOf, tipsOwedLine } from './owed';
 import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
 import { RevertedHandIns } from './RevertedHandIns';
@@ -1272,6 +1272,8 @@ function Closed({
     counted: number;
     difference: number;
     owed: ReturnType<typeof owedOf>;
+    /** TM-2298: "Debes $25.50 de propinas a Ana.", or null when the drawer owes no tips. */
+    tipsOwed: string | null;
     cases: Parameters<typeof CorteCases>[0];
   } | null>(null);
   const [source, setSource] = useState<Parameters<typeof printShiftReport>[1] | null>(null);
@@ -1291,6 +1293,7 @@ function Closed({
           counted: report.counted_cash ?? 0,
           difference: report.difference ?? 0,
           owed: owedOf(report),
+          tipsOwed: tipsOwedLine(report),
           cases: { report, context, tables },
         });
       });
@@ -1326,6 +1329,12 @@ function Closed({
         // #1510: "Cuadra" is the drawer's count; the waiters' cash still to receive is said here
         <p className="cash-owed" role="status" data-testid="result-owed">
           {T.resultOwed(formatCentavos(view.owed.total), view.owed.names)}
+        </p>
+      )}
+      {view.tipsOwed !== null && (
+        // TM-2298: and the tips the drawer still owes each waiter, paid at her next "Recibir"
+        <p className="cash-owed" role="status" data-testid="result-tips-owed">
+          {view.tipsOwed}
         </p>
       )}
       <CorteCases {...view.cases} />
