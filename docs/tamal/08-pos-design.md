@@ -399,9 +399,12 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
   **A dish of more than one unit** (a quantity above 1, or "(orden de N)" in its name): the chip
-  first shows a row "¿A cuántos? 1 · 2 · 3 (todos)" with all preselected, and the number tapped
-  adds the dish with the note "2 sin cebolla"; "todos" keeps the plain chip text (#1865, proposed,
-  recommended default). A dish of one unit adds at the chip, as before.
+  is for all the units at once and adds the dish with the plain chip text, as on a dish of one
+  unit. The notice after the add says "Sin cebolla en 3" and offers "Solo 2 · Solo 1" for 5 s;
+  a tap rewrites that unsent line's note to "2 sin cebolla" (TM-2317, proposed, recommended
+  default, blind loop r165; it replaces #1865's "¿A cuántos?" row that came before the add). A
+  tapped chip stays lit, and one tapped before the required choice (tortilla) is kept: the
+  choice then adds the dish with it, so Nota, Maíz, chip or Nota, chip, Maíz are 3 taps.
   **A full note** (TM-2271, ERMO's choice "nota-contador", waiter loop r154; the wording and the
   details are proposed): the dish note stays at 80 characters. From 60 a counter shows ("72/80",
   red at 80). Typing never stops silently: at 80 the field says "Nota llena · sigue en nota de
