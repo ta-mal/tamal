@@ -189,6 +189,8 @@ def _off_menu(
     rate_on = prices.tax_rate_on
     if rate_on is not None and not _rate_ok(line.tax_rate, [rate_on(item, day) for day in days]):
         return True
+    if wrong_kind(line, prices):
+        return True
     offered = prices.item_groups.get(line.menu_item_id, ())
     for m in line.modifiers:
         if (
@@ -229,6 +231,14 @@ def with_verified_approvals(stored: Order | None, merged: Order, ctx: PushContex
     return merged.model_copy(update={"lines": lines})
 
 
+def wrong_kind(line: OrderLine, prices: MenuPrices) -> bool:
+    """TM-2277 ("descuento-grupo"): the kind a line says (`OrderLine.kind`) decides whether "Solo
+    comida" or "Solo bebidas" takes money off it, so a beer said to be a dish is held like a wrong
+    price. A line that says no kind (an older tablet's) is in neither group: nothing to check."""
+    known = prices.kinds.get(line.menu_item_id)
+    return line.kind is not None and known is not None and line.kind is not known
+
+
 def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
     """Whether a line of `merged` the server had not received before (`stored` is what it had)
     is off the menu. False when the caller passes no menu prices. A table merge's copies are
@@ -266,6 +276,7 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
             and had.price_approval == line.price_approval
             and had.price == line.price
         )
+        # TODO: #2288 on the #517 re-check, check a held line's kind against its kind when rung.
         if (had is None or unchecked) and _off_menu(
             line, days, prices, price_approved(line, ctx, proven=proven)
         ):

@@ -1,0 +1,21 @@
+/* TM-2303: the bill the guest holds no longer holds. */
+.pos-stale-bill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warning-line);
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--foreground);
+}
+.pos-stale-bill p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pos-stale-bill .btn {
+  flex: none;
+}

@@ -385,6 +385,7 @@ def authorization(
             amount=allowed.amount,
             qty=allowed.qty,
             cap=allowed.cap,
+            scope=None if allowed.scope is None else allowed.scope.value,  # TM-2277
             reason_code=allowed.reason_code,
             note=allowed.note,
         )

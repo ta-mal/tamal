@@ -75,6 +75,8 @@ function mergeRows(
 ): BillRow[] {
   const rows: BillRow[] = [];
   const at = new Map<string, number>();
+  /** When the newest line a row holds was made (#2135). */
+  const born = new Map<BillRow, string>();
   for (const line of lines) {
     const part = parts.get(line.id);
     const row: BillRow = {
@@ -101,8 +103,8 @@ function mergeRows(
       isWeightLine(line, weightItems)
         ? null
         : JSON.stringify([
+            // #2135: one dish renamed in the menu is still one row, by item and price
             line.menu_item_id,
-            line.name,
             line.price,
             line.tax_rate,
             row.unsent,
@@ -114,9 +116,15 @@ function mergeRows(
     if (into === undefined) {
       if (key !== null) at.set(key, rows.length);
       rows.push(row);
+      born.set(row, line.created_at);
     } else {
       into.qty = String(Number(into.qty) + (whole ?? 0)) as DecimalString;
       into.gross = (into.gross + row.gross) as Centavos;
+      // #2135: the row says the dish's newest name (the menu's now, as the newest line took it)
+      if (Date.parse(line.created_at) >= Date.parse(born.get(into) ?? line.created_at)) {
+        into.name = line.name;
+        born.set(into, line.created_at);
+      }
     }
   }
   return rows;
