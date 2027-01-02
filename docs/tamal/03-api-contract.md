@@ -1545,7 +1545,9 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    price. A group with no lines takes nothing (vectors `percent_food_only`,
    `percent_drinks_only_odd_centavos`, `percent_group_with_no_lines`, `percent_food_capped`). A
    line's `kind` is set once, copied from the menu when rung; the server holds a line whose kind
-   is not the menu item's `price_changed`, as it holds a wrong price.
+   is not the menu item's `price_changed`, as it holds a wrong price. A copy a join, a move or a
+   change makes keeps the kind of the line it copies exactly, never the menu's kind of today: a
+   join's copy with another kind than its line is checked against the menu as a new line.
 6. **Line net** = gross - discounts. A line that does not count has net 0, no discount and
    no tax, and keeps its gross for the trail. A line counts unless it was voided (`void`) or
    another line replaced it (`superseded_by`, section 5.1 rule 10). Wherever these rules say
