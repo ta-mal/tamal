@@ -243,6 +243,8 @@ import type {
   SupplierUpdate,
   Table,
   TableCreate,
+  TableMarkRequest,
+  TableMarks,
   TablePayToken,
   TableUpdate,
   TabletStatusList,
@@ -4009,6 +4011,35 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  setTableMark: {
+    operationId: 'set_table_mark',
+    operationName: 'setTableMark',
+    method: 'PUT',
+    path: '/v1/pos/tables/{table_id}/marks',
+    url: '/v1/pos/tables/{table_id}/marks',
+    route: 'PUT /v1/pos/tables/:tableId/marks',
+    tag: 'pos-sync',
+    tags: ['POS sync'],
+    pathParams: [
+      {
+        name: 'table_id',
+        key: 'tableId',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   startCount: {
     operationId: 'start_count',
     operationName: 'startCount',
@@ -5949,6 +5980,14 @@ export type OperationTypes = {
     body: PinSet;
     headers: never;
     response: void;
+    error: ErrorResponse;
+  };
+  setTableMark: {
+    pathParams: { tableId: string };
+    query: never;
+    body: TableMarkRequest;
+    headers: never;
+    response: TableMarks;
     error: ErrorResponse;
   };
   startCount: {

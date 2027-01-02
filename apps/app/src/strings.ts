@@ -819,6 +819,39 @@ export const S = {
               : `${String(late)} comandas atrasadas`
         }${averageMin === null ? '' : `, promedio ${String(averageMin)} minutos`}. Abrir Cocina.`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1923 "apartar-mesa"): a free table
+      // is kept for a guest ("Apartada 21:00 · García"), or taken out of use ("Fuera de
+      // servicio"), from the table's "⋯": 3 taps. A person with the sell permission holds; one
+      // with the void permission marks it out of service. Seating asks first, never forbids.
+      tableMark: {
+        title: (label: string) => `Mesa ${label}`,
+        subtitle: 'Qué quieres hacer con esta mesa libre.',
+        hold: 'Apartar',
+        holdSubtitle: 'Toca la hora para apartarla.',
+        nameLabel: 'A nombre de',
+        namePlaceholder: 'Nombre (opcional)',
+        noTime: 'Sin hora',
+        clear: 'Quitar apartado',
+        out: 'Fuera de servicio',
+        back: 'Volver a servicio',
+        backToMenu: 'Volver',
+        pillHeld: 'Apartada',
+        pillOut: 'Fuera de servicio',
+        // "21:00 · García"; the parts that are none are left out
+        heldLine: (heldFor: string | null, name: string | null) =>
+          [heldFor, name].filter((part) => part !== null && part !== '').join(' · '),
+        askHeld: (label: string, heldFor: string | null, name: string | null) =>
+          `Mesa ${label} está apartada${heldFor === null ? '' : ` para las ${heldFor}`}${
+            name === null ? '' : ` (${name})`
+          }. ¿Sentar aquí de todos modos?`,
+        askOut: (label: string) =>
+          `Mesa ${label} está fuera de servicio. ¿Sentar aquí de todos modos?`,
+        seat: 'Sentar',
+        cancel: 'Cancelar',
+        failed: 'No se pudo guardar el cambio de la mesa. Inténtalo de nuevo.',
+        refused: (label: string, why: string) =>
+          `No se guardó el cambio de la Mesa ${label}: ${why}`,
+      },
       // TM-2169 (proposed, recommended default (waiter loop r133)): "Mandar 1 en espera" could not
       // confirm the ticket; the dishes are safe on the table.
       sendHeldCheck: (label: string) =>
@@ -2369,6 +2402,54 @@ export const S = {
       billRefundedReview: 'Devuelto · revisar',
       billNow: 'Total actual',
     },
+    // DECISION (proposed, recommended default "cambiar-forma-de-pago", 2026-12-27, #1829, waiter
+    // loop r51): on a closed bill, a manager changes how a payment was paid with one PIN: tap the
+    // payment, "Cambiar forma de pago", the method, the PIN, then "Listo" on what to do with the
+    // money. The bill stays closed and shows the change with who allowed it and when. No drawer
+    // figure is shown (a cashier counts blind).
+    changeMethod: {
+      button: 'Cambiar forma de pago',
+      // the payment's line on the closed bill is a button that shows the action under it
+      pick: (what: string) => `${what}: ver acciones`,
+      title: (folio: string, what: string) => `Cambiar forma de pago de ${what} en ${folio}`,
+      subtitle: 'Un gerente lo autoriza con su PIN. La cuenta sigue cerrada.',
+      to: 'Nueva forma de pago',
+      cardReference: 'Últimos 4 dígitos de la tarjeta (opcional)',
+      transferReference: 'Clave de rastreo de la transferencia',
+      who: 'Gerente que autoriza',
+      choose: 'Elige la nueva forma de pago para escribir el PIN.',
+      chooseTransfer: 'Escribe la clave de rastreo para escribir el PIN.',
+      chooseWho: 'Elige la forma de pago y quién autoriza para escribir el PIN.',
+      typePin: (name: string) => pinAsk(name, 'para cambiar la forma de pago'),
+      noManagers:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      // #1592: the tip already left the drawer for a waiter; a new payment would owe it again
+      tipPaidOut: (tip: string, waiter: string) =>
+        `La propina de ${tip} ya se le pagó a ${waiter}. Para cambiar este cobro, un gerente reabre la cuenta.`,
+      unknownWaiter: 'un mesero',
+      doneTitle: 'Forma de pago cambiada',
+      // what to do with the money, the new method first: "Cobra $154.00 en la terminal de
+      // tarjeta. Devuelve al cliente los $154.00 en efectivo."
+      take: (money: string, to: string) =>
+        to === 'card'
+          ? `Cobra ${money} en la terminal de tarjeta.`
+          : to === 'cash'
+            ? `Recibe ${money} en efectivo y guárdalos en el cajón.`
+            : `Confirma que llegó la transferencia de ${money}.`,
+      back: (money: string, from: string, waiter: string | null) =>
+        from === 'card'
+          ? `Devuelve ${money} en la terminal de tarjeta. Aquí solo se anota.`
+          : from === 'cash'
+            ? waiter === null
+              ? `Devuelve al cliente los ${money} en efectivo del cajón.`
+              : `${waiter} devuelve al cliente los ${money} en efectivo que cobró: ya no los entrega en caja.`
+            : `Devuelve ${money} al cliente. Aquí solo se anota.`,
+      done: 'Listo',
+      // the closed bill: under the old payment and under the new one
+      changedTo: (method: string, time: string, who: string | null) =>
+        `Cambiado a ${method}${time === '' ? '' : ` a las ${time}`}.${who === null ? '' : ` Autorizó ${who}.`}`,
+      changedFrom: (method: string) => `En lugar de ${method}.`,
+    },
     // DECISION (proposed, recommended default, TM-1844, waiter loop r56): a closed bill has "Pedir
     // lo mismo": the waiter picks a table and every dish with its extras and notes comes back as
     // an unsent order at today's prices. Text: "¿En qué mesa?", "Sin mesa (para llevar)",
@@ -3254,6 +3335,20 @@ export const S = {
       // DECISION (proposed, recommended default "devolver-platillo", 2026-12-26, #1679): a refund
       // of a dish of a closed bill is paid from this tablet's drawer, so it needs its open shift.
       no_open_shift_refund: 'Abre turno primero: la devolución sale del cajón de esta caja.',
+      // DECISION (proposed, recommended default "cambiar-forma-de-pago", 2026-12-27, #1829): the
+      // drawer that took the payment gives it back, so it is changed only there, while its shift
+      // is open; else a manager reopens the bill.
+      no_open_shift_change:
+        'No hay turno abierto: un cobro solo se cambia en el cajón que lo recibió, con su turno abierto. Un gerente puede reabrir la cuenta.',
+      other_drawer:
+        'Ese cobro entró a otro cajón (otra caja o un turno ya cerrado): cámbialo desde esa caja, o un gerente reabre la cuenta.',
+      tip_paid_out:
+        'La propina de ese cobro ya se le pagó al mesero. Para cambiarlo, un gerente reabre la cuenta.',
+      same_method: 'Ese cobro ya es de esa forma de pago.',
+      change_refunded:
+        'A ese cobro ya se le devolvió un platillo: para cambiarlo, un gerente reabre la cuenta.',
+      change_fixed:
+        'A ese cobro ya se le corrigió el cambio: para cambiarlo, un gerente reabre la cuenta.',
       dish_not_refundable: 'Ese platillo ya no se puede devolver. Revisa la cuenta.',
       refund_over_payment: 'Es más de lo que queda por devolver en ese cobro.',
       // #1851: another tablet's refund arrived while the sheet was open

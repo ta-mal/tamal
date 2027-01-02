@@ -666,8 +666,40 @@ export interface ChangesStation {
   upserts?: Station[];
 }
 
+/**
+ * #1923 (proposed, recommended default "apartar-mesa"): a free table kept for a
+ * reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.22).
+ */
+export interface TableHold {
+  /** Who changed it last. */
+  by?: string | null;
+  /** The fact's own clock: the latest one wins. */
+  changed_at: string;
+  /** True: Apartada. False: the hold was taken off (or seated). */
+  held: boolean;
+  /** The hour it is kept for, "21:00", in the location's time; null: no hour. */
+  held_for?: string | null;
+  /** Who it is kept for, a short name; null: none. Personal data: never logged or written to the audit trail. */
+  name?: string | null;
+}
+
+/**
+ * #1923 (proposed): a table out of use ("Fuera de servicio": a broken chair). Its own
+ * fact with its own clock, apart from the hold, so who may change it never depends on the hold.
+ */
+export interface TableService {
+  /** Who changed it last. */
+  by?: string | null;
+  /** The fact's own clock: the latest one wins. */
+  changed_at: string;
+  /** True: Fuera de servicio. False: back in service. */
+  out_of_service: boolean;
+}
+
 export interface Table {
   area_id: string;
+  /** Since #1923 (proposed): the table's hold, kept with its clock also once taken off; null: never held. Only a POS device sets it (`PUT /v1/pos/tables/{table_id}/marks`). */
+  hold?: TableHold | null;
   id: string;
   is_active?: boolean;
   /**
@@ -676,6 +708,8 @@ export interface Table {
    */
   label: string;
   seats?: number | null;
+  /** Since #1923 (proposed): whether the table is out of service, with its clock; null: never marked (in service). */
+  service?: TableService | null;
   sort_order?: number;
   version: number;
 }
@@ -2900,7 +2934,7 @@ export interface PaymentReversal {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
-  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`. */
+  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp; since #1829, any, its own included, when either is a `change_method` reversal) flags the order `totals_mismatch`. */
   device_id?: string | null;
   note?: string | null;
   /**
@@ -2948,6 +2982,8 @@ export interface Payment {
   method: PaymentMethod;
   /** Card last digits, transfer ref. */
   reference?: string | null;
+  /** Since #1829 (proposed, recommended default "cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" on a closed bill, which is never reopened. The tablet writes both facts: the replaced payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with the PIN proof; its `at` is when it changed) and this payment, of the same check, `amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. Such a whole change is no payment reversed while the order stood closed (`sync_conflict`); anything short of it still is (section 5.19). Set once with the payment. Null: a payment that replaces none. */
+  replaces_payment_id?: string | null;
   /** The earliest one stands. */
   reversal?: PaymentReversal | null;
   shift_id: string;
@@ -5119,6 +5155,39 @@ export interface TableCreate {
   label: string;
   seats?: number | null;
   sort_order?: number;
+}
+
+/**
+ * Which fact of the table a request changes.
+ */
+export type TableMarkKind = 'hold' | 'out_of_service';
+/**
+ * One change of one fact of one table of the device's location.
+ */
+export interface TableMarkRequest {
+  /** When the person tapped, by the device's estimate of the server's clock: the fact's own clock. More than 5 minutes ahead of the server's clock: `422`. */
+  changed_at: string;
+  /** Only with `kind: hold` and `on: true`: "21:00", or null for no hour. */
+  held_for?: string | null;
+  kind: TableMarkKind;
+  /** Only with `kind: hold` and `on: true`: a short name (at most 24 characters once trimmed), or null. */
+  name?: string | null;
+  /** hold: true Apartada, false Quitar apartado. out_of_service: true Fuera de servicio, false Volver a servicio. */
+  on: boolean;
+  /** The PIN session of the person at the screen, on this device. Its `flags` are ignored. */
+  pin_session: PinSession;
+}
+
+/**
+ * What the server holds for the table after the request, which may not be what it asked
+ * for: a change with a later clock already stood.
+ */
+export interface TableMarks {
+  /** True: this request's change is the one that stands. False: a later change of the same fact stands; the tablet shows what this answer holds. */
+  applied: boolean;
+  hold: TableHold | null;
+  service: TableService | null;
+  table_id: string;
 }
 
 /**

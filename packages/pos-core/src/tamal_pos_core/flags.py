@@ -34,6 +34,7 @@ from tamal_pos_core.active_check import moved_onto_paid
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.change_fix import marked_fixes
+from tamal_pos_core.change_method import CHANGE_METHOD_REASON, change_pairs, changed_payments
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.discount_cap import grew_past_its_pin
@@ -300,7 +301,15 @@ def _order_has_permissions(
     for payment in order.payments:
         if payment.reversal is not None and payment.id not in undo.payments:
             reversal = payment.reversal
-            needs.append((Permission.pos_void, reversal.by, reversal.authorized_by))
+            if reversal.reason_code == CHANGE_METHOD_REASON:
+                # #1829 (proposed): "Cambiar forma de pago" is allowed by a manager's PIN,
+                # always: its authorizer needs `pos.void`, and the person signed in `pos.pay`
+                if reversal.authorized_by is None:
+                    return False
+                needs.append((Permission.pos_void, reversal.authorized_by, None))
+                needs.append((Permission.pos_pay, reversal.by, None))
+            else:
+                needs.append((Permission.pos_void, reversal.by, reversal.authorized_by))
     # Cancelling an order nothing came of takes nothing back: no station received a line of
     # it (nor a `sent` event, #1090) and nobody paid. Like taking back an unsent line, it needs
     # nobody's permission.
@@ -340,15 +349,18 @@ def reversed_while_closed(order: Order) -> bool:
     order the devices arrived in. Facts are never removed, so once true this stays true: a
     person's clearance (section 5.9) lifts the hold only until the order's next flagged change,
     a named exception in contract 5.2.
-    A clock behind another tablet's can stamp a reversal before the reopening (no tolerance)."""
+    A clock behind another tablet's can stamp a reversal before the reopening (no tolerance).
+    #1829 (proposed): a whole "Cambiar forma de pago" (`change_method.changed_payments`) changes
+    how a closed bill was paid, not what it was paid: its reversal is not read here."""
     closes = [e.at for e in order.events if e.kind is OrderEventKind.closed]
     if order.closed_at is not None:
         closes.append(order.closed_at)
     # A `reopen_count` raised with no `reopened` event is not read here; it raises
     # `permission_missing` on its own (#837).
     opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
+    changed = changed_payments(order)
     for payment in order.payments:
-        if payment.reversal is None:
+        if payment.reversal is None or payment.id in changed:
             continue
         when = payment.reversal.at
         closed_before = [c for c in closes if c <= when]
@@ -517,6 +529,26 @@ def paid_into_closed_shift(stored: Order | None, pushed: Order, ctx: PushContext
         and late_for_its_shift(payment.shift_id, payment.device_id, payment.created_at, ctx)
         for payment in pushed.payments
     )
+
+
+def changed_into_closed_shift(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
+    """#1829 (proposed): a whole "Cambiar forma de pago" this push completed (its pair is in the
+    merged order and was not in the stored one, whichever half came first) whose drawer had
+    closed when it was made. The new payment is dated the payment it replaces, but the drawer
+    gave the money back when the reversal was made: judged at the reversal's `at` and on the
+    device the server stamped on it at its first receipt (#1485), so a change never reaches into
+    a counted corte unflagged."""
+    held = change_pairs(stored) if stored is not None else {}
+    by_id = {payment.id: payment for payment in merged.payments}
+    for new_id, old in change_pairs(merged).items():
+        back = old.reversal
+        was = held.get(new_id)
+        if (was is not None and was.id == old.id) or back is None:
+            continue
+        new = by_id[new_id]
+        if late_for_its_shift(new.shift_id, back.device_id or new.device_id, back.at, ctx):
+            return True
+    return False
 
 
 def clock_is_off(ctx: PushContext, stamped: dt.datetime) -> bool:

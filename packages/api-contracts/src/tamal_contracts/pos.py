@@ -538,8 +538,9 @@ class PaymentReversal(Model):
         "v0.108.0 (#1560, proposed): once "
         "the server holds a reversal, its stamp (a null one too) stays even when a later push "
         "brings a different reversal of the payment with an earlier `at` that replaces it; "
-        "such a reversal from another device than the stamped one (any, for a null stamp) "
-        "flags the order `totals_mismatch`.",
+        "such a reversal from another device than the stamped one (any, for a null stamp; "
+        "since #1829, any, its own included, when either is a `change_method` "
+        "reversal) flags the order `totals_mismatch`.",
     )
 
 
@@ -593,6 +594,19 @@ class Payment(Model):
         "`expected_cash` and no shortage (section 5.5). Set once, by the device; only for cash. "
         "The server keeps it only on a payment of a waiter of a location whose waiters "
         "collect, else stores the payment as plain drawer cash.",
+    )
+    replaces_payment_id: UUID | None = Field(
+        default=None,
+        description="Since #1829 (proposed, recommended default "
+        '"cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" '
+        "on a closed bill, which is never reopened. The tablet writes both facts: the replaced "
+        "payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with "
+        "the PIN proof; its `at` is when it changed) and this payment, of the same check, "
+        "`amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's "
+        "own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. "
+        "Such a whole change is no payment reversed while the order stood closed "
+        "(`sync_conflict`); anything short of it still is (section 5.19). Set once with the "
+        "payment. Null: a payment that replaces none.",
     )
     created_at: AwareDatetime
     created_by: UUID
