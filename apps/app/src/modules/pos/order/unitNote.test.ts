@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { toggleNote } from './noteParts';
-import { countChoices, quickPartOf, unitNote, unitsOf, withoutCounted } from './unitNote';
+import {
+  countChoices,
+  narrowCounts,
+  narrowNote,
+  quickPartOf,
+  unitNote,
+  unitsOf,
+  wholeQuick,
+  withoutCounted,
+} from './unitNote';
 
 describe('notes for some of the units (#1865)', () => {
   it('an "orden de 3" is 3 units, a plain dish is its quantity', () => {
@@ -41,6 +50,30 @@ describe('notes for some of the units (#1865)', () => {
   it('joins with the other notes like any chip', () => {
     expect(toggleNote('Bien dorado', unitNote('Sin cebolla', 2, 3))).toBe(
       'Bien dorado, 2 sin cebolla, ',
+    );
+  });
+});
+
+describe('narrowing a note that is for all the units (TM-2317)', () => {
+  it('the notice offers "Solo 2" and "Solo 1" on an orden de 3', () => {
+    expect(narrowCounts(3)).toEqual([2, 1]);
+    expect(narrowCounts(2)).toEqual([1]);
+    expect(narrowCounts(1)).toEqual([]);
+    expect(narrowCounts(6)).toEqual([5, 1]);
+  });
+
+  it('finds the quick note that is for all the units, and none that is counted', () => {
+    const quick = ['Sin cebolla', 'Sin cilantro'];
+    expect(wholeQuick('Sin cebolla', quick)).toBe('Sin cebolla');
+    expect(wholeQuick('Bien dorado, Sin cilantro', quick)).toBe('Sin cilantro');
+    expect(wholeQuick('2 sin cebolla', quick)).toBeUndefined();
+    expect(wholeQuick(null, quick)).toBeUndefined();
+  });
+
+  it('rewrites that part to "2 sin cebolla" and keeps the rest in its place', () => {
+    expect(narrowNote('Sin cebolla', 'Sin cebolla', 2, 3)).toBe('2 sin cebolla');
+    expect(narrowNote('Bien dorado, Sin cebolla', 'Sin cebolla', 1, 3)).toBe(
+      'Bien dorado, 1 sin cebolla',
     );
   });
 });

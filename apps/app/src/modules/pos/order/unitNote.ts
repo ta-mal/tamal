@@ -44,6 +44,31 @@ export function withoutCounted(note: string, quickNotes: readonly string[]): str
   return kept.length === parts.length ? note : kept.join(', ');
 }
 
+/**
+ * TM-2317 (proposed): the counts "Solo 2 · Solo 1" the notice offers after a quick note was added
+ * for all the units: one less than all, and one (nothing for a dish of one unit).
+ */
+export function narrowCounts(units: number): number[] {
+  if (units <= 1) return [];
+  return units === 2 ? [1] : [units - 1, 1];
+}
+
+/** The first quick note that the note holds for all the units (not "2 sin cebolla"). */
+export function wholeQuick(
+  note: string | null | undefined,
+  quickNotes: readonly string[],
+): string | undefined {
+  const parts = partsOf(note ?? '');
+  return quickNotes.find((quick) => parts.includes(quick));
+}
+
+/** The note with its quick part for all the units made "2 sin cebolla"; the rest stays. */
+export function narrowNote(note: string, quick: string, count: number, units: number): string {
+  return partsOf(note)
+    .map((part) => (part === quick ? unitNote(quick, count, units) : part))
+    .join(', ');
+}
+
 /** The part of a note that is this quick note, for all or for some units; undefined if none. */
 export function quickPartOf(note: string, quick: string): string | undefined {
   const own = lowerFirst(quick);
