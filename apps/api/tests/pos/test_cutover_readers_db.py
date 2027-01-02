@@ -98,7 +98,8 @@ def test_a_day_being_re_counted_is_missing_and_the_covered_days_stay_exact(
 ) -> None:
     tablet, cashier = rig.device(), rig.person("cashier")
     orders = [paid_order(rig, tablet, cashier, on(d), 2800) for d in DAYS for _ in range(PER_DAY)]
-    rig.push(tablet, orders=orders)
+    for business_day in DAYS:  # each day's orders on that day (TM-2153)
+        rig.push(tablet, orders=[o for o in orders if o.business_date == business_day])
     # The start date on the second day: the last two days count, the first one is not POS's yet.
     first = sales_approvals.set_cutover(rig.conn, rig.tenant, rig.here, DAYS[1], user_id=OWNER)
     assert first.code == "set" and first.reprojection is not None and not first.reprojection.cut

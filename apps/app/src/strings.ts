@@ -1084,6 +1084,12 @@ export const S = {
       note: 'Nota para cocina',
       optional: 'Opcional',
       notePlaceholder: 'Otra indicación',
+      // TM-2271 "nota-contador" (ERMO's choice; the wording is proposed): a full dish note.
+      noteFull: 'Nota llena · sigue en nota de mesa',
+      noteMoved: 'Pasó a la nota de mesa',
+      noteTableFull:
+        'No se pudo pasar a la nota de mesa (máximo 500 caracteres). Intenta otra vez.',
+      noteDropped: (count: number) => `Nota llena · se quitaron ${count} caracteres`,
       // #1883 (proposed, recommended default, waiter loop r62): "Porción de niño" is a note only;
       // the price does not change.
       quickNotes: [
@@ -1210,6 +1216,9 @@ export const S = {
       printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, recommended default "pasar-a-estacion", waiter loop r47, 2026-12-27,
+      // #1811): a sent dish the kitchen moved to another station says where it is now.
+      movedTo: (station: string) => ` · En ${station}`,
       // DECISION (proposed, recommended default, waiter loop r73, #1916): a sent line the
       // kitchen marked done says so on the order, a green chip beside "Enviado".
       lineReady: 'Listo para llevar',
@@ -1269,10 +1278,6 @@ export const S = {
       // DECISION (ERMO decided 2026-12-19, #1131): Cuenta always opens the bill on screen so the
       // waiter can turn the tablet to the guest; it prints too when a printer is there.
       billSheetTitle: 'Cuenta',
-      // DECISION (proposed, recommended default, 2026-12-25, #1558): what a waiter does when a
-      // guest asks for a factura, on the Cuenta and Cobrado sheets, until Tamal makes them (#215).
-      facturaHint:
-        '¿Pide factura? Aún no se hace desde Tamal. Anota su RFC y correo, y avisa a un gerente antes de que se vaya.',
       billSheetCheck: (seq: number) => `Cuenta ${seq}`,
       // DECISION (proposed, 2026-12-20, #1148): the screen says what the paper bill says: the
       // table's total on one part of an equal split, and what another check's payment covers.
@@ -2761,6 +2766,11 @@ export const S = {
       // in words with no amount, so the count stays blind
       safeDropOverSaved:
         'El retiro fue de más de lo que debería haber en caja. Se guardó y queda marcado en el corte.',
+      // DECISION (proposed, recommended default, 2027-01-01, TM-2278 "salida-aviso", waiter loop
+      // r156): a Salida follows Retiro's rule: `safeDropOver` while typing (to one who sees the
+      // drawer), and this after the save to one who does not
+      cashOutOverSaved:
+        'La salida fue de más de lo que debería haber en caja. Se guardó y queda marcada en el corte.',
       // DECISION (proposed, recommended default, 2026-12-26, #1669 "retiro-contado"): a cashier
       // drops what she counts (no "Todo menos fondo"), and a drop someone else made in her
       // drawer shows her no amount until the count

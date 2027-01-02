@@ -144,6 +144,16 @@ export function businessToday(
   }
 }
 
+/**
+ * TM-2153: whether an order's `business_date` is the business day `today` for what "today" shows
+ * (Mi turno's sales and tips, the tips owed). A date after `today` was stamped on a tablet whose
+ * clock ran fast, so it counts as today's: the waiter's sale shows, and the cashier's tips agree.
+ * ISO dates compare as text.
+ */
+export function ofBusinessToday(businessDate: string, today: string | null): boolean {
+  return today !== null && businessDate >= today;
+}
+
 export const instantOf = (ms: number): string => new Date(ms).toISOString();
 
 // The totals and the family rule ---------------------------------------------------------------
@@ -1429,6 +1439,8 @@ export function recordPrintFailed(
     sent_anyway?: true;
     /** #1597: the REHACER ticket of this remake (`line_remade` event) did not come out. */
     remake_id?: string;
+    /** #1811: the ticket of this move ("Pasar a…", `kitchen_moved` event) did not come out. */
+    move_id?: string;
   },
   reason: string,
   actor: Actor,

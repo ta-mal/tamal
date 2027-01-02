@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { stampNow } from '../../local/serverClock';
 import { UNDO_CHARGE_WINDOWS_MS } from '../../local/undoCharge';
 
 /**
@@ -91,11 +92,19 @@ export function useUndoOffer(): UndoOffer | null {
       () => {
         if (current?.at === at) clearUndo();
       },
-      Math.max(0, at + windowMs - Date.now()),
+      Math.max(0, at + windowMs - stampNow()),
     );
     return () => {
       window.clearTimeout(timer);
     };
   }, [at, windowMs]);
-  return offer !== null && Date.now() - offer.at <= windowMs ? offer : null;
+  return offer !== null && offerStands(offer) ? offer : null;
+}
+
+/**
+ * Whether `offer` is still inside its window. TM-2153: `at` is the payment's `created_at`, on the
+ * clock the tablet stamps with (`stampNow`), so the window is counted on that clock too.
+ */
+export function offerStands(offer: UndoOffer, nowMs: number = stampNow()): boolean {
+  return nowMs - offer.at <= offerWindowMs(offer);
 }

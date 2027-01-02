@@ -49,7 +49,7 @@ def _flags(rig: Rig, order: p.Order) -> list[SyncFlag]:
 def test_a_small_tip_needs_nobody(rig: Rig) -> None:
     rig.device()
     rig.prove = True
-    flags = _flags(rig, _paid(rig, 3000))  # (the old pinned date raises `clock_skew`, not ours)
+    flags = _flags(rig, _paid(rig, 3000))
     assert SyncFlag.permission_missing not in flags
     assert SyncFlag.identity_unverified not in flags
 

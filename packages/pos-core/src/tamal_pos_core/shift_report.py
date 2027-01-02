@@ -105,6 +105,7 @@ from tamal_pos_core.open_orders import (
     open_orders_of,
     paid_on_open_orders,
 )
+from tamal_pos_core.over_drawer import over_drawer_cash_outs
 from tamal_pos_core.owing_orders import kept_owing_orders, owing_orders_due, owing_orders_of
 from tamal_pos_core.recount_pin import recount_people
 from tamal_pos_core.release import released_to_nothing
@@ -595,6 +596,8 @@ def shift_report(
         cash_movements=movements,
         safe_drops=drops,
         safe_drops_over=safe_drops_over(drops, expected),
+        # TM-2278 (proposed, "salida-aviso"): the Salidas that took the drawer below zero
+        over_drawer_cash_outs=over_drawer_cash_outs(shift.id, movements, expected),
         opening_float=standing_float(shift),
         expected_cash=expected,
         counted_cash=count,

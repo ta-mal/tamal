@@ -81,7 +81,66 @@ export function toTabletClock(serverMs: number): number {
   return serverMs - (onServerClock(0) - 0);
 }
 
+/**
+ * TM-2153: what the tablet stamps on the facts it saves (orders, payments, shifts, the PIN
+ * session itself). The offset is copied when a PIN session starts and kept until the next one:
+ * the server checks `session.started_at <= act.at`, so every fact of a session must be on the
+ * same clock as its `started_at`. A gap that becomes known mid-session applies from the next PIN.
+ * Zero while no answer measured the gap.
+ */
+let stampOffsetMs = 0;
+/** The session's PIN was typed before any answer measured the gap (just after a reload). */
+let stampedUnknown = false;
+
+/** A PIN was accepted: stamp with the server's clock as this tablet knows it now. */
+export function startStamping(): void {
+  stampOffsetMs = known ? offsetMs : 0;
+  stampedUnknown = !known;
+}
+
+/**
+ * Why this session must take the PIN again, or null. The server's clock as measured now is
+ * `limitMs` or more away from the one the session stamps with, and:
+ * - 'fixed': the session stamped with a gap and the tablet's hour was put right (what it stamps
+ *   would now fall before its own `started_at`);
+ * - 'learned': the PIN was typed before the gap was known (after a reload the gap of hours needs
+ *   two agreeing answers), so the session stamps on the tablet's wrong clock: the next PIN
+ *   stamps on the server's.
+ * A session stamped on a right, measured clock (a gap of a few milliseconds) whose tablet clock
+ * later jumps keeps going on its own clock, as before (#1776): the server files and flags it.
+ */
+export function stampingBroken(limitMs: number): 'fixed' | 'learned' | null {
+  if (!known || Math.abs(offsetMs - stampOffsetMs) <= limitMs) return null;
+  if (Math.abs(stampOffsetMs) > limitMs) return 'fixed';
+  return stampedUnknown ? 'learned' : null;
+}
+
+/** The instant to write on a fact saved now. */
+export function stampNow(): number {
+  return Date.now() + stampOffsetMs;
+}
+
+/** A tablet reading put on the stamping clock. */
+export function stampOf(tabletMs: number): number {
+  return tabletMs + stampOffsetMs;
+}
+
+/**
+ * A stamped instant put back on the tablet's own clock, for a wait this tablet counts on its own
+ * clock (the band's "Unir", `joinMode`), so both sides of one wait read the same clock.
+ */
+export function tabletOfStamp(stampedMs: number): number {
+  return stampedMs - stampOffsetMs;
+}
+
+/** A stamped instant, put on the server's clock as it reads now (for holds the server wrote). */
+export function stampedToServer(stampedMs: number): number {
+  return stampedMs + (offsetMs - stampOffsetMs);
+}
+
 export function resetServerClock(): void {
+  stampOffsetMs = 0;
+  stampedUnknown = false;
   offsetMs = 0;
   doubtful = null;
   known = false;

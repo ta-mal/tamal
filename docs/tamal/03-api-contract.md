@@ -965,6 +965,8 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
+| PUT | `/v1/pos/factura-requests/{id}` | Write down a guest's invoice data from a device, added by id (#1904, section 5.16) | `device token` |
+| POST | `/v1/pos/factura-requests/{id}/done` | A manager marks a guest's factura as made (#1904) | `device token` and the manager's PIN session (`pos.reopen`) |
 | PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.145.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
@@ -983,6 +985,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
 | GET | `/v1/closed-shifts` | List closed shifts to read a corte again (#2000) | `pos.shift` (without `reports.read`: only one's own) |
 | GET | `/v1/closed-shifts/{id}` | Read a closed shift's corte (#2000) | `pos.shift` (without `reports.read`: only one's own) |
+| GET | `/v1/factura-requests` | The invoice data guests left, oldest first (#1904, section 5.16) | `pos.reopen` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
 
@@ -1106,6 +1109,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | PUT | `/v1/staff/{id}/pin` | Set a person's PIN | `staff.manage` |
 | GET | `/v1/locations/{id}/staff-today` | Who works today at a location (v0.169.0, #1736) | `pos.reopen` |
 | GET | `/v1/locations/{id}/tablets` | How the location's tablets are (#1927) | `pos.reopen` |
+| GET | `/v1/locations/{id}/device-clocks` | Tablets with a wrong clock (TM-2153) | `alerts.read` |
 
 **Who works today** (v0.169.0, #1736, proposed, recommended default "caja-con-fondo"). A manager's
 Caja says "Hoy trabajan: Ana, Beto, Chuy". `GET /v1/locations/{id}/staff-today` lists every person
@@ -1116,6 +1120,18 @@ Only someone who may reopen (`pos.reopen`: owner, admin, manager) is told, with 
 a PIN session's token (`tamal_pos_core.staff_today.may_see_staff_today`, vectors
 `staff_today.json`); anyone else is `403` before the location is read, a location not the caller's
 is `404`. It names people, never money: an open shift's figures stay `pos.reopen`'s (5.5, #1666).
+
+**Tablets with a wrong clock** (TM-2153). `GET /v1/locations/{id}/device-clocks` (`alerts.read`)
+answers `list[DeviceClock]`: each paired (not un-paired) tablet of the location whose latest push
+was sent more than the clock skew tolerance (5 minutes, `DEFAULT_CLOCK_SKEW_TOLERANCE`) from the
+server's clock, by name, then id. A row has the tablet (`device_id`, `device_name`), the person of
+its latest PIN session the server holds (`staff_id` and its display name `staff_name`, so a
+manager on a PIN session, who may not list the staff, reads the name; null: none), `ahead_ms`
+(within ±10^13 ms, held at that edge; the tablet's clock
+less the server's at that push; positive = ahead, negative = behind) and `seen_at` (the server's
+clock then). A tablet leaves the list once it pushes again with a right clock. The POS's Alertas
+shows one line per tablet, "La tablet de Ana tiene la hora mal (27 h adelantada)" (proposed). A
+location not the caller's is `404`.
 
 **How the location's tablets are** (#1927, proposed, recommended default "tablets-al-dia").
 At closing a manager asks "¿todo al día?" of every tablet, not only the one in her hand.
@@ -1728,6 +1744,18 @@ The details:
    what a tablet writes when it edits a table's note (`note` and `changed_at.note`) and what the
    server stores after two tablets' edits arrive in either order; the tablet and `merge_order`
    both run it.
+   Since TM-2153 (proposed, recommended default, waiter loop r131): a clock a push stamped in
+   the future (past the server's clock when the push arrives by more than the clock skew
+   tolerance, 5 minutes) is never stored as it came. When the push's own `sent_at` is off by
+   more than the tolerance too, the clock is moved back by that gap (the instant the fact
+   happened, on the server's clock); otherwise, or when the moved clock is still in the
+   future, it is held at the server's clock when the push arrived. A fact whose pushed value
+   equals the stored one keeps the stored clock, so a fast tablet pushing its order again
+   changes nothing. Then the usual later-clock rule runs: the server never stores a clock past
+   its own, a tablet whose clock runs hours ahead cannot beat a right tablet's later change in
+   any order of arrival, and its own changes keep their order (`tamal_pos_core.future_clocks`).
+   A clock behind is left as it came (it cannot be told from an old fact). A tablet that knows
+   its gap stamps on the server's clock (see the flag `business_date_adjusted`).
 2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
    wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
    its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two
@@ -2515,7 +2543,21 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   and `catalog.write` (owner,
   admin, manager) sets the marks (on the real API since v0.18, section 3).
 - `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
-  time zone and its cutoff. The server's date is stored.
+  time zone and its cutoff. The server's date is stored. Since TM-2153 (proposed, recommended
+  default, waiter loop r131): when the device's clock is off (the push's `sent_at`, the
+  document's `updated_at` or its `opened_at` past the clock skew tolerance: `clock_skew`), a
+  new order or shift is filed on the business day of the server's own clock when the push
+  arrives, not of `opened_at`: a sale a tablet 27 h ahead makes today is in today's sales and
+  corte, never tomorrow's. It is stored, never refused; `opened_at` stays as the device sent it
+  and `clock_skew` stays for audit. A sale a skewed tablet made offline on an earlier day is
+  filed on the day it arrives (its clock cannot tell). A tablet that knows its gap from the
+  server (`server_time` of its sync answers) stamps every new fact, its PIN session's
+  `started_at` included, with its own clock plus that gap, frozen for the PIN session, so its
+  facts and its session stay on one clock and ordinary skew does not reach the server. Its
+  `sent_at` stays on its own clock (the managers' list of tablets with a wrong clock reads it),
+  so such a tablet's sales are still filed on the day they arrive: one made offline before the
+  cutoff and pushed after it lands on the next day (#2166 would need the stamping clock in the
+  push).
 - `shift_closed`: a payment or a cash movement the server did not have, for a shift that
   was closed before this push arrived, **and** that the cashier's count could not have
   included: it was created after the close (`created_at` later than `close.at`), or on
@@ -4418,6 +4460,43 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
+### 5.16 A guest asks for a factura (#1904, proposed, recommended default "nota-factura")
+
+Until Tamal makes CFDI invoices (#215), a device writes down a guest's invoice data so a manager
+makes the factura later. It is personal data (an RFC and an email), so it is not part of the order:
+it has its own route, its own table and its own readers.
+
+1. **Capture.** `PUT /v1/pos/factura-requests/{id}` with the device's token. The id is made on the
+   device; the body (`FacturaRequestIn`) names the order, the check when there is one, the RFC, the
+   email, optionally the name or business name, the postal code and the SAT tax regime code, when
+   and by whom (`requested_by`, the person at the tablet). The tenant and location are the
+   device's. A device writes it offline and sends it after the orders of its push cycle.
+2. **Added by id, never refused.** A new id is stored (`applied`); an id the server already holds
+   answers `unchanged` and nothing is rewritten. Only a field over its length is `422`. An RFC that
+   is not 12 or 13 characters of the SAT's shape (`tamal_contracts.factura.rfc_ok`), an email or a
+   postal code that does not read, or an order the server does not know yet, is stored and flagged
+   (`FacturaFlag`). The generic RFCs `XAXX010101000` and `XEXX010101000` are valid. The answer
+   (`FacturaRequestAck`) never repeats the data, and no `422` message or detail does either.
+3. **Readers.** `GET /v1/factura-requests` (`status`, default `pending`, oldest first) needs
+   `pos.reopen` (owner, admin, manager; by account or PIN): `finance.read` holders are among them.
+   A waiter, cashier, cook or support gets `403`, and the database's row-level security reads them
+   nothing. Each row carries the order's folio, table and total (the check's total when it names
+   one, and no total when it names a check the order does not have), who asked and, once done, who marked it.
+4. **Done.** `POST /v1/pos/factura-requests/{id}/done`, with the device's token and, in the body,
+   the PIN session the manager typed on that device (`FacturaDoneIn`). A PIN session may not write
+   outside `/v1/pos/*` (section 5.7), so the session is checked as the cook's is for a sold-out mark
+   (section 5.11): it names this device, its proof checks with the device's keys, the server holds
+   no other or flagged session with its id, and the server's clock is inside its window; its person
+   must hold `pos.reopen` at the device's location. Else `403`; a request of another location is
+   `404`. Done is once: a second call answers the request as it stands.
+5. **Never elsewhere.** The data is not in the order document, a pull or a snapshot, the audit log
+   (marking done writes a row with no personal data), a log line or a trace, and the agent's tools
+   never read it (`CLAUDE.md`: no RFCs to the LLM). The device keeps it only until the server
+   answers: then it keeps only that the check has a factura asked for ("Factura pedida").
+
+Not in this version: the CFDI itself (#215), a QR on the ticket for the guest to invoice on their
+own (follow-up), and the request on a closed bill from "Cuentas cerradas".
+
 ### 5.15 A take-out paid before pickup, "Entregar" (#1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
 
 A guest pays a take-out before it is ready (a transfer, say). The bill closes as always; the bag
@@ -4448,6 +4527,49 @@ has not gone yet.
    with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
+
+### 5.17 A dish moved to another station, "Pasar a…" (#1811, contract note TM-1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
+
+A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves it to Barra with
+`kitchen_moved`, an order event added by id like any other: never a rewrite of the line.
+
+1. **The fact.** `kitchen_moved.data` is `{line_id, from_station_id, to_station_id}`, ids in
+   canonical form; `by` needs `pos.kitchen` (`permission_missing` otherwise, stored as always).
+   `from_station_id` is where the device saw the dish (information only).
+2. **Which moves count.** A move counts by "Listo"'s rule (counted unless `unproven` and not
+   vouched; never by a person the staff list shows without `pos.kitchen`; a person off the list
+   still counts) and only when its line exists, was sent (`sent_at`), has no part at another
+   station (section 5.14: a combo is not moved), and `to_station_id` differs from the station the
+   dish is at when the move happens. Moves are read in order of `at` in whole milliseconds, ties to
+   the higher event id; the dish is at the `to_station_id` of the last counted move, else at its
+   own station. "Deshacer" is a move back (a new event).
+3. **A dish already done stays.** A move does not count once a counted `kitchen_ready` not taken
+   back (section 5.6, a recall's line cut applied) names the dish at the station it is at, dated
+   at or before the move (any station's while it was never moved). Tablets refuse it first and
+   say why; the server reads it the same way whatever arrives first.
+4. **Listo after a move.** Once moved, only a `kitchen_ready` whose `station_id` is the station the
+   dish is at now marks it ready; a stale "Listo" at the old station does not.
+5. **Shared reading.** `tamal_pos_core.line_stations` and `kitchen_ready_lines` (server) and the
+   tablet's `movesOf` / `readyLineIds` (`apps/app/src/local/kitchenMoves.ts`) read the same rule;
+   vectors `packages/api-contracts/vectors/kitchen_moves.json`, every case in every order of
+   arrival.
+6. **Where it goes.** The dish leaves its first station's screen and shows on the new one as a
+   ticket of its own ("Pasó de Cocina", "De otra estación" when the first station is unknown),
+   aged from when it was sent, with its note and allergy; it prints there ("PASÓ DE COCINA") once
+   the cook's "Deshacer" time is over; a "Rehacer" of it goes there; the waiter's order reads
+   "Enviado 17:14 · En Barra". A failed print is `print_failed` with `ticket.move_id` and
+   `line_ids: []` (Enviar owes nothing).
+7. **The server checks the station.** A `kitchen_moved` whose `to_station_id` is not a station
+   of the device's location (another location's or tenant's, unknown, not canonical) flags the
+   order `sync_conflict`; it is stored, as every sale is. Archived stations of the location count
+   as its own (as tables do, TM-850): flags are worked out again on every push, so a move made
+   before its station was archived holds nothing later. A tablet shows a dish moved to a station
+   it does not have (unknown or archived) at the location's first kitchen station, as a ticket of
+   its own that prints there; its `kitchen_ready` names the station the move names (rule 4).
+
+It raises the minimum app (min_app note TM-1811): an older tablet does not read `kitchen_moved`, so its Barra never shows the
+dish and its Cocina keeps it. Follow-ups: "¿Siempre a Barra?" to fix the menu slip (#1818); reprint,
+cancellation and the table's tile at the new station (#1819).
 
 ### 5.21 Cambiar extras on a sent dish (#1831, proposed, recommended default "cambiar-extras")
 

@@ -1232,6 +1232,31 @@ export interface Device {
 }
 
 /**
+ * TM-2153: a tablet whose clock was off at its latest push (`GET
+ * /v1/locations/{id}/device-clocks`). A manager is told, so the tablet is fixed.
+ */
+export interface DeviceClock {
+  /**
+   * The device's clock less the server's at its latest push, in milliseconds: positive = ahead, negative = behind.
+   * @minimum -10000000000000
+   * @maximum 10000000000000
+   */
+  ahead_ms: number;
+  device_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  device_name: string;
+  /** The server's clock at that push. */
+  seen_at: string;
+  /** The person of the device's latest PIN session the server holds (the latest by when the server received it); null: it holds none. */
+  staff_id: string | null;
+  /** That person's display name, so a manager on a PIN session (who may not list the staff) reads "La tablet de Ana"; null with `staff_id`. */
+  staff_name: string | null;
+}
+
+/**
  * `PATCH /v1/devices/{id}` (v0.25.0, #325, proposed): the only thing a manager changes about
  * a device is its name; the name is cosmetic, so the last write wins.
  */
@@ -1536,6 +1561,109 @@ export interface ExpenseUpdate {
   receipt_file_id?: string | null;
   supplier_id?: string | null;
   version?: number | null;
+}
+
+/**
+ * A person entered with their PIN on a device. The device writes one each time, also
+ * with no network, and pushes it like any document: it is how the server can tell, when the
+ * work arrives, that the person in `by` was really at that device. Append-only.
+ */
+export interface PinSession {
+  device_id: string;
+  /** Set by the server; ignored on push. */
+  flags?: SyncFlag[];
+  id: string;
+  /**
+   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
+   */
+  proof: string;
+  staff_id: string;
+  /** When the PIN was typed, by the device's clock. */
+  started_at: string;
+}
+
+/**
+ * The body of `POST /v1/pos/factura-requests/{id}/done`: a PIN session may not write outside
+ * `/v1/pos/*` (contract 5.7), so the manager's PIN session typed on this tablet rides in the
+ * body, checked as the cook's is for a sold-out mark.
+ */
+export interface FacturaDoneIn {
+  pin_session: PinSession;
+}
+
+export type FacturaFlag = 'rfc_invalid' | 'email_invalid' | 'postal_code_invalid' | 'order_unknown';
+export type FacturaStatus = 'pending' | 'done';
+/**
+ * What a manager reads (`pos.reopen`).
+ */
+export interface FacturaRequest {
+  check_id: string | null;
+  done_at: string | null;
+  done_by_name: string | null;
+  email: string;
+  flags: FacturaFlag[];
+  /** Null while the server does not know the order. */
+  folio: string | null;
+  id: string;
+  location_id: string;
+  name: string | null;
+  order_id: string;
+  postal_code: string | null;
+  requested_at: string;
+  requested_by: string | null;
+  requested_by_name: string | null;
+  rfc: string;
+  status: FacturaStatus;
+  table_label: string | null;
+  tax_regime: string | null;
+  /** Centavos: the check's total when `check_id` is given, else the order's. Null when `check_id` names no check of this order (never the order's total instead). */
+  total: number | null;
+}
+
+/**
+ * `applied`: a new id, stored. `unchanged`: the server already had this id and rewrote nothing (the first write wins).
+ */
+export type FacturaRequestAckOutcome = 'applied' | 'unchanged';
+/**
+ * Never echoes the personal data.
+ */
+export interface FacturaRequestAck {
+  flags: FacturaFlag[];
+  id: string;
+  /** `applied`: a new id, stored. `unchanged`: the server already had this id and rewrote nothing (the first write wins). */
+  outcome: FacturaRequestAckOutcome;
+}
+
+/**
+ * The body of the PUT. Only lengths are refused; the format is flagged, never refused.
+ */
+export interface FacturaRequestIn {
+  check_id?: string | null;
+  /**
+   * Personal data.
+   * @minLength 1
+   * @maxLength 254
+   */
+  email: string;
+  /** Name or razón social. */
+  name?: string | null;
+  order_id: string;
+  postal_code?: string | null;
+  /** By the clock of the tablet. */
+  requested_at: string;
+  /** The staff member at the tablet. */
+  requested_by: string;
+  /**
+   * Personal data.
+   * @minLength 1
+   * @maxLength 20
+   */
+  rfc: string;
+  /** A SAT code. */
+  tax_regime?: string | null;
 }
 
 export type Granularity = 'day' | 'week' | 'month' | 'total';
@@ -2067,28 +2195,6 @@ export interface ItemAvailability {
   menu_item_id: string;
   /** Since v0.178.0 (#1728, proposed): the mark that keeps the dish sold out (who, since when, when it ends by itself), as the menu document carries it; null when `is_available`. `is_available` is as of the server's clock: a mark "Por hoy" of an earlier business day that arrives late reads true. */
   sold_out?: SoldOut | null;
-}
-
-/**
- * A person entered with their PIN on a device. The device writes one each time, also
- * with no network, and pushes it like any document: it is how the server can tell, when the
- * work arrives, that the person in `by` was really at that device. Append-only.
- */
-export interface PinSession {
-  device_id: string;
-  /** Set by the server; ignored on push. */
-  flags?: SyncFlag[];
-  id: string;
-  /**
-   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
-   * @minLength 44
-   * @maxLength 44
-   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
-   */
-  proof: string;
-  staff_id: string;
-  /** When the PIN was typed, by the device's clock. */
-  started_at: string;
 }
 
 /**
@@ -2699,6 +2805,7 @@ export type OrderEventKind =
   | 'change_corrected'
   | 'table_allergy'
   | 'picked_up'
+  | 'kitchen_moved'
   | 'walked_out';
 export type OrderEventData = { [key: string]: JsonValue };
 
@@ -3091,6 +3198,11 @@ export interface PageExpenseCategory {
 
 export interface PageExpense {
   items: Expense[];
+  next_cursor?: string | null;
+}
+
+export interface PageFacturaRequest {
+  items: FacturaRequest[];
   next_cursor?: string | null;
 }
 
@@ -4666,6 +4778,8 @@ export interface ShiftReport {
   orders_cancelled: number;
   orders_closed: number;
   orders_reopened: number;
+  /** Since TM-2278 (proposed, recommended default "salida-aviso", Retiro's rule above): the Salidas (`cash_out` movements of this shift) the corte marks, by id in their text order: on a corte whose `expected_cash` is below 0, each one whose amount, less what its corrections gave back, is at least how far it is below 0 (the drawer would not be below 0 without it), whatever its flags. Empty while `expected_cash` is 0 or more. A Salida of more than the drawer held is stored, never refused; the corte marks it under its line. Read from the documents alone, so any order of arrival ends the same. */
+  over_drawer_cash_outs?: string[];
   /**
    * Since TM-2168 (proposed; #1991): the shift's closed bills that still owe (`OwingOrder`), by `closed_at` then id. Printed "Cuentas cerradas con saldo". At most 50, the biggest `due` kept, listed in order; `owing_orders_count` counts every one.
    * @maxItems 50
@@ -5236,6 +5350,18 @@ export type ListDevicesParams = {
   limit?: number;
   /** `next_cursor` of the previous page. */
   cursor?: string | null;
+};
+
+export type ListFacturaRequestsParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  location_id?: string | null;
+  status?: FacturaStatus;
 };
 
 export type ListCardTerminalsParams = {

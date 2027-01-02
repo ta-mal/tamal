@@ -17,6 +17,7 @@ import type { LocalDb } from '../db/types';
 import { type JoinedInto, joinedTablesOf } from './joinedTables';
 import { readTopSellersOfDay } from './topSellers';
 import { awaitingPickup, handedOutAtMs } from './handedOut';
+import { stampNow } from './serverClock';
 import { walkoutAmount } from './walkout';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
@@ -331,7 +332,11 @@ const CLOSED_SINCE_READ = 2000;
  * runs again on every sync and every write.
  */
 // TODO: #2163 read Caja's corte by the extra payment's shift_id, for drawers open over 12 hours.
-export async function readClosedSince(db: LocalDb, nowMs: number): Promise<Order[]> {
+export async function readClosedSince(
+  db: LocalDb,
+  // TM-2153: now on the clock `closed_at` is stamped on, not the tablet's own
+  nowMs: number = stampNow(),
+): Promise<Order[]> {
   const rows = await db.query(
     `SELECT doc FROM pos_order WHERE status = 'closed'
         AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')

@@ -168,7 +168,7 @@ select is((
     ('member_role', 'owner,manager,admin,support,cashier,waiter,kitchen'),
     ('menu_item_kind', 'dish,drink,modifier,combo,other'),
     ('meta_pricing_category', 'marketing,utility,authentication,service'),
-    ('order_event_kind', 'opened,sent,table_changed,waiter_changed,split_changed,merged_in,merged_out,precheck_printed,closed,receipt_printed,print_failed,print_rerouted,reprinted,reopened,cancelled,discount_removed,kitchen_ready,served,allergy_checked,event_vouched,line_remade,kitchen_recalled,dish_refunded,kitchen_fired,change_corrected,table_allergy,picked_up,walked_out'),
+    ('order_event_kind', 'opened,sent,table_changed,waiter_changed,split_changed,merged_in,merged_out,precheck_printed,closed,receipt_printed,print_failed,print_rerouted,reprinted,reopened,cancelled,discount_removed,kitchen_ready,served,allergy_checked,event_vouched,line_remade,kitchen_recalled,dish_refunded,kitchen_fired,change_corrected,table_allergy,picked_up,kitchen_moved,walked_out'),
     ('order_status', 'open,closed,cancelled'),
     ('payment_method', 'cash,card,transfer,voucher,other'),
     ('pending_change_status', 'pending,approved,rejected,expired,conflict,applied,failed'),
@@ -196,7 +196,7 @@ select is((
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
   0::bigint, 'enums in app match spec 5.3 and the Tamal data model (39 types, ordered labels)');
 
--- the 94 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
+-- the 95 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
   -- TM-265 (security review): main's tables of costs, sales, purchases, alerts, imports, pending
@@ -233,6 +233,7 @@ insert into expected_class values
   ('dining_area','rls_class=L;loc_col=location_id'),('dining_table','rls_class=L;loc_col=location_id'),
   ('staff_location','rls_class=L;loc_col=location_id'),
   ('pos_device','rls_class=L;loc_col=location_id;perm=devices.manage'),
+  ('pos_factura_request','rls_class=L;loc_col=location_id;perm=pos.reopen'),
   ('pos_order','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_check','rls_class=L;loc_col=location_id;perm=reports.read'),
   ('pos_order_line','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_payment','rls_class=L;loc_col=location_id;perm=reports.read'),
   ('pos_order_event','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_shift','rls_class=L;loc_col=location_id;perm=reports.read'),
@@ -278,11 +279,11 @@ insert into expected_class values
   -- #501: each change of an item's minimum weight, so the push checks a line at its day's minimum
   ('menu_item_min_weight_change','rls_class=X');
 
-select is((select count(*) from expected_class), 94::bigint, 'the expected list has 94 tables');
+select is((select count(*) from expected_class), 95::bigint, 'the expected list has 95 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 94 domain tables');
+          0::bigint, 'public holds exactly the 95 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');

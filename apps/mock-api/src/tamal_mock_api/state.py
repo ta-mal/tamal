@@ -160,6 +160,10 @@ class PosState:
         # once changed), each with the number of its last change.
         self.groups: dict[UUID, tuple[int, ModifierGroup]] = {}
         self.pin_sessions: dict[UUID, PinSession] = {}
+        # TM-2153: per device, its clock less the server's at its latest push and when the server
+        # received it; and the person of the latest PIN session the server received from it.
+        self.clocks: dict[UUID, tuple[dt.timedelta, dt.datetime]] = {}
+        self.latest_pin_staff: dict[UUID, UUID] = {}
         # When the mock first stored each payment, order event and shift, and each shift's
         # close, by its own clock: a shift report lists the sales that moved after its count
         # (#383). The demo's own documents have none (stored from the start). One map per kind:
@@ -272,6 +276,9 @@ class PosState:
             # #1626: a dish sent while it was agotado is stored and flagged `sold_out_sent`
             sold_out=self.sold_out(),
             sold_out_ends=self.sold_out_ends(),  # #1728: a mark "Por hoy" that ended
+            # #1811: a dish moved with "Pasar a…" to a station the location has not is held
+            # (archived ones count, as on the server)
+            station_ids=frozenset(s.id for s in demo.STATIONS if s.location_id == demo.LOC),
             # #1496: a second receipt of a closed shift's cash is flagged `duplicate_hand_in`
             left_received=left_received_of(m for _, m in self.cash.values()),
             # #1511: a receipt of a payment another receipt covers is flagged `duplicate_hand_in`
@@ -293,10 +300,20 @@ class PosState:
             # #879: the system device never pushes by itself: its "push" is the server's own
             # facts, which no device made (the real API calls `merge_server_facts`).
             server_made=device_id == QR_DEVICE,
+            # TM-2153: a push from a device whose clock is off files its new orders and shifts on
+            # the location's business day of the server's clock (`filed_at`), as the real API
+            # does. The mock keeps every other device date as sent (its tests and the demo's
+            # history date their documents by hand), so it gives the rule only to such a push.
+            business_date_of=self.business_date_of
+            if self.clock_off(request, received_at)
+            else None,
         )
         merged = merge_push(request, stored, context)
         for session in merged.pin_sessions:
             self.pin_sessions[session.id] = session
+            self.latest_pin_staff[device_id] = session.staff_id  # in receive order
+        if received_at is not None:
+            self.clocks[device_id] = (request.sent_at - received_at, received_at)
         for shift in merged.shifts:
             self.shifts[shift.id] = (self._next(), shift)
             if received_at is not None:
@@ -564,6 +581,18 @@ class PosState:
 
     def open_shifts(self) -> list[Shift]:
         return [s for _, s in self.shifts.values() if s.status is ShiftStatus.open]
+
+    @staticmethod
+    def clock_off(request: PushRequest, received_at: dt.datetime | None) -> bool:
+        """TM-2153: the push's `sent_at` is further from the server's clock than the tolerance."""
+        if received_at is None:
+            return False
+        return abs(request.sent_at - received_at) > _CONTEXT.clock_skew_tolerance
+
+    def business_date_of(self, instant: dt.datetime) -> dt.date:
+        """The location's business day of an instant (its time zone and cutoff)."""
+        here = self.location[1]
+        return business_date(instant, here.timezone, here.business_day_cutoff)
 
     def shift_orders(self, now: dt.datetime | None = None) -> list[Order]:
         """The orders that are no longer open and have a payment for an open shift, or in an
