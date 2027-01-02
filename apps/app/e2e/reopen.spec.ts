@@ -224,6 +224,8 @@ test.describe('reopen a closed check (#727)', () => {
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1024);
     await expectNothingCut(band);
     await expect(trail).toBeInViewport({ ratio: 1 });
+    // TM-2322: a reopened bill paid in full offers "Pide factura" (outside the band), whole in view.
+    await expect(page.getByTestId('factura-ask')).toBeInViewport({ ratio: 1 });
     // A short trail fits its two lines: nothing to open.
     await expect(band.getByRole('button', { name: 'Ver detalle' })).toHaveCount(0);
     // On a phone the sentence wraps and the trail is whole, as on main.
