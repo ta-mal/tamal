@@ -164,7 +164,7 @@ test.describe('Cocina station chips carry their count (TM-2148)', () => {
       await expect(chip(page, busy)).toBeVisible();
       await expect(chip(page, quiet)).toBeVisible();
       // The open station is empty now: a line, if any, never points back at it.
-      await expect(page.getByTestId('cocina-empty-other')).not.toContainText(busy);
+      await expect(page.getByTestId('cocina-empty-other').filter({ hasText: busy })).toHaveCount(0);
     });
   }
 });
