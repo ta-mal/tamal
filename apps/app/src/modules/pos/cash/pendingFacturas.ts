@@ -20,6 +20,7 @@ export async function readFacturas(
   locationId: string,
 ): Promise<FacturaRequest[] | null> {
   try {
+    // TODO: #2336 follow next_cursor (bounded): a pending page may be short while more remain.
     const page = await api.call('listFacturaRequests', {
       query: { location_id: locationId, status: 'pending', limit: 200 },
     });

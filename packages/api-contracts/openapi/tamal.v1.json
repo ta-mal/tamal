@@ -4274,6 +4274,12 @@
             ],
             "title": "Check Id"
           },
+          "data_differs": {
+            "default": false,
+            "description": "Since TM-2325: in the `pending` list, some other request of this check (pending or already done) gave data this row does not cover: another RFC or email, or a name, postal code or regime this row lacks or has otherwise. Caja says \"Datos distintos, revisa\"; a pending one is the check's row once this one is done. A request that one of its check already done covers is not pending.",
+            "title": "Data Differs",
+            "type": "boolean"
+          },
           "done_at": {
             "anyOf": [
               {
@@ -4356,6 +4362,15 @@
               }
             ],
             "title": "Postal Code"
+          },
+          "repeat_ids": {
+            "description": "Since TM-2325 (proposed, \"factura-unica\"): in the `pending` list, the other pending requests of the same check (same order and `check_id`) this row covers (the same RFC and email, and no name, postal code or regime this row lacks or has otherwise), oldest first: the list shows one row per check, the earliest request, whose data wins. Marking this row done marks them done too; a request of the check with other or more data is not here and stays pending. From `done`: the ones this call marked done with it. Empty in the `done` list, which shows each request marked done as stored.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Repeat Ids",
+            "type": "array"
           },
           "requested_at": {
             "format": "date-time",
@@ -9457,7 +9472,8 @@
           "table_allergy",
           "picked_up",
           "kitchen_moved",
-          "walked_out"
+          "walked_out",
+          "factura_requested"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -23534,7 +23550,7 @@
     },
     "/v1/factura-requests": {
       "get": {
-        "description": "Since #1904 (proposed, \"nota-factura\"): for someone who may reopen (`pos.reopen`: an owner, an admin or a manager, by account or PIN session); anyone else is `403` and reads nothing. `status` defaults to `pending`.",
+        "description": "Since #1904 (proposed, \"nota-factura\"): for someone who may reopen (`pos.reopen`: an owner, an admin or a manager, by account or PIN session); anyone else is `403` and reads nothing. `status` defaults to `pending`. Since TM-2325 (proposed, \"factura-unica\"): `pending` shows one row per check (same order and `check_id`), the earliest request, whose data wins; the check's other pending requests it covers (the same RFC and email, nothing it lacks or has otherwise) ride along in `repeat_ids`, and `data_differs` says one of the check's requests gave other or more data (that one is the check's row once this one is done). A request one of its check already done covers is not pending. Rows come by the check's earliest pending request. `done` shows each request marked done, as stored.",
         "operationId": "list_factura_requests",
         "parameters": [
           {
@@ -40169,7 +40185,7 @@
     },
     "/v1/pos/factura-requests/{id}/done": {
       "post": {
-        "description": "Since #1904 (proposed, \"nota-factura\"): the factura was made outside Tamal. The PIN session of a person who holds `pos.reopen` (an owner, an admin or a manager), typed on this device, rides in the body: a PIN session may not write outside `/v1/pos/*`. The session must check as the cook's does for a sold-out mark; else `403`. Safe to send twice: one already done is answered as it stands. Another location's or an unknown request is `404`.",
+        "description": "Since #1904 (proposed, \"nota-factura\"): the factura was made outside Tamal. The PIN session of a person who holds `pos.reopen` (an owner, an admin or a manager), typed on this device, rides in the body: a PIN session may not write outside `/v1/pos/*`. The session must check as the cook's does for a sold-out mark; else `403`. Safe to send twice: one already done is answered as it stands. Another location's or an unknown request is `404`. Since TM-2325: the call that marks it also marks every other pending request of the same check it covers (one row in Caja) and names them in `repeat_ids`; a request of the check with other or more data stays pending.",
         "operationId": "mark_factura_request_done",
         "parameters": [
           {

@@ -5,6 +5,13 @@
   justify-self: start;
   font-size: 15px;
 }
+/* TM-2325: "Pedir de nuevo" under "Factura pedida": quieter than the first ask. */
+.pos-factura-again {
+  min-height: 40px;
+  padding-block: 0;
+  justify-self: start;
+  font-size: 14px;
+}
 .pos-factura-asked {
   margin: 0;
   color: var(--muted-foreground);

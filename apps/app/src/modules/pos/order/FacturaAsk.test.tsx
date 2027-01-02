@@ -85,6 +85,12 @@ describe('"Pide factura" (#1904)', () => {
     expect(markup).not.toContain('factura-ask"'); // the button is gone
   });
 
+  it('under "Factura pedida" it still offers "Pedir de nuevo" (TM-2325)', () => {
+    const markup = renderToStaticMarkup(<FacturaButton asked onOpen={none} />);
+    expect(markup).toContain('data-testid="factura-ask-again"');
+    expect(markup).toContain(F.askAgain);
+  });
+
   it('offers the button before it is asked, and nothing without a person at the tablet', () => {
     expect(renderToStaticMarkup(<FacturaButton asked={false} onOpen={none} />)).toContain(F.ask);
     expect(renderToStaticMarkup(<FacturaAsk orderId="o" checkId={null} />)).toBe('');

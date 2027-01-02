@@ -152,3 +152,21 @@ class FacturaRequest(Model):
     status: FacturaStatus
     done_at: AwareDatetime | None
     done_by_name: str | None
+    repeat_ids: list[UUID] = Field(
+        default_factory=list,
+        description='Since TM-2325 (proposed, "factura-unica"): in the `pending` list, the other '
+        "pending requests of the same check (same order and `check_id`) this row covers (the "
+        "same RFC and email, and no name, postal code or regime this row lacks or has otherwise), "
+        "oldest first: the list shows one row per check, the earliest request, whose data wins. "
+        "Marking this row done marks them done too; a request of the check with other or more "
+        "data is not here and stays pending. From `done`: the ones this call marked done with "
+        "it. Empty in the `done` list, which shows each request marked done as stored.",
+    )
+    data_differs: bool = Field(
+        default=False,
+        description="Since TM-2325: in the `pending` list, some other request of this check "
+        "(pending or already done) gave data this row does not cover: another RFC or email, or "
+        'a name, postal code or regime this row lacks or has otherwise. Caja says "Datos '
+        "distintos, revisa\"; a pending one is the check's row once this one is done. A request "
+        "that one of its check already done covers is not pending.",
+    )

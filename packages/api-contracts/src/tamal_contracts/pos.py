@@ -850,6 +850,16 @@ class OrderEventKind(StrEnum):
     # reads as closed with money due (`sync_conflict`). A closed bill whose `due` differs from
     # its walkout's `data.amount` (a dish or a payment added after it) is `sync_conflict` too.
     walked_out = "walked_out"
+    # Since TM-2325 (proposed, recommended default "factura-unica", waiter loop r168): "Pide
+    # factura" was saved for a check on some tablet. `data` is `{check_id}`: the check's id in
+    # canonical form, or null (or left out) for the whole order. A bare fact: never the RFC, the
+    # email or anything else the guest gave (those ride only in `PUT /v1/pos/factura-requests`,
+    # section 5.16). No manager's PIN and no permission: whoever is at the tablet may write it
+    # down. Added like any event (union by id), on an open or a closed order, which is never
+    # reopened for it; a check was asked for from the earliest one that names it (set once,
+    # `tamal_pos_core.factura.factura_asked_at`) and nothing takes it back, so every tablet reads
+    # "Factura pedida" within one sync and does not offer "Pide factura" again.
+    factura_requested = "factura_requested"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
