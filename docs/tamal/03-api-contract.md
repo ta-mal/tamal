@@ -1549,7 +1549,18 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    allows a percent off the whole order: the percent of this base when the PIN was typed, the
    pesos the PIN sheet showed. So a dish rung later never takes the discount past it, a dish taken
    off lowers it under it, and a new PIN gives a new cap (vectors `percent_capped`,
-   `percent_under_cap`).
+   `percent_under_cap`). Since TM-2277 (ERMO, 2027-01-01, "descuento-grupo", waiter loop r155) a
+   percent on the order may carry a `scope`: `food` ("Solo comida") covers the lines whose
+   `OrderLine.kind` is set and is not `drink`, `drinks` ("Solo bebidas") the lines whose kind is
+   `drink`; a line with no kind (an older device's) is in neither group. The base is then what is
+   left of the lines of that group alone, the percent is rounded once on it (and held at the cap,
+   when there is one), and it is shared out over those lines alone; every other line keeps its
+   price. A group with no lines takes nothing (vectors `percent_food_only`,
+   `percent_drinks_only_odd_centavos`, `percent_group_with_no_lines`, `percent_food_capped`). A
+   line's `kind` is set once, copied from the menu when rung; the server holds a line whose kind
+   is not the menu item's `price_changed`, as it holds a wrong price. A copy a join, a move or a
+   change makes keeps the kind of the line it copies exactly, never the menu's kind of today: a
+   join's copy with another kind than its line is checked against the menu as a new line.
 6. **Line net** = gross - discounts. A line that does not count has net 0, no discount and
    no tax, and keeps its gross for the trail. A line counts unless it was voided (`void`) or
    another line replaced it (`superseded_by`, section 5.1 rule 10). Wherever these rules say
@@ -2458,7 +2469,12 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   #2128): the PIN covered only those
   (`tamal_pos_core.discount_cap`). A new PIN (a later `at`), or taking dishes off, ends the hold.
   A capped percent never grows past its cap (section 4 rule 5): a device whose amounts took more
-  is stored and flagged `totals_mismatch`, never refused.
+  is stored and flagged `totals_mismatch`, never refused. Since TM-2277 ("descuento-grupo") a
+  percent for one group (`Discount.scope`) counts only that group's dishes, then and now, so a
+  drink rung after a "Solo comida" PIN holds nothing. Several dishes discounted with one
+  manager's PIN are one `pos.discount` act each: every line carries its own discount, its own
+  `authorized_by` and its own proof (subject `line_discount`, its own id), all made from the one
+  PIN, and each is checked alone.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer; since v0.241.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
   at $0.00 with no payment), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
@@ -3742,7 +3758,9 @@ a percent in its shortest form (`5.0000` is `5`, `012.50` is `12.5`), an amount 
 a courtesy (since v0.181.0, #1744, a courtesy with `qty` signs its `qty` as a whole number, `1`, so a proof
 for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`; since TM-2111,
 proposed, a percent with a `cap` signs `<percent>/<cap>`, the cap in whole centavos, `50/4500`, so a
-proof for $45.00 allows neither $150.00 nor no cap); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
+proof for $45.00 allows neither $150.00 nor no cap; since TM-2277, "descuento-grupo", a percent for
+one group of lines signs `@<scope>` last, `20/3200@food` or `15@drinks`, so a proof for "Solo comida"
+allows neither the whole bill nor the drinks); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
 for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged

@@ -17,6 +17,7 @@ from uuid import UUID
 
 from tamal_contracts import pin
 from tamal_contracts import pos as p
+from tamal_contracts.catalog import MenuItemKind
 from tamal_contracts.money import compute_order
 
 TARGET = Path(__file__).resolve().parents[1] / "vectors" / "totals.json"
@@ -48,10 +49,12 @@ def line(
     void: bool = False,
     seat: int | None = None,
     shares: tuple[int, ...] = (),
+    kind: str | None = None,
 ) -> p.OrderLine:
     """`mods` are the options' price deltas; `mod_qty` how many times each was taken (#1905),
-    1 for any it leaves out."""
+    1 for any it leaves out. `kind` (TM-2277): the menu item's kind when rung, or none."""
     return p.OrderLine(
+        kind=MenuItemKind(kind) if kind else None,
         seat=seat,
         share_check_ids=[_id(1, n) for n in shares],
         id=_id(2, n),
@@ -89,6 +92,7 @@ def disc(
     amount: int | None = None,
     qty: int | None = None,
     cap: int | None = None,
+    scope: str | None = None,
 ) -> p.Discount:
     return p.Discount(
         kind=p.DiscountKind(kind),
@@ -96,6 +100,7 @@ def disc(
         amount=amount,
         qty=qty,
         cap=cap,
+        scope=p.DiscountScope(scope) if scope else None,
         reason_code="promo",
         at=T0,
         by=STAFF,
@@ -260,6 +265,51 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         "the cap is the most, never a floor.",
         order([line(1, 4500)], discount=disc("percent", percent="50", cap=4500)),
         {"total": 2250, "discount": 2250},
+    ),
+    (
+        "percent_food_only",
+        'TM-2277: 20 % "Solo comida" on a $85.00 Gringa, $75.00 Tacos and a $45.00 beer: 20 % '
+        "of the $160.00 of food is $32.00, shared 17.00 : 15.00; the beer keeps its price.",
+        order(
+            [line(1, 8500, kind="dish"), line(2, 7500, kind="dish"), line(3, 4500, kind="drink")],
+            discount=disc("percent", percent="20", scope="food"),
+        ),
+        {"total": 17300, "discount": 3200, "line_discounts": [1700, 1500, 0]},
+    ),
+    (
+        "percent_drinks_only_odd_centavos",
+        'TM-2277: 15 % "Solo bebidas" of $33.33 + $33.34 of drinks is 1000.05 centavos, rounded '
+        "once to $10.00 and shared 5.00 : 5.00; a combo and a line with no kind (an older "
+        "tablet's) are in neither drink group and keep their price.",
+        order(
+            [
+                line(1, 3333, kind="drink"),
+                line(2, 3334, kind="drink"),
+                line(3, 9900, kind="combo"),
+                line(4, 2500),
+            ],
+            discount=disc("percent", percent="15", scope="drinks"),
+        ),
+        {"total": 18067, "discount": 1000, "line_discounts": [500, 500, 0, 0]},
+    ),
+    (
+        "percent_group_with_no_lines",
+        'TM-2277: 20 % "Solo bebidas" on a bill with no drinks takes nothing.',
+        order(
+            [line(1, 8500, kind="dish")],
+            discount=disc("percent", percent="20", scope="drinks"),
+        ),
+        {"total": 8500, "discount": 0, "line_discounts": [0]},
+    ),
+    (
+        "percent_food_capped",
+        'TM-2277: 50 % "Solo comida" a manager allowed at $30.00: 50 % of the $85.00 Gringa is '
+        "$42.50, held at the cap; the beer keeps its price.",
+        order(
+            [line(1, 8500, kind="dish"), line(2, 4500, kind="drink")],
+            discount=disc("percent", percent="50", cap=3000, scope="food"),
+        ),
+        {"total": 10000, "discount": 3000, "line_discounts": [3000, 0]},
     ),
     (
         "voided_line",
@@ -742,6 +792,21 @@ def build_pin() -> str:
             reason_code="promo",
             note=notes[n - 1],
         )
+        # TM-2277 ("descuento-grupo"): a whole-bill percent for one group signs it last
+        scope = ("food", "drinks", "food")[n - 1]
+        scoped = pin.discount_authorization_message(
+            staff,
+            device,
+            "order_discount",
+            voided_line,
+            started,
+            "percent",
+            percent=D(typed),
+            cap=cap if n != 2 else None,
+            scope=scope,
+            reason_code="promo",
+            note=notes[n - 1],
+        )
         cases.append(
             {
                 "pin": digits,
@@ -851,7 +916,9 @@ def build_pin() -> str:
                 # other kinds; `note` is null when there is none. #1744 (v0.181.0): `qty` is how
                 # many units a courtesy on some of a line's units makes free (it signs that
                 # number), null otherwise. TM-2111 (proposed): `cap` is the centavos a whole-bill
-                # percent may take at most (it signs `<percent>/<cap>`), null otherwise.
+                # percent may take at most (it signs `<percent>/<cap>`), null otherwise. TM-2277:
+                # `scope` is the group a whole-bill percent covers (`food` or `drinks`; it signs
+                # `@<scope>` last), null for the whole bill.
                 "discount_authorizations": [
                     {
                         "staff_id": str(staff),
@@ -861,7 +928,8 @@ def build_pin() -> str:
                         "kind": kind,
                         "percent": as_typed,
                         "qty": int(value) if kind == "courtesy" and value != "-" else None,
-                        "cap": int(value.split("/")[1]) if "/" in value else None,
+                        "cap": int(value.split("@")[0].split("/")[1]) if "/" in value else None,
+                        "scope": value.split("@")[1] if "@" in value else None,
                         "value": value,
                         "reason_code": reason,
                         "note": note,
@@ -914,6 +982,15 @@ def build_pin() -> str:
                             "promo",
                             notes[n - 1],
                             capped,
+                        ),
+                        (
+                            "order_discount",
+                            "percent",
+                            typed,
+                            f"{percent}/{cap}@{scope}" if n != 2 else f"{percent}@{scope}",
+                            "promo",
+                            notes[n - 1],
+                            scoped,
                         ),
                     ]
                 ],

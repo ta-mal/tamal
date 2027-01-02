@@ -428,6 +428,7 @@ def recount_authorization_message(
 
 
 DISCOUNT_SUBJECTS = ("line_discount", "order_discount")
+SCOPES = ("food", "drinks")  # TM-2277: `DiscountScope`'s values
 _REASON = re.compile(r"[a-z0-9_]{1,60}")  # the contract's `Code`
 # A `str` holds a surrogate only when it is lone; a tablet's UTF-8 encoder writes U+FFFD for it.
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
@@ -440,20 +441,26 @@ def discount_value(
     *,
     qty: int | None = None,
     cap: int | None = None,
+    scope: str | None = None,
 ) -> str:
     """#847 (proposed, v0.49.0): the value a discount proof signs. A percent in its shortest
     form (`5.0000` and `5` are one value), an amount in whole centavos, a courtesy `-`. #1744
     (proposed, v0.181.0): a courtesy on some of a line's units signs how many (`1`), so a proof
     for one Gringa of two is no proof for both; a whole courtesy still signs `-`. TM-2111
     (proposed): a percent with a cap signs it after a `/` in whole centavos (`50/4500`), so a
-    proof for $45.00 is no proof for $150.00 nor for no cap."""
+    proof for $45.00 is no proof for $150.00 nor for no cap. TM-2277 ("descuento-grupo"): a
+    percent for one group of lines signs it last, after an `@` (`20/3200@food`), so a proof for
+    the food is no proof for the whole bill nor for the drinks."""
     if qty is not None and kind != "courtesy":
         raise ValueError(f"only a courtesy carries qty, not a {kind} discount")
     if cap is not None and kind != "percent":
         raise ValueError(f"only a percent carries a cap, not a {kind} discount")
+    if scope is not None and (kind != "percent" or scope not in SCOPES):
+        raise ValueError(f"only a percent carries a scope of {SCOPES}, not {kind} {scope}")
     if kind == "percent" and percent is not None and amount is None:
         shortest = format(percent.normalize(), "f")
-        return shortest if cap is None else f"{shortest}/{cap}"
+        value = shortest if cap is None else f"{shortest}/{cap}"
+        return value if scope is None else f"{value}@{scope}"
     if kind == "amount" and amount is not None and percent is None:
         return str(amount)
     if kind == "courtesy" and percent is None and amount is None:
@@ -473,6 +480,7 @@ def discount_authorization_message(
     amount: int | None = None,
     qty: int | None = None,
     cap: int | None = None,
+    scope: str | None = None,
     reason_code: str,
     note: str | None = None,
 ) -> bytes:
@@ -494,7 +502,7 @@ def discount_authorization_message(
         subject_id,
         instant_ms(at),
         kind,
-        discount_value(kind, percent, amount, qty=qty, cap=cap),
+        discount_value(kind, percent, amount, qty=qty, cap=cap, scope=scope),
         reason_code,
         "-" if note is None else b64(_LONE_SURROGATE.sub("�", note).encode("utf-8")),
     )

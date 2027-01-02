@@ -2,6 +2,7 @@ import type {
   Centavos,
   DecimalString,
   Discount,
+  DiscountScope,
   LineAllergy,
   Location,
   MenuItem,
@@ -638,7 +639,14 @@ function openPriceOf(input: LineInput, extras: number): Centavos {
   return unitPrice as Centavos;
 }
 
-function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: boolean): OrderLine {
+function lineOf(
+  input: LineInput,
+  order: Order,
+  actor: Actor,
+  alreadyOrdered: boolean,
+  /** TM-2277: a new version of a dish keeps the kind the dish was rung with. */
+  keptKind?: OrderLine['kind'],
+): OrderLine {
   const { item } = input;
   const byWeight = item.sold_by_weight === true;
   if (!byWeight && input.weightKg !== undefined) {
@@ -686,6 +694,9 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     short_name: item.short_name ?? null,
     // Kept like the name and price: the menu may change, the line must still read as sold (#760).
     sold_by_weight: byWeight,
+    // TM-2277: the menu item's kind when rung decides "Solo comida" / "Solo bebidas"; a line
+    // never changes kind after (the server holds one that is not the menu's).
+    kind: keptKind ?? item.kind,
     qty,
     price,
     price_approval: approved
@@ -751,12 +762,8 @@ function put(
   replaced: OrderLine | null,
   reapproval?: Reapproval,
 ): Order {
-  const added = lineOf(
-    input,
-    order,
-    actor,
-    replaced !== null && replaced.menu_item_id === input.item.id,
-  );
+  const sameDish = replaced !== null && replaced.menu_item_id === input.item.id;
+  const added = lineOf(input, order, actor, sameDish, sameDish ? replaced.kind : undefined);
   let replaces = replaced;
   // A weight is its own line: two weighings are not one count.
   // A line with a manager's approval stays its own: the proof is for that line alone.
@@ -1835,6 +1842,11 @@ export interface DiscountInput {
    * that come in, never by the ones it held back). Left out: the percent of the bill now.
    */
   cap?: Centavos;
+  /**
+   * TM-2277 ("descuento-grupo"): a whole-bill percent only: the group of dishes it comes off,
+   * "food" (any kind but a drink) or "drinks". Left out or null: every dish.
+   */
+  scope?: DiscountScope | null;
 }
 
 /** The discount as the contract stores it, or the rule it breaks. */
@@ -1842,6 +1854,10 @@ function discountOf(input: DiscountInput, actor: Actor, at: string): Discount {
   // #920: a reason is a contract `Code` (the menu's pick-list gives one; nothing else may pass).
   if (!/^[a-z0-9_]{1,60}$/.test(input.reasonCode)) {
     throw new PosError('reason_needed', 'a discount needs a reason: 1 to 60 of a-z, 0-9 and _');
+  }
+  // TM-2277: a group of dishes is only for a percent (and only on the whole bill: `discountLine`).
+  if (input.scope != null && input.kind !== 'percent') {
+    throw new PosError('discount_invalid', 'only a percent on the whole bill is for one group');
   }
   const base = {
     reason_code: input.reasonCode,
@@ -1863,7 +1879,8 @@ function discountOf(input: DiscountInput, actor: Actor, at: string): Discount {
     if (!(value > 0 && value <= 100)) {
       throw new PosError('discount_invalid', 'a percent is above 0 and at most 100');
     }
-    return { kind: 'percent', percent: percent as DecimalString, ...base };
+    const scope = input.scope == null ? {} : { scope: input.scope };
+    return { kind: 'percent', percent: percent as DecimalString, ...scope, ...base };
   }
   const amount = input.amount ?? 0;
   if (!Number.isSafeInteger(amount) || amount < 1) {
@@ -1916,6 +1933,9 @@ export function discountLine(
   }
   requireWhole(input);
   requireFewerUnits(line, input.qty);
+  if (input.scope != null) {
+    throw new PosError('discount_invalid', 'a group of dishes is for a percent on the whole bill');
+  }
   // Newer than the clock of what it replaces or removed, whatever this tablet's clock says: the
   // later change wins the merge (contract 5.3), and the proof signs this very instant.
   const at = later(line.changed_at?.discount, instantOf(actor.now));
@@ -1948,7 +1968,8 @@ export function discountOrder(order: Order, input: DiscountInput, actor: Actor):
   requireWhole(input);
   const at = later(order.changed_at?.discount, instantOf(actor.now));
   const given = discountOf(input, actor, at);
-  const worth = discountAmount(orderDiscountBase(order), given);
+  // TM-2277: worth what it comes off, the new discount's own group (never the old one's)
+  const worth = discountAmount(orderDiscountBase(order, given.scope ?? null), given);
   const discount: Discount =
     given.kind === 'percent' && (input.authorizedBy ?? '') !== ''
       ? { ...given, cap: input.cap === undefined || input.cap > worth ? worth : input.cap }

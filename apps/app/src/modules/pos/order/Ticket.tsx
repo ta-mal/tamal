@@ -72,6 +72,25 @@ export interface DiscountHandlers {
   onRemoveDiscount: (line: OrderLine | null) => void;
 }
 
+/**
+ * The foot's discount row. TM-2277: "Descuento 20 % comida" when all of it is a whole-bill
+ * percent for one group (no dish has its own); else "Descuento", which may add up several.
+ */
+function footLabel(order: Order): string {
+  const D = S.pos.discount;
+  const whole = order.discount;
+  const ownToo = (order.lines ?? []).some((l) => l.discount != null && l.void == null);
+  if (whole?.kind !== 'percent' || whole.scope == null || whole.percent == null || ownToo) {
+    return D.row;
+  }
+  return D.rowScoped(scopedTag(whole, D.percentTag(String(Number(whole.percent)))));
+}
+
+/** TM-2277: a whole-bill percent for one group of dishes says it: "20 % comida". */
+function scopedTag(discount: NonNullable<OrderLine['discount']>, tag: string): string {
+  return discount.scope == null ? tag : `${tag} ${S.pos.discount.scopeTag[discount.scope]}`;
+}
+
 /** The discount or courtesy of a dish or the order: "10 %", why, who gave it, who allowed it. */
 function discountWords(
   discount: NonNullable<OrderLine['discount']>,
@@ -93,7 +112,7 @@ function discountWords(
     units,
   );
   return D.orderTrail(
-    tag,
+    scopedTag(discount, tag),
     reasons[discount.reason_code] ?? discount.reason_code,
     names[discount.by] ?? '',
     discount.authorized_by == null ? '' : (names[discount.authorized_by] ?? ''),
@@ -1204,7 +1223,7 @@ export function Ticket({
                 <dd data-testid="order-gross">{formatCentavos(order.totals.gross)}</dd>
               </div>
               <div>
-                <dt>{S.pos.discount.row}</dt>
+                <dt>{footLabel(order)}</dt>
                 <dd data-testid="order-discount">−{formatCentavos(order.totals.discount)}</dd>
               </div>
               {capHeld !== null && (
