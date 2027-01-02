@@ -10,6 +10,7 @@ import { seatCheckName } from './seatChecks';
  * with one check; a split bill gets one per check, each named, as Cuenta does.
  */
 export function ClosedFactura({ order }: { order: Order }) {
+  // TODO: #2324 a whole-order request made on Cuenta shows no "Factura pedida" on these buttons.
   if (order.checks.length < 2) {
     return <FacturaAsk orderId={order.id} checkId={order.checks[0]?.id ?? null} />;
   }
