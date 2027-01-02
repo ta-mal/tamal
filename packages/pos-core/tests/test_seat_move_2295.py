@@ -1,0 +1,253 @@
+"""#2295 (proposed, recommended default, waiter loop r159): a dish moves to another seat.
+
+A line's seat is a fact that can change, with its own clock (`changed_at.seat`): the later move
+wins, so any number of tablets in any order of arrival end the same. It charges nothing by itself;
+in a split by dish or by seat the move may carry the dish's check with it.
+
+The server never refuses a sale that happened, so a move a tablet made without seeing a cobro on
+the dish's check (or on the check it moved to) is stored, never applied to the paid check: the
+tablet that took the cobro keeps the seat and the check it charged, and the order is flagged
+`totals_mismatch` (the moving tablet's amounts are not the server's).
+"""
+
+import datetime as dt
+from dataclasses import replace
+from itertools import permutations
+from typing import Any
+
+from pos_documents import CTX, at, check, line, order, payment, priced, uid
+
+from tamal_contracts import pos as p
+from tamal_contracts.sync import PushOutcome
+from tamal_pos_core import merge_order
+
+BEER = uid(2, 3)
+
+
+def _merge(stored: p.Order | None, pushed: p.Order) -> tuple[p.Order, list[p.SyncFlag]]:
+    merged = merge_order(stored, pushed, CTX)
+    assert merged.result.outcome is not PushOutcome.rejected, merged.result
+    assert merged.document is not None
+    return merged.document, list(merged.result.flags)
+
+
+def _end(docs: tuple[p.Order, ...]) -> tuple[p.Order, list[p.SyncFlag]]:
+    stored: p.Order | None = None
+    flags: list[p.SyncFlag] = []
+    for doc in docs:
+        stored, flags = _merge(stored, doc)
+    assert stored is not None
+    return stored, flags
+
+
+def _dump(document: p.Order) -> dict[str, Any]:
+    return document.model_dump(mode="json", exclude={"updated_at"})
+
+
+def _seated(n: int, seat: int | None, *, check_n: int = 1) -> p.OrderLine:
+    return line(n, t=n, check_n=check_n).model_copy(update={"seat": seat, "sent_at": at(10)})
+
+
+def _moved(
+    document: p.Order, seat: int, t: float, *, check_n: int | None = None, line_id: Any = BEER
+) -> p.Order:
+    """A tablet moves the dish to `seat` at second `t` (and to check `check_n`, when given): the
+    seat's clock, and the check's with it, are the tablet's own at `t`."""
+
+    def move(one: p.OrderLine) -> p.OrderLine:
+        if one.id != line_id:
+            return one
+        update: dict[str, Any] = {"seat": seat}
+        clocks: dict[str, Any] = {"seat": at(t)}
+        if check_n is not None:
+            update |= {"check_id": uid(1, check_n), "share_check_ids": []}
+            clocks["check"] = at(t)
+        return one.model_copy(
+            update={**update, "changed_at": one.changed_at.model_copy(update=clocks)}
+        )
+
+    lines = [move(x) for x in document.lines]
+    return priced(document.model_copy(update={"lines": lines, "updated_at": at(t)}))
+
+
+def _paid(document: p.Order, n: int, amount: int, *, check_n: int, t: float) -> p.Order:
+    pay = payment(n, amount, check_n=check_n, t=t)
+    return priced(document.model_copy(update={"payments": [*document.payments, pay]}))
+
+
+def _table() -> p.Order:
+    """Two gringas on seats 1 and 2 and a beer rung on seat 1 that is seat 2's; all sent."""
+    return order([_seated(1, 1), _seated(2, 2), _seated(3, 1)], guests=2)
+
+
+def _split_by_seat() -> p.Order:
+    """The same table split "Por asiento": check 1 holds seat 1's dishes, check 2 seat 2's."""
+    lines = [_seated(1, 1, check_n=1), _seated(2, 2, check_n=2), _seated(3, 1, check_n=1)]
+    checks = [check(1), check(2)]
+    return order(lines, checks=checks, guests=2, split_mode=p.SplitMode.by_seat)
+
+
+def _beer(document: p.Order) -> p.OrderLine:
+    return next(x for x in document.lines if x.id == BEER)
+
+
+def test_two_tablets_moving_the_same_dish_end_the_same_in_both_orders() -> None:
+    base = _table()
+    to_two = _moved(base, 2, 20)
+    to_three = _moved(base, 3, 30)
+    for docs in permutations([base, to_two, to_three]):
+        merged, flags = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).changed_at.seat) == (3, at(30))
+        assert flags == []
+    # Only the two tablets' copies, in each order of arrival.
+    one, _ = _end((to_two, to_three))
+    two, _ = _end((to_three, to_two))
+    assert _dump(one) == _dump(two)
+
+
+def test_equal_clocks_end_the_same_in_both_orders() -> None:
+    base = _table()
+    a, b = _moved(base, 2, 20), _moved(base, 3, 20)
+    one, _ = _end((a, b))
+    two, _ = _end((b, a))
+    assert _dump(one) == _dump(two)
+
+
+def test_a_move_survives_a_push_from_a_tablet_that_never_saw_it() -> None:
+    base = _table()
+    stored, _ = _end((base, _moved(base, 2, 20)))
+    # The other tablet still has the beer on seat 1 with no clock: older than any move.
+    after, flags = _merge(stored, base)
+    assert (_beer(after).seat, _beer(after).changed_at.seat) == (2, at(20))
+    assert flags == []
+
+
+def test_a_move_changes_no_money_and_no_kitchen_fact() -> None:
+    base = _table()
+    merged, _ = _end((base, _moved(base, 2, 20)))
+    before, after = _beer(base), _beer(merged)
+    assert after.amounts == before.amounts
+    assert (after.sent_at, after.round_id, after.void) == (before.sent_at, before.round_id, None)
+    assert merged.totals == base.totals
+
+
+def test_in_a_split_by_seat_the_move_takes_the_dish_to_its_new_seats_check() -> None:
+    base = _split_by_seat()
+    moved = _moved(base, 2, 20, check_n=2)
+    for docs in permutations([base, moved]):
+        merged, flags = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (2, uid(1, 2))
+        assert flags == []
+    due = {c.seq: c.totals.total for c in _end((base, moved))[0].checks}
+    assert due[1] < due[2]
+
+
+def test_a_move_after_a_cobro_on_the_dishs_check_is_stored_never_applied_in_both_orders() -> None:
+    base = _split_by_seat()
+    # Tablet A charges check 1 (seat 1: a gringa and the beer) at second 50.
+    paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
+    # Tablet B, offline, never saw it: it moves the beer to seat 2 (check 2) at second 60.
+    moved = _moved(base, 2, 60, check_n=2)
+    ends = []
+    for docs in ((paid, moved), (moved, paid), (base, paid, moved), (base, moved, paid)):
+        merged, flags = _end(docs)
+        beer = _beer(merged)
+        assert (beer.seat, beer.check_id) == (1, uid(1, 1))
+        assert beer.changed_at.seat is None and beer.changed_at.check is None
+        first = next(c for c in merged.checks if c.seq == 1)
+        assert (first.totals.due, first.status) == (0, p.CheckStatus.paid)
+        assert p.SyncFlag.totals_mismatch in flags
+        assert p.SyncFlag.totals_mismatch in merged.flags
+        ends.append(_dump(merged))
+    assert all(end == ends[0] for end in ends)
+
+
+def test_a_move_onto_a_check_already_charged_is_stored_never_applied_in_both_orders() -> None:
+    base = _split_by_seat()
+    # Tablet A charges check 2 (seat 2: one gringa); B moves the beer onto it after.
+    paid = _paid(base, 1, base.checks[1].totals.total, check_n=2, t=50)
+    moved = _moved(base, 2, 60, check_n=2)
+    ends = []
+    for docs in ((paid, moved), (moved, paid)):
+        merged, flags = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
+        second = next(c for c in merged.checks if c.seq == 2)
+        assert second.totals.due == 0
+        assert p.SyncFlag.totals_mismatch in flags
+        ends.append(_dump(merged))
+    assert ends[0] == ends[1]
+
+
+def test_a_flagged_late_move_stays_flagged_when_it_is_pushed_again() -> None:
+    base = _split_by_seat()
+    paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
+    moved = _moved(base, 2, 60, check_n=2)
+    stored, _ = _end((paid, moved))
+    again = merge_order(stored, moved, CTX)
+    assert again.result.outcome is PushOutcome.unchanged
+    assert p.SyncFlag.totals_mismatch in again.result.flags
+
+
+def test_a_cobro_taken_after_the_move_was_seen_keeps_the_move() -> None:
+    base = _split_by_seat()
+    moved = _moved(base, 2, 40, check_n=2)
+    # Tablet A pulled the move, then charged check 2 with the beer on it.
+    paid = _paid(moved, 1, moved.checks[1].totals.total, check_n=2, t=50)
+    for docs in permutations([base, moved, paid]):
+        merged, flags = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (2, uid(1, 2))
+        assert p.SyncFlag.totals_mismatch not in flags
+
+
+def test_a_reversed_cobro_lets_the_late_move_stand() -> None:
+    base = _split_by_seat()
+    paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
+    reversal = p.PaymentReversal(
+        at=at(55), by=paid.payments[0].created_by, reason_code="wrong_method"
+    )
+    undone = paid.model_copy(
+        update={"payments": [paid.payments[0].model_copy(update={"reversal": reversal})]}
+    )
+    moved = _moved(base, 2, 60, check_n=2)
+    for docs in ((priced(undone), moved), (moved, priced(undone))):
+        merged, flags = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (2, uid(1, 2))
+        assert p.SyncFlag.totals_mismatch not in flags
+
+
+def test_in_a_split_by_dish_a_late_seat_label_on_a_charged_check_is_not_applied() -> None:
+    lines = [_seated(1, 1, check_n=1), _seated(2, 2, check_n=2), _seated(3, 1, check_n=1)]
+    base = order(lines, checks=[check(1), check(2)], guests=2, split_mode=p.SplitMode.by_item)
+    paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
+    moved = _moved(base, 3, 60)
+    for docs in ((paid, moved), (moved, paid)):
+        merged, flags = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
+        assert p.SyncFlag.totals_mismatch in flags
+
+
+def test_with_no_split_the_seat_is_a_label_and_a_late_move_stands() -> None:
+    base = _table()
+    paid = _paid(base, 1, 1000, check_n=1, t=50)  # a part of the one check ("Cobrar parte")
+    moved = _moved(base, 2, 60)
+    for docs in ((paid, moved), (moved, paid)):
+        merged, flags = _end(docs)
+        assert _beer(merged).seat == 2
+        assert flags == []
+
+
+def test_a_clock_past_the_servers_never_beats_the_one_it_holds() -> None:
+    base = _table()
+    stored, _ = _end((base, _moved(base, 2, 20)))
+    far = _moved(base, 3, 20).model_copy()
+    beer = _beer(far)
+    late = beer.model_copy(
+        update={
+            "changed_at": beer.changed_at.model_copy(update={"seat": at(20) + dt.timedelta(days=3)})
+        }
+    )
+    far = far.model_copy(update={"lines": [late if x.id == BEER else x for x in far.lines]})
+    ctx = replace(CTX, received_at=at(30))
+    merged = merge_order(stored, far, ctx)
+    assert merged.document is not None
+    assert _beer(merged.document).seat == 2

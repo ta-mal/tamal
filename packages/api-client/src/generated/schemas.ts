@@ -2268,6 +2268,8 @@ export interface LineChangedAt {
   discount?: string | null;
   /** Since v0.166.0 (#1714): clock of `held`. Set it too when releasing the hold. */
   hold?: string | null;
+  /** Since TM-2295 (proposed): clock of `seat`, a dish moved to another seat (sent or not). Set it too when moving a dish off every seat. A move that also moves the dish's check sets `check` with it. */
+  seat?: string | null;
 }
 
 export type LineMatch = 'matched' | 'suggested' | 'unmatched';
@@ -2864,6 +2866,7 @@ export interface OrderLine {
   replaces_line_id?: string | null;
   /** Since v0.64.0 (#1261, proposed): the round this line went out in. The device makes one id per "Enviar" and stamps it, with `sent_at`, on every line that tap sends (every station). Set once and travels with `sent_at`: the earliest `sent_at` stands, and its round id with it (the same instant: the smaller id). "Repetir" and the round headers group by it. Absent or null (a line from before, or sent by an older device): the app groups it by the time of `sent_at`, as before. */
   round_id?: string | null;
+  /** The guest's seat at the table (1 up); null: no seat, the dish is the table's. Since TM-2295 (proposed) it can change, sent or not, with its own clock `changed_at.seat`: the later move wins. It charges nothing by itself and never reaches the kitchen again. A move a device made without seeing a payment that stands on the dish's check (or on the check it moved to) in a split by dish or by seat is stored, never applied: the device that took the payment keeps the seat and the check, and the order is flagged `totals_mismatch` (contract section 5.1). */
   seat?: number | null;
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
