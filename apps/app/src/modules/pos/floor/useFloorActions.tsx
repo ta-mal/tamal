@@ -19,8 +19,9 @@ import { servedTargets } from './kitchenWait';
 import { handedToast } from './tipRuleText';
 import { stampNow } from '../../../local/serverClock';
 import { createServeQueue, servedIds, untakenTargets } from './serveQueue';
-import { isFree, undoStillApplies } from './tableActions';
+import { undoStillApplies } from './tableActions';
 import type { HeldSend } from './heldAge';
+import { seatable } from './tableMarkView';
 import { useFloorBill } from './useFloorBill';
 import { useSendHeld } from './useSendHeld';
 import { useJoinBills } from './useJoinBills';
@@ -197,7 +198,7 @@ export function useFloorActions({
   const moveTo = useCallback(
     (target: FloorTable) => {
       const from = moving;
-      if (from === null || commands === null || !isFree(target)) return;
+      if (from === null || commands === null || !seatable(target)) return;
       setMoving(null);
       // What "Deshacer" puts back is the order as this tablet has it now, not when the pick
       // started: another tablet may have moved it meanwhile (skeptic round 1).

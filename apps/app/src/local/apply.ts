@@ -15,6 +15,7 @@ import type {
 } from '@tamal/api-client';
 import { DATA_TABLES } from '../db/schema';
 import { clearMarks, keepMarks, refusals } from './availability';
+import { clearTableMarks, keepTableMarks, tableRefusals } from './tableMarks';
 import { clearSold, pruneSold } from './topSellers';
 import { WRITE_OFF_HELD_BY } from './handIn';
 import { businessToday } from './orderDocs';
@@ -152,6 +153,7 @@ const PENDING_TABLES: ReadonlySet<string> = new Set([
   'cash_batch',
   'pin_session_pending', // #168: the proof of who made the sales that wait
   'availability_pending', // #1244: a manager's mark of a dish, until the server answers it
+  'table_mark_pending', // #1923: a hold or an out-of-service mark of a table, likewise
   'factura_request', // #1904: a guest's factura data until the server has it; `clearLocal` drops it
 ]);
 
@@ -483,6 +485,7 @@ export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise
     ...snapshot.modifier_groups.map(named('modifier_group')),
     ...snapshot.areas.map(named('area')),
     ...snapshot.tables.map(floorTable),
+    ...keepTableMarks(),
     ...snapshot.stations.map(named('station')),
     ...snapshot.staff.map(staff),
     ...snapshot.open_orders.map(order),
@@ -520,6 +523,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...(c.modifier_groups?.upserts ?? []).map(named('modifier_group')),
     ...(c.areas?.upserts ?? []).map(named('area')),
     ...(c.tables?.upserts ?? []).map(floorTable),
+    ...keepTableMarks(),
     ...(c.stations?.upserts ?? []).map(named('station')),
     ...(c.staff?.upserts ?? []).map(staff),
     ...(c.orders ?? []).flatMap(pulledOrder),
@@ -588,8 +592,10 @@ export async function clearLocal(db: LocalDb): Promise<void> {
     ...emptyAll(),
     clearSold(),
     clearMarks(),
+    clearTableMarks(),
     { sql: `DELETE FROM serve_held` },
     { sql: `DELETE FROM factura_request` },
   ]);
   refusals.say(null); // and so does the notice of a refusal
+  tableRefusals.say(null);
 }

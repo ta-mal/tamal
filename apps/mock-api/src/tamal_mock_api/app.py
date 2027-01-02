@@ -37,6 +37,7 @@ from tamal_mock_api import (
     routes_qr_office,
     routes_qr_pay,
     routes_staff_today,
+    routes_tables,
     routes_tablets,
     sales_review,
 )
@@ -288,6 +289,7 @@ app.include_router(routes_pos.office)
 app.include_router(routes_closed_shifts.router)  # #2000: "Cortes anteriores"
 app.include_router(routes_pos.mock)
 app.include_router(routes_availability.device)
+app.include_router(routes_tables.device)  # #1923: a table held, or out of service
 app.include_router(routes_factura.device)  # #1904: a guest asks for a factura
 app.include_router(routes_factura.office)
 app.include_router(sales_review.router)
