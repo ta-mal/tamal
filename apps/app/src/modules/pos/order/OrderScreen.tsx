@@ -31,7 +31,7 @@ import {
 import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
-import { stampNow, toTabletClock } from '../../../local/serverClock';
+import { onServerClock, stampNow, toTabletClock } from '../../../local/serverClock';
 import { screenOnline } from '../../../local/screenOnline';
 import { soldOutSentLines } from '../../../local/soldOutSent';
 import { screenReaches, useScreensVersion } from '../../../local/stationScreens';
@@ -2165,7 +2165,7 @@ export function OrderScreen({
           reasons={voidInfo.reasons}
           weightItems={weightItems}
           preset={voidOut ? SOLD_OUT_VOID : undefined}
-          offerSoldOut={markableOut(items.get(voiding.menu_item_id))}
+          offerSoldOut={markableOut(items.get(voiding.menu_item_id), onServerClock(Date.now()))}
           onClose={() => {
             // #1903: no void, no new dish: the old one stays on the bill with its red band, so
             // the table is never charged for both.

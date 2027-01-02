@@ -1,9 +1,9 @@
-import type { OrderLine } from '@tamal/api-client';
+import type { MenuItem, OrderLine } from '@tamal/api-client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Authority } from '../../../pin/authority';
 import { VoidSheet } from './VoidSheet';
-import { voidedSaid, voidPlan } from './voidSoldOut';
+import { markableOut, voidedSaid, voidPlan } from './voidSoldOut';
 
 /**
  * TM-2330 (proposed, recommended default, waiter loop r170): on the void sheet, the reason
@@ -79,6 +79,25 @@ describe('the plan of a void with "Se acabó" (TM-2330)', () => {
     });
     expect(voidPlan(true, true, 'wrong_item', true).own).toBe(true);
     expect(voidPlan(false, true, 'out_of_stock', false).own).toBe(false);
+  });
+});
+
+describe('which dish offers "Y marcar agotado" (TM-2330)', () => {
+  const NOW = Date.parse('2026-12-13T18:00:00Z');
+  const dish = (fields: Partial<MenuItem>) => ({ id: 'd1', name: 'Gringa', ...fields }) as MenuItem;
+
+  it('a dish for sale does; one agotado, the off-menu item or none does not', () => {
+    expect(markableOut(dish({ is_available: true }), NOW)).toBe(true);
+    expect(markableOut(dish({ is_available: false, sold_out: null }), NOW)).toBe(false);
+    expect(markableOut(dish({ is_available: true, off_menu: true }), NOW)).toBe(false);
+    expect(markableOut(undefined, NOW)).toBe(false);
+  });
+
+  it('a "Por hoy" whose end has passed counts as for sale, one still running does not', () => {
+    const ended = { since: '2026-12-12T20:00:00Z', ends_at: '2026-12-13T11:00:00Z', by: 'm1' };
+    const running = { ...ended, ends_at: '2026-12-14T11:00:00Z' };
+    expect(markableOut(dish({ is_available: false, sold_out: ended }), NOW)).toBe(true);
+    expect(markableOut(dish({ is_available: false, sold_out: running }), NOW)).toBe(false);
   });
 });
 

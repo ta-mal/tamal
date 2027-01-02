@@ -1,4 +1,5 @@
 import type { MenuItem } from '@tamal/api-client';
+import { shownAvailable } from '../../../local/soldOutDay';
 import { S } from '../../../strings';
 import { isAvailable, isOffMenu } from './menu';
 
@@ -7,10 +8,15 @@ export const SOLD_OUT_REASON = 'out_of_stock';
 
 /**
  * TM-2330: the voided dish can still be marked agotado here: on this tablet's menu, for sale, and
- * not the off-menu item. A dish already agotado shows no "Y marcar agotado".
+ * not the off-menu item. A dish already agotado shows no "Y marcar agotado"; a "Por hoy" whose end
+ * has passed by `serverNowMs` (this tablet's estimate of the server's clock) is for sale, as the
+ * sync's sweep will show it (`shownAvailable`, the same rule the mark itself follows).
  */
-export const markableOut = (item: MenuItem | undefined): boolean =>
-  item !== undefined && isAvailable(item) && !isOffMenu(item);
+export const markableOut = (item: MenuItem | undefined, serverNowMs: number): boolean =>
+  item !== undefined &&
+  item.is_active !== false &&
+  !isOffMenu(item) &&
+  (isAvailable(item) || shownAvailable(false, item.sold_out?.ends_at, serverNowMs));
 
 export interface VoidPlan {
   /** "Y marcar agotado" shows under the reasons. */
