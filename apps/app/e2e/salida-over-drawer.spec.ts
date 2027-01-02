@@ -10,11 +10,11 @@ import { navigation } from './shell-helpers';
  * shift, which keeps what it writes (`keepSalesOnTablet`), so the shared mock is untouched.
  */
 
-async function openShift(page: Page, float: string): Promise<void> {
+async function openShift(page: Page, float: string, who = 'Marisol', pin = '1111'): Promise<void> {
   await keepSalesOnTablet(page);
   await pairByLink(page);
-  await enter(page, 'Marisol', '1111');
-  await expect(page.getByRole('heading', { name: 'Hola, Marisol' })).toBeVisible();
+  await enter(page, who, pin);
+  await expect(page.getByRole('heading', { name: `Hola, ${who}` })).toBeVisible();
   await navigation(page).getByRole('button', { name: 'Caja' }).click();
   await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
   await page.getByLabel('Fondo de caja').fill(float);
@@ -59,6 +59,28 @@ test('a Salida of 900 on a $500.00 drawer warns, is saved, and the corte marks i
   await expect
     .poll(async () => ((await ticket.textContent()) ?? '').replace(/\s+/g, ' '))
     .toMatch(
-      /Salida Compra de \$900\.00 insumos Registró Marisol Revisa esta salida: sin ella el efectivo esperado no quedaría \$400\.00 bajo cero\./,
+      /Salida Compra de \$900\.00 insumos Registró Marisol Revisa esta salida: sin ella el efectivo esperado no quedaría bajo cero \(quedó \$400\.00 bajo cero\)\./,
     );
+});
+
+test('a cashier gets no figure and no warning while typing, and words with no amount after the save (#1666)', async ({
+  page,
+}) => {
+  await openShift(page, '500', 'Beto', '2222');
+  await expect(page.getByTestId('cash-now')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Salida de efectivo' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Salida de efectivo' });
+  await expect(sheet).toBeVisible();
+  await sheet.getByLabel('Monto').fill('900');
+  const reason = sheet.getByLabel('Motivo');
+  await expect(reason.locator('option').nth(1)).toBeAttached(); // the location's reasons came
+  await reason.selectOption({ label: 'Compra de insumos' });
+  await expect(sheet.getByTestId('cash-out-over')).toHaveCount(0);
+  await expect(sheet).not.toContainText('Efectivo en caja ahora');
+  await expect(sheet).not.toContainText('$500.00');
+  await sheet.getByRole('button', { name: 'Guardar' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByTestId('cash-out-over-saved')).toHaveText(
+    'La salida fue de más de lo que debería haber en caja. Se guardó y queda marcada en el corte.',
+  );
 });

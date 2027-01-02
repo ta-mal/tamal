@@ -39,7 +39,8 @@ function printed(report: ShiftReport): string {
     .replace(/\s+/g, ' ');
 }
 
-const MARK = 'Revisa esta salida: sin ella el efectivo esperado no quedaría $400.00 bajo cero.';
+const MARK =
+  'Revisa esta salida: sin ella el efectivo esperado no quedaría bajo cero (quedó $400.00 bajo cero).';
 
 describe('the corte marks a Salida of more than the drawer held (TM-2278)', () => {
   it('marks the Salida the report names, under its own line, and not the small one', () => {

@@ -339,7 +339,7 @@ export const paper = {
     // more than the drawer held is marked under its line, as the drops are above; it says what
     // the rule proves (without it the drawer would not be below zero), never when it happened
     cashOutOver: (amount: string) =>
-      `Revisa esta salida: sin ella el efectivo esperado no quedaría ${amount} bajo cero.`,
+      `Revisa esta salida: sin ella el efectivo esperado no quedaría bajo cero (quedó ${amount} bajo cero).`,
     // #175 (proposed, "recontar-pin"): the first count beside every recount of the drawer
     counts: 'CONTEOS DEL CAJÓN',
     firstCount: (time: string) => `Primer conteo ${time}`,
