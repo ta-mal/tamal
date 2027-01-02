@@ -11,7 +11,7 @@ export interface OutboxNotice {
   waitingLong: boolean;
   /** Changes of this location on their way to the server: orders, shifts and cash movements. */
   count: number;
-  /** The oldest of them was made more than 24 hours ago (by the device's clock). */
+  /** The oldest of them was made more than 24 hours ago (on the clock `queued_at` is stamped with). */
   late: boolean;
 }
 

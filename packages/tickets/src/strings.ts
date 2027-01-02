@@ -70,6 +70,10 @@ export const paper = {
     // DECISION (proposed, recommended default, waiter loop r22, 2026-12-26, #1673): a remake that
     // replaces a ticket still open in Cocina says so right under REHACER.
     remakeReplaces: 'REEMPLAZA al anterior',
+    // DECISION (proposed, recommended default "pasar-a-estacion", waiter loop r47, 2026-12-27,
+    // #1811): a dish the cook moved from another station opens with where it came from, inverted.
+    movedFrom: (station: string) =>
+      station === '' ? 'DE OTRA ESTACIÓN' : `PASÓ DE ${station.toLocaleUpperCase('es-MX')}`,
     /** The quick reasons of a remake (`tamal_contracts.pos.REMAKE_REASONS`), as chips and on paper. */
     remakeReasons: {
       cliente: 'Lo pidió el cliente',
@@ -345,6 +349,11 @@ export const paper = {
     safeDropsNote: 'Salió del cajón y quedó en la caja fuerte. No es un gasto.',
     safeDropsOver: (amount: string) =>
       `El efectivo esperado quedó ${amount} bajo cero: salió más efectivo del que había. Revisa los retiros y las salidas.`,
+    // DECISION (proposed, recommended default, 2027-01-01, TM-2278 "salida-aviso"): a Salida of
+    // more than the drawer held is marked under its line, as the drops are above; it says what
+    // the rule proves (without it the drawer would not be below zero), never when it happened
+    cashOutOver: (amount: string) =>
+      `Revisa esta salida: sin ella el efectivo esperado no quedaría bajo cero (quedó ${amount} bajo cero).`,
     // #175 (proposed, "recontar-pin"): the first count beside every recount of the drawer
     counts: 'CONTEOS DEL CAJÓN',
     firstCount: (time: string) => `Primer conteo ${time}`,

@@ -3,6 +3,7 @@ import {
   KITCHEN_HOURS,
   KITCHEN_SLOW_MIN,
   minutesSince,
+  moveStationOf,
   readyIdsOf,
   replacementsAt,
   stationOf,
@@ -10,12 +11,11 @@ import {
 import { partKey, partOf } from '../../../local/comboParts';
 import { remadeLine } from '../../../local/corteRemakes';
 import { ticketLines } from '../../../local/firstSends';
-import { readyLineIds, readyPartKeys, readyRemakeIds } from '../../../local/kitchenRecall';
+import { movesOf, readyLineIds, readyPartKeys, readyRemakeIds } from '../../../local/kitchenRecall';
 import { liveLineIds } from '../../../local/orderDocs';
 import { type Replacements, servedRemakeIds } from '../../../local/remakeReplaces';
 import { heldFromKitchen } from '../../../local/pickup';
 import { waitingSince } from '../../../local/pickupView';
-import { onServerClock } from '../../../local/serverClock';
 import { isProven, type KitchenStaff, vouchedIds } from '../order/allergy';
 import { platesOf } from '../order/lines';
 
@@ -63,7 +63,10 @@ export interface KitchenWaitOptions {
    * Cocina counts it (`marksReady`); none known: only the server's `unproven` mark is read.
    */
   kitchen?: KitchenStaff | undefined;
-  /** #1649: now on the server's clock, which a take-out's hold is read on; left out: converted. */
+  /**
+   * #1649: now on the server's clock, which a take-out's hold is read on; left out: `nowMs`,
+   * which is on the server's clock too since TM-2153 (the facts are stamped on it).
+   */
   serverNowMs?: number | undefined;
 }
 
@@ -191,7 +194,7 @@ function waitingTickets(
   const found: Ticket[] = [];
   for (const order of orders) {
     // #1649: held dishes are not in the kitchen yet (the tile says "Programado").
-    if (heldFromKitchen(order, serverNowMs ?? onServerClock(nowMs))) continue;
+    if (heldFromKitchen(order, serverNowMs ?? nowMs)) continue;
     // #1725: each station's part of a combo is ready on its own (Cocina's dish, not Barra's drink).
     const parts = readyPartKeys(order, kitchen ?? NOBODY);
     // #1673: a dish a "Rehacer" replaced is never in a "Listo" `line_ids`: it is ready once the
@@ -207,6 +210,7 @@ function waitingTickets(
       return heads.length > 0 && heads.every((remakeId) => readyRemakes.has(remakeId));
     };
     const served = namedIds(order, 'served');
+    const moves = movesOf(order, kitchen ?? NOBODY);
     // #1605: this tablet's own "Lista para servir" not saved yet serves the REHACERs it names (by
     // remake id: a Rehacer made after that tap is not served by it).
     const remade = remadeDishes(order, stations, since, replaced, chained).filter(
@@ -222,7 +226,13 @@ function waitingTickets(
       // TODO: #1545 a station's own "uses its Cocina screen" setting, in place of its kind.
       const station = stationOf(event, stations);
       if (station !== null && stations.find((s) => s.id === station)?.kind !== 'kitchen') continue;
-      const ids = drawn.get(event.id) ?? [];
+      // #1811: a dish "Pasar a…" moved to another station is no longer this ticket's.
+      // TODO: #1819 a dish moved to a kitchen station (from a bar or another kitchen) holds the
+      // tile up there too, and gets #1916's "Listo para llevar" once done there.
+      const ids = (drawn.get(event.id) ?? []).filter((id) => {
+        const move = moves.get(id);
+        return move === undefined || moveStationOf(move, stations) === station;
+      });
       if (ids.length === 0) continue;
       const keyOf = (id: string): string => {
         const line = byId.get(id);
@@ -306,7 +316,7 @@ export function kitchenWaitOf(
   const tickets = waitingTickets(orders, nowMs, options);
   if (tickets.length === 0) {
     // #1649: nothing in the kitchen, but dishes held for later: "Programado".
-    const serverNow = options.serverNowMs ?? onServerClock(nowMs);
+    const serverNow = options.serverNowMs ?? nowMs;
     const held = orders.some(
       (order) =>
         heldFromKitchen(order, serverNow) && (order.lines ?? []).some((l) => l.sent_at != null),

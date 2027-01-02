@@ -1,7 +1,10 @@
 import type { Order, OrderEvent } from '@tamal/api-client';
 import { type KitchenStaff, marksReady, vouchedIds } from '../modules/pos/order/allergy';
 import { partKey, partOf, partsOf } from './comboParts';
+import { type LineMove, movesFrom } from './kitchenMoves';
 import { type Actor, eventOf, instantOf, saved } from './orderDocs';
+
+type WithLines = Pick<Order, 'events'> & Partial<Pick<Order, 'lines'>>;
 
 /**
  * #1658 (proposed, recommended default, waiter loop r20): a "Listo" taken back on Cocina.
@@ -103,11 +106,8 @@ export function countedReady(order: Pick<Order, 'events'>, kitchen: KitchenStaff
   );
 }
 
-/**
- * #1712: each counted "Listo" not taken back whole, with the lines it still marks ready: its
- * `line_ids` but those a recall of some dishes took back from it.
- */
-export function countedReadyLines(
+/** #1712: each counted "Listo" not taken back whole, with its lines a recall did not take back. */
+function uncutReadyLines(
   order: Pick<Order, 'events'>,
   kitchen: KitchenStaff,
 ): { event: OrderEvent; lineIds: string[] }[] {
@@ -119,14 +119,41 @@ export function countedReadyLines(
   });
 }
 
+/**
+ * #1811: each dish moved with "Pasar a…" and the station it is at now (`kitchenMoves`); a dish
+ * left out is where it was sent. An order given without its lines moves nothing.
+ */
+export function movesOf(order: WithLines, kitchen: KitchenStaff): Map<string, LineMove> {
+  return movesFrom(order, kitchen, uncutReadyLines(order, kitchen));
+}
+
+/**
+ * #1712: each counted "Listo" not taken back whole, with the lines it still marks ready: its
+ * `line_ids` but those a recall of some dishes took back from it. #1811: and but a dish moved to
+ * another station, unless this "Listo" is of the station the dish is at now.
+ */
+export function countedReadyLines(
+  order: WithLines,
+  kitchen: KitchenStaff,
+): { event: OrderEvent; lineIds: string[] }[] {
+  const uncut = uncutReadyLines(order, kitchen);
+  const moved = movesFrom(order, kitchen, uncut);
+  if (moved.size === 0) return uncut;
+  return uncut.map(({ event, lineIds }) => ({
+    event,
+    lineIds: lineIds.filter((id) => {
+      const move = moved.get(id);
+      return move === undefined || event.data?.station_id === move.stationId;
+    }),
+  }));
+}
+
 /** The ids a list of `data` names (`line_ids`, `remake_ids`), strings only. */
 export function idsOf(raw: unknown): string[] {
   return Array.isArray(raw)
     ? (raw as unknown[]).filter((x): x is string => typeof x === 'string')
     : [];
 }
-
-type WithLines = Pick<Order, 'events'> & Partial<Pick<Order, 'lines'>>;
 
 /**
  * #1725: the parts of lines a counted, not recalled "Listo" marks ready: the part its station is

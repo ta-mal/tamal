@@ -27,6 +27,7 @@ import { remakeTotals } from './corteRemakes';
 import { kitchenVoids } from './corteVoids';
 import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
 import { readState } from './orderStore';
+import { overDrawerCashOuts } from './overDrawer';
 import { safeDropsOf, safeDropsOver } from './safeDrop';
 import { readTicketContext } from './queries';
 import { tipRefundedAt } from './dishRefund';
@@ -308,6 +309,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     cash_movements: movements,
     safe_drops: drops,
     safe_drops_over: safeDropsOver(drops, expected),
+    // TM-2278 (proposed, "salida-aviso"): the Salidas that took the drawer below zero
+    over_drawer_cash_outs: overDrawerCashOuts(shift.id, movements, expected),
     opening_float: standingFloat(shift),
     expected_cash: expected,
     counted_cash: count,
