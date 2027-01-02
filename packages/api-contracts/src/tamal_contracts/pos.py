@@ -2242,13 +2242,22 @@ class ShiftReport(Model):
     tips_paid_outside: NonNegativeCents = Field(
         default=0,
         description="Since TM-2298 (proposed, skeptic review round 1): of "
-        "`tips_paid_to_waiters`, what this drawer's payouts paid beyond the tips of this "
-        "corte's money they pay (each tip paid by the earliest standing payout of any drawer "
-        "that pays it, `tip_payout.tips_paid_of`), never below 0: tips of another shift's "
-        "money, or of a payment reversed before this close, which are not in `tips` (and a "
-        "payout flagged as paying more than its tips). Printed under the tips, taken off, as "
-        '"Fuera de este corte" "(de otro turno o revertidas)", so the tip block still adds '
-        'up; what is left after it is printed "Otras".',
+        "`tips_paid_to_waiters`, what this drawer's payouts paid of tips that are not in "
+        "`tips` (each tip paid by the earliest standing payout of any drawer that pays it, "
+        "`tip_payout.tips_paid_of`): tips of another shift's money, or of a payment reversed "
+        "before this close; and what a payout paid beyond the tips it pays when it names a "
+        "payment the server does not hold for this corte (another shift's, unpriced). Printed "
+        'under the tips, taken off, as "Fuera de este corte" "(otro turno o revertidas)".',
+    )
+    tips_paid_unmatched: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2298 (proposed, skeptic review round 2): of "
+        "`tips_paid_to_waiters`, what this drawer's payouts paid that pays no tip at all: a "
+        "payout to a waiter who did not earn the tips it names (`tip_not_theirs`), one held as "
+        "not a cashier's, a second payout of tips already paid (`duplicate_hand_in`), or what "
+        "a payout paid beyond the tips it pays, all of whose payments the server holds. "
+        'Printed under the tips, taken off, as "Pagadas sin propina" "(revisa el pago a '
+        'mesero)". With `tips_paid_outside` the tip block adds up; what is left is "Otras".',
     )
     tips_paid_reversed: NonNegativeCents = Field(
         default=0,

@@ -171,6 +171,51 @@ def test_a_tip_paid_then_reversed_before_the_close_is_outside() -> None:
     assert _adds_up_with_outside(report)
 
 
+def _adds_up_with_both(report: p.ShiftReport) -> bool:
+    off = report.tips_paid_outside + report.tips_paid_unmatched
+    paid, owed, kept = (
+        report.tips_paid_to_waiters,
+        report.tips_owed_to_waiters,
+        report.tips_kept_by_waiters,
+    )
+    return report.tips == kept + paid + owed - off
+
+
+def test_a_payout_that_pays_no_tip_is_unmatched_not_outside() -> None:
+    """Skeptic review round 2: a payout to the wrong waiter, a second payout of a paid tip, one
+    held as not a cashier's and what a payout paid past its tips pay no tip at all: "Pagadas sin
+    propina", never "Fuera de este corte"."""
+    orders = _r160()
+    card = orders[0].payments[0].id
+    honest = _payout(1, WAITER, 2550, [card])
+    wrong = _payout(2, ANA, 1000, [card], t=61)  # Ana never held Mesa A
+    twice = _payout(3, WAITER, 2550, [card], t=62)  # the tip was already paid
+    held = _payout(4, WAITER, 700, [card], t=63).model_copy(
+        update={"flags": [p.SyncFlag.permission_missing]}
+    )
+    report = _corte(orders, [honest, wrong, twice, held])
+    assert report.tips_paid_to_waiters == 2550 + 1000 + 2550 + 700
+    assert (report.tips_paid_outside, report.tips_paid_unmatched) == (0, 1000 + 2550 + 700)
+    assert _adds_up_with_both(report)
+    long = _payout(1, WAITER, 3001, [card])  # 4.51 past the tip it pays
+    over = _corte(orders, [long])
+    assert (over.tips_paid_outside, over.tips_paid_unmatched) == (0, 451)
+    assert _adds_up_with_both(over)
+
+
+def test_a_payout_naming_a_payment_not_held_is_outside() -> None:
+    """A Recibir in the next shift pays the first shift's tip; the corte of the second shift is
+    worked out without the first shift's order: what it paid is outside, unpriced."""
+    orders = _r160()
+    payout = _payout(1, WAITER, 2550, [orders[0].payments[0].id], into=OTHER.id)
+    later = shift_report(
+        OTHER, [], [payout], location_name="Centro", names={}, shifts=[OPEN, OTHER],
+        waiters_collect=True,
+    )  # fmt: skip
+    assert (later.tips_paid_outside, later.tips_paid_unmatched) == (2550, 0)
+    assert _adds_up_with_both(later)
+
+
 def test_a_counter_sale_tip_stays_in_the_drawer_outside_the_three_lines() -> None:
     counter = _closed(3, _pay(3, 9000, 901, by=CASHIER, t=28), table=None)
     report = _corte([*_r160(), counter], [])

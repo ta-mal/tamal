@@ -141,6 +141,38 @@ export function tipsOwedByWaiter(
 }
 
 /**
+ * TM-2298 (proposed, skeptic review rounds 1 and 2): of this drawer's payouts, what paid tips
+ * outside this corte's money (`inMoney`) and what paid no tip at all. Each payout pays the tips
+ * `paidBy` says it pays; a tip of a payment held here (`tips`) and not in the money is outside.
+ * What a payout paid beyond the tips it pays is outside when it names a payment not held here
+ * (another shift's, unpriced), else it paid no tip (the wrong waiter, held, a second payout, or
+ * more than its tips). In whole centavos; the caller caps. The server's `_payout_split`.
+ */
+export function payoutSplit(
+  payouts: readonly CashMovement[],
+  inMoney: ReadonlySet<string>,
+  tips: ReadonlyMap<string, bigint>,
+  paidBy: ReadonlyMap<string, string>,
+): { outside: bigint; unmatched: bigint } {
+  let outside = 0n;
+  let unmatched = 0n;
+  for (const m of payouts) {
+    const mine = [...new Set(m.covers_payment_ids ?? [])].filter((i) => paidBy.get(i) === m.id);
+    let priced = 0n;
+    for (const i of mine) {
+      const tip = tips.get(i);
+      if (tip === undefined) continue;
+      priced += tip;
+      if (!inMoney.has(i)) outside += tip;
+    }
+    const rest = BigInt(m.amount) - priced;
+    if (rest > 0n && mine.some((i) => !tips.has(i))) outside += rest;
+    else if (rest > 0n) unmatched += rest;
+  }
+  return { outside, unmatched };
+}
+
+/**
  * TM-2298 (proposed, recommended default (blind loop r160)): the corte's `tips_owed_by_waiter`
  * rows, the biggest first (then the staff id), each stopped at the money cap, at most `max`; and
  * how many it left out. The server's sort in `shift_report`.

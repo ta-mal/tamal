@@ -33,6 +33,7 @@ COLLECTS = frozenset(
         "drawer_tips_table_when_paid",
         "drawer_tips_not_cash",
         "drawer_tips_payout_corrected",
+        "drawer_tips_payouts_unmatched",
     }
 )
 
@@ -150,7 +151,26 @@ def drawer_tips() -> list[tuple[Any, ...]]:
             "payout; the tip stays paid and the corte's paid to waiters stays 57.90.",
             S1, [open_shift, other], orders, [*moves, *_payout_fixes(moves[0])], [],
         ),
+        (
+            "drawer_tips_payouts_unmatched",
+            "TM-2298 (skeptic review round 2): Pedro's drawer tip paid 5.00 long, paid a second "
+            "time, and paid by a payout held as not a cashier's: the corte's paid to waiters "
+            "counts all of it, and what pays no tip prints as Pagadas sin propina, never as "
+            "outside this corte.",
+            S1, [open_shift, other], orders, _unmatched_payouts(orders), [],
+        ),
     ]  # fmt: skip
+
+
+def _unmatched_payouts(orders: list[p.Order]) -> list[p.CashMovement]:
+    """A long payout of the drawer tip (57.90 + 5.00), a second payout of it and a held one."""
+    tip = orders[0].payments[0].id
+    held = _payout(3, WAITER, 700, [tip], t=63)
+    return [
+        _payout(1, WAITER, 6290, [tip]),
+        _payout(2, WAITER, 5790, [tip], t=62),
+        held.model_copy(update={"flags": [p.SyncFlag.permission_missing]}),
+    ]
 
 
 def _payout_fixes(payout: p.CashMovement) -> list[p.CashMovement]:

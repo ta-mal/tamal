@@ -508,11 +508,13 @@ def shift_report(
     # TM-2298 (skeptic review round 1): the tips this drawer's payouts paid that are not in its
     # money (another shift's, or reversed before this close), taken off under the tips
     paid_by = tips_paid_of([*listed_movements, *tip_payouts], orders=ours)
-    # (what they paid less the tips of this money they paid: read without the other shifts'
-    # orders, which the caller may not hold)
-    payouts_here = {m.id: m.amount for m in movements if m.kind is CashMovementKind.tip_payout}
-    paid_in_money = sum(pay.tip for pay in payments if paid_by.get(pay.id) in payouts_here)
-    paid_outside = min(MAX_CENTS, max(0, sum(payouts_here.values()) - paid_in_money))
+    # (round 2: apart from what they paid that pays no tip at all, "Pagadas sin propina")
+    paid_outside, paid_unmatched = _payout_split(
+        [m for m in movements if m.kind is CashMovementKind.tip_payout],
+        {pay.id for pay in payments},
+        {pay.id: pay.tip for o in ours for pay in o.payments},
+        paid_by,
+    )
     courtesies = _courtesies(closed)
     for c in _kept(courtesies, [-c.amount for c in courtesies]):
         people.add(c.by)
@@ -589,6 +591,7 @@ def shift_report(
         # TM-2298 (proposed): the cash tips waiters took at the table and keep (the hand-ins')
         tips_kept_by_waiters=capped(pay.tip for pay in payments if at_table(pay)),
         tips_paid_outside=paid_outside,
+        tips_paid_unmatched=paid_unmatched,
         tips_paid_reversed=capped(r.tip for r in unearned),
         tips_paid_reversed_items=unearned_kept,
         tips_paid_reversed_omitted=_omitted(unearned),
@@ -652,6 +655,33 @@ def shift_report(
 
 
 # `_BY_DAY` (apps/api, v1/sales_report.py) repeats this rule in SQL: change both.
+def _payout_split(
+    payouts: Iterable[CashMovement],
+    in_money: Collection[UUID],
+    tips: Mapping[UUID, int],
+    paid_by: Mapping[UUID, UUID],
+) -> tuple[int, int]:
+    """TM-2298 (proposed, skeptic review rounds 1 and 2): of this drawer's payouts (all of them,
+    as `tips_paid_to_waiters`), what paid tips outside this corte's money (`in_money`) and what
+    paid no tip at all. Each payout pays the tips `paid_by` says it pays (the earliest standing
+    payout of any drawer that pays each); a tip of a payment the caller holds (`tips`) and not in
+    the money is outside. What a payout paid beyond the tips it pays is outside when it names a
+    payment the caller does not hold (another shift's, unpriced), else it paid no tip: a payout
+    to the wrong waiter, one held as not a cashier's, the second of two, or more than its tips.
+    In centavos, each stopped at the money cap. The app's `payoutSplit`."""
+    outside = unmatched = 0
+    for m in payouts:
+        mine = [i for i in dict.fromkeys(m.covers_payment_ids or ()) if paid_by.get(i) == m.id]
+        priced = sum(tips[i] for i in mine if i in tips)
+        outside += sum(tips[i] for i in mine if i in tips and i not in in_money)
+        rest = m.amount - priced
+        if rest > 0 and any(i not in tips for i in mine):
+            outside += rest
+        elif rest > 0:
+            unmatched += rest
+    return min(outside, MAX_CENTS), min(unmatched, MAX_CENTS)
+
+
 def _in_review_ids(orders: Iterable[Order]) -> set[UUID]:
     """The ids of the `qr` payments of the orders marked `device_qr_fact` (#950): a device made a
     QR fact on the order, and the mark cannot say which payment, so every `qr` payment of it is

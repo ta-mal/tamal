@@ -78,7 +78,7 @@ describe('the tip block adds up (TM-2298)', () => {
         tips_owed_to_waiters: centavos(333),
       }),
     );
-    expect(lines.join('\n')).toMatch(/Otras\s+\$1\.34\n\s+\(en caja o pagó otra caja\)$/m);
+    expect(lines.join('\n')).toMatch(/Otras\s+\$1\.34\n\s+\(caja, devolución, etc\.\)$/m);
     expect(underTotal(lines)).toBe(5151);
   });
 
@@ -106,6 +106,25 @@ describe('the tip block adds up (TM-2298)', () => {
       expect(underTotal(lines)).toBe(Number(found.expected.tips));
       expect(lines.join('\n')).toMatch(/Fuera de este corte\s+-\$/);
     }
+  });
+
+  it('a payout to the wrong waiter is "Pagadas sin propina", not outside (skeptic review round 2)', () => {
+    const found = vectors.cases.find((c) => c.name === 'drawer_tips_owed');
+    if (found === undefined) throw new Error('No vector drawer_tips_owed');
+    const lines = block(printed(found.expected));
+    const text = lines.join('\n');
+    expect(text).toMatch(/Pagadas sin propina\s+-\$20\.00\n\s+\(revisa el pago a mesero\)$/m);
+    expect(text).not.toContain('Fuera de este corte');
+    expect(underTotal(lines)).toBe(Number(found.expected.tips));
+  });
+
+  it('a long, a second and a held payout are "Pagadas sin propina" (skeptic review round 2)', () => {
+    const found = vectors.cases.find((c) => c.name === 'drawer_tips_payouts_unmatched');
+    if (found === undefined) throw new Error('No vector drawer_tips_payouts_unmatched');
+    const lines = block(printed(found.expected));
+    expect(lines.join('\n')).toMatch(/Pagadas sin propina\s+-\$69\.90$/m);
+    expect(lines.join('\n')).not.toContain('Fuera de este corte');
+    expect(underTotal(lines)).toBe(Number(found.expected.tips));
   });
 
   it('prints the kept line alone when nothing is paid or owed, and nothing on a corte with none', () => {

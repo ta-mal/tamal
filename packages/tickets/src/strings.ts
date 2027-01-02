@@ -242,8 +242,10 @@ export const paper = {
     tipsKeptByWaitersNote: '(se la quedó el mesero)',
     tipsPaidOutside: 'Fuera de este corte',
     tipsPaidOutsideNote: '(otro turno o revertidas)',
+    tipsPaidUnmatched: 'Pagadas sin propina',
+    tipsPaidUnmatchedNote: '(revisa el pago a mesero)',
     tipsOther: 'Otras',
-    tipsOtherNote: '(en caja o pagó otra caja)',
+    tipsOtherNote: '(caja, devolución, etc.)',
     // DECISION (proposed, recommended default "pagada-sin-ganar", 2026-12-26, #1592): tips paid
     // to waiters whose payment was refunded or reversed since; the manager decides.
     tipsPaidReversed: 'Pagadas y revertidas',
