@@ -6,6 +6,7 @@ import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import type { Choice, ItemSheetTarget } from './ItemSheet';
 import { wholeQty } from './lines';
+import { extrasDelta, sameOptions, signedCentavos } from './changeExtrasSheet'; // #1831
 import {
   countOf,
   type GroupRule,
@@ -19,7 +20,8 @@ import {
   toggle,
 } from './modifiers';
 import { OptionChoice } from './OptionChoice';
-import { NOTE_MAX, normalizeNote, toggleNote } from './noteParts';
+import { normalizeNote, toggleNote } from './noteParts';
+import { NoteField, spillId, type TableNoteLink, useCloseGuard } from './NoteField';
 import { quickPartOf, unitNote, unitsOf } from './unitNote';
 import { UnitRow } from './UnitRow';
 import '../orderSheet.css';
@@ -37,10 +39,13 @@ import '../orderSheet.css';
 export function QuickForm({
   target,
   quickNotes,
+  tableNote = null,
   onSubmit,
   onClose,
 }: {
   target: ItemSheetTarget;
+  /** TM-2271: the table's note, where a note that is full goes on. */
+  tableNote?: TableNoteLink | null;
   /** #1201: the location's quick notes, or the app's starter list. */
   quickNotes: readonly string[];
   onSubmit: (choice: Choice, target: ItemSheetTarget) => void;
@@ -52,6 +57,7 @@ export function QuickForm({
     editing === undefined ? {} : selectionOf(editing.line, rules),
   );
   const [note, setNote] = useState(editing?.line.note ?? '');
+  const [spill, setSpill] = useState('');
   const [allergy, setAllergy] = useState<LineAllergy | null>(editing?.line.allergy ?? null);
   const groupRefs = useRef(new Map<string, HTMLDivElement>());
 
@@ -59,6 +65,9 @@ export function QuickForm({
   const optional = rules.filter((rule) => rule.min === 0);
   const shown: readonly GroupRule[] = mode === 'extras' ? [...required, ...optional] : required;
   const pending = missing(rules, selection);
+  /** TM-2271: a note that went past 80 still waits to be moved: nothing adds until it is. */
+  const held = tableNote !== null && spill.trim() !== '';
+  const guardedClose = useCloseGuard(held, `${formId}-note`, onClose);
 
   /** Every required group is complete, and none that still takes more is left half done. */
   const complete = (sel: Selection) =>
@@ -67,8 +76,17 @@ export function QuickForm({
    * What this sheet is for has been chosen: an extra, or a note or an allergy (#1547; "Otra" only
    * with the note that says which). A line being changed has it.
    */
+  // #1831: a sent dish whose extras change: what the bill does, and whether anything changed.
+  const sent = target.sentChange === true && editing !== undefined ? editing.line : null;
+  const delta = (sel: Selection) =>
+    sent === null ? 0 : extrasDelta(sent, rules, optionsOf(rules, sel));
+  const changed = (sel: Selection) =>
+    sent !== null &&
+    !sameOptions(optionsOf(rules, selectionOf(sent, rules)), optionsOf(rules, sel));
   const chosen = (sel: Selection, text: string, marked: LineAllergy | null = allergy) =>
     !needsOtherNote(marked, text) &&
+    !held &&
+    (sent === null || changed(sel)) &&
     (editing !== undefined ||
       mode === 'face' ||
       (mode === 'extras'
@@ -112,6 +130,11 @@ export function QuickForm({
       document.getElementById(`${formId}-note`)?.focus();
       return;
     }
+    if (held) {
+      // TM-2271: what went past 80 is never lost: it moves to the table note first.
+      document.getElementById(spillId(`${formId}-note`))?.focus();
+      return;
+    }
     if (!chosen(selection, note)) return;
     onSubmit(choice(selection, note), target);
   };
@@ -121,24 +144,34 @@ export function QuickForm({
       ? S.pos.menu.choose(pending.map((rule) => rule.group.name))
       : needsOtherNote(allergy, note)
         ? S.pos.allergy.writeOther
-        : !chosen(selection, note)
-          ? mode === 'extras'
-            ? S.pos.item.pickExtra
-            : S.pos.item.writeNote
-          : editing === undefined
-            ? S.pos.item.add
-            : S.pos.item.save;
+        : held
+          ? S.pos.item.noteFull
+          : sent !== null
+            ? !changed(selection)
+              ? S.pos.changeExtras.noChange
+              : delta(selection) === 0
+                ? S.pos.changeExtras.send
+                : S.pos.changeExtras.sendWith(signedCentavos(delta(selection)))
+            : !chosen(selection, note)
+              ? mode === 'extras'
+                ? S.pos.item.pickExtra
+                : S.pos.item.writeNote
+              : editing === undefined
+                ? S.pos.item.add
+                : S.pos.item.save;
 
   return (
     <Sheet
-      onClose={onClose}
-      title={item.name}
+      onClose={guardedClose}
+      title={sent !== null ? S.pos.changeExtras.buttonLine(sent.name) : item.name}
       subtitle={
-        mode === 'face'
-          ? formatCentavos(item.price)
-          : mode === 'extras'
-            ? S.pos.item.extrasTitle
-            : S.pos.item.note
+        sent !== null
+          ? S.pos.changeExtras.subtitle
+          : mode === 'face'
+            ? formatCentavos(item.price)
+            : mode === 'extras'
+              ? S.pos.item.extrasTitle
+              : S.pos.item.note
       }
       footer={
         <button
@@ -207,6 +240,8 @@ export function QuickForm({
                       if (
                         adding &&
                         counts &&
+                        // #1831: a change of a sent dish goes only with its button.
+                        sent === null &&
                         !stillMarking(item, allergy) &&
                         complete(next) &&
                         chosen(next, note)
@@ -224,7 +259,7 @@ export function QuickForm({
           );
         })}
 
-        {mode === 'extras' && optional.length > 0 && (
+        {mode === 'extras' && optional.length > 0 && sent === null && (
           <p className="pos-extras-hint">{S.pos.item.extrasHint}</p>
         )}
 
@@ -293,18 +328,13 @@ export function QuickForm({
                 }}
               />
             )}
-            <input
+            <NoteField
               id={`${formId}-note`}
-              className="pos-input"
-              type="text"
-              value={note}
-              maxLength={NOTE_MAX}
-              placeholder={S.pos.item.notePlaceholder}
-              autoComplete="off"
-              enterKeyHint="done"
-              onChange={(event) => {
-                setNote(event.target.value);
-              }}
+              note={note}
+              onNote={setNote}
+              spill={spill}
+              onSpill={setSpill}
+              link={tableNote}
             />
           </div>
         )}

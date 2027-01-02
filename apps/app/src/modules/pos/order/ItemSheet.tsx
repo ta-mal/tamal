@@ -14,7 +14,8 @@ import { type AllergyHints, AllergyRow, needsOtherNote } from './AllergyRow';
 import { hasAllergenData } from './dishInfo';
 import { DishInfo } from './DishInfoSheet';
 import { PriceApproval } from './PriceApproval';
-import { NOTE_MAX, normalizeNote, toggleNote } from './noteParts';
+import { normalizeNote, toggleNote } from './noteParts';
+import { NoteField, spillId, type TableNoteLink, useCloseGuard } from './NoteField';
 import { quickPartOf, unitNote, unitsOf, withoutCounted } from './unitNote';
 import { UnitRow } from './UnitRow';
 import { QuickForm } from './QuickSheet';
@@ -49,6 +50,11 @@ export interface ItemSheetTarget {
   editing?: { rowKey: string; line: OrderLine };
   /** #1623: the sold-out row this dish takes the place of ("Cambiar"); a new dish on that row. */
   swap?: string;
+  /**
+   * #1831 "Cambiar extras" on a sent dish (with `mode` "extras" and `editing`): no option tap sends
+   * it; the button sends the change once one is made and says what the bill does.
+   */
+  sentChange?: boolean;
   /**
    * #1903: the sent dish that ran out this new dish replaces ("Cambiar" on a sent line): the old
    * one's void sheet opens, and the new dish is added once that void stands.
@@ -97,6 +103,8 @@ interface ItemSheetProps {
   canDiscount?: boolean;
   /** TM-2117: the discount reasons' names by code, for what a dish's discount says. */
   discountReasons?: Readonly<Record<string, string>>;
+  /** TM-2271: the table's note, where a dish note that is full goes on. Left out: no table. */
+  tableNote?: TableNoteLink | null;
   onSubmit: (choice: Choice, target: ItemSheetTarget) => void;
   onRemove: (rowKey: string) => void;
   onClose: () => void;
@@ -113,6 +121,7 @@ export function ItemSheet({
   authority,
   canDiscount = false,
   discountReasons = {},
+  tableNote = null,
   onSubmit,
   onRemove,
   onClose,
@@ -124,6 +133,7 @@ export function ItemSheet({
         key={`${target.mode}-${target.editing?.rowKey ?? target.item.id}`}
         target={target}
         quickNotes={quickNotes}
+        tableNote={tableNote}
         onSubmit={onSubmit}
         onClose={onClose}
       />
@@ -138,6 +148,7 @@ export function ItemSheet({
       authority={authority ?? null}
       canDiscount={canDiscount}
       discountReasons={discountReasons}
+      tableNote={tableNote}
       onSubmit={onSubmit}
       onRemove={onRemove}
       onClose={onClose}
@@ -167,6 +178,7 @@ function ItemForm({
   authority,
   canDiscount = false,
   discountReasons = {},
+  tableNote = null,
   onSubmit,
   onRemove,
   onClose,
@@ -177,6 +189,10 @@ function ItemForm({
     editing === undefined ? {} : selectionOf(editing.line, rules),
   );
   const [note, setNote] = useState(editing?.line.note ?? '');
+  const [spill, setSpill] = useState('');
+  /** TM-2271: a note that went past 80 still waits to be moved: nothing adds until it is. */
+  const held = tableNote !== null && spill.trim() !== '';
+  const guardedClose = useCloseGuard(held, `${formId}-note`, onClose);
   const [allergy, setAllergy] = useState<LineAllergy | null>(editing?.line.allergy ?? null);
   const byWeight = item.sold_by_weight === true;
   const openPrice = item.open_price === true;
@@ -316,6 +332,11 @@ function ItemForm({
       document.getElementById(`${formId}-note`)?.focus();
       return;
     }
+    if (held) {
+      // TM-2271: what went past 80 is never lost: it moves to the table note first.
+      document.getElementById(spillId(`${formId}-note`))?.focus();
+      return;
+    }
     if (discountProblem !== null) {
       setTried(true);
       return;
@@ -339,6 +360,7 @@ function ItemForm({
   // allergy is being marked (#1572): "Agregar" adds it whole.
   const addsOnChoice = (next: Selection): boolean =>
     editing === undefined &&
+    !held &&
     !stillMarking(item, allergy) &&
     !byWeight &&
     !openPrice &&
@@ -364,7 +386,7 @@ function ItemForm({
 
   return (
     <Sheet
-      onClose={onClose}
+      onClose={guardedClose}
       title={item.name}
       {...(openPrice
         ? {}
@@ -397,6 +419,8 @@ function ItemForm({
               S.pos.menu.choose(pending.map((rule) => rule.group.name))
             ) : needsOtherNote(allergy, note) ? (
               <span>{S.pos.allergy.writeOther}</span>
+            ) : held ? (
+              <span>{S.pos.item.noteFull}</span>
             ) : needsManager || needsDiscountPin ? (
               <span>{S.pos.item.askManager}</span>
             ) : (
@@ -661,18 +685,13 @@ function ItemForm({
               }}
             />
           )}
-          <input
+          <NoteField
             id={`${formId}-note`}
-            className="pos-input"
-            type="text"
-            value={note}
-            maxLength={NOTE_MAX}
-            placeholder={S.pos.item.notePlaceholder}
-            autoComplete="off"
-            enterKeyHint="done"
-            onChange={(event) => {
-              setNote(event.target.value);
-            }}
+            note={note}
+            onNote={setNote}
+            spill={spill}
+            onSpill={setSpill}
+            link={tableNote}
           />
         </div>
 

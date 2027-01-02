@@ -89,7 +89,7 @@ test.describe('Cocina: a big ticket fits the screen (#1924)', () => {
     await expect(ticket).toHaveCount(1);
     // The repeated dish is one row with its count; the other six are one row each.
     await expect(ticket.getByTestId('cocina-line')).toHaveCount(7);
-    await expect(ticket.getByTestId('cocina-line').first()).toContainText(`2 ${names[0] ?? ''}`);
+    await expect(ticket.getByTestId('cocina-line').first()).toContainText(`2 × ${names[0] ?? ''}`);
 
     // The settled screen: scrolled to the ticket, one frame later nothing moves.
     await ticket.scrollIntoViewIfNeeded();

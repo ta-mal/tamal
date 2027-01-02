@@ -22,6 +22,7 @@ import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetai
 import { discountItems, reasonTotals } from './corteDiscounts';
 import { withKeptOrders } from './corteKept';
 import { keptOpenOrders, openOrdersOf, paidOnOpenOrders } from './corteOpenOrders';
+import { keptOwingOrders, owingOrdersDue, owingOrdersOf } from './corteOwingOrders';
 import { remakeTotals } from './corteRemakes';
 import { kitchenVoids } from './corteVoids';
 import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
@@ -241,6 +242,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
       ]),
   );
   const openRows = openOrdersOf(shift, ours); // #1822: the tables open at the cut
+  const owingRows = owingOrdersOf(closed); // #2168: the closed bills that still owe
   const staff_names: Record<string, string> = {};
   for (const id of people) {
     const name = input.names[id];
@@ -312,6 +314,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     open_orders: keptOpenOrders(openRows),
     open_orders_count: openRows.length,
     open_orders_due: cappedSum(openRows.map((r) => r.due)),
+    owing_orders: keptOwingOrders(owingRows),
+    owing_orders_count: owingRows.length,
+    owing_orders_due: owingOrdersDue(owingRows),
     sales_paid_elsewhere: cappedSum(
       closed.flatMap((o) =>
         (o.payments ?? [])
