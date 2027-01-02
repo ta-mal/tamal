@@ -1,6 +1,16 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
-import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish, typePin } from './helpers';
+import {
+  closedCheck,
+  enter,
+  floorDrawn,
+  handOutPaid,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+  typePin,
+} from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -77,6 +87,9 @@ test.describe('Cambiar forma de pago on a closed bill (#1829)', () => {
       await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
       await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
       await expect(page.getByTestId('order-total')).toHaveText('$45.00');
+      const head = page.locator('.pos-order-head .pos-folio');
+      await expect(head).toHaveText(/\S/);
+      const folio = ((await head.textContent()) ?? '').trim();
       await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
       const pay = page.getByRole('dialog', { name: 'Cobrar' });
       await pay.getByRole('radio', { name: 'Efectivo' }).check();
@@ -86,7 +99,11 @@ test.describe('Cambiar forma de pago on a closed bill (#1829)', () => {
       await expect(notice).toContainText('Cuenta cerrada');
       await expect(notice).not.toContainText('Imprimiendo el recibo');
       await page.getByRole('button', { name: 'Listo' }).click();
-      await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+      // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar;
+      // then this test's own bill, by its folio (the shared mock lists other tests' bills too)
+      await floorDrawn(page);
+      await handOutPaid(page, folio);
+      await closedCheck(page, folio).click();
       const closed = page.getByTestId('closed-account');
       await expect(closed.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
 
