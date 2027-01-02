@@ -42,7 +42,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -58,7 +59,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -1124,7 +1126,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -1370,6 +1373,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 119100,
     "counted_cash": 120000,
     "difference": 900,
@@ -1417,7 +1422,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -1433,7 +1439,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -2477,7 +2484,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -2723,6 +2731,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 119100,
     "counted_cash": null,
     "difference": null,
@@ -2796,7 +2806,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -3466,7 +3477,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -3592,6 +3604,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 155500,
     "counted_cash": 155000,
     "difference": -500,
@@ -3754,7 +3768,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -3770,7 +3785,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -4112,7 +4128,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -4170,6 +4187,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 152000,
     "counted_cash": 150000,
     "difference": -2000,
@@ -4274,7 +4293,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -4290,7 +4310,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -4610,7 +4631,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -4668,6 +4690,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 156400,
     "counted_cash": null,
     "difference": null,
@@ -4761,7 +4785,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -4777,7 +4802,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -5400,7 +5426,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -5486,6 +5513,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 158000,
     "counted_cash": 158000,
     "difference": 0,
@@ -5590,7 +5619,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -5606,7 +5636,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -6195,7 +6226,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -6253,6 +6285,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -6345,7 +6379,8 @@
       "counted_cash": null,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -6552,7 +6587,8 @@
       "counted_cash": null,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -6610,6 +6646,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 140000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 144000,
     "counted_cash": 141000,
     "difference": -3000,
@@ -6690,7 +6728,8 @@
       "counted_cash": null,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -6897,7 +6936,8 @@
       "counted_cash": null,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -6955,6 +6995,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 140000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 144000,
     "counted_cash": 141000,
     "difference": -3000,
@@ -7033,7 +7075,8 @@
       "counted_cash": 135000,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -7110,7 +7153,8 @@
        "authorization_proof": null
       }
      },
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -7500,7 +7544,8 @@
       "counted_cash": 135000,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -7579,6 +7624,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 140000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 149000,
     "counted_cash": 135000,
     "difference": -14000,
@@ -7657,7 +7704,8 @@
       "counted_cash": 135000,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -7734,7 +7782,8 @@
        "authorization_proof": null
       }
      },
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -8124,7 +8173,8 @@
       "counted_cash": 135000,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -8203,6 +8253,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 140000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 149000,
     "counted_cash": 135000,
     "difference": -14000,
@@ -8281,7 +8333,8 @@
       "counted_cash": 135000,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -8358,7 +8411,8 @@
        "authorization_proof": null
       }
      },
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -8778,7 +8832,8 @@
        "authorization_proof": null
       }
      },
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -8856,6 +8911,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 152500,
     "counted_cash": 143000,
     "difference": -9500,
@@ -8940,7 +8997,8 @@
       "counted_cash": 149000,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -9297,7 +9355,8 @@
       "counted_cash": 149000,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -9355,6 +9414,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 145000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 151500,
     "counted_cash": 149000,
     "difference": -2500,
@@ -9509,7 +9570,8 @@
       "counted_cash": null,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -9755,7 +9817,8 @@
       "counted_cash": null,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -9813,6 +9876,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 140000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 144000,
     "counted_cash": 143000,
     "difference": -1000,
@@ -9897,7 +9962,8 @@
       "counted_cash": 149000,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -10108,7 +10174,8 @@
       "counted_cash": 149000,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -10166,6 +10233,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 145000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 149000,
     "counted_cash": 149000,
     "difference": 0,
@@ -10246,7 +10315,8 @@
       "counted_cash": null,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -10453,7 +10523,8 @@
       "counted_cash": null,
       "reason": null,
       "reason_by": null
-     }
+     },
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -10511,6 +10582,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 140000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 144000,
     "counted_cash": 144000,
     "difference": 0,
@@ -10558,7 +10631,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -11937,7 +12011,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -12095,6 +12170,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -12142,7 +12219,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -20544,7 +20622,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -21311,6 +21390,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -21380,7 +21461,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -21396,7 +21478,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -21570,7 +21653,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -21621,6 +21705,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -21690,7 +21776,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -21706,7 +21793,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -21883,7 +21971,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -21941,6 +22030,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 154100,
     "counted_cash": null,
     "difference": null,
@@ -22022,7 +22113,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -22038,7 +22130,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1203",
@@ -22054,7 +22147,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -22228,7 +22322,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -22286,6 +22381,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 152500,
     "counted_cash": null,
     "difference": null,
@@ -22367,7 +22464,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -22383,7 +22481,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1203",
@@ -22399,7 +22498,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -22573,7 +22673,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -22624,6 +22725,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -22671,7 +22774,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -22687,7 +22791,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1203",
@@ -22703,7 +22808,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -23366,7 +23472,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -23417,6 +23524,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -23464,7 +23573,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -23480,7 +23590,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1203",
@@ -23496,7 +23607,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -24159,7 +24271,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -24210,6 +24323,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -24257,7 +24372,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -24273,7 +24389,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1203",
@@ -24289,7 +24406,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -24952,7 +25070,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -25003,6 +25122,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -25072,7 +25193,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -25088,7 +25210,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -25444,7 +25567,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -25502,6 +25626,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": 150000,
     "difference": 0,
@@ -25583,7 +25709,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -25599,7 +25726,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -25933,7 +26061,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -25984,6 +26113,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -26053,7 +26184,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -26091,7 +26223,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -26441,7 +26574,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -26516,6 +26650,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150800,
     "counted_cash": 150000,
     "difference": -800,
@@ -26609,7 +26745,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -26647,7 +26784,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -26997,7 +27135,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -27055,6 +27194,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": 150000,
     "difference": 0,
@@ -27150,7 +27291,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -27619,7 +27761,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -27684,6 +27827,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 152000,
     "counted_cash": null,
     "difference": null,
@@ -27742,7 +27887,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -27919,7 +28065,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -27970,6 +28117,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -28027,7 +28176,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -35803,7 +35953,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -35855,6 +36006,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -36416,7 +36569,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -44036,7 +44190,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -44087,6 +44242,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -44607,7 +44764,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -55811,7 +55969,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -55952,6 +56111,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 196950,
     "counted_cash": 150000,
     "difference": -46950,
@@ -56656,7 +56817,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -56672,7 +56834,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -64292,7 +64455,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -64350,6 +64514,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 217300,
     "counted_cash": null,
     "difference": null,
@@ -64970,7 +65136,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -66588,7 +66755,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -66685,6 +66853,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 157900,
     "counted_cash": 150000,
     "difference": -7900,
@@ -66924,7 +67094,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -74988,7 +75159,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -75046,6 +75218,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 200000,
     "counted_cash": 150000,
     "difference": -50000,
@@ -75666,7 +75840,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -75682,7 +75857,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -76027,7 +76203,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -76078,6 +76255,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": 150000,
     "difference": 0,
@@ -76159,7 +76338,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -76175,7 +76355,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -76498,7 +76679,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -76557,6 +76739,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 152000,
     "counted_cash": null,
     "difference": null,
@@ -76627,7 +76811,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -76643,7 +76828,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -78635,7 +78821,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -78802,6 +78989,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 9007199254740991,
     "counted_cash": null,
     "difference": null,
@@ -78897,7 +79086,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [],
@@ -78963,7 +79153,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -79053,6 +79244,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": -9007199254740991,
     "counted_cash": null,
     "difference": null,
@@ -79100,7 +79293,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -86574,7 +86768,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -86625,6 +86820,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -87145,7 +87342,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -95049,7 +95247,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -95859,6 +96058,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 9007199254740991,
     "counted_cash": 150000,
     "difference": -9007199254590991,
@@ -97080,7 +97281,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -98103,7 +98305,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -98247,6 +98450,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 175000,
     "counted_cash": 150000,
     "difference": -25000,
@@ -98350,7 +98555,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -99400,7 +99606,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -99465,6 +99672,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 156000,
     "counted_cash": null,
     "difference": null,
@@ -99537,7 +99746,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -100645,7 +100855,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -100768,6 +100979,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 191000,
     "counted_cash": null,
     "difference": null,
@@ -100840,7 +101053,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -101042,7 +101256,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -101131,6 +101346,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -101191,7 +101408,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -101554,7 +101772,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -101662,6 +101881,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 161000,
     "counted_cash": null,
     "difference": null,
@@ -101722,7 +101943,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -109342,7 +109564,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -109400,6 +109623,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -110048,7 +110273,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -110398,7 +110624,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -110496,6 +110723,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -110569,7 +110798,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -110905,7 +111135,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -110989,6 +111220,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -111061,7 +111294,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -111462,7 +111696,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -111602,6 +111837,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 164000,
     "counted_cash": null,
     "difference": null,
@@ -111662,7 +111899,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -112010,7 +112248,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -112106,6 +112345,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 155000,
     "counted_cash": null,
     "difference": null,
@@ -112179,7 +112420,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -112361,7 +112603,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -112429,6 +112672,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -112489,7 +112734,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -112685,7 +112931,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -112766,6 +113013,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 160000,
     "counted_cash": null,
     "difference": null,
@@ -112843,7 +113092,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -112859,7 +113109,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -113248,7 +113499,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -113308,6 +113560,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": 150000,
     "difference": 0,
@@ -113398,7 +113652,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -113414,7 +113669,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -113773,7 +114029,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -113872,6 +114129,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 160000,
     "counted_cash": null,
     "difference": null,
@@ -113962,7 +114221,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -113978,7 +114238,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -114221,7 +114482,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -114281,6 +114543,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": 150000,
     "difference": 0,
@@ -114371,7 +114635,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -114387,7 +114652,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -114600,7 +114866,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -114692,6 +114959,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 153000,
     "counted_cash": null,
     "difference": null,
@@ -114739,7 +115008,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -114755,7 +115025,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -115139,7 +115410,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -115198,6 +115470,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -115258,7 +115532,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -115274,7 +115549,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -115756,7 +116032,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -115847,6 +116124,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -115932,7 +116211,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -115948,7 +116228,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -116430,7 +116711,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -116481,6 +116763,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -116550,7 +116834,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -116754,7 +117039,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -116830,6 +117116,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": 150000,
     "difference": 0,
@@ -116915,7 +117203,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -116931,7 +117220,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -117135,7 +117425,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -117226,6 +117517,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -117299,7 +117592,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -117315,7 +117609,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -117519,7 +117814,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -117570,6 +117866,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -117617,7 +117915,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -117633,7 +117932,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -117837,7 +118137,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -117906,6 +118207,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -117966,7 +118269,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -117982,7 +118286,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -118186,7 +118491,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -118260,6 +118566,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -118320,7 +118628,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -118846,7 +119155,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -118952,6 +119262,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -119012,7 +119324,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -119234,7 +119547,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -119332,6 +119646,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -119392,7 +119708,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -119408,7 +119725,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -119630,7 +119948,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -119704,6 +120023,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -119764,7 +120085,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -119780,7 +120102,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -120002,7 +120325,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -120078,6 +120402,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -120125,7 +120451,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -120141,7 +120468,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -120363,7 +120691,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -120437,6 +120766,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150001,
     "counted_cash": null,
     "difference": null,
@@ -120484,7 +120815,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -120500,7 +120832,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -120722,7 +121055,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -120796,6 +121130,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -120856,7 +121192,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -120872,7 +121209,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -121094,7 +121432,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -121170,6 +121509,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -121217,7 +121558,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -121439,7 +121781,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -121537,6 +121880,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -121597,7 +121942,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -121966,7 +122312,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -122071,6 +122418,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150100,
     "counted_cash": null,
     "difference": null,
@@ -122131,7 +122480,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -122520,7 +122870,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -122645,6 +122996,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 153000,
     "counted_cash": null,
     "difference": null,
@@ -122705,7 +123058,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -122721,7 +123075,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -123110,7 +123465,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -123205,6 +123561,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 153000,
     "counted_cash": null,
     "difference": null,
@@ -123265,7 +123623,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -123281,7 +123640,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -123650,7 +124010,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -123725,6 +124086,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 153000,
     "counted_cash": null,
     "difference": null,
@@ -123772,7 +124135,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -123788,7 +124152,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -124157,7 +124522,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -124239,6 +124605,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -124299,7 +124667,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -124315,7 +124684,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -124704,7 +125074,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -124786,6 +125157,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -124846,7 +125219,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -124862,7 +125236,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -125105,7 +125480,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -125200,6 +125576,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -125247,7 +125625,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -125263,7 +125642,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -125670,7 +126050,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -125783,6 +126164,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 153000,
     "counted_cash": null,
     "difference": null,
@@ -125830,7 +126213,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -126237,7 +126621,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -126380,6 +126765,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 153000,
     "counted_cash": null,
     "difference": null,
@@ -126440,7 +126827,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -126893,7 +127281,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -127065,6 +127454,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -127125,7 +127516,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -127141,7 +127533,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -127594,7 +127987,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -127727,6 +128121,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": null,
     "difference": null,
@@ -127787,7 +128183,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -127825,7 +128222,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -128069,7 +128467,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -128143,6 +128542,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 173000,
     "counted_cash": 150000,
     "difference": -23000,
@@ -128202,7 +128603,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -128933,7 +129335,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -129008,6 +129411,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 171000,
     "counted_cash": null,
     "difference": null,
@@ -129055,7 +129460,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -130024,7 +130430,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -130113,6 +130520,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 155000,
     "counted_cash": null,
     "difference": null,
@@ -130160,7 +130569,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -130891,7 +131301,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -130980,6 +131391,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 171000,
     "counted_cash": null,
     "difference": null,
@@ -131027,7 +131440,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -131951,7 +132365,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -132040,6 +132455,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 176000,
     "counted_cash": null,
     "difference": null,
@@ -132087,7 +132504,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -132527,7 +132945,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -132616,6 +133035,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -132663,7 +133084,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -133357,7 +133779,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -133474,6 +133897,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 152000,
     "counted_cash": null,
     "difference": null,
@@ -133521,7 +133946,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -133966,7 +134392,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -134041,6 +134468,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -134088,7 +134517,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -134533,7 +134963,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -134622,6 +135053,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -134669,7 +135102,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -135114,7 +135548,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -135203,6 +135638,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -135250,7 +135687,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -135690,7 +136128,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -135765,6 +136204,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -135812,7 +136253,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -136252,7 +136694,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -136341,6 +136784,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -136388,7 +136833,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -136832,7 +137278,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -136921,6 +137368,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -136968,7 +137417,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -137412,7 +137862,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -137487,6 +137938,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -137534,7 +137987,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -138228,7 +138682,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -138331,6 +138786,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 152000,
     "counted_cash": null,
     "difference": null,
@@ -138378,7 +138835,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -138889,7 +139347,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -138978,6 +139437,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -139025,7 +139486,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -139464,7 +139926,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -139553,6 +140016,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -139600,7 +140065,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -140039,7 +140505,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -140128,6 +140595,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -140175,7 +140644,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -140614,7 +141084,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -140703,6 +141174,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -140750,7 +141223,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -141189,7 +141663,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -141264,6 +141739,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -141311,7 +141788,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -141750,7 +142228,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -141839,6 +142318,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -141886,7 +142367,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -142343,7 +142825,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -142431,6 +142914,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -142478,7 +142963,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -142899,7 +143385,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -142973,6 +143460,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 162000,
     "counted_cash": null,
     "difference": null,
@@ -143042,7 +143531,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -143663,7 +144153,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -143780,6 +144271,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": 150000,
     "difference": 0,
@@ -143839,7 +144332,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -143855,7 +144349,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -144820,7 +145315,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -144928,6 +145424,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 246600,
     "counted_cash": null,
     "difference": null,
@@ -144988,7 +145486,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -145004,7 +145503,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -145969,7 +146469,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -146034,6 +146535,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 254390,
     "counted_cash": null,
     "difference": null,
@@ -146094,7 +146597,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -146110,7 +146614,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -147112,7 +147617,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -147267,6 +147773,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 182910,
     "counted_cash": null,
     "difference": null,
@@ -147352,7 +147860,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -147368,7 +147877,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -147725,7 +148235,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -147783,6 +148294,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 169600,
     "counted_cash": null,
     "difference": null,
@@ -147830,7 +148343,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -147846,7 +148360,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -148510,7 +149025,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -148652,6 +149168,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 145150,
     "counted_cash": null,
     "difference": null,
@@ -148712,7 +149230,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -148728,7 +149247,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -149752,7 +150272,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -149919,6 +150440,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 246600,
     "counted_cash": null,
     "difference": null,
@@ -149979,7 +150502,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -149995,7 +150519,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -150284,7 +150809,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -150457,6 +150983,8 @@
     "safe_drops": 150000,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 268000,
     "counted_cash": null,
     "difference": null,
@@ -150504,7 +151032,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [],
@@ -150551,7 +151080,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -150622,6 +151152,8 @@
     "safe_drops": 200000,
     "safe_drops_over": 50000,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": -50000,
     "counted_cash": null,
     "difference": null,
@@ -150687,7 +151219,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [],
@@ -150752,7 +151285,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -150823,6 +151357,8 @@
     "safe_drops": 200000,
     "safe_drops_over": 50000,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": -50000,
     "counted_cash": 0,
     "difference": 50000,
@@ -150870,7 +151406,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [],
@@ -150936,7 +151473,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -151026,6 +151564,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 155000,
     "counted_cash": null,
     "difference": null,
@@ -151073,7 +151613,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [],
@@ -151139,7 +151680,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -151229,6 +151771,8 @@
     "safe_drops": 100000,
     "safe_drops_over": 30000,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": -30000,
     "counted_cash": null,
     "difference": null,
@@ -151306,7 +151850,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -151842,7 +152387,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -151991,6 +152537,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 156500,
     "counted_cash": 154500,
     "difference": -2000,
@@ -152050,7 +152598,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1202",
@@ -152066,7 +152615,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -153216,7 +153766,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -153381,6 +153932,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 175540,
     "counted_cash": null,
     "difference": null,
@@ -153428,7 +153981,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -164429,7 +164983,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -165139,6 +165694,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 718100,
     "counted_cash": null,
     "difference": null,
@@ -165300,7 +165857,8 @@
        "authorization_proof": null
       }
      },
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [],
@@ -165441,7 +165999,8 @@
        "authorization_proof": null
       }
      },
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -165493,6 +166052,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": 150200,
     "difference": 200,
@@ -165657,7 +166218,8 @@
       }
      ],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [],
@@ -165801,7 +166363,8 @@
       }
      ],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -165853,6 +166416,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 150000,
     "counted_cash": 150000,
     "difference": 0,
@@ -165900,7 +166465,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -166492,7 +167058,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -166623,6 +167190,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 175150,
     "counted_cash": null,
     "difference": null,
@@ -166670,7 +167239,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -168045,7 +168615,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -168180,6 +168751,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 178500,
     "counted_cash": null,
     "difference": null,
@@ -168253,7 +168826,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -169628,7 +170202,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -169763,6 +170338,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 178500,
     "counted_cash": null,
     "difference": null,
@@ -169866,7 +170443,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -170089,7 +170667,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -170161,6 +170740,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 50000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 59500,
     "counted_cash": 59500,
     "difference": 0,
@@ -170238,7 +170819,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -170461,7 +171043,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -170533,6 +171116,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 50000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 59500,
     "counted_cash": 59500,
     "difference": 0,
@@ -170580,7 +171165,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -171184,7 +171770,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -171346,6 +171933,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 184500,
     "counted_cash": null,
     "difference": null,
@@ -171427,7 +172016,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -172320,7 +172910,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -172399,6 +172990,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 50000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 70125,
     "counted_cash": 58050,
     "difference": -12075,
@@ -172491,7 +173084,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -173350,7 +173944,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -173429,6 +174024,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 50000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 70125,
     "counted_cash": null,
     "difference": null,
@@ -173547,7 +174144,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     {
      "id": "00000000-0000-0000-0000-0000007a1233",
@@ -173593,7 +174191,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -174239,7 +174838,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -174303,6 +174903,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 150000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 153000,
     "counted_cash": 153000,
     "difference": 0,
@@ -174392,7 +174994,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -174882,7 +175485,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -174946,6 +175550,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 50000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 66000,
     "counted_cash": 66000,
     "difference": 0,
@@ -175036,7 +175642,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     }
    ],
    "orders": [
@@ -184714,7 +185321,8 @@
      "flags": [],
      "received": [],
      "recount": null,
-     "resolution": null
+     "resolution": null,
+     "float_corrections": []
     },
     "location_name": "Centro",
     "cashier_name": "Ana",
@@ -184772,6 +185380,8 @@
     "safe_drops": 0,
     "safe_drops_over": 0,
     "opening_float": 50000,
+    "float_correction": null,
+    "float_corrected_from": null,
     "expected_cash": 50000,
     "counted_cash": 66000,
     "difference": 16000,
@@ -185399,6 +186009,778 @@
     ],
     "owing_orders_count": 52,
     "owing_orders_due": 137800
+   }
+  },
+  {
+   "name": "float_fix_by_a_manager",
+   "why": "A manager corrected the mistyped opening float: the corte sums from the corrected float, names the correction and the float as opened, and names the manager.",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 5000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:10:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 50000,
+      "expected_cash": 50000,
+      "difference": 0,
+      "opening_float": 50000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:10:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null,
+     "float_corrections": [
+      {
+       "id": "00000000-0000-0000-0000-000000001b59",
+       "at": "2026-12-01T14:02:00-06:00",
+       "by": "00000000-0000-0000-0000-00000000000d",
+       "opening_float": 50000,
+       "reason": "Error de captura",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "flags": []
+      }
+     ]
+    }
+   ],
+   "orders": [],
+   "cash_movements": [],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 5000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:10:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 50000,
+      "expected_cash": 50000,
+      "difference": 0,
+      "opening_float": 50000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:10:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null,
+     "float_corrections": [
+      {
+       "id": "00000000-0000-0000-0000-000000001b59",
+       "at": "2026-12-01T14:02:00-06:00",
+       "by": "00000000-0000-0000-0000-00000000000d",
+       "opening_float": 50000,
+       "reason": "Error de captura",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "flags": []
+      }
+     ]
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000c": "Ana",
+     "00000000-0000-0000-0000-00000000000d": "Luis"
+    },
+    "orders_closed": 0,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 0,
+    "tax": 0,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "discount_items": [],
+    "discount_items_omitted": 0,
+    "discount_reasons": [],
+    "courtesy_reasons": [],
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "void_items": [],
+    "void_items_omitted": 0,
+    "remake_items": [],
+    "remake_items_omitted": 0,
+    "reversed_payments_count": 0,
+    "reversed_payments_amount": 0,
+    "reversed_payments": [],
+    "reversed_payments_omitted": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
+    "dish_refunds": 0,
+    "dish_refund_tips": 0,
+    "dish_refund_items": [],
+    "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
+    "by_method": [],
+    "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
+    "opening_float": 50000,
+    "float_correction": {
+     "id": "00000000-0000-0000-0000-000000001b59",
+     "at": "2026-12-01T14:02:00-06:00",
+     "by": "00000000-0000-0000-0000-00000000000d",
+     "opening_float": 50000,
+     "reason": "Error de captura",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "flags": []
+    },
+    "float_corrected_from": 5000,
+    "expected_cash": 50000,
+    "counted_cash": 50000,
+    "difference": 0,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
+   }
+  },
+  {
+   "name": "float_fix_allowed_by_a_manager",
+   "why": "A cashier corrected the float with a manager's PIN: the corte names the cashier and the manager who allowed it.",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 5000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:10:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 50000,
+      "expected_cash": 50000,
+      "difference": 0,
+      "opening_float": 50000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:10:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null,
+     "float_corrections": [
+      {
+       "id": "00000000-0000-0000-0000-000000001b5a",
+       "at": "2026-12-01T14:02:00-06:00",
+       "by": "00000000-0000-0000-0000-00000000000c",
+       "opening_float": 50000,
+       "reason": "Error de captura",
+       "authorized_by": "00000000-0000-0000-0000-00000000000d",
+       "authorization_proof": "yneT5tHk90swYjmVASPVfqveTUufxA4xEVHKpc6wTxg=",
+       "flags": []
+      }
+     ]
+    }
+   ],
+   "orders": [],
+   "cash_movements": [],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 5000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:10:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 50000,
+      "expected_cash": 50000,
+      "difference": 0,
+      "opening_float": 50000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:10:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null,
+     "float_corrections": [
+      {
+       "id": "00000000-0000-0000-0000-000000001b5a",
+       "at": "2026-12-01T14:02:00-06:00",
+       "by": "00000000-0000-0000-0000-00000000000c",
+       "opening_float": 50000,
+       "reason": "Error de captura",
+       "authorized_by": "00000000-0000-0000-0000-00000000000d",
+       "authorization_proof": "yneT5tHk90swYjmVASPVfqveTUufxA4xEVHKpc6wTxg=",
+       "flags": []
+      }
+     ]
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000c": "Ana",
+     "00000000-0000-0000-0000-00000000000d": "Luis"
+    },
+    "orders_closed": 0,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 0,
+    "tax": 0,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "discount_items": [],
+    "discount_items_omitted": 0,
+    "discount_reasons": [],
+    "courtesy_reasons": [],
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "void_items": [],
+    "void_items_omitted": 0,
+    "remake_items": [],
+    "remake_items_omitted": 0,
+    "reversed_payments_count": 0,
+    "reversed_payments_amount": 0,
+    "reversed_payments": [],
+    "reversed_payments_omitted": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
+    "dish_refunds": 0,
+    "dish_refund_tips": 0,
+    "dish_refund_items": [],
+    "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
+    "by_method": [],
+    "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
+    "opening_float": 50000,
+    "float_correction": {
+     "id": "00000000-0000-0000-0000-000000001b5a",
+     "at": "2026-12-01T14:02:00-06:00",
+     "by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 50000,
+     "reason": "Error de captura",
+     "authorized_by": "00000000-0000-0000-0000-00000000000d",
+     "authorization_proof": "yneT5tHk90swYjmVASPVfqveTUufxA4xEVHKpc6wTxg=",
+     "flags": []
+    },
+    "float_corrected_from": 5000,
+    "expected_cash": 50000,
+    "counted_cash": 50000,
+    "difference": 0,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
+   }
+  },
+  {
+   "name": "float_fix_flagged",
+   "why": "A waiter's correction alone is stored flagged and does not stand: the corte sums from the float as opened, names no correction, and does not name the waiter.",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 5000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:10:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 50000,
+      "expected_cash": 5000,
+      "difference": 45000,
+      "opening_float": 5000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:10:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null,
+     "float_corrections": [
+      {
+       "id": "00000000-0000-0000-0000-000000001b5b",
+       "at": "2026-12-01T14:02:00-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "opening_float": 50000,
+       "reason": "Error de captura",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "flags": [
+        "permission_missing"
+       ]
+      }
+     ]
+    }
+   ],
+   "orders": [],
+   "cash_movements": [],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 5000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:10:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 50000,
+      "expected_cash": 5000,
+      "difference": 45000,
+      "opening_float": 5000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:10:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null,
+     "float_corrections": [
+      {
+       "id": "00000000-0000-0000-0000-000000001b5b",
+       "at": "2026-12-01T14:02:00-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "opening_float": 50000,
+       "reason": "Error de captura",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "flags": [
+        "permission_missing"
+       ]
+      }
+     ]
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 0,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 0,
+    "tax": 0,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "discount_items": [],
+    "discount_items_omitted": 0,
+    "discount_reasons": [],
+    "courtesy_reasons": [],
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "void_items": [],
+    "void_items_omitted": 0,
+    "remake_items": [],
+    "remake_items_omitted": 0,
+    "reversed_payments_count": 0,
+    "reversed_payments_amount": 0,
+    "reversed_payments": [],
+    "reversed_payments_omitted": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
+    "dish_refunds": 0,
+    "dish_refund_tips": 0,
+    "dish_refund_items": [],
+    "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
+    "by_method": [],
+    "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
+    "opening_float": 5000,
+    "float_correction": null,
+    "float_corrected_from": null,
+    "expected_cash": 5000,
+    "counted_cash": 50000,
+    "difference": 45000,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
+   }
+  },
+  {
+   "name": "float_fix_after_the_close",
+   "why": "A manager's correction dated after the close, with no flags of its own, does not stand (the count was signed; the office clears the float): the corte sums from the float as opened, names no correction, and does not name the manager.",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 5000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:10:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 50000,
+      "expected_cash": 5000,
+      "difference": 45000,
+      "opening_float": 5000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:10:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null,
+     "float_corrections": [
+      {
+       "id": "00000000-0000-0000-0000-000000001b5c",
+       "at": "2026-12-01T14:10:50-06:00",
+       "by": "00000000-0000-0000-0000-00000000000d",
+       "opening_float": 50000,
+       "reason": "Error de captura",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "flags": []
+      }
+     ]
+    }
+   ],
+   "orders": [],
+   "cash_movements": [],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 5000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:10:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 50000,
+      "expected_cash": 5000,
+      "difference": 45000,
+      "opening_float": 5000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:10:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null,
+     "float_corrections": [
+      {
+       "id": "00000000-0000-0000-0000-000000001b5c",
+       "at": "2026-12-01T14:10:50-06:00",
+       "by": "00000000-0000-0000-0000-00000000000d",
+       "opening_float": 50000,
+       "reason": "Error de captura",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "flags": []
+      }
+     ]
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 0,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 0,
+    "tax": 0,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "discount_items": [],
+    "discount_items_omitted": 0,
+    "discount_reasons": [],
+    "courtesy_reasons": [],
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "void_items": [],
+    "void_items_omitted": 0,
+    "remake_items": [],
+    "remake_items_omitted": 0,
+    "reversed_payments_count": 0,
+    "reversed_payments_amount": 0,
+    "reversed_payments": [],
+    "reversed_payments_omitted": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
+    "dish_refunds": 0,
+    "dish_refund_tips": 0,
+    "dish_refund_items": [],
+    "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
+    "by_method": [],
+    "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
+    "opening_float": 5000,
+    "float_correction": null,
+    "float_corrected_from": null,
+    "expected_cash": 5000,
+    "counted_cash": 50000,
+    "difference": 45000,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0,
+    "owing_orders": [],
+    "owing_orders_count": 0,
+    "owing_orders_due": 0
    }
   }
  ]

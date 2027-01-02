@@ -44,8 +44,13 @@ test.describe('cash shifts (#175)', () => {
     await expect(page.getByTestId('cash-row')).toHaveCount(1);
     await expect(page.getByTestId('cash-row')).toContainText('$4,500.00');
 
-    // It was $450.00: fix it with a correction, never by editing.
-    await page.getByRole('button', { name: 'Corregir' }).click();
+    // It was $450.00: fix it with a correction, never by editing. The withdrawal's own
+    // "Corregir", not the opening float's beside "Fondo" (TM-2258).
+    await page
+      .getByTestId('cash-row')
+      .filter({ hasText: '$4,500.00' })
+      .getByRole('button', { name: 'Corregir', exact: true })
+      .click();
     const fix = page.getByRole('dialog', { name: 'Corregir un movimiento' });
     await fix.getByLabel('Monto correcto').fill('450');
     await fix.getByLabel('Motivo').selectOption({ label: 'Error de captura' });

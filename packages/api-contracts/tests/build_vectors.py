@@ -639,6 +639,19 @@ def build_pin() -> str:
             counted_cash=150_000 + n,
             reason=recount_reason,
         )
+        # TM-2258 ("fondo-corregir"): a float correction signs the shift, its id, its person,
+        # the right float and the reason
+        float_reason = ["Error de captura", "Faltó\nun cero: 50 % 🧾", "Otro"][n - 1]
+        float_fixed = pin.float_correction_authorization_message(
+            staff,
+            device,
+            _id(9, n),
+            started,
+            correction_id=_id(11, n),
+            by=_id(10, n),
+            opening_float=50_000 * (n - 1),
+            reason=float_reason,
+        )
         # #1030 (proposed, v0.54.13): a cash movement signs its kind and signed amount
         # #1032 (proposed, v0.54.14): and its shift, the movement it corrects, its reason, its
         # expense category and its note
@@ -825,6 +838,21 @@ def build_pin() -> str:
                     "at": started.isoformat(),
                     "message": recounted.decode("ascii"),
                     "proof": pin.prove(proofs, recounted),
+                },
+                # TM-2258 ("fondo-corregir"): a manager's allowing a float correction signs the
+                # shift, the correction's id, its person, the right float in centavos (0 in the
+                # first case: an empty drawer) and the reason (base64 of its UTF-8), message v2.
+                "float_correction_authorization": {
+                    "staff_id": str(staff),
+                    "device_id": str(device),
+                    "shift_id": str(_id(9, n)),
+                    "correction_id": str(_id(11, n)),
+                    "by": str(_id(10, n)),
+                    "opening_float": 50_000 * (n - 1),
+                    "reason": float_reason,
+                    "at": started.isoformat(),
+                    "message": float_fixed.decode("ascii"),
+                    "proof": pin.prove(proofs, float_fixed),
                 },
                 # #1030 (proposed, v0.54.13), #1032 (proposed, v0.54.14): a cash movement signs
                 # its kind, its amount in centavos as stored (a correction's is signed: `-303`),

@@ -44,6 +44,7 @@ from shift_vectors_detail import corte_detail
 from shift_vectors_discounts import corte_discounts
 from shift_vectors_dish_refunds import REFUND_COLLECTS, dish_refunds
 from shift_vectors_drawer_tips import COLLECTS, drawer_tips
+from shift_vectors_float_fix import float_fixes
 from shift_vectors_hand_ins import (
     hand_ins,
     hand_ins_after_close,
@@ -606,7 +607,7 @@ CASES: list[Callable[[], list[Case]]] = [
     hand_ins_received_then_refunded_elsewhere, hand_ins_reverted, carried_take_offs, remakes,
     drawer_tips,
     safe_drops, corte_detail, dish_refunds, recount_pin, courtesy_units, change_fixes,
-    corte_discounts, open_orders_cases, owing_cases,
+    corte_discounts, open_orders_cases, owing_cases, float_fixes,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}

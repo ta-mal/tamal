@@ -32,6 +32,7 @@ from tamal_contracts.pos import (
     ChangeFixData,
     Discount,
     DishRefundData,
+    FloatCorrection,
     LineVoid,
     Order,
     OrderEventKind,
@@ -92,6 +93,9 @@ class Act:
     close: ShiftClose | None = None
     """#175: a `shift_recount` authorization signs the recount's person, count and reason, read
     from here (`subject_id` is the shift)."""
+    float_correction: FloatCorrection | None = None
+    """TM-2258: a `shift_float_correction` authorization signs the correction's id, person, float
+    and reason, read from here (`subject_id` is the shift)."""
 
 
 def signed_times(acts: Iterable[Act]) -> dict[tuple[str, UUID], dt.datetime]:
@@ -397,6 +401,24 @@ def recount_act(shift_id: UUID, close: ShiftClose, typed: ShiftClose | None = No
     )
 
 
+def float_correction_act(
+    shift_id: UUID, correction: FloatCorrection, typed: FloatCorrection | None = None
+) -> Act:
+    """TM-2258: a correction of a shift's opening float: its person, and the proof of the manager
+    who allowed it. `typed`: the correction as the device sent it, when `correction` is its
+    masked copy (#912); the manager's proof is for the words they saw."""
+    signed = typed if typed is not None and typed.id == correction.id else correction
+    return Act(
+        correction.by,
+        correction.at,
+        correction.authorized_by,
+        correction.authorization_proof,
+        pin.FLOAT_CORRECTION_SUBJECT,
+        shift_id,
+        float_correction=signed,
+    )
+
+
 def acts_of_cash_movement(movement: CashMovement) -> list[Act]:
     return [
         Act(
@@ -589,6 +611,21 @@ def all_proven(
                 by=act.close.by,
                 counted_cash=act.close.counted_cash,
                 reason=act.close.recount_reason or "",
+            )
+        elif act.subject == pin.FLOAT_CORRECTION_SUBJECT:
+            # TM-2258: only the message that signs this correction's id, person, float and reason
+            corrected = act.float_correction
+            if corrected is None:
+                return False
+            message = pin.float_correction_authorization_message(
+                act.authorized_by,
+                device_id,
+                act.subject_id,
+                signed_at,
+                correction_id=corrected.id,
+                by=corrected.by,
+                opening_float=corrected.opening_float,
+                reason=corrected.reason,
             )
         elif act.subject == "event":
             # #1082, #1090: only the message that signs the event's kind, its order and its

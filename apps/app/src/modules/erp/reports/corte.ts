@@ -55,6 +55,7 @@ export function corteAccount(
     amount === 0 ? [] : [{ key, label, amount }];
 
   const lines: CorteLine[] = [
+    // TODO: #2268 a "Fondo corregido" line (report.float_correction) beside "Fondo inicial"
     { key: 'float', label: T.float, amount: report.opening_float },
     { key: 'sales', label: T.sales, amount: cash?.amount ?? 0 },
     ...extra('tips', T.tips, cash?.tips ?? 0),

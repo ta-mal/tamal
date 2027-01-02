@@ -30,6 +30,7 @@ from tamal_pos_core.change_fix import drawer_change_fixed
 from tamal_pos_core.correction_chain import chain_fixes, uncounted_corrections
 from tamal_pos_core.corte_voids import kitchen_voids as kitchen_voids
 from tamal_pos_core.dish_refund import cash_out, drawer_refunds
+from tamal_pos_core.float_fix import standing_correction
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.table_cash import (
     TableCash,
@@ -47,8 +48,13 @@ from tamal_pos_core.table_cash import received_from as received_from
 
 def standing_float(shift: Shift) -> int:
     """The opening float that stands (contract 03 section 5.1 rule 6, v0.8): a person's
-    resolution, else the kept opening's. A held shift keeps its last resolution's."""
-    return shift.opening_float if shift.resolution is None else shift.resolution.opening_float
+    resolution, else the kept opening's. A held shift keeps its last resolution's. TM-2258: with
+    no resolution, a correction that stands comes before the kept opening's
+    (`float_fix.standing_correction`); the shift's own `opening_float` never changes."""
+    if shift.resolution is not None:
+        return shift.resolution.opening_float
+    correction = standing_correction(shift)
+    return shift.opening_float if correction is None else correction.opening_float
 
 
 def standing_count(shift: Shift) -> int | None:

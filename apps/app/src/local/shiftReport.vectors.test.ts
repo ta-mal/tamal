@@ -40,7 +40,9 @@ const SERVER_ONLY = ['moved_sales', 'moved_sales_omitted'] as const;
 
 function withoutServerOnly(report: ShiftReport): Record<string, unknown> {
   const left = (key: string) => !(SERVER_ONLY as readonly string[]).includes(key);
-  return Object.fromEntries(Object.entries(report).filter(([key]) => left(key)));
+  // TM-2258: a case built before the float correction leaves its two fields out (null then)
+  const full = { float_correction: null, float_corrected_from: null, ...report };
+  return Object.fromEntries(Object.entries(full).filter(([key]) => left(key)));
 }
 
 describe('the corte on the tablet equals the server report (vectors/shift_report.json)', () => {

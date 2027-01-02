@@ -2215,6 +2215,36 @@ The details:
      the float included, stands, whichever arrives first. A corte of a shift held for
      `sync_conflict`, or flagged `totals_mismatch`, prints "EN REVISIÓN: CORTE NO DEFINITIVO"
      (the tablet's ticket).
+   - **A corrected float** (TM-2258, ERMO 2027-01-01, "fondo-corregir"): a person fixes a
+     mistyped opening float on Caja with a `FloatCorrection` in `Shift.float_corrections` (id,
+     `at`, `by`, the right `opening_float`, `reason`, and a manager's `authorized_by` with
+     `authorization_proof`, `tamal_contracts.pin.float_correction_authorization_message`). The
+     shift's `opening_float` stays as opened; corrections are added by id and never rewritten
+     (the server keeps the first it stored of an id, with the flags it got then; a push that
+     leaves out corrections the server holds keeps them). The float that stands is the
+     resolution's, else the latest correction with no flags (by `at`, then id), else the
+     opening's: every expected cash and the corte sum from it, and a close summed from the float
+     of a correction that stands is no "float the shift never had" (one summed from a flagged
+     correction's float is). A new correction stands only when its person had a PIN session on
+     the pushing device at `at` and holds `pos.reopen`, or a manager with `pos.reopen` allowed it
+     with a proof that checks; otherwise it is stored with its own `permission_missing` or
+     `identity_unverified` and never counts. One dated before the opening less twice the clock
+     skew tolerance (unless the opening itself is dated past the server's clock), or after the
+     server's clock plus it, is stored flagged `clock_skew` and never counts. One dated after
+     the kept close's `at` never counts either, nor any while the kept close is dated before
+     the opening, read from the document on every merge (the count was signed: the office
+     clears the float), and the shift is flagged `shift_closed` while it holds one. The server,
+     never the device's clock alone, decides whether a correction came after the count
+     (security review round 3): one new to the server once it holds a close for the shift,
+     whatever its `at`, or pushed with the first close when that close's `at` is before the
+     opening or past the server's clock plus the tolerance, is stored flagged `shift_closed`
+     and never counts. So a correction counts only if it reached the server before the close
+     or with it. A
+     tablet offers no "Corregir" on a shift with a resolution. The shift is flagged
+     `float_corrected` while its float comes from a correction, and with each flag one of its
+     corrections carries; the report adds `float_correction` and
+     `float_corrected_from`. It is no cash movement. At most `FLOAT_CORRECTIONS_MAX` (20): a
+     push's new ones that do not fit are dropped and the shift flagged `permission_missing`.
 7. **Cash movements** are append-only: the first version of an id is the one, with the flags
    it got when it arrived. A mistake is a new `correction` that points at it.
 8. **Things that are not here yet.** A payment or a cash movement may point at a shift the

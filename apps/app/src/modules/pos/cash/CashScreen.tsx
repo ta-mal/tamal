@@ -32,6 +32,9 @@ import { takeFloatFocus } from '../../../local/drawerState';
 import { owedOf } from './owed';
 import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
+import { FloatFixSheet } from './FloatFixSheet';
+import { openingFloatOf } from './openFloat';
+import { mayCorrectFloat } from '../../../local/shiftDocs';
 import { RevertedHandIns } from './RevertedHandIns';
 import { TipsReversed } from './TipsReversed';
 import { DoubleChargeCorte } from '../DoubleChargeList';
@@ -103,6 +106,8 @@ type Panel =
   | { kind: 'fixChange'; sale: DeskCashSale }
   | { kind: 'correct'; movement: CashMovement; toZero?: true }
   | { kind: 'close' }
+  // TM-2258 ("fondo-corregir"): a mistyped opening float
+  | { kind: 'floatFix' }
   // #1822: "Hay 4 mesas abiertas. ¿Cerrar el turno de todos modos?", before the count
   | { kind: 'openTables'; tables: string[]; unsent: number; partial: number }
   | null;
@@ -293,6 +298,10 @@ export function CashScreen() {
     pos !== null && !pos.permissions.includes('pos.cash_movement') ? pos.authority : null;
   // #1666 (proposed, "conteo-ciego"): the open drawer's figure, by the server's rule
   const seesCash = maySeeDrawerCash(pos?.permissions ?? [], false);
+  // TM-2258: "Corregir" while the shift is open, no resolution stands (the office's float wins)
+  // and it holds fewer corrections than the contract's
+  // TODO: #2268 "Corregir" hides at 20, and the cap counts flagged corrections too
+  const mayFixFloat = pos !== null && mayCorrectFloat(desk.shift);
   // #1530: and a correction of a closed corte's receipt asks one who may reopen, before it saves
   const askToCorrect = (movement: CashMovement) =>
     pos === null
@@ -319,6 +328,13 @@ export function CashScreen() {
             permissions={pos?.permissions ?? []}
             day={day}
             stampOf={stampOf}
+            {...(mayFixFloat
+              ? {
+                  onFixFloat: () => {
+                    setPanel({ kind: 'floatFix' });
+                  },
+                }
+              : {})}
           />
           <StaffTodayRow />
           <FacturasPending />
@@ -506,6 +522,14 @@ export function CashScreen() {
           onClose={close}
         />
       )}
+      {panel?.kind === 'floatFix' && pos !== null && (
+        <FloatFixSheet
+          mayAlone={pos.permissions.includes('pos.reopen')}
+          authority={pos.authority}
+          onSave={(input) => commands.correctFloat(input)}
+          onClose={close}
+        />
+      )}
       {panel?.kind === 'openTables' && (
         <OpenTablesAsk
           tables={panel.tables}
@@ -566,14 +590,15 @@ function OpenForm({
   // #1954: arrived by "Caja cerrada · Abrir turno": the float is the one thing to type
   const [focus] = useState(() => takeFloatFocus());
   const submit = async () => {
-    const cents = parsePesos(text);
-    if (cents === null) {
-      setError(S.pos.errors.invalid_amount);
+    // TM-2258: the float may be $0; an empty field asks for it in those words
+    const typed = openingFloatOf(text);
+    if ('error' in typed) {
+      setError(typed.error);
       return;
     }
     setBusy(true);
     try {
-      await onOpen(cents);
+      await onOpen(typed.cents);
     } catch (failure) {
       setError(messageOf(failure));
       setBusy(false);

@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { maySeeDrawerCash } from '../../../local/blindCount';
 import { onServerClock, serverClockKnown, serverClockMoves } from '../../../local/serverClock';
 import { type CajaStamp, type ShiftDay, shiftDayOf, stampOnServer } from '../../../local/shiftDay';
-import { standingFloat } from '../../../local/shiftRules';
+import { standingCorrection, standingFloat } from '../../../local/shiftRules';
 import { maySeeStaffToday, staffTodayText } from '../../../local/staffToday';
 import { useTabletErp } from '../../../shell/tabletErp';
 import { formatCentavos, S } from '../../../strings';
@@ -28,6 +28,7 @@ export function OpenedLine({
   permissions,
   day = null,
   stampOf,
+  onFixFloat,
 }: {
   shift: Shift;
   staffNames: ReadonlyMap<string, string>;
@@ -36,9 +37,17 @@ export function OpenedLine({
   day?: ShiftDay | null;
   /** #1776: Caja's clock (`useCajaStamps`), for the opening's time when there is no day. */
   stampOf?: (iso: string) => CajaStamp | null;
+  /** TM-2258: opens "Corregir fondo"; left out where Caja offers no correction. */
+  onFixFloat?: () => void;
 }) {
   const name = staffNames.get(shift.opened_by) ?? null;
-  const float = formatCentavos(standingFloat(shift));
+  // TM-2258 ("fondo-corregir"): the correction that stands, with the float as opened and who
+  const fix = standingCorrection(shift);
+  const standing = formatCentavos(standingFloat(shift));
+  const float =
+    fix === null
+      ? standing
+      : T.floatFixed(standing, formatCentavos(shift.opening_float), staffNames.get(fix.by) ?? null);
   const manager = maySeeDrawerCash(permissions, false);
   let text: string;
   if (day !== null && (day.calendarDays > 0 || day.daysBehind > 0)) {
@@ -62,10 +71,40 @@ export function OpenedLine({
         ? T.openedAt(at)
         : T.openedBy(name, at);
   }
+  const link = (label: string) =>
+    onFixFloat === undefined ? null : (
+      <button
+        type="button"
+        className="btn btn-ghost"
+        data-testid="cash-float-fix"
+        onClick={onFixFloat}
+      >
+        {label}
+      </button>
+    );
+  if (manager) {
+    return (
+      <p className="cash-sub" data-testid="cash-opened">
+        {text}
+        {onFixFloat !== undefined && ' '}
+        {link(T.floatFix)}
+      </p>
+    );
+  }
+  // A cashier's count stays blind (#1666): no amount, only that it was corrected and who allowed it
+  const allowedBy = fix === null ? null : (fix.authorized_by ?? fix.by);
   return (
-    <p className="cash-sub" data-testid="cash-opened">
-      {text}
-    </p>
+    <>
+      <p className="cash-sub" data-testid="cash-opened">
+        {text}
+      </p>
+      {allowedBy !== null && (
+        <p className="cash-sub" data-testid="cash-float-fixed">
+          {T.floatFixedBlind(staffNames.get(allowedBy) ?? null)}
+        </p>
+      )}
+      {link(T.floatFixBlind)}
+    </>
   );
 }
 

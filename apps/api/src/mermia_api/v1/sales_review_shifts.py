@@ -132,6 +132,8 @@ def clear(
     decision = body.shift
     if decision is None:
         raise shift_needed()
+    # TODO: #2268 picking a corrected float (a correction's, not the opening's) should ask a reason
+
     if sales_rules.needs_own_check(who.role):
         # The clearance's own lock, taken first, as for an order: no push changes the hold or
         # who took part between this check and the clearance (busy: 503).

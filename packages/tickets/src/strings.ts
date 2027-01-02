@@ -380,6 +380,11 @@ export const paper = {
     },
     drawer: 'EFECTIVO EN CAJA',
     openingFloat: 'Fondo inicial',
+    // TM-2258 ("fondo-corregir", proposed wording): under "Fondo inicial" when a correction
+    // stands. The paper prints the arrow as "->" (`@tamal/escpos` FALLBACKS: no printer code
+    // page has one).
+    floatCorrected: (from: string, to: string, who: string, reason: string) =>
+      `Fondo corregido: ${from} → ${to} · ${who} · ${reason}`,
     expected: 'Efectivo esperado',
     counted: 'Efectivo contado',
     over: 'Sobrante',

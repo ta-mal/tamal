@@ -86,6 +86,18 @@
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nshift_recount\n00000000-0000-0000-0000-000000002329\n1796155260123\n00000000-0000-0000-0000-000000002711\n150001\nRmFsdMOzIGNvbnRhciB1biBiaWxsZXRl",
     "proof": "C2e5KKMBFujKRE1f/7MVxUbe22qWpZsXxBqLsaJuS4g="
    },
+   "float_correction_authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b59",
+    "device_id": "00000000-0000-0000-0000-000000001f41",
+    "shift_id": "00000000-0000-0000-0000-000000002329",
+    "correction_id": "00000000-0000-0000-0000-000000002af9",
+    "by": "00000000-0000-0000-0000-000000002711",
+    "opening_float": 0,
+    "reason": "Error de captura",
+    "at": "2026-12-01T14:01:00.123000-06:00",
+    "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nshift_float_correction\n00000000-0000-0000-0000-000000002329\n1796155260123\n00000000-0000-0000-0000-000000002af9\n00000000-0000-0000-0000-000000002711\n0\nRXJyb3IgZGUgY2FwdHVyYQ==",
+    "proof": "yWtL6SfRoZ1JiW/ciEsGn1rbTjfOhfWDh90dNOrbRGs="
+   },
    "cash_movement_authorizations": [
     {
      "staff_id": "00000000-0000-0000-0000-000000001b59",
@@ -310,6 +322,18 @@
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nshift_recount\n00000000-0000-0000-0000-00000000232a\n1796155320246\n00000000-0000-0000-0000-000000002712\n150002\nQ29udMOpCm90cmEgdmV6OiA1MCAlIPCfp74=",
     "proof": "auknCMa7hfvBYkQtQK3WSY9cz+D/Nv+cVrRpO1uA3vc="
    },
+   "float_correction_authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b5a",
+    "device_id": "00000000-0000-0000-0000-000000001f42",
+    "shift_id": "00000000-0000-0000-0000-00000000232a",
+    "correction_id": "00000000-0000-0000-0000-000000002afa",
+    "by": "00000000-0000-0000-0000-000000002712",
+    "opening_float": 50000,
+    "reason": "Faltó\nun cero: 50 % 🧾",
+    "at": "2026-12-01T14:02:00.246000-06:00",
+    "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nshift_float_correction\n00000000-0000-0000-0000-00000000232a\n1796155320246\n00000000-0000-0000-0000-000000002afa\n00000000-0000-0000-0000-000000002712\n50000\nRmFsdMOzCnVuIGNlcm86IDUwICUg8J+nvg==",
+    "proof": "HAZQKSs+mPEIILZJX5mZWgOg+f6VVDIPrhyWpB0LIAU="
+   },
    "cash_movement_authorizations": [
     {
      "staff_id": "00000000-0000-0000-0000-000000001b5a",
@@ -533,6 +557,18 @@
     "at": "2026-12-01T14:03:00.369000-06:00",
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nshift_recount\n00000000-0000-0000-0000-00000000232b\n1796155380369\n00000000-0000-0000-0000-000000002713\n150003\nUmV2aXNpw7Nu",
     "proof": "54bcEQIm5orJo3ysbd7GeQafJrs/Wx1bFNIQP6Z2crs="
+   },
+   "float_correction_authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b5b",
+    "device_id": "00000000-0000-0000-0000-000000001f43",
+    "shift_id": "00000000-0000-0000-0000-00000000232b",
+    "correction_id": "00000000-0000-0000-0000-000000002afb",
+    "by": "00000000-0000-0000-0000-000000002713",
+    "opening_float": 100000,
+    "reason": "Otro",
+    "at": "2026-12-01T14:03:00.369000-06:00",
+    "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nshift_float_correction\n00000000-0000-0000-0000-00000000232b\n1796155380369\n00000000-0000-0000-0000-000000002afb\n00000000-0000-0000-0000-000000002713\n100000\nT3Rybw==",
+    "proof": "WskbIj8IujVW8EKITt1ivkQ7pXZrhM7iwdn0r0MQ9xY="
    },
    "cash_movement_authorizations": [
     {

@@ -345,7 +345,8 @@ export type SyncFlag =
   | 'tip_paid_self'
   | 'hand_over_unverified'
   | 'sold_out_sent'
-  | 'held_on_closed_bill';
+  | 'held_on_closed_bill'
+  | 'float_corrected';
 export type CashMovementKind =
   'cash_in' | 'cash_out' | 'withdrawal' | 'correction' | 'write_off' | 'tip_payout';
 /**
@@ -871,6 +872,37 @@ export interface ShiftClose {
 }
 
 /**
+ * TM-2258 (ERMO, 2027-01-01, "fondo-corregir"; contract 03 section 5.1): a person fixed a
+ * mistyped opening float on Caja ("Corregir" beside "Fondo inicial"). Written by the tablet,
+ * pushed inside its shift; append-only, added by id and never rewritten (the server keeps the
+ * first it stored of an id, its flags too). The shift's own `opening_float` stays as opened: the
+ * corte prints both ("Fondo corregido: $50.00 → $500.00") and sums from the one that stands
+ * (`tamal_pos_core.standing_float`).
+ */
+export interface FloatCorrection {
+  /** When it was corrected, by the device's clock. */
+  at: string;
+  /** The proof that `authorized_by` typed their PIN for this correction (`tamal_contracts.pin.float_correction_authorization_message`: the shift, this id, `by`, `opening_float` and `reason`, at `at`, on the device that pushes it). */
+  authorization_proof?: string | null;
+  /** The manager who allowed it with their PIN (someone with `pos.reopen`), when `by` may not correct a float alone. Null: `by` is a manager. */
+  authorized_by?: string | null;
+  /** The staff member who typed it. */
+  by: string;
+  /** Set by the server when it first stores the correction; ignored on push. `permission_missing`: neither `by` alone nor `authorized_by` may correct a float; `identity_unverified`: no PIN session of `by` on the pushing device, or a proof that does not check; `clock_skew`: `at` is before the shift's `opened_at` less twice the clock skew tolerance (unless the opening itself is dated past the server's clock), or after the server's clock plus the tolerance; `shift_closed`: the server already held a close for the shift when the correction first arrived, whatever its `at`, or it came with the first close and that close's `at` is before `opened_at` or after the server's clock plus the tolerance (the server, never the device's clock alone, decides whether it came after the count). A flagged correction is kept as the record of the attempt and never stands. A manager named with no proof, or a proof with no manager, is stored and flagged the same way, never refused. Read from the document, not stored here: a correction dated after the kept close's `at` never stands either, nor any while the kept close is dated before `opened_at` (the count was signed; the office clears such a float), and the shift is flagged `shift_closed` while it holds one. */
+  flags?: SyncFlag[];
+  /** Made on the device. */
+  id: string;
+  /** The right opening float, in centavos (0 is a float: an empty drawer). */
+  opening_float: Centavos;
+  /**
+   * Why, as typed or picked ("Error de captura").
+   * @maxLength 500
+   * @pattern \S
+   */
+  reason: string;
+}
+
+/**
  * What opened a shift: the fields of `Shift` that are fixed at creation.
  */
 export interface ShiftOpening {
@@ -923,6 +955,11 @@ export interface Shift {
   close?: ShiftClose | null;
   device_id: string;
   flags?: SyncFlag[];
+  /**
+   * TM-2258: each correction of the opening float a person made on Caja, added by id and never rewritten. The float that stands is a resolution's, else the latest correction with no flags (by `at`, then id), else `opening_float`, which stays as opened. Empty: never corrected, or a tablet from before TM-2258.
+   * @maxItems 20
+   */
+  float_corrections?: FloatCorrection[];
   id: string;
   location_id: string;
   opened_at: string;
@@ -4679,6 +4716,10 @@ export interface ShiftReport {
   dish_refunds?: Centavos;
   /** opening float + cash payments (amount + tip) + cash in - cash out - withdrawals + corrections. */
   expected_cash: Centavos;
+  /** TM-2258: with `float_correction`, the shift's opening float as opened (`Shift.opening_float`). Null exactly when `float_correction` is. */
+  float_corrected_from?: Centavos | null;
+  /** TM-2258: the correction the float that stands comes from (no resolution, the latest correction with no flags). The corte prints "Fondo corregido: $<float_corrected_from> → $<opening_float> · <by> · <reason>". Null: none stands. */
+  float_correction?: FloatCorrection | null;
   /**
    * Since v0.79.0 (#1250, proposed): the cash payments in this shift's money (the ones `by_method` counts) taken by a person other than the one who opened the shift, on a device other than the one that opened it (a waiter's cash at the table), one line per person by `staff_id`, with their name in `staff_names`. Already in `by_method` and `expected_cash`. At most 50, the biggest `amount` + `tips`, then the lowest `staff_id`; `hand_ins_omitted` counts the rest.
    * @maxItems 50
@@ -4720,7 +4761,7 @@ export interface ShiftReport {
   open_orders_count?: number;
   /** Since v0.205.0 (#1822): the `due` of every such order, listed or not: what is still to charge. In no sum of the money. */
   open_orders_due?: Centavos;
-  /** The float that stands (since v0.8): the resolution's, else the shift's. While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has every one a device sent. */
+  /** The float that stands (since v0.8): the resolution's, else the shift's. While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has every one a device sent. Since TM-2258 a correction that stands comes before the shift's own (`Shift.float_corrections`). */
   opening_float: Centavos;
   orders_cancelled: number;
   orders_closed: number;

@@ -984,6 +984,11 @@ class SyncFlag(StrEnum):
     # first: "Enviar y cobrar" or "Quitar y cobrar"). Stored as pushed, never refused; worked out
     # from the document on every push and holds nothing: a manager looks.
     held_on_closed_bill = "held_on_closed_bill"
+    # TM-2258 (ERMO, 2027-01-01, "fondo-corregir"): on a shift whose opening float a person
+    # corrected (`Shift.float_corrections`, one that stands: no flags of its own). The first
+    # float and the correction are both kept; the corte sums from the corrected one and prints
+    # the change. Worked out from the document on every push; it holds nothing: a manager looks.
+    float_corrected = "float_corrected"
 
 
 class OrderChangedAt(Model):
@@ -1347,6 +1352,60 @@ devices is bounded by the devices paired at the location. A replaced value still
 `sync_conflict` when it arrived; sent again, it is new again."""
 
 
+FLOAT_CORRECTIONS_MAX: Final = 20
+"""TM-2258: `Shift.float_corrections` holds at most this many. A tablet offers no "Corregir"
+once a shift has this many, so only a modified tablet sends more (refused `invalid`, like any
+document past a limit). When the ones the server holds and a push's new ones together pass it,
+the held ones stay, the new ones that do not fit are dropped, and the shift is flagged
+`permission_missing`."""
+
+
+class FloatCorrection(Model):
+    """TM-2258 (ERMO, 2027-01-01, "fondo-corregir"; contract 03 section 5.1): a person fixed a
+    mistyped opening float on Caja ("Corregir" beside "Fondo inicial"). Written by the tablet,
+    pushed inside its shift; append-only, added by id and never rewritten (the server keeps the
+    first it stored of an id, its flags too). The shift's own `opening_float` stays as opened: the
+    corte prints both ("Fondo corregido: $50.00 → $500.00") and sums from the one that stands
+    (`tamal_pos_core.standing_float`)."""
+
+    id: UUID = Field(description="Made on the device.")
+    at: AwareDatetime = Field(description="When it was corrected, by the device's clock.")
+    by: UUID = Field(description="The staff member who typed it.")
+    opening_float: NonNegativeCents = Field(
+        description="The right opening float, in centavos (0 is a float: an empty drawer)."
+    )
+    reason: Note = Field(description='Why, as typed or picked ("Error de captura").')
+    authorized_by: UUID | None = Field(
+        default=None,
+        description="The manager who allowed it with their PIN (someone with `pos.reopen`), "
+        "when `by` may not correct a float alone. Null: `by` is a manager.",
+    )
+    authorization_proof: Proof | None = Field(
+        default=None,
+        description="The proof that `authorized_by` typed their PIN for this correction "
+        "(`tamal_contracts.pin.float_correction_authorization_message`: the shift, this id, "
+        "`by`, `opening_float` and `reason`, at `at`, on the device that pushes it).",
+    )
+    flags: list[SyncFlag] = Field(
+        default=[],
+        description="Set by the server when it first stores the correction; ignored on push. "
+        "`permission_missing`: neither `by` alone nor `authorized_by` may correct a float; "
+        "`identity_unverified`: no PIN session of `by` on the pushing device, or a proof that "
+        "does not check; `clock_skew`: `at` is before the shift's `opened_at` less twice the "
+        "clock skew tolerance (unless the opening itself is dated past the server's clock), or "
+        "after the server's clock plus the tolerance; `shift_closed`: the server already held a "
+        "close for the shift when the correction first arrived, whatever its `at`, or it came "
+        "with the first close and that close's `at` is before `opened_at` or after the server's "
+        "clock plus the tolerance (the server, never the device's clock alone, decides whether "
+        "it came after the count). A flagged correction is kept as the record of the attempt and "
+        "never stands. A manager named with no proof, or a proof with no manager, is stored and "
+        "flagged the same way, never refused. Read from the document, not stored here: a "
+        "correction dated after the kept close's `at` never stands either, nor any while the "
+        "kept close is dated before `opened_at` (the count was signed; the office clears such a "
+        "float), and the shift is flagged `shift_closed` while it holds one.",
+    )
+
+
 class Shift(Model):
     """One cashier's drawer from opening to count ('corte de caja')."""
 
@@ -1379,11 +1438,26 @@ class Shift(Model):
         default=None,
         description="How a person cleared its `sync_conflict`. Set by the server; ignored on push.",
     )
+    float_corrections: list[FloatCorrection] = Field(
+        default=[],
+        max_length=FLOAT_CORRECTIONS_MAX,
+        description="TM-2258: each correction of the opening float a person made on Caja, "
+        "added by id and never rewritten. The float that stands is a resolution's, else the "
+        "latest correction with no flags (by `at`, then id), else `opening_float`, which stays "
+        "as opened. Empty: never corrected, or a tablet from before TM-2258.",
+    )
 
     @model_validator(mode="after")
     def _closed_has_close(self) -> Self:
         if (self.status is ShiftStatus.closed) != (self.close is not None):
             raise ValueError("a closed shift carries `close`, an open one does not")
+        return self
+
+    @model_validator(mode="after")
+    def _corrections_once(self) -> Self:
+        ids = [c.id for c in self.float_corrections]
+        if len(ids) != len(set(ids)):
+            raise ValueError("a float correction is listed once")
         return self
 
 
@@ -2272,7 +2346,19 @@ class ShiftReport(Model):
     opening_float: NonNegativeCents = Field(
         description="The float that stands (since v0.8): the resolution's, else the shift's. "
         "While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has "
-        "every one a device sent."
+        "every one a device sent. Since TM-2258 a correction that stands comes before the "
+        "shift's own (`Shift.float_corrections`)."
+    )
+    float_correction: FloatCorrection | None = Field(
+        default=None,
+        description="TM-2258: the correction the float that stands comes from (no resolution, "
+        'the latest correction with no flags). The corte prints "Fondo corregido: '
+        '$<float_corrected_from> → $<opening_float> · <by> · <reason>". Null: none stands.',
+    )
+    float_corrected_from: NonNegativeCents | None = Field(
+        default=None,
+        description="TM-2258: with `float_correction`, the shift's opening float as opened "
+        "(`Shift.opening_float`). Null exactly when `float_correction` is.",
     )
     expected_cash: Cents = Field(
         description="opening float + cash payments (amount + tip) + cash in - cash out "

@@ -1166,6 +1166,23 @@ abrir caja · $85.00" with "Lo cuenta el corte de Beto, no el de esta caja." for
 tablet charged into another register's drawer before its own opened. The pay sheet's inline
 opening is in 6.1. Entry in `docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
 
+Note, decided (#2258 "fondo-corregir", ERMO 2027-01-01, waiter loop r151, design addition): a
+mistyped opening float (`50` for `500`) is fixed on Caja, never with a fake "Entrada de efectivo".
+Who may reopen (`pos.reopen`) gets a **Corregir** link beside "Fondo inicial $50.00 · abrió Beto
+06:05 a. m."; one tap opens **Corregir fondo**: **Fondo de caja** (focused, empty), a reason row
+with **Error de captura** picked first (and **Otro** with a short text), **Guardar** (3 taps after
+Caja for a manager: Corregir, type, Guardar). The line then reads "Fondo inicial $500.00 (antes
+$50.00, corrigió Beto)". Someone without `pos.reopen` keeps the blind count: a quiet **Corregir
+fondo** under the opening line, the same sheet plus the manager's PIN, and after it only "Fondo
+corregido" with the manager's name, no amount. It is no cash movement: the ledger lists nothing
+new. The corte (screen and paper) prints "Fondo inicial" as the corrected float and under it
+"Fondo corregido: $50.00 → $500.00 · Beto · Error de captura" (proposed wording), and its Sobra or
+Falta is counted from the corrected float. The server keeps both floats, flags the shift
+(`float_corrected`) and enforces who may correct: a correction nobody with `pos.reopen` made or
+allowed with a PIN is stored, flagged and never counts (contract 5.1, `Shift.float_corrections`).
+On the opening form, an empty **Fondo de caja** reads "Escribe el fondo (puede ser $0)" (proposed
+wording): $0 is a float. Entry in `docs/decisions/entries/pos-sync/TM-2258.md`.
+
 ### 6.3 Refund a dish of a closed bill (addition)
 
 Addition, proposed (#1679 "devolver-platillo", 2026-12-26, waiter loop r23, design addition, ERMO

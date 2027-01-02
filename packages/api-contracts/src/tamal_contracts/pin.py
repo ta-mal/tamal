@@ -146,6 +146,11 @@ def authorization_message(
         raise ValueError(
             "a recount proof signs its count and reason: use recount_authorization_message"
         )
+    if subject == FLOAT_CORRECTION_SUBJECT:
+        raise ValueError(
+            "a float correction proof signs its amount and reason: "
+            "use float_correction_authorization_message"
+        )
     parts = (
         "tamal/pin-authorization/v1",
         staff_id,
@@ -423,6 +428,42 @@ def recount_authorization_message(
         by,
         counted_cash,
         b64(_LONE_SURROGATE.sub("�", reason).encode("utf-8")),
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+FLOAT_CORRECTION_SUBJECT = "shift_float_correction"
+
+
+def float_correction_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    shift_id: UUID,
+    at: dt.datetime,
+    *,
+    correction_id: UUID,
+    by: UUID,
+    opening_float: int,
+    reason: str,
+) -> bytes:
+    """TM-2258 (ERMO, 2027-01-01, "fondo-corregir"): what the proof of a manager's allowing a
+    correction of a shift's opening float signs (`FloatCorrection.authorized_by`): this person
+    allowed `by` to set this shift's float to `opening_float` (whole centavos), in the correction
+    `correction_id`, for this reason (as the base64 of its UTF-8, so no character of it passes
+    for a line feed), on the device that wrote it, at the correction's `at`. So a proof made for a
+    recount, a cash movement, another amount, reason, person, correction or shift never passes
+    for it."""
+    parts = (
+        "tamal/pin-authorization/v2",
+        staff_id,
+        device_id,
+        FLOAT_CORRECTION_SUBJECT,
+        shift_id,
+        instant_ms(at),
+        correction_id,
+        by,
+        opening_float,
+        b64(_LONE_SURROGATE.sub("\ufffd", reason).encode("utf-8")),
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

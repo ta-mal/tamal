@@ -42,6 +42,7 @@ import {
   revertedReceivedHere,
   saleShiftId,
   shiftsById,
+  standingCorrection,
   standingCount,
   standingFloat,
   tableCashOf,
@@ -159,6 +160,12 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   for (const m of movements) if (m.from_staff_id != null) people.add(m.from_staff_id);
   if (shift.close != null) people.add(shift.close.by);
   for (const who of recountPeople(shift)) people.add(who); // #175: who counted again, who allowed it
+  // TM-2258: the correction the float that stands comes from, who made it and who allowed it
+  const floatFix = standingCorrection(shift);
+  if (floatFix !== null) {
+    people.add(floatFix.by);
+    if (floatFix.authorized_by != null) people.add(floatFix.authorized_by);
+  }
   const hands = handIns(
     payments,
     // #1511: with the receipts of other open shifts that name this one (`isCrossReceipt`)
@@ -303,6 +310,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     safe_drops: drops,
     safe_drops_over: safeDropsOver(drops, expected),
     opening_float: standingFloat(shift),
+    float_correction: floatFix,
+    float_corrected_from: floatFix === null ? null : shift.opening_float,
     expected_cash: expected,
     counted_cash: count,
     difference: count === null ? null : cappedSum([count, negateCentavos(expected)]),
