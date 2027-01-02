@@ -77,7 +77,9 @@ const ticketOf = (page: Page, dish: string) =>
   page.getByTestId('cocina-ticket').filter({ hasText: dish });
 
 async function station(page: Page, name: 'Cocina' | 'Barra'): Promise<void> {
-  const chip = page.locator('.cocina-stations').getByRole('button', { name, exact: true });
+  const chip = page
+    .locator('.cocina-stations')
+    .getByRole('button', { name: new RegExp(`^${name}( \\d+)?$`) });
   await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
 }
