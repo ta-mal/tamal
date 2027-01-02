@@ -287,6 +287,12 @@ class LineChangedAt(Model):
         default=None,
         description="Since v0.166.0 (#1714): clock of `held`. Set it too when releasing the hold.",
     )
+    seat: AwareDatetime | None = Field(
+        default=None,
+        description="Since TM-2295 (proposed): clock of `seat`, a dish moved to another seat "
+        "(sent or not). Set it too when moving a dish off every seat. A move that also moves "
+        "the dish's check sets `check` with it.",
+    )
 
 
 class LineAllergy(Model):
@@ -365,7 +371,16 @@ class OrderLine(Model):
         "Set once with the line and fixed like the note. Absent or null: none marked (an older "
         "device cannot mark one; its note may still say it).",
     )
-    seat: Count | None = None
+    seat: Count | None = Field(
+        default=None,
+        description="The guest's seat at the table (1 up); null: no seat, the dish is the "
+        "table's. Since TM-2295 (proposed) it can change, sent or not, with its own clock "
+        "`changed_at.seat`: the later move wins. It charges nothing by itself and never "
+        "reaches the kitchen again. In a split by dish or by seat, a move a device made "
+        "without seeing a payment of the order is applied like any other, and when it changes "
+        "which checks bill the dish the order is flagged `totals_mismatch` (best effort; "
+        "contract section 5.3 rule 5).",
+    )
     check_id: UUID
     share_check_ids: list[UUID] = Field(
         default=[],

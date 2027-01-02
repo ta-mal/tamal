@@ -155,7 +155,13 @@ def moved_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
     tablet whose clock runs fast never flags an honest split, and a split clock sent far ahead
     hides nothing. A move is later than the split by construction and counts as soon as it is
     later than the cobro. Both clocks are tablets' own: a move stamped before the cobro (a clock
-    running behind, or one that lies) is not seen here (#1748)."""
+    running behind, or one that lies) is not seen here (#1748).
+
+    TM-2295 (security round 1): in a split by seat a dish moves with its seat (`changed_at.seat`,
+    which only a seat move sets), so a dish whose seat clock is later than a payment standing on a
+    check it is now on, while that check owes, is flagged the same way (`_seated_onto_paid`)."""
+    if order.split_mode is SplitMode.by_seat:
+        return _seated_onto_paid(order, tolerance)
     if order.split_mode is not SplitMode.by_item:
         return False
     # TODO: #2021 also flag a dish whose check clock is later than a cobro on a check paid in
@@ -177,4 +183,32 @@ def moved_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
                     continue
                 if not by_split or (split is not None and split - at > tolerance):
                     return True
+    return False
+
+
+def _seated_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
+    """TM-2295: in a split by seat, a counting dish whose seat clock is later than a payment that
+    stands on a check it is on (its check and shares; with no seat and no share, every check of
+    the split, money rule 10) by more than `tolerance` (the merge's clock skew: a tablet whose
+    clock runs fast never flags an honest move that came first), while that check still owes. A
+    tablet never moves a dish onto or off a charged check (`seatMove.ts`), so either it broke that
+    rule or it had not seen the cobro (`seat_moves` flags that race too). Read from the merged
+    document."""
+    # TODO: #2021 also flag a dish a tablet holding the cobro seated off a check paid in part,
+    # including a seatless dish given a seat so a later carried void skips the PIN (the merged
+    # document alone no longer shows where it was; security review TM-2295 rounds 2 and 3).
+    owing = {c.id for c in order.checks if c.totals.due > 0}
+    in_split = {c.id for c in order.checks if c.in_split}
+    for line in order.lines:
+        moved = line.changed_at.seat
+        if moved is None or not counts(line):
+            continue
+        checks = {line.check_id, *line.share_check_ids}
+        if line.seat is None and not line.share_check_ids:
+            checks |= in_split
+        if any(
+            x.reversal is None and x.check_id in checks & owing and moved - x.created_at > tolerance
+            for x in order.payments
+        ):
+            return True
     return False

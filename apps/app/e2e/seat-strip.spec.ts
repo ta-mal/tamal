@@ -234,7 +234,8 @@ test('one tap on a seat, then each dish is one tap and goes to that seat', async
       await strip(page).getByRole('button', { name: 'Toda la mesa, sin asiento' }).click();
       await tapDish(face);
       await expect(lines).toHaveCount(4);
-      await expect(lines.nth(3)).not.toContainText('Asiento');
+      // The line names no seat (its body; the selected line's seat row says "Asiento", TM-2295).
+      await expect(lines.nth(3).locator('.pos-tline-main')).not.toContainText('Asiento');
     } finally {
       await setSeats(page, url, false);
     }

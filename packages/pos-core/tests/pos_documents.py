@@ -241,6 +241,7 @@ _LINE_CLOCK = {
     "share_check_ids": "check",
     "discount": "discount",
     "held": "hold",  # #1714
+    "seat": "seat",  # TM-2295
 }
 
 

@@ -199,6 +199,24 @@ def test_a_carry_onto_a_copy_with_no_seat_in_a_split_by_seat_with_another_check_
     assert MISSING in flags[A]
 
 
+def test_a_carry_that_seats_a_shared_copy_in_the_same_push_is_held() -> None:
+    """TM-2295 (security round 1): a seat can change now. The copy had no seat as the server held
+    it, so every check of the split by seat shared it and the other check's payment paid part of
+    it; a push that moves it to seat 1 (its seat clock later) while it carries the void is still
+    held."""
+    held = _folded(**BY_SEAT, payments=OTHER_PAID)
+    pushed = _seated(_carry(held), 1)
+    seated = [
+        x.model_copy(update={"changed_at": p.LineChangedAt(seat=at(CARRY - 1))})
+        if x.id == V1_A.id
+        else x
+        for x in pushed[0].lines
+    ]
+    pushed[0] = pushed[0].model_copy(update={"lines": seated, "payments": OTHER_PAID})
+    flags, _ = push(pushed, held)
+    assert MISSING in flags[A]
+
+
 def test_a_carry_onto_a_seated_copy_with_only_another_seats_check_paid_is_carried() -> None:
     """A seated dish belongs to its own check alone: another seat's payment holds nothing."""
     held = _seated(_folded(**BY_SEAT, payments=OTHER_PAID), 1)

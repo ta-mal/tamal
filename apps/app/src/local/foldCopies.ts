@@ -107,6 +107,8 @@ export function racedTakeOffs(
   // no seat in a split by seat) is on a paid check when any check took a payment, as on the
   // server (`paid_carries.py` `on_paid_checks`).
   // #1618 (proposed): a dish some checks share is on each of them (`on_paid_checks` too).
+  // TODO: TM-2295 also count a copy that had no seat as the server last held it (the server does,
+  // `paid_carries.py`), so a copy seated and carried in one push reads held here too.
   const onPaid = (copy: OrderLine): boolean =>
     paid.has(copy.check_id) ||
     (copy.share_check_ids ?? []).some((check) => paid.has(check)) ||

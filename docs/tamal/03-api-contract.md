@@ -1739,7 +1739,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.166.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. Since TM-2184 (proposed): a line whose discount was ever written (it has one, or a clock) that charges the same as the line its `replaces_line_id` names (same `menu_item_id`, `qty` and gross) takes that line's `discount` and its clock when that clock is later, so a removal or a new discount on an old version reaches a carried one (section 5.7). |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount`, `hold` (`held`, since v0.166.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13) and `seat` (`seat`, since TM-2295: a dish moved to another seat, sent or not; a move that also moves its check sets `check` to the same instant; at equal clocks `seat` and `check` come from one version; a move made without seeing a cobro on the dish's checks is applied like any and flagged `totals_mismatch`, best effort: section 5.3 rule 5). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. Since TM-2184 (proposed): a line whose discount was ever written (it has one, or a clock) that charges the same as the line its `replaces_line_id` names (same `menu_item_id`, `qty` and gross) takes that line's `discount` and its clock when that clock is later, so a removal or a new discount on an old version reaches a carried one (section 5.7). |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -2758,6 +2758,43 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    payment standing, shared: `share_check_ids` = those checks in id order, `check_id` the first
    of them by `seq`, `changed_at.check` its creation time, when there are two or more; with fewer
    it goes on the picked check as before.
+   A fourth exception (TM-2295, blind loop r159, proposed, recommended default) **a dish moved to
+   another seat**, sent or not: the device writes the line's `seat` with a new `changed_at.seat`
+   (no PIN, no new line, nothing for the kitchen: not `sent_at`, the round, `void` nor any
+   amount). With no split or an equal one that is all. In a split by dish or by seat the dish
+   also goes on the check that holds the new seat's dishes, when one check does (`check_id` = it,
+   `share_check_ids` emptied, `changed_at.check` = the same instant as `changed_at.seat`, a clock
+   past both old clocks); in a split by seat a seat no check holds is refused. A move never
+   splits again, renumbers checks nor touches `changed_at.split`. Refused on the device when a
+   payment stands on the dish's `check_id`, on any of its `share_check_ids` (in a split by seat a
+   dish with no seat and no share is on every check of the split) or on the new seat's check
+   (the tablet's `seatMove.ts`). The server merges the seat as any changeable fact, fact by
+   fact, and never refuses one, so any order of arrival ends the same document; at equal clocks
+   `seat` and `check` are settled by one key (`seat`, `check_id`, `share_check_ids` as text), so
+   one version gives both. When the pushed clock of either `seat` or `check` is a future clock
+   that cannot be placed (section 5.1, TM-2153), the stored `seat`, `check_id` and
+   `share_check_ids` stand together with both clocks, even a `check` change whose own clock was
+   fine, so a dish never sits on one seat billed to another's check; such a dish stays where the
+   server had it until a later push of the order carries a clock that can be placed; the order
+   is flagged `clock_skew` only when that push's `sent_at` or `updated_at` is off (section 5.2),
+   not for the held clock alone, as for every fact TM-2153 holds (accepted, proposed, skeptic
+   rounds 6 and 7). A move a tablet made without seeing a cobro (offline, or the two
+   crossed) is applied like any other, and the order is flagged `totals_mismatch` for a person
+   (`tamal_pos_core.seat_moves`) when the server sees the race: when either version is split by
+   dish or by seat, the stored and the pushed line differ in `seat`, one version holds a payment
+   the other does not (and not the reverse; reversed or not) on a check that bills the dish in
+   either version (its `check_id` or `share_check_ids`, or in a split by seat, for a dish with no
+   seat and no share, every check of that version's split), and the merged line is billed elsewhere than in the paying version (another `check_id` or
+   `share_check_ids`, or in a split by seat a dish with no seat spread over every check or no
+   longer). The flag is best effort: a race the server sees only through a copy it already
+   merged may go unflagged, so, like `sold_out_sent`, it can differ by order of arrival while the
+   money never does. Accepted (proposed, skeptic round 4): the server does not undo such a move,
+   because whether a tablet had seen a cobro is known only from what each version holds and the
+   stored copy holds every device's payments, so undoing by comparing two versions ends
+   differently by order of arrival; undoing it exactly needs each move to carry the payments it
+   had seen and each payment the dishes it charged (a later contract change). In a split by seat, a dish
+   whose `changed_at.seat` is later than a payment standing on a check it is now on, while that
+   check owes, is flagged `sync_conflict` as in a split by dish (`active_check.moved_onto_paid`).
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the
