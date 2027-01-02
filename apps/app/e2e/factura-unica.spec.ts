@@ -128,6 +128,8 @@ test.describe('one factura per check (TM-2325)', () => {
       await cuentaHere(betoPage);
       await expect(cuenta(betoPage).getByTestId('factura-asked')).toHaveText('Factura pedida');
       await expect(cuenta(betoPage).getByTestId('factura-ask')).toHaveCount(0);
+      // only the quieter "Pedir de nuevo", should the data need taking again
+      await expect(cuenta(betoPage).getByTestId('factura-ask-again')).toBeVisible();
       expect(await betoPage.content()).not.toContain(RFC);
 
       // A tablet that was offline asks for the same check too: its request arrives late.

@@ -2,11 +2,13 @@
 
 1. A tablet's bare `factura_requested` event (`data` `{check_id}`) is stored like any event (the
    enum value of the migration), so the pull brings it to every tablet.
-2. Caja's pending list shows one row per check: the earliest request's data wins, the others are
-   `repeat_ids`, one with other data sets `data_differs`, and done on the row marks the check's
-   other pending requests done, each with its own audit row. Fake RFCs only.
+2. Caja's pending list shows one row per check: the earliest request's data wins, its repeats
+   with the same data are `repeat_ids` and done on the row marks them done, each with its own
+   audit row; one with other data sets `data_differs` and stays pending (the check's row once
+   the first is done). Fake RFCs only.
 """
 
+import base64
 import datetime as dt
 from uuid import UUID, uuid4
 
@@ -101,17 +103,26 @@ def test_four_asks_for_one_check_are_one_row_and_one_done_closes_them_all(pins: 
     assert sorted(i["id"] for i in finished) == sorted(str(x) for x in (first, *others, late))
 
 
-def test_other_data_rides_along_and_a_repeat_of_one_made_is_not_pending(pins: Pins) -> None:
+def test_other_data_is_never_closed_unseen_and_a_repeat_of_one_made_is_not_pending(
+    pins: Pins,
+) -> None:
     order, check = an_order(pins)
     waiter = pins.rig.person("waiter")
     s = pins.session()
     token = pins.staff_token(s)
     first = _ask(pins, order, check, waiter, 0)
     other = _ask(pins, order, check, waiter, 5, rfc=OTHER_RFC)
+    same = _ask(pins, order, check, waiter, 6)
     [lead] = _items(pins, token)
-    assert (lead.id, lead.repeat_ids, lead.data_differs) == (first, [other], True)
+    assert (lead.id, lead.repeat_ids, lead.data_differs) == (first, [same], True)
     assert lead.rfc != OTHER_RFC  # the earliest's data wins
-    assert done(pins, first, s).status_code == 200
+    marked = done(pins, first, s)
+    assert marked.status_code == 200 and marked.json()["repeat_ids"] == [str(same)]
+    [lead] = _items(pins, token)  # the other data is the check's row now
+    assert (lead.id, lead.repeat_ids, lead.data_differs) == (other, [], True)
+    held = row(pins, other)
+    assert held is not None and held[4] is None and _audits(pins, other) == 0  # still pending
+    assert done(pins, other, s).status_code == 200
     assert _items(pins, token) == []
     _ask(pins, order, check, waiter, 20)  # an offline tablet's, same data, after it was made
     assert _items(pins, token) == []
@@ -132,3 +143,7 @@ def test_the_pending_rows_page_by_their_check(pins: Pins) -> None:
     assert [i["id"] for i in page["items"]] == [str(a)] and page["next_cursor"]
     rest = listed(pins, token, limit="1", cursor=page["next_cursor"]).json()
     assert [i["id"] for i in rest["items"]] == [str(b)] and rest["next_cursor"] is None
+    # a cursor whose time has no zone is a bad cursor (422), never a 500
+    naive = base64.urlsafe_b64encode(f"2027-01-01T10:00:00|{a}".encode()).decode().rstrip("=")
+    bad = listed(pins, token, cursor=naive)
+    assert bad.status_code == 422, bad.text

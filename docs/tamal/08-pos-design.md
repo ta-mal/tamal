@@ -576,7 +576,8 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   XAXX010101000 is taken with a hint ("Es el RFC genérico de público en general: la factura no le
   sirve para deducir."). It saves on the tablet, offline too, and goes up after the sales. The
   button then reads **Factura pedida** for that check, on every tablet after one sync (TM-2325,
-  "factura-unica", proposed: a bare fact on the order, no personal data): the RFC and the email are
+  "factura-unica", proposed: a bare fact on the order, no personal data), with a quieter **Pedir de
+  nuevo** under it should the guest's data need taking again: the RFC and the email are
   never shown again on a screen a waiter can open later, and the tablet forgets them once the
   server has them.
   1 tap, about 25 characters, 1 tap **Guardar**: 2 taps where it was paper.
@@ -585,7 +586,8 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   "Mesa T1 · A-0012 · $369.75", the RFC, the email and what else the guest gave, "Pidió Ana ·
   14:05", "RFC por revisar" when the server found it malformed, one row per check (TM-2325: the
   first request's data; "Pedida 2 veces" when it was asked again, "Datos distintos, revisa" when
-  another ask gave other data; **Hecha** closes them all), and **Hecha** (1 tap: the row
+  another ask gave other data; **Hecha** closes the repeats with the row's data, and the other
+  data is the check's row after), and **Hecha** (1 tap: the row
   leaves). It is read from the server with the manager's PIN session and never kept on the tablet;
   offline it says "No se pudo leer la lista. Revisa la conexión." A cashier, a waiter or support
   never sees the line. A QR on the ticket for the guest to invoice on their own is v1.1.

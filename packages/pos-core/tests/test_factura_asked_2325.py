@@ -164,12 +164,18 @@ def test_the_same_data_typed_differently_is_the_same_and_a_missing_name_is_no_di
     assert row.lead.id == first.id and row.data_differs is False
 
 
-def test_a_later_ask_with_other_data_rides_along_and_says_the_data_differs() -> None:
-    first, other = _ask(1, 0), _ask(2, 5, rfc=OTHER_RFC)
-    [row] = fold_requests([other, first])
-    assert row.lead.id == first.id
-    assert [a.id for a in row.repeats] == [other.id]
-    assert row.data_differs is True
+def test_a_later_ask_with_other_data_says_the_data_differs_and_is_never_closed_unseen() -> None:
+    first, other, again = _ask(1, 0), _ask(2, 5, rfc=OTHER_RFC), _ask(5, 7)
+    for arrival in itertools.permutations([other, first, again]):
+        [row] = fold_requests(arrival)
+        assert row.lead.id == first.id
+        assert [a.id for a in row.repeats] == [again.id]  # the same data only
+        assert row.data_differs is True
+    # Hecha on the row closes it and its repeat; the other data is the check's row then.
+    done_first = replace(first, done=True)
+    done_again = replace(again, done=True)
+    [row] = fold_requests([done_first, other, done_again])
+    assert row.lead.id == other.id and row.repeats == () and row.data_differs is True
     other_name = _ask(3, 6, name="Otra SA")
     named = _ask(4, 0, name="Tacos SA")
     [row] = fold_requests([other_name, named])

@@ -255,11 +255,23 @@ export function FacturaButton({
 }) {
   const tail = of === undefined ? '' : ` · ${of}`;
   if (asked) {
+    // TM-2325: "Factura pedida" may come from another tablet whose request never reached the
+    // server; "Pedir de nuevo" takes the data again (a repeat folds into the same row in Caja).
     return (
-      <p className="pos-factura-asked" data-testid="factura-asked">
-        {F.asked}
-        {tail}
-      </p>
+      <>
+        <p className="pos-factura-asked" data-testid="factura-asked">
+          {F.asked}
+          {tail}
+        </p>
+        <button
+          type="button"
+          className="btn btn-ghost btn-pos pos-factura-again"
+          data-testid="factura-ask-again"
+          onClick={onOpen}
+        >
+          {F.askAgain}
+        </button>
+      </>
     );
   }
   return (

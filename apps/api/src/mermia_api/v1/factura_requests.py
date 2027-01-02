@@ -47,7 +47,7 @@ from tamal_contracts.factura import (
 )
 from tamal_contracts.permissions import Permission as P
 from tamal_pos_core.availability import kitchen_mark_in_window
-from tamal_pos_core.factura import FacturaAsk, fold_requests
+from tamal_pos_core.factura import FacturaAsk, fold_requests, same_data
 from tamal_pos_core.identity import session_is_proven
 
 from .core import perm
@@ -80,6 +80,11 @@ office_router = APIRouter(tags=[TAG])
 
 _COLUMNS = """f.id, f.location_id, f.order_id, f.check_id, f.rfc, f.email, f.name, f.postal_code,
   f.tax_regime, f.requested_at, f.requested_by, f.flags, f.done_at, f.done_by"""
+_MAX_ALONG = 200
+"""TM-2325: the most repeats one "Hecha" marks with the row (a flood is rate-limited per device)."""
+_MAX_FOLDED = 5000
+"""TM-2325: the most requests one pending list reads to fold, oldest first (a bound on a flood;
+a restaurant's pending facturas are a handful a day)."""
 
 
 def _text(value: str | None) -> str | None:
@@ -251,7 +256,10 @@ def _after(cursor: str | None) -> tuple[dt.datetime, UUID]:
     try:
         text = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
         at, _, key = text.partition("|")
-        return dt.datetime.fromisoformat(at), UUID(key)
+        when = dt.datetime.fromisoformat(at)
+        if when.tzinfo is None:  # TM-2325: the pending page compares it in Python
+            raise ValueError("cursor time without a zone")
+        return when, UUID(key)
     except (binascii.Error, ValueError):
         raise _bad_cursor() from None
 
@@ -311,7 +319,8 @@ def _pending_page(
     """TM-2325: every request of each check that has one pending (read AS THE CALLER, so
     row-level security decides; all of a check's requests share its location), folded into one
     row per check, then paged by the row's request. Pending requests are few (a manager clears
-    them in Caja), so the whole set is read and folded here."""
+    them in Caja), so the set is read and folded here, oldest first up to `_MAX_FOLDED`."""
+    # TODO: #2336 close (or leave out in SQL) a repeat of a factura already made, not read it here.
     rows = s.conn.execute(
         f"""with open as (
               select distinct p.tenant_id, p.location_id, p.order_id, p.check_id
@@ -319,8 +328,9 @@ def _pending_page(
               where (%(loc)s::uuid is null or p.location_id = %(loc)s) and p.done_at is null)
             select {_COLUMNS} from public.pos_factura_request f
             join open o on o.tenant_id = f.tenant_id and o.order_id = f.order_id
-              and o.location_id = f.location_id and o.check_id is not distinct from f.check_id""",
-        {"loc": location_id},
+              and o.location_id = f.location_id and o.check_id is not distinct from f.check_id
+            order by f.requested_at, f.id limit %(most)s""",
+        {"loc": location_id, "most": _MAX_FOLDED},
     ).fetchall()
     by_id = {r[0]: r for r in rows}
     after = (at, str(key))
@@ -411,24 +421,39 @@ def mark_factura_request_done(
 def _mark_check_done(
     conn: Any, tenant_id: UUID, device_id: UUID, id: UUID, staff_id: UUID
 ) -> list[UUID]:
-    """TM-2325: Caja showed the pending requests of one check as one row, so the call that marks
-    the row also marks the check's other pending ones (each with its own audit row, by the same
-    database function and checks). Only when this call marked the row: a repeat of the call,
-    or one for a row already done, marks nothing more. Oldest first."""
-    others = conn.execute(
-        """select o.id from public.pos_factura_request r
-           join public.pos_factura_request o on o.tenant_id = r.tenant_id
-             and o.location_id = r.location_id and o.order_id = r.order_id
-             and o.check_id is not distinct from r.check_id
-           where r.tenant_id = %s and r.id = %s and o.id <> r.id and o.done_at is null
-           order by o.requested_at, o.id""",
+    """TM-2325: Caja showed a check's pending requests with the same data as one row, so the
+    call that marks the row also marks those (each with its own audit row, by the same database
+    function and checks). One with other data stays pending: nobody saw it, it is the check's
+    row now. Only when this call marked the row: a repeat of the call, or one for a row already
+    done, marks nothing more. Oldest first, at most `_MAX_ALONG` (a flood of repeats is
+    rate-limited per device; any left over match a done one, so they are not listed)."""
+    # TODO: #2336 lock the check's rows oldest first, so two managers' "Hecha" never deadlock.
+    [marked] = conn.execute(
+        f"select {_COLUMNS} from public.pos_factura_request f where f.tenant_id = %s and f.id = %s",
         (tenant_id, id),
     ).fetchall()
-    for (other,) in others:
+    lead = _ask_of(marked)
+    others = conn.execute(
+        f"""select {_COLUMNS} from public.pos_factura_request f
+            where f.tenant_id = %(tenant)s and f.location_id = %(loc)s
+              and f.order_id = %(order)s and f.check_id is not distinct from %(check)s
+              and f.id <> %(id)s and f.done_at is null
+            order by f.requested_at, f.id limit %(most)s""",
+        {
+            "tenant": tenant_id,
+            "loc": lead.location_id,
+            "order": lead.order_id,
+            "check": lead.check_id,
+            "id": id,
+            "most": _MAX_ALONG,
+        },
+    ).fetchall()
+    along = [r[0] for r in others if same_data(lead, _ask_of(r))]
+    for other in along:
         conn.execute(
             "select app.set_factura_request_done(%s, %s, %s)", (device_id, other, staff_id)
         )
-    return [other for (other,) in others]
+    return along
 
 
 device_router.add_api_route(

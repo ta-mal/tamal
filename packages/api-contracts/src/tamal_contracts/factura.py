@@ -155,15 +155,17 @@ class FacturaRequest(Model):
     repeat_ids: list[UUID] = Field(
         default_factory=list,
         description='Since TM-2325 (proposed, "factura-unica"): in the `pending` list, the other '
-        "pending requests of the same check (same order and `check_id`), oldest first: the list "
-        "shows one row per check, the earliest request, whose data wins. Marking this row done "
-        "marks them done too. From `done`: the ones this call marked done with it. Empty in the "
-        "`done` list, which shows each request marked done as stored.",
+        "pending requests of the same check (same order and `check_id`) with this row's data, "
+        "oldest first: the list shows one row per check, the earliest request, whose data wins. "
+        "Marking this row done marks them done too; a request of the check with other data is "
+        "not here and stays pending. From `done`: the ones this call marked done with it. Empty "
+        "in the `done` list, which shows each request marked done as stored.",
     )
     data_differs: bool = Field(
         default=False,
         description="Since TM-2325: in the `pending` list, some other request of this check "
         "(pending or already done) gave other data: another RFC or email, or another name, "
-        'postal code or regime where both gave one. Caja says "Datos distintos, revisa". A '
-        "request with the same data as one of its check already done is not pending.",
+        'postal code or regime where both gave one. Caja says "Datos distintos, revisa"; a '
+        "pending one with other data is the check's row once this one is done. A request with "
+        "the same data as one of its check already done is not pending.",
     )

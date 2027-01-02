@@ -9,10 +9,12 @@ a check is one request, whatever tablet asked and however many times.
 2. Caja lists each check once. The requests (with the personal data) still have their own route
    and table, each stored by its own id and never refused; `fold_requests` groups the pending
    ones by check (location, order, `check_id`): the earliest (`requested_at`, then id) is the row
-   and its data wins, the others ride along and are marked done with it. A request whose data
-   differs from the row's (another RFC or email, or another name, postal code or regime where
-   both gave one) makes the row say "Datos distintos, revisa". A request with the same data as
-   one of its check already marked done is not pending: that factura was made.
+   and its data wins; the repeats with the same data ride along and are marked done with it. A
+   request whose data differs from the row's (another RFC or email, or another name, postal code
+   or regime where both gave one) makes the row say "Datos distintos, revisa"; it is never
+   closed with the row (nobody saw its data), so once the row is done it is the check's row. A
+   request with the same data as one of its check already marked done is not pending: that
+   factura was made.
 
 Pure functions: the mock and the real API read the same rules. The rules never log, print or
 raise with the data they compare.
@@ -36,6 +38,7 @@ def factura_asked_at(order: Order) -> dict[UUID | None, dt.datetime]:
     """Each check of `order` a factura was asked for (None: the whole order) and when: the
     earliest `factura_requested` event that names it. An event whose `data.check_id` is neither
     null, left out nor an id in canonical form asks for nothing (it is kept, as every event)."""
+    # TODO: #2336 flag a `factura_requested` event whose data holds more than `check_id`.
     asked: dict[UUID | None, dt.datetime] = {}
     for event in order.events:
         if event.kind is not OrderEventKind.factura_requested:
@@ -80,7 +83,8 @@ class FacturaRow:
 
     lead: FacturaAsk
     repeats: tuple[FacturaAsk, ...]
-    """The other pending requests of the check, oldest first: marked done with the row."""
+    """The check's other pending requests with the row's own data (`same_data`), oldest first:
+    marked done with the row. A pending request with other data is not one of them."""
     data_differs: bool
     """Some request of the check (pending, or already done) has data that is not the row's."""
 
@@ -134,7 +138,9 @@ def fold_requests(asks: Iterable[FacturaAsk]) -> list[FacturaRow]:
         rows.append(
             FacturaRow(
                 lead=lead,
-                repeats=tuple(pending[1:]),
+                # only a repeat of the row's own data closes with it: a request with other data
+                # is never closed unseen, it is the check's row once this one is done
+                repeats=tuple(a for a in pending[1:] if same_data(lead, a)),
                 data_differs=any(not same_data(lead, other) for other in members),
             )
         )

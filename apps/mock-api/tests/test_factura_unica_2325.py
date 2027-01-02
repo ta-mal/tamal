@@ -3,9 +3,10 @@
 1. A tablet's bare `factura_requested` event (no RFC, no email) is stored like any event and
    reaches every tablet in the pull, so a second tablet reads "Factura pedida".
 2. Caja's "Facturas pendientes" lists each check once: the earliest request is the row (its data
-   wins), the others ride along in `repeat_ids`, a later one with other data says
-   `data_differs`, and "Hecha" on the row marks every pending request of the check done. A
-   repeat of a factura already made, with the same data, is not pending. Fake RFCs only.
+   wins), its repeats with the same data ride along in `repeat_ids` and "Hecha" on the row marks
+   them done too; a later one with other data says `data_differs` and stays pending, the check's
+   row once the first is done. A repeat of a factura already made, with the same data, is not
+   pending. Fake RFCs only.
 """
 
 import datetime as dt
@@ -140,13 +141,19 @@ def test_four_asks_for_one_check_are_one_row_and_one_hecha_closes_them_all() -> 
     assert len(mine) == 4 and all(r["repeat_ids"] == [] for r in mine)  # each as stored
 
 
-def test_a_later_ask_with_other_data_says_the_data_differs_and_the_first_wins() -> None:
+def test_a_later_ask_with_other_data_says_the_data_differs_and_is_never_closed_unseen() -> None:
     order_id, check = str(uuid4()), str(uuid4())
     first = _ask(order_id, check, 0)
     other = _ask(order_id, check, 4, rfc=OTHER_RFC)
+    same = _ask(order_id, check, 6)
     [row] = _mine(order_id)
-    assert (row.id, row.repeat_ids, row.data_differs) == (first, [other], True)
+    assert (row.id, row.repeat_ids, row.data_differs) == (first, [same], True)
     assert row.rfc == "TACO900101AB1"  # the earliest's data
+    device, session, _ = _session(demo.MARISOL)
+    answer = _done(first, device, session)
+    assert FacturaRequest.model_validate(answer.json()).repeat_ids == [same]
+    [row] = _mine(order_id)  # the other data is the check's row now, never closed unseen
+    assert (row.id, row.repeat_ids, row.data_differs, row.rfc) == (other, [], True, OTHER_RFC)
 
 
 def test_a_repeat_of_a_factura_already_made_is_not_pending_other_data_is() -> None:
