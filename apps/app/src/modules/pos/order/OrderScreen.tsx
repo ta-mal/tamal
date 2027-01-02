@@ -1543,6 +1543,10 @@ export function OrderScreen({
             payment={changingMethod}
             authority={pos.authority}
             names={voidInfo.names}
+            onReopen={() => {
+              setChangingMethod(null);
+              setReopening(true);
+            }}
             onClose={() => {
               setChangingMethod(null);
             }}

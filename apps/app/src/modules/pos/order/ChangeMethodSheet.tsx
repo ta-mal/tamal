@@ -2,6 +2,7 @@ import type { CashMovement, Order, Payment } from '@tamal/api-client';
 import { chargedOf } from '@tamal/money';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { CHANGE_TO, cashBackFrom } from '../../../local/changeMethod';
+import { drawerBlockOf, drawerDeciding, useTakenShift } from '../../../local/changeMethodDrawer';
 import { allStandingMovements } from '../../../local/crossHandIns';
 import type { ChangeMethodCommandInput } from '../../../local/orderStore';
 import type { TakenMethod } from '../../../local/paymentDocs';
@@ -15,6 +16,7 @@ import { clock, formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 import { usePosContext } from '../PosContext';
+import { ChangeMethodBlocked } from './ChangeMethodBlocked';
 import { paymentLabel } from './PaymentsStrip';
 import { useManagerPin } from './useManagerPin';
 import { useTipPaidOut } from './useTipPaidOut';
@@ -27,6 +29,8 @@ interface Props {
   names: Readonly<Record<string, string>>;
   /** Saves the change; rejects with what the person is told. The PIN is already spent by then. */
   onConfirm: (input: ChangeMethodCommandInput) => Promise<void>;
+  /** TM-2340: where this tablet is not the payment's drawer, "Reabrir cuenta" starts here. */
+  onReopen?: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -79,7 +83,15 @@ function usePaymentDrawer(deviceId: string | null): string | null | undefined {
  * key) and one manager's PIN, which saves it; then what to do with the money, and "Listo". The
  * bill stays closed. The PIN alone says who when every manager's PIN has one length (#1216).
  */
-export function ChangeMethodSheet({ order, payment, authority, names, onConfirm, onClose }: Props) {
+export function ChangeMethodSheet({
+  order,
+  payment,
+  authority,
+  names,
+  onConfirm,
+  onReopen,
+  onClose,
+}: Props) {
   const choices = CHANGE_TO.filter((m) => m !== payment.method);
   const [method, setMethod] = useState<TakenMethod | null>(null);
   const [reference, setReference] = useState('');
@@ -89,14 +101,11 @@ export function ChangeMethodSheet({ order, payment, authority, names, onConfirm,
   const pos = usePosContext();
   // the drawer that took the money gives it back: changed only there, while its shift is open
   const drawer = usePaymentDrawer(pos?.deviceId ?? null);
-  const elsewhere =
-    drawer === undefined
-      ? null
-      : drawer === null
-        ? S.pos.errors.no_open_shift_change
-        : drawer !== payment.shift_id
-          ? S.pos.errors.other_drawer
-          : null;
+  // TM-2340: decided before any method chip is shown
+  const taken = useTakenShift(payment.shift_id);
+  const blocked = drawerBlockOf(drawer, payment.shift_id, taken);
+  const deciding = drawerDeciding(drawer, payment.shift_id, taken);
+  const elsewhere = blocked;
   const mode = approverMode(authority.managers);
   const referenceOk = method === 'transfer' ? referenceFor('transfer', reference) !== null : true;
   const cardOk =
@@ -106,7 +115,7 @@ export function ChangeMethodSheet({ order, payment, authority, names, onConfirm,
     referenceOk &&
     cardOk &&
     tipPaidOut === null &&
-    drawer !== undefined &&
+    !deciding &&
     elsewhere === null;
 
   const confirm = useCallback(
@@ -150,6 +159,25 @@ export function ChangeMethodSheet({ order, payment, authority, names, onConfirm,
     );
   }
 
+  if (blocked !== null) {
+    return (
+      <ChangeMethodBlocked
+        block={blocked}
+        title={T.title(order.folio, what)}
+        onReopen={onReopen}
+        onClose={onClose}
+      />
+    );
+  }
+  if (deciding) {
+    // reading where the payment was taken: nothing to pick yet
+    return (
+      <Sheet onClose={onClose} title={T.title(order.folio, what)} subtitle={T.subtitle}>
+        {null}
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet onClose={onClose} title={T.title(order.folio, what)} subtitle={T.subtitle}>
       <div className="pos-item-form pos-void">
@@ -159,11 +187,6 @@ export function ChangeMethodSheet({ order, payment, authority, names, onConfirm,
           </p>
         ) : (
           <>
-            {elsewhere !== null && (
-              <p className="pos-ticket-error" role="alert" data-testid="change-other-drawer">
-                <span>{elsewhere}</span>
-              </p>
-            )}
             {tipPaidOut !== null && (
               <p className="pos-ticket-error" role="alert" data-testid="change-tip-paid-out">
                 <span>

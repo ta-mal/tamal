@@ -2437,6 +2437,16 @@ export const S = {
       pick: (what: string) => `${what}: ver acciones`,
       title: (folio: string, what: string) => `Cambiar forma de pago de ${what} en ${folio}`,
       subtitle: 'Un gerente lo autoriza con su PIN. La cuenta sigue cerrada.',
+      // DECISION (proposed, recommended default, TM-2340, blind loop r174): on a tablet that is
+      // not the drawer that took the payment the sheet says so at once, before any method, with
+      // "Reabrir cuenta" and "Cerrar": "Se cobró en la caja de Beto. Cámbialo desde esa caja."
+      blockedSubtitle: 'Desde esta caja no se puede cambiar.',
+      takenIn: (cashier: string | null) =>
+        cashier === null
+          ? 'Se cobró en otra caja. Cámbialo desde esa caja.'
+          : `Se cobró en la caja de ${cashier}. Cámbialo desde esa caja.`,
+      shiftClosed: 'El turno de esa caja ya cerró.',
+      close: 'Cerrar',
       to: 'Nueva forma de pago',
       cardReference: 'Últimos 4 dígitos de la tarjeta (opcional)',
       transferReference: 'Clave de rastreo de la transferencia',

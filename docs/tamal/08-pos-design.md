@@ -1398,6 +1398,15 @@ payout already paid, or one another register's drawer or a closed shift took (th
 took the money gives it back; each said in words above the pad, which stays off; Reabrir cuenta
 stays). No drawer figure (6.2). Entry in `docs/decisions/pos-sync.md`.
 
+Note, proposed (TM-2340 "cambiar-pago-caja", 2027-01-02, blind loop r174, recommended default):
+the drawer rule above stays, but the sheet decides it before it shows any method chip. On a
+tablet that is not the drawer that took the payment, the sheet opens with one message and two
+buttons and nothing else: "Se cobró en la caja de Beto. Cámbialo desde esa caja." (the caja by
+its cashier, as the corte and the pay sheet name it; "otra caja" when the cashier is unknown), or
+"El turno de esa caja ya cerró." when that shift is closed, then **Reabrir cuenta** (the existing
+flow, its PINs unchanged) and **Cerrar**. No chips and no PIN pad to wait on. On the drawer's own
+tablet the sheet is as before. Entry `docs/decisions/entries/pos-sync/TM-2340.md`.
+
 ## 7. Layout per device
 
 | Device | Size | Who | Layout |
