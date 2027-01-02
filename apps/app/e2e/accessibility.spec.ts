@@ -8,6 +8,8 @@ import {
   SIZES,
   openPlace,
 } from './shell-helpers';
+import { enter, floorDrawn, lockTablet, pairByLink } from './helpers';
+import { addWaiter, giveUp, ownTeam } from './team';
 
 /**
  * Automated accessibility checks (axe-core) of every kind of screen the shell has, at the four
@@ -114,6 +116,39 @@ for (const size of SIZE_NAMES) {
     }
   });
 }
+
+/**
+ * The manager's strip of waiter chips holds a waiter who signed in and has no table ("Pepe · 0",
+ * faded, TM-1948). Which waiters that is depends on what other specs left on the shared demo team,
+ * so the check above met it only now and then (main CI run 53271774887: contrast of the chip's
+ * text at tabletPortrait). This one makes the waiter itself, in its own team.
+ */
+test('the manager strip with a waiter who holds no table has no accessibility violation', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize(SIZES.tabletPortrait);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const scope = await ownTeam(context);
+  let pepe: string | null = null;
+  try {
+    pepe = await addWaiter(page, scope, 'Pepe', '5555');
+    await pairByLink(page);
+    await enter(page, 'Pepe', '5555');
+    await floorDrawn(page);
+    await lockTablet(page);
+    await enter(page, 'Marisol', '1111');
+    await floorDrawn(page);
+    const idle = page
+      .getByRole('group', { name: 'Esperas por mesero' })
+      .getByTestId('waiter-chip')
+      .filter({ hasText: /^Pepe · 0/ });
+    await expect(idle).toHaveClass(/is-idle/);
+    await expectNoViolations(page, 'the manager strip with an idle waiter, tabletPortrait');
+  } finally {
+    if (pepe !== null) await giveUp(page, scope, pepe);
+  }
+});
 
 test('the sheet of more places has no accessibility violation', async ({ page }) => {
   await page.setViewportSize(SIZES.phone);
