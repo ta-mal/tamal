@@ -8,6 +8,8 @@ import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
 import { openRequest } from '../modules/pos/openRequest';
 import { ReadyLine, useReadyNotice } from '../modules/pos/ReadyNotice';
 import type { ReadyTable } from '../modules/pos/floor/readyNotice';
+import { ReceivedLine, useReceivedNotice } from '../modules/pos/ReceivedNotice';
+import type { ReceivedTable } from '../modules/pos/floor/receivedTable';
 import { useWaitersCollect, withWaiterCollect } from '../modules/pos/waiterCollect';
 import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabletErp';
 import { ClockRefused, measuredClockGap, PinAgain, type StaffTokens } from '../pin/pinSession';
@@ -214,6 +216,18 @@ export function HomeScreen({
     ready.dismiss(tables);
     if (floorKey !== undefined && current?.key !== floorKey) go(floorKey);
   };
+  // TM-2337: a table another waiter handed over to her: a notice until tapped, a line on its tile.
+  const received = useReceivedNotice(person.id, floorKey !== undefined);
+  const seeReceived = (tables: readonly ReceivedTable[]) => {
+    const [only] = tables;
+    openRequest.ask(
+      tables.length === 1 && only !== undefined
+        ? { orderId: only.orderId, tableId: only.tableId, tableLabel: only.label }
+        : 'floor',
+    );
+    received.dismiss(tables);
+    if (floorKey !== undefined && current?.key !== floorKey) go(floorKey);
+  };
   // What every order the POS writes records: this person, on this tablet.
   // The server's word once it answered; until then what the snapshot gave this person. Keyed by
   // its content: the check repeats every minute and a same list must not rebuild the context
@@ -346,6 +360,7 @@ export function HomeScreen({
       <ExitHint />
       <ClockNote offsetMs={note?.offsetMs ?? null} refused={note?.refused ?? true} />
       <ReadyLine tables={ready.shown} onSee={seeReady} />
+      <ReceivedLine tables={received.shown} onSee={seeReceived} />
       {current === null ? (
         // Nothing of the POS for this person: the rest needs the server's answer first.
         <EmptyNote

@@ -814,6 +814,16 @@ From Mesas, long press (or **⋯**) on the table:
   The rail's **Mesas** while an order is open goes back to Mesas as "Volver a las mesas" does
   (round 45 nit). Entry in `docs/decisions/pos-sync.md`.
 
+- **The receiver is told** (design addition, TM-2337, blind loop r173, proposed, recommended
+  default "mesa-recibida"; not in the approved design, ERMO to accept or reject): when a table
+  becomes a signed-in waiter's because another waiter handed it over, his tablet shows a notice on
+  any screen that stays until tapped, "Ana te pasó la Mesa 5" (" · 1 sin enviar" when a dish came
+  unsent; "Ana te pasó 3 mesas" after "Pasar todas"), with the chime and vibration of a Listo
+  (same switch in Mi turno). The tile reads "te la pasó Ana" until he opens it; tapping the notice
+  opens the table (0 taps added for the receiver). No notice for a table he took himself, for
+  tables already his at sign-in or after a resync, or for a hand-over older than 30 minutes when
+  first seen. First name only. Entry in `docs/decisions/entries/pos-sync/TM-2337.md`.
+
 - **A joined table stays occupied** (design addition, #1830, waiter loop r52, proposed,
   recommended default "mesa-unida"; not in the approved design, ERMO to accept or reject): after
   a join, the table whose bill went away is not "Libre". Its tile is the occupied style with the

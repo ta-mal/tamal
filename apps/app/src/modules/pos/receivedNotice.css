@@ -1,0 +1,36 @@
+/* TM-2337: "Ana te pasó la Mesa 5", one quiet line over any screen that stays until it is tapped.
+   It sits under the "Mesa 4 lista" line (which has the top edge), is never a modal, and the tap on
+   it opens the table. */
+.pos-received-notice {
+  position: fixed;
+  inset: 62px auto auto 50%;
+  transform: translateX(-50%);
+  z-index: 54;
+  display: block;
+  max-inline-size: min(460px, calc(100vw - 24px));
+  min-block-size: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--warning-line);
+  border-radius: 99px;
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A phone's header is too narrow to share: the line sits under the header's strip. */
+@media (max-width: 599px) {
+  .pos-received-notice {
+    inset: calc(56px + env(safe-area-inset-top)) 12px auto 12px;
+    transform: none;
+    max-inline-size: none;
+  }
+}
+.pos-table-received {
+  display: block;
+  font-weight: 700;
+  color: var(--warning-foreground);
+}

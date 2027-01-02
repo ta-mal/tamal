@@ -574,7 +574,20 @@ export const S = {
       seeTables: 'Ver mesas',
       /** The switch in Mi turno, saved on the tablet. */
       switchLabel: 'Avisar con sonido y vibración',
-      switchHint: 'Suena y vibra cuando la cocina o la barra marca un platillo tuyo como listo.',
+      switchHint:
+        'Suena y vibra cuando la cocina o la barra marca un platillo tuyo como listo, o cuando otro mesero te pasa una mesa.',
+    },
+    // DECISION (proposed, recommended default, blind loop r173, TM-2337, adds to 08 section 5.7): a
+    // table another waiter handed over to her is told on any screen until she taps it, and her
+    // tile says who until she opens it.
+    receivedNotice: {
+      one: (from: string | null, table: string) =>
+        from === null ? `Te pasaron la Mesa ${table}` : `${from} te pasó la Mesa ${table}`,
+      many: (from: string | null, count: number) =>
+        from === null
+          ? `Te pasaron ${String(count)} mesas`
+          : `${from} te pasó ${String(count)} mesas`,
+      tile: (from: string | null) => (from === null ? 'te la pasaron' : `te la pasó ${from}`),
     },
     // DECISION (proposed, 2026-12-25, #1541): a table's tile clock counts the food's wait.
     kitchen: {
