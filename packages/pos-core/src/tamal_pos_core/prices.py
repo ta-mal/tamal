@@ -239,17 +239,6 @@ def wrong_kind(line: OrderLine, prices: MenuPrices) -> bool:
     return line.kind is not None and known is not None and line.kind is not known
 
 
-def copied_wrong_kind(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
-    """TM-2277, security review round 1: a table merge's copies skip the menu's price check
-    (#481, a price is of its day), but a kind is of no day: a new copy whose kind is not its
-    menu item's is held too."""
-    prices = ctx.menu_prices
-    if prices is None:
-        return False
-    seen = {line.id for line in stored.lines} if stored is not None else set()
-    return any(line.id not in seen and wrong_kind(line, prices) for line in merged.lines)
-
-
 def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
     """Whether a line of `merged` the server had not received before (`stored` is what it had)
     is off the menu. False when the caller passes no menu prices. A table merge's copies are
@@ -287,6 +276,7 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
             and had.price_approval == line.price_approval
             and had.price == line.price
         )
+        # TODO: #2288 on the #517 re-check, check a held line's kind against its kind when rung.
         if (had is None or unchecked) and _off_menu(
             line, days, prices, price_approved(line, ctx, proven=proven)
         ):

@@ -96,12 +96,7 @@ from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_capped
 from tamal_pos_core.pickup import with_pickup_due
-from tamal_pos_core.prices import (
-    copied_wrong_kind,
-    days_checked,
-    rung_off_menu,
-    with_verified_approvals,
-)
+from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.qr import made_by_a_device
 from tamal_pos_core.recount_pin import (
     RecountApproval,
@@ -801,8 +796,6 @@ def merge_order(
         flags.add(SyncFlag.price_changed)
     elif copies and rung_off_menu(stored, merged, ctx):
         backed_by = frozenset(source.id for source in merged_in)
-    if copies and copied_wrong_kind(stored, merged, ctx):  # TM-2277: a kind is of no day
-        flags.add(SyncFlag.price_changed)
     # #1626 (proposed): a dish sent while the location held it agotado; a join's copies were
     # sent with the line they copy, which is checked on its own order.
     if ctx.sold_out is not None and sold_out_sent(
