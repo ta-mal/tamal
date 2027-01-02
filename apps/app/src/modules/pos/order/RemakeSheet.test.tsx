@@ -44,6 +44,22 @@ describe('the remake sheet (#1597)', () => {
   it('sends with no change at all, and keeps the reason chosen', () => {
     expect(remakeInput('  ', 'cliente')).toEqual({ note: null, reasonCode: 'cliente' });
   });
+
+  // #1831: Rehacer never changes the price; a change of extras goes to "Cambiar extras".
+  it('points to "Cambiar extras" when the dish has extras to change', () => {
+    const markup = renderToStaticMarkup(
+      <RemakeSheet
+        line={{ id: 'l1', name: 'Alambre de res' } as OrderLine}
+        quickNotes={[]}
+        onConfirm={() => Promise.resolve()}
+        onClose={() => undefined}
+        onChangeExtras={() => undefined}
+      />,
+    );
+    expect(markup).toContain('¿Quitó o agregó un extra? Usa Cambiar extras: el precio sí cambia.');
+    expect(markup).toContain('>Cambiar extras</button>');
+    expect(html()).not.toContain('Cambiar extras');
+  });
 });
 
 // #1725 (proposed, recommended default "combo-por-estacion"): a combo whose drink goes to Barra.

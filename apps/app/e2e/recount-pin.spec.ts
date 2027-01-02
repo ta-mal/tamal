@@ -99,17 +99,6 @@ test.describe('a recount after the result needs a manager PIN (#175)', () => {
     await again.getByRole('button', { name: 'Guardar el nuevo conteo' }).click();
     await expect(page.getByTestId('result-counted')).toHaveText('$1,000.00');
   });
-
-  test('a manager who closed her own shift needs another manager; with none here her count stays', async ({
-    page,
-  }) => {
-    test.setTimeout(90_000);
-    await closeShort(page, 'Marisol', '1111');
-    await page.getByRole('button', { name: 'Volver a contar el cajón' }).click();
-    const again = page.getByRole('dialog', { name: 'Contar el cajón otra vez' });
-    await expect(again.getByTestId('cash-no-approvers')).toHaveText(
-      'Ningún otro gerente con PIN puede autorizarlo desde esta tablet. Tu primer conteo queda guardado; pide a un gerente que revise el turno.',
-    );
-    await expect(again.getByRole('button', { name: 'Guardar el nuevo conteo' })).toHaveCount(0);
-  });
+  // TM-2264: a manager who closed her own shift with no other manager with a PIN here saves her
+  // recount with her own PIN: `recount-alone.spec.ts`, in a scope of its own.
 });
