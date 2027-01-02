@@ -266,6 +266,8 @@ class PosState:
             received_at=received_at,
             device_id=device_id,
             proof_keys=proof_keys,
+            # TM-2264: who has a PIN here; in the mock every member's key opens, so the keys say
+            pin_holders=frozenset(proof_keys) if isinstance(proof_keys, dict) else None,
             menu_prices=self.menu_prices() if check_prices else None,
             # TM-2129: a dish made in the menu editor is on the catalog, as on the real API: its
             # lines are checked against its price, never held `unknown_menu_item`

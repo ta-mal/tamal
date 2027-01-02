@@ -25,7 +25,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.corte_voids import counted_voids
 from tamal_pos_core.remakes import remade_line
-from tamal_pos_core.voided_qty import voided_gross, voided_qty
+from tamal_pos_core.voided_qty import change_of, voided_gross, voided_qty
 
 
 def void_items(orders: Iterable[Order], known: Iterable[Order] = ()) -> list[VoidItem]:
@@ -36,7 +36,8 @@ def void_items(orders: Iterable[Order], known: Iterable[Order] = ()) -> list[Voi
         gone = line.void
         if gone is None:  # counted_voids keeps voided lines only
             continue
-        taken = voided_qty(order.lines, line)
+        # #1831: a change of extras that lowered the price takes no unit: the dish stays, whole
+        taken = line.qty if change_of(order.lines, line) else voided_qty(order.lines, line)
         # TODO: #1692 mark a void whose manager proof the merge flagged, not only its name
         rows.append(
             VoidItem(
