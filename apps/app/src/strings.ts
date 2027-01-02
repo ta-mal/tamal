@@ -953,6 +953,10 @@ export const S = {
       // DECISION (proposed, 2026-12-21, #1284): the arrow at the right of the tabs when some
       // are cut off.
       moreCategories: 'Ver más categorías',
+      // DECISION (proposed, recommended default, 2026-12-29, TM-2211): a mirror arrow on the left,
+      // and a "Todas" chip at the end of a scrolling row that opens a sheet of every category.
+      earlierCategories: 'Ver categorías anteriores',
+      allCategories: 'Todas',
       topSellers: 'Lo más pedido',
       results: (n: number) => (n === 1 ? '1 resultado' : `${n} resultados`),
       // DECISION (proposed, recommended default (waiter loop r112), 2026-12-29, TM-2090): the

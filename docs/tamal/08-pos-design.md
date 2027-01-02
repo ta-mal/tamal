@@ -432,6 +432,16 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   that has sold today (a new dish, tonight's special) goes in the last places of the tab's 12, before
   the tail of the ranked dishes (at most 3 such dishes; after all of them when fewer than 12
   minus the number of new dishes are ranked), and sold-out dishes sort last and are left out of the tab's count.
+  **A big menu (TM-2211, proposed, recommended default, waiter loop r144; the 1024 x 768 rule
+  below also proposed, recommended default, 2027-01-01):** a tablet shows every
+  tab, wrapped into a second row when they do not fit in one, so any category is 1 tap; a menu
+  that needs more than two rows, and every phone, gets one row that scrolls: an arrow at each
+  end with more behind it ("Ver categorías anteriores", "Ver más categorías"), a fade at that
+  edge, the chosen tab kept whole in view, and **Todas** as the last chip, which opens a sheet
+  with every category as a 48 px button (a tap jumps there and closes it). A window 800 px tall
+  or less (a 1024 x 768 tablet) has no height for a second row of tabs without costing the menu
+  its two whole rows of dishes (ERMO 2026-12-20), so it takes the scrolling row with **Todas**
+  (2 taps to any category) from the first tab that does not fit; a taller tablet wraps.
 
 ### 5.3 Send to the kitchen (rows 9, 10)
 
