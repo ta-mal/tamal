@@ -17,6 +17,7 @@ import { PriceApproval } from './PriceApproval';
 import { normalizeNote, toggleNote } from './noteParts';
 import { NoteField, spillId, type TableNoteLink, useCloseGuard } from './NoteField';
 import { quickPartOf, withoutCounted } from './unitNote';
+import { QuantityPad } from './QuantityPad';
 import { QuickForm } from './QuickSheet';
 import {
   type GroupRule,
@@ -198,6 +199,8 @@ function ItemForm({
   const [count, setCount] = useState(() =>
     editing === undefined || byWeight ? 1 : (wholeQty(editing.line.qty) ?? 1),
   );
+  // TM-2344: the number pad of "Cantidad".
+  const [padOpen, setPadOpen] = useState(false);
   // What is typed stays text until it is checked: a weight in kilos, a price in pesos.
   const [weightText, setWeightText] = useState(() =>
     editing !== undefined && byWeight ? editing.line.qty : '',
@@ -564,9 +567,16 @@ function ItemForm({
               >
                 <Icon name="minus" />
               </button>
-              <output className="pos-stepper-value" aria-live="polite">
+              <button
+                type="button"
+                className="pos-stepper-value pos-stepper-type"
+                aria-label={S.pos.item.typeQty}
+                onClick={() => {
+                  setPadOpen(true);
+                }}
+              >
                 {count}
-              </output>
+              </button>
               <button
                 type="button"
                 className="pos-step"
@@ -580,6 +590,18 @@ function ItemForm({
               </button>
             </span>
           </div>
+        )}
+        {padOpen && (
+          <QuantityPad
+            onOk={(qty) => {
+              setPadOpen(false);
+              setCount(qty);
+              setNote((before) => withoutCounted(before, quickNotes));
+            }}
+            onClose={() => {
+              setPadOpen(false);
+            }}
+          />
         )}
         {shown.map((rule) => {
           const single = isSingleChoice(rule);

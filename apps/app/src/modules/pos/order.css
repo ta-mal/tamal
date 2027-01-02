@@ -1304,6 +1304,18 @@
   text-align: center;
   font-weight: 700;
 }
+/* TM-2344: the number is a button that opens the quantity pad: a 44 px target, no frame. */
+.pos-stepper-type {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
 .pos-step,
 .pos-edit {
   display: inline-grid;

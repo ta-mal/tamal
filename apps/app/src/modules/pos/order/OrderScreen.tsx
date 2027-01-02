@@ -1821,6 +1821,7 @@ export function OrderScreen({
             setZeroFailed(null);
           }}
           onStep={actions.step}
+          onSetQty={actions.setQty}
           onEdit={edit}
           onRemove={actions.remove}
           onPay={pos !== null && hasPermission(pos.permissions, 'pos.pay') ? payAsk.ask : undefined}

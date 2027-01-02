@@ -1,4 +1,5 @@
 import type { MenuItem, Order, OrderLine } from '@tamal/api-client';
+import { MONEY_LIMITS } from '@tamal/money';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ChangeExtrasCommand,
@@ -283,6 +284,8 @@ export interface OrderActions {
   moveLine: (line: OrderLine, checkId: string) => void;
   /** One more or one less of a row not sent yet. */
   step: (rowKey: string, by: 1 | -1) => void;
+  /** TM-2344: a count typed on the quantity pad (1 to 9999) for a row not sent yet. */
+  setQty: (rowKey: string, qty: number) => void;
   /** Another quantity, options or note for a row not sent yet. */
   replace: (rowKey: string, input: Omit<DishInput, 'menuItemId'>) => void;
   remove: (rowKey: string) => void;
@@ -521,6 +524,20 @@ export function useOrderActions(
         const count = row === undefined || !steppable(row) ? null : wholeQty(row.line.qty);
         if (row === undefined || count === null || now === null || count + by < 1) return null;
         return cmd.replaceDish(now.id, row.line.id, inputOf(row.line, count + by));
+      });
+    },
+    [queue],
+  );
+
+  const setQty = useCallback<OrderActions['setQty']>(
+    (rowKey, qty) => {
+      queue((cmd, now) => {
+        const row = rowOf(now, rowKey);
+        // Same rule as the stepper: a weight, or a price a manager allowed, has its sheet.
+        const count = row === undefined || !steppable(row) ? null : wholeQty(row.line.qty);
+        if (row === undefined || count === null || now === null) return null;
+        if (!Number.isSafeInteger(qty) || qty < 1 || qty > MONEY_LIMITS.maxCount) return null;
+        return cmd.replaceDish(now.id, row.line.id, inputOf(row.line, qty));
       });
     },
     [queue],
@@ -1396,6 +1413,7 @@ export function useOrderActions(
     said,
     add,
     step,
+    setQty,
     undoOne,
     changeNote,
     repeat,

@@ -39,6 +39,7 @@ import { dishOriginText, roundOriginText } from './origins';
 import { payTarget } from './payTarget';
 import { StaleBill } from './StaleBill';
 import { type RoundCopy, RoundHead } from './RoundHead';
+import { QuantityPad } from './QuantityPad';
 import { SoldOutSentRow } from './SoldOutSentRow';
 import { inRoundOrder, latestRound, roundsOf } from './rounds';
 import { roundWho } from './senders';
@@ -61,6 +62,8 @@ function PayAmount({ order, origins }: { order: Order; origins: Origins | null }
 
 export interface TicketHandlers {
   onStep: (rowKey: string, by: 1 | -1) => void;
+  /** TM-2344: the number on an unsent line's stepper opens a pad and sets the count in one go. */
+  onSetQty?: (rowKey: string, qty: number) => void;
   onEdit: (rowKey: string) => void;
   onRemove: (rowKey: string) => void;
 }
@@ -347,12 +350,14 @@ const UnsentRow = memo(function UnsentRow({
   selected,
   onPick,
   onStep,
+  onSetQty,
   onEdit,
   onRemove,
   onDiscount,
   onRemoveDiscount,
 }: RowProps) {
   const { key, line } = row;
+  const [padOpen, setPadOpen] = useState(false);
   const count = steppable(row) ? wholeQty(line.qty) : null;
   return (
     <li
@@ -429,9 +434,22 @@ const UnsentRow = memo(function UnsentRow({
             >
               <Icon name="minus" />
             </button>
-            <span className="pos-stepper-value" aria-hidden="true">
-              {count}
-            </span>
+            {onSetQty === undefined ? (
+              <span className="pos-stepper-value" aria-hidden="true">
+                {count}
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="pos-stepper-value pos-stepper-type"
+                aria-label={S.pos.ticket.typeQty(line.name)}
+                onClick={() => {
+                  setPadOpen(true);
+                }}
+              >
+                {count}
+              </button>
+            )}
             <button
               type="button"
               className="pos-step"
@@ -443,6 +461,17 @@ const UnsentRow = memo(function UnsentRow({
               <Icon name="plus" />
             </button>
           </span>
+        )}
+        {padOpen && onSetQty !== undefined && (
+          <QuantityPad
+            onOk={(qty) => {
+              setPadOpen(false);
+              onSetQty(key, qty);
+            }}
+            onClose={() => {
+              setPadOpen(false);
+            }}
+          />
         )}
         <span className="pos-tline-actions">
           <DiscountButton line={line} onDiscount={onDiscount} onRemoveDiscount={onRemoveDiscount} />
