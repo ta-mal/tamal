@@ -70,6 +70,8 @@ function WithAgotar(props: DetailProps) {
         {...props}
         {...(dishes.length > 0 && {
           agotar: () => {
+            // a refusal left from an earlier mark is not about this one
+            refusals.say(null);
             setFailed(null);
             setPicking(true);
           },
@@ -86,6 +88,8 @@ function WithAgotar(props: DetailProps) {
             setPicking(false);
           }}
           onConfirm={async (items, until) => {
+            refusals.say(null);
+            setFailed(null);
             const { marked, failed: stopped } = await markDishes(pos, session, items, false, until);
             if (stopped) setFailed(S.pos.menu.mark.failed);
             if (marked.length === items.length && marked.length > 0) {

@@ -1,5 +1,4 @@
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
-import { refusals } from '../../../local/availability';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { ApiClient, MenuItem } from '@tamal/api-client';
 import {
   soldOutDishes,
@@ -16,6 +15,7 @@ import { KS } from '../../pos/kitchen/soldOutStrings';
 import { usePosContext } from '../../pos/PosContext';
 import { maySoldOut, soldOutRowMeta } from './agotarFromAlert';
 import { ALERTS_ES as T } from './alertsStrings';
+import { SoldOutProblem } from './SoldOutProblem';
 
 interface Read {
   dishes: MenuItem[];
@@ -96,8 +96,6 @@ function FromTablet() {
   const menu = useMarkMenu();
   const where = useSoldOutPlace();
   const [problem, setProblem] = useState<string | null>(null);
-  // the server's own refusal of a mark (the PIN may not mark, or ended), as Cocina says it
-  const refusal = useSyncExternalStore(refusals.subscribe, refusals.get);
   // nothing read yet, or no menu on this tablet: say nothing rather than a false "nada está agotado"
   if (menu === null || menu.length === 0 || where === null) return null;
   const out = soldOutDishes(menu);
@@ -105,11 +103,12 @@ function FromTablet() {
   const back = pos !== null && session !== undefined && maySoldOut(pos) ? { pos, session } : null;
   return (
     <Section>
-      {(problem ?? refusal) !== null && (
-        <p className="notice notice-error" role="alert" data-testid="alert-out-problem">
-          {problem ?? refusal}
-        </p>
-      )}
+      <SoldOutProblem
+        problem={problem}
+        onDismiss={() => {
+          setProblem(null);
+        }}
+      />
       {out.length === 0 ? (
         <p>{T.agotadosNinguno}</p>
       ) : (

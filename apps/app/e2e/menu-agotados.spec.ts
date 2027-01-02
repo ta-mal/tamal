@@ -111,7 +111,9 @@ test.describe('the owner finds what is agotado (#1967)', () => {
     await expect(out).toContainText('Agotados ahora');
     await expect(out).toContainText(names[1] ?? '');
     // TM-2289: as Cocina's Agotados row says it ("Chuy · 21:04 · por hoy")
-    await expect(out.getByTestId('alert-out-meta')).toHaveText(
+    // (its own row: another test's dishes may be out on the shared mock)
+    const mine = out.getByRole('listitem').filter({ hasText: names[1] ?? '' });
+    await expect(mine.getByTestId('alert-out-meta')).toHaveText(
       /^Chuy · (\d{1,2} \p{L}+ )?\d{2}:\d{2} · (por hoy|hasta que lo quiten)$/u,
     );
   });
