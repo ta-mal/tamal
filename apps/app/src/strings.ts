@@ -1084,6 +1084,12 @@ export const S = {
       note: 'Nota para cocina',
       optional: 'Opcional',
       notePlaceholder: 'Otra indicación',
+      // TM-2271 "nota-contador" (ERMO's choice; the wording is proposed): a full dish note.
+      noteFull: 'Nota llena · sigue en nota de mesa',
+      noteMoved: 'Pasó a la nota de mesa',
+      noteTableFull:
+        'No se pudo pasar a la nota de mesa (máximo 500 caracteres). Intenta otra vez.',
+      noteDropped: (count: number) => `Nota llena · se quitaron ${count} caracteres`,
       // #1883 (proposed, recommended default, waiter loop r62): "Porción de niño" is a note only;
       // the price does not change.
       quickNotes: [
@@ -1269,10 +1275,6 @@ export const S = {
       // DECISION (ERMO decided 2026-12-19, #1131): Cuenta always opens the bill on screen so the
       // waiter can turn the tablet to the guest; it prints too when a printer is there.
       billSheetTitle: 'Cuenta',
-      // DECISION (proposed, recommended default, 2026-12-25, #1558): what a waiter does when a
-      // guest asks for a factura, on the Cuenta and Cobrado sheets, until Tamal makes them (#215).
-      facturaHint:
-        '¿Pide factura? Aún no se hace desde Tamal. Anota su RFC y correo, y avisa a un gerente antes de que se vaya.',
       billSheetCheck: (seq: number) => `Cuenta ${seq}`,
       // DECISION (proposed, 2026-12-20, #1148): the screen says what the paper bill says: the
       // table's total on one part of an equal split, and what another check's payment covers.
@@ -3001,6 +3003,16 @@ export const S = {
       recountTypePin: (name: string) => pinAsk(name, 'para autorizar el nuevo conteo'),
       recountNoApprovers:
         'Ningún otro gerente con PIN puede autorizarlo desde esta tablet. Tu primer conteo queda guardado; pide a un gerente que revise el turno.',
+      // DECISION (proposed, recommended default "recuento-marcado", TM-2264, blind loop r152): with
+      // no other manager with a PIN here, the closer who may reopen saves it with her own PIN; the
+      // corte says "Recontado sin segundo gerente" and the owner sees it in Alertas
+      recountAloneNote:
+        'Ya viste lo que debía haber. No hay otro gerente con PIN aquí: guarda el nuevo conteo con tu propio PIN. El corte dirá "Recontado sin segundo gerente" y el dueño lo verá en Alertas.',
+      recountAloneChoose: 'Cuenta el cajón, di por qué y toca tu nombre para escribir tu PIN.',
+      recountAloneTypePin: (name: string) => pinAsk(name, 'para guardar tu nuevo conteo'),
+      // TM-2264: on the corte, beside the disabled "Volver a contar el cajón", before any counting
+      recountNobody:
+        'No se puede cambiar tu conteo desde esta tablet: ningún gerente con PIN puede autorizarlo.',
       noNetwork: 'Se guarda en esta tablet.',
     },
     errors: {
@@ -3081,6 +3093,10 @@ export const S = {
       // DECISION (proposed, 2026-12-26, #175 "recontar-pin")
       recount_needs_manager:
         'Ya viste lo que debía haber: otro gerente debe autorizar el nuevo conteo con su PIN.',
+      // DECISION (proposed, "recuento-marcado", TM-2264): the server knows another manager with a
+      // PIN at this location that the tablet did not, and kept the first count
+      recount_refused_second:
+        'El servidor no guardó tu nuevo conteo: en este local hay otro gerente con PIN. Tu primer conteo queda en el corte; pide a ese gerente que lo revise.',
       item_unavailable: 'Ese platillo está agotado.',
       // DECISION (proposed, 2026-12-29, #2131): an archived dish is "ya no está en el menú".
       item_archived: 'Ese platillo ya no está en el menú.',

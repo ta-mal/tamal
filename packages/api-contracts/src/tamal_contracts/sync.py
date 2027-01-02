@@ -372,13 +372,19 @@ class PushEntity(StrEnum):
 
 
 class PushRejection(StrEnum):
-    """Why a pushed document was not stored. Each one is a bug in the client or a device in
-    the wrong place, never a sale the server did not like."""
+    """Why a pushed document was not stored. Each one is a bug in the client, a device in the
+    wrong place or a manager's act the server does not allow yet, never a sale the server did
+    not like."""
 
     wrong_location = "wrong_location"  # the document, or the push, is of another location
     wrong_device = "wrong_device"  # a PIN session of another device than the one pushing
     out_of_range = "out_of_range"  # an amount or a number beyond what the contract carries
     invalid = "invalid"  # the document does not pass the contract's models
+    # TM-2264 (proposed, "recuento-marcado"): a shift whose new close is the closer's recount
+    # allowed with her own PIN (`ShiftClose.authorized_by` is its `by`) while the server's staff
+    # records show another active person of the location with a PIN who may reopen, or the
+    # closer may not reopen herself. Nothing of the shift is stored; the first count stays.
+    needs_second_manager = "needs_second_manager"
 
 
 class PushResult(Model):
