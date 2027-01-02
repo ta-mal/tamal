@@ -65,9 +65,12 @@ for (const size of SIZES) {
           if (guests <= 6) {
             await people.getByRole('button', { name: `${String(guests)} personas` }).click();
           } else {
-            for (let tap = 0; tap < guests - 6; tap += 1) {
-              await people.getByRole('button', { name: /^Más/ }).click();
+            // TM-2287: "+" opens the pad; the count is typed.
+            await people.getByRole('button', { name: /^Más/ }).click();
+            for (const digit of String(guests)) {
+              await page.getByRole('button', { name: digit, exact: true }).click();
             }
+            await page.getByRole('button', { name: 'OK', exact: true }).click();
           }
           const seats = ticket(page).getByRole('group', { name: 'Asiento', exact: true });
           await expect(seats).toBeVisible();

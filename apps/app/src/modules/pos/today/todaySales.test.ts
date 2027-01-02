@@ -89,6 +89,24 @@ describe('#1757 Ventas de hoy', () => {
     expect(todayView(hours, report([], total, 'staff')).hours[0]?.share).toBe(2);
   });
 
+  // #1994 (proposed, "fuga-gerente"): the server's total already leaves a walkout's unpaid rest
+  // out; the screen says how many and how much under it, from the server's own numbers
+  it('says the walkouts under the total, as the server counts them, and none when none', () => {
+    const total = {
+      ...row('total', 'Total', 5000, { tickets: 1, tips: 0 }),
+      walkouts_count: 1,
+      walkouts_amount: c(8000),
+    };
+    const view = todayView(report([], total, 'hour'), report([], total, 'staff'));
+    expect(view.total).toBe(5000);
+    expect(view.walkouts).toEqual({ count: 1, amount: 8000 });
+    const plain = row('total', 'Total', 5000, { tickets: 1, tips: 0 });
+    expect(todayView(report([], plain, 'hour'), report([], plain, 'staff')).walkouts).toEqual({
+      count: 0,
+      amount: 0,
+    });
+  });
+
   it('TM-2030: takes dish refunds off "Vendido", each hour and each waiter, as the corte does', () => {
     // round 105: $1,000.00 earlier plus Mesa 1's $260.00, one Gringa ($85.00) refunded at 3 a.m.
     const total = row('total', 'Total', 126000, { tickets: 2, tips: 10283, refunds: 8500 });

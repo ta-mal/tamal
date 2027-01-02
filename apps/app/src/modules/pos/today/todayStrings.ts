@@ -16,10 +16,17 @@ export const TODAY_ES = {
   tips: (amount: string) => `Propinas ${amount}`,
   // TM-2030 (proposed, recommended default; waiter loop r105): under "Vendido", only with one
   refunds: (amount: string) => `Devoluciones −${amount}`,
+  // DECISION (proposed, 2026-12-28, #1994): under the total (which already leaves them out), the
+  // bills a guest left without paying and what they still owe.
+  walkouts: (count: number, amount: string) => `Se fueron sin pagar: ${count} · ${amount}`,
   byHour: 'Por hora',
   byWaiter: 'Por mesero',
   waiterLine: (bills: number, tips: string) =>
     `${bills === 1 ? '1 cuenta' : `${bills} cuentas`}, propinas ${tips}`,
+  // #1998 (proposed, "falta-motivo"): the drawers that closed short or over today
+  cashTitle: 'Diferencias de caja',
+  cashLine: (name: string, over: boolean, amount: string, note: string | null) =>
+    `Caja de ${name} · ${over ? 'Sobra' : 'Falta'} ${amount} · ${note ?? 'Sin motivo'}`,
   // #1859 (proposed, recommended default "mas-vendido"; waiter loop r59)
   topTitle: 'Lo más vendido hoy',
   unitsSold: (units: string) => (units === '1' ? '1 vendido' : `${units} vendidos`),

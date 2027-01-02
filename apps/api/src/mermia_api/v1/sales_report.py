@@ -75,7 +75,8 @@ order by o.id
 # TM-2238: by day, a year is too many documents (about 170 microseconds and 27 KB each, 73,000 of
 # them at a busy place). Only the bills that need the rule in `day_sales` are read (`need`): merged
 # ones and the ones merged into (tickets and carried voids), dish refunds (of up to
-# `REFUND_REACH_DAYS` before `start` too) and partial voids. The rest is added up where it is
+# `REFUND_REACH_DAYS` before `start` too), walkouts (#1994: a sale only for what was paid) and
+# partial voids. The rest is added up where it is
 # stored, by business date, as `day_sales` counts each: a closed bill is a ticket, every standing
 # payment's tip but a `qr` in review (#950), and the sent dishes taken off the ended ones at their
 # gross. Never from the sales facts: a bill those could not take is here all the same.
@@ -94,7 +95,7 @@ need as (
   union
   select e.order_id from bills b
   join public.pos_order_event e on e.tenant_id = %(tenant)s and e.order_id = b.id
-  where e.kind in ('merged_in', 'dish_refunded')
+  where e.kind in ('merged_in', 'dish_refunded', 'walked_out')
   union
   select x.order_id from bills b
   join public.pos_order_line x on x.tenant_id = %(tenant)s and x.order_id = b.id

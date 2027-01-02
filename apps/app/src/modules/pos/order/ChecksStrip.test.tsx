@@ -115,7 +115,7 @@ describe('the checks strip with a check a later split dropped', () => {
     const markup = html(dropped());
     expect(markup).toContain('Cuenta anterior');
     expect(markup).not.toContain('Cuenta 1 de 1');
-    expect(markup).toContain('Cuenta 1');
+    expect(markup).toContain('Cuenta </span>1');
     expect(markup).not.toContain('Cambiar división');
     expect(markup).toContain('Ver división');
   });

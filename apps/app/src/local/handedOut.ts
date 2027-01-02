@@ -1,5 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { billNow } from './dishRefund';
+import { standingWalkout } from './walkout';
 
 /**
  * #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"): a take-out paid
@@ -42,15 +43,24 @@ export function givenBackInFull(order: Order): boolean {
  * A take-out paid in full (closed) that nobody handed over yet: it waits on Mesas. An open one
  * keeps today's place ("Sin mesa"); a table's order and a quick sale never wait, nor does a
  * take-out given back in full (#1851's "Devolver toda la cuenta"): there is nothing to hand over,
- * so it goes to "Cuentas cerradas"; one dish given back leaves the rest waiting.
+ * so it goes to "Cuentas cerradas"; one dish given back leaves the rest waiting. Nor does a
+ * take-out the guest walked out on (#1994's "Se fue sin pagar", while it stands): the guest is
+ * gone, so there is no bag to hand over.
  */
 export function awaitingPickup(order: Order): boolean {
   return (
     order.channel === 'takeout' &&
     order.status === 'closed' &&
     handedOutAtMs(order) === null &&
-    !givenBackInFull(order)
+    !givenBackInFull(order) &&
+    !walkedOut(order)
   );
+}
+
+/** A closed bill whose walkout stands (as `givenBackInFull`, only a bill with one reads money). */
+function walkedOut(order: Order): boolean {
+  if (!(order.events ?? []).some((event) => event.kind === 'walked_out')) return false;
+  return standingWalkout(order) !== null;
 }
 
 /**

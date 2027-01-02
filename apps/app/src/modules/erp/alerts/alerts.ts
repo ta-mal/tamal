@@ -37,6 +37,18 @@ interface Data {
     target_food_cost_pct: DecimalString;
     suggested_price: number | null;
   };
+  /** #1998: `difference` in centavos, below 0 when the drawer was short. */
+  cash_difference: {
+    shift_id: string;
+    business_date: string;
+    closed_at: string;
+    staff_id: string;
+    staff_name: string;
+    counted_cash: number;
+    expected_cash: number;
+    difference: number;
+    note: string | null;
+  };
 }
 
 export interface Told {
@@ -100,6 +112,16 @@ export function tell(alert: Alert): Told {
       },
     };
   }
+  if (alert.kind === 'cash_difference') {
+    const d = data as Data['cash_difference'];
+    const note = d.note?.trim() ?? '';
+    return {
+      title: T.cajaDe(d.staff_name),
+      lead: T.cajaDiferencia(pesos(Math.abs(d.difference)), d.difference > 0, note || null),
+      more: '',
+      list: null,
+    };
+  }
   const d = data as Data['margin_breach'];
   const margin = savedMargin({ ...d, over_target: true });
   return {
@@ -122,6 +144,7 @@ export function dishesOf(alert: Alert): { id: string; name: string }[] {
 }
 
 const ORDER: readonly Alert['kind'][] = [
+  'cash_difference',
   'inventory_variance',
   'price_increase',
   'low_stock',

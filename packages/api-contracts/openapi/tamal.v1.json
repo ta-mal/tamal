@@ -364,7 +364,8 @@
           "low_stock",
           "price_increase",
           "inventory_variance",
-          "margin_breach"
+          "margin_breach",
+          "cash_difference"
         ],
         "title": "AlertKind",
         "type": "string"
@@ -391,7 +392,8 @@
         "enum": [
           "ingredient",
           "menu_item",
-          "count"
+          "count",
+          "shift"
         ],
         "title": "AlertSubjectKind",
         "type": "string"
@@ -9454,7 +9456,8 @@
           "change_corrected",
           "table_allergy",
           "picked_up",
-          "kitchen_moved"
+          "kitchen_moved",
+          "walked_out"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -16526,6 +16529,34 @@
           "voids_count": {
             "title": "Voids Count",
             "type": "integer"
+          },
+          "walkouts_amount": {
+            "anyOf": [
+              {
+                "description": "Centavos, >= 0.",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-1994: what those bills still owe; never in `net_sales` (by `item`, it comes off each of their dishes' money in proportion). Null elsewhere.",
+            "title": "Walkouts Amount"
+          },
+          "walkouts_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since TM-1994 (#1994, proposed, recommended default \"fuga-gerente\"): only on the total of a POS day's sales (`group_by` `hour`, `staff`, `payment_method`, `item` or `day`) and on each `day` row (that day's): the closed bills a guest left without paying (`walked_out`). Null elsewhere.",
+            "title": "Walkouts Count"
           }
         },
         "required": [
@@ -16753,6 +16784,7 @@
                 "type": "null"
               }
             ],
+            "description": "Since #1998 (proposed, \"falta-motivo\"): why the count differs from `expected_cash`, as the person who counted said it (\"Cambio mal dado\"). The app asks it when `difference` is not 0 and requires it past $100.00 either way. A closed shift whose standing close differs is a `cash_difference` alert (section 6) for who holds `reports.read`. A recount by the app keeps the close's note.",
             "title": "Note"
           },
           "opening_float": {
@@ -17593,6 +17625,38 @@
           },
           "voids_count": {
             "title": "Voids Count",
+            "type": "integer"
+          },
+          "walkout_items": {
+            "default": [],
+            "description": "Since TM-1994: each walkout in `walkouts_amount`, by `at` (then the event's id). At most 50: the biggest `amount` are kept, listed in that order; `walkout_items_omitted` counts the rest.",
+            "items": {
+              "$ref": "#/components/schemas/Walkout"
+            },
+            "maxItems": 50,
+            "title": "Walkout Items",
+            "type": "array"
+          },
+          "walkout_items_omitted": {
+            "default": 0,
+            "description": "Since TM-1994: how many walkouts beyond the 50 listed are left out.",
+            "minimum": 0.0,
+            "title": "Walkout Items Omitted",
+            "type": "integer"
+          },
+          "walkouts_amount": {
+            "default": 0,
+            "description": "Since TM-1994: what those bills still owe: left out of `net_sales` (and its share of IVA out of `tax`), in no money. Printed \"Se fueron sin pagar: N · $X\". Never charged to the waiter.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Walkouts Amount",
+            "type": "integer"
+          },
+          "walkouts_count": {
+            "default": 0,
+            "description": "Since TM-1994 (#1994, proposed, recommended default \"fuga-gerente\"): the closed bills whose sale is this shift's with a counted walkout (`walked_out`, `tamal_pos_core.walkout`). They are in `orders_closed` too.",
+            "minimum": 0.0,
+            "title": "Walkouts Count",
             "type": "integer"
           }
         },
@@ -20975,6 +21039,103 @@
         "title": "WaiterTipsOwed",
         "type": "object"
       },
+      "Walkout": {
+        "additionalProperties": false,
+        "description": "Since TM-1994 (#1994, proposed, \"fuga-gerente\"): a bill a guest left without paying\n(\"Se fue sin pagar\"), printed under \"Se fueron sin pagar\". Never charged to the waiter.",
+        "properties": {
+          "amount": {
+            "description": "What the bill still owes (`totals.due`), up to the walkout's signed `data.amount`: no sale, not in `net_sales`.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager whose PIN allowed it. Named in `staff_names`.",
+            "title": "Authorized By"
+          },
+          "event_id": {
+            "description": "The `walked_out` event.",
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "maxLength": 500,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "paid": {
+            "description": "What its standing payments collected before the guest left (in the sales).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Paid",
+            "type": "integer"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Label"
+          },
+          "waiter_id": {
+            "description": "Who held the table when it closed. Named in `staff_names`, for the manager's information only: nothing is charged to the waiter.",
+            "format": "uuid",
+            "title": "Waiter Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "event_id",
+          "waiter_id",
+          "at",
+          "amount",
+          "paid"
+        ],
+        "title": "Walkout",
+        "type": "object"
+      },
       "WasteCreate": {
         "additionalProperties": false,
         "properties": {
@@ -21254,7 +21415,7 @@
   "paths": {
     "/v1/alerts": {
       "get": {
-        "description": "A caller without `costing.read` (a PIN session) gets no cost alert: `price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money or a dish's food cost. A seen alert is open again when its problem gets worse. Without `status`, the ones that ended (`resolved`) are left out.",
+        "description": "A caller without `costing.read` (a PIN session) gets no cost alert: `price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money or a dish's food cost. A caller without `reports.read` gets no `cash_difference`: a drawer's money. A seen alert is open again when its problem gets worse. Without `status`, the ones that ended (`resolved`) are left out.",
         "operationId": "list_alerts",
         "parameters": [
           {
@@ -45126,7 +45287,7 @@
     },
     "/v1/reports/sales": {
       "get": {
-        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.182.0 (#1757, proposed, recommended default \"ventas-hoy\"): `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, the location's time zone and `business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. For `hour`, `staff`, `payment_method` and `item`, a caller who can see more than one location names one (`location_id`, else `422`). `group_by` `hour`, `staff`, `payment_method` and `item` are worked out from the POS bills of those business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter who held the table at each payment (key the person's id, label the name), with `tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, proposed, recommended default \"mas-vendido\"), `item` keys each dish by its menu item (label the name its latest line was sold under), `units` the units paid for (voided, courtesy and refunded units out) and `net_sales` what they sold for, most units first, then the most money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on a day one shift sold the total is its corte's. Since TM-2030 (proposed), for `hour` and `staff` the total and each row also carry `dish_refunds`: what the dish refunds made on those days gave back (the corte's rule, a dish refunded today of a bill up to 7 days old included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta neta (con IVA)\" and the rows add up to the total's. TM-2237 extends this to `item` with `item_refunds_by_date=true` and to `payment_method` (up to 7 days). The latter groups by payment method, with tips separate, each bill counted once per method its standing payments name and once in the total. `unpaid` has any unpaid balance and the $0 bills that no standing payment names. TM-2238 adds `day`, up to 366 days: one row for each business date from `start` to `end`, days with nothing too (key and label the date), each what the report of that day alone totals, without its voids.",
+        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.182.0 (#1757, proposed, recommended default \"ventas-hoy\"): `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, the location's time zone and `business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. For `hour`, `staff`, `payment_method` and `item`, a caller who can see more than one location names one (`location_id`, else `422`). `group_by` `hour`, `staff`, `payment_method` and `item` are worked out from the POS bills of those business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip), less what a guest left without paying (#1994, `walked_out`: counted apart on the total), is a sale, `hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter who held the table at each payment (key the person's id, label the name), with `tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, proposed, recommended default \"mas-vendido\"), `item` keys each dish by its menu item (label the name its latest line was sold under), `units` the units paid for (voided, courtesy and refunded units out) and `net_sales` what they sold for, most units first, then the most money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on a day one shift sold the total is its corte's. Since TM-2030 (proposed), for `hour` and `staff` the total and each row also carry `dish_refunds`: what the dish refunds made on those days gave back (the corte's rule, a dish refunded today of a bill up to 7 days old included), in the local hour of the refund and off the waiter who held the table when the payment it gives back was taken; `net_sales - dish_refunds` is the corte's \"Venta neta (con IVA)\" and the rows add up to the total's. TM-2237 extends this to `item` with `item_refunds_by_date=true` and to `payment_method` (up to 7 days). The latter groups by payment method, with tips separate, each bill counted once per method its standing payments name and once in the total. `unpaid` has any unpaid balance and the $0 bills that no standing payment names. TM-2238 adds `day`, up to 366 days: one row for each business date from `start` to `end`, days with nothing too (key and label the date), each what the report of that day alone totals, without its voids.",
         "operationId": "get_sales_report",
         "parameters": [
           {

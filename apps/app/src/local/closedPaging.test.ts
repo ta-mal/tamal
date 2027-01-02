@@ -93,6 +93,7 @@ describe('Cuentas cerradas pages through every bill (#1983)', () => {
       closed_at: bill.closed_at,
       handed_out_at: new Date(NOW - 30_000).toISOString(),
       totals: { total: 14550, due: 8500 },
+      walkout: null,
     });
   });
 });

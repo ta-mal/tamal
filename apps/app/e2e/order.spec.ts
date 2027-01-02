@@ -185,9 +185,10 @@ test.describe('the order screen (#165)', () => {
     const { water, label } = await startOrder(page);
     await tapDish(await dish(page, water));
     await page.getByRole('button', { name: '2 personas' }).click();
+    // TM-2287: "+" opens the pad; a number from 7 is typed, not counted up.
     await page.getByRole('button', { name: 'Más personas' }).click();
-    await expect(page.getByRole('button', { name: 'Más personas' })).toHaveText('7+');
-    await page.getByRole('button', { name: 'Más personas' }).click();
+    await page.getByRole('button', { name: '8', exact: true }).click();
+    await page.getByRole('button', { name: 'OK', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Más personas' })).toHaveText('8+');
     await leaveOrder(page);
     await expect(table(page, label)).toContainText('8 pers.');

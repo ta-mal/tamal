@@ -122,6 +122,11 @@ export default function PosModule(props: ModuleScreenProps) {
             });
             setOrdering(null);
           }}
+          onWalkedOut={({ orderId, text }) => {
+            // #1994: "Se fue sin pagar" closed the bill: back on Mesas, the toast says what was recorded.
+            setSentNotice({ target: { ...ordering, orderId, pay: false, split: false }, text });
+            setOrdering(null);
+          }}
         />
         <QrToast />
         <UndoChargeToast onOpen={setOrdering} />

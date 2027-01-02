@@ -49,6 +49,45 @@
   grid-row: 2;
 }
 
+/* TM-2333 (waiter loop r171): a 1024 px tablet's strip is about 390 px wide, so three checks at
+   66 px each read "Cuenta" and nothing else. From three checks on, the chips keep the room their
+   words need, in this order: "Por cobrar" and "de 3" go first (orderShort.css), then the word
+   "Cuenta", so the number and the amount are always whole. What still does not fit scrolls
+   sideways (the fade at the edge says so, orderFit.css) and never wraps into the ticket. The
+   words stay for a screen reader. */
+@media (min-width: 961px) and (max-width: 1100px) {
+  .pos-order-strips .pos-checks ul:has(> li:nth-child(3)) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .pos-order-strips .pos-checks ul:has(> li:nth-child(3)) .pos-check-pick {
+    padding-inline: 6px;
+  }
+}
+/* The same on a phone: the strip is about 260 px wide, so three or four checks take the room their
+   number and amount need (about 106 px with the Imprimir icon) and scroll sideways. Five or more
+   already do, at 130 px each (orderStrip.css). */
+@media (max-width: 720px) {
+  .pos-order-strips .pos-checks ul:has(> li:nth-child(3)):not(:has(> li:nth-child(5))) {
+    grid-auto-columns: max-content;
+    overflow-x: auto;
+  }
+  .pos-order-strips .pos-checks ul:has(> li:nth-child(3)):not(:has(> li:nth-child(5))) > li {
+    grid-template-columns: auto auto;
+  }
+}
+@media (max-width: 720px), (min-width: 961px) and (max-width: 1100px) {
+  .pos-order-strips .pos-checks ul:has(> li:nth-child(3)) .pos-check-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .pos-tline-sub.is-check {
   color: var(--primary);
   font-weight: 600;

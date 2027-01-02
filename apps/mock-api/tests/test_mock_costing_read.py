@@ -241,9 +241,12 @@ def test_a_pin_session_gets_no_cost_alert() -> None:
     marisol = {"Authorization": f"Bearer {_pin_token(demo.MARISOL, '1111')}"}
     seen = client.get("/v1/alerts", headers=marisol)
     assert seen.status_code == 200, seen.text
-    assert {a["kind"] for a in seen.json()["items"]} == {"low_stock"}
+    # #1998: a drawer's difference is shift money (`reports.read`), not costing data, so other
+    # tests' cortes in this shared mock may add one
+    cash = {"cash_difference"}
+    assert {a["kind"] for a in seen.json()["items"]} - cash == {"low_stock"}
     account = _get("/v1/alerts", {}, Role.manager)
-    assert {a["kind"] for a in account["items"]} == {
+    assert {a["kind"] for a in account["items"]} - cash == {
         "low_stock", "price_increase", "inventory_variance", "margin_breach"}  # fmt: skip
 
 

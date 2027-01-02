@@ -72,6 +72,7 @@ import {
   voidedQty,
   voidLine,
   recordRemake,
+  walkOut,
 } from './orderDocs';
 import { copyBillInto, repeatLines, type RepeatResult } from './orderRepeat';
 import {
@@ -84,6 +85,7 @@ import {
   discountSignedOf,
   provePriceAuthorization,
   proveTipAuthorization,
+  proveWalkoutAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
 import { type InputFor, type Repriced, repriceUnsent } from './repriceUnsent'; // TM-2129
@@ -596,6 +598,12 @@ export interface OrderCommands {
    */
   cancelOrder(orderId: string, input: CancelOrderInput): Promise<Order>;
   /**
+   * #1994 (proposed, "fuga-gerente"): "Se fue sin pagar" on an open bill that owes money. A
+   * manager who may void typed their PIN, every time: `authorizer.keys` makes the one proof of
+   * the `walked_out` event and is zeroed whatever happens. The bill closes; its payments stay.
+   */
+  walkOut(orderId: string, input: WalkOutInput): Promise<Order>;
+  /**
    * #727: reopens a closed check. A manager typed their PIN: `authorizer.keys` makes the one
    * proof of this reopen and is zeroed whatever happens. The check stays open (paid, nothing
    * due) until `closeAgain`.
@@ -804,6 +812,12 @@ export interface CancelOrderInput {
    */
   wasPrepared?: boolean;
   authorizer?: { staffId: string; keys: PinKeys };
+}
+
+/** #1994: what "Se fue sin pagar" asks: an optional note and the manager's PIN. */
+export interface WalkOutInput {
+  note: string | null;
+  authorizer: { staffId: string; keys: PinKeys };
 }
 
 /** #1597: what a remake changes ("Sin cebolla"; null: nothing) and why (a quick reason code). */
@@ -2768,6 +2782,34 @@ export function createOrderCommands(
         return (await readOrder(await writable(database), orderId)) ?? done;
       } finally {
         authorizer?.keys.proofKey.fill(0);
+      }
+    },
+
+    // #1994 (proposed, "fuga-gerente"): the dishes stay cooked (no void, nothing printed); the
+    // bill closes with the manager's proof of the `walked_out` event, which signs its cycle.
+    walkOut: async (orderId, input) => {
+      const { authorizer } = input;
+      try {
+        requireSell(who);
+        return await onOrder(orderId, async (order, actor, db) => {
+          const eventId = uuidv7(actor.now);
+          const asked = { eventId, note: input.note, authorizedBy: authorizer.staffId };
+          // Validated first (no proof is made for a walkout that will be refused).
+          walkOut(order, { ...asked, authorizationProof: 'checking' }, actor);
+          await requireMayVoid(db, authorizer.staffId);
+          // round 1 (security): the proof signs the amount written in `data.amount` (the due)
+          const proof = await proveWalkoutAuthorization(
+            authorizer.keys,
+            authorizer.staffId,
+            actor.deviceId,
+            eventId,
+            actor.now,
+            { orderId: order.id, cycle: cancelCycle(order), amount: order.totals.due },
+          );
+          return walkOut(order, { ...asked, authorizationProof: proof }, actor);
+        });
+      } finally {
+        authorizer.keys.proofKey.fill(0);
       }
     },
 

@@ -11,7 +11,14 @@ import {
 import { partKey, partOf } from '../../../local/comboParts';
 import { remadeLine } from '../../../local/corteRemakes';
 import { ticketLines } from '../../../local/firstSends';
-import { movesOf, readyLineIds, readyPartKeys, readyRemakeIds } from '../../../local/kitchenRecall';
+import {
+  countedReadyLines,
+  idsOf,
+  movesOf,
+  readyLineIds,
+  readyPartKeys,
+  readyRemakeIds,
+} from '../../../local/kitchenRecall';
 import { liveLineIds } from '../../../local/orderDocs';
 import { type Replacements, servedRemakeIds } from '../../../local/remakeReplaces';
 import { heldFromKitchen } from '../../../local/pickup';
@@ -97,7 +104,7 @@ function namedIds(
 }
 
 /** A sent ticket the tile waits for: its ids, its live lines and which of them are unserved. */
-interface Ticket {
+export interface Ticket {
   orderId: string;
   at: string;
   ids: string[];
@@ -117,6 +124,26 @@ interface Ticket {
   plates: { ready: number; total: number };
   /** #1916: the ids of its unserved dishes the kitchen has marked done. */
   readyIds: string[];
+  /**
+   * TM-2309: when the last of its done dishes was marked Listo (ms): the time of the counted
+   * `kitchen_ready` events naming them, which are stamped on the server's clock; null: none read.
+   */
+  readyAt: number | null;
+}
+
+/** TM-2309: the latest time of the counted "Listo" events that name one of `ids`, or null. */
+function lastReadyAt(
+  events: readonly { event: OrderEvent; lineIds: string[] }[],
+  ids: ReadonlySet<string>,
+): number | null {
+  let last: number | null = null;
+  for (const { event, lineIds } of events) {
+    const names =
+      lineIds.some((id) => ids.has(id)) || idsOf(event.data?.remake_ids).some((id) => ids.has(id));
+    const time = Date.parse(event.at);
+    if (names && !Number.isNaN(time)) last = last === null ? time : Math.max(last, time);
+  }
+  return last;
 }
 
 /** A REHACER of its own (#1605): the remake, the dish it stands for and that part's key. */
@@ -184,7 +211,7 @@ function remadeDishes(
  * The tickets of a kitchen station sent in the last shift that still stand on the order and have
  * a dish not yet served (the tile's and the chip's business).
  */
-function waitingTickets(
+export function waitingTickets(
   orders: readonly Order[],
   nowMs: number,
   { stations: known, served: held, kitchen, serverNowMs }: KitchenWaitOptions,
@@ -211,6 +238,7 @@ function waitingTickets(
     };
     const served = namedIds(order, 'served');
     const moves = movesOf(order, kitchen ?? NOBODY);
+    const readyEvents = countedReadyLines(order, kitchen ?? NOBODY);
     // #1605: this tablet's own "Lista para servir" not saved yet serves the REHACERs it names (by
     // remake id: a Rehacer made after that tap is not served by it).
     const remade = remadeDishes(order, stations, since, replaced, chained).filter(
@@ -282,6 +310,15 @@ function waitingTickets(
           { ready: 0, total: 0 },
         ),
         readyIds: unserved.filter((line) => ready.has(line.id)).map((line) => line.id),
+        readyAt: lastReadyAt(
+          readyEvents,
+          new Set([
+            ...unserved.filter((line) => ready.has(line.id)).map((line) => line.id),
+            ...unserved.flatMap((line) =>
+              replaced.firstTickets.has(line.id) && chainReady(line.id) ? chainOf(line.id) : [],
+            ),
+          ]),
+        ),
       });
     }
     for (const { event, line } of remade) {
@@ -298,6 +335,7 @@ function waitingTickets(
         since: order.pickup_at == null ? null : Date.parse(waitingSince(order, event.at)),
         plates: { ready: ready ? platesOf(line) : 0, total: platesOf(line) },
         readyIds: ready ? [line.id] : [],
+        readyAt: ready ? lastReadyAt(readyEvents, new Set([event.id])) : null,
       });
     }
   }

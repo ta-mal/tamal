@@ -589,6 +589,12 @@ export const S = {
       // DECISION (proposed, recommended default, waiter loop r11, #1600): a take-out card in
       // "Sin mesa" says its bag is ready the way a tile does, in the words of a bag.
       readyTakeout: 'Lista para entregar',
+      // DECISION (proposed, recommended default, blind loop r163, TM-2309): a finished bag or
+      // table says how long it has waited, from the last dish's Listo, amber from 10 minutes.
+      // New Spanish: "Lista hace 6 min", "Lista hace 25 minutos, se enfría" (spoken).
+      readyAge: (minutes: number) => `Lista hace ${elapsedText(minutes)}`,
+      readyAgeSpoken: (minutes: number, late: boolean) =>
+        `Lista hace ${elapsedSpokenText(minutes)}${late ? ', se enfría' : ''}`,
       // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out for
       // later says when the guest comes, and while its dishes are held from the kitchen its pill
       // reads "Programado" in place of "En cocina N min".
@@ -596,6 +602,9 @@ export const S = {
       pickup: (clock: string) => `Recoge ${clock}`,
       // DECISION (proposed, 2026-12-25, #1543): one tap on the chip marks the dishes served.
       serveSpoken: (table: string) => `Mesa ${table}, Lista para servir. Toca cuando la sirvas.`,
+      // TM-2309: once its age reads on the tile ("Lista hace 12 min"), the button says it too.
+      serveAgedSpoken: (table: string, minutes: number, late: boolean) =>
+        `Mesa ${table}, Lista hace ${elapsedSpokenText(minutes)}${late ? ', se enfría' : ''}. Toca cuando la sirvas.`,
       served: (table: string) => `Mesa ${table}: servida.`,
     },
     floor: {
@@ -748,6 +757,11 @@ export const S = {
       // DECISION (proposed, recommended default, 2026-12-28, #1988): a closed check that still
       // owes is marked on its card, so a manager on Mesas sees it without opening it.
       closedDue: (amount: string) => `Falta cobrar ${amount}`,
+      // DECISION (proposed, recommended default, TM-2342, blind loop r175): a bill a guest left
+      // without paying says so on its card and on the closed bill, in the warning style; the
+      // manager's first name only when the tablet knows it.
+      closedWalkout: (amount: string, who: string | null) =>
+        `Se fue sin pagar · ${amount} sin cobrar${who === null ? '' : ` · autorizó ${who}`}`,
       // DECISION (proposed, 2026-12-14, #727): a copy of a closed check's receipt from that list,
       // for people who can take payments. It never opens the cash drawer.
       reprint: 'Reimprimir recibo',
@@ -1156,10 +1170,11 @@ export const S = {
       // button that does not exist yet ("Otro extra" appears in the notice after the first extra).
       extrasHint: 'Cada extra se agrega al momento; después puedes sumar otro.',
       writeNote: 'Escribe una nota',
-      // DECISION (proposed, recommended default, 2026-12-28, #1865; waiter loop r60): a note chip
-      // on a dish of more than one unit asks how many it is for; the last number is all of them.
-      howMany: '¿A cuántos?',
-      howManyAll: (count: number) => `${String(count)} (todos)`,
+      // DECISION (proposed, recommended default, blind loop r165, TM-2317; replaces "¿A cuántos?"
+      // of #1865): a note chip on a dish of more than one unit is for all of them at once; the
+      // notice after the add says so and offers "Solo 2 · Solo 1" to narrow it.
+      noteForAll: (quick: string, units: number) => `${quick} en ${String(units)}`,
+      noteOnly: (count: number) => `Solo ${String(count)}`,
       anotherExtra: 'Otro extra',
       // DECISION (proposed, recommended default, 2026-12-20, #1174; design 08 section 5.2): the
       // notice after a face tap, with the way to take that one off for 5 s.
@@ -1632,6 +1647,8 @@ export const S = {
       // "Asiento 3" (the seat of its dishes), on the strip, in Cobrar and on the printed note.
       seatName: (seat: number) => `Asiento ${seat}`,
       seatPrinted: (name: string) => `Cuenta del ${name.toLowerCase()} impresa.`,
+      // TM-2333: the word a narrow strip leaves out, keeping the number ("1", "2"): see ChecksStrip.
+      checkWord: 'Cuenta',
       checkOf: (seq: number, count: number) => `Cuenta ${seq} de ${count}`,
       partOf: (part: number, parts: number) => `Parte ${part} de ${parts}`,
       // #1054: one check left in the split (another one was dropped): no "de 1".
@@ -2066,6 +2083,27 @@ export const S = {
       typePin: (name: string) => pinAsk(name, 'para cancelar la cuenta'),
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+    },
+    // DECISION (proposed, 2026-12-28, #1994): "Se fue sin pagar", in the order foot's menu with
+    // "Descuento a la cuenta": a manager's PIN every time closes the bill; what was paid stays a
+    // sale, the rest is listed on the corte, and nothing is charged to the waiter.
+    walkoutSheet: {
+      open: 'Se fue sin pagar',
+      title: (where: string) => `Se fue sin pagar · ${where}`,
+      due: (amount: string) => `Falta por cobrar ${amount}`,
+      paid: (amount: string) => `Ya se cobró ${amount}: se queda como venta.`,
+      body: 'La cuenta se cierra y queda en el corte como «se fue sin pagar». No se le cobra al mesero.',
+      note: 'Nota (opcional)',
+      notePlaceholder: 'Qué pasó',
+      who: 'Gerente que autoriza',
+      choose: 'Elige quién autoriza para escribir el PIN.',
+      typePin: (name: string) => pinAsk(name, 'para cerrar la cuenta'),
+      noManagers:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      // round 1: a dish nobody sent was never cooked; said before any PIN
+      unsent: 'Primero envía o quita los platillos sin enviar.',
+      toast: (where: string, amount: string) =>
+        `${where}: cuenta cerrada, el cliente se fue sin pagar. Quedó registrado: ${amount}.`,
     },
     // DECISION (proposed, 2026-12-14, #170): moving an order to a free table, joining it into
     // another open order and handing it to another waiter. Anyone who may sell does the first
@@ -2565,6 +2603,9 @@ export const S = {
         change: 'Cambiar personas',
         done: 'Listo',
       },
+      // DECISION (proposed, recommended default, waiter loop r157, TM-2287): "+" opens a small
+      // number pad "¿Cuántos?" (1 to 99): a party of 14 is "+", 1, 4, OK.
+      guestPad: { title: '¿Cuántos?', ok: 'OK', erase: 'Borrar' },
       guestsChip: (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`,
       // DECISION (proposed, recommended default, #1246, D5): an order with no table takes an
       // optional name (up to 40 characters, free text), never required. Text: "Nombre
@@ -3082,6 +3123,19 @@ export const S = {
       more: 'Más',
       countedTotal: 'Contado',
       closeConfirm: 'Cerrar y ver el corte',
+      // DECISION (proposed, recommended default "falta-motivo", 2026-12-28, #1998): when the count
+      // differs from what the drawer should hold, one step asks why before the turno closes; above
+      // $100.00 a reason is required, "Otro" always needs text. The manager reads it in Alertas.
+      reasonTitle: 'Diferencia en el cajón',
+      reasonAsk: '¿Por qué hay diferencia?',
+      reasonChipChange: 'Cambio mal dado',
+      reasonChipUnrecorded: 'Pago sin registrar',
+      reasonChipOther: 'Otro',
+      reasonNote: 'Nota',
+      reasonOptional: '(opcional)',
+      reasonNeedChip: 'Elige un motivo para cerrar.',
+      reasonNeedText: 'Escribe el motivo.',
+      reasonConfirm: 'Cerrar turno',
       closedTitle: 'Turno cerrado',
       // DECISION (proposed, recommended default, 2026-12-28, #1970, waiter loop r90): the corte's
       // top card says who closed the shift, not only the paper's "Cajero" below
@@ -3300,6 +3354,9 @@ export const S = {
       zero_close_qr:
         'Un invitado está pagando por QR. Espera a que termine; si su pago no pasa, cierra la cuenta.',
       not_free: 'Esta cuenta ya no está en $0.00. Revísala y cóbrala.',
+      // DECISION (proposed, 2026-12-28, #1994): "Se fue sin pagar" refused, in its own words.
+      walkout_unsent: 'Primero envía o quita los platillos sin enviar.',
+      nothing_due: 'Esta cuenta ya no debe nada. Ciérrala como siempre.',
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',
       already_reversed: 'Ese cobro ya se revirtió.',

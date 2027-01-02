@@ -60,14 +60,25 @@ describe('the Cuentas strip picks the current check after a split by dish (#1737
     // #2018: "Al centro" first, then each check.
     expect(markup.match(/class="pos-check-text pos-check-pick"/g)).toHaveLength(3);
     expect(markup).toMatch(/aria-pressed="false"[^>]*><span class="pos-check-name"[^>]*>Al centro/);
-    expect(markup).toMatch(/aria-pressed="false"[^>]*>.*Cuenta 1/);
-    expect(markup).toMatch(/aria-pressed="true"[^>]*>.*Cuenta 2/);
+    expect(markup).toMatch(/aria-pressed="false"[^>]*>.*Cuenta <\/span>1/);
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>.*Cuenta <\/span>2/);
+  });
+
+  it('puts the word "Cuenta" and the " de 2" in spans of their own, so a narrow strip keeps the number (TM-2333)', () => {
+    const order = byDish();
+    const markup = html(order, null);
+    expect(markup).toContain(
+      '<span class="pos-check-word">Cuenta </span>1<span class="pos-check-of"> de 2</span>',
+    );
+    expect(markup).toContain(
+      '<span class="pos-check-word">Cuenta </span>2<span class="pos-check-of"> de 2</span>',
+    );
   });
 
   it('lights Cuenta 1 when nothing was tapped yet', () => {
     const order = byDish();
     const markup = html(order, null);
-    expect(markup).toMatch(/aria-pressed="true"[^>]*>(?:(?!aria-pressed).)*Cuenta 1/);
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>(?:(?!aria-pressed).)*Cuenta <\/span>1/);
   });
 
   it('a check with a payment standing is no button: dishes are not ordered on it', () => {
@@ -80,7 +91,7 @@ describe('the Cuentas strip picks the current check after a split by dish (#1737
     );
     const markup = html(paid, null);
     expect(markup.match(/pos-check-pick/g)).toHaveLength(1);
-    expect(markup).toMatch(/aria-pressed="true"[^>]*>(?:(?!aria-pressed).)*Cuenta 2/);
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>(?:(?!aria-pressed).)*Cuenta <\/span>2/);
   });
 
   it('an equal split has no current check', () => {

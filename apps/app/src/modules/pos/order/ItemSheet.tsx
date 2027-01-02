@@ -1,6 +1,6 @@
 import type { Discount, LineAllergy, MenuItem, OrderLine } from '@tamal/api-client';
 import { MONEY_LIMITS } from '@tamal/money';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { chargesTheSame, OPEN_PRICE_FLOOR, PosError, weightQty } from '../../../local/orderDocs';
 import type { Authority } from '../../../pin/authority';
 import type { PinKeys } from '../../../pin/pinCrypto';
@@ -16,8 +16,7 @@ import { DishInfo } from './DishInfoSheet';
 import { PriceApproval } from './PriceApproval';
 import { normalizeNote, toggleNote } from './noteParts';
 import { NoteField, spillId, type TableNoteLink, useCloseGuard } from './NoteField';
-import { quickPartOf, unitNote, unitsOf, withoutCounted } from './unitNote';
-import { UnitRow } from './UnitRow';
+import { quickPartOf, withoutCounted } from './unitNote';
 import { QuickForm } from './QuickSheet';
 import {
   type GroupRule,
@@ -199,9 +198,6 @@ function ItemForm({
   const [count, setCount] = useState(() =>
     editing === undefined || byWeight ? 1 : (wholeQty(editing.line.qty) ?? 1),
   );
-  // #1865: the chip asked "¿A cuántos?" while the dish has more than one unit.
-  const [askUnits, setAskUnits] = useState<string | null>(null);
-  const units = byWeight ? 1 : unitsOf(item.name, count);
   // What is typed stays text until it is checked: a weight in kilos, a price in pesos.
   const [weightText, setWeightText] = useState(() =>
     editing !== undefined && byWeight ? editing.line.qty : '',
@@ -218,7 +214,6 @@ function ItemForm({
   const [asking, setAsking] = useState(false);
   // TM-2117 (proposed): the PIN pad of the manager who allows the discount again at a new price.
   const [askingDiscount, setAskingDiscount] = useState(false);
-  const discountPad = useRef<HTMLDivElement>(null);
   const groupRefs = useRef(new Map<string, HTMLDivElement>());
   const weightRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
@@ -310,9 +305,14 @@ function ItemForm({
   const needsDiscountPin =
     discountMoves && discountProblem === null && !canDiscount && !needsManager;
   const showDiscountPad = needsDiscountPin && askingDiscount && approvers !== null;
-  useEffect(() => {
-    if (showDiscountPad) discountPad.current?.scrollIntoView({ block: 'nearest' });
-  }, [showDiscountPad]);
+  // TM-2327: while a manager's pad is open its PIN finishes the sheet, so the save button, which
+  // would only say "Pedir PIN de gerente" again, goes away: a tap on the pad's last row can never
+  // land on it (the pad scrolls itself into view). It stays when it points at something missing.
+  const padAlone =
+    ((needsManager && asking) || showDiscountPad) &&
+    pending.length === 0 &&
+    !needsOtherNote(allergy, note) &&
+    !held;
 
   const submit = () => {
     const [first] = pending;
@@ -409,33 +409,35 @@ function ItemForm({
               {S.pos.item.remove}
             </button>
           )}
-          <button
-            type="submit"
-            form={formId}
-            className="btn btn-primary btn-pos pos-submit"
-            aria-disabled={pending.length > 0}
-          >
-            {pending.length > 0 ? (
-              S.pos.menu.choose(pending.map((rule) => rule.group.name))
-            ) : needsOtherNote(allergy, note) ? (
-              <span>{S.pos.allergy.writeOther}</span>
-            ) : held ? (
-              <span>{S.pos.item.noteFull}</span>
-            ) : needsManager || needsDiscountPin ? (
-              <span>{S.pos.item.askManager}</span>
-            ) : (
-              <>
-                <span>{editing === undefined ? S.pos.item.add : S.pos.item.save}</span>
-                {estimate !== null && (
-                  <span>
-                    {varies
-                      ? S.pos.item.estimate(formatCentavos(estimate))
-                      : formatCentavos(estimate)}
-                  </span>
-                )}
-              </>
-            )}
-          </button>
+          {!padAlone && (
+            <button
+              type="submit"
+              form={formId}
+              className="btn btn-primary btn-pos pos-submit"
+              aria-disabled={pending.length > 0}
+            >
+              {pending.length > 0 ? (
+                S.pos.menu.choose(pending.map((rule) => rule.group.name))
+              ) : needsOtherNote(allergy, note) ? (
+                <span>{S.pos.allergy.writeOther}</span>
+              ) : held ? (
+                <span>{S.pos.item.noteFull}</span>
+              ) : needsManager || needsDiscountPin ? (
+                <span>{S.pos.item.askManager}</span>
+              ) : (
+                <>
+                  <span>{editing === undefined ? S.pos.item.add : S.pos.item.save}</span>
+                  {estimate !== null && (
+                    <span>
+                      {varies
+                        ? S.pos.item.estimate(formatCentavos(estimate))
+                        : formatCentavos(estimate)}
+                    </span>
+                  )}
+                </>
+              )}
+            </button>
+          )}
         </>
       }
     >
@@ -563,7 +565,6 @@ function ItemForm({
                 disabled={count <= 1}
                 onClick={() => {
                   setCount((before) => Math.max(1, before - 1));
-                  setAskUnits(null);
                   setNote((before) => withoutCounted(before, quickNotes));
                 }}
               >
@@ -578,7 +579,6 @@ function ItemForm({
                 aria-label={S.pos.item.more}
                 onClick={() => {
                   setCount((before) => before + 1);
-                  setAskUnits(null);
                   setNote((before) => withoutCounted(before, quickNotes));
                 }}
               >
@@ -662,13 +662,9 @@ function ItemForm({
                 className="pos-chip"
                 aria-pressed={quickPartOf(note, quick) !== undefined}
                 onClick={() => {
+                  // TM-2317: on more than one unit the chip is for all of them; the notice after
+                  // the add offers "Solo 2 · Solo 1".
                   const own = quickPartOf(note, quick);
-                  // #1865: on more than one unit a chip first asks how many.
-                  if (own === undefined && units > 1) {
-                    setAskUnits(quick);
-                    return;
-                  }
-                  setAskUnits(null);
                   setNote((before) => toggleNote(before, own ?? quick));
                 }}
               >
@@ -676,15 +672,6 @@ function ItemForm({
               </button>
             ))}
           </div>
-          {askUnits !== null && (
-            <UnitRow
-              units={units}
-              onPick={(picked) => {
-                setAskUnits(null);
-                setNote((before) => toggleNote(before, unitNote(askUnits, picked, units)));
-              }}
-            />
-          )}
           <NoteField
             id={`${formId}-note`}
             note={note}
@@ -757,7 +744,7 @@ function ItemForm({
         </div>
         {showDiscountPad && (
           // TM-2117: one PIN keeps the discount on the new price; Cancelar leaves the dish as it was.
-          <div ref={discountPad} data-testid="item-discount-pin">
+          <div data-testid="item-discount-pin">
             <PriceApproval
               authority={approvers}
               typePin={S.pos.item.discountTypePin}

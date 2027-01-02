@@ -609,6 +609,10 @@
   border-top: 1px solid var(--border);
   background: var(--card);
 }
+/* TM-2327: a foot whose only button is away (a manager's pad is open) takes no room. */
+.pos-sheet-foot:empty {
+  display: none;
+}
 .pos-sheet-foot .btn-block {
   flex: 1;
 }

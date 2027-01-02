@@ -9,7 +9,7 @@ import { forgetLocal, localSync, rememberSession, useSyncState } from './local/s
 import { syncApiOf } from './local/sync';
 import { repriceOnDevice } from './local/orderStore';
 import { createPickerRefresh } from './device/pickerRefresh';
-import { accessLost } from './device/staffList';
+import { accessChanged, accessLost } from './device/staffList';
 import {
   checkPaired,
   refreshStaff,
@@ -292,6 +292,13 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
     },
     [lock, personId],
   );
+  // TM-2312: one whose role or powers a manager changed in Personal is signed out the same way at
+  // the next sync, keeping their place: their PIN then opens the new role's screens. The server
+  // judges each push by the roles held when it arrives (#2316: earlier facts are judged again).
+  const powersChanged = person !== null && accessChanged(staff, person.who);
+  useEffect(() => {
+    if (powersChanged) homeLock(S.lock.accessChanged, true);
+  }, [powersChanged, homeLock]);
   // TM-1450: Cocina is a wall display; its tickets stay on screen. Every other place locks.
   useIdleLock(person !== null, idle, onKitchenScreen);
   const somebodyElse = useCallback(() => {

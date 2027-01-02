@@ -5,6 +5,8 @@ import { useTabletErp } from '../../../shell/tabletErp';
 import { formatCentavos } from '../../../strings';
 import { time } from '../cash/Ledger';
 import { usePosContext } from '../PosContext';
+import { CashDifferencesList } from './CashDifferencesList';
+import { type CashDifferenceRow, cashDifferencesFor } from './cashDifferences';
 import { TODAY_ES as T } from './todayStrings';
 import { maySeeTodaySales, TODAY_EVERY_MS, type TodayView, todayView } from './todaySales';
 import { TodayVoids } from './TodayVoids';
@@ -52,6 +54,8 @@ export function TodayScreen() {
     [info.reasons],
   );
 
+  const [cash, setCash] = useState<CashDifferenceRow[]>([]);
+
   useEffect(() => {
     if (!allowed || api === null || locationId === null) return;
     let stopped = false;
@@ -68,12 +72,21 @@ export function TodayScreen() {
       ]).then(
         ([byHour, byStaff, byItem]) => {
           if (stopped) return;
+          const view = todayView(byHour, byStaff);
           setShown({
-            view: todayView(byHour, byStaff),
+            view,
             dishes: byItem,
             at: new Date().toISOString(),
             failed: false,
             refused: false,
+          });
+          // #1998: the day's drawer differences, read apart: a failure only hides them
+          void cashDifferencesFor(
+            (query) => api.call('listAlerts', { query }),
+            locationId,
+            view.day,
+          ).then((found) => {
+            if (!stopped) setCash(found);
           });
         },
         (failure: unknown) => {
@@ -144,6 +157,11 @@ export function TodayScreen() {
                 {T.refunds(formatCentavos(view.refunds))}
               </p>
             )}
+            {view.walkouts.count > 0 && (
+              <p className="today-meta" data-testid="today-walkouts">
+                {T.walkouts(view.walkouts.count, formatCentavos(view.walkouts.amount))}
+              </p>
+            )}
             {at !== null && !failed && (
               <p className="today-fresh" data-testid="today-updated">
                 {T.updated(time(at))}
@@ -204,6 +222,7 @@ export function TodayScreen() {
               <TopDishes key={dishes === null ? 'none' : 'some'} view={dishes} />
             </div>
           </div>
+          <CashDifferencesList rows={cash} />
         </>
       )}
     </section>

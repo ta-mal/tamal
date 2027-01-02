@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PosStaff } from '@tamal/api-client';
 import { MemoryKeyValue } from './store';
-import { accessLost, mergeStaff } from './staffList';
+import { accessChanged, accessLost, mergeStaff } from './staffList';
 import { Tablet } from './tablet';
 
 /**
@@ -158,5 +158,49 @@ describe('who lost their access by the list the tablet keeps (#1768)', () => {
     await tablet.mergeStaff([], ['p-pepe'], T2, L1);
     expect(accessLost((await tablet.loadStaff())?.staff ?? null, 'p-pepe')).toBe(true);
     expect(accessLost((await tablet.loadStaff())?.staff ?? null, 'p-ana')).toBe(false);
+  });
+});
+
+describe('whose powers changed while signed in (TM-2312)', () => {
+  const MANAGER = ['pos.discount', 'pos.kitchen', 'pos.pay', 'pos.sell', 'pos.void'] as const;
+  const RENE = person('p-rene', 'Rene', { role: 'manager', permissions: [...MANAGER] });
+  const OMAR = person('p-omar', 'Omar');
+
+  it('a manager demoted to waiter, or a waiter moved to the kitchen, has other powers', () => {
+    expect(accessChanged([ANA, { ...RENE, role: 'waiter', permissions: ['pos.sell'] }], RENE)).toBe(
+      true,
+    );
+    const cook = { ...OMAR, role: 'kitchen' as const, permissions: ['pos.kitchen' as const] };
+    expect(accessChanged([ANA, cook], OMAR)).toBe(true);
+  });
+
+  it('a permission added or taken away with the same role counts too', () => {
+    expect(accessChanged([{ ...OMAR, permissions: ['pos.sell', 'pos.pay'] }], OMAR)).toBe(true);
+    expect(accessChanged([{ ...RENE, permissions: ['pos.sell'] }], RENE)).toBe(true);
+    expect(accessChanged([{ ...OMAR, role: 'cashier' }], OMAR)).toBe(true);
+  });
+
+  it('an edit that leaves the powers alone does not: a new name, a new PIN, the same list in another order', () => {
+    const renamed = { ...RENE, display_name: 'René', permissions: [...MANAGER].reverse() };
+    expect(accessChanged([ANA, renamed], RENE)).toBe(false);
+    const newPin = { ...OMAR, pin: { ...VERIFIER, salt_b64: 'b3Rybw' } };
+    expect(accessChanged([newPin], OMAR)).toBe(false);
+    expect(accessChanged([ANA, OMAR], OMAR)).toBe(false);
+  });
+
+  it('no list known, or a person gone or inactive (that is #1768), says nothing here', () => {
+    expect(accessChanged(null, OMAR)).toBe(false);
+    expect(accessChanged([ANA], OMAR)).toBe(false);
+    expect(accessChanged([{ ...OMAR, is_active: false, role: 'kitchen' }], OMAR)).toBe(false);
+  });
+
+  it('a pull that demotes the person signed in changes their powers within that one sync', async () => {
+    const tablet = await pairedTablet();
+    await tablet.replaceStaff([ANA, RENE], T1, L1);
+    expect(accessChanged((await tablet.loadStaff())?.staff ?? null, RENE)).toBe(false);
+    const demoted = { ...RENE, role: 'waiter' as const, permissions: ['pos.sell' as const] };
+    await tablet.mergeStaff([demoted], [], T2, L1);
+    expect(accessChanged((await tablet.loadStaff())?.staff ?? null, RENE)).toBe(true);
+    expect(accessChanged((await tablet.loadStaff())?.staff ?? null, ANA)).toBe(false);
   });
 });

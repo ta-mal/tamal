@@ -12,11 +12,18 @@ import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { usePosContext } from '../PosContext';
 import { orderTitle } from '../orders';
+import { firstNameOf } from '../order/senders';
 import { printerCutOff } from '../printCutOff';
 import { messageOf, type OrderTarget, printFailureText } from '../useOrderActions';
 
 const timeOf = (iso: string | null | undefined) =>
   new Date(iso ?? '').toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+
+/** TM-2342: the manager who allowed a walkout, by first name; null when the tablet lacks it. */
+function walkerName(id: string | null, names: Readonly<Record<string, string>>): string | null {
+  const first = id === null ? '' : firstNameOf(names[id] ?? '');
+  return first === '' ? null : first;
+}
 
 /**
  * "Cerrada a las 11:14" for a bill of today; "Cerrada el lun 21 a las 11:14" for an older one.
@@ -172,6 +179,14 @@ export function ClosedChecks({
                     {order.totals.due > 0 && (
                       <small className="pos-card-owed" data-testid="closed-check-due">
                         {S.pos.floor.closedDue(formatCentavos(order.totals.due))}
+                      </small>
+                    )}
+                    {order.walkout !== null && (
+                      <small className="pos-card-owed" data-testid="closed-check-walkout">
+                        {S.pos.floor.closedWalkout(
+                          formatCentavos(order.walkout.amount),
+                          walkerName(order.walkout.by, names),
+                        )}
                       </small>
                     )}
                   </span>

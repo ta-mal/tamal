@@ -8,6 +8,7 @@ import {
   tapDish,
   typePin,
 } from './helpers';
+import { hiddenPadKeys } from './pin-reach';
 
 /**
  * TM-2117 (proposed, recommended default, waiter loop r120): Cambiar on a dish with a discount.
@@ -100,6 +101,9 @@ test('Cambiar on a discounted dish keeps the discount: no PIN at the same price,
   await expect(pad).toBeVisible();
   await pad.getByRole('radio', { name: 'Marisol' }).click();
   await expect(pad).toContainText('su PIN para mantener el descuento con el nuevo precio.');
+  // TM-2327: every key in reach of a finger, with no save button left under the pad.
+  await expect.poll(() => hiddenPadKeys(page)).toEqual([]);
+  await expect(sheet.getByRole('button', { name: 'Pedir PIN de gerente' })).toHaveCount(0);
   await typePin(page, '1111');
 
   await expect(sheet).toHaveCount(0);

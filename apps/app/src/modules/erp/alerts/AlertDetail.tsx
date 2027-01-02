@@ -23,6 +23,7 @@ const ICONS: Record<Alert['kind'], IconName> = {
   price_increase: 'rise',
   inventory_variance: 'count',
   margin_breach: 'percent',
+  cash_difference: 'cash',
 };
 
 export function Kind({ alert }: { alert: Alert }) {
@@ -123,7 +124,8 @@ function Detail({
     <FormSheet
       title={title}
       onClose={onClose}
-      {...(onGo && { main: T.abrir[alert.kind], onSubmit: onGo })}
+      {...(onGo &&
+        alert.kind !== 'cash_difference' && { main: T.abrir[alert.kind], onSubmit: onGo })}
       {...((onSee !== undefined || agotar !== undefined) && {
         second: (
           <>
