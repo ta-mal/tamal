@@ -2043,6 +2043,8 @@ export function createOrderCommands(
               document,
               { by: who.staffId, deviceId: who.deviceId, now },
               checkId,
+              // TM-2303: the paper shows the order as it was when it was printed.
+              first.totals.total,
             ),
             now,
           ),

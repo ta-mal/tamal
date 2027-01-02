@@ -37,6 +37,7 @@ import {
 import type { Origins } from '../../../local/lineOrigins';
 import { dishOriginText, roundOriginText } from './origins';
 import { payTarget } from './payTarget';
+import { StaleBill } from './StaleBill';
 import { type RoundCopy, RoundHead } from './RoundHead';
 import { SoldOutSentRow } from './SoldOutSentRow';
 import { inRoundOrder, latestRound, roundsOf } from './rounds';
@@ -1260,6 +1261,7 @@ export function Ticket({
           )}
         </div>
         {/* The total and what was paid never give way: only the notes above them scroll. */}
+        <StaleBill order={order} onReshow={onBill} disabled={sending} />
         <div className="pos-ticket-totals">
           <p className="pos-ticket-total">
             <span>{S.pos.order.total}</span>

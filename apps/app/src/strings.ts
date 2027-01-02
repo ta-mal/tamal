@@ -476,6 +476,9 @@ export const S = {
       free: 'Libre',
       open: 'Abierta',
       bill: 'Cuenta pedida',
+      // DECISION (proposed, recommended default, blind loop r161, TM-2303): the bill the guest
+      // holds no longer holds (a dish, a void or a discount came after it): "Cuenta pedida · cambió".
+      billChanged: 'cambió',
       paying: 'Pago parcial',
       // DECISION (proposed, 2026-12-14, #880): a guest is paying by QR; paid, only the close left.
       qr: 'Pagando por QR…',
@@ -1227,6 +1230,10 @@ export const S = {
       // is at the printer the Enviar button names the station, "Imprimiendo en Cocina…".
       printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
+      // DECISION (proposed, recommended default, blind loop r161, TM-2303): the order panel when
+      // the total changed after the bill was shown or printed, with one tap to show it again.
+      billStale: (shown: string, now: string) => `La cuenta de ${shown} ya no vale: ahora ${now}`,
+      billReshow: 'Enseñar de nuevo',
       sentAt: (time: string) => `Enviado ${time}`,
       // DECISION (proposed, recommended default "pasar-a-estacion", waiter loop r47, 2026-12-27,
       // #1811): a sent dish the kitchen moved to another station says where it is now.
