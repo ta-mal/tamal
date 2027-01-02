@@ -57,11 +57,13 @@ async function withCategories(
   }
 }
 
-test('tablet 1024: every category is whole in the window, one tap to any', async ({ page }) => {
+test('tall tablet 1024x900: every category is whole in the window, one tap to any', async ({
+  page,
+}) => {
   // The menu's column of a 1024 px tablet is about 457 px: the demo's 5 categories and 2 more
-  // fit in two rows. A bigger menu scrolls (the next test).
+  // fit in two rows. A window 800 px tall or less keeps one row of tabs (the next tests).
   await withCategories(page, 2, async (names) => {
-    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.setViewportSize({ width: 1024, height: 900 });
     const label = await floorAsAna(page);
     await openOwnTable(page, label);
     const row = page.locator('.pos-cats');
@@ -83,6 +85,27 @@ test('tablet 1024: every category is whole in the window, one tap to any', async
       await row.getByRole('button', { name }).click();
       await expect(row.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
     }
+  });
+});
+
+test('tablet 1024x768 has no height for a second row: one row, Todas reaches any', async ({
+  page,
+}) => {
+  await withCategories(page, 2, async (names) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const label = await floorAsAna(page);
+    await openOwnTable(page, label);
+    const row = page.locator('.pos-cats');
+    await expect(row.getByRole('button', { name: names[0] ?? '' })).toBeVisible();
+    await expect(row).toHaveAttribute('data-scroll', '');
+    const rows = await row.evaluate(
+      (el) => new Set([...el.querySelectorAll('button')].map((chip) => chip.offsetTop)).size,
+    );
+    expect(rows, 'rows of tabs').toBe(1);
+    await page.getByTestId('cats-all').click();
+    const last = names[names.length - 1] ?? '';
+    await page.getByTestId('cat-sheet').getByRole('button', { name: last }).click();
+    await expect(row.getByRole('button', { name: last })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 

@@ -431,8 +431,10 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   that needs more than two rows, and every phone, gets one row that scrolls: an arrow at each
   end with more behind it ("Ver categorías anteriores", "Ver más categorías"), a fade at that
   edge, the chosen tab kept whole in view, and **Todas** as the last chip, which opens a sheet
-  with every category as a 48 px button (a tap jumps there and closes it). A 1024 px tablet's
-  menu column is about 450 px, so it wraps about 8 tabs; a menu of 14 scrolls there too.
+  with every category as a 48 px button (a tap jumps there and closes it). A window 800 px tall
+  or less (a 1024 x 768 tablet) has no height for a second row of tabs without costing the menu
+  its two whole rows of dishes (ERMO 2026-12-20), so it takes the scrolling row with **Todas**
+  (2 taps to any category) from the first tab that does not fit; a taller tablet wraps.
 
 ### 5.3 Send to the kitchen (rows 9, 10)
 

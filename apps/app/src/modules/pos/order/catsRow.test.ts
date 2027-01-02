@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TAB_ROWS, rowCount, scrollEdges, scrollLeftFor } from './catsRow';
+import { MAX_TAB_ROWS, maxTabRows, rowCount, scrollEdges, scrollLeftFor } from './catsRow';
 
 /** TM-2211: with a big menu every category tab is one tap away. A tablet wraps the tabs into at
  * most two rows; past that, and on a phone, the row scrolls with arrows at both ends. */
@@ -23,6 +23,21 @@ describe('how many rows the tabs wrap into', () => {
 
   it('counts no rows for no tabs', () => {
     expect(rowCount([])).toBe(0);
+  });
+});
+
+describe('how many rows a window can spare for the tabs', () => {
+  it('spares two rows in a tall window', () => {
+    expect(maxTabRows(false)).toBe(MAX_TAB_ROWS);
+  });
+
+  it('spares one row in a short window, so the menu keeps two rows of dishes', () => {
+    expect(maxTabRows(true)).toBe(1);
+  });
+
+  it('counts a second row as too many in a short window', () => {
+    expect(rowCount([0, 0, 56])).toBeGreaterThan(maxTabRows(true));
+    expect(rowCount([0, 0, 56])).toBeLessThanOrEqual(maxTabRows(false));
   });
 });
 

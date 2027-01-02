@@ -1,5 +1,5 @@
 import { type RefObject, useLayoutEffect, useState } from 'react';
-import { MAX_TAB_ROWS, rowCount, scrollEdges, scrollLeftFor } from './catsRow';
+import { maxTabRows, rowCount, scrollEdges, scrollLeftFor, SHORT_WINDOW } from './catsRow';
 
 export interface CatsState {
   /** TM-2211: the row scrolls sideways (a phone, or a tablet whose tabs need over two rows). */
@@ -14,7 +14,7 @@ const WRAPPED: CatsState = { scrolling: false, before: false, more: false };
 
 /**
  * The category tabs (#1263, #1284, TM-2211). A tablet shows every tab, wrapped into at most two
- * rows. When they need more, or on a phone, the row scrolls: `data-scroll` on the row (orderFit.css)
+ * rows (one in a window 800 px tall or less). When they need more, or on a phone, the row scrolls: `data-scroll` on the row (orderFit.css)
  * says so, `data-before` / `data-more` fade the edge that has more behind it, and the chosen tab
  * is brought into view, whole, when it changes. `chosen` and `tabsKey` rebuild the measure.
  */
@@ -40,6 +40,13 @@ export function useCatsFade(
           : next,
       );
     };
+    // A short window (a 1024 x 768 tablet) cannot spare a second row of tabs: the menu keeps two
+    // whole rows of dishes, so the tabs scroll with "Todas" instead of wrapping.
+    const short: Pick<MediaQueryList, 'matches'> &
+      Partial<Pick<MediaQueryList, 'addEventListener' | 'removeEventListener'>> =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia(`(max-height: ${String(SHORT_WINDOW)}px)`)
+        : { matches: false };
     const measure = () => {
       // Measured wrapped, so the answer never depends on the mode the row is in now. The "Todas"
       // chip is not a tab: it exists only once the row scrolls.
@@ -48,7 +55,7 @@ export function useCatsFade(
       const tops = [...el.querySelectorAll<HTMLElement>('.pos-chip:not([data-tab="all"])')].map(
         (chip) => chip.offsetTop,
       );
-      const tooTall = rowCount(tops) > MAX_TAB_ROWS;
+      const tooTall = rowCount(tops) > maxTabRows(short.matches);
       const wide = el.scrollWidth - el.clientWidth > 2;
       const scrolling = tooTall || wide;
       el.toggleAttribute('data-scroll', scrolling);
@@ -57,6 +64,8 @@ export function useCatsFade(
       show(edges(scrolling));
     };
     measure();
+    // A window turned short (or tall) changes how many rows of tabs it can spare.
+    short.addEventListener?.('change', measure);
     const onScroll = () => {
       show(edges(el.hasAttribute('data-scroll')));
     };
@@ -76,6 +85,7 @@ export function useCatsFade(
     watch?.observe(bar);
     return () => {
       el.removeEventListener('scroll', onScroll);
+      short.removeEventListener?.('change', measure);
       watch?.disconnect();
     };
   }, [row, chosen, tabsKey]);

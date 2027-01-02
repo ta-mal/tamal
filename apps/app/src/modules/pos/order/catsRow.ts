@@ -1,11 +1,22 @@
 /**
  * TM-2211: the arithmetic of the category tabs. A tablet shows every tab, wrapped into at most
- * MAX_TAB_ROWS rows; past that, and on a phone, the row scrolls sideways with an arrow at each end
- * that has more behind it.
+ * MAX_TAB_ROWS rows (one when the window is short); past that, and on a phone, the row scrolls
+ * sideways with an arrow at each end that has more behind it, and "Todas" reaches any tab.
  */
 
 /** The most rows of tabs a tablet shows before the row scrolls like a phone's. */
 export const MAX_TAB_ROWS = 2;
+
+/**
+ * A window this short (px) or less cannot spare a second row of tabs: the menu keeps two whole
+ * rows of dishes (ERMO 2026-12-20), which a 1024 x 768 tablet only has with one row of tabs.
+ */
+export const SHORT_WINDOW = 800;
+
+/** The most rows of tabs that fit without costing the menu its two rows of dishes. */
+export function maxTabRows(short: boolean): number {
+  return short ? 1 : MAX_TAB_ROWS;
+}
 
 /** Two tabs whose tops differ by less than this (px) are on the same row. */
 const SAME_ROW = 4;
