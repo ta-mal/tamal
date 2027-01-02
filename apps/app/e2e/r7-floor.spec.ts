@@ -9,6 +9,7 @@ import {
   pairByLink,
 } from './helpers';
 import { layoutProblems, makeReal, shot, SIZES } from './r7-helpers';
+import { serverClockHeard, serverClockHeardOnPairing } from './server-clock-follows';
 import { addDish, payPart, send, split } from './ticket-helpers';
 
 /**
@@ -45,7 +46,9 @@ async function busyFloor(page: Page, size: { width: number; height: number }, wh
   // Two dishes, on two stations: the send leaves two notices, as on a tablet with no printer.
   const dear = await makeReal(page, 2, 9250 * 3);
   await keepSalesOnTablet(page);
+  const heard = serverClockHeardOnPairing(page);
   await pairByLink(page);
+  await heard; // TM-2153: the PIN on the measured clock
   await enter(page, who, who === 'Ana' ? '3333' : '2222');
   await floorDrawn(page); // the tables come from the first download (#1345)
   await expect(page.locator('.pos-table').first()).toBeVisible();
@@ -78,7 +81,14 @@ for (const size of SIZES) {
       const labels = await busyFloor(page, size, who);
       // Two hours later: "Pago parcial" and "Abierta" tiles with a long time in them. The floor
       // reads the clock when it opens, so it is opened again (a reload would lock the tablet).
-      await page.clock.setFixedTime(new Date(Date.now() + 2.05 * 3_600_000));
+      // TM-2153: the floor reads the time passed on the server's clock, so the server's answers
+      // move by as much (else the tablet takes the two hours for its own clock running ahead),
+      // and the floor opens once an answer after both moves was heard.
+      const later = 2.05 * 3_600_000;
+      const server = await serverClockHeard(page);
+      server.move(later);
+      await page.clock.setFixedTime(new Date(Date.now() + later));
+      await expect.poll(() => server.answered(), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
       await tile(page, labels[0]).click();
       await expect(page.getByRole('heading', { name: `Mesa ${labels[0]}` })).toBeVisible();
       await leaveOrder(page);

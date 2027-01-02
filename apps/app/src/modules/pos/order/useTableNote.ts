@@ -14,6 +14,7 @@ export function heldNoteToSave(
   held: string | null | undefined,
   order: Pick<Order, 'status' | 'table_id' | 'note'>,
 ): string | undefined {
+  // TODO: #2274 merge the held text after a note another tablet set first, instead of dropping it.
   // TODO: #1892 save an edit made while the first dish (which sent the held note) was saving.
   if (held == null || order.status !== 'open' || order.table_id == null) return undefined;
   return (order.note?.trim() ?? '') === '' ? held : undefined;
@@ -73,6 +74,30 @@ export function useTableNote(target: OrderTarget, order: Order | null) {
     [order, save],
   );
 
+  /**
+   * TM-2271: a dish note's overflow added to the table note. True once it is saved, or held for
+   * the order's first dish; false when it could not be (the text then stays where it was).
+   */
+  const commit = useCallback(
+    async (next: string | null): Promise<boolean> => {
+      if (commands === null) return false;
+      setError(null);
+      if (order === null) {
+        heldRef.current = textOrNull(next);
+        setHeld(heldRef.current);
+        return true;
+      }
+      try {
+        await commands.setTableNote(order.id, next);
+        return true;
+      } catch (failure) {
+        setError(messageOf(failure));
+        return false;
+      }
+    },
+    [commands, order],
+  );
+
   const orderId = order?.id ?? null;
   useEffect(() => {
     // The ref, not this render's state: said before the order existed, still owed to it.
@@ -102,5 +127,5 @@ export function useTableNote(target: OrderTarget, order: Order | null) {
     () => (held === undefined ? target : { ...target, note: held }),
     [target, held],
   );
-  return { note, choose, offered, error, target: withNote };
+  return { note, choose, commit, offered, error, target: withNote };
 }

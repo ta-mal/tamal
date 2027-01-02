@@ -4,7 +4,7 @@ import {
   type PushResult,
   type Shift,
 } from '@tamal/api-client';
-import type { LocalDb, SqlStatement } from '../db/types';
+import type { LocalDb, SqlStatement, SqlValue } from '../db/types';
 import { pruneStaleShifts } from './apply';
 import { digestOf } from './outbox';
 import { notifyWrite } from './writes';
@@ -24,6 +24,54 @@ import { askAgain, dropRefetchFrom, unpin, WAITING_SHIFTS } from './refetch';
  * Only documents of the location the tablet is paired to go. The server takes shifts first,
  * then movements, so a movement of a shift in the same push is never "not here yet".
  */
+
+/**
+ * TM-2264: where a recount keeps the shift as it was before it (`local_state`), until the server
+ * answers it. A refusal `needs_second_manager` stored nothing, so the shift goes back to it: the
+ * corte shows the first count the server kept, never the refused recount. Nothing of the shift
+ * waits any more (its row goes, so pulls bring the server's copy again, a manager's fix too);
+ * what the server said stays under `recountRefusedKey` for the corte and the next recount.
+ */
+export const recountBeforeKey = (shiftId: string): string => `recount_before:${shiftId}`;
+export const recountRefusedKey = (shiftId: string): string => `recount_refused:${shiftId}`;
+const SECOND_MANAGER = 'needs_second_manager';
+
+const waitsWithStash = (shiftId: string, rev: number): { sql: string; params: SqlValue[] } => ({
+  sql: `EXISTS (SELECT 1 FROM local_state WHERE key = ?)
+        AND EXISTS (SELECT 1 FROM shift_pending WHERE shift_id = ? AND rev = ?)`,
+  params: [recountBeforeKey(shiftId), shiftId, rev],
+});
+
+/**
+ * The refused recount undone while its revision still waits and the shift before it is kept:
+ * the shift put back, the server's words kept, the cursor or a snapshot asked again as for an
+ * answer that wrote nothing (`askAgain`), and the row gone. Without a kept shift, the refusal
+ * stays on the row like any other.
+ */
+function undoRefusedRecount(shiftId: string, rev: number, words: string): SqlStatement[] {
+  const when = waitsWithStash(shiftId, rev);
+  return [
+    {
+      sql: `UPDATE pos_shift SET doc = (SELECT value FROM local_state WHERE key = ?)
+            WHERE id = ? AND ${when.sql}`,
+      params: [recountBeforeKey(shiftId), shiftId, ...when.params],
+    },
+    {
+      sql: `INSERT OR REPLACE INTO local_state (key, value) SELECT ?, ? WHERE ${when.sql}`,
+      params: [recountRefusedKey(shiftId), words, ...when.params],
+    },
+    ...askAgain(WAITING_SHIFTS, shiftId, rev, 'unchanged'),
+    {
+      sql: `DELETE FROM shift_pending WHERE shift_id = ? AND rev = ? AND ${when.sql}`,
+      params: [shiftId, rev, ...when.params],
+    },
+  ];
+}
+
+const forgetBeforeRecount = (shiftId: string): SqlStatement => ({
+  sql: `DELETE FROM local_state WHERE key = ?`,
+  params: [recountBeforeKey(shiftId)],
+});
 
 /** Contract 5.3: at most 50 shifts and 200 movements in a push. */
 export const MAX_SHIFTS_IN_A_PUSH = 50;
@@ -184,6 +232,8 @@ export async function settleCash(
                 params: [words, result.id, rev],
               },
               unpin(WAITING_SHIFTS, result.id, rev),
+              ...(result.code === SECOND_MANAGER ? undoRefusedRecount(result.id, rev, words) : []),
+              forgetBeforeRecount(result.id),
             ]
           : [
               {
@@ -204,6 +254,7 @@ export async function settleCash(
                 sql: `DELETE FROM shift_pending WHERE shift_id = ? AND rev = ?`,
                 params: [result.id, rev],
               },
+              forgetBeforeRecount(result.id),
             ]
           : [
               // #1502: the flags the server gave it (an answer `unchanged` carries the stored
@@ -230,7 +281,8 @@ export async function settleCash(
   statements.push(...pruneStaleShifts());
   await db.batch(statements);
   // A mark of its own changes no count: the corte reads again to say why a recount waits (#1019).
-  if (report.misplaced > 0) notifyWrite();
+  // TM-2264: a refused recount put the first count back, so the corte reads the shift again.
+  if (report.misplaced > 0 || report.refused > 0) notifyWrite();
   return report;
 }
 

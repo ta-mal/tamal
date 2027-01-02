@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Floor } from '../../../local/queries';
+import { stampNow } from '../../../local/serverClock';
 import { S } from '../../../strings';
 import { joinsByOthers, type KnownMarks } from './otherJoins';
 import { firstName, floorOrders, sentTwiceByOthers } from './sentTwice';
@@ -96,7 +97,8 @@ export function useSentTwiceWatch(
       floorOrders(floor),
       floor.stations ?? [],
       deviceId,
-      Date.now(),
+      // TM-2153: this tablet's sends are stamped on the stamping clock, so the window reads it.
+      stampNow(),
       TOLD_SENT_TWICE,
     );
     const last = found.at(-1);

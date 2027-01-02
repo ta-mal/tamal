@@ -14,6 +14,15 @@ import {
 import { discountAmount, orderDiscountBase } from '@tamal/money';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { lineStationsOf, partLine, partSent, partStationsOf, unsentStationsOf } from './comboParts'; // #1725
+import {
+  alreadyMade,
+  type ChangeExtrasResult,
+  changedFrom,
+  changeExtrasLine,
+  changeWords,
+  modifiersFor,
+  priceDrop,
+} from './changeExtras'; // #1831
 import type { LocalDb, SqlStatement } from '../db/types';
 import { useSteadyWhilePressed } from '../lib/pressHold';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
@@ -28,6 +37,7 @@ import {
   type PrintOutcome,
 } from '../print/queue';
 import {
+  changeOf,
   addLine,
   type Actor,
   closeIfPaid,
@@ -138,7 +148,7 @@ import { recordTableAllergy, type TableAllergyInput } from './tableAllergyDocs';
 import { setTableNote } from './tableNote';
 import { addOwed, readOwed, removeOwed } from './pickupOwed';
 import { pickupClock, scheduledText } from './pickupView';
-import { onServerClock } from './serverClock';
+import { onServerClock, stampedToServer, stampNow } from './serverClock';
 import { localDb, localSync, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -448,6 +458,16 @@ export interface OrderCommands {
    */
   remakeDish(orderId: string, lineId: string, input: RemakeDishInput): Promise<RemakeResult>;
   /**
+   * #1831 (proposed, recommended default "cambiar-extras"): "Cambiar extras" on a sent dish. The
+   * dish is voided and a line of the same dish with the new extras takes its place, sent when it
+   * was (`changeExtras.ts`); the bill takes the new price. A lower price needs `pos.void` or a
+   * manager's PIN (`authorizer.keys` makes the one proof of the void and is zeroed whatever
+   * happens). The kitchen gets the change: a dish it already made as a REHACER, any other on a
+   * ticket that replaces the earlier one ("CAMBIO: sin aguacate"). A ticket that did not come out
+   * is `print_failed`; the change stands.
+   */
+  changeExtras(orderId: string, lineId: string, input: ChangeExtrasCommand): Promise<RemakeResult>;
+  /**
    * #1547: "Revisado" on a Cocina ticket with a dish marked "Alergia": adds `allergy_checked`
    * naming those dishes (`pos.kitchen`, like "Listo"). The waiter's order shows "Revisado por
    * cocina" once synced. Nothing is printed and no line changes.
@@ -714,6 +734,13 @@ export interface RemakeDishInput {
 export interface RemakeResult {
   order: Order;
   outcome: PrintOutcome | null;
+}
+
+/** #1831: what "Cambiar extras" hands over: every option the dish keeps or gets, by id. */
+export interface ChangeExtrasCommand {
+  options: readonly { optionId: string; qty?: number }[];
+  /** The manager who allowed a lower price with their PIN; null: none asked (or not needed). */
+  authorizer: { staffId: string; keys: PinKeys } | null;
 }
 
 export interface VoidDishInput {
@@ -1143,7 +1170,8 @@ function saveOrder(order: Order, nowMs: number): SqlStatement[] {
  * dish sent to a kitchen marked Listo, or none sent there. A take-out held for later is not done.
  */
 async function kitchenDone(db: LocalDb, order: Order, nowMs: number): Promise<boolean> {
-  const wait = kitchenWaitOf([order], nowMs, {
+  // TM-2153: `nowMs` is the actor's stamped now; the kitchen's facts are read on the server's clock
+  const wait = kitchenWaitOf([order], stampedToServer(nowMs), {
     stations: await readStations(db),
     kitchen: await readKitchenStaff(db),
   });
@@ -1333,7 +1361,7 @@ export function createOrderCommands(
         const stations = await readStations(db);
         if (order === null || context === null || !readOwed().has(eventId)) return null;
         // Still held (a sync moved its time later): it stays owed for its fire time.
-        if (heldFromKitchen(order, onServerClock(clock()))) return null;
+        if (heldFromKitchen(order, stampedToServer(clock()))) return null;
         const event = (order.events ?? []).find(
           (e) => e.id === eventId && e.kind === 'sent' && e.device_id === who.deviceId,
         );
@@ -1408,7 +1436,12 @@ export function createOrderCommands(
   ): Map<string, NonNullable<Order['lines']>> {
     const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
     const cancelled = (order.lines ?? []).filter(
-      (l) => l.void != null && l.sent_at != null && l.void.reason_code !== 'not_sent',
+      (l) =>
+        l.void != null &&
+        l.sent_at != null &&
+        l.void.reason_code !== 'not_sent' &&
+        // #1831: a change of extras cancels nothing; its own ticket says what changed.
+        changeOf(order, l) === undefined,
     );
     const wanted = lineIds === null ? cancelled : cancelled.filter((l) => lineIds.includes(l.id));
     const byStation = new Map<string, typeof cancelled>();
@@ -1589,6 +1622,84 @@ export function createOrderCommands(
         return outcome;
       },
     );
+  }
+
+  /**
+   * #1831: the ticket of a change of extras on a dish the kitchen had not made yet, at each station
+   * whose part of the dish changed: the dish as it is now, under REHACER and "REEMPLAZA al
+   * anterior", with "CAMBIO: SIN AGUACATE" (the paper twin of Cocina's mark on the dish's open
+   * ticket). A failure is `print_failed` naming the new line; nothing else is recorded.
+   */
+  async function printChange(
+    orderId: string,
+    lineId: string,
+    change: string,
+  ): Promise<PrintOutcome | null> {
+    const stationIds = await serially(async () => {
+      const db = await writable(database);
+      const order = await readOrder(db, orderId);
+      const line = order?.lines?.find((l) => l.id === lineId);
+      const stations = await readStations(db);
+      const before = order === null || line === undefined ? undefined : changedFrom(order, line);
+      if (line === undefined || before === undefined || stations.length === 0) return [];
+      const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+      return lineStationsOf(line, stations, fallback?.id ?? null).filter(
+        (key) => changeWords(partLine(before, key, stations), partLine(line, key, stations)) !== '',
+      );
+    }, [orderId]);
+    let last: PrintOutcome | null = null;
+    for (const stationId of stationIds) {
+      const outcome = await printOutside(
+        orderId,
+        async () => {
+          const db = await writable(database);
+          const order = await readOrder(db, orderId);
+          const context = await readTicketContext(db);
+          const stations = await readStations(db);
+          const line = order?.lines?.find((l) => l.id === lineId);
+          const station = stations.find((s) => s.id === stationId);
+          const before = order && line ? changedFrom(order, line) : undefined;
+          if (!order || !context || !line || !station || !before) return null;
+          const [part] = partsAt([line], station.id, stations);
+          const words =
+            part === undefined ? change : changeWords(partLine(before, station.id, stations), part);
+          return {
+            job: {
+              id: `${orderId}:${station.id}:change:${lineId}`,
+              stationId: station.id,
+              stationName: station.name,
+              ticket: kitchenTicket({
+                order,
+                station,
+                lines: partsAt([line], station.id, stations),
+                remake: {
+                  change: words,
+                  reason: null,
+                  by: context.staff[line.created_by] ?? null,
+                  replaces: true,
+                },
+                sentAt: line.created_at,
+                context,
+              }),
+            },
+            keep: { order },
+          };
+        },
+        async ({ order }, result) => {
+          if (!result.ok) {
+            const ticket = {
+              ticket: 'kitchen' as const,
+              station_id: stationId,
+              line_ids: [lineId],
+            };
+            await recordFailure(await writable(database), orderId, ticket, result.reason, order);
+          }
+          return result;
+        },
+      );
+      if (outcome !== null && (last === null || last.ok)) last = outcome;
+    }
+    return last;
   }
 
   /** Prints after a void was saved; whatever goes wrong here, the void stands. */
@@ -2388,6 +2499,76 @@ export function createOrderCommands(
       return { order: (await readOrder(await writable(database), orderId)) ?? done, outcome };
     },
 
+    changeExtras: async (orderId, lineId, input) => {
+      const { authorizer } = input;
+      let result: ChangeExtrasResult | null = null;
+      let done: Order;
+      try {
+        done = await selling(() =>
+          onOrder(orderId, async (order, actor, db) => {
+            const line = order.lines?.find((l) => l.id === lineId);
+            if (line === undefined) {
+              throw new PosError('not_found', `line ${lineId} is not in the order`);
+            }
+            const item = await readDoc<MenuItem>(db, 'menu_item', line.menu_item_id);
+            const groups: ModifierGroup[] = [];
+            for (const groupId of item?.modifier_group_ids ?? []) {
+              const group = await readDoc<ModifierGroup>(db, 'modifier_group', groupId);
+              if (group !== null) groups.push(group);
+            }
+            const stations = await readStations(db);
+            const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+            const sentTo = line.station_id ?? fallback?.id ?? null;
+            const modifiers = modifiersFor(line, input.options, groups, sentTo);
+            const lower = priceDrop(line, modifiers) > 0;
+            const base = {
+              modifiers,
+              mayVoid: false,
+              made: alreadyMade(order, line, await readKitchenStaff(db)),
+              stationId: lineStationsOf(line, stations, fallback?.id ?? null)[0] ?? null,
+            };
+            if (!lower || authorizer === null) {
+              // A lower price with nobody's PIN: the person's own right to void, on this list.
+              if (lower) await requireMayVoid(db, actor.by);
+              const own = { ...base, mayVoid: lower, authorizedBy: null, authorizationProof: null };
+              result = changeExtrasLine(order, lineId, own, actor);
+              return result.order;
+            }
+            await requireMayVoid(db, authorizer.staffId);
+            const asked = { ...base, authorizedBy: authorizer.staffId };
+            // Validated first (no proof is made for a change that will be refused).
+            changeExtrasLine(order, lineId, { ...asked, authorizationProof: 'checking' }, actor);
+            const proof = await proveAuthorization(
+              authorizer.keys,
+              authorizer.staffId,
+              actor.deviceId,
+              'void',
+              lineId,
+              actor.now,
+            );
+            result = changeExtrasLine(
+              order,
+              lineId,
+              { ...asked, authorizationProof: proof },
+              actor,
+            );
+            return result.order;
+          }),
+        );
+      } finally {
+        authorizer?.keys.proofKey.fill(0);
+      }
+      let outcome: PrintOutcome | null = null;
+      const made = result as ChangeExtrasResult | null;
+      try {
+        if (made?.remakeId != null) outcome = await printRemake(orderId, made.remakeId);
+        else if (made !== null) outcome = await printChange(orderId, made.lineId, made.change);
+      } catch {
+        // The change is saved; the order says nothing came out only when the driver said so.
+      }
+      return { order: (await readOrder(await writable(database), orderId)) ?? done, outcome };
+    },
+
     moveTable: (orderId, tableId) =>
       selling(() =>
         onOrder(orderId, async (order, actor, db) => {
@@ -2572,7 +2753,7 @@ export function createOrderCommands(
               Array.isArray(e.data?.line_ids) &&
               e.data.line_ids.some((lineId) => live.has(String(lineId))),
           );
-          const inKitchen = sends.length > 0 && !heldFromKitchen(order, onServerClock(actor.now));
+          const inKitchen = sends.length > 0 && !heldFromKitchen(order, stampedToServer(actor.now));
           const changed = setPickup(order, pickupAt, actor);
           // Dated now, never back at the Enviar: the server proves each event against its
           // person's PIN session at its instant. So an order sent "Ahora" and timed later shows
@@ -3483,7 +3664,7 @@ export function createOrderCommands(
                 );
                 // #1649: a take-out for later: the dishes are marked sent (Cocina lists them under
                 // "Programados"), nothing prints now; this tablet prints them when it is time.
-                if (first.pickup_at != null && heldFromKitchen(first, onServerClock(clock()))) {
+                if (first.pickup_at != null && heldFromKitchen(first, stampedToServer(clock()))) {
                   if (stationLines.length === 0) return null;
                   const at = clock();
                   const marked = sendInRound(
@@ -3747,7 +3928,7 @@ export function useOrderCommands(): OrderCommands | null {
         : createOrderCommands(
             localDb,
             context,
-            Date.now,
+            stampNow,
             currentPrintDriver,
             context.payLink,
             localSync.syncNow,
@@ -3771,7 +3952,7 @@ export function useDeviceOrderCommands(
         : createOrderCommands(
             localDb,
             { staffId: 'device', deviceId, folioPrefix: '', permissions: [] },
-            Date.now,
+            stampNow,
             currentPrintDriver,
           ),
     [deviceId],
@@ -3860,7 +4041,7 @@ export function useAwaitingPickup(): Order[] {
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then((db) => readAwaitingPickup(db, Date.now()))
+      .then((db) => readAwaitingPickup(db, onServerClock(Date.now())))
       .then(
         (found) => {
           if (!stopped) setOrders(found);
@@ -3883,7 +4064,7 @@ export function useClosedChecks(): ClosedCheck[] {
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then((db) => readClosedChecks(db, Date.now()))
+      .then((db) => readClosedChecks(db, onServerClock(Date.now())))
       .then(
         (found) => {
           if (!stopped) setChecks(found);

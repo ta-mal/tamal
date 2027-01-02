@@ -13,6 +13,8 @@ import { FormSheet, type InventoryAccess, Loading, sayWithUndo } from '../invent
 import { alertsAt, opens, pendingIn, tell } from './alerts';
 import './alerts.css';
 import { ALERTS_ES as T } from './alertsStrings';
+import { DeviceClockAlerts } from './DeviceClockAlerts';
+import { RecountAloneAlerts } from './RecountAloneAlerts';
 import { SoldOutAlerts } from './SoldOutAlerts';
 import { DoubleChargeAlerts } from '../../pos/DoubleChargeList';
 
@@ -231,7 +233,10 @@ export function AlertsHome({
               </ul>
             </details>
           )}
+          <DeviceClockAlerts api={api} place={place} />
           <SoldOutAlerts api={api} place={place} />
+          {/* TM-2264: cortes recounted with the manager's own PIN, no second manager there */}
+          <RecountAloneAlerts api={api} place={place} />
           {/* TM-2151: checks charged twice, from the bills this tablet holds */}
           <DoubleChargeAlerts />
         </div>

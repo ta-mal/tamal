@@ -77,6 +77,7 @@ from tamal_pos_core.flags import (
     state_flags_of_shift,
 )
 from tamal_pos_core.fold_receipts import FoldReceipts
+from tamal_pos_core.future_clocks import filed_at, future_clocks_held
 from tamal_pos_core.held_voids import held_voids_kept
 from tamal_pos_core.identity import (
     Act,
@@ -98,7 +99,12 @@ from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_cap
 from tamal_pos_core.pickup import with_pickup_due
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.qr import made_by_a_device
-from tamal_pos_core.recount_pin import RecountApproval, recount_approval, unapproved_recount
+from tamal_pos_core.recount_pin import (
+    RecountApproval,
+    recount_approval,
+    refuses_self_recount,
+    unapproved_recount,
+)
 from tamal_pos_core.references import (
     redact_cash_movement,
     redact_order_texts,
@@ -141,6 +147,12 @@ class Merged[T]:
 
 _OTHER_LOCATION = "the document belongs to another location"
 _WRONG = PushRejection.wrong_location
+_STANDS_APPROVED = frozenset({RecountApproval.approved, RecountApproval.self_approved})
+_SECOND = PushRejection.needs_second_manager
+_SECOND_MANAGER = (
+    "the closer allowed her own recount, but the location has another person with a PIN who "
+    "may reopen, or she may not reopen herself"
+)
 _NEVER = dt.datetime.min.replace(tzinfo=dt.UTC)  # the clock of a fact nobody changed
 
 
@@ -672,10 +684,16 @@ def merge_order(
     pushed, reversal_disagreed = _reversal_devices_stamped(stored, pushed, ctx)
     as_sent = pushed
     pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
+    # TM-2153 (proposed): a clock of `changed_at` past the server's never beats one it holds
+    held_clocks = future_clocks_held(
+        stored, pushed, ctx, order_facts=_ORDER_FACTS, line_facts=_LINE_FACTS
+    )
+    future_clock, pushed = held_clocks is not pushed, held_clocks
     try:
         alone = _join(pushed, pushed)
-        # The device's amounts are checked against its own document, a dropped void included.
-        sent_alone = _join(as_sent, as_sent) if reset_clock else alone
+        # The device's amounts are checked against its own document, a dropped void included
+        # (and a change TM-2153 did not let stand).
+        sent_alone = _join(as_sent, as_sent) if reset_clock or future_clock else alone
         merged = alone if stored is None else _join(stored, pushed)
     except (ValueError, ArithmeticError):  # an amount beyond what the contract can carry
         message = "the order's amounts cannot be computed"
@@ -706,8 +724,9 @@ def merge_order(
         flags.add(SyncFlag.totals_mismatch)
         warn_capped("order merge", past_cap, location_id=ctx.location_id, order_id=merged.id)
     if stored is None and ctx.business_date_of is not None:
-        # Fixed at creation, like the rest of the header: decided once, from `opened_at`.
-        right = ctx.business_date_of(merged.opened_at)
+        # Fixed at creation, like the rest of the header: decided once, from `opened_at`, or
+        # from the server's clock when the device's is off (TM-2153).
+        right = ctx.business_date_of(filed_at(merged.opened_at, pushed.updated_at, ctx))
         if merged.business_date != right:
             flags.add(SyncFlag.business_date_adjusted)
             merged = merged.model_copy(update={"business_date": right})
@@ -868,6 +887,12 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     if stored is not None:
         stored, held_one = redact_shift_texts(stored)
         redacted = redacted or held_one
+    if refuses_self_recount(stored, pushed, ctx):
+        # TM-2264 (proposed, "recuento-marcado"): the closer allowed her own recount while her
+        # location has another person with a PIN who may reopen (the server's records, never the
+        # tablet's): refused before anything is stored; a manager's act, not a sale. Both sides
+        # masked first (#912), so a close the server holds is never taken for a new one.
+        return Merged(None, _rejected(PushEntity.shift, pushed.id, _SECOND, _SECOND_MANAGER))
     flags: set[SyncFlag] = set()
     if redacted:
         flags.add(SyncFlag.reference_redacted)
@@ -926,7 +951,7 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
             update={"received": received_now(pushed, ctx, opening=True, close=True)}
         )
         if ctx.business_date_of is not None:
-            right = ctx.business_date_of(merged.opened_at)
+            right = ctx.business_date_of(filed_at(merged.opened_at, pushed.updated_at, ctx))
             if merged.business_date != right:
                 flags.add(SyncFlag.business_date_adjusted)
                 merged = merged.model_copy(update={"business_date": right})
@@ -967,7 +992,8 @@ def _merge_stored_shift(
         proven = not _unproven([recount_act(pushed.id, close, typed_close)], ctx)
         if not proven:
             flags.add(SyncFlag.identity_unverified)
-        approved = recount_approval(close, stored.close.by, ctx.staff) is RecountApproval.approved
+        # TM-2264: a self-approved one got here only because its closer is alone at the location
+        approved = recount_approval(close, stored.close.by, ctx.staff) in _STANDS_APPROVED
         stands = not reset_close and stands_as_recount(
             stored, close, ctx, held=held, proven=proven, approved=approved
         )
