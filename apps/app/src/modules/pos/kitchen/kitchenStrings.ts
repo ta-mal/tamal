@@ -10,6 +10,12 @@ export const K = {
   stations: 'Estación',
   empty: 'No hay comandas pendientes.',
   emptyHint: 'Cuando alguien envíe un pedido a esta estación, aparece aquí.',
+  // DECISION (proposed, recommended default, waiter loop r129, TM-2148): each station chip shows
+  // its pending tickets ("Barra 2", no number at 0); an empty station adds "Hay 2 comandas en
+  // Barra." and one tap on it opens that station.
+  stationChip: (name: string, count: number) => (count > 0 ? `${name} ${String(count)}` : name),
+  otherStation: (count: number, name: string) =>
+    count === 1 ? `Hay 1 comanda en ${name}.` : `Hay ${String(count)} comandas en ${name}.`,
   noStations:
     'Esta tablet aún no tiene estaciones. Conéctala a internet una vez para descargarlas.',
   loading: 'Cargando las comandas…',
