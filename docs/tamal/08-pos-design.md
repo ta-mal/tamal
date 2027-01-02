@@ -416,6 +416,12 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   price and options (contract §5.3 rule 14, so no `price_changed` hold); sold-out and archived
   dishes are skipped and the aviso says so ("Se repitieron 3; Guacamole está agotado"), with
   **Deshacer** for 5 s, which removes the unsent copies.
+- **A dish the owner changes while it is unsent** (design addition, waiter loop r123 and r125,
+  TM-2129 and #2135; proposed, recommended default): an unsent line takes the menu's price,
+  name and short name as soon as the tablet has the new menu, and again at Enviar; two lines
+  that become the same dish join ("3 × Cerveza Corona"). One quiet notice on the order, no tap:
+  "Cerveza Corona ahora cuesta $55.00. Se actualizaron 2 líneas sin enviar." A sent line never
+  changes. The Cuenta shows one dish of one price as one row under its newest name.
 - **Seats** (only if the restaurant turns them on, open question 7): a seat strip
   `Mesa · 1 · 2 · 3 · 4` above the order lines; dishes go to the selected seat. Off by default.
 - **Search:** the field above the categories; results replace the tiles. Unchanged.

@@ -2674,6 +2674,14 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      gone, is never sent to a station and is never printed on a bill. A line with a discount
      (TM-2117) keeps it as it was when the dish, count and gross stay the same; at another
      price it gets the discount again, with a manager's proof for the new line (section 5.7).
+     Since TM-2129 and #2135 (proposed, recommended default) the device does the same by
+     itself when the menu it holds changes the price, the name or the short name of a dish: a
+     line it made that nobody sent gets a new version from the menu as it is now, after a pull
+     and again at Enviar, so the push carries the menu's price and raises no `price_changed`;
+     two unsent lines that become the same dish become one. A sent line never changes. A
+     version the device rang at the old price before it learnt the change is still a line the
+     server did not have: it is stored as sent and held `price_changed` (section 5.2). A line
+     with a discount is left as it is (its proof is for that line's id).
    - **of a line a station received**: void it, which needs the permission, and add another
      without `replaces_line_id`. Since #1831 (proposed) a change of only the options
      of such a line ("Cambiar extras") is the void and the new line of section 5.21: it needs

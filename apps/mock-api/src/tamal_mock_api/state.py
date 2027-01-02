@@ -273,6 +273,9 @@ class PosState:
             # TM-2264: who has a PIN here; in the mock every member's key opens, so the keys say
             pin_holders=frozenset(proof_keys) if isinstance(proof_keys, dict) else None,
             menu_prices=self.menu_prices() if check_prices else None,
+            # TM-2129: a dish made in the menu editor is on the catalog, as on the real API: its
+            # lines are checked against its price, never held `unknown_menu_item`
+            menu_item_ids=frozenset(m.id for m in self.full_menu()),
             # #1626: a dish sent while it was agotado is stored and flagged `sold_out_sent`
             sold_out=self.sold_out(),
             sold_out_ends=self.sold_out_ends(),  # #1728: a mark "Por hoy" that ended

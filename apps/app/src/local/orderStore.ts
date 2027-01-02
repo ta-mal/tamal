@@ -85,6 +85,8 @@ import {
   proveTipAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
+import { type InputFor, type Repriced, repriceUnsent } from './repriceUnsent'; // TM-2129
+import { priceNotices } from './priceNotices'; // TM-2129
 import { closeAtZero } from './closeAtZero'; // #1854
 import { changeFixSigned, recordChangeFix } from './changeFixDocs';
 import { atTable } from './handIn';
@@ -379,6 +381,13 @@ export interface OrderCommands {
      */
     which?: SendWhich,
   ): Promise<SendResult>;
+  /**
+   * TM-2129: after a pull brought a new menu, this tablet's unsent lines of every open order take
+   * the menu's price now (`repriceUnsent`), each under the name of the person who rang it, and
+   * the screen is told (`priceNotices`). Needs no permission: it is the tablet keeping its own
+   * lines at the menu's price. Resolves with how many orders changed.
+   */
+  repriceUnsent(): Promise<number>;
   /**
    * #1714 "En espera": holds the unsent dishes named (`held` true) to send later, or lets them
    * go. A fact of each line with its own clock (`changed_at.hold`); needs `pos.sell`.
@@ -874,6 +883,27 @@ const drawerMaybePulsed = new Set<string>();
  */
 const printedNotSaved = new Map<string, RerouteTarget | null>();
 
+/** TM-2129: whether a ticket of the order is on paper but not saved as sent yet (#1038). */
+const onPaper = (orderId: string): boolean =>
+  [...printedNotSaved.keys()].some((key) => key.startsWith(`${orderId}:`));
+
+/**
+ * TM-2129: the orders an "Enviar" is working on, from the tap to its last station. A reprice
+ * after a pull leaves them alone: the stations still to print pick the lines of the tap by id.
+ */
+const sendingNow = new Map<string, number>();
+
+async function whileSending<T>(orderId: string, run: () => Promise<T>): Promise<T> {
+  sendingNow.set(orderId, (sendingNow.get(orderId) ?? 0) + 1);
+  try {
+    return await run();
+  } finally {
+    const left = (sendingNow.get(orderId) ?? 1) - 1;
+    if (left > 0) sendingNow.set(orderId, left);
+    else sendingNow.delete(orderId);
+  }
+}
+
 /** #1725: the dishes of a station's ticket, each with only that station's part of it. */
 const partsAt = <T extends OrderLine>(
   lines: readonly T[],
@@ -1188,6 +1218,79 @@ async function lineInput(
     seat: input.seat ?? null,
     ...(input.checkId == null ? {} : { checkId: input.checkId }),
   };
+}
+
+/**
+ * TM-2129: the order with this tablet's unsent lines at the menu's price now (`repriceUnsent`),
+ * each new version made from the line's own options, note, allergy, seat and quantity.
+ */
+async function repricedOnDevice(
+  db: LocalDb,
+  order: Order,
+  deviceId: string,
+  now: number,
+  mayJoin?: (twin: OrderLine, line: OrderLine) => boolean,
+): Promise<Repriced> {
+  const mine = (order.lines ?? []).filter(
+    (line) =>
+      line.void == null &&
+      line.superseded_by == null &&
+      line.sent_at == null &&
+      line.device_id === deviceId,
+  );
+  const unchanged: Repriced = { order, changes: [], moved: new Map() };
+  if (order.status !== 'open' || mine.length === 0) return unchanged;
+  // One read for the lot (every Enviar runs this): only a dish whose price or name moved has its
+  // lines built again, with any line of it they may join.
+  const dishIds = [...new Set(mine.map((line) => line.menu_item_id))];
+  const rows = await db.query(
+    `SELECT id, json_extract(doc, '$.price') AS price, json_extract(doc, '$.name') AS name,
+       json_extract(doc, '$.short_name') AS short_name,
+       json_extract(doc, '$.open_price') AS open_price
+     FROM menu_item WHERE id IN (${dishIds.map(() => '?').join(', ')})`,
+    dishIds,
+  );
+  const moved = new Set(
+    rows
+      .filter((row) =>
+        mine.some(
+          (line) =>
+            line.menu_item_id === String(row.id) &&
+            line.discount == null &&
+            line.price_approval == null &&
+            (String(row.name) !== line.name ||
+              (row.short_name == null ? null : String(row.short_name)) !==
+                (line.short_name ?? null) ||
+              (Number(row.open_price ?? 0) !== 1 && Number(row.price) !== line.price)),
+        ),
+      )
+      .map((row) => String(row.id)),
+  );
+  if (moved.size === 0) return unchanged;
+  const inputs = new Map<string, Omit<LineInput, 'merge'>>();
+  for (const line of mine.filter((each) => moved.has(each.menu_item_id))) {
+    const counted = line.sold_by_weight !== true && /^\d+$/.test(String(line.qty));
+    const dish: DishInput = {
+      menuItemId: line.menu_item_id,
+      ...(counted ? { qty: Number(line.qty) } : { weightKg: String(line.qty) }),
+      unitPrice: line.price, // an open price keeps what was typed; any other takes the menu's
+      options: (line.modifiers ?? []).map((m) => ({ optionId: m.option_id, qty: m.qty ?? 1 })),
+      note: line.note ?? null,
+      allergy: line.allergy ?? null,
+      seat: line.seat ?? null,
+    };
+    try {
+      inputs.set(line.id, await lineInput(db, dish, { by: line.created_by, deviceId, now }));
+    } catch (error) {
+      if (!(error instanceof PosError)) throw error; // a dish this tablet no longer has
+    }
+  }
+  const inputFor: InputFor = (line, qty) => {
+    const base = inputs.get(line.id);
+    if (base === undefined) return null;
+    return qty === undefined ? base : { ...base, qty };
+  };
+  return repriceUnsent(order, inputFor, deviceId, now, mayJoin);
 }
 
 function saveOrder(order: Order, nowMs: number): SqlStatement[] {
@@ -2301,6 +2404,35 @@ export function createOrderCommands(
         });
         return { added: [], pieces: 0, skipped: [], ...held.result, order };
       }),
+
+    repriceUnsent: async () => {
+      const ids = await serially(async () => {
+        const db = await writable(database);
+        const rows = await db.query(`SELECT id FROM pos_order WHERE status = 'open'`);
+        return rows.map((row) => String(row.id));
+      });
+      let changed = 0;
+      for (const orderId of ids) {
+        // One order at a time, after any ticket of it at the printer. An order an Enviar is
+        // working on, or with a ticket on paper not saved as sent yet (the next Enviar saves it,
+        // under the person who sends), waits for the Enviar, which reprices it itself.
+        const done = await serially(async () => {
+          if (sendingNow.has(orderId) || onPaper(orderId)) return false;
+          const db = await writable(database);
+          const before = await readOrder(db, orderId);
+          if (before === null) return false;
+          const now = clock();
+          const { order, changes } = await repricedOnDevice(db, before, who.deviceId, now);
+          if (order === before) return false;
+          await db.batch(saveOrder(order, now));
+          notifyWrite();
+          priceNotices.say(orderId, changes);
+          return true;
+        }, [orderId]);
+        if (done) changed += 1;
+      }
+      return changed;
+    },
 
     orderSame: (fromOrderId, target) =>
       selling(() =>
@@ -3815,351 +3947,390 @@ export function createOrderCommands(
     holdDishes: (orderId, lineIds, held) =>
       selling(() => onOrder(orderId, (order, actor) => holdLines(order, lineIds, held, actor))),
 
-    sendOrder: async (orderId, only, onPrinting, which = 'ready') => {
-      requireSell(who);
-      // #1725: a line is unsent while any of its parts is (a combo's drink at Barra goes on its
-      // own); `unsentAt` says which stations still owe it.
-      const unsentAt = (order: Order, line: OrderLine, stations: readonly Station[]): string[] => {
-        const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
-        return unsentStationsOf(order, line, stations, fallback?.id ?? null);
-      };
-      // #1714: a plain Enviar never takes a dish "En espera"; "Enviar en espera" takes only those.
-      // A combo part still owed (its line was sent: the hold is spent) goes with any Enviar.
-      // #2170: a closed bill never sends a dish "En espera", whatever was asked (the guests paid
-      // and left; the server flags one sent anyway, `held_on_closed_bill`).
-      const picked = (order: Order, line: OrderLine) =>
-        line.sent_at != null ||
-        (order.status === 'closed' && line.held === true
-          ? false
-          : which === 'all' || (which === 'waiting') === (line.held === true));
-      const unsentOf = (order: Order, stations: readonly Station[]) =>
-        ticketRows(order)
-          .map((row) => row.line)
-          .filter(
-            (line) =>
-              (line.sent_at == null || unsentAt(order, line, stations).length > 0) &&
-              picked(order, line) &&
-              (only === undefined || only.includes(line.id)),
+    sendOrder: (orderId, only, onPrinting, which = 'ready') =>
+      whileSending(orderId, async () => {
+        requireSell(who);
+        // #1725: a line is unsent while any of its parts is (a combo's drink at Barra goes on its
+        // own); `unsentAt` says which stations still owe it.
+        const unsentAt = (
+          order: Order,
+          line: OrderLine,
+          stations: readonly Station[],
+        ): string[] => {
+          const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+          return unsentStationsOf(order, line, stations, fallback?.id ?? null);
+        };
+        // #1714: a plain Enviar never takes a dish "En espera"; "Enviar en espera" takes only those.
+        // A combo part still owed (its line was sent: the hold is spent) goes with any Enviar.
+        // #2170: a closed bill never sends a dish "En espera", whatever was asked (the guests paid
+        // and left; the server flags one sent anyway, `held_on_closed_bill`).
+        const picked = (order: Order, line: OrderLine) =>
+          line.sent_at != null ||
+          (order.status === 'closed' && line.held === true
+            ? false
+            : which === 'all' || (which === 'waiting') === (line.held === true));
+        // TM-2129: the lines picked, by the ids they have after the reprice below.
+        let onlyIds = only;
+        const unsentOf = (order: Order, stations: readonly Station[]) =>
+          ticketRows(order)
+            .map((row) => row.line)
+            .filter(
+              (line) =>
+                (line.sent_at == null || unsentAt(order, line, stations).length > 0) &&
+                picked(order, line) &&
+                (onlyIds === undefined || onlyIds.includes(line.id)),
+            );
+        const setup = await serially(async () => {
+          const db = await writable(database);
+          let first = await readOrder(db, orderId);
+          if (first === null) {
+            throw new PosError('not_found', `order ${orderId} is not on this device`);
+          }
+          // TM-2129: what goes to the kitchen goes at the menu's price now (this tablet's lines).
+          // Never while a ticket of this order is at the printer, one on paper waits to be saved
+          // as sent (#1038, saved below), or another Enviar of it is still going: those lines
+          // keep their ids.
+          if (
+            first.status === 'open' &&
+            (printing.get(orderId)?.size ?? 0) === 0 &&
+            !onPaper(orderId) &&
+            (sendingNow.get(orderId) ?? 0) <= 1
+          ) {
+            const before = first;
+            const now = clock();
+            // A line this Enviar sends never joins one it leaves behind (#1718), nor the other way.
+            const sendsIt = (line: OrderLine) => only === undefined || only.includes(line.id);
+            const fresh = await repricedOnDevice(
+              db,
+              before,
+              who.deviceId,
+              now,
+              (twin, line) => sendsIt(twin) === sendsIt(line),
+            );
+            first = fresh.order;
+            if (fresh.order !== before) {
+              await db.batch(saveOrder(fresh.order, now));
+              notifyWrite();
+              priceNotices.say(orderId, fresh.changes);
+              if (only !== undefined) onlyIds = only.map((id) => fresh.moved.get(id) ?? id);
+            }
+          }
+          if (first.status !== 'open' && first.status !== 'closed') {
+            throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
+          }
+          const stations = await readStations(db);
+          if (unsentOf(first, stations).length === 0) {
+            // #1148: nothing to send, but a ticket that is on paper whose save failed is saved now.
+            await settlePrinted(db, orderId);
+            return null;
+          }
+          // A dish with no station is cooked: the first kitchen station, else the first one.
+          const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+          if (fallback === undefined)
+            throw new PosError('no_stations', 'the device has no station');
+          const context = await readTicketContext(db);
+          if (context === null) {
+            throw new PosError('device_not_ready', 'the device has no snapshot yet');
+          }
+          // Only stations with something to send take a place in their lane.
+          const wanted = new Set(
+            unsentOf(first, stations).flatMap((line) => unsentAt(first, line, stations)),
           );
-      const setup = await serially(async () => {
-        const db = await writable(database);
-        const first = await readOrder(db, orderId);
-        if (first === null) {
-          throw new PosError('not_found', `order ${orderId} is not on this device`);
-        }
-        if (first.status !== 'open' && first.status !== 'closed') {
-          throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
-        }
-        const stations = await readStations(db);
-        if (unsentOf(first, stations).length === 0) {
-          // #1148: nothing to send, but a ticket that is on paper whose save failed is saved now.
-          await settlePrinted(db, orderId);
-          return null;
-        }
-        // A dish with no station is cooked: the first kitchen station, else the first one.
-        const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
-        if (fallback === undefined) throw new PosError('no_stations', 'the device has no station');
-        const context = await readTicketContext(db);
-        if (context === null) {
-          throw new PosError('device_not_ready', 'the device has no snapshot yet');
-        }
-        // Only stations with something to send take a place in their lane.
-        const wanted = new Set(
-          unsentOf(first, stations).flatMap((line) => unsentAt(first, line, stations)),
-        );
-        // And only the lines unsent at the tap: a dish added while a ticket is out waits for the
-        // next Enviar.
-        const tapped = new Set(unsentOf(first, stations).map((line) => line.id));
-        // #1261: one id for this "Enviar", on every line it sends, whatever the station.
-        const roundId = uuidv7(clock());
-        // A line a station could not confirm keeps this tap's round when it is sent later, also
-        // by another tap (a line left from an earlier tap keeps that tap's round when that round
-        // went out: `rememberTap`). #1361: judged here, from the order just read and with no wait
-        // in between, so a first tap's save cannot land in a gap before it.
-        const tap = { roundId, rounds: rememberTap(first, tapped, roundId) };
-        return { stations, fallback, context, wanted, tapped, tap };
-      });
-      if (setup === null) return { sent: [], failed: [], unprinted: [] };
-      const { stations, fallback, context, wanted, tapped, tap } = setup;
-      {
-        const result: SendResult = { sent: [], failed: [], unprinted: [] };
-        let saveFailure: Error | undefined;
-        const driver = printer();
-        // The kitchen first: it is the slow one.
-        const rank = { kitchen: 0, bar: 1, other: 2 };
-        const inOrder = [...stations].sort((a, b) => rank[a.kind] - rank[b.kind]);
-        // One station at a time, each in its own lane: the command chain is free while the
-        // ticket is at the printer (#1038), and tickets of a station keep their order.
-        try {
-          for (const station of inOrder) {
-            if (!wanted.has(station.id)) continue;
-            await inStationLane(station.id, async () => {
-              let release: () => void = () => undefined;
-              const plan = await serially(async () => {
-                const db = await writable(database);
-                // Read at this station's turn: tickets ahead of it in the lane may have sent lines.
-                const first = await readOrder(db, orderId);
-                if (first === null) {
-                  throw new PosError('not_found', `order ${orderId} is not on this device`);
-                }
-                if (first.status !== 'open' && first.status !== 'closed') {
-                  throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
-                }
-                const stationLines = unsentOf(first, stations).filter(
-                  (line) =>
-                    tapped.has(line.id) && unsentAt(first, line, stations).includes(station.id),
-                );
-                // #1649: a take-out for later: the dishes are marked sent (Cocina lists them under
-                // "Programados"), nothing prints now; this tablet prints them when it is time.
-                if (first.pickup_at != null && heldFromKitchen(first, stampedToServer(clock()))) {
-                  if (stationLines.length === 0) return null;
-                  const at = clock();
-                  const marked = sendInRound(
-                    first,
-                    stationLines.map((line) => line.id),
-                    station.id,
-                    { by: who.staffId, deviceId: who.deviceId, now: at },
-                    tap,
-                  );
-                  if (marked !== first) {
-                    // Owed before the save: a crash between the two never leaves sent dishes with
-                    // no ticket owed (an owed id of an order that was never saved is dropped as
-                    // stale).
-                    const before = new Set((first.events ?? []).map((e) => e.id));
-                    addOwed(
-                      (marked.events ?? [])
-                        .filter((e) => e.kind === 'sent' && !before.has(e.id))
-                        .map((e) => e.id),
-                    );
-                    await db.batch(saveOrder(marked, at));
-                    notifyWrite();
+          // And only the lines unsent at the tap: a dish added while a ticket is out waits for the
+          // next Enviar.
+          const tapped = new Set(unsentOf(first, stations).map((line) => line.id));
+          // #1261: one id for this "Enviar", on every line it sends, whatever the station.
+          const roundId = uuidv7(clock());
+          // A line a station could not confirm keeps this tap's round when it is sent later, also
+          // by another tap (a line left from an earlier tap keeps that tap's round when that round
+          // went out: `rememberTap`). #1361: judged here, from the order just read and with no wait
+          // in between, so a first tap's save cannot land in a gap before it.
+          const tap = { roundId, rounds: rememberTap(first, tapped, roundId) };
+          return { stations, fallback, context, wanted, tapped, tap };
+        });
+        if (setup === null) return { sent: [], failed: [], unprinted: [] };
+        const { stations, fallback, context, wanted, tapped, tap } = setup;
+        {
+          const result: SendResult = { sent: [], failed: [], unprinted: [] };
+          let saveFailure: Error | undefined;
+          const driver = printer();
+          // The kitchen first: it is the slow one.
+          const rank = { kitchen: 0, bar: 1, other: 2 };
+          const inOrder = [...stations].sort((a, b) => rank[a.kind] - rank[b.kind]);
+          // One station at a time, each in its own lane: the command chain is free while the
+          // ticket is at the printer (#1038), and tickets of a station keep their order.
+          try {
+            for (const station of inOrder) {
+              if (!wanted.has(station.id)) continue;
+              await inStationLane(station.id, async () => {
+                let release: () => void = () => undefined;
+                const plan = await serially(async () => {
+                  const db = await writable(database);
+                  // Read at this station's turn: tickets ahead of it in the lane may have sent lines.
+                  const first = await readOrder(db, orderId);
+                  if (first === null) {
+                    throw new PosError('not_found', `order ${orderId} is not on this device`);
                   }
-                  result.sent.push({ stationName: station.name, lines: stationLines.length });
-                  result.held = { text: scheduledText(marked, context.location.timezone) };
-                  return null;
-                }
-                // Lines whose ticket came out on an earlier send whose save failed (#1038): they are
-                // marked sent without printing, and the new ticket (if any) leaves them out.
-                const onPaper = stationLines.filter((line) =>
-                  printedNotSaved.has(printedKey(orderId, station.id, line.id)),
-                );
-                const lines = stationLines.filter((line) => !onPaper.includes(line));
-                // #1148: owed dishes that were on that ticket too, whose copy was never saved.
-                const owedOnPaper = [...unprintedKitchenLines(first, station.id)].filter((lineId) =>
-                  printedNotSaved.has(printedKey(orderId, station.id, lineId)),
-                );
-                let current = first;
-                if (onPaper.length > 0 || owedOnPaper.length > 0) {
-                  const at = clock();
-                  const paperIds = [...onPaper.map((line) => line.id), ...owedOnPaper];
-                  const marked = sendPrinted(
-                    first,
-                    station.id,
-                    paperIds,
-                    { by: who.staffId, deviceId: who.deviceId, now: at },
-                    tap,
+                  if (first.status !== 'open' && first.status !== 'closed') {
+                    throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
+                  }
+                  const stationLines = unsentOf(first, stations).filter(
+                    (line) =>
+                      tapped.has(line.id) && unsentAt(first, line, stations).includes(station.id),
                   );
-                  try {
+                  // #1649: a take-out for later: the dishes are marked sent (Cocina lists them under
+                  // "Programados"), nothing prints now; this tablet prints them when it is time.
+                  if (first.pickup_at != null && heldFromKitchen(first, stampedToServer(clock()))) {
+                    if (stationLines.length === 0) return null;
+                    const at = clock();
+                    const marked = sendInRound(
+                      first,
+                      stationLines.map((line) => line.id),
+                      station.id,
+                      { by: who.staffId, deviceId: who.deviceId, now: at },
+                      tap,
+                    );
                     if (marked !== first) {
+                      // Owed before the save: a crash between the two never leaves sent dishes with
+                      // no ticket owed (an owed id of an order that was never saved is dropped as
+                      // stale).
+                      const before = new Set((first.events ?? []).map((e) => e.id));
+                      addOwed(
+                        (marked.events ?? [])
+                          .filter((e) => e.kind === 'sent' && !before.has(e.id))
+                          .map((e) => e.id),
+                      );
                       await db.batch(saveOrder(marked, at));
                       notifyWrite();
-                      current = marked;
                     }
-                    for (const lineId of paperIds) {
-                      printedNotSaved.delete(printedKey(orderId, station.id, lineId));
-                    }
-                    if (onPaper.length > 0) {
-                      result.sent.push({ stationName: station.name, lines: onPaper.length });
-                    }
-                  } catch (failure) {
-                    saveFailure ??= failure instanceof Error ? failure : new Error(String(failure));
+                    result.sent.push({ stationName: station.name, lines: stationLines.length });
+                    result.held = { text: scheduledText(marked, context.location.timezone) };
+                    return null;
                   }
-                }
-                if (lines.length === 0) return null;
-                const now = clock();
-                // #1130: dishes of this station sent anyway earlier, whose ticket never came out,
-                // go on this ticket too, so nothing the kitchen never saw is lost.
-                const owedIds = unprintedKitchenLines(current, station.id);
-                const owed = (current.lines ?? []).filter(
-                  (line) =>
-                    owedIds.has(line.id) &&
-                    // Already on paper from an earlier ticket whose save failed: never again.
-                    !printedNotSaved.has(printedKey(orderId, station.id, line.id)) &&
-                    line.sent_at != null &&
-                    line.void == null &&
-                    line.superseded_by == null &&
-                    !lines.some((l) => l.id === line.id),
-                );
-                const onTicket = [...owed, ...lines];
-                // The same lines for the same station are the same job, so a driver that already
-                // printed it (and answered late) can tell a retry from a new ticket.
-                const jobId = `${orderId}:${station.id}:${onTicket.map((line) => line.id).join(',')}`;
-                const job: PrintJob = {
-                  id: jobId,
-                  stationId: station.id,
-                  stationName: station.name,
-                  ticket: kitchenTicket({
-                    order: current,
-                    station,
-                    // #1725: each dish with only this station's part of it.
-                    lines: partsAt(onTicket, station.id, stations),
-                    // A dish with no station is cooked where the fallback is: it counts there too.
-                    addition: (current.lines ?? []).some(
-                      (line) =>
-                        !onTicket.some((l) => l.id === line.id) &&
-                        lineStationsOf(line, stations, fallback.id).includes(station.id) &&
-                        partSent(current, line, station.id),
-                    ),
-                    sentAt: new Date(now).toISOString(),
-                    context,
-                    pickupClock: pickupClock(current, context.location.timezone),
-                  }),
-                };
-                // From here until the save, other commands on this order wait (not other tables).
-                release = startPrinting(orderId);
-                return { job, lines, owed, current };
-              });
-              if (plan === null) return;
-              try {
-                const { job, lines, owed, current: planned } = plan;
-                try {
-                  onPrinting?.(station.name);
-                } catch {
-                  // The button's words never stop a ticket.
-                }
-                const outcome: PrintOutcome = await driver.print(job);
-                await serially(async () => {
-                  // The ticket is on paper: from here on, whatever fails below (even reading the
-                  // order) leaves the next send to save these lines without printing them again.
-                  if (outcome.ok) {
-                    for (const line of [...owed, ...lines])
-                      printedNotSaved.set(printedKey(orderId, station.id, line.id), null);
-                  }
-                  try {
-                    const db = await writable(database);
-                    const current = (await readOrder(db, orderId)) ?? planned;
-                    const now = clock();
-                    if (!outcome.ok) {
-                      // Another printer is offered by the screen (`rerouteKitchen`, #1038).
-                      const failure = {
-                        stationId: station.id,
-                        stationName: station.name,
-                        reason: outcome.reason,
-                        lineIds: [...owed, ...lines].map((line) => line.id),
-                      };
-                      // It may be on paper: the waiter is asked, nothing is marked (design 5.3).
-                      if (outcome.reason === 'timeout') {
-                        // A database error recording the failure must not stop the others: its
-                        // lines stay unsent and the failure is still told to the person.
-                        try {
-                          await recordFailure(
-                            db,
-                            orderId,
-                            {
-                              ticket: 'kitchen',
-                              station_id: station.id,
-                              line_ids: failure.lineIds,
-                            },
-                            outcome.reason,
-                            current,
-                          );
-                        } catch {
-                          // Nothing to add: the lines are unsent, so the next send tries again.
-                        }
-                        result.failed.push(failure);
-                        return;
+                  // Lines whose ticket came out on an earlier send whose save failed (#1038): they are
+                  // marked sent without printing, and the new ticket (if any) leaves them out.
+                  const onPaper = stationLines.filter((line) =>
+                    printedNotSaved.has(printedKey(orderId, station.id, line.id)),
+                  );
+                  const lines = stationLines.filter((line) => !onPaper.includes(line));
+                  // #1148: owed dishes that were on that ticket too, whose copy was never saved.
+                  const owedOnPaper = [...unprintedKitchenLines(first, station.id)].filter(
+                    (lineId) => printedNotSaved.has(printedKey(orderId, station.id, lineId)),
+                  );
+                  let current = first;
+                  if (onPaper.length > 0 || owedOnPaper.length > 0) {
+                    const at = clock();
+                    const paperIds = [...onPaper.map((line) => line.id), ...owedOnPaper];
+                    const marked = sendPrinted(
+                      first,
+                      station.id,
+                      paperIds,
+                      { by: who.staffId, deviceId: who.deviceId, now: at },
+                      tap,
+                    );
+                    try {
+                      if (marked !== first) {
+                        await db.batch(saveOrder(marked, at));
+                        notifyWrite();
+                        current = marked;
                       }
-                      // ERMO 2026-12-19 (#1130): send anyway. `sent_at` is set once, as for a
-                      // ticket that came out. #1148: the `print_failed` and the "sent" are ONE
-                      // save, so a dish is never sent without the event that says it is owed; a
-                      // save that fails leaves the lines unsent and the next Enviar tries again.
-                      const latest = (await readOrder(db, orderId)) ?? current;
-                      const actor = { by: who.staffId, deviceId: who.deviceId, now };
-                      const marked = sendInRound(
-                        outcome.reason === 'no_printer'
-                          ? latest
-                          : recordPrintFailed(
-                              latest,
+                      for (const lineId of paperIds) {
+                        printedNotSaved.delete(printedKey(orderId, station.id, lineId));
+                      }
+                      if (onPaper.length > 0) {
+                        result.sent.push({ stationName: station.name, lines: onPaper.length });
+                      }
+                    } catch (failure) {
+                      saveFailure ??=
+                        failure instanceof Error ? failure : new Error(String(failure));
+                    }
+                  }
+                  if (lines.length === 0) return null;
+                  const now = clock();
+                  // #1130: dishes of this station sent anyway earlier, whose ticket never came out,
+                  // go on this ticket too, so nothing the kitchen never saw is lost.
+                  const owedIds = unprintedKitchenLines(current, station.id);
+                  const owed = (current.lines ?? []).filter(
+                    (line) =>
+                      owedIds.has(line.id) &&
+                      // Already on paper from an earlier ticket whose save failed: never again.
+                      !printedNotSaved.has(printedKey(orderId, station.id, line.id)) &&
+                      line.sent_at != null &&
+                      line.void == null &&
+                      line.superseded_by == null &&
+                      !lines.some((l) => l.id === line.id),
+                  );
+                  const onTicket = [...owed, ...lines];
+                  // The same lines for the same station are the same job, so a driver that already
+                  // printed it (and answered late) can tell a retry from a new ticket.
+                  const jobId = `${orderId}:${station.id}:${onTicket.map((line) => line.id).join(',')}`;
+                  const job: PrintJob = {
+                    id: jobId,
+                    stationId: station.id,
+                    stationName: station.name,
+                    ticket: kitchenTicket({
+                      order: current,
+                      station,
+                      // #1725: each dish with only this station's part of it.
+                      lines: partsAt(onTicket, station.id, stations),
+                      // A dish with no station is cooked where the fallback is: it counts there too.
+                      addition: (current.lines ?? []).some(
+                        (line) =>
+                          !onTicket.some((l) => l.id === line.id) &&
+                          lineStationsOf(line, stations, fallback.id).includes(station.id) &&
+                          partSent(current, line, station.id),
+                      ),
+                      sentAt: new Date(now).toISOString(),
+                      context,
+                      pickupClock: pickupClock(current, context.location.timezone),
+                    }),
+                  };
+                  // From here until the save, other commands on this order wait (not other tables).
+                  release = startPrinting(orderId);
+                  return { job, lines, owed, current };
+                });
+                if (plan === null) return;
+                try {
+                  const { job, lines, owed, current: planned } = plan;
+                  try {
+                    onPrinting?.(station.name);
+                  } catch {
+                    // The button's words never stop a ticket.
+                  }
+                  const outcome: PrintOutcome = await driver.print(job);
+                  await serially(async () => {
+                    // The ticket is on paper: from here on, whatever fails below (even reading the
+                    // order) leaves the next send to save these lines without printing them again.
+                    if (outcome.ok) {
+                      for (const line of [...owed, ...lines])
+                        printedNotSaved.set(printedKey(orderId, station.id, line.id), null);
+                    }
+                    try {
+                      const db = await writable(database);
+                      const current = (await readOrder(db, orderId)) ?? planned;
+                      const now = clock();
+                      if (!outcome.ok) {
+                        // Another printer is offered by the screen (`rerouteKitchen`, #1038).
+                        const failure = {
+                          stationId: station.id,
+                          stationName: station.name,
+                          reason: outcome.reason,
+                          lineIds: [...owed, ...lines].map((line) => line.id),
+                        };
+                        // It may be on paper: the waiter is asked, nothing is marked (design 5.3).
+                        if (outcome.reason === 'timeout') {
+                          // A database error recording the failure must not stop the others: its
+                          // lines stay unsent and the failure is still told to the person.
+                          try {
+                            await recordFailure(
+                              db,
+                              orderId,
                               {
                                 ticket: 'kitchen',
                                 station_id: station.id,
                                 line_ids: failure.lineIds,
-                                sent_anyway: true,
                               },
                               outcome.reason,
-                              actor,
-                            ),
-                        failure.lineIds,
+                              current,
+                            );
+                          } catch {
+                            // Nothing to add: the lines are unsent, so the next send tries again.
+                          }
+                          result.failed.push(failure);
+                          return;
+                        }
+                        // ERMO 2026-12-19 (#1130): send anyway. `sent_at` is set once, as for a
+                        // ticket that came out. #1148: the `print_failed` and the "sent" are ONE
+                        // save, so a dish is never sent without the event that says it is owed; a
+                        // save that fails leaves the lines unsent and the next Enviar tries again.
+                        const latest = (await readOrder(db, orderId)) ?? current;
+                        const actor = { by: who.staffId, deviceId: who.deviceId, now };
+                        const marked = sendInRound(
+                          outcome.reason === 'no_printer'
+                            ? latest
+                            : recordPrintFailed(
+                                latest,
+                                {
+                                  ticket: 'kitchen',
+                                  station_id: station.id,
+                                  line_ids: failure.lineIds,
+                                  sent_anyway: true,
+                                },
+                                outcome.reason,
+                                actor,
+                              ),
+                          failure.lineIds,
+                          station.id,
+                          actor,
+                          tap,
+                        );
+                        if (marked !== latest) {
+                          await db.batch(saveOrder(marked, now));
+                          notifyWrite();
+                        }
+                        result.unprinted.push(failure);
+                        return;
+                      }
+                      const actor = { by: who.staffId, deviceId: who.deviceId, now };
+                      const sentNow = sendInRound(
+                        current,
+                        lines.map((line) => line.id),
                         station.id,
                         actor,
                         tap,
                       );
-                      if (marked !== latest) {
-                        await db.batch(saveOrder(marked, now));
+                      // The owed dishes came out with this ticket: they are no longer owed.
+                      const after =
+                        owed.length === 0
+                          ? sentNow
+                          : recordKitchenReprint(
+                              sentNow,
+                              { station_id: station.id, line_ids: owed.map((line) => line.id) },
+                              actor,
+                            );
+                      if (after !== current) {
+                        await db.batch(saveOrder(after, now));
                         notifyWrite();
                       }
-                      result.unprinted.push(failure);
-                      return;
+                      for (const line of [...owed, ...lines])
+                        printedNotSaved.delete(printedKey(orderId, station.id, line.id));
+                      result.sent.push({ stationName: station.name, lines: lines.length });
+                    } catch (failure) {
+                      // #1195: a ticket that may be on paper is asked about even when the order could
+                      // not be read or saved afterwards (its lines stay unsent).
+                      if (
+                        !outcome.ok &&
+                        outcome.reason === 'timeout' &&
+                        !result.failed.some((f) => f.stationId === station.id)
+                      ) {
+                        result.failed.push({
+                          stationId: station.id,
+                          stationName: station.name,
+                          reason: outcome.reason,
+                          lineIds: [...owed, ...lines].map((line) => line.id),
+                        });
+                      }
+                      // Go on with the other stations; the failure is told at the end.
+                      saveFailure ??=
+                        failure instanceof Error ? failure : new Error(String(failure));
                     }
-                    const actor = { by: who.staffId, deviceId: who.deviceId, now };
-                    const sentNow = sendInRound(
-                      current,
-                      lines.map((line) => line.id),
-                      station.id,
-                      actor,
-                      tap,
-                    );
-                    // The owed dishes came out with this ticket: they are no longer owed.
-                    const after =
-                      owed.length === 0
-                        ? sentNow
-                        : recordKitchenReprint(
-                            sentNow,
-                            { station_id: station.id, line_ids: owed.map((line) => line.id) },
-                            actor,
-                          );
-                    if (after !== current) {
-                      await db.batch(saveOrder(after, now));
-                      notifyWrite();
-                    }
-                    for (const line of [...owed, ...lines])
-                      printedNotSaved.delete(printedKey(orderId, station.id, line.id));
-                    result.sent.push({ stationName: station.name, lines: lines.length });
-                  } catch (failure) {
-                    // #1195: a ticket that may be on paper is asked about even when the order could
-                    // not be read or saved afterwards (its lines stay unsent).
-                    if (
-                      !outcome.ok &&
-                      outcome.reason === 'timeout' &&
-                      !result.failed.some((f) => f.stationId === station.id)
-                    ) {
-                      result.failed.push({
-                        stationId: station.id,
-                        stationName: station.name,
-                        reason: outcome.reason,
-                        lineIds: [...owed, ...lines].map((line) => line.id),
-                      });
-                    }
-                    // Go on with the other stations; the failure is told at the end.
-                    saveFailure ??= failure instanceof Error ? failure : new Error(String(failure));
-                  }
-                });
-              } finally {
-                release();
-              }
-            });
+                  });
+                } finally {
+                  release();
+                }
+              });
+            }
+          } catch (failure) {
+            // #1195: an order that closed (or went missing) between two stations is told with what
+            // the earlier stations did, as a failed save is.
+            const error = failure instanceof Error ? failure : new Error(String(failure));
+            throw 'partial' in error ? error : Object.assign(error, { partial: result });
           }
-        } catch (failure) {
-          // #1195: an order that closed (or went missing) between two stations is told with what
-          // the earlier stations did, as a failed save is.
-          const error = failure instanceof Error ? failure : new Error(String(failure));
-          throw 'partial' in error ? error : Object.assign(error, { partial: result });
+          // #1148: what other stations already saved (sent without a ticket) goes with the error.
+          if (saveFailure !== undefined) throw Object.assign(saveFailure, { partial: result });
+          return result;
         }
-        // #1148: what other stations already saved (sent without a ticket) goes with the error.
-        if (saveFailure !== undefined) throw Object.assign(saveFailure, { partial: result });
-        return result;
-      }
-    },
+      }),
   };
 }
 
@@ -4204,6 +4375,15 @@ export function useDeviceOrderCommands(
           ),
     [deviceId],
   );
+}
+
+/**
+ * TM-2129: what the tablet does by itself after a pull brought a new menu: its unsent lines take
+ * the menu's price (`repriceUnsent`). No person needs to be at the screen.
+ */
+export function repriceOnDevice(deviceId: string): Promise<number> {
+  const device = { staffId: 'device', deviceId, folioPrefix: '', permissions: [] };
+  return createOrderCommands(localDb, device, stampNow, currentPrintDriver).repriceUnsent();
 }
 
 /** Re-reads whenever a sync changed the local data or this device wrote an order. */

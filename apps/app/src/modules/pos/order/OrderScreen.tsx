@@ -105,6 +105,7 @@ import { useOnReselect } from '../../../shell/reselect';
 import { SCREEN, useBackAnswer } from '../../../shell/backGesture';
 import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice, useSentTwiceWatch } from '../floor/JoinNotice';
+import { PriceNotice, usePriceNotice } from './PriceNotice'; // TM-2129
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
 import { useAutoJoin } from '../floor/useJoinBills';
 import { useArrivingOrder } from './useArrivingOrder';
@@ -783,6 +784,7 @@ export function OrderScreen({
   // while a dish is held back from the send.
   const joinNotice = useJoinNotice(floor);
   const { joinedAway } = joinNotice;
+  const priceNotice = usePriceNotice(orderId); // TM-2129
   // #1283: the other tablet folded the bill on this screen into an older one: follow it, and say so.
   const foldedInto = order?.merged_into_order_id ?? null;
   // Not while a payment is open or money was taken on this bill: those screens have their own
@@ -1583,6 +1585,7 @@ export function OrderScreen({
       {header}
       <OrderSyncNote />
       <JoinNotice text={joinNotice.text} />
+      <PriceNotice text={priceNotice} />
       {order !== null && (
         <OrderTwoBills
           order={order}
