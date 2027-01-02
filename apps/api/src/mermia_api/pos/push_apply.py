@@ -359,7 +359,22 @@ def _merge_and_write(
         stored = replace(stored, payments_received=paid_at, reversals_received=reversed_at)
     # #1539 items 4 and 7: only a push near a fold needs the server's receipts of the held voids
     # and `merged_in` events, of the orders it names and the bills behind their folds.
-    if wanted := receipts_needed(orders, [*stored.orders.values(), *fold_sources.values()]):
+    wanted = receipts_needed(orders, [*stored.orders.values(), *fold_sources.values()])
+    # #2049: a push that brings or holds a quick void needs the server's receipts of its orders'
+    # sends, voids and kitchen events too (`tamal_pos_core.quick_void`); that read covers the
+    # fold's as well.
+    if any(
+        x.void is not None and x.void.quick
+        for order in [*orders, *stored.orders.values()]
+        for x in order.lines
+    ):
+        got = push_store.load_quick_void_receipts(
+            conn, device.device_id, [*wanted, *(order.id for order in orders)]
+        )
+        stored = replace(
+            stored, sends_received=got.sends, voids_received=got.voids, events_received=got.events
+        )
+    elif wanted:
         voids_at, events_at = push_store.load_fold_receipts(conn, device.device_id, wanted)
         stored = replace(stored, voids_received=voids_at, events_received=events_at)
     # #292: a payment into another location's shift is stored as sent: the contract rejects a
@@ -488,6 +503,7 @@ def _merge_and_write(
                 reversals_received=stored.reversals_received,
                 voids_received=stored.voids_received,
                 events_received=stored.events_received,
+                sends_received=stored.sends_received,  # #2049
                 pin_sessions={**{s.id: s for s in known.pin_sessions}, **stored.pin_sessions},
                 fold_sources=fold_sources,
             ),

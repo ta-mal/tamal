@@ -2120,6 +2120,35 @@ The details:
    cancelled, or after the holding bill closes. An order opened well before the join (two
    tablets at once) is not flagged. No field changes; migration
    `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged.
+2h. **The sender's quick void needs no manager's PIN** (TM-2049, proposed, recommended default
+   "anulacion-rapida", waiter loop r108; revises `08-pos-design.md` §5.6 Anular). The waiter who
+   sent a dish may take it back for 90 seconds after Enviar (`vectors/quick_void.json`
+   `ui_ms`), with no PIN and no "¿Ya se preparó?": a `LineVoid` with `quick: true`, no
+   `authorized_by` or proof, and `was_prepared: false`. Voiding a sent line needs `pos.void`;
+   the server leaves that check out for that line only when all of these hold
+   (`tamal_pos_core.quick_void`), and otherwise stores the void, never refuses it, and flags the
+   order `permission_missing` for a manager:
+   - the void's `by` made the line (`created_by`), and no `sent` event names the line with
+     another `by`; the line is not what a partial void left of another line (once per line);
+   - the void is dated from the line's `sent_at` up to 120 seconds after it (`dates_ms`, the
+     tablet's word);
+   - the server's clock: it stored the line as sent in an earlier push
+     (`pos_order_line.sent_received_at`, stamped once by the database, never by a device) and
+     received the void at most 120 seconds after that (`receipt_ms`; `void_received_at` for a
+     void it holds, else its clock at this push). A send and its void that arrive in one push
+     (offline) are not exempt: a manager looks;
+   - not started: no `kitchen_ready`, `served`, `line_remade` or `allergy_checked` event names
+     the line that the server received no later than the void or that is dated no later than it
+     (counted or not). A "Listo" received and dated after the void does not take it back.
+   The verdict is worked out again on every push from the stored receipts, so arrival order and
+   who pushes later do not change it; a missing receipt never exempts. A void a join carries to
+   a copy (rule 2f) is judged by that rule, not this one. Before a quick void the tablet
+   pushes the send; if that push does not get through (offline), it falls back to the PIN flow. The corte lists it with
+   `VoidItem.quick` ("sin PIN · anulación rápida", 5.5), never on a bill held
+   `permission_missing`. "Cambiar por otro" on the line is this
+   void plus a new unsent line of the replacement, two ordinary facts. Additive
+   (`LineVoid.quick`, `VoidItem.quick`); migration adds `pos_order_line.sent_received_at` and
+   `void_quick`; an older app never marks a void quick and keeps the PIN path.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening

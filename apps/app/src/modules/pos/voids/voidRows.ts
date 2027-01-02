@@ -26,6 +26,8 @@ export interface VoidFacts {
   at: string;
   reason: string;
   prepared: boolean;
+  /** #2049: a quick void (sender, seconds after Enviar, no PIN): the line says so. */
+  quick?: boolean;
   note: string | null | undefined;
 }
 
@@ -98,6 +100,7 @@ export function dayVoidRows(
         at: v.at,
         reason: voidReason(reasons, v.reason_code),
         prepared: v.was_prepared,
+        quick: v.quick === true && v.authorized_by == null,
         note: v.note,
       },
       timeZone,
@@ -113,7 +116,9 @@ export function voidRow(facts: VoidFacts, timeZone: string): VoidRow {
     title: `${formatQty(facts.qty)} ${facts.name} · ${facts.where}`,
     amount: formatCentavos(facts.amount),
     lines: [
-      S.pos.ticket.voidedBy(facts.by, facts.allowed, formatClock(facts.at, timeZone)),
+      facts.quick === true && facts.allowed === ''
+        ? S.pos.ticket.voidedByQuick(facts.by, formatClock(facts.at, timeZone))
+        : S.pos.ticket.voidedBy(facts.by, facts.allowed, formatClock(facts.at, timeZone)),
       S.pos.ticket.voidedWhy(facts.reason, facts.prepared),
       ...(note === '' ? [] : [S.pos.ticket.voidedNote(note)]),
     ],

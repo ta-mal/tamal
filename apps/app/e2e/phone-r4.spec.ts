@@ -57,7 +57,7 @@ async function seat(
   page: Page,
   who: { name: string; pin: string },
   size: { width: number; height: number },
-  opts: { dish: boolean; send: boolean; price?: number },
+  opts: { dish: boolean; send: boolean; price?: number; pastQuick?: boolean },
 ): Promise<string> {
   await page.setViewportSize(size);
   const label = await giveOwnTable(page);
@@ -82,6 +82,7 @@ async function seat(
     };
   });
   await keepSalesOnTablet(page);
+  if (opts.pastQuick === true) await page.clock.install();
   await pairByLink(page);
   await enter(page, who.name, who.pin);
   await table(page, label).click();
@@ -93,6 +94,8 @@ async function seat(
       .getByRole('button', { name: /^Enviar/ })
       .click();
     await expect(table(page, label)).toContainText('$');
+    // #2049: past the quick void's 90 s, so the void sheet is the manager's PIN path.
+    if (opts.pastQuick === true) await page.clock.fastForward(91_000);
     await table(page, label).click();
   }
   return name;
@@ -178,6 +181,7 @@ for (const size of [...PHONES, ...BIG]) {
       dish: true,
       send: true,
       price: 4000,
+      pastQuick: true,
     });
     await openOrder(page);
     await ticket(page)

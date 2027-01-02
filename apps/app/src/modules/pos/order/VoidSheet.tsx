@@ -1,5 +1,5 @@
 import type { OrderLine } from '@tamal/api-client';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { wholeUnits } from '../../../local/orderDocs';
 import type { VoidInfo } from '../../../local/queries';
 import { PosError, type VoidDishInput } from '../../../local/orderStore';
@@ -21,6 +21,11 @@ interface Props {
   reasons: VoidInfo['reasons'];
   /** The dishes sold by weight: an old line that does not say asks them (#1314). */
   weightItems?: ReadonlySet<string> | undefined;
+  /**
+   * #2049: the instant (ms) the quick void stops being offered for this line, or null when it is
+   * not offered. While it stands: no PIN, no "¿Ya se preparó?", the reason tap voids.
+   */
+  quickUntil?: number | null | undefined;
   /** Saves the void; rejects with what the person is told. The PIN is already spent by then. */
   onConfirm: (input: VoidDishInput) => Promise<void>;
   onClose: () => void;
@@ -47,10 +52,25 @@ export function VoidSheet({
   paid,
   reasons,
   weightItems,
+  quickUntil = null,
   onConfirm,
   onClose,
   preset,
 }: Props) {
+  // #2049: when the 90 seconds pass with the sheet open, today's flow takes over.
+  const [quickOn, setQuickOn] = useState(quickUntil !== null && Date.now() <= quickUntil);
+  useEffect(() => {
+    if (!quickOn || quickUntil === null) return;
+    const timer = window.setTimeout(
+      () => {
+        setQuickOn(false);
+      },
+      Math.max(0, quickUntil - Date.now()) + 1,
+    );
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [quickOn, quickUntil]);
   // The tablet's staff list can say otherwise than the screen (a role changed minutes ago): when
   // it refuses the person's own void, the sheet falls back to a manager's PIN.
   const [ownFailed, setOwnFailed] = useState(false);
@@ -101,6 +121,29 @@ export function VoidSheet({
     [onConfirm, note, partialQty],
   );
 
+  const voidQuick = useCallback(
+    async (why: string) => {
+      setOwnBusy(true);
+      setOwnError(null);
+      try {
+        await onConfirm({
+          reasonCode: why,
+          note: note.trim() === '' ? null : note.trim(),
+          wasPrepared: false,
+          ...(partialQty === null ? {} : { qty: partialQty }),
+          quick: true,
+          authorizer: null,
+        });
+      } catch (error) {
+        // The window closed on the way (or this tablet knows better): today's flow, answers kept.
+        setQuickOn(false);
+        setOwnError(messageOf(error));
+        setOwnBusy(false);
+      }
+    },
+    [onConfirm, note, partialQty],
+  );
+
   const confirm = useCallback(
     async (who: { id: string }, keys: NonNullable<VoidDishInput['authorizer']>['keys']) => {
       if (reason === null || prepared === null) return;
@@ -117,7 +160,7 @@ export function VoidSheet({
   const pin = useManagerPin(
     authority,
     authority.managers,
-    !canVoid && reason !== null && prepared !== null,
+    !canVoid && !quickOn && reason !== null && prepared !== null,
     confirm,
     mode === 'pin',
   );
@@ -125,7 +168,7 @@ export function VoidSheet({
 
   const blocker = paid
     ? S.pos.voidSheet.paidFirst
-    : !canVoid && authority.managers.length === 0
+    : !canVoid && !quickOn && authority.managers.length === 0
       ? S.pos.voidSheet.noManagers
       : reasons.length === 0
         ? S.pos.voidSheet.noReasons
@@ -161,7 +204,13 @@ export function VoidSheet({
           ? S.pos.voidSheet.titleOf(line.qty, line.name)
           : S.pos.voidSheet.title(line.name)
       }
-      subtitle={canVoid ? S.pos.voidSheet.subtitleSelf : S.pos.voidSheet.subtitle}
+      subtitle={
+        quickOn
+          ? S.pos.voidSheet.subtitleQuick
+          : canVoid
+            ? S.pos.voidSheet.subtitleSelf
+            : S.pos.voidSheet.subtitle
+      }
     >
       <div className="pos-item-form pos-void">
         {blocker !== null ? (
@@ -170,7 +219,7 @@ export function VoidSheet({
           </p>
         ) : (
           <>
-            {canVoid && noteGroup}
+            {(canVoid || quickOn) && noteGroup}
             {units !== null && (
               <div className="pos-group" role="radiogroup" aria-labelledby="void-howmany">
                 <span className="pos-label" id="void-howmany">
@@ -212,6 +261,10 @@ export function VoidSheet({
                     disabled={ownBusy}
                     onClick={() => {
                       setReason(r.code);
+                      if (quickOn) {
+                        void voidQuick(r.code);
+                        return;
+                      }
                       if (canVoid && prepared !== null) void voidOwn(r.code, prepared);
                     }}
                   >
@@ -220,46 +273,52 @@ export function VoidSheet({
                 ))}
               </div>
             </div>
-            <div className="pos-group" role="radiogroup" aria-labelledby="void-prepared">
-              <span className="pos-label" id="void-prepared">
-                {S.pos.voidSheet.prepared}
-              </span>
-              <div className="pos-quick pos-void-prepared">
-                {([true, false] as const).map((yes) => (
-                  <button
-                    key={String(yes)}
-                    type="button"
-                    role="radio"
-                    aria-checked={prepared === yes}
-                    className="pos-chip"
-                    disabled={ownBusy}
-                    onClick={() => {
-                      setPrepared(yes);
-                      if (canVoid && reason !== null) void voidOwn(reason, yes);
-                    }}
-                  >
-                    {yes ? S.pos.voidSheet.preparedYes : S.pos.voidSheet.preparedNo}
-                  </button>
-                ))}
+            {!quickOn && (
+              <div className="pos-group" role="radiogroup" aria-labelledby="void-prepared">
+                <span className="pos-label" id="void-prepared">
+                  {S.pos.voidSheet.prepared}
+                </span>
+                <div className="pos-quick pos-void-prepared">
+                  {([true, false] as const).map((yes) => (
+                    <button
+                      key={String(yes)}
+                      type="button"
+                      role="radio"
+                      aria-checked={prepared === yes}
+                      className="pos-chip"
+                      disabled={ownBusy}
+                      onClick={() => {
+                        setPrepared(yes);
+                        if (canVoid && reason !== null) void voidOwn(reason, yes);
+                      }}
+                    >
+                      {yes ? S.pos.voidSheet.preparedYes : S.pos.voidSheet.preparedNo}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-            {canVoid && preset !== undefined && reason !== null && prepared !== null && (
-              // #1903: the answers came chosen, so a person who may void confirms with one tap.
-              <button
-                type="button"
-                className="btn btn-primary pos-void-confirm"
-                data-testid="void-confirm"
-                disabled={ownBusy}
-                aria-busy={ownBusy}
-                onClick={() => {
-                  void voidOwn(reason, prepared);
-                }}
-              >
-                {S.pos.voidSheet.confirmOut}
-              </button>
             )}
-            {!canVoid && noteGroup}
-            {!canVoid && mode === 'pick' && (
+            {preset !== undefined &&
+              reason !== null &&
+              (quickOn || (canVoid && prepared !== null)) && (
+                // #1903: the answers came chosen, so a person who may void confirms with one tap;
+                // #2049: so does the sender inside the quick void's window (no PIN, not prepared).
+                <button
+                  type="button"
+                  className="btn btn-primary pos-void-confirm"
+                  data-testid="void-confirm"
+                  disabled={ownBusy}
+                  aria-busy={ownBusy}
+                  onClick={() => {
+                    if (quickOn) void voidQuick(reason);
+                    else if (prepared !== null) void voidOwn(reason, prepared);
+                  }}
+                >
+                  {S.pos.voidSheet.confirmOut}
+                </button>
+              )}
+            {!canVoid && !quickOn && noteGroup}
+            {!canVoid && !quickOn && mode === 'pick' && (
               <div className="pos-group" role="radiogroup" aria-labelledby="void-who">
                 <span className="pos-label" id="void-who">
                   {S.pos.voidSheet.who}
@@ -288,7 +347,7 @@ export function VoidSheet({
                 <span>{ownError}</span>
               </p>
             )}
-            {!canVoid && (
+            {!canVoid && !quickOn && (
               <section className="pos-void-pad" aria-label={S.pos.voidSheet.who} data-ready={ready}>
                 {units !== null && (
                   <p className="pos-void-count" data-testid="void-count">

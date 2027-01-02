@@ -3404,7 +3404,8 @@
        "authorization_proof": null,
        "reason_code": "wrong_item",
        "note": null,
-       "was_prepared": false
+       "was_prepared": false,
+       "quick": false
       },
       "replaces_line_id": null,
       "superseded_by": null,
@@ -5297,7 +5298,8 @@
        "authorization_proof": null,
        "reason_code": "wrong_item",
        "note": null,
-       "was_prepared": false
+       "was_prepared": false,
+       "quick": false
       },
       "replaces_line_id": null,
       "superseded_by": null,

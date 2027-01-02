@@ -62,6 +62,11 @@ interface MenuPaneProps {
   entryOrderId?: string | null | undefined;
   /** #1323: the order now (a new order has an id once its first dish is added). */
   orderId?: string | null | undefined;
+  /**
+   * #2049: open the category of this dish (a "Cambiar por otro" just voided it). Each new
+   * `nonce` opens it once, and clears a search.
+   */
+  openAt?: { itemId: string; nonce: number } | null | undefined;
 }
 
 /** What a dish's button says under its name: what must be chosen, or that there are options. */
@@ -363,9 +368,11 @@ export function MenuPane({
   onOffMenu,
   entryOrderId = null,
   orderId = null,
+  openAt = null,
 }: MenuPaneProps) {
   const [query, setQuery] = useState('');
   const [sectionId, setSectionId] = useState<string | null>(null);
+  const [openedAt, setOpenedAt] = useState(0);
   const deferredQuery = useDeferredValue(query);
   // #1244: a long press on a dish asks a manager's PIN to mark it sold out, or back.
   const pos = usePosContext();
@@ -411,6 +418,14 @@ export function MenuPane({
     () => offMenuItemOf(catalog.sections.flatMap((section) => section.items)),
     [catalog],
   );
+  if (openAt !== null && openAt.nonce !== openedAt) {
+    setOpenedAt(openAt.nonce);
+    const home = sections.find((section) =>
+      section.items.some((each) => each.id === openAt.itemId),
+    );
+    if (home !== undefined) setSectionId(home.id);
+    setQuery('');
+  }
   const index = useMemo(
     () =>
       indexMenu(

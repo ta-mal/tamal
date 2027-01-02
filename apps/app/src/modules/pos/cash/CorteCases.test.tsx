@@ -79,6 +79,17 @@ describe('the cases to review above the corte (#1686)', () => {
     expect(words).not.toContain('D-0002 $30.00');
   });
 
+  it('says a quick void had no PIN, after who took it off (#2049)', () => {
+    const [first] = DAY.void_items ?? [];
+    if (first === undefined) throw new Error('no void');
+    const quick: ShiftReport = {
+      ...DAY,
+      void_items: [{ ...first, was_prepared: false, authorized_by: null, quick: true }],
+    };
+    expect(text(html(quick))).toContain('Anuló Ana · sin PIN (menos de 90 s)');
+    expect(text(html(DAY))).not.toContain('menos de 90 s');
+  });
+
   it('says a void nobody allowed with no "Autorizó" and a person it cannot name as ?', () => {
     const one = DAY.void_items?.[0];
     if (one === undefined) throw new Error('no row');

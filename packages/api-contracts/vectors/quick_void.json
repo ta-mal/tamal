@@ -1,0 +1,4 @@
+{
+ "about": "Contract 03 section 5.1 rule 2h (#2049). The quick void: the waiter who sent a dish voids it with no manager's PIN, in milliseconds after the line's `sent_at`: `ui_ms` how long the tablet offers it, `dates_ms` the most the void may be dated after `sent_at` (the tablet's word), `receipt_ms` the most the server may receive the void after it stored the send (its own clock). The server (`tamal_pos_core.quick_void.QUICK_VOID`) and the tablet (`apps/app/src/local/quickVoid.ts`) test themselves against these numbers.",
+ "window": { "ui_ms": 90000, "dates_ms": 120000, "receipt_ms": 120000 }
+}

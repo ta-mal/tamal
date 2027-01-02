@@ -1609,6 +1609,8 @@ export interface VoidInput {
    * the rest, sent the same instant in the same round (contract 5.1 rule 2).
    */
   qty?: number;
+  /** #2049: a quick void (no PIN, the sender's, seconds after Enviar): the void says so. */
+  quick?: boolean;
 }
 
 /**
@@ -1651,7 +1653,7 @@ function leftBy(voided: OrderLine, each: OrderLine): boolean {
  * the only line so shaped, made after `voided` (so two lines are never each other's), that no
  * other voided line can claim; else the void took the whole line (`voided_qty.remainder_of`).
  */
-function remainderOf(order: Order, voided: OrderLine): OrderLine | undefined {
+export function remainderOf(order: Order, voided: OrderLine): OrderLine | undefined {
   const lines = order.lines ?? [];
   const left = lines.filter((each) => leftBy(voided, each));
   const [rest] = left;
@@ -1790,6 +1792,7 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
       reason_code: input.reasonCode,
       note: textOrNull(input.note),
       was_prepared: input.wasPrepared,
+      ...(input.quick === true ? { quick: true } : {}),
     },
   };
   // The older versions of this dish that nobody sent would count again once this one is gone

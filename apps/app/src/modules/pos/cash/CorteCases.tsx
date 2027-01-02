@@ -85,6 +85,7 @@ export function CorteCases(props: {
                 at: v.at,
                 reason: reasonLabel(context, v.reason_code),
                 prepared: v.was_prepared,
+                quick: v.quick === true && v.authorized_by == null,
                 note: v.note,
               },
               zone,

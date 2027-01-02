@@ -29,6 +29,7 @@ import {
   useVoidInfo,
 } from '../../../local/orderStore';
 import { onHold } from '../../../local/lineHold';
+import { canQuickVoid, QUICK_VOID_UI_MS } from '../../../local/quickVoid';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
 import { stampNow, toTabletClock } from '../../../local/serverClock';
@@ -262,6 +263,11 @@ export function OrderScreen({
   const [paying, setPaying] = useState(target.pay === true);
   const [splitting, setSplitting] = useState(target.split === true);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  // #2049: a line whose "Cambiar por otro" was refused (its send has not reached the server, or
+  // the window closed): its void sheet opens on today's flow, not the quick one.
+  const [quickClosed, setQuickClosed] = useState<string | null>(null);
+  // #2049: "Cambiar por otro" opens the menu at the voided dish's category.
+  const [menuAt, setMenuAt] = useState<{ itemId: string; nonce: number } | null>(null);
   // #1597: the sent dish being remade.
   const [remaking, setRemaking] = useState<OrderLine | null>(null);
   // #169: the dish (or null: the whole order) the discount sheet is open on.
@@ -1789,6 +1795,7 @@ export function OrderScreen({
           onTap={tapItem}
           onExtras={openExtras}
           onNote={openNote}
+          openAt={menuAt}
           onOffMenu={(typed) => {
             setSoldOut(null);
             setOffMenuAsk({ typed });
@@ -1889,6 +1896,39 @@ export function OrderScreen({
             setVoiding(line);
           }}
           {...(canRemake ? { onRemake: setRemaking } : {})}
+          {...(canSell && order?.status === 'open'
+            ? {
+                quickSwap: {
+                  can: (line: OrderLine) =>
+                    canQuickVoid(order, line, pos.staffId, Date.now()) &&
+                    !voidWouldOverpay(order, line.id),
+                  onSwap: (line: OrderLine) => {
+                    actions
+                      .voidSent(line, {
+                        reasonCode: 'wrong_item',
+                        note: null,
+                        wasPrepared: false,
+                        quick: true,
+                        authorizer: null,
+                      })
+                      .then(
+                        () => {
+                          setMenuAt((last) => ({
+                            itemId: line.menu_item_id,
+                            nonce: (last?.nonce ?? 0) + 1,
+                          }));
+                        },
+                        () => {
+                          // The window closed on the way: the usual void sheet takes over.
+                          // TODO: #2094 say "Ya no se puede anular sin PIN..." here too.
+                          setQuickClosed(line.id);
+                          setVoiding(line);
+                        },
+                      );
+                  },
+                },
+              }
+            : {})}
           {...(canRemake && order?.status === 'open'
             ? { onChangeExtras: changeExtras.open, canChangeExtras: changeExtras.canChange }
             : {})}
@@ -2189,6 +2229,17 @@ export function OrderScreen({
           paid={order !== null && voidWouldOverpay(order, voiding.id)}
           reasons={voidInfo.reasons}
           weightItems={weightItems}
+          quickUntil={
+            // #2049: only for a person with no `pos.void`; one who holds it already voids with no
+            // PIN and still answers "¿Ya se preparó?" (the waste count is theirs to keep).
+            order !== null &&
+            quickClosed !== voiding.id &&
+            !hasPermission(pos.permissions, 'pos.void') &&
+            canQuickVoid(order, voiding, pos.staffId, Date.now()) &&
+            voiding.sent_at != null
+              ? Date.parse(voiding.sent_at) + QUICK_VOID_UI_MS
+              : null
+          }
           preset={voidOut ? SOLD_OUT_VOID : undefined}
           onClose={() => {
             // #1903: no void, no new dish: the old one stays on the bill with its red band, so

@@ -43,7 +43,7 @@ import { SoldOutSentRow } from './SoldOutSentRow';
 import { inRoundOrder, latestRound, roundsOf } from './rounds';
 import { roundWho } from './senders';
 import { useRevealNewest } from './useRevealNewest';
-import { allowedName } from './voidTrail';
+import { voidTrailLine } from './voidTrail';
 
 /**
  * What Cobrar charges (#1164): the whole due, or, on a split table, the amount of the part the
@@ -564,6 +564,11 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** #1597 "Rehacer": a sent dish goes to the kitchen again. Left out: no button. */
   onRemake?: (line: OrderLine) => void;
   /**
+   * #2049 "Cambiar por otro": a dish this person sent seconds ago and nobody started is voided
+   * with no PIN and the menu opens at its category. `can` says whether a line gets the button.
+   */
+  quickSwap?: { can: (line: OrderLine) => boolean; onSwap: (line: OrderLine) => void };
+  /**
    * #1831 "Cambiar extras": a sent dish whose extras the guest changed. Called only for a line
    * `canChangeExtras` accepts (a dish with extras on the menu, no discount). Left out: no button.
    */
@@ -637,6 +642,7 @@ export function Ticket({
   onReprintVoid,
   onVoid,
   onRemake,
+  quickSwap,
   onChangeExtras,
   canChangeExtras,
   onMove,
@@ -1071,6 +1077,20 @@ export function Ticket({
                       )}
                     </span>
                     <span className="pos-tline-actions is-sent-actions">
+                      {/* TODO: #2094 disable "Cambiar" while its void is being pushed. */}
+                      {quickSwap?.can(row.line) === true && (
+                        <button
+                          type="button"
+                          className="pos-remake-btn pos-swap-btn"
+                          data-testid="quick-swap"
+                          aria-label={S.pos.ticket.swapQuickLine(row.line.name)}
+                          onClick={() => {
+                            quickSwap.onSwap(row.line);
+                          }}
+                        >
+                          {S.pos.ticket.swapQuick}
+                        </button>
+                      )}
                       {onRemake !== undefined && (
                         <button
                           type="button"
@@ -1158,11 +1178,7 @@ export function Ticket({
                     />
                     <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
                     <small className="pos-void-trail">
-                      {S.pos.ticket.voidedBy(
-                        names[line.void?.by ?? ''] ?? '',
-                        allowedName(line.void?.authorized_by, names),
-                        clockOf(line.void?.at, timeZone),
-                      )}
+                      {voidTrailLine(line.void, names, clockOf(line.void?.at, timeZone))}
                     </small>
                     <small className="pos-void-trail">
                       {S.pos.ticket.voidedWhy(

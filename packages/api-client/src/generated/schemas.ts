@@ -1233,6 +1233,8 @@ export interface DayVoid {
   order_id: string;
   /** The units the void took: the line's quantity, or what a partial void left out of it (#1309). */
   qty: DecimalString;
+  /** Since TM-2049 (#2049, proposed): the void is a quick void (`LineVoid.quick`): its waiter took it back seconds after Enviar with no PIN. Printed "sin PIN · anulación rápida" after who took it off. False on a bill held `permission_missing` (a quick void the server did not exempt is held like any void without its permission, and the device's mark alone is not shown). */
+  quick?: boolean;
   /**
    * @minLength 1
    * @maxLength 60
@@ -2370,6 +2372,8 @@ export interface LineVoid {
   authorized_by?: string | null;
   by: string;
   note?: string | null;
+  /** Since TM-2049 (#2049, proposed, recommended default "anulacion-rapida"): the waiter who sent the dish took it back seconds after Enviar, before the kitchen or bar started it, with no manager's PIN and no "¿Ya se preparó?" (`was_prepared` false, `authorized_by` null). The device's word: the server exempts it from `pos.void` only when its own rule holds (section 5.1 rule 2h, `tamal_pos_core.quick_void`); otherwise it is stored and flagged `permission_missing`, never refused. Part of the void: set once with it. False (or absent, an older device): an ordinary void. */
+  quick?: boolean;
   /**
    * @minLength 1
    * @maxLength 60
@@ -4696,6 +4700,8 @@ export interface VoidItem {
   order_id: string;
   /** The units the void took: the line's quantity, or what a partial void left out of it (#1309). */
   qty: DecimalString;
+  /** Since TM-2049 (#2049, proposed): the void is a quick void (`LineVoid.quick`): its waiter took it back seconds after Enviar with no PIN. Printed "sin PIN · anulación rápida" after who took it off. False on a bill held `permission_missing` (a quick void the server did not exempt is held like any void without its permission, and the device's mark alone is not shown). */
+  quick?: boolean;
   /**
    * @minLength 1
    * @maxLength 60

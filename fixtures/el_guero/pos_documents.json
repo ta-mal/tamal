@@ -294,7 +294,8 @@
       "authorization_proof": null,
       "reason_code": "customer_changed_mind",
       "note": null,
-      "was_prepared": true
+      "was_prepared": true,
+      "quick": false
      },
      "replaces_line_id": null,
      "superseded_by": null,

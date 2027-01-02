@@ -72,3 +72,71 @@ describe('the void sheet of a dish whose check was paid (#1280)', () => {
     expect(markup).toContain('pos-void-pad');
   });
 });
+
+describe('the quick void sheet (#2049)', () => {
+  const quick = (until: number) =>
+    renderToStaticMarkup(
+      <VoidSheet
+        line={{ id: 'l1', name: 'Cerveza Victoria', qty: '1' } as OrderLine}
+        authority={authority}
+        canVoid={false}
+        paid={false}
+        reasons={[{ code: 'wrong_item', label: 'Se capturó mal' }] as never}
+        quickUntil={until}
+        onConfirm={() => Promise.resolve()}
+        onClose={() => undefined}
+      />,
+    );
+
+  it('inside the window: says no PIN is needed, asks no "¿Ya se preparó?", shows no pad', () => {
+    const markup = quick(Date.now() + 60_000);
+    expect(markup).toContain(
+      'Se envió hace menos de 90 segundos y cocina no la ha empezado. No hace falta PIN.',
+    );
+    expect(markup).not.toContain('¿Ya se preparó?');
+    expect(markup).not.toContain('pos-void-pad');
+    expect(markup).toContain('Se capturó mal');
+  });
+
+  it('after the window: today flow, prepared question and PIN pad', () => {
+    const markup = quick(Date.now() - 1);
+    expect(markup).toContain('¿Ya se preparó?');
+    expect(markup).toContain('pos-void-pad');
+    expect(markup).not.toContain('No hace falta PIN');
+  });
+
+  // A sold-out dish (#1903) swapped or taken off inside the window: "Se acabó" comes chosen, so
+  // one confirm voids it, never a second tap on the chip already chosen.
+  const soldOut = (until: number) =>
+    renderToStaticMarkup(
+      <VoidSheet
+        line={{ id: 'l1', name: 'Pozole', qty: '1' } as OrderLine}
+        authority={authority}
+        canVoid={false}
+        paid={false}
+        reasons={
+          [
+            { code: 'wrong_item', label: 'Se capturó mal' },
+            { code: 'out_of_stock', label: 'Se acabó' },
+          ] as never
+        }
+        quickUntil={until}
+        preset={{ reasonCode: 'out_of_stock', prepared: false }}
+        onConfirm={() => Promise.resolve()}
+        onClose={() => undefined}
+      />,
+    );
+
+  it('a sold-out dish inside the window: "Se acabó" chosen and one confirm, no PIN', () => {
+    const markup = soldOut(Date.now() + 60_000);
+    expect(markup).toContain('No hace falta PIN');
+    expect(markup).toContain('data-testid="void-confirm"');
+    expect(markup).not.toContain('pos-void-pad');
+  });
+
+  it('a sold-out dish after the window: the PIN pad, no confirm of its own', () => {
+    const markup = soldOut(Date.now() - 1);
+    expect(markup).toContain('pos-void-pad');
+    expect(markup).not.toContain('data-testid="void-confirm"');
+  });
+});

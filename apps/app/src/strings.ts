@@ -1398,6 +1398,14 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1216): a void by someone who may void names only them.
       voidedBy: (by: string, allowed: string, time: string) =>
         allowed === '' ? `${time} · Anuló ${by}` : `${time} · Anuló ${by} · Autorizó ${allowed}`,
+      // DECISION (proposed, recommended default "anulacion-rapida", 2026-12-29, #2049): the trail
+      // of a void the sender made within 90 s with no PIN.
+      voidedByQuick: (by: string, time: string) =>
+        `${time} · Anuló ${by} · sin PIN (menos de 90 s)`,
+      // #2049: the row's fourth button for 90 s; "Cambiar" keeps the four on one phone row (the
+      // full words are its accessible name).
+      swapQuick: 'Cambiar',
+      swapQuickLine: (name: string) => `Cambiar ${name} por otro`,
       voidedWhy: (reason: string, prepared: boolean) =>
         prepared ? `${reason} · Ya estaba preparado (merma)` : `${reason} · No se preparó`,
       // DECISION (proposed, 2026-12-16, #166): the copy of a kitchen ticket (design 5.8). With
@@ -2020,6 +2028,10 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1216): with nobody to pick, the PIN says who.
       chooseNoPick: 'Elige el motivo y si ya se preparó para escribir el PIN.',
       subtitleSelf: 'Ya se envió a cocina.',
+      // DECISION (proposed, recommended default "anulacion-rapida", 2026-12-29, #2049): the
+      // sender's own dish, less than 90 seconds after Enviar and not started: no PIN, no question.
+      subtitleQuick:
+        'Se envió hace menos de 90 segundos y cocina no la ha empezado. No hace falta PIN.',
       ownRefused: 'Esta tablet no te deja anular solo. Pide a un gerente que escriba su PIN.',
       typePin: (name: string) =>
         name === ''
@@ -3232,6 +3244,9 @@ export const S = {
       // DECISION (proposed, 2026-12-15, #929): the PIN's owner may not allow the join; a copy id
       // that cannot happen with an honest tablet.
       approver_not_allowed: 'Esa persona no puede autorizar esto. Elige a otro gerente.',
+      // #2049 (proposed): the quick void no longer holds (90 s passed, the kitchen started it, or
+      // the send has not reached the server yet): the sheet falls back to today's flow.
+      quick_void_closed: 'Ya no se puede anular sin PIN. Contesta si se preparó y pide el PIN.',
       merge_copy_ids: 'No se pudo unir las cuentas. Inténtalo otra vez.',
       merge_note_long:
         'Las notas de las dos cuentas juntas son muy largas. Acorta una antes de unirlas.',
