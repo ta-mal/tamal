@@ -886,6 +886,17 @@ new arrival, on by default, with a switch "Avisar con sonido y vibración" in Mi
 device. Never other waiters' tables; the line is thin, never a modal, takes no focus and covers no
 order button (on a phone it takes the header strip).
 
+Addition (TM-2309, blind loop r163, proposed, recommended default; ERMO did not answer). A bag the
+cook marked Listo says how long it has sat on the pass: the "Lista para entregar" pill on its
+"Sin mesa" card reads "Lista hace 6 min" (from the last dish's Listo; "Lista hace 0 min" at the
+start) and turns amber, the tiles' warning wash, from **10 minutes** (proposed threshold); a screen
+reader hears "Lista hace 25 minutos, se enfría". The ready cards sort the oldest Listo first. A
+table tile's "Lista para servir" chip does the same from its first minute ("Lista hace 12 min",
+amber from 10; in the first minute it keeps its words, so the chip keeps its width) and one tap on
+it still serves. The age counts from the time the `kitchen_ready` facts record, stamped on the
+server's clock, never this tablet's clock alone; a tablet with a wrong clock keeps the existing
+wrong-clock banner. Display only: no tap, no sync, no permission and no money change.
+
 ### 5.11 Cocina: Agotar and Agotados
 
 Design addition (#1664, waiter loop r21, proposed, recommended default "cocina-agota"; not in the

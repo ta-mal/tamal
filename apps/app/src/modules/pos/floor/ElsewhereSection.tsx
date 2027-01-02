@@ -3,6 +3,7 @@ import type { Order } from '@tamal/api-client';
 import { pickupClock } from '../../../local/pickupView';
 import { S } from '../../../strings';
 import { OrderCard } from './OrderCard';
+import { readyAgeOf } from './readyAge';
 import { dishSummary, takeoutKitchen } from './takeoutCard';
 
 /**
@@ -67,6 +68,7 @@ export function ElsewhereSection({
                 now={now}
                 who={who}
                 wait={takeoutKitchen(order, now, kitchenOptions)}
+                readyAge={readyAgeOf([order], now, kitchenOptions)}
                 summary={dishSummary(order, weightItems)}
                 pickup={pickupClock(order, timeZone)}
                 outDishes={outDishes?.(order)}

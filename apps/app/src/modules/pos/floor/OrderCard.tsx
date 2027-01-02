@@ -4,6 +4,8 @@ import { S } from '../../../strings';
 import { Icon, type IconName } from '../../../ui/Icon';
 import { amountText, minutesOpen, orderTitle, stageOf } from '../orders';
 import type { KitchenWait } from './kitchenWait';
+import type { ReadyAge } from './readyAge';
+import { Said } from './Said';
 import { OrderFacts, STAGE_PILL } from './TableTile';
 
 const CHANNEL_ICON: Readonly<Record<Order['channel'], IconName>> = {
@@ -26,6 +28,8 @@ interface OrderCardProps {
   pickup?: string | null | undefined;
   /** #1903: the sent dishes that ran out before the kitchen finished them; left out: none. */
   outDishes?: readonly string[] | undefined;
+  /** TM-2309: how long the ready bag has waited; left out: the pill says no age. */
+  readyAge?: ReadyAge | null | undefined;
 }
 
 /**
@@ -42,6 +46,7 @@ export const OrderCard = memo(function OrderCard({
   summary,
   pickup,
   outDishes,
+  readyAge,
 }: OrderCardProps) {
   const stage = stageOf(order, now);
   const minutes = minutesOpen(order, now);
@@ -86,9 +91,20 @@ export const OrderCard = memo(function OrderCard({
           </span>
         )}
         {wait?.state === 'ready' && (
-          <span className="pos-pill is-ready pos-card-ready" data-testid="card-kitchen-ready">
+          <span
+            className={`pos-pill is-ready pos-card-ready${readyAge?.late === true ? ' is-late' : ''}`}
+            data-testid="card-kitchen-ready"
+          >
             <Icon name="check" />
-            {S.pos.kitchen.readyTakeout}
+            {readyAge == null ? (
+              S.pos.kitchen.readyTakeout
+            ) : (
+              // TM-2309: "Lista hace 6 min", amber from 10 minutes; the words say "se enfría".
+              <Said
+                seen={S.pos.kitchen.readyAge(readyAge.minutes)}
+                spoken={S.pos.kitchen.readyAgeSpoken(readyAge.minutes, readyAge.late)}
+              />
+            )}
           </span>
         )}
         {outDishes !== undefined && outDishes.length > 0 && (
