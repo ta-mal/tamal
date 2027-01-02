@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ChevronUp,
   CircleAlert,
+  ChefHat,
   CircleCheck,
   ClipboardList,
   Clock,
@@ -101,6 +102,7 @@ const ICONS = {
   note: StickyNote,
   store: Store,
   flame: Flame,
+  chefHat: ChefHat,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

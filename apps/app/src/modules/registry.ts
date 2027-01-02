@@ -173,9 +173,10 @@ export const MODULES: readonly ModuleDefinition[] = [
     // ticket.
     id: 'kitchen',
     group: 'pos',
-    icon: 'clock',
+    icon: 'chefHat',
     navigation: 'sections',
-    sections: [{ id: 'screen', anyOf: ['pos.kitchen'], icon: 'clock' }],
+    // TM-2355: its own shape; the clock stays with "Mi turno".
+    sections: [{ id: 'screen', anyOf: ['pos.kitchen'], icon: 'chefHat' }],
     load: pos,
   },
 ];
