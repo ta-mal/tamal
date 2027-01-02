@@ -1,35 +1,49 @@
-/* TM-2253: the area chips are never behind a sideways swipe or cut at the edge. Mesas' filters are
-   two rows: "Mis mesas / Todas / Abiertas" (one row that may scroll), and under it the areas,
-   which wrap onto more rows instead of scrolling. Loaded after the other floor sheets. */
-.pos-floor > .pos-floor-filters {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  overflow: visible;
-  gap: 8px;
-}
-.pos-floor > .pos-floor-filters .pos-floor-mode {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin-inline-end: 0;
-  padding-inline-end: 0;
-  border-inline-end: 0;
-}
-.pos-floor > .pos-floor-filters .pos-floor-areas {
-  flex: none;
-  flex-wrap: wrap;
-  overflow: visible;
-}
-/* A phone: tighter chips, so "Todas las áreas" and two or three areas share one row at 360 px. */
-@media (max-width: 720px) {
+/* TM-2253: the area chips are never behind a sideways swipe or cut at the edge, where there is
+   room for the extra row. Loaded after the other floor sheets.
+   - A tablet (721 px and wider): the modes ("Mis mesas / Todas / Abiertas") and the areas share one
+     row while they fit and the areas wrap onto a second row only when they do not, so the tables
+     keep the rows #1305 and the lettering spec promise (12 tiles at 1024x768).
+   - A phone at least 701 px tall: two rows, the modes (one row that may scroll) and under them the
+     areas, which wrap instead of scrolling.
+   - A short phone (700 px or less tall: 640 and 667): main's single row that scrolls sideways
+     stays, so two whole rows of tables show with a notice up (#1306, #1219); the chosen area's
+     chip is scrolled into view instead (FloorScreen). */
+@media (min-width: 721px) {
   .pos-floor > .pos-floor-filters {
+    flex-wrap: wrap;
+    overflow: visible;
+    align-items: center;
+  }
+  .pos-floor > .pos-floor-filters .pos-floor-areas {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+@media (max-width: 720px) and (min-height: 701px) {
+  .pos-floor > .pos-floor-filters {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    overflow: visible;
     gap: 6px;
   }
-  .pos-floor > .pos-floor-filters .pos-floor-areas,
   .pos-floor > .pos-floor-filters .pos-floor-mode {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 6px;
+    margin-inline-end: 0;
+    padding-inline-end: 0;
+    border-inline-end: 0;
+  }
+  .pos-floor > .pos-floor-filters .pos-floor-areas {
+    flex: none;
+    flex-wrap: wrap;
+    overflow: visible;
     gap: 6px;
   }
+  /* Tighter chips, so "Todas las áreas" and two or three areas share one row at 360 px. */
   .pos-floor > .pos-floor-filters .pos-chip {
     padding-inline: 12px;
   }

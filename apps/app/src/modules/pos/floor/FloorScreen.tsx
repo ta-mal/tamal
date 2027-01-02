@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocalCatalog, useVoidInfo } from '../../../local/orderStore';
 import { soldOutSentDishes } from '../../../local/soldOutSent';
 import { useLocalFloor, useSyncState } from '../../../local/store';
@@ -192,6 +192,15 @@ function FloorBody({
   const mineIds = useMemo(() => new Set(mine.map((each) => each.table.id)), [mine]);
   // An area archived while it was chosen: back to every area.
   const chosenArea = floor.areas.some(({ area }) => area.id === areaId) ? areaId : null;
+  // Where the areas are one row that scrolls sideways (a short phone), the chosen chip is brought
+  // into view, so the kept area is never hidden behind the swipe.
+  const areasRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (chosenArea === null) return;
+    areasRef.current
+      ?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [chosenArea]);
   const summary = useMemo(() => summarize(floor), [floor]);
   // #1535: under "Mis mesas" the line counts only her tables and what her orders still owe.
   const shown = useMemo(
@@ -304,7 +313,7 @@ function FloorBody({
           openCount={openCount}
           onChoose={choose}
         />
-        <div className="pos-floor-areas" role="group" aria-label={S.pos.floor.areas}>
+        <div ref={areasRef} className="pos-floor-areas" role="group" aria-label={S.pos.floor.areas}>
           <button
             type="button"
             className="pos-chip"
