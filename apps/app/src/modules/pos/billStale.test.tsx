@@ -16,8 +16,8 @@ import {
 
 // The staff list comes from the tablet's database: not what this test is about.
 vi.mock('../../local/useKitchen', () => ({ useKitchenStaff: () => new Map() }));
-import { tableBillChanged } from './floor/floor';
-import { billRequested, staleBill, stageOf } from './orders';
+import { tableBillChanged, tableKitchenLive } from './floor/floor';
+import { billRequested, kitchenLive, staleBill, stageOf } from './orders';
 import type { TicketRow } from './order/lines';
 import { Ticket } from './order/Ticket';
 
@@ -169,6 +169,32 @@ describe('a bill shown and then changed (TM-2303)', () => {
     const more = computeOrder(addLine(old, { item: AGUA }, ana(20)));
     expect(staleBill(more)).toBeNull();
     expect(stageOf(more, NOW)).toBe('open');
+  });
+});
+
+describe('the kitchen side of a table whose bill changed (TM-2303, review round 1)', () => {
+  it('counts a dish added after the bill, so its ready chip and unsent warning stay', () => {
+    const base = shown(sentTable(), 10);
+    expect(kitchenLive(base, NOW)).toBe(false);
+    expect(tableKitchenLive([base], NOW)).toBe(false);
+    const more = computeOrder(addLine(base, { item: AGUA }, ana(20)));
+    expect(stageOf(more, NOW)).toBe('bill');
+    expect(kitchenLive(more, NOW)).toBe(true);
+    expect(tableKitchenLive([more], NOW)).toBe(true);
+    // A new bill covers it: the food is out again.
+    expect(tableKitchenLive([shown(more, 30)], NOW)).toBe(false);
+  });
+
+  it('records the total the paper showed when the order moved while it printed', () => {
+    const order = sentTable();
+    const event = recordPrint(order, 'bill', ana(11), undefined, 6500).events?.find(
+      (e) => e.kind === 'precheck_printed',
+    );
+    expect(event?.data).toMatchObject({ total: 6500 });
+    expect(staleBill(computeOrder(recordPrint(order, 'bill', ana(11), undefined, 6500)))).toEqual({
+      shown: 6500,
+      now: 9500,
+    });
   });
 });
 

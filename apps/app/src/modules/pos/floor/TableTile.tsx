@@ -9,7 +9,14 @@ import { Icon } from '../../../ui/Icon';
 import type { KitchenStaff } from '../order/allergy';
 import { platesIn } from '../order/lines';
 import { minutesOpen, unsentLines } from '../orders';
-import { oldestOf, type TableStage, tableAmountText, tableBillChanged, tableStage } from './floor';
+import {
+  oldestOf,
+  type TableStage,
+  tableAmountText,
+  tableBillChanged,
+  tableKitchenLive,
+  tableStage,
+} from './floor';
 import { type HeldAge, type HeldSend } from './heldAge';
 import { HeldFact, heldOnTile, SendHeldChip } from './HeldChip';
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
@@ -160,15 +167,16 @@ export const TableTile = memo(function TableTile({
   const oldest = oldestOf(orders);
   const minutes = oldest === undefined ? 0 : minutesOpen(oldest, now);
   // Once the bill is asked for or paid the food is out: the clock is the time open again.
-  const wait =
-    stage === 'open' ? kitchenWaitOf(orders, now, { stations, served: held, kitchen }) : null;
-  const unsent = stage === 'open' && wait === null ? unsentWaitOf(orders, now) : null;
+  // TM-2303: a bill asked and then changed has dishes after it: the kitchen's side still counts.
+  const live = joined || tableKitchenLive(orders, now);
+  const wait = live ? kitchenWaitOf(orders, now, { stations, served: held, kitchen }) : null;
+  const unsent = live && wait === null ? unsentWaitOf(orders, now) : null;
   const withActions = onActions !== undefined && first !== undefined;
   // The chip is its own button beside the tile's (a button holds no button): one tap serves.
   const serve = wait?.state === 'ready' && onServed !== undefined && pick == null;
   // TM-2169: the held dishes' age (one bill on the tile) and the chip that sends them.
   const heldNow = heldOnTile(orders, now, { stations, kitchen, served: held }, soldOut, {
-    open: stage === 'open',
+    open: live,
     sendable: onSendHeld !== undefined && pick == null,
   });
   const press = useLongPress(() => {

@@ -2,7 +2,7 @@ import { type Centavos, centavos, type Order } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import type { Floor, FloorArea, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
-import { amountLeft, type Stage, stageOf, staleBill } from '../orders';
+import { amountLeft, kitchenLive, type Stage, stageOf, staleBill } from '../orders';
 /**
  * What the floor screen works out from the floor on the device: the state of each table, the
  * numbers at the top and the order of the open orders. Pure functions over the documents;
@@ -33,6 +33,12 @@ export function tableBillChanged(orders: readonly Order[], nowMs?: number): bool
     tableStage(orders, nowMs) === 'bill' &&
     orders.some((order) => stageOf(order, nowMs) === 'bill' && staleBill(order) !== null)
   );
+}
+
+/** TM-2303: a table whose kitchen side still counts: open, or "Cuenta pedida" with dishes after it. */
+export function tableKitchenLive(orders: readonly Order[], nowMs?: number): boolean {
+  const stage = tableStage(orders, nowMs);
+  return stage === 'open' || (stage === 'bill' && orders.some((o) => kitchenLive(o, nowMs)));
 }
 
 /** What the orders add up to. One order: its own total, untouched. */

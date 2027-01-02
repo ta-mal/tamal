@@ -46,6 +46,15 @@ export function billRequested(order: Order): boolean {
   return liveLines(order).every((line) => Date.parse(line.created_at) <= printed);
 }
 
+/**
+ * TM-2303: the kitchen's side of an order still counts (a dish to serve, dishes unsent or held):
+ * it is open, or its bill was asked but the total moved since (dishes came after the bill).
+ */
+export function kitchenLive(order: Order, nowMs?: number): boolean {
+  const stage = stageOf(order, nowMs);
+  return stage === 'open' || (stage === 'bill' && staleBill(order) !== null);
+}
+
 /** The latest bill shown or printed, and what it came to (null when the event did not say). */
 function lastBill(order: Order): { at: number; total: Centavos | null } | null {
   let last: { at: number; total: Centavos | null } | null = null;
