@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { refusals } from '../../../local/availability';
 import type { ApiClient, MenuItem } from '@tamal/api-client';
 import {
   soldOutDishes,
@@ -95,6 +96,8 @@ function FromTablet() {
   const menu = useMarkMenu();
   const where = useSoldOutPlace();
   const [problem, setProblem] = useState<string | null>(null);
+  // the server's own refusal of a mark (the PIN may not mark, or ended), as Cocina says it
+  const refusal = useSyncExternalStore(refusals.subscribe, refusals.get);
   // nothing read yet, or no menu on this tablet: say nothing rather than a false "nada está agotado"
   if (menu === null || menu.length === 0 || where === null) return null;
   const out = soldOutDishes(menu);
@@ -102,9 +105,9 @@ function FromTablet() {
   const back = pos !== null && session !== undefined && maySoldOut(pos) ? { pos, session } : null;
   return (
     <Section>
-      {problem !== null && (
-        <p className="notice notice-error" role="alert">
-          {problem}
+      {(problem ?? refusal) !== null && (
+        <p className="notice notice-error" role="alert" data-testid="alert-out-problem">
+          {problem ?? refusal}
         </p>
       )}
       {out.length === 0 ? (

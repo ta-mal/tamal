@@ -8,9 +8,9 @@ import {
   useMarkMenu,
   useSoldOutPlace,
 } from '../../../local/kitchenMarks';
+import { markDishes, untilOf } from '../../../local/markDishes';
 import type { MenuEntry } from '../../../local/queries';
 import { onServerClock } from '../../../local/serverClock';
-import { markDishes, untilOf } from '../../../local/markDishes';
 import { agotadosAsk } from '../../../local/soldOutNotice';
 import { S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';

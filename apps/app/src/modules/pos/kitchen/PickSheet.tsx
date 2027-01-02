@@ -209,6 +209,11 @@ export function PickSheet({
                 </button>
               </div>
             )}
+            {from !== undefined && pickable.length === 0 && (
+              <p className="hint" data-testid="cocina-pick-none">
+                {KS.pickFromNone}
+              </p>
+            )}
             {searching && shown.length === 0 ? (
               <p className="hint">{KS.noMatch(query.trim())}</p>
             ) : (
