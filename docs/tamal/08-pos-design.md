@@ -506,6 +506,15 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   guest. It prints too when a printer is there; with none, or a failure, the sheet says "No se
   imprimió la cuenta: <why> Enséñasela en la pantalla." with **Imprimir otra vez**, and the
   table still reads "Cuenta pedida".
+- **A bill that changed** (design addition, #2303 "cuenta-vieja", waiter loop r161, proposed,
+  recommended default; ERMO to confirm the wording). Once the bill was shown or printed and the
+  total then changes (a dish sent, a void, a discount), the order panel, above the total, says
+  "La cuenta de $130.00 ya no vale: ahora $175.00" with one tap, **Enseñar de nuevo**, that does
+  what **Cuenta** does (1 tap to the new bill). The table tile keeps "Cuenta pedida", marked
+  "· cambió", and the header's count of bills asked keeps it, until a new bill is shown or the
+  table is paid. No PIN, money display only. The bill's total rides in the `precheck_printed`
+  event's `data.total`, so every tablet sees it; a bill from an older tablet has none and behaves
+  as before.
 - **Pide factura** (design addition, #1904 "nota-factura", waiter loop r69, proposed, recommended
   default; ERMO to confirm). Until Tamal makes CFDI invoices (#215), the Cuenta sheet and the
   Cobrado sheet end with a quiet secondary button **Pide factura** in place of the old line ("¿Pide

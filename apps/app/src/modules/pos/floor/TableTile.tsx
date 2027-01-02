@@ -9,7 +9,7 @@ import { Icon } from '../../../ui/Icon';
 import type { KitchenStaff } from '../order/allergy';
 import { platesIn } from '../order/lines';
 import { minutesOpen, unsentLines } from '../orders';
-import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor';
+import { oldestOf, type TableStage, tableAmountText, tableBillChanged, tableStage } from './floor';
 import { type HeldAge, type HeldSend } from './heldAge';
 import { HeldFact, heldOnTile, SendHeldChip } from './HeldChip';
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
@@ -213,6 +213,7 @@ export const TableTile = memo(function TableTile({
           dimmedFor={dimmedFor}
           pick={pick}
           outDishes={outDishes}
+          billChanged={!joined && tableBillChanged(orders, now)}
         />
       </button>
       {serve && (
@@ -267,8 +268,11 @@ function TileBody({
   dimmedFor,
   pick,
   outDishes,
+  billChanged,
 }: {
   floorTable: FloorTable;
+  /** TM-2303: "Cuenta pedida" whose bill no longer holds. */
+  billChanged: boolean;
   /** #1903: the sent dishes that ran out before the kitchen finished them (none: empty). */
   outDishes: readonly string[];
   stage: TableStage;
@@ -302,7 +306,15 @@ function TileBody({
             </span>
           )}
         </span>
-        {!joined && <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>}
+        {!joined && (
+          <span className={STAGE_PILL[stage]}>
+            {S.pos.stage[stage]}
+            {/* TM-2303: the bill the guest holds is out of date. */}
+            {billChanged && (
+              <span data-testid="tile-bill-changed"> · {S.pos.stage.billChanged}</span>
+            )}
+          </span>
+        )}
       </span>
       {first === undefined ? (
         <span className="pos-table-who" data-testid={joined ? 'tile-joined' : undefined}>

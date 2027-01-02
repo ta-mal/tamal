@@ -40,7 +40,38 @@ export function billRequested(order: Order): boolean {
     if (event.kind === 'precheck_printed') printed = Math.max(printed, Date.parse(event.at));
   }
   if (printed === Number.NEGATIVE_INFINITY) return false;
+  // TM-2303: a bill that says what it came to stays asked until paid; if the total moved, it is
+  // "changed" (`staleBill`). One from an older tablet has no total: a dish added puts it back.
+  if (lastBill(order)?.total != null) return true;
   return liveLines(order).every((line) => Date.parse(line.created_at) <= printed);
+}
+
+/** The latest bill shown or printed, and what it came to (null when the event did not say). */
+function lastBill(order: Order): { at: number; total: Centavos | null } | null {
+  let last: { at: number; total: Centavos | null } | null = null;
+  for (const event of order.events ?? []) {
+    if (event.kind !== 'precheck_printed') continue;
+    const at = Date.parse(event.at);
+    if (last !== null && at < last.at) continue;
+    const total = (event.data as { total?: unknown } | null | undefined)?.total;
+    last = {
+      at,
+      total: typeof total === 'number' && Number.isSafeInteger(total) ? (total as Centavos) : null,
+    };
+  }
+  return last;
+}
+
+/**
+ * TM-2303 (proposed, recommended default): the bill the guest holds no longer holds, because the
+ * total changed after it was shown or printed (a dish, a void, a discount). Null while it holds,
+ * once a new bill is shown, or when the bill did not say its total. Money display only.
+ */
+export function staleBill(order: Order): { shown: Centavos; now: Centavos } | null {
+  if (order.status !== 'open') return null;
+  const last = lastBill(order);
+  if (last?.total == null || last.total === order.totals.total) return null;
+  return { shown: last.total, now: order.totals.total };
 }
 
 /**

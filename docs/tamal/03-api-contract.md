@@ -3549,6 +3549,7 @@ Their `data` says which ticket:
 | `line_ids` | The lines on a kitchen ticket. |
 | `check_id` | The check of a bill or a receipt, when it was for one check of a split. |
 | `on_screen` | For `precheck_printed`: `true` when the bill was shown on the tablet and no paper came out (since v0.57.3, #1131). Absent when it was printed. |
+| `total` | For `precheck_printed`: what the bill came to, in integer centavos (the order's `totals.total` when it was shown or printed), so a tablet can tell that the total changed afterwards (TM-2303). Absent on a bill from an older tablet: nothing is then said about it. |
 | `printer` | The name of the printer it was sent to: the one that failed, or the one it went to instead. |
 | `from_printer` | For `print_rerouted`: the printer it should have gone to. |
 | `sent_anyway` | For `print_failed` of a kitchen ticket: `true` when the lines were marked sent although no ticket came out (since v0.57.3, #1130); absent when they stayed unsent (a `timeout`, a failed copy). |
