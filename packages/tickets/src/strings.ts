@@ -51,6 +51,9 @@ export const paper = {
     // #1547): a ticket with a dish marked "Alergia" opens with an inverted banner, and the dish
     // carries its allergy inverted under it (the printers have no red).
     allergyBanner: '!! ALERGIA !!',
+    // DECISION (proposed, recommended default "platillo-libre", waiter loop r78, #1930): a dish
+    // the menu does not have, under its name (the cook sees why the name is the waiter's).
+    offMenu: 'FUERA DE MENÚ',
     allergy: (what: string) => `ALERGIA: ${what}`,
     allergyOther: 'otra (ver nota)',
     allergyAndOther: (names: string) => `${names} y otra (ver nota)`,
@@ -134,6 +137,9 @@ export const paper = {
     // DECISION (proposed, recommended default, #1429): the bill of a check split by seat is
     // titled with its seat ("Asiento 2"), as the strip and Cobrar name it.
     seat: (seat: number) => `Asiento ${seat}`,
+    // DECISION (proposed, recommended default "platillo-libre", #1930): under a dish the menu
+    // does not have, so the guest reads why its name is not the menu's.
+    offMenu: 'Fuera de menú',
     subtotal: 'Subtotal sin IVA',
     tax: 'IVA incluido',
     taxAt: (rate: string) => `IVA ${rate} incluido`,
@@ -216,6 +222,10 @@ export const paper = {
     remakeBy: (name: string, time: string) => `Pidió ${name} ${time}`,
     remakeChange: (what: string) => `Cambio: ${what}`,
     remakeNoCost: 'sin costo',
+    // DECISION (proposed, recommended default "platillo-libre", #1930): the dishes the guests
+    // asked for that are not on the menu, with how many were sold and what they charged.
+    offMenu: 'Fuera de menú',
+    offMenuDish: (qty: string, name: string) => `${qty} x ${name}`,
     reversed: (count: number) => `Cobros revertidos (${count})`,
     reversedBy: (name: string, time: string) => `Revirtió ${name} ${time}`,
     chargedBy: (name: string) => `Cobró ${name}`,
@@ -235,6 +245,17 @@ export const paper = {
     // drawer paid out to waiters of their tips, and what it still owes them.
     tipsPaidToWaiters: 'Pagadas a meseros',
     tipsOwedToWaiters: 'Por pagar a meseros',
+    // DECISION (proposed, recommended default (blind loop r160), 2027-01-02, TM-2298): the cash
+    // tips the waiters kept come first, so the block adds up; what is left prints as "Otras".
+    // Each label fits a 32-column row; its note goes on the line under it.
+    tipsKeptByWaiters: 'Propina en efectivo',
+    tipsKeptByWaitersNote: '(se la quedó el mesero)',
+    tipsPaidOutside: 'Fuera de este corte',
+    tipsPaidOutsideNote: '(otro turno o revertidas)',
+    tipsPaidUnmatched: 'Pagadas sin propina',
+    tipsPaidUnmatchedNote: '(revisa el pago a mesero)',
+    tipsOther: 'Otras',
+    tipsOtherNote: '(caja, devolución, etc.)',
     // DECISION (proposed, recommended default "pagada-sin-ganar", 2026-12-26, #1592): tips paid
     // to waiters whose payment was refunded or reversed since; the manager decides.
     tipsPaidReversed: 'Pagadas y revertidas',

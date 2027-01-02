@@ -136,7 +136,19 @@ function useNow(): number {
  * an order fact (`kitchen_ready`) that syncs like the others, so two screens agree.
  */
 export function CocinaScreen() {
-  const { orders, weightItems, soldOutItems, kitchen, names, failed, readAt } = useKitchenOrders();
+  const { orders, weightItems, offMenuItems, soldOutItems, kitchen, names, failed, readAt } =
+    useKitchenOrders();
+  // #1930: the lines that are a dish the menu does not have: their tickets say "Fuera de menú".
+  const offMenuLines = useMemo(
+    () =>
+      new Set(
+        (orders ?? [])
+          .flatMap((order) => order.lines ?? [])
+          .filter((line) => offMenuItems.has(line.menu_item_id))
+          .map((line) => line.id),
+      ),
+    [orders, offMenuItems],
+  );
   const stations = useStations();
   const commands = useOrderCommands();
   const pos = usePosContext();
@@ -844,6 +856,7 @@ export function CocinaScreen() {
                 nameOf={(staffId) => names.get(staffId) ?? K.someone}
                 canVouch={pos !== null}
                 checking={checking.has(checkKey(ticket))}
+                offMenuLines={offMenuLines}
                 // Never this screen's own station, which also stands in for one it lacks.
                 others={stations.filter((s) => s.id !== ticket.stationId && s.id !== station.id)}
                 moving={moving?.ticketKey === ticket.key ? moving.lineId : null}

@@ -167,4 +167,22 @@ describe('the waiter chips (#1813)', () => {
     ]);
     expect(tableWaitOf([], NOW(30))).toBeNull();
   });
+
+  // TM-2303: a bill shown at minute 5, then a dish at minute 10 (even at the same total, as a
+  // swap for one of the same price): the table is still "Cuenta pedida" but the dish waits.
+  it('counts a dish added after a shown bill that kept the same total', () => {
+    const base = orderOf(1, T1, ANA_ID, null, 0);
+    const billed = {
+      ...base,
+      events: [
+        { id: id(900), kind: 'precheck_printed', at: at(5), data: { total: base.totals.total } },
+      ],
+    } as unknown as Order;
+    expect(tableWaitOf([billed], NOW(8))).toBeNull();
+    const more = lineOf(2, 'Plato 2', 5000, { created_at: at(10) });
+    const after: Order = { ...billed, lines: [...(billed.lines ?? []), more] };
+    // The same total as the bill: the new dish replaced one of the same price.
+    const moved: Order = { ...after, totals: { ...after.totals, total: billed.totals.total } };
+    expect(tableWaitOf([moved], NOW(15))).not.toBeNull();
+  });
 });

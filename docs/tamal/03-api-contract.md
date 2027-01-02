@@ -2385,7 +2385,8 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   device sends facts that give another gross or another `tax_rate`; or for a payment, another
   `amount`, `tip` or `method`. The server keeps its own. Since v0.108.0 (#1560, proposed), also
   a payment whose reversal the server holds sent with a different reversal by another device
-  than the one stamped on it (`PaymentReversal.device_id`; any device when it has none): the
+  than the one stamped on it (`PaymentReversal.device_id`; any device when it has none; since
+  #1829, any device, its own included, when either reversal is a `change_method` one): the
   earliest reversal stands as before, and it keeps the stamp the server gave it first. (c) On a shift: its close has no
   `counted` rows (since v0.34.1, #718; a counted empty drawer is a row with count 0). The close
   is stored as sent: it already happened on the tablet, so refusing it would leave the shift
@@ -2521,7 +2522,14 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   line that charges nothing or a part of a plate),
   charging less than 1 peso in all, or with another tax rate or option than the
   catalog's still raises it; a line of an item the catalog does not know is
-  `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
+  `unknown_menu_item`'s. Since #1930 (proposed, recommended default "platillo-libre",
+  waiter loop r78), a line of the location's `MenuItem.off_menu` item (a dish not on the menu:
+  the waiter typed its `name`, `price` and `station_id`) is checked as an open price (the 1 peso
+  floor on its price and on what it charges, no part of a plate, its tax rate, no options) and is
+  never compared with a menu price; above `Location.off_menu_pin_above` a unit (default 30000,
+  $300.00) it raises `price_changed` unless a manager's proven `price_approval` comes with it
+  (the same proof as an open price's, by a person who may discount). Stored either way, never
+  refused. A discount sent as a discount leaves `price` at the menu's and is
   `permission_missing`'s business (`pos.discount`). Since v0.22 (#463, proposed), when the server
   receives the line on another business date than the order's (a tablet that backdates an order,
   or a new line on an order of an earlier day), its `price` must also be the menu's on the server's
@@ -3557,6 +3565,7 @@ Their `data` says which ticket:
 | `line_ids` | The lines on a kitchen ticket. |
 | `check_id` | The check of a bill or a receipt, when it was for one check of a split. |
 | `on_screen` | For `precheck_printed`: `true` when the bill was shown on the tablet and no paper came out (since v0.57.3, #1131). Absent when it was printed. |
+| `total` | For `precheck_printed`: what the bill came to, in integer centavos (the order's `totals.total` when it was shown or printed), so a tablet can tell that the total changed afterwards (TM-2303). Absent on a bill from an older tablet: nothing is then said about it. |
 | `printer` | The name of the printer it was sent to: the one that failed, or the one it went to instead. |
 | `from_printer` | For `print_rerouted`: the printer it should have gone to. |
 | `sent_anyway` | For `print_failed` of a kitchen ticket: `true` when the lines were marked sent although no ticket came out (since v0.57.3, #1130); absent when they stayed unsent (a `timeout`, a failed copy). |
@@ -4451,6 +4460,40 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
+### 5.22 A free table held or out of service (#1923, proposed, recommended default "apartar-mesa")
+
+A table document (`Table`, catalog) carries two facts a tablet can change, each with its own clock:
+
+1. **The hold** (`Table.hold`, null when never set): `held`, `held_for` (a time "HH:MM" in the
+   location's day, or null), `name` (at most 24 printable characters, or null), `changed_at`, `by`
+   (the staff id). Taking the hold off writes `held: false` with no time nor name.
+2. **The service** (`Table.service`, null when never set): `out_of_service`, `changed_at`, `by`.
+3. **Writing.** `PUT /v1/pos/tables/{table_id}/marks` with `TableMarkRequest` (`kind` `hold` or
+   `out_of_service`, `on`, `held_for` and `name` only with a hold put on, `changed_at` and the
+   person's `pin_session`, proven as in section 5.11). It answers `TableMarks`: both facts as they
+   stand and `applied` (false when a later change already stands; the answer is still 200). The
+   hold needs `pos.sell`, the service `pos.void`, held by the session's person at the table's
+   location: `403` otherwise, or for a session that is not this device's, unproven, or out of its
+   window. `404` for a table that is not an active one at the device's location; `422` for a
+   `changed_at` more than 5 minutes ahead of the server's clock or a malformed body. The name is
+   cleaned (printable characters, whitespace collapsed; empty is null) before the 24-character
+   limit applies.
+4. **Merging.** For each fact the later `changed_at` stands. At an equal clock the server and the
+   tablet compare a fixed tuple, the larger standing, an equal one standing too: the hold
+   `(changed_at, held, held_for or "", name or "", by or "")`, the service
+   `(changed_at, out_of_service, by)`, strings by code point. Any number of tablets in any order
+   of arrival end the same (`tamal_pos_core.table_marks`, the tablet's
+   `apps/app/src/local/tableMarks.ts`, vectors `packages/api-contracts/vectors/table_marks.json`).
+   A stored change reaches every tablet as a table upsert on the next pull.
+5. **Seating.** A device that seats a held table sends the hold's clear itself (`held: false`) when
+   the person confirms. The service is not changed by seating. A sale on a held or out-of-service
+   table is stored as any sale: never refused nor flagged for it.
+6. **Privacy.** The name is the hold's only personal data. It is never logged; the audit row says
+   only whether one was given.
+
+Not in this version: a reservations book (v1.1, #1938) and a hold that ends by itself (#1939). The tablet's
+"Cambiar de mesa" pick does not offer a held or out-of-service table as a target.
+
 ### 5.16 A guest asks for a factura (#1904, proposed, recommended default "nota-factura")
 
 Until Tamal makes CFDI invoices (#215), a device writes down a guest's invoice data so a manager
@@ -4518,6 +4561,74 @@ has not gone yet.
    with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
+
+### 5.19 Cambiar forma de pago on a closed bill (#1829, proposed, recommended default "cambiar-forma-de-pago")
+
+A guest paid in cash and then wants to pay by card (or the other way round). Before, a manager
+reopened the bill, reversed the payment and charged again: 17 taps and two PINs. Now one manager's
+PIN changes the payment on the closed bill, which is never reopened.
+
+1. **Two facts.** The device adds, never rewriting anything: the payment's `reversal` with
+   `reason_code` `change_method`, `by` the person signed in and `authorized_by` a manager with the
+   usual reversal proof (section 5.7, subject `reversal`); its `at` and `by` say when the payment
+   was changed and by whom. And a new payment (`Payment.replaces_payment_id` naming the reversed
+   one) of the same check, `amount`, `tip` and drawer (`shift_id`), another method (`card`,
+   `transfer` or `cash`; never `qr`, on either side), `created_by` the reversal's `by` and
+   `created_at` the reversed payment's own `created_at` (to the millisecond): the guest paid then,
+   so the business day, the waiter who held the table (her tip and sale, section 5.5) and every
+   rule that reads when a payment was taken read the same as before. Cash is carried as handed
+   over (`tendered` = amount + tip, `change` 0). A big carried tip (#858) is allowed by the same
+   PIN (`tip_approval` for the new payment, signed at its `created_at`). The server looks up the
+   PIN session behind such a new payment at the reversal's `at` (the reversal's own act checks it
+   there too; the earliest of the one it holds and the pushed one, the one the merge keeps), and
+   only for the one new payment paired with each replaced payment (`change_method.change_pairs`:
+   the lowest id, as the tablet); a half pushed alone is looked up at its own `created_at`. New
+   cash is the waiter's at the table (`at_table`) only when the person changing it held the
+   table when the guest paid (`waiter_at`, read on the merged order with the server's marks: its
+   header, the hand-overs it holds even if a push leaves one out, and, only when the replaced
+   payment is new in the same push, new ones once proven, #1602; a hand-over a push brings
+   backdated before a payment the server holds moves nothing); otherwise the server stores it
+   as drawer cash
+   (`table_cash_cleared`, section 5.5), as the tablet writes it.
+2. **Only in the drawer that took it.** The drawer that received the payment gives it back, so the
+   device offers the change only while that drawer's shift is open and it is the one the device
+   pays into; a payment of another register's drawer or of a closed shift is changed by reopening
+   the bill (held as before). Nor when a tip payout already paid the payment's tip to the waiter
+   (#1592): the new payment's tip would be owed again. The server reads the new payment of a
+   whole change as taken at its reversal's `at`, on the device it stamped on the reversal
+   (#1485): a push that completes a change (either half may come first; read on the merged
+   order) made after its drawer closed, or on another device than the drawer's, is flagged
+   `shift_closed`, and the closed shift's report lists it in `after_close` as paid then (its
+   money is still counted in that drawer: #1850). A `change_method` reversal the server holds
+   that a push brings back different (an earlier `at` replaces it, set once) is flagged
+   `totals_mismatch` from any device, its own included.
+3. **A whole change is no reversal on a closed bill.** `tamal_pos_core.change_method.changed_payments`
+   (the tablet's `changedPayments`, shared vectors `packages/api-contracts/vectors/change_method.json`)
+   gives the payments replaced by a whole change, as in rule 1. Their reversals are not "a payment
+   reversed while the order stood closed" (section 5.2, `sync_conflict`); anything short of rule 1
+   (another tip, amount or drawer, the same method, another millisecond or person, another
+   reason, the new payment missing) still is. Read from the merged document alone: any order of
+   arrival ends the same.
+4. **The manager's permission is the server's.** A `change_method` reversal needs an
+   `authorized_by` who holds `pos.void`, whoever is signed in (a manager signed in types her own
+   PIN), and a `by` who holds `pos.pay`; without one, or with someone without it, the order is
+   stored and flagged `permission_missing`. The new payment's `created_by` needs `pos.pay`, as any
+   payment.
+5. **Two devices.** Each fact merges as it always has: the earliest reversal stands, payments are
+   added by id. Two devices that change the same payment offline both keep their new payments
+   (each charged the guest): the check is paid twice and the bill is held (`sync_conflict`, and
+   `totals_mismatch` for the two reversals) for a person, as for any double charge. A device that still holds the closed copy changes nothing.
+6. **The money follows with no rule of its own.** The reversed payment leaves its drawer, the
+   corte and the method totals as any reversal; a waiter's cash at the table that is reversed is
+   no longer hers to hand over, and cash a drawer already received is given back from that drawer
+   (#1824's rules). The new payment counts as any payment in the same drawer, its tip still the
+   waiter's.
+
+The server never refuses any of it. Minimum app version unchanged: an older tablet reads the change
+as a reversal and a payment. Not in this version (follow-ups): the server flagging a change whose
+tip a payout already paid (only the device checks it, #1842), a PIN proof that also signs the new
+payment's id, method and drawer (#1843), and a late change's money leaving the closed drawer
+(#1850).
 
 ### 5.17 A dish moved to another station, "Pasar a…" (#1811, contract note TM-1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
 

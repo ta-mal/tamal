@@ -18,7 +18,7 @@ import { recountPeople, type TicketContext, shiftReportTicket } from '@tamal/tic
 import type { LocalDb } from '../db/types';
 import { changeFixedSum, changeFixRows, keptChangeFixes } from './changeFix';
 import { deliveryAppTotals } from './corteApps';
-import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
+import { offMenuItems, peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
 import { discountItems, reasonTotals } from './corteDiscounts';
 import { withKeptOrders } from './corteKept';
 import { keptOpenOrders, openOrdersOf, paidOnOpenOrders } from './corteOpenOrders';
@@ -49,7 +49,10 @@ import {
 } from './shiftRules';
 import { afterClose, keptAfterClose, omittedOf, paidIntoClosed, strayPayments } from './shiftLists';
 import { heldOrders, heldShifts } from './shiftStore';
-import { paidThenReversed, tipsOwedOfPayments } from './tipPayout';
+import { owedRows, paidThenReversed, payoutSplit, tipsOwedByWaiter, tipsPaidOf } from './tipPayout';
+
+/** The most waiters `tips_owed_by_waiter` lists (`SHIFT_REPORT_LIST_MAX`). */
+const OWED_ROWS_MAX = 50;
 
 /**
  * The corte of a shift as this tablet can work it out alone (contract 03 section 5.5, money
@@ -82,6 +85,8 @@ export interface LocalReportInput {
    * them); the server reads them apart too.
    */
   tipPayouts?: readonly CashMovement[];
+  /** #1930: the ids of the catalog's off-menu items (`MenuItem.off_menu`); none when left out. */
+  offMenu?: ReadonlySet<string>;
 }
 
 // The order of `PaymentMethod` in the contract, as the server's report lists them.
@@ -187,6 +192,23 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   ]);
   const unearnedKept = keepBiggest(unearned, (r) => BigInt(r.tip));
   for (const r of unearnedKept) people.add(r.staff_id);
+  // TM-2298 (proposed): what of the tips is owed to each waiter, the biggest first, named
+  const owedBy =
+    input.waitersCollect === true
+      ? tipsOwedByWaiter(payments, ours, [...input.movements, ...(input.tipPayouts ?? [])])
+      : new Map<string, Centavos[]>();
+  const owed = owedRows(owedBy, OWED_ROWS_MAX);
+  for (const r of owed.rows) people.add(r.staff_id);
+  // TM-2298 (skeptic review round 1): what this drawer's payouts paid beyond the tips of its
+  // money (another shift's, or reversed before this close), taken off under the tips. The
+  // server's `paid_outside`.
+  const paidBy = tipsPaidOf([...input.movements, ...(input.tipPayouts ?? [])], undefined, ours);
+  const split = payoutSplit(
+    movements.filter((m) => m.kind === 'tip_payout'),
+    new Set(payments.map((p) => p.id)),
+    new Map(ours.flatMap((o) => (o.payments ?? []).map((p) => [p.id, BigInt(p.tip ?? 0)]))),
+    paidBy,
+  );
   // #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills
   const refunds = dishRefundsOf(shift, ours, known, weekdays);
   // #1689 (proposed): a flagged row (`over`, `unverified`) is listed before any clean one, so
@@ -233,6 +255,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const reversals = reversedPayments(reversedHere, taken, tipPaidTo);
   const reversalsKept = keepBiggest(reversals, (r) => BigInt(r.amount) + BigInt(r.tip));
   for (const who of peopleOf(voidsKept, remakesKept, reversalsKept)) people.add(who);
+  // #1930 (proposed, "platillo-libre"): the dishes not on the menu the closed sales sold
+  const offMenuAll = offMenuItems(closed, input.offMenu ?? new Set());
   // the payments in the money of orders whose sale is not a closed ticket of the shift
   const notInSales = new Map(
     taken
@@ -277,6 +301,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     void_items_omitted: omittedOf(voidsAll),
     remake_items: remakesKept,
     remake_items_omitted: omittedOf(remakesAll),
+    off_menu_items: offMenuAll.slice(0, LIST_MAX),
+    off_menu_items_omitted: omittedOf(offMenuAll),
     reversed_payments_count: reversals.length,
     reversed_payments_amount: cappedSum(reversals.map((r) => r.amount)),
     reversed_payments: reversalsKept,
@@ -285,10 +311,13 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     tips_paid_to_waiters: cappedSum(
       movements.filter((m) => m.kind === 'tip_payout').map((m) => m.amount),
     ),
-    tips_owed_to_waiters:
-      input.waitersCollect === true
-        ? tipsOwedOfPayments(payments, ours, [...input.movements, ...(input.tipPayouts ?? [])])
-        : ZERO,
+    tips_owed_to_waiters: cappedSum([...owedBy.values()].flat()),
+    tips_owed_by_waiter: owed.rows,
+    tips_owed_by_waiter_omitted: owed.omitted,
+    // TM-2298 (proposed): the cash tips waiters took at the table and keep (the hand-ins')
+    tips_kept_by_waiters: cappedSum(payments.filter(atTable).map((p) => p.tip ?? ZERO)),
+    tips_paid_outside: split.outside,
+    tips_paid_unmatched: split.unmatched,
     tips_paid_reversed: cappedSum(unearned.map((r) => r.tip)),
     tips_paid_reversed_items: unearnedKept,
     tips_paid_reversed_omitted: unearned.length - unearnedKept.length,
@@ -604,6 +633,12 @@ export async function readShiftReport(
       )
     ).map((row) => JSON.parse(String(row.doc)) as CashMovement),
   };
+  // #1930: the catalog's off-menu items, so the corte lists the dishes not on the menu
+  input.offMenu = new Set(
+    (await db.query(`SELECT id FROM menu_item WHERE json_extract(doc, '$.off_menu') = 1`)).map(
+      (row) => String(row.id),
+    ),
+  );
   const report = localShiftReport(input);
   const cardsNoReference = cardsWithoutReference(input);
   // #1888: what each delivery app pays, apart in the corte

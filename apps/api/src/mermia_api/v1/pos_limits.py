@@ -80,6 +80,8 @@ SESSIONS = Limit("sessions", most=30, window_s=60)
 AVAILABILITY = Limit("availability", most=60, window_s=60)
 """#1244: a manager's "agotado" mark from a tablet; a tablet that was offline sends the marks it
 kept one after the other when it is back."""
+TABLE_MARKS = Limit("table_marks", most=60, window_s=60)
+"""#1923: a table held or put out of service from a tablet; the same budget as a dish's mark."""
 
 
 FACTURA = Limit("factura", most=60, window_s=60)
@@ -177,7 +179,17 @@ class DeviceLimiter:
 
 _LIMITERS = {
     limit.name: DeviceLimiter(limit)
-    for limit in (SNAPSHOT, PULL, PUSH, REPORT, SESSIONS, AVAILABILITY, FACTURA, FACTURA_DONE)
+    for limit in (
+        SNAPSHOT,
+        PULL,
+        PUSH,
+        REPORT,
+        SESSIONS,
+        AVAILABILITY,
+        TABLE_MARKS,
+        FACTURA,
+        FACTURA_DONE,
+    )
 }
 
 
@@ -223,5 +235,6 @@ PushingDevice = Annotated[PosDevice, Depends(_limited_device(PUSH))]
 ReportDevice = Annotated[PosDevice, Depends(_limited_device(REPORT))]
 SessionsDevice = Annotated[PosDevice, Depends(_limited_device(SESSIONS))]
 AvailabilityDevice = Annotated[PosDevice, Depends(_limited_device(AVAILABILITY))]
+TableMarksDevice = Annotated[PosDevice, Depends(_limited_device(TABLE_MARKS))]
 FacturaDevice = Annotated[PosDevice, Depends(_limited_device(FACTURA))]
 FacturaDoneDevice = Annotated[PosDevice, Depends(_limited_device(FACTURA_DONE))]

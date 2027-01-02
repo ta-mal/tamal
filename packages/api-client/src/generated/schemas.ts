@@ -481,6 +481,8 @@ export interface MenuItem {
    * @maxLength 120
    */
   name: string;
+  /** Since #1930 (proposed, recommended default "platillo-libre"): the item a POS rings a dish that is not on the menu as ("Fuera de menú": the guest asks for something the menu does not have). The app never shows it as a tile or a search result; it offers it from an empty search, with the name the waiter typed (the line's `name`), a typed price (the line's `price`, like `open_price`), a whole quantity and a station (the line's `station_id`). A line of it is checked as an open price (the 1 peso floor, its tax rate, no options, no fraction) and, above the location's `Location.off_menu_pin_above` a unit, needs a manager's proven `OrderLine.price_approval`; without one the sale is stored and raises `price_changed` (never refused). The corte lists its lines apart (`ShiftReport.off_menu_items`). At most one per location's catalog. On the real API none is marked yet (#1937): always false there. */
+  off_menu?: boolean;
   /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight) or under its own floor `min_price` (since v0.37.0, #750), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean;
   /** With IVA, for the location asked for. */
@@ -666,8 +668,40 @@ export interface ChangesStation {
   upserts?: Station[];
 }
 
+/**
+ * #1923 (proposed, recommended default "apartar-mesa"): a free table kept for a
+ * reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.22).
+ */
+export interface TableHold {
+  /** Who changed it last. */
+  by?: string | null;
+  /** The fact's own clock: the latest one wins. */
+  changed_at: string;
+  /** True: Apartada. False: the hold was taken off (or seated). */
+  held: boolean;
+  /** The hour it is kept for, "21:00", in the location's time; null: no hour. */
+  held_for?: string | null;
+  /** Who it is kept for, a short name; null: none. Personal data: never logged or written to the audit trail. */
+  name?: string | null;
+}
+
+/**
+ * #1923 (proposed): a table out of use ("Fuera de servicio": a broken chair). Its own
+ * fact with its own clock, apart from the hold, so who may change it never depends on the hold.
+ */
+export interface TableService {
+  /** Who changed it last. */
+  by?: string | null;
+  /** The fact's own clock: the latest one wins. */
+  changed_at: string;
+  /** True: Fuera de servicio. False: back in service. */
+  out_of_service: boolean;
+}
+
 export interface Table {
   area_id: string;
+  /** Since #1923 (proposed): the table's hold, kept with its clock also once taken off; null: never held. Only a POS device sets it (`PUT /v1/pos/tables/{table_id}/marks`). */
+  hold?: TableHold | null;
   id: string;
   is_active?: boolean;
   /**
@@ -676,6 +710,8 @@ export interface Table {
    */
   label: string;
   seats?: number | null;
+  /** Since #1923 (proposed): whether the table is out of service, with its clock; null: never marked (in service). */
+  service?: TableService | null;
   sort_order?: number;
   version: number;
 }
@@ -2308,6 +2344,9 @@ export interface LineModifier {
  * version v2 since v0.39.0, #791, proposed: the line's id, `at` and the line's `price`); the
  * server checks the proof like a void's. Set once with the line
  * and fixed like its price. `by` is the line's `created_by`.
+ *
+ * Since #1930 (proposed): also a manager's allowance of a dish not on the menu
+ * (`MenuItem.off_menu`) above `Location.off_menu_pin_above` a unit, with the same message.
  */
 export interface LinePriceApproval {
   at: string;
@@ -2371,6 +2410,8 @@ export interface Location {
    * @maxLength 120
    */
   name: string;
+  /** Since #1930 (proposed, recommended default "platillo-libre"): the most a dish not on the menu (`MenuItem.off_menu`) may cost a unit, with IVA, without a manager's PIN. Up to it any waiter rings it; above it the tablet asks a manager's PIN (`OrderLine.price_approval`), and a line pushed above it without a proven one is stored and raises `price_changed`. The same value everywhere until it is stored per location: 30000 ($300.00). */
+  off_menu_pin_above?: Centavos;
   /** The one-tap notes of the POS note sheet ('Sin cebolla'), in order. Up to 12, 1 to 40 characters, no comma. Empty: the app offers its starter list. */
   quick_notes?: string[];
   receipt?: ReceiptHeader;
@@ -2728,6 +2769,26 @@ export interface MovedSale {
   to_shift_id: string | null;
 }
 
+/**
+ * Since #1930 (proposed, recommended default "platillo-libre"): a dish not on the
+ * menu the corte's sales sold (lines of the `MenuItem.off_menu` item that count: not voided,
+ * not superseded), one row per name and unit price, so the owner sees what guests asked for
+ * and can add it to the menu.
+ */
+export interface OffMenuItem {
+  /** What they charged (their net, with IVA). */
+  amount: Centavos;
+  /**
+   * The name the waiter typed.
+   * @pattern \S
+   */
+  name: string;
+  /** The unit price typed, with IVA. */
+  price: Centavos;
+  /** The units sold at that name and price. */
+  qty: DecimalString;
+}
+
 export type OrderChannel = 'dine_in' | 'takeout' | 'counter' | 'delivery';
 /**
  * Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
@@ -2899,7 +2960,7 @@ export interface PaymentReversal {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
-  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`. */
+  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp; since #1829, any, its own included, when either is a `change_method` reversal) flags the order `totals_mismatch`. */
   device_id?: string | null;
   note?: string | null;
   /**
@@ -2947,6 +3008,8 @@ export interface Payment {
   method: PaymentMethod;
   /** Card last digits, transfer ref. */
   reference?: string | null;
+  /** Since #1829 (proposed, recommended default "cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" on a closed bill, which is never reopened. The tablet writes both facts: the replaced payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with the PIN proof; its `at` is when it changed) and this payment, of the same check, `amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. Such a whole change is no payment reversed while the order stood closed (`sync_conflict`); anything short of it still is (section 5.19). Set once with the payment. Null: a payment that replaces none. */
+  replaces_payment_id?: string | null;
   /** The earliest one stands. */
   reversal?: PaymentReversal | null;
   shift_id: string;
@@ -4566,6 +4629,19 @@ export interface SalesReviewResult {
 export type ShiftReportStaffNames = { [key: string]: string };
 
 /**
+ * Since TM-2298 (proposed, recommended default (blind loop r160)): what the drawer still owes
+ * one waiter of `ShiftReport.tips_owed_to_waiters`: the owed tips of the payments whose waiter
+ * (who held the table when it was paid, `tip_payout.waiter_at`) she is. So the close can say
+ * "Debes $25.50 de propinas a Ana".
+ */
+export interface WaiterTipsOwed {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  /** The waiter. Named in `ShiftReport.staff_names`. */
+  staff_id: string;
+}
+
+/**
  * A tip paid to a waiter and no longer earned (since v0.136.0, #1592, proposed, recommended
  * default "pagada-sin-ganar"): a standing `tip_payout` paid it (`tip_payout.pays`, the earliest
  * that pays it), and its payment was reversed or refunded, before or after the payout. The
@@ -4743,6 +4819,16 @@ export interface ShiftReport {
   /** With IVA, after discounts, without tips. */
   net_sales: Centavos;
   /**
+   * Since #1930 (proposed): the dishes not on the menu the shift's sales sold, printed "Fuera de menú" with name, quantity and amount. One row per name and unit price, the biggest `amount` first, then the name. At most 50; `off_menu_items_omitted` counts the rest. Their money is in `net_sales` already.
+   * @maxItems 50
+   */
+  off_menu_items?: OffMenuItem[];
+  /**
+   * Since #1930: how many rows beyond the 50 listed are left out.
+   * @minimum 0
+   */
+  off_menu_items_omitted?: number;
+  /**
    * Since v0.205.0 (#1822, proposed): the location's orders open at the corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, the biggest `due` kept, listed in order; `open_orders_count` counts every one.
    * @maxItems 50
    */
@@ -4865,8 +4951,22 @@ export interface ShiftReport {
   tax: Centavos;
   /** Centavos, >= 0. */
   tips: Centavos;
+  /** Since TM-2298 (proposed, recommended default (blind loop r160)): the tips of this shift's money that waiters took in cash at the table (`Payment.at_table`) and keep (#1576): the sum of every `hand_ins` row's `tips`, listed or not. Printed "Propina en efectivo (se la quedó el mesero)" under the tips, before "Pagadas a meseros" and "Por pagar a meseros", so the block adds up: where every tip is a waiter's and paid out in this drawer, `tips` = this + `tips_paid_to_waiters` + `tips_owed_to_waiters`. The paper prints what is left apart (see `tips_paid_outside`; a cash tip of a counter sale stays in the drawer). */
+  tips_kept_by_waiters?: Centavos;
+  /**
+   * Since TM-2298 (proposed, recommended default (blind loop r160)): `tips_owed_to_waiters` by waiter, one row per waiter owed more than 0, the biggest `amount` first (then the staff id as text). At most 50; `tips_owed_by_waiter_omitted` counts the rest. Empty where waiters do not collect. The close names them ("Debes $25.50 de propinas a Ana").
+   * @maxItems 50
+   */
+  tips_owed_by_waiter?: WaiterTipsOwed[];
+  /**
+   * Since TM-2298: how many waiters beyond the 50 listed are left out of `tips_owed_by_waiter`. `tips_owed_to_waiters` still counts them.
+   * @minimum 0
+   */
+  tips_owed_by_waiter_omitted?: number;
   /** Since v0.133.0 (#1632, proposed, recommended default "como-tarjeta"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`; since v0.158.0, #1693, the table the order had when it was paid, by its `table_changed` events, not `Order.table_id`). Printed "Por pagar a meseros" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out). Since v0.161.0 (#1708, proposed, recommended default "spei-caja"): transfer, voucher and `other` tips too, as card tips (the restaurant holds that money; the drawer pays the waiter in cash); a `qr` tip is not owed. */
   tips_owed_to_waiters?: Centavos;
+  /** Since TM-2298 (proposed, skeptic review round 1): of `tips_paid_to_waiters`, what this drawer's payouts paid of tips that are not in `tips` (each tip paid by the earliest standing payout of any drawer that pays it, `tip_payout.tips_paid_of`): tips of another shift's money, or of a payment reversed before this close; and what a payout paid beyond the tips it pays when it names a payment the server does not hold for this corte (another shift's, unpriced). Printed under the tips, taken off, as "Fuera de este corte" "(otro turno o revertidas)". */
+  tips_paid_outside?: Centavos;
   /** Since v0.136.0 (#1592, proposed, recommended default "pagada-sin-ganar"): the tips of this shift's payments (those whose drawer is this shift's) that a standing payout of any drawer paid to the waiter and that were reversed or refunded since, whichever arrived first: paid, but no longer earned. Never owed again and never taken back by itself; a manager decides. Every one, not only those the list below keeps. Printed "Pagadas y revertidas" under the tips, each by waiter and folio. */
   tips_paid_reversed?: Centavos;
   /**
@@ -4881,6 +4981,8 @@ export interface ShiftReport {
   tips_paid_reversed_omitted?: number;
   /** Since v0.133.0 (#1632, proposed): the `tip_payout` movements of this shift (`cash_movements`), whatever their flags: the tips this drawer paid out to waiters (#1576, #1632), printed "Pagadas a meseros" under the tips. Already in `expected_cash`. */
   tips_paid_to_waiters?: Centavos;
+  /** Since TM-2298 (proposed, skeptic review round 2): of `tips_paid_to_waiters`, what this drawer's payouts paid that pays no tip at all: a payout to a waiter who did not earn the tips it names (`tip_not_theirs`), one held as not a cashier's, a second payout of tips already paid (`duplicate_hand_in`), or what a payout paid beyond the tips it pays, all of whose payments the server holds. Printed under the tips, taken off, as "Pagadas sin propina" "(revisa el pago a mesero)". With `tips_paid_outside` the tip block adds up; what is left is "Otras". */
+  tips_paid_unmatched?: Centavos;
   /**
    * Since v0.153.0 (#1686, proposed): each void `voids_count` counts, with the dish, the reason, who took it off and who allowed it, by `at` (then the line's id). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `void_items_omitted` counts the rest.
    * @maxItems 50
@@ -5046,6 +5148,39 @@ export interface TableCreate {
   label: string;
   seats?: number | null;
   sort_order?: number;
+}
+
+/**
+ * Which fact of the table a request changes.
+ */
+export type TableMarkKind = 'hold' | 'out_of_service';
+/**
+ * One change of one fact of one table of the device's location.
+ */
+export interface TableMarkRequest {
+  /** When the person tapped, by the device's estimate of the server's clock: the fact's own clock. More than 5 minutes ahead of the server's clock: `422`. */
+  changed_at: string;
+  /** Only with `kind: hold` and `on: true`: "21:00", or null for no hour. */
+  held_for?: string | null;
+  kind: TableMarkKind;
+  /** Only with `kind: hold` and `on: true`: a short name (at most 24 characters once trimmed), or null. */
+  name?: string | null;
+  /** hold: true Apartada, false Quitar apartado. out_of_service: true Fuera de servicio, false Volver a servicio. */
+  on: boolean;
+  /** The PIN session of the person at the screen, on this device. Its `flags` are ignored. */
+  pin_session: PinSession;
+}
+
+/**
+ * What the server holds for the table after the request, which may not be what it asked
+ * for: a change with a later clock already stood.
+ */
+export interface TableMarks {
+  /** True: this request's change is the one that stands. False: a later change of the same fact stands; the tablet shows what this answer holds. */
+  applied: boolean;
+  hold: TableHold | null;
+  service: TableService | null;
+  table_id: string;
 }
 
 /**

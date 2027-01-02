@@ -253,7 +253,10 @@ class LinePriceApproval(Model):
     for this one line and price (`tamal_contracts.pin.price_authorization_message`, message
     version v2 since v0.39.0, #791, proposed: the line's id, `at` and the line's `price`); the
     server checks the proof like a void's. Set once with the line
-    and fixed like its price. `by` is the line's `created_by`."""
+    and fixed like its price. `by` is the line's `created_by`.
+
+    Since #1930 (proposed): also a manager's allowance of a dish not on the menu
+    (`MenuItem.off_menu`) above `Location.off_menu_pin_above` a unit, with the same message."""
 
     at: AwareDatetime
     authorized_by: UUID
@@ -538,8 +541,9 @@ class PaymentReversal(Model):
         "v0.108.0 (#1560, proposed): once "
         "the server holds a reversal, its stamp (a null one too) stays even when a later push "
         "brings a different reversal of the payment with an earlier `at` that replaces it; "
-        "such a reversal from another device than the stamped one (any, for a null stamp) "
-        "flags the order `totals_mismatch`.",
+        "such a reversal from another device than the stamped one (any, for a null stamp; "
+        "since #1829, any, its own included, when either is a `change_method` "
+        "reversal) flags the order `totals_mismatch`.",
     )
 
 
@@ -593,6 +597,19 @@ class Payment(Model):
         "`expected_cash` and no shortage (section 5.5). Set once, by the device; only for cash. "
         "The server keeps it only on a payment of a waiter of a location whose waiters "
         "collect, else stores the payment as plain drawer cash.",
+    )
+    replaces_payment_id: UUID | None = Field(
+        default=None,
+        description="Since #1829 (proposed, recommended default "
+        '"cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" '
+        "on a closed bill, which is never reopened. The tablet writes both facts: the replaced "
+        "payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with "
+        "the PIN proof; its `at` is when it changed) and this payment, of the same check, "
+        "`amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's "
+        "own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. "
+        "Such a whole change is no payment reversed while the order stood closed "
+        "(`sync_conflict`); anything short of it still is (section 5.19). Set once with the "
+        "payment. Null: a payment that replaces none.",
     )
     created_at: AwareDatetime
     created_by: UUID
@@ -1845,6 +1862,16 @@ class TipPaidReversed(Model):
     )
 
 
+class WaiterTipsOwed(Model):
+    """Since TM-2298 (proposed, recommended default (blind loop r160)): what the drawer still owes
+    one waiter of `ShiftReport.tips_owed_to_waiters`: the owed tips of the payments whose waiter
+    (who held the table when it was paid, `tip_payout.waiter_at`) she is. So the close can say
+    "Debes $25.50 de propinas a Ana"."""
+
+    staff_id: UUID = Field(description="The waiter. Named in `ShiftReport.staff_names`.")
+    amount: NonNegativeCents
+
+
 class DishRefund(Model):
     """Since v0.151.0 (#1679, proposed): one "Devolver un platillo" a shift's drawer paid."""
 
@@ -1927,6 +1954,18 @@ class VoidItem(Model):
         description="The manager whose PIN allowed it. Named in `ShiftReport.staff_names`.",
     )
     at: AwareDatetime
+
+
+class OffMenuItem(Model):
+    """Since #1930 (proposed, recommended default "platillo-libre"): a dish not on the
+    menu the corte's sales sold (lines of the `MenuItem.off_menu` item that count: not voided,
+    not superseded), one row per name and unit price, so the owner sees what guests asked for
+    and can add it to the menu."""
+
+    name: Text = Field(description="The name the waiter typed.")
+    price: NonNegativeCents = Field(description="The unit price typed, with IVA.")
+    qty: Qty = Field(description="The units sold at that name and price.")
+    amount: NonNegativeCents = Field(description="What they charged (their net, with IVA).")
 
 
 class RemakeItem(Model):
@@ -2185,6 +2224,18 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.153.0 (#1686): how many voids beyond the 50 listed are left out.",
     )
+    off_menu_items: list[OffMenuItem] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since #1930 (proposed): the dishes not on the menu the shift's "
+        'sales sold, printed "Fuera de menú" with name, quantity and amount. One row per name '
+        "and unit price, the biggest `amount` first, then the name. At most 50; "
+        "`off_menu_items_omitted` counts the rest. Their money is in `net_sales` already.",
+    )
+    off_menu_items_omitted: Omitted = Field(
+        default=0,
+        description="Since #1930: how many rows beyond the 50 listed are left out.",
+    )
     remake_items: list[RemakeItem] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
@@ -2239,6 +2290,51 @@ class ShiftReport(Model):
         'Since v0.161.0 (#1708, proposed, recommended default "spei-caja"): transfer, voucher '
         "and `other` tips too, as card tips (the restaurant holds that money; the drawer pays "
         "the waiter in cash); a `qr` tip is not owed.",
+    )
+    tips_owed_by_waiter: list[WaiterTipsOwed] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since TM-2298 (proposed, recommended default (blind loop r160)): "
+        "`tips_owed_to_waiters` by waiter, one row per waiter owed more than 0, the biggest "
+        "`amount` first (then the staff id as text). At most 50; `tips_owed_by_waiter_omitted` "
+        "counts the rest. Empty where waiters do not collect. The close names them "
+        '("Debes $25.50 de propinas a Ana").',
+    )
+    tips_owed_by_waiter_omitted: Omitted = Field(
+        default=0,
+        description="Since TM-2298: how many waiters beyond the 50 listed are left out of "
+        "`tips_owed_by_waiter`. `tips_owed_to_waiters` still counts them.",
+    )
+    tips_kept_by_waiters: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2298 (proposed, recommended default (blind loop r160)): the tips "
+        "of this shift's money that waiters took in cash at the table (`Payment.at_table`) and "
+        "keep (#1576): the sum of every `hand_ins` row's `tips`, listed or not. Printed "
+        '"Propina en efectivo (se la quedó el mesero)" under the tips, before "Pagadas a '
+        'meseros" and "Por pagar a meseros", so the block adds up: where every tip is a '
+        "waiter's and paid out in this drawer, `tips` = this + `tips_paid_to_waiters` + "
+        "`tips_owed_to_waiters`. The paper prints what is left apart (see "
+        "`tips_paid_outside`; a cash tip of a counter sale stays in the drawer).",
+    )
+    tips_paid_outside: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2298 (proposed, skeptic review round 1): of "
+        "`tips_paid_to_waiters`, what this drawer's payouts paid of tips that are not in "
+        "`tips` (each tip paid by the earliest standing payout of any drawer that pays it, "
+        "`tip_payout.tips_paid_of`): tips of another shift's money, or of a payment reversed "
+        "before this close; and what a payout paid beyond the tips it pays when it names a "
+        "payment the server does not hold for this corte (another shift's, unpriced). Printed "
+        'under the tips, taken off, as "Fuera de este corte" "(otro turno o revertidas)".',
+    )
+    tips_paid_unmatched: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-2298 (proposed, skeptic review round 2): of "
+        "`tips_paid_to_waiters`, what this drawer's payouts paid that pays no tip at all: a "
+        "payout to a waiter who did not earn the tips it names (`tip_not_theirs`), one held as "
+        "not a cashier's, a second payout of tips already paid (`duplicate_hand_in`), or what "
+        "a payout paid beyond the tips it pays, all of whose payments the server holds. "
+        'Printed under the tips, taken off, as "Pagadas sin propina" "(revisa el pago a '
+        'mesero)". With `tips_paid_outside` the tip block adds up; what is left is "Otras".',
     )
     tips_paid_reversed: NonNegativeCents = Field(
         default=0,

@@ -145,9 +145,19 @@ def tips_owed_of(
     (`tips_paid_of`, read from `orders` and every payout in `cash_movements`, whatever drawer
     paid it). In centavos, uncapped. The corte's `tips_owed_to_waiters`; the app's
     `tipsOwedOfPayments`."""
+    return sum(tips_owed_by_waiter(payments, orders, cash_movements).values())
+
+
+def tips_owed_by_waiter(
+    payments: Iterable[Payment], orders: Iterable[Order], cash_movements: Iterable[CashMovement]
+) -> dict[UUID, int]:
+    """TM-2298 (proposed): `tips_owed_of` by waiter: each owed tip under the waiter who held the
+    table when it was paid (`waiter_at`), only waiters owed more than 0. In centavos, uncapped;
+    the values sum to `tips_owed_of`. The corte's `tips_owed_by_waiter`; the app's
+    `tipsOwedByWaiter`."""
     by = by_payment(orders)
     paid = _tips_paid(cash_movements, None, by, frozenset())
-    owed = 0
+    owed: dict[UUID, int] = {}
     for pay in payments:
         order = by.get(pay.id)
         if order is None or pay.reversal is not None or pay.id in paid:
@@ -155,8 +165,9 @@ def tips_owed_of(
         # #1679 (proposed): a tip a dish refund gave back to the guest is owed to nobody
         if tip_refunded_at(order, pay.id) is not None:
             continue
-        if owed_by_drawer(pay, order) and waiter_at(order, pay.created_at) is not None:
-            owed += pay.tip
+        waiter = waiter_at(order, pay.created_at)
+        if owed_by_drawer(pay, order) and waiter is not None and pay.tip > 0:
+            owed[waiter] = owed.get(waiter, 0) + pay.tip
     return owed
 
 

@@ -402,6 +402,12 @@ export interface LineInput {
    * picks both before it asks for the proof. Ignored when the price is not under the floor.
    */
   priceApproval?: { authorizedBy: string; authorizationProof: string; lineId: string };
+  /** #1930 (proposed): a dish not on the menu (`item.off_menu`): the name the waiter typed. */
+  name?: string;
+  /** #1930: a dish not on the menu: the station the waiter chose. Left out: the item's own. */
+  stationId?: string | null;
+  /** #1930: the location's `off_menu_pin_above` (centavos a unit). Left out: the default. */
+  offMenuPinAbove?: number;
   /**
    * TM-2117: the id the new line takes, picked before a manager's proof is made for it (the
    * discount of a changed dish given again). `priceApproval.lineId` wins when both are given.
@@ -418,6 +424,9 @@ export interface Reapproval {
   authorizedBy: string | null;
   authorizationProof: string | null;
 }
+
+/** #1930: the default of `Location.off_menu_pin_above`: $300.00 a unit, with IVA. */
+export const OFF_MENU_PIN_ABOVE = 30000;
 
 export function requireOpen(order: Order): void {
   if (order.status !== 'open') {
@@ -655,7 +664,18 @@ function lineOf(
   const modifiers = modifiersOf(input);
   const extras = modifiers.reduce((sum, m) => sum + (m.price_delta ?? 0) * (m.qty ?? 1), 0);
   // A dish that is not open price sells at the menu's price whatever else was passed.
-  const price = item.open_price === true ? openPriceOf(input, extras) : item.price;
+  // #1930: a dish not on the menu is typed whole: its name, its price (an open price), its station.
+  const offMenu = item.off_menu === true;
+  const typedName = offMenu ? (input.name?.trim() ?? '') : '';
+  if (offMenu && typedName === '') {
+    throw new PosError('name_required', 'a dish not on the menu needs its name');
+  }
+  const openPriced = item.open_price === true || offMenu;
+  const price = openPriced ? openPriceOf(input, extras) : item.price;
+  const pinAbove = input.offMenuPinAbove ?? OFF_MENU_PIN_ABOVE;
+  if (offMenu && price > pinAbove && input.priceApproval === undefined) {
+    throw new PosError('price_needs_manager', `a price above ${pinAbove} needs a manager's PIN`);
+  }
   const qty = byWeight
     ? weightQty(item, input.weightKg)
     : (String(wholeQty(input.qty)) as DecimalString);
@@ -664,13 +684,14 @@ function lineOf(
   if (!alreadyOrdered && item.is_active === false) {
     throw new PosError('item_archived', `"${item.name}" is no longer on the menu`);
   }
-  if (!alreadyOrdered && item.is_available === false) {
+  // #1930: a dish not on the menu cannot be sold out (a stray mark never blocks it).
+  if (!alreadyOrdered && !offMenu && item.is_available === false) {
     throw new PosError('item_unavailable', `"${item.name}" cannot be sold right now`);
   }
   // #796 (proposed): what the line charges, with its options, is at least 1 peso: the server
   // holds a line under it, approved or not.
   if (
-    item.open_price === true &&
+    openPriced &&
     lineGross({ qty, price, modifiers, tax_rate: item.tax_rate } as OrderLine) < OPEN_PRICE_FLOOR
   ) {
     throw new PosError(
@@ -681,21 +702,24 @@ function lineOf(
   const approval = input.priceApproval;
   const approved =
     approval !== undefined &&
-    item.open_price === true &&
-    item.min_price != null &&
-    price >= OPEN_PRICE_FLOOR &&
-    (price < item.min_price || price + extras < item.min_price);
+    (offMenu
+      ? price > pinAbove
+      : item.open_price === true &&
+        item.min_price != null &&
+        price >= OPEN_PRICE_FLOOR &&
+        (price < item.min_price || price + extras < item.min_price));
   const placed = placeNewDish(order, input.seat, input.checkId);
   const createdAt = instantOf(actor.now);
   return {
     id: approval?.lineId ?? input.lineId ?? uuidv7(actor.now),
     menu_item_id: item.id,
-    name: item.name,
-    short_name: item.short_name ?? null,
+    name: offMenu ? typedName : item.name,
+    short_name: offMenu ? null : (item.short_name ?? null),
     // Kept like the name and price: the menu may change, the line must still read as sold (#760).
     sold_by_weight: byWeight,
     // TM-2277: the menu item's kind when rung decides "Solo comida" / "Solo bebidas"; a line
     // never changes kind after (the server holds one that is not the menu's).
+    // TODO: #2250 off-menu line kind for group discounts (proposed: treat as its own kind)
     kind: keptKind ?? item.kind,
     qty,
     price,
@@ -711,7 +735,7 @@ function lineOf(
     note: textOrNull(input.note),
     ...(input.allergy == null ? {} : { allergy: allergyOf(input.allergy) }),
     ...placed,
-    station_id: item.station_id ?? null,
+    station_id: offMenu ? (input.stationId ?? item.station_id ?? null) : (item.station_id ?? null),
     created_at: createdAt,
     created_by: actor.by,
     device_id: actor.deviceId,
@@ -771,6 +795,8 @@ function put(
   if (
     replaces === null &&
     input.merge === true &&
+    // #1930: a dish not on the menu is its own line: two can share a price and be different.
+    input.item.off_menu !== true &&
     added.price_approval == null &&
     /^\d+$/.test(added.qty)
   ) {
@@ -1273,6 +1299,8 @@ export function recordPrint(
   actor: Actor,
   /** A bill of one check of a split (#172). */
   checkId?: string,
+  /** TM-2303: the total the paper showed, when the order moved while it printed. */
+  printedTotal?: number,
 ): Order {
   const at = instantOf(actor.now);
   if (document === 'bill') {
@@ -1281,6 +1309,8 @@ export function recordPrint(
     return saved(order, at, {}, [
       eventOf('precheck_printed', actor, at, {
         ticket: 'precheck',
+        // TM-2303: what the bill came to, so a later change to the total is seen.
+        total: printedTotal ?? order.totals.total,
         ...(checkId === undefined ? {} : { check_id: checkId }),
       }),
     ]);
@@ -1404,6 +1434,8 @@ export function recordBillShown(order: Order, actor: Actor, checkId?: string): O
     eventOf('precheck_printed', actor, at, {
       ticket: 'precheck',
       on_screen: true,
+      // TM-2303: what the bill came to, so a later change to the total is seen.
+      total: order.totals.total,
       ...(checkId === undefined ? {} : { check_id: checkId }),
     }),
   ]);

@@ -273,6 +273,9 @@ describe('the ticket rows', () => {
       menuItemId: 'taco',
       qty: 4,
       unitPrice: 5000,
+      // #1930: a dish not on the menu keeps the name and station it was rung with.
+      name: 'Taco',
+      stationId: null,
       options: [{ optionId: 'o', qty: 2 }],
       note: 'sin cebolla',
       allergy: null,

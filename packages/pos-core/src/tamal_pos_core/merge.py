@@ -62,11 +62,13 @@ from tamal_pos_core.auto_join import NO_AUTO_JOIN, auto_join_of
 from tamal_pos_core.cancel_cycle import approver_lost_void, cancelled_with_no_event
 from tamal_pos_core.carried_voids import carried_voids
 from tamal_pos_core.carry_follow import with_discounts_followed
+from tamal_pos_core.change_method import CHANGE_METHOD_REASON
 from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.copy_of import births
 from tamal_pos_core.event_proofs import unproven_events, with_event_marks
 from tamal_pos_core.flags import (
     STICKY,
+    changed_into_closed_shift,
     changes_money_facts,
     clock_is_off,
     flags_of_cash_movement,
@@ -78,6 +80,7 @@ from tamal_pos_core.flags import (
 )
 from tamal_pos_core.fold_receipts import FoldReceipts
 from tamal_pos_core.future_clocks import filed_at, future_clocks_held
+from tamal_pos_core.hand_overs import waiter_at
 from tamal_pos_core.held_voids import held_voids_kept
 from tamal_pos_core.identity import (
     Act,
@@ -304,6 +307,42 @@ def _table_cash_checked(
     return pushed.model_copy(update={"payments": payments}), True
 
 
+def _change_cash_checked(
+    stored: Order | None, merged: Order, ctx: PushContext
+) -> tuple[Order, bool]:
+    """#1829 (proposed): the new cash of a "Cambiar forma de pago" (`replaces_payment_id`) the
+    server does not hold yet keeps `at_table` only when its `created_by` held the table when the
+    guest paid (`waiter_at` its `created_at`), as the tablet sets it: else the tip would be in
+    her hand while it is owed to the waiter who held the table. Read on the merged order with
+    the server's marks: its header is the server's, a held hand-over a push leaves out still
+    counts, and a new one counts only once proven (#1602). True with the order when a mark was
+    cleared (`table_cash_cleared`, #1474)."""
+    if ctx.table_cash_staff is None:
+        return merged, False
+    held = {pay.id for pay in stored.payments} if stored is not None else set()
+    # the replaced payment held: who held the table then is in the events the server holds (a
+    # hand-over before a payment came with it), so one this push brings, backdated, moves
+    # nothing; both new (one offline push): its proven hand-overs count
+    known = {event.id for event in stored.events} if stored is not None else set()
+    as_held = merged.model_copy(update={"events": [e for e in merged.events if e.id in known]})
+    bad = {
+        pay.id
+        for pay in merged.payments
+        if pay.at_table
+        and pay.id not in held
+        and pay.replaces_payment_id is not None
+        and waiter_at(as_held if pay.replaces_payment_id in held else merged, pay.created_at)
+        != pay.created_by
+    }
+    if not bad:
+        return merged, False
+    payments = [
+        pay.model_copy(update={"at_table": False}) if pay.id in bad else pay
+        for pay in merged.payments
+    ]
+    return merged.model_copy(update={"payments": payments}), True
+
+
 def _reversal_devices_stamped(
     stored: Order | None, pushed: Order, ctx: PushContext
 ) -> tuple[Order, bool]:
@@ -338,7 +377,16 @@ def _reversal_devices_stamped(
             # #1560: a held stamp stays, a null one (before v0.93.0) too; a different reversal
             # from another device than the stamped one (any, for a null stamp) is flagged
             device = ctx.device_id if kept is None else kept.device_id
-            if kept is not None and not same and ctx.device_id != kept.device_id:
+            # #1829 (proposed): a "Cambiar forma de pago" reversal is not re-dated by any device,
+            # its own included: an earlier `at` would move the change before its drawer's close
+            if (
+                kept is not None
+                and not same
+                and (
+                    ctx.device_id != kept.device_id
+                    or CHANGE_METHOD_REASON in (sent.reason_code, kept.reason_code)
+                )
+            ):
                 disagreed = True
             if sent.device_id != device:
                 pay = pay.model_copy(
@@ -730,7 +778,9 @@ def merge_order(
         if merged.business_date != right:
             flags.add(SyncFlag.business_date_adjusted)
             merged = merged.model_copy(update={"business_date": right})
-    if paid_into_closed_shift(stored, pushed, ctx):
+    if paid_into_closed_shift(stored, pushed, ctx) or changed_into_closed_shift(
+        stored, merged, ctx
+    ):
         flags.add(SyncFlag.shift_closed)
     # A void or reversal is dropped only when the server already holds one, so it is no new
     # act either way: `as_sent` and `pushed` give the same acts here (#493).
@@ -775,6 +825,9 @@ def merge_order(
         received_at=ctx.received_at, tolerance=ctx.clock_skew_tolerance,
         closed_shifts=frozenset(ctx.closed_shifts),  # #1810: the server's record, not a clock
     )  # fmt: skip
+    merged, change_cash_cleared = _change_cash_checked(stored, merged, ctx)
+    if change_cash_cleared:  # #1474: a mark that stays (`STICKY`)
+        flags.add(SyncFlag.table_cash_cleared)
     # #1597 (proposed): what a new remake's dish cost, the server's like the mark (set once)
     merged = with_waste_costs(stored, merged, ctx.remake_cost_on)
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.

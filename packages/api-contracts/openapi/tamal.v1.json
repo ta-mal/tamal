@@ -6563,7 +6563,7 @@
       },
       "LinePriceApproval": {
         "additionalProperties": false,
-        "description": "Since v0.38.0 (#750, proposed): a manager allowed this line's open price under the dish's\nfloor (`MenuItem.min_price`, or the 1 peso floor). The manager typed their PIN on the device\nfor this one line and price (`tamal_contracts.pin.price_authorization_message`, message\nversion v2 since v0.39.0, #791, proposed: the line's id, `at` and the line's `price`); the\nserver checks the proof like a void's. Set once with the line\nand fixed like its price. `by` is the line's `created_by`.",
+        "description": "Since v0.38.0 (#750, proposed): a manager allowed this line's open price under the dish's\nfloor (`MenuItem.min_price`, or the 1 peso floor). The manager typed their PIN on the device\nfor this one line and price (`tamal_contracts.pin.price_authorization_message`, message\nversion v2 since v0.39.0, #791, proposed: the line's id, `at` and the line's `price`); the\nserver checks the proof like a void's. Set once with the line\nand fixed like its price. `by` is the line's `created_by`.\n\nSince #1930 (proposed): also a manager's allowance of a dish not on the menu\n(`MenuItem.off_menu`) above `Location.off_menu_pin_above` a unit, with the same message.",
         "properties": {
           "at": {
             "format": "date-time",
@@ -6718,6 +6718,14 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "off_menu_pin_above": {
+            "default": 30000,
+            "description": "Since #1930 (proposed, recommended default \"platillo-libre\"): the most a dish not on the menu (`MenuItem.off_menu`) may cost a unit, with IVA, without a manager's PIN. Up to it any waiter rings it; above it the tablet asks a manager's PIN (`OrderLine.price_approval`), and a line pushed above it without a proven one is stored and raises `price_changed`. The same value everywhere until it is stored per location: 30000 ($300.00).",
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Off Menu Pin Above",
+            "type": "integer"
           },
           "quick_notes": {
             "default": [],
@@ -7674,6 +7682,12 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "off_menu": {
+            "default": false,
+            "description": "Since #1930 (proposed, recommended default \"platillo-libre\"): the item a POS rings a dish that is not on the menu as (\"Fuera de menú\": the guest asks for something the menu does not have). The app never shows it as a tile or a search result; it offers it from an empty search, with the name the waiter typed (the line's `name`), a typed price (the line's `price`, like `open_price`), a whole quantity and a station (the line's `station_id`). A line of it is checked as an open price (the 1 peso floor, its tax rate, no options, no fraction) and, above the location's `Location.off_menu_pin_above` a unit, needs a manager's proven `OrderLine.price_approval`; without one the sale is stored and raises `price_changed` (never refused). The corte lists its lines apart (`ShiftReport.off_menu_items`). At most one per location's catalog. On the real API none is marked yet (#1937): always false there.",
+            "title": "Off Menu",
+            "type": "boolean"
           },
           "open_price": {
             "default": false,
@@ -8743,6 +8757,49 @@
         ],
         "title": "MovementSource",
         "type": "string"
+      },
+      "OffMenuItem": {
+        "additionalProperties": false,
+        "description": "Since #1930 (proposed, recommended default \"platillo-libre\"): a dish not on the\nmenu the corte's sales sold (lines of the `MenuItem.off_menu` item that count: not voided,\nnot superseded), one row per name and unit price, so the owner sees what guests asked for\nand can add it to the menu.",
+        "properties": {
+          "amount": {
+            "description": "What they charged (their net, with IVA).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The name the waiter typed.",
+            "pattern": "\\S",
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "description": "The unit price typed, with IVA.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Price",
+            "type": "integer"
+          },
+          "qty": {
+            "description": "The units sold at that name and price.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Qty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "price",
+          "qty",
+          "amount"
+        ],
+        "title": "OffMenuItem",
+        "type": "object"
       },
       "OpenOrder": {
         "additionalProperties": false,
@@ -11330,6 +11387,19 @@
             "description": "Card last digits, transfer ref.",
             "title": "Reference"
           },
+          "replaces_payment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since #1829 (proposed, recommended default \"cambiar-forma-de-pago\"): this payment replaces that one in a \"Cambiar forma de pago\" on a closed bill, which is never reopened. The tablet writes both facts: the replaced payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with the PIN proof; its `at` is when it changed) and this payment, of the same check, `amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. Such a whole change is no payment reversed while the order stood closed (`sync_conflict`); anything short of it still is (section 5.19). Set once with the payment. Null: a payment that replaces none.",
+            "title": "Replaces Payment Id"
+          },
           "reversal": {
             "anyOf": [
               {
@@ -11577,7 +11647,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`.",
+            "description": "Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since #1824 (proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp; since #1829, any, its own included, when either is a `change_method` reversal) flags the order `totals_mismatch`.",
             "title": "Device Id"
           },
           "note": {
@@ -17109,6 +17179,23 @@
             "title": "Net Sales",
             "type": "integer"
           },
+          "off_menu_items": {
+            "default": [],
+            "description": "Since #1930 (proposed): the dishes not on the menu the shift's sales sold, printed \"Fuera de menú\" with name, quantity and amount. One row per name and unit price, the biggest `amount` first, then the name. At most 50; `off_menu_items_omitted` counts the rest. Their money is in `net_sales` already.",
+            "items": {
+              "$ref": "#/components/schemas/OffMenuItem"
+            },
+            "maxItems": 50,
+            "title": "Off Menu Items",
+            "type": "array"
+          },
+          "off_menu_items_omitted": {
+            "default": 0,
+            "description": "Since #1930: how many rows beyond the 50 listed are left out.",
+            "minimum": 0.0,
+            "title": "Off Menu Items Omitted",
+            "type": "integer"
+          },
           "open_orders": {
             "default": [],
             "description": "Since v0.205.0 (#1822, proposed): the location's orders open at the corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, the biggest `due` kept, listed in order; `open_orders_count` counts every one.",
@@ -17398,12 +17485,45 @@
             "title": "Tips",
             "type": "integer"
           },
+          "tips_kept_by_waiters": {
+            "default": 0,
+            "description": "Since TM-2298 (proposed, recommended default (blind loop r160)): the tips of this shift's money that waiters took in cash at the table (`Payment.at_table`) and keep (#1576): the sum of every `hand_ins` row's `tips`, listed or not. Printed \"Propina en efectivo (se la quedó el mesero)\" under the tips, before \"Pagadas a meseros\" and \"Por pagar a meseros\", so the block adds up: where every tip is a waiter's and paid out in this drawer, `tips` = this + `tips_paid_to_waiters` + `tips_owed_to_waiters`. The paper prints what is left apart (see `tips_paid_outside`; a cash tip of a counter sale stays in the drawer).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tips Kept By Waiters",
+            "type": "integer"
+          },
+          "tips_owed_by_waiter": {
+            "default": [],
+            "description": "Since TM-2298 (proposed, recommended default (blind loop r160)): `tips_owed_to_waiters` by waiter, one row per waiter owed more than 0, the biggest `amount` first (then the staff id as text). At most 50; `tips_owed_by_waiter_omitted` counts the rest. Empty where waiters do not collect. The close names them (\"Debes $25.50 de propinas a Ana\").",
+            "items": {
+              "$ref": "#/components/schemas/WaiterTipsOwed"
+            },
+            "maxItems": 50,
+            "title": "Tips Owed By Waiter",
+            "type": "array"
+          },
+          "tips_owed_by_waiter_omitted": {
+            "default": 0,
+            "description": "Since TM-2298: how many waiters beyond the 50 listed are left out of `tips_owed_by_waiter`. `tips_owed_to_waiters` still counts them.",
+            "minimum": 0.0,
+            "title": "Tips Owed By Waiter Omitted",
+            "type": "integer"
+          },
           "tips_owed_to_waiters": {
             "default": 0,
             "description": "Since v0.133.0 (#1632, proposed, recommended default \"como-tarjeta\"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`; since v0.158.0, #1693, the table the order had when it was paid, by its `table_changed` events, not `Order.table_id`). Printed \"Por pagar a meseros\" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out). Since v0.161.0 (#1708, proposed, recommended default \"spei-caja\"): transfer, voucher and `other` tips too, as card tips (the restaurant holds that money; the drawer pays the waiter in cash); a `qr` tip is not owed.",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Tips Owed To Waiters",
+            "type": "integer"
+          },
+          "tips_paid_outside": {
+            "default": 0,
+            "description": "Since TM-2298 (proposed, skeptic review round 1): of `tips_paid_to_waiters`, what this drawer's payouts paid of tips that are not in `tips` (each tip paid by the earliest standing payout of any drawer that pays it, `tip_payout.tips_paid_of`): tips of another shift's money, or of a payment reversed before this close; and what a payout paid beyond the tips it pays when it names a payment the server does not hold for this corte (another shift's, unpriced). Printed under the tips, taken off, as \"Fuera de este corte\" \"(otro turno o revertidas)\".",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tips Paid Outside",
             "type": "integer"
           },
           "tips_paid_reversed": {
@@ -17437,6 +17557,14 @@
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Tips Paid To Waiters",
+            "type": "integer"
+          },
+          "tips_paid_unmatched": {
+            "default": 0,
+            "description": "Since TM-2298 (proposed, skeptic review round 2): of `tips_paid_to_waiters`, what this drawer's payouts paid that pays no tip at all: a payout to a waiter who did not earn the tips it names (`tip_not_theirs`), one held as not a cashier's, a second payout of tips already paid (`duplicate_hand_in`), or what a payout paid beyond the tips it pays, all of whose payments the server holds. Printed under the tips, taken off, as \"Pagadas sin propina\" \"(revisa el pago a mesero)\". With `tips_paid_outside` the tip block adds up; what is left is \"Otras\".",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tips Paid Unmatched",
             "type": "integer"
           },
           "void_items": {
@@ -19349,6 +19477,17 @@
             "title": "Area Id",
             "type": "string"
           },
+          "hold": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TableHold"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since #1923 (proposed): the table's hold, kept with its clock also once taken off; null: never held. Only a POS device sets it (`PUT /v1/pos/tables/{table_id}/marks`)."
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -19379,6 +19518,17 @@
               }
             ],
             "title": "Seats"
+          },
+          "service": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TableService"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since #1923 (proposed): whether the table is out of service, with its clock; null: never marked (in service)."
           },
           "sort_order": {
             "default": 0,
@@ -19436,6 +19586,180 @@
           "label"
         ],
         "title": "TableCreate",
+        "type": "object"
+      },
+      "TableHold": {
+        "additionalProperties": false,
+        "description": "#1923 (proposed, recommended default \"apartar-mesa\"): a free table kept for a\nreservation (\"Apartada 21:00 · García\"). A fact with its own clock (contract section 5.22).",
+        "properties": {
+          "by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who changed it last.",
+            "title": "By"
+          },
+          "changed_at": {
+            "description": "The fact's own clock: the latest one wins.",
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "held": {
+            "description": "True: Apartada. False: the hold was taken off (or seated).",
+            "title": "Held",
+            "type": "boolean"
+          },
+          "held_for": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hour it is kept for, \"21:00\", in the location's time; null: no hour.",
+            "title": "Held For"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 24,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who it is kept for, a short name; null: none. Personal data: never logged or written to the audit trail.",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "held",
+          "changed_at"
+        ],
+        "title": "TableHold",
+        "type": "object"
+      },
+      "TableMarkKind": {
+        "description": "Which fact of the table a request changes.",
+        "enum": [
+          "hold",
+          "out_of_service"
+        ],
+        "title": "TableMarkKind",
+        "type": "string"
+      },
+      "TableMarkRequest": {
+        "additionalProperties": false,
+        "description": "One change of one fact of one table of the device's location.",
+        "properties": {
+          "changed_at": {
+            "description": "When the person tapped, by the device's estimate of the server's clock: the fact's own clock. More than 5 minutes ahead of the server's clock: `422`.",
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "held_for": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `kind: hold` and `on: true`: \"21:00\", or null for no hour.",
+            "title": "Held For"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TableMarkKind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 48,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `kind: hold` and `on: true`: a short name (at most 24 characters once trimmed), or null.",
+            "title": "Name"
+          },
+          "on": {
+            "description": "hold: true Apartada, false Quitar apartado. out_of_service: true Fuera de servicio, false Volver a servicio.",
+            "title": "On",
+            "type": "boolean"
+          },
+          "pin_session": {
+            "$ref": "#/components/schemas/PinSession",
+            "description": "The PIN session of the person at the screen, on this device. Its `flags` are ignored."
+          }
+        },
+        "required": [
+          "kind",
+          "on",
+          "changed_at",
+          "pin_session"
+        ],
+        "title": "TableMarkRequest",
+        "type": "object"
+      },
+      "TableMarks": {
+        "additionalProperties": false,
+        "description": "What the server holds for the table after the request, which may not be what it asked\nfor: a change with a later clock already stood.",
+        "properties": {
+          "applied": {
+            "description": "True: this request's change is the one that stands. False: a later change of the same fact stands; the tablet shows what this answer holds.",
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "hold": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TableHold"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "service": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TableService"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "table_id": {
+            "format": "uuid",
+            "title": "Table Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_id",
+          "hold",
+          "service",
+          "applied"
+        ],
+        "title": "TableMarks",
         "type": "object"
       },
       "TablePayToken": {
@@ -19498,6 +19822,42 @@
           "created_at"
         ],
         "title": "TablePayTokenStatus",
+        "type": "object"
+      },
+      "TableService": {
+        "additionalProperties": false,
+        "description": "#1923 (proposed): a table out of use (\"Fuera de servicio\": a broken chair). Its own\nfact with its own clock, apart from the hold, so who may change it never depends on the hold.",
+        "properties": {
+          "by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who changed it last.",
+            "title": "By"
+          },
+          "changed_at": {
+            "description": "The fact's own clock: the latest one wins.",
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "out_of_service": {
+            "description": "True: Fuera de servicio. False: back in service.",
+            "title": "Out Of Service",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "out_of_service",
+          "changed_at"
+        ],
+        "title": "TableService",
         "type": "object"
       },
       "TableUpdate": {
@@ -20588,6 +20948,31 @@
           "staff_names"
         ],
         "title": "VoidsReport",
+        "type": "object"
+      },
+      "WaiterTipsOwed": {
+        "additionalProperties": false,
+        "description": "Since TM-2298 (proposed, recommended default (blind loop r160)): what the drawer still owes\none waiter of `ShiftReport.tips_owed_to_waiters`: the owed tips of the payments whose waiter\n(who held the table when it was paid, `tip_payout.waiter_at`) she is. So the close can say\n\"Debes $25.50 de propinas a Ana\".",
+        "properties": {
+          "amount": {
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "staff_id": {
+            "description": "The waiter. Named in `ShiftReport.staff_names`.",
+            "format": "uuid",
+            "title": "Staff Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "staff_id",
+          "amount"
+        ],
+        "title": "WaiterTipsOwed",
         "type": "object"
       },
       "WasteCreate": {
@@ -41234,6 +41619,161 @@
           }
         ],
         "summary": "Send what the device created or changed",
+        "tags": [
+          "POS sync"
+        ]
+      }
+    },
+    "/v1/pos/tables/{table_id}/marks": {
+      "put": {
+        "description": "The person of `pin_session` needs `pos.sell` for a hold, `pos.void` for the service, and\na session of this device whose window holds by the server's clock. The latest `changed_at`\nwins, whatever the order of arrival: an older one answers `applied: false` with what stands.\nSafe to send twice. A `changed_at` over 5 minutes ahead of the server's clock: `422`.",
+        "operationId": "set_table_mark",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "table_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Table Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableMarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableMarks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`forbidden`: the person may not, or the PIN session does not check."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: no such table here."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`validation_error`: `changed_at` is over 5 minutes ahead."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceAuth": []
+          }
+        ],
+        "summary": "Hold a free table for a reservation, or put it out of service, from a POS device",
         "tags": [
           "POS sync"
         ]

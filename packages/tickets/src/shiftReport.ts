@@ -9,7 +9,12 @@ import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@
 import { reasonLabel, SAFE_DROP_REASON, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime, formatQty } from './format';
 import { recountBlocks } from './recounts';
-import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
+import {
+  offMenuBlocks,
+  remakeCaseBlocks,
+  reversedBlocks,
+  voidCaseBlocks,
+} from './shiftReportCases';
 import { courtesyReasonBlocks, discountBlocks } from './shiftReportDiscounts';
 import { netSalesBlocks, openOrdersBlocks, tieOutBlocks } from './shiftReportOpenOrders';
 import { owingOrdersBlocks } from './shiftReportOwing';
@@ -126,15 +131,64 @@ function remakeBlocks(report: ShiftReport): TicketBlock[] {
  * what of its tips is still owed to them, both lines once either is not 0 (so the expected cash
  * reads honestly); none on a corte with neither (or from before v0.133.0).
  */
+// TM-2298 (proposed, recommended default (blind loop r160)): first the cash tips the waiters kept,
+// so the lines under "Propinas" add up: what the payouts paid of tips not in this corte is taken
+// off ("Fuera de este corte"), so is what they paid that pays no tip ("Pagadas sin propina"), and
+// what is left of the total prints as "Otras" (a counter sale's cash tip stays in the drawer, a
+// dish refund gave a tip back, another drawer paid a tip of this one), never on a report from
+// before TM-2298 (it has no kept line, so its rest would be made up).
 function waiterTipBlocks(report: ShiftReport): TicketBlock[] {
   const paid = report.tips_paid_to_waiters ?? centavos(0);
   const owed = report.tips_owed_to_waiters ?? centavos(0);
-  if (paid === 0 && owed === 0) return reversedTipBlocks(report);
-  return [
+  const kept = report.tips_kept_by_waiters;
+  if (paid === 0 && owed === 0 && (kept ?? 0) === 0) return reversedTipBlocks(report);
+  const blocks: TicketBlock[] = [];
+  if (kept !== undefined) {
+    blocks.push(
+      row(`   ${paper.shift.tipsKeptByWaiters}`, formatCentavos(kept)),
+      text(`     ${paper.shift.tipsKeptByWaitersNote}`),
+    );
+  }
+  blocks.push(
     row(`   ${paper.shift.tipsPaidToWaiters}`, formatCentavos(paid)),
     row(`   ${paper.shift.tipsOwedToWaiters}`, formatCentavos(owed)),
-    ...reversedTipBlocks(report),
-  ];
+  );
+  // skeptic review round 1: what the payouts paid of tips not in this corte (another shift's, or
+  // reversed before the close) is taken off on its own line, never folded into "Otras"
+  const outside = Number(report.tips_paid_outside ?? 0);
+  if (kept !== undefined && outside > 0) {
+    blocks.push(
+      row(`   ${paper.shift.tipsPaidOutside}`, formatCentavos(centavos(-outside))),
+      text(`     ${paper.shift.tipsPaidOutsideNote}`),
+    );
+  }
+  // round 2: and what the payouts paid that pays no tip at all (wrong waiter, held, a second
+  // payout, more than its tips), for a manager to check
+  const unmatched = Number(report.tips_paid_unmatched ?? 0);
+  if (kept !== undefined && unmatched > 0) {
+    blocks.push(
+      row(`   ${paper.shift.tipsPaidUnmatched}`, formatCentavos(centavos(-unmatched))),
+      text(`     ${paper.shift.tipsPaidUnmatchedNote}`),
+    );
+  }
+  // whole centavos in BigInt (each line is within the money cap, their sum need not be), the
+  // rest then held within the cap so a corte near it still prints (skeptic review round 3)
+  const sum =
+    BigInt(report.tips) -
+    BigInt(kept ?? 0) -
+    BigInt(paid) -
+    BigInt(owed) +
+    BigInt(outside) +
+    BigInt(unmatched);
+  const cap = BigInt(Number.MAX_SAFE_INTEGER);
+  const rest = Number(sum > cap ? cap : sum < -cap ? -cap : sum);
+  if (kept !== undefined && rest !== 0) {
+    blocks.push(
+      row(`   ${paper.shift.tipsOther}`, formatCentavos(centavos(rest))),
+      text(`     ${paper.shift.tipsOtherNote}`),
+    );
+  }
+  return [...blocks, ...reversedTipBlocks(report)];
 }
 
 /**
@@ -511,6 +565,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     ...(detail ? voidCaseBlocks(report, context) : []),
     ...remakeBlocks(report),
     ...(detail ? remakeCaseBlocks(report, context) : []),
+    ...(detail ? offMenuBlocks(report) : []),
     ...reversedBlocks(report, context, detail),
     row(paper.shift.tips, formatCentavos(report.tips)),
     ...waiterTipBlocks(report),

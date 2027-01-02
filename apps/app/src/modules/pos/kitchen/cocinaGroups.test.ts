@@ -31,6 +31,14 @@ describe('groupLines (#1924)', () => {
     ]);
   });
 
+  it('keeps a typed off-menu dish apart from the menu dish of the same name (#1930)', () => {
+    const rows = groupLines([line('a'), line('b'), line('c')], (l) => l.id === 'c');
+    expect(rows.map((r) => [r.qty, r.lines.map((l) => l.id)])).toEqual([
+      ['2', ['a', 'b']],
+      ['1', ['c']],
+    ]);
+  });
+
   it('adds the quantities of lines that already hold more than one', () => {
     const rows = groupLines([line('a', { qty: '2' }), line('b', { qty: '3' })]);
     expect(rows).toHaveLength(1);

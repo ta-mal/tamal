@@ -31,6 +31,7 @@ from . import (
     pos_report,
     pos_sessions,
     pos_sync,
+    pos_tables,
     purchase_orders,
     purchases,
     recipes,
@@ -55,6 +56,7 @@ router.include_router(device_admin.router)  # TM-159: list and un-pair devices
 router.include_router(pos_sync.router)
 router.include_router(pos_push.router)  # its own router: a push is never answered 426
 router.include_router(pos_availability.router)  # #1244: a manager's "agotado" from a tablet
+router.include_router(pos_tables.router)  # #1923: a table held, or out of service (no 426)
 router.include_router(factura_requests.device_router)  # #1904: a guest asks for a factura (no 426)
 router.include_router(factura_requests.office_router)  # #1904: a manager reads them in Caja
 router.include_router(pos_report.router)  # TM-176: a tablet's shift report (no 426 either)

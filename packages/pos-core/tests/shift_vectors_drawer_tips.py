@@ -33,6 +33,8 @@ COLLECTS = frozenset(
         "drawer_tips_table_when_paid",
         "drawer_tips_not_cash",
         "drawer_tips_payout_corrected",
+        "drawer_tips_payouts_unmatched",
+        "drawer_tips_short_payout_reversed",
     }
 )
 
@@ -150,7 +152,39 @@ def drawer_tips() -> list[tuple[Any, ...]]:
             "payout; the tip stays paid and the corte's paid to waiters stays 57.90.",
             S1, [open_shift, other], orders, [*moves, *_payout_fixes(moves[0])], [],
         ),
+        (
+            "drawer_tips_payouts_unmatched",
+            "TM-2298 (skeptic review round 2): Pedro's drawer tip paid 5.00 long, paid a second "
+            "time, and paid by a payout held as not a cashier's: the corte's paid to waiters "
+            "counts all of it, and what pays no tip prints as Pagadas sin propina, never as "
+            "outside this corte.",
+            S1, [open_shift, other], orders, _unmatched_payouts(orders), [],
+        ),
+        (
+            "drawer_tips_short_payout_reversed",
+            "TM-2298 (skeptic review round 3): a 5.00 payout of Pedro's 57.90 drawer tip, which "
+            "is then refunded before the close, puts 5.00 outside this corte, never the whole tip.",
+            S1, [open_shift, other], *_short_then_reversed(orders), [],
+        ),
     ]  # fmt: skip
+
+
+def _short_then_reversed(orders: list[p.Order]) -> tuple[list[p.Order], list[p.CashMovement]]:
+    pay = orders[0].payments[0]
+    gone = pay.model_copy(update={"reversal": reversal(70)})
+    short = _payout(1, WAITER, 500, [pay.id])
+    return [edit(orders[0], 70, payments=[gone]), *orders[1:]], [short]
+
+
+def _unmatched_payouts(orders: list[p.Order]) -> list[p.CashMovement]:
+    """A long payout of the drawer tip (57.90 + 5.00), a second payout of it and a held one."""
+    tip = orders[0].payments[0].id
+    held = _payout(3, WAITER, 700, [tip], t=63)
+    return [
+        _payout(1, WAITER, 6290, [tip]),
+        _payout(2, WAITER, 5790, [tip], t=62),
+        held.model_copy(update={"flags": [p.SyncFlag.permission_missing]}),
+    ]
 
 
 def _payout_fixes(payout: p.CashMovement) -> list[p.CashMovement]:

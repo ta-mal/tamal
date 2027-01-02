@@ -15,6 +15,17 @@
   color: var(--muted-foreground);
   font-weight: 600;
 }
+/* A phone: the strip is a compact row that sits closer to the chips, so the first ticket stays
+   in the top half of the screen (r9-cocina: "the first ticket starts high"). */
+@media (max-width: 599px) {
+  .cocina-todo {
+    min-block-size: 28px;
+    margin-block-start: -6px;
+  }
+  .cocina-todo-item {
+    padding: 2px 10px;
+  }
+}
 .cocina-todo-label {
   flex: none;
 }
