@@ -221,7 +221,8 @@ test.describe('voiding with two managers on file (#1216)', () => {
       .getByRole('button', { name: `Anular ${name}` })
       .click();
     await expect(sheet(page).getByRole('radio', { name: 'Elena' })).toHaveCount(0);
-    await fillChoices(page, 'Se acabó', 'No, no se preparó');
+    // Not "Se acabó": that one also offers "Y marcar agotado" (TM-2330, anular-agotar.spec.ts).
+    await fillChoices(page, 'Se capturó mal', 'No, no se preparó');
     await expect(sheet(page)).toContainText('Pide a un gerente que escriba su PIN para anular.');
     await typePin(page, '9999');
     await expect(sheet(page)).toContainText('PIN incorrecto. Te quedan 4 intentos.');
@@ -265,7 +266,8 @@ test("when the tablet refuses a person's own void, the PIN pad opens with the an
     .getByRole('button', { name: `Anular ${name}` })
     .click();
   await expect(sheet(page).locator('.pin-key')).toHaveCount(0);
-  await fillChoices(page, 'Se acabó', 'No, no se preparó');
+  // Not "Se acabó": with "Y marcar agotado" on it asks the PIN at once (TM-2330).
+  await fillChoices(page, 'Se capturó mal', 'No, no se preparó');
   await expect(sheet(page)).toContainText('Esta tablet no te deja anular solo.');
   await expect(sheet(page).getByRole('radio', { name: 'No, no se preparó' })).toBeChecked();
   await expect(sheet(page).locator('.pin-key').first()).toBeEnabled();
@@ -285,7 +287,8 @@ test.describe('voiding in the fewest taps (#1216)', () => {
     const taps = await countSheetTaps(page);
     await expect(sheet(page).getByText('Gerente que autoriza')).toHaveCount(0);
     await expect(sheet(page).getByRole('radio', { name: 'Marisol' })).toHaveCount(0);
-    await sheet(page).getByRole('radio', { name: 'Se acabó' }).click();
+    // Not "Se acabó", whose "Y marcar agotado" has its own spec (TM-2330).
+    await sheet(page).getByRole('radio', { name: 'Se capturó mal' }).click();
     await expect(sheet(page).locator('.pin-key').first()).toBeDisabled();
     await sheet(page).getByRole('radio', { name: 'No, no se preparó' }).click();
     await expect(sheet(page).locator('.pin-key').first()).toBeEnabled();
@@ -326,6 +329,8 @@ test.describe('voiding in the fewest taps (#1216)', () => {
       .getByRole('button', { name: `Anular ${name}` })
       .click();
     await sheet(page).getByRole('radio', { name: 'Se acabó' }).click();
+    // TM-2330: "Y marcar agotado" would ask her PIN (D4); off, the void is hers alone, no PIN.
+    await sheet(page).getByRole('button', { name: 'Y marcar agotado' }).click();
     await sheet(page).getByRole('radio', { name: 'Sí, ya se preparó (merma)' }).click();
     await expect(await voidedRows(page)).toBeVisible();
     await expect
