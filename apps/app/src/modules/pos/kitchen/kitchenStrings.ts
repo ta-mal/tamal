@@ -62,6 +62,11 @@ export const K = {
       : `${waiter} ya ve “Agotado: ${dish}” en ${title}, en su tablet.`,
   seat: (n: number) => `Asiento ${String(n)}`,
   count: (n: number) => (n === 1 ? '1 comanda' : `${String(n)} comandas`),
+  // DECISION (proposed, recommended default, waiter loop r162, TM-2306): a strip under the station
+  // chips adds each dish across the open tickets, plates not yet Listo only, the most first:
+  // "Por hacer: 18 × Gringa · 6 × Pastor".
+  todo: 'Por hacer:',
+  todoOf: (count: number, name: string) => `${String(count)} × ${name}`,
   // DECISION (proposed, recommended default, waiter loop r72, #1915): the header says how many
   // tickets are "atrasadas" (10 minutes or more, as the amber on the tickets); a tap shows only
   // those, a second tap shows them all.
