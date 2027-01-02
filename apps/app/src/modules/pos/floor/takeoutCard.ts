@@ -2,7 +2,7 @@ import type { Order } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { pickupMs } from '../../../local/pickup';
 import { counts, isWeightLine, wholeQty } from '../order/lines';
-import { stageOf } from '../orders';
+import { kitchenLive } from '../orders';
 import { byAttention } from './floor';
 import { type KitchenWait, type KitchenWaitOptions, kitchenWaitOf } from './kitchenWait';
 import { readyAtOf } from './readyAge';
@@ -25,7 +25,7 @@ export function takeoutKitchen(
   nowMs: number,
   options: KitchenWaitOptions,
 ): KitchenWait | null {
-  return stageOf(order, nowMs) === 'open' ? kitchenWaitOf([order], nowMs, options) : null;
+  return kitchenLive(order, nowMs) ? kitchenWaitOf([order], nowMs, options) : null;
 }
 
 /**

@@ -436,6 +436,8 @@ test.describe('the QR code of a table (C4)', () => {
     // The tables may be answered after the codes: asked again, every table has one.
     await openPlace(page, 'Estaciones');
     await openPlace(page, 'Salón y mesas');
+    // The page opened again reads its tables again: count them once the list is back.
+    await expect(page.getByRole('button', { name: /^Mesa 2/ })).toBeVisible();
     const tables = await page.locator('li.table-tile:not(.table-tile-new)').count();
     expect(tables).toBeGreaterThan(2);
 
