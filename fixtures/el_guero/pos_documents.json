@@ -155,7 +155,8 @@
      "changed_at": {
       "check": null,
       "discount": null,
-      "hold": null
+      "hold": null,
+      "seat": null
      },
      "amounts": {
       "gross": 26000,
@@ -203,7 +204,8 @@
      "changed_at": {
       "check": null,
       "discount": null,
-      "hold": null
+      "hold": null,
+      "seat": null
      },
      "amounts": {
       "gross": 16000,
@@ -251,7 +253,8 @@
      "changed_at": {
       "check": null,
       "discount": null,
-      "hold": null
+      "hold": null,
+      "seat": null
      },
      "amounts": {
       "gross": 13500,
@@ -298,7 +301,8 @@
      "changed_at": {
       "check": null,
       "discount": null,
-      "hold": null
+      "hold": null,
+      "seat": null
      },
      "amounts": {
       "gross": 4500,
@@ -337,7 +341,8 @@
      "changed_at": {
       "check": null,
       "discount": null,
-      "hold": null
+      "hold": null,
+      "seat": null
      },
      "amounts": {
       "gross": 4500,
@@ -494,7 +499,8 @@
      "changed_at": {
       "check": null,
       "discount": null,
-      "hold": null
+      "hold": null,
+      "seat": null
      },
      "amounts": {
       "gross": 34000,
@@ -542,7 +548,8 @@
      "changed_at": {
       "check": null,
       "discount": null,
-      "hold": null
+      "hold": null,
+      "seat": null
      },
      "amounts": {
       "gross": 30000,
@@ -581,7 +588,8 @@
      "changed_at": {
       "check": null,
       "discount": null,
-      "hold": null
+      "hold": null,
+      "seat": null
      },
      "amounts": {
       "gross": 18000,
@@ -629,7 +637,8 @@
      "changed_at": {
       "check": null,
       "discount": null,
-      "hold": null
+      "hold": null,
+      "seat": null
      },
      "amounts": {
       "gross": 29111,
