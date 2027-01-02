@@ -48,6 +48,7 @@ import { K } from './kitchenStrings';
 import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
 import { StationChip } from './StationChip';
+import { otherStationWithTickets, stationCounts } from './stationCounts';
 import { VouchSheet } from './VouchSheet';
 import './kitchen.css';
 import './kitchenBig.css';
@@ -275,6 +276,28 @@ export function CocinaScreen() {
       setError(K.fireFailed);
     }
   }
+  // TM-2148: every station's pending tickets, from the same list each station draws.
+  const lists = useMemo(
+    () =>
+      new Map(
+        stations.map((s) => [
+          s.id,
+          orders === null
+            ? []
+            : kitchenTickets(
+                orders,
+                stations,
+                s.id,
+                now,
+                kitchen,
+                weightItems,
+                soldOutItems,
+                serverNow,
+              ),
+        ]),
+      ),
+    [orders, stations, now, kitchen, weightItems, soldOutItems, serverNow],
+  );
   const listas = useMemo(
     () =>
       station === undefined || orders === null
@@ -609,6 +632,21 @@ export function CocinaScreen() {
   // order's ticket stays until Listo, so it counts, as its red age says).
   const lateCount = waiting.filter((t) => isLate(t.sentAt, now)).length;
   const shown = lateOnly ? waiting.filter((t) => isLate(t.sentAt, now)) : waiting;
+  const counts = stationCounts(
+    stations,
+    (id) => lists.get(id) ?? [],
+    held.filter((h) => !h.read).map((h) => h.ticket),
+  );
+  const countOf = (id: string): number => counts.get(id) ?? 0;
+  const elsewhere = otherStationWithTickets(stations, counts, station.id);
+  const pick = (id: string): void => {
+    setPicked(id);
+    try {
+      window.localStorage.setItem(STATION_KEY, id);
+    } catch {
+      // Storage refused: the choice lasts until the page closes.
+    }
+  };
 
   return (
     <section className="cocina" data-testid="cocina" aria-label={K.title}>
@@ -618,16 +656,11 @@ export function CocinaScreen() {
             {stations.map((each) => (
               <StationChip
                 key={each.id}
-                name={each.name}
+                name={K.stationChip(each.name, countOf(each.id))}
                 pressed={each.id === station.id}
                 freshNote={freshStations.has(each.id)}
                 onPick={() => {
-                  setPicked(each.id);
-                  try {
-                    window.localStorage.setItem(STATION_KEY, each.id);
-                  } catch {
-                    // Storage refused: the choice lasts until the page closes.
-                  }
+                  pick(each.id);
                 }}
               />
             ))}
@@ -765,6 +798,18 @@ export function CocinaScreen() {
         <div className="cocina-empty" data-testid="cocina-empty">
           <strong>{lateOnly ? K.lateNone : K.empty}</strong>
           <span>{lateOnly ? K.lateOnlyHint : K.emptyHint}</span>
+          {!lateOnly && elsewhere !== null && (
+            <button
+              type="button"
+              className="cocina-empty-other"
+              data-testid="cocina-empty-other"
+              onClick={() => {
+                pick(elsewhere.id);
+              }}
+            >
+              {K.otherStation(elsewhere.count, elsewhere.name)}
+            </button>
+          )}
         </div>
       ) : (
         <ol className="cocina-list">

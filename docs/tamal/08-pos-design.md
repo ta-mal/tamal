@@ -1115,6 +1115,13 @@ the safe and a shortage shows at the close. A drop someone else made in her draw
 amount ("El monto se ve en el corte.") until the count. A manager keeps the chip and every amount.
 Entry in `docs/decisions/pos-sync.md` ("A cashier drops what she counts").
 
+Note, proposed (TM-2278 "salida-aviso", 2027-01-01, waiter loop r156, recommended default that
+follows Retiro's rule above): **Salida de efectivo** shows "Efectivo en caja ahora: $X" under its
+title and, above the cash now, Retiro's line while typing, for one who sees the drawer; a cashier
+gets no figure, and words with no amount after the save. It is saved as typed (no extra tap), and
+the corte prints under that Salida "Revisa esta salida: sin ella el efectivo esperado no quedaría
+bajo cero (quedó $X bajo cero)." Entry `docs/decisions/entries/pos-sync/TM-2278.md`.
+
 Note, proposed (#2000 "cortes-anteriores", 2026-12-28, waiter loop r101, recommended default, design
 addition; ERMO did not answer): Caja shows **Ver cortes anteriores** with or without an open shift:
 the closed shifts of the last 7 days, the latest first, one row each (cajero, day and times,
