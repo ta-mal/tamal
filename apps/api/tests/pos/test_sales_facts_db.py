@@ -139,8 +139,11 @@ def _versions(rig: Rig, a: UUID, b: UUID, cashier: UUID, manager: UUID) -> list[
     """Three versions of one new order, from two tablets offline: a opens it with two lines; b
     adds a line and voids a's first; a closes and is paid for what it knew."""
     check = uuid4()
-    first = rig.line(a, check, cashier, price=2800)
-    second = rig.line(a, check, cashier, price=4500, t=1)
+    # TM-2153: every act on the order's own day, so the pushes can reach the server on it
+    first = rig.line(a, check, cashier, price=2800).model_copy(update={"created_at": day(5)})
+    second = rig.line(a, check, cashier, price=4500).model_copy(
+        update={"created_at": day(5) + dt.timedelta(minutes=1)}
+    )
     opened = rig.order(
         a, cashier, [first, second], check=check, opened_at=day(5), business_date=day(5).date(),
         updated_at=day(5),

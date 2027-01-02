@@ -27,6 +27,8 @@ NOT_IN_CONTRACT: set[Op] = {
 }
 
 NOT_BUILT: set[Op] = {
+    # TODO: #2155 build the tablets' clock list on the real API.
+    ("GET", "/v1/locations/{id}/device-clocks"),
     # Pay at the table (contract section 9, #870): built by #872, #875, #876, #877, #878, #882.
     ("DELETE", "/v1/locations/{id}/tables/{table_id}/pay-token"),
     ("GET", "/v1/guest/bill"),

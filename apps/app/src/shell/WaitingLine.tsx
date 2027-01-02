@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { stampNow } from '../local/serverClock';
 import { useSyncState } from '../local/store';
 import { S } from '../strings';
 import { outboxNotice } from './outboxNotice';
@@ -12,10 +13,11 @@ export function WaitingLine() {
   const sync = useSyncState();
   // Not `syncStatus`: a retry in flight reads "syncing" for a moment and the line would blink.
   const offline = sync.active && sync.problem === 'unreachable';
-  const [now, setNow] = useState(() => Date.now());
+  // TM-2153: on the clock `queued_at` is stamped with, not the tablet's own (hours off on some).
+  const [now, setNow] = useState(() => stampNow());
   useEffect(() => {
     const t = window.setInterval(() => {
-      setNow(Date.now());
+      setNow(stampNow());
     }, 30_000);
     return () => {
       window.clearInterval(t);

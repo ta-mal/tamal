@@ -2813,6 +2813,76 @@
         "title": "Device",
         "type": "object"
       },
+      "DeviceClock": {
+        "additionalProperties": false,
+        "description": "TM-2153: a tablet whose clock was off at its latest push (`GET\n/v1/locations/{id}/device-clocks`). A manager is told, so the tablet is fixed.",
+        "properties": {
+          "ahead_ms": {
+            "description": "The device's clock less the server's at its latest push, in milliseconds: positive = ahead, negative = behind.",
+            "examples": [
+              97200000
+            ],
+            "maximum": 10000000000000.0,
+            "minimum": -10000000000000.0,
+            "title": "Ahead Ms",
+            "type": "integer"
+          },
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "device_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Device Name",
+            "type": "string"
+          },
+          "seen_at": {
+            "description": "The server's clock at that push.",
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          },
+          "staff_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person of the device's latest PIN session the server holds (the latest by when the server received it); null: it holds none.",
+            "title": "Staff Id"
+          },
+          "staff_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That person's display name, so a manager on a PIN session (who may not list the staff) reads \"La tablet de Ana\"; null with `staff_id`.",
+            "title": "Staff Name"
+          }
+        },
+        "required": [
+          "device_id",
+          "device_name",
+          "staff_id",
+          "staff_name",
+          "ahead_ms",
+          "seen_at"
+        ],
+        "title": "DeviceClock",
+        "type": "object"
+      },
       "DevicePlatform": {
         "enum": [
           "ios",
@@ -9306,7 +9376,8 @@
           "kitchen_fired",
           "change_corrected",
           "table_allergy",
-          "picked_up"
+          "picked_up",
+          "kitchen_moved"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -34854,6 +34925,156 @@
           "Settings"
         ],
         "x-permission": "settings.manage"
+      }
+    },
+    "/v1/locations/{id}/device-clocks": {
+      "get": {
+        "description": "TM-2153: the location's paired (not un-paired) tablets whose latest push was sent more than the clock skew tolerance (5 minutes) from the server's clock, by name, then id. A tablet leaves the list when it pushes again with a right clock. `staff_id` is the person of its latest PIN session the server holds, null when it holds none. A caller without `alerts.read` is `403`; a location the caller does not have is `404`.",
+        "operationId": "list_device_clocks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeviceClock"
+                  },
+                  "title": "Response List Device Clocks",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: not there, or not yours."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request does not match the contract."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "Tablets with a wrong clock",
+        "tags": [
+          "Staff and devices"
+        ],
+        "x-permission": "alerts.read"
       }
     },
     "/v1/locations/{id}/pay-tokens": {

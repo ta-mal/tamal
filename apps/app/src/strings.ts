@@ -1224,6 +1224,9 @@ export const S = {
       printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, recommended default "pasar-a-estacion", waiter loop r47, 2026-12-27,
+      // #1811): a sent dish the kitchen moved to another station says where it is now.
+      movedTo: (station: string) => ` · En ${station}`,
       // DECISION (proposed, recommended default, waiter loop r73, #1916): a sent line the
       // kitchen marked done says so on the order, a green chip beside "Enviado".
       lineReady: 'Listo para llevar',

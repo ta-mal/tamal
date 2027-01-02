@@ -66,11 +66,14 @@ def no_date(conn: psycopg.Connection[Any], rig: Rig, monkeypatch: pytest.MonkeyP
 
 def _sell(rig: Rig, days: list[dt.date], per_day: int) -> list[p.Order]:
     tablet, cashier = rig.device(), rig.person("cashier")
-    orders = [
-        paid_order(rig, tablet, cashier, on(day), 2800) for day in days for _ in range(per_day)
-    ]
-    for start in range(0, len(orders), 100):
-        rig.push(tablet, orders=orders[start : start + 100])
+    orders: list[p.Order] = []
+    for day in days:
+        # one day's pushes on that day (TM-2153: an honest tablet pushes after its work, and a
+        # PIN session stands behind work only while the server's clock is in its window)
+        sold = [paid_order(rig, tablet, cashier, on(day), 2800) for _ in range(per_day)]
+        for start in range(0, len(sold), 100):
+            rig.push(tablet, orders=sold[start : start + 100])
+        orders += sold
     return sorted(orders, key=lambda o: (o.business_date, o.id))  # the re-count's order
 
 
