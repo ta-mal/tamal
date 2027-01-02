@@ -161,7 +161,7 @@ def moved_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
     which only a seat move sets), so a dish whose seat clock is later than a payment standing on a
     check it is now on, while that check owes, is flagged the same way (`_seated_onto_paid`)."""
     if order.split_mode is SplitMode.by_seat:
-        return _seated_onto_paid(order)
+        return _seated_onto_paid(order, tolerance)
     if order.split_mode is not SplitMode.by_item:
         return False
     # TODO: #2021 also flag a dish whose check clock is later than a cobro on a check paid in
@@ -186,12 +186,16 @@ def moved_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
     return False
 
 
-def _seated_onto_paid(order: Order) -> bool:
+def _seated_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
     """TM-2295: in a split by seat, a counting dish whose seat clock is later than a payment that
     stands on a check it is on (its check and shares; with no seat and no share, every check of
-    the split, money rule 10), while that check still owes. A tablet never moves a dish onto or
-    off a charged check (`seatMove.ts`), so a tablet broke that rule; a move it made without
-    seeing the cobro is not applied at all (`seat_moves`). Read from the merged document."""
+    the split, money rule 10) by more than `tolerance` (the merge's clock skew: a tablet whose
+    clock runs fast never flags an honest move that came first), while that check still owes. A
+    tablet never moves a dish onto or off a charged check (`seatMove.ts`), so a tablet broke that
+    rule; a move it made without seeing the cobro is not applied at all (`seat_moves`). Read from
+    the merged document."""
+    # TODO: #2021 also flag a dish a tablet holding the cobro seated off a check paid in part
+    # (the merged document alone no longer shows where it was; security review TM-2295 round 2).
     owing = {c.id for c in order.checks if c.totals.due > 0}
     in_split = {c.id for c in order.checks if c.in_split}
     for line in order.lines:
@@ -202,7 +206,7 @@ def _seated_onto_paid(order: Order) -> bool:
         if line.seat is None and not line.share_check_ids:
             checks |= in_split
         if any(
-            x.reversal is None and x.check_id in checks & owing and x.created_at < moved
+            x.reversal is None and x.check_id in checks & owing and moved - x.created_at > tolerance
             for x in order.payments
         ):
             return True

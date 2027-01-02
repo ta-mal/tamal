@@ -2746,10 +2746,11 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    dish with no seat and no share is on every check of the split) or on the new seat's check
    (the tablet's `seatMove.ts`). The server merges the seat as any changeable fact and never
    refuses one, with one rule of its own (`tamal_pos_core.seat_moves`): when either version is
-   split by dish or by seat, the stored and the pushed line differ in `seat`, exactly one of them
-   holds a payment (reversed or not: a reversal travels on its own) taken on the dish's checks
-   as either version places it, and the later move (the later of `changed_at.seat` and
-   `changed_at.check`) is the other version's, the paying version's `seat`, `check_id`,
+   split by dish or by seat, the stored and the pushed line differ in `seat`, one version holds
+   a payment (reversed or not: a reversal travels on its own) taken on the dish's checks as
+   either version places it that the other does not (and not the reverse), and the fact-by-fact
+   merge would take the seat or the check from
+   the other version (whatever mix of clocks it sent), the paying version's `seat`, `check_id`,
    `share_check_ids` and both clocks are kept: a late move made on a tablet that had not seen
    the cobro is stored (the push is answered) but not applied, and the order is flagged
    `totals_mismatch`. Any order of arrival ends the same. A cobro taken after the move was seen

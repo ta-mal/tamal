@@ -264,17 +264,69 @@ def test_a_late_move_sent_with_an_old_seat_clock_and_a_later_check_clock_is_not_
     assert ends[0] == ends[1]
 
 
+def _clocked(document: p.Order, **clocks: Any) -> p.Order:
+    """`document` with the beer's clocks set as given (a crafted push may send any mix)."""
+    beer = _beer(document)
+    update = {"changed_at": beer.changed_at.model_copy(update=clocks)}
+    lines = [beer.model_copy(update=update) if x.id == BEER else x for x in document.lines]
+    return priced(document.model_copy(update={"lines": lines}))
+
+
+def test_a_late_move_with_a_mix_of_clocks_is_not_applied_whichever_fact_it_wins() -> None:
+    """Security round 2: the split stamped every check clock at :15 and check 1 took a part
+    cobro at :40. A push that never saw it sends the beer with no seat (spread over both checks)
+    with its seat clock at :12 and its check clock at :5: the seat fact alone would take it. The
+    paying version keeps the seat and the check, in both orders, and the order is flagged."""
+    split = _split_by_seat()
+    stamped = priced(
+        split.model_copy(
+            update={
+                "lines": [
+                    x.model_copy(update={"changed_at": p.LineChangedAt(check=at(15))})
+                    for x in split.lines
+                ]
+            }
+        )
+    )
+    paid = _paid(stamped, 1, 1000, check_n=1, t=40)
+    crafted = _clocked(stamped.model_copy(), seat=at(12), check=at(5))
+    crafted = priced(
+        crafted.model_copy(
+            update={
+                "lines": [
+                    x.model_copy(update={"seat": None}) if x.id == BEER else x
+                    for x in crafted.lines
+                ]
+            }
+        )
+    )
+    ends = []
+    for docs in ((paid, crafted), (crafted, paid)):
+        merged, flags = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
+        first = next(c for c in merged.checks if c.seq == 1)
+        assert first.totals.total == next(c for c in paid.checks if c.seq == 1).totals.total
+        assert p.SyncFlag.totals_mismatch in flags
+        ends.append(_dump(merged))
+    assert ends[0] == ends[1]
+
+
 def test_a_dish_seated_onto_a_charged_check_by_the_tablet_that_charged_it_is_flagged() -> None:
     """Security round 1: a tablet holding the cobro breaks its own rule and moves the beer onto
     the charged check 2 of a split by seat. Both versions hold the payment, so the later move
-    stands, and the check that owes again is flagged for a person (`sync_conflict`)."""
+    stands, and the check that owes again is flagged for a person (`sync_conflict`). A move
+    within the clock skew of the cobro is not (skeptic round 2: a tablet whose clock runs fast
+    may have moved it first)."""
     base = _split_by_seat()
     paid = _paid(base, 1, base.checks[1].totals.total, check_n=2, t=50)
-    moved = _moved(paid, 2, 60, check_n=2)
+    moved = _moved(paid, 2, 50 + 6 * 60, check_n=2)
     for docs in ((paid, moved), (moved, paid)):
         merged, flags = _end(docs)
         assert (_beer(merged).seat, _beer(merged).check_id) == (2, uid(1, 2))
         assert p.SyncFlag.sync_conflict in flags
+    close = _moved(paid, 2, 50 + 60, check_n=2)
+    _, flags = _end((paid, close))
+    assert p.SyncFlag.sync_conflict not in flags
 
 
 def test_in_a_split_by_dish_a_late_seat_label_on_a_charged_check_is_not_applied() -> None:

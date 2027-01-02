@@ -124,7 +124,7 @@ export function moveSeat(order: Order, lineId: string, seat: number, actor: Acto
   const lines = (order.lines ?? []).map((line) => {
     if (!same(line)) return line;
     const moving = plan.check !== null;
-    // Past the check's clock too: the server reads a move by the later of the two (`seat_moves`).
+    // Past the check's clock too, so the move's seat and check both win the server's merge.
     const clock = clockPast([line.changed_at?.seat, line.changed_at?.check], actor.now);
     return {
       ...line,

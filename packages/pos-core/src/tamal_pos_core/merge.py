@@ -514,7 +514,7 @@ def _join(old: Order, new: Order) -> Order:
     events.sort(key=lambda e: (e.at, e.id))
     lines = _union(old.lines, new.lines, _merge_line)
     # TM-2295: a seat move the paying version never saw is not applied to its check.
-    lines = with_paid_seats(lines, paid_seats_kept(old, new))
+    lines = with_paid_seats(lines, paid_seats_kept(old, new, {x.id: x for x in lines}))
     lines.sort(key=lambda line: (line.created_at, line.id))
     # TM-2184: a carried discount follows a later change of the line it replaces.
     lines = with_discounts_followed(lines)
@@ -723,7 +723,9 @@ def merge_order(
     ):
         flags.add(SyncFlag.totals_mismatch)
     # TM-2295: a seat move across a cobro the other tablet took is stored, not applied (`STICKY`).
-    if stored is not None and paid_seats_kept(stored, pushed):
+    if stored is not None and paid_seats_kept(
+        stored, pushed, {x.id: x for x in _union(stored.lines, pushed.lines, _merge_line)}
+    ):
         flags.add(SyncFlag.totals_mismatch)
     if past_cap := [*payments_pass_cap(merged), *lines_pass_cap(merged)]:
         # #972, #975: the payments or the lines together pass the cap. The order is stored with

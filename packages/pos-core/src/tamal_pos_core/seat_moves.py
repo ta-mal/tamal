@@ -26,9 +26,7 @@ keeps the move. When both versions hold the payment or neither does, the later c
 any fact.
 """
 
-import datetime as dt
-import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderLine, Payment, SplitMode
@@ -66,33 +64,20 @@ def _kept_side(
     return None
 
 
-def _seat_text(line: OrderLine) -> str:
-    return json.dumps({"seat": line.seat}, sort_keys=True)
+def _placed(line: OrderLine) -> tuple[int | None, UUID, tuple[UUID, ...]]:
+    return line.seat, line.check_id, tuple(line.share_check_ids)
 
 
-def _moved_at(line: OrderLine) -> dt.datetime | None:
-    """When the version last moved the dish: its seat's or its check's clock, the later (a move
-    writes both at one instant; a version that sends an old seat clock with a later check clock
-    still moved it, security round 1)."""
-    clocks = [x for x in (line.changed_at.seat, line.changed_at.check) if x is not None]
-    return max(clocks) if clocks else None
-
-
-def _moved_last(old: OrderLine, new: OrderLine) -> OrderLine:
-    """The version the later move clock picks (as `merge._last_written`: no clock is older than
-    any; equal clocks, the seat that sorts last as text)."""
-    a, b = _moved_at(old), _moved_at(new)
-    if a != b:
-        return new if b is not None and (a is None or b > a) else old
-    return new if _seat_text(new) > _seat_text(old) else old
-
-
-def paid_seats_kept(old: Order, new: Order) -> dict[UUID, OrderLine]:
+def paid_seats_kept(
+    old: Order, new: Order, merged: Mapping[UUID, OrderLine]
+) -> dict[UUID, OrderLine]:
     """The lines whose seat move the merge must not apply, each with the version that keeps its
     seat and check: the one that holds a payment (reversed or not) on the line's checks which the
-    other version does not, when the other's move is the later. Only when either version is split
-    by dish or by seat (each version's checks read with its own split). Empty when no seat moved
-    across a payment."""
+    other version does not, whenever the fact-by-fact merge (`merged`, the lines as `merge._union`
+    joins them) would take the seat or the check from the other version, whichever clocks it
+    sent (security round 2: reading one clock for both facts let a mix of clocks through). Only
+    when either version is split by dish or by seat (each version's checks read with its own
+    split). Empty when no seat moved across a payment."""
     if old.split_mode not in _SPLITS and new.split_mode not in _SPLITS:
         return {}
     held = ({x.id for x in old.payments}, {x.id for x in new.payments})
@@ -105,7 +90,8 @@ def paid_seats_kept(old: Order, new: Order) -> dict[UUID, OrderLine]:
             continue
         checks = _checks_of(mine, old, old.split_mode) | _checks_of(other, new, new.split_mode)
         side = _kept_side(mine, other, held, _payments_on(checks, payments))
-        if side is not None and _moved_last(mine, other) is not side:
+        joined = merged.get(mine.id)
+        if side is not None and joined is not None and _placed(joined) != _placed(side):
             kept[mine.id] = side
     return kept
 
