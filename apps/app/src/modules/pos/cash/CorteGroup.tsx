@@ -8,11 +8,17 @@ export function Group(props: {
   count: number;
   amount: string;
   omitted: number;
+  /** TM-2345: drawn open, for a group already inside a closed line of "Ventas de hoy". */
+  open?: boolean | undefined;
   children: ReactNode;
 }) {
   if (props.count === 0) return null;
   return (
-    <details className="corte-case-group" data-testid={`corte-cases-${props.id}`}>
+    <details
+      className="corte-case-group"
+      data-testid={`corte-cases-${props.id}`}
+      open={props.open === true ? true : undefined}
+    >
       <summary>
         <span className="corte-case-label">{props.label}</span>
         <span className="corte-case-count">{props.count}</span>

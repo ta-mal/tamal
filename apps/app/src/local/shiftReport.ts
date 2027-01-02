@@ -506,7 +506,7 @@ export function handIns(
 }
 
 /** At most `LIST_MAX` rows: the biggest (the earlier of equal ones), still in their own order. */
-function keepBiggest<T>(rows: readonly T[], size: (row: T) => bigint): T[] {
+export function keepBiggest<T>(rows: readonly T[], size: (row: T) => bigint): T[] {
   if (rows.length <= LIST_MAX) return [...rows];
   // exact (bigint): amount + tip of two rows can pass 2^53, where plain numbers tie wrongly
   const ranked = rows

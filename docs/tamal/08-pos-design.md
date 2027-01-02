@@ -1083,6 +1083,18 @@ A closed bill (Cuentas cerradas) keeps its voided dishes under "Anulados", struc
 same two lines, read-only. The corte's top card says "Cerró Marisol a las 19:06", and Caja's button
 to the last closed shift reads "Ver el corte del último turno".
 
+Design addition (TM-2345, waiter loop r176, proposed, recommended default "descuentos-ventas-hoy"; not
+in the approved design). A manager saw the day's voids here but not the discounts and courtesies she
+gave, which appeared only in the corte when the shift closed. Under "Cancelaciones", one closed line
+**Descuentos y cortesías N · $X** (the count and the total the corte prints, courtesies inside the
+total); one tap opens the corte's own lists (`CorteDiscounts`): "Descuentos" by reason and
+"Cortesías", each case with its bill and table, the dish or "Toda la cuenta", the value, who gave it
+and when, and who allowed it. Who sees it is exactly who sees "Cancelaciones" (the same reading of
+`GET /v1/reports/voids`, `reports.read`): no new permission. Reporting only: the tablet's own closed
+bills of the business day, in the corte's centavos, so like "Vendido" a discount on a table still open
+shows once it is paid. Nothing on a day with none. Entry in
+`docs/decisions/entries/pos-sync/TM-2345.md`.
+
 ## 6. Cashier flows
 
 A waiter has no **Cobrar** today (#727: only `pos.pay`). These flows are the cashier's and a
