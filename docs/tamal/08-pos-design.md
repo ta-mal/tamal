@@ -898,6 +898,22 @@ default; design addition). Agotar opens on the first category that has a dish fo
 screen (Barra opens on Bebidas, Cocina on Tacos), and on today's first category when the station
 has none; the other categories stay one tap away and the search still covers the whole menu.
 
+**Agotar from an alert, and Alertas' "Agotados ahora"** (TM-2289, waiter loop r158, proposed,
+recommended default "agotar-desde-alerta"; design addition; Alertas has no screen of its own in
+this document yet, so both are written here). In **Negocio > Más > Alertas**, a manager taps
+"Queda poco: Aguacate Hass". The window lists **Platillos que lo llevan** (from the alert's recipes,
+not from descriptions) and, for whoever holds `pos.sold_out` on a PIN tablet, one button,
+**Agotar platillos con Aguacate Hass**. It opens the usual Agotar sheet with only those dishes,
+all ticked, "Por hoy" chosen and no search or categories, so it is 3 taps with no typing (alert
+row, that button, "Agotar 2 platillos"; was 6 taps and a typed word). The sheet closes and Alertas
+says "2 platillos quedaron agotados." A dish already out shows "Agotado" and is not ticked. The
+button shows for nobody else (a session without `pos.sold_out`, or the manager's browser, which
+holds no local database); the server checks the permission on every mark as it does for Cocina.
+Each dish stays its own sold-out fact. The **Agotados ahora** card on Alertas is Cocina's list on a
+tablet: "Marisol · 22:21 · por hoy" under each name and, for whoever holds `pos.sold_out`,
+**Hay de nuevo** (1 tap, the row leaves); without the permission, and in the manager's browser, it
+is text only. A server that does not send the dishes of an alert yet (#2294) shows no button.
+
 **The morning notice** (#1740, proposed, recommended default "agotados-de-ayer"; design
 addition). The first time a manager (whoever holds `pos.sold_out`) opens **Mesas** in a business
 day and some "por hoy" dish came back, one quiet line sits over the floor (no modal, the tables
