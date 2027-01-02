@@ -2440,7 +2440,7 @@ export const S = {
       // DECISION (proposed, recommended default, TM-2340, blind loop r174): on a tablet that is
       // not the drawer that took the payment the sheet says so at once, before any method, with
       // "Reabrir cuenta" and "Cerrar": "Se cobró en la caja de Beto. Cámbialo desde esa caja."
-      blockedSubtitle: 'Desde esta caja no se puede cambiar. Un gerente puede reabrir la cuenta.',
+      blockedSubtitle: 'Desde esta caja no se puede cambiar.',
       takenIn: (cashier: string | null) =>
         cashier === null
           ? 'Se cobró en otra caja. Cámbialo desde esa caja.'

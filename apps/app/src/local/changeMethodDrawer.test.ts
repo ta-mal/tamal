@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { drawerBlockOf, drawerDeciding } from './changeMethodDrawer';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import { drawerBlockOf, drawerDeciding, readTakenShift } from './changeMethodDrawer';
+
+describe('the shift a payment was taken in, as the tablet holds it', () => {
+  const doc = JSON.stringify({ id: 'shift-a', status: 'open', opened_by: 'staff-1' });
+
+  it('is open only while the row says open; a stale row whose doc still says open is not', async () => {
+    const db = openTestDb();
+    await migrate(db);
+    await db.query(`INSERT INTO pos_shift (id, status, doc) VALUES (?, ?, ?)`, [
+      'shift-a',
+      'open',
+      doc,
+    ]);
+    await db.query(`INSERT INTO pos_shift (id, status, doc) VALUES (?, ?, ?)`, [
+      'shift-b',
+      'stale',
+      doc,
+    ]);
+    expect((await readTakenShift(db, 'shift-a'))?.open).toBe(true);
+    expect((await readTakenShift(db, 'shift-b'))?.open).toBe(false);
+    expect(await readTakenShift(db, 'shift-none')).toBeNull();
+  });
+});
 
 /**
  * TM-2340 (proposed, recommended default, blind loop r174): the sheet decides, before any method

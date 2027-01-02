@@ -56,12 +56,14 @@ export function drawerDeciding(
 
 /** The shift `shiftId` as this tablet holds it: null when it is not held (closed or unknown). */
 export async function readTakenShift(db: LocalDb, shiftId: string): Promise<TakenShift | null> {
-  const rows = await db.query(`SELECT doc FROM pos_shift WHERE id = ?`, [shiftId]);
+  // the row's own `status`: a snapshot marks a shift it no longer lists 'stale' and leaves the
+  // status in its doc as it was (apply.ts), so the doc alone would still read open
+  const rows = await db.query(`SELECT status, doc FROM pos_shift WHERE id = ?`, [shiftId]);
   const row = rows[0];
   if (row === undefined) return null;
   const shift = JSON.parse(String(row.doc)) as Shift;
   const names = await staffNamesOf(db);
-  return { open: shift.status === 'open', openedBy: names.get(shift.opened_by) ?? null };
+  return { open: row.status === 'open', openedBy: names.get(shift.opened_by) ?? null };
 }
 
 /** `readTakenShift`, read again on each sync and write; undefined while reading. */
