@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocalCatalog, useVoidInfo } from '../../../local/orderStore';
 import { soldOutSentDishes } from '../../../local/soldOutSent';
 import { useLocalFloor, useSyncState } from '../../../local/store';
@@ -7,6 +7,7 @@ import { formatCentavos, S } from '../../../strings';
 import type { OrderTarget } from '../useOrderActions';
 import { usePosContext } from '../PosContext';
 import { filterAreas, openOrdersOf, openTablesOldestFirst, summarize } from './floor';
+import { keepArea, keptArea } from './areaKept';
 import { ClosedChecks } from './ClosedChecks';
 import { ElsewhereSection } from './ElsewhereSection';
 import { FloorModes, type FloorMode } from './FloorModes';
@@ -32,6 +33,7 @@ import '../floorPhone.css';
 import '../floorFit.css';
 import '../floorMove.css';
 import '../floorLetra.css';
+import '../floorAreas.css';
 
 /** #1242: who chose "Todas" (true) or "Mis mesas" (false), kept while the app stays open. */
 const CHOSEN = new Map<string, FloorMode>();
@@ -108,11 +110,18 @@ function FloorBody({
 }) {
   const now = useNow();
   const { catalog } = useLocalCatalog();
-  const [areaId, setAreaId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const idBase = useId();
   const pos = usePosContext();
   const staffId = pos?.staffId ?? null;
+  // TM-2253: the area chip lasts while the same person stays signed in (the floor is mounted
+  // again after every order); a new sign-in or another person starts on every area.
+  const sessionId = pos?.pinSession?.id ?? null;
+  const [areaId, setAreaIdState] = useState<string | null>(() => keptArea(staffId, sessionId));
+  const setAreaId = (next: string | null) => {
+    keepArea(staffId, sessionId, next);
+    setAreaIdState(next);
+  };
   const allTables = useMemo(() => floor.areas.flatMap((each) => each.tables), [floor.areas]);
   // #1242: "Mis mesas" is the view of whoever holds a table; a cashier or a manager with none
   // sees them all. The person's own choice wins, and is kept while the app stays open (the floor
@@ -183,6 +192,15 @@ function FloorBody({
   const mineIds = useMemo(() => new Set(mine.map((each) => each.table.id)), [mine]);
   // An area archived while it was chosen: back to every area.
   const chosenArea = floor.areas.some(({ area }) => area.id === areaId) ? areaId : null;
+  // Where the areas are one row that scrolls sideways (a short phone), the chosen chip is brought
+  // into view, so the kept area is never hidden behind the swipe.
+  const areasRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (chosenArea === null) return;
+    areasRef.current
+      ?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [chosenArea]);
   const summary = useMemo(() => summarize(floor), [floor]);
   // #1535: under "Mis mesas" the line counts only her tables and what her orders still owe.
   const shown = useMemo(
@@ -295,7 +313,7 @@ function FloorBody({
           openCount={openCount}
           onChoose={choose}
         />
-        <div className="pos-floor-areas" role="group" aria-label={S.pos.floor.areas}>
+        <div ref={areasRef} className="pos-floor-areas" role="group" aria-label={S.pos.floor.areas}>
           <button
             type="button"
             className="pos-chip"
