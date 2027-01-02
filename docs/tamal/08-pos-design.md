@@ -424,7 +424,8 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   seat moves it at once: 2 taps with the line's, no PIN, no Cambiar before Enviar, and nothing
   for the kitchen after it (no re-send, no void, the corte unchanged). The aviso says
   "Horchata pasó al asiento 3.". In a split by dish or by seat the dish goes to its new seat's
-  check (by seat with no cobro yet, the split follows the seats). A dish on a check with a cobro
+  check; the split stays as it was (a seat with no check in a split by seat is refused: split
+  again with "Por asiento"). A dish on a check with a cobro
   shows "Cobrado: se queda en su asiento" instead of the chips, and a seat whose check has a
   cobro is dimmed; a tap there says why. A move another tablet made before it saw the cobro is
   kept by the server but never changes the paid check (contract §5.3 rule 5).

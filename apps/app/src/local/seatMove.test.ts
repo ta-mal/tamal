@@ -97,24 +97,31 @@ describe('moving a dish to another seat (TM-2295)', () => {
     expect(refusal(() => moveSeat(order, 'gone', 2, ana(10)))).toBe('seat_move_line_gone');
   });
 
-  it('in a split by seat with no payment the split follows the seats', () => {
+  it("in a split by seat the dish goes to its new seat's check, the split as it was", () => {
     const split = splitBySeat(table(), ana(10));
     expect(dues(split)).toEqual([6500 + 3000, 2500]);
     const moved = moveSeat(split, agua(split)?.id ?? '', 2, ana(11));
     expect(moved.split_mode).toBe('by_seat');
+    expect(moved.checks.map((c) => [c.id, c.seq])).toEqual(split.checks.map((c) => [c.id, c.seq]));
+    expect(moved.changed_at?.split).toBe(split.changed_at?.split);
     expect(dues(moved)).toEqual([6500, 2500 + 3000]);
     expect(totalsMatch(moved)).toBe(true);
-    // To a seat nobody had: a third check.
-    const third = moveSeat(split, agua(split)?.id ?? '', 3, ana(12));
-    expect(dues(third)).toEqual([6500, 2500, 3000]);
+    // Only the moved dish changed its check (skeptic round 1: a move never splits again).
+    const others = (o: typeof split) =>
+      (o.lines ?? []).filter((l) => l.name !== 'Agua de horchata').map((l) => l.check_id);
+    expect(others(moved)).toEqual(others(split));
   });
 
-  it('in a split by seat, a dish moved off the last other seat leaves one check', () => {
+  it('in a split by seat a seat with no check is refused, with or without a payment', () => {
     const split = splitBySeat(table(), ana(10));
+    expect(refusal(() => moveSeat(split, agua(split)?.id ?? '', 3, ana(11)))).toBe(
+      'seat_move_no_check',
+    );
+    // A dish moved off the last other seat leaves that seat's check as it was, owing nothing.
     const taco = split.lines?.find((l) => l.name === 'Taco al pastor');
-    const moved = moveSeat(split, taco?.id ?? '', 1, ana(11));
-    expect(moved.split_mode).toBe('none');
-    expect(moved.checks.filter((c) => c.in_split !== false)).toHaveLength(1);
+    const moved = moveSeat(split, taco?.id ?? '', 1, ana(12));
+    expect(moved.split_mode).toBe('by_seat');
+    expect(dues(moved)).toEqual([6500 + 3000 + 2500, 0]);
   });
 
   it('refuses a dish on a check with a cobro, and a seat whose check has one', () => {

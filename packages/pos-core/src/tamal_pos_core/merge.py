@@ -512,20 +512,20 @@ def _join(old: Order, new: Order) -> Order:
     amounts computed."""
     events: list[OrderEvent] = _union(old.events, new.events, _keep_first)
     events.sort(key=lambda e: (e.at, e.id))
-    payments = _union(old.payments, new.payments, _merge_payment)
-    payments.sort(key=lambda p: (p.created_at, p.id))
-    split = _last_written(old, new, lambda order: order.changed_at.split, _split_of)
     lines = _union(old.lines, new.lines, _merge_line)
     # TM-2295: a seat move the paying version never saw is not applied to its check.
-    lines = with_paid_seats(lines, paid_seats_kept(old, new, split.split_mode, payments))
+    lines = with_paid_seats(lines, paid_seats_kept(old, new))
     lines.sort(key=lambda line: (line.created_at, line.id))
     # TM-2184: a carried discount follows a later change of the line it replaces.
     lines = with_discounts_followed(lines)
     # Of the lines that replaced one another, one counts; a copy as born (#1445).
     lines = with_superseded(lines, births(events, old.id))
+    payments = _union(old.payments, new.payments, _merge_payment)
+    payments.sort(key=lambda p: (p.created_at, p.id))
     merged_into = _merged_into(old, new)
 
     values, clocks = _merge_facts(old, new, _ORDER_FACTS)
+    split = _last_written(old, new, lambda order: order.changed_at.split, _split_of)
     return compute_order(
         old.model_copy(  # what is not named here is fixed at creation
             update={
@@ -723,7 +723,7 @@ def merge_order(
     ):
         flags.add(SyncFlag.totals_mismatch)
     # TM-2295: a seat move across a cobro the other tablet took is stored, not applied (`STICKY`).
-    if stored is not None and paid_seats_kept(stored, pushed, merged.split_mode, merged.payments):
+    if stored is not None and paid_seats_kept(stored, pushed):
         flags.add(SyncFlag.totals_mismatch)
     if past_cap := [*payments_pass_cap(merged), *lines_pass_cap(merged)]:
         # #972, #975: the payments or the lines together pass the cap. The order is stored with

@@ -199,20 +199,82 @@ def test_a_cobro_taken_after_the_move_was_seen_keeps_the_move() -> None:
         assert p.SyncFlag.totals_mismatch not in flags
 
 
-def test_a_reversed_cobro_lets_the_late_move_stand() -> None:
+def _reversed(paid: p.Order, t: float) -> p.Order:
+    """The paying tablet reverses its cobro at second `t` (the reversal travels on its own)."""
+    reversal = p.PaymentReversal(
+        at=at(t), by=paid.payments[0].created_by, reason_code="wrong_method"
+    )
+    first = paid.payments[0].model_copy(update={"reversal": reversal})
+    return priced(paid.model_copy(update={"payments": [first, *paid.payments[1:]]}))
+
+
+def test_a_late_move_across_a_cobro_reversed_later_ends_the_same_in_every_order() -> None:
+    """Skeptic round 1: whether a payment was seen is what a version holds, reversed or not, so
+    the reversal reaching the server before or after the move changes nothing. The move made
+    without seeing the cobro is not applied; the tablet that sees the reversal moves it again."""
     base = _split_by_seat()
     paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
-    reversal = p.PaymentReversal(
-        at=at(55), by=paid.payments[0].created_by, reason_code="wrong_method"
-    )
-    undone = paid.model_copy(
-        update={"payments": [paid.payments[0].model_copy(update={"reversal": reversal})]}
-    )
     moved = _moved(base, 2, 60, check_n=2)
-    for docs in ((priced(undone), moved), (moved, priced(undone))):
+    undone = _reversed(paid, 70)
+    ends = []
+    for docs in permutations([paid, moved, undone]):
+        merged, _ = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
+        assert p.SyncFlag.totals_mismatch in merged.flags
+        ends.append(_dump(merged))
+        # The moving tablet pushes its old copy again: nothing flips.
+        again, _ = _merge(merged, moved)
+        assert _dump(again) == _dump(merged)
+    assert all(end == ends[0] for end in ends)
+
+
+def test_a_move_made_after_the_reversal_was_seen_stands() -> None:
+    base = _split_by_seat()
+    paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
+    undone = _reversed(paid, 55)
+    # The tablet pulled the reversed cobro, then moved the beer (the check owes again).
+    moved = _moved(undone, 2, 60, check_n=2)
+    for docs in permutations([paid, undone, moved]):
         merged, flags = _end(docs)
         assert (_beer(merged).seat, _beer(merged).check_id) == (2, uid(1, 2))
         assert p.SyncFlag.totals_mismatch not in flags
+
+
+def test_a_late_move_sent_with_an_old_seat_clock_and_a_later_check_clock_is_not_applied() -> None:
+    """Security round 1: a version that never saw the cobro moves the dish off the paid check
+    with no seat clock but a later check clock. Its move is the later; it is not applied."""
+    base = _moved(_split_by_seat(), 1, 5)  # the beer was put on seat 1 at second 5
+    paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
+    moved = _moved(base, 2, 60, check_n=2)
+    beer = _beer(moved)
+    old_seat_clock = beer.model_copy(
+        update={"changed_at": beer.changed_at.model_copy(update={"seat": at(3)})}
+    )
+    moved = priced(
+        moved.model_copy(
+            update={"lines": [old_seat_clock if x.id == BEER else x for x in moved.lines]}
+        )
+    )
+    ends = []
+    for docs in ((paid, moved), (moved, paid)):
+        merged, flags = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
+        assert p.SyncFlag.totals_mismatch in flags
+        ends.append(_dump(merged))
+    assert ends[0] == ends[1]
+
+
+def test_a_dish_seated_onto_a_charged_check_by_the_tablet_that_charged_it_is_flagged() -> None:
+    """Security round 1: a tablet holding the cobro breaks its own rule and moves the beer onto
+    the charged check 2 of a split by seat. Both versions hold the payment, so the later move
+    stands, and the check that owes again is flagged for a person (`sync_conflict`)."""
+    base = _split_by_seat()
+    paid = _paid(base, 1, base.checks[1].totals.total, check_n=2, t=50)
+    moved = _moved(paid, 2, 60, check_n=2)
+    for docs in ((paid, moved), (moved, paid)):
+        merged, flags = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (2, uid(1, 2))
+        assert p.SyncFlag.sync_conflict in flags
 
 
 def test_in_a_split_by_dish_a_late_seat_label_on_a_charged_check_is_not_applied() -> None:

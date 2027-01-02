@@ -8,20 +8,25 @@ line's `check` fact, same instant).
 
 A cobro is never rewritten, and the server never refuses a sale that happened. A tablet refuses a
 move while a payment stands on the dish's check or on its new seat's check; a tablet that had not
-seen the payment (offline, or the two crossed) may still push one. Then, in a split by dish or by
-seat (the only splits where a seat or its check decides who pays), when the two versions of the
-line disagree on the seat, and a payment that stands on a check the line is on in either version
-is held by one version and not the other, the version that holds the payment keeps the line's
-seat and its check, with their clocks. The other side's move is not applied; the order is stored
-and flagged `totals_mismatch` (sticky: the moving tablet's amounts are not the server's).
+seen the payment (offline, or the two crossed) may still push one. Then, when either version is
+split by dish or by seat (the only splits where a seat or its check decides who pays), the two
+versions of the line disagree on the seat, and a payment taken on a check the line is on in
+either version is held by one version and not the other, the version that holds the payment
+keeps the line's seat and its check, with their clocks. The other side's move is not applied; the
+order is stored and flagged `totals_mismatch` (sticky: the moving tablet's amounts are not the
+server's).
 
 It reads only what the two versions hold, so any order of arrival ends the same: the payment and
 the old seat travel together in the paying tablet's copy, whichever reaches the server first. A
+payment counts as held whether or not it was reversed since, because a reversal reaches the
+server on its own (skeptic round 1: reading "stands" made the end depend on when it arrived); a
+tablet that sees the reversal may move the dish again, and that move holds the payment too. A
 tablet that saw the move before it charged holds the moved seat with its payment, so its cobro
-keeps the move. A reversed payment stands on nothing. When both versions hold the payment (the
-mover saw it and broke the tablet's rule) or neither does, the later clock wins as for any fact.
+keeps the move. When both versions hold the payment or neither does, the later clock wins as for
+any fact.
 """
 
+import datetime as dt
 import json
 from collections.abc import Sequence
 from uuid import UUID
@@ -41,17 +46,19 @@ def _checks_of(line: OrderLine, side: Order, split_mode: SplitMode) -> set[UUID]
     return checks
 
 
-def _standing_on(checks: set[UUID], payments: Sequence[Payment]) -> set[UUID]:
-    """The ids of the payments that stand (not reversed, as merged) on any of `checks`."""
-    return {x.id for x in payments if x.reversal is None and x.check_id in checks}
+def _payments_on(checks: set[UUID], payments: Sequence[Payment]) -> set[UUID]:
+    """The ids of the payments taken on any of `checks`, reversed or not: whether a version has
+    seen a cobro is what it holds, never whether a reversal (which travels on its own) reached it
+    yet (skeptic round 1)."""
+    return {x.id for x in payments if x.check_id in checks}
 
 
 def _kept_side(
-    old: OrderLine, new: OrderLine, held: tuple[set[UUID], set[UUID]], standing: set[UUID]
+    old: OrderLine, new: OrderLine, held: tuple[set[UUID], set[UUID]], taken: set[UUID]
 ) -> OrderLine | None:
     """The version of the line whose payment the other never saw, or None."""
-    old_only = (standing & held[0]) - held[1]
-    new_only = (standing & held[1]) - held[0]
+    old_only = (taken & held[0]) - held[1]
+    new_only = (taken & held[1]) - held[0]
     if old_only and not new_only:
         return old
     if new_only and not old_only:
@@ -63,33 +70,41 @@ def _seat_text(line: OrderLine) -> str:
     return json.dumps({"seat": line.seat}, sort_keys=True)
 
 
+def _moved_at(line: OrderLine) -> dt.datetime | None:
+    """When the version last moved the dish: its seat's or its check's clock, the later (a move
+    writes both at one instant; a version that sends an old seat clock with a later check clock
+    still moved it, security round 1)."""
+    clocks = [x for x in (line.changed_at.seat, line.changed_at.check) if x is not None]
+    return max(clocks) if clocks else None
+
+
 def _moved_last(old: OrderLine, new: OrderLine) -> OrderLine:
-    """The version whose seat the later clock picks (`merge._last_written`: no clock is older than
-    any; equal clocks, the value that sorts last as text)."""
-    a, b = old.changed_at.seat, new.changed_at.seat
+    """The version the later move clock picks (as `merge._last_written`: no clock is older than
+    any; equal clocks, the seat that sorts last as text)."""
+    a, b = _moved_at(old), _moved_at(new)
     if a != b:
         return new if b is not None and (a is None or b > a) else old
     return new if _seat_text(new) > _seat_text(old) else old
 
 
-def paid_seats_kept(
-    old: Order, new: Order, split_mode: SplitMode, payments: Sequence[Payment]
-) -> dict[UUID, OrderLine]:
+def paid_seats_kept(old: Order, new: Order) -> dict[UUID, OrderLine]:
     """The lines whose seat move the merge must not apply, each with the version that keeps its
-    seat and check: the one that holds a payment standing on the line's checks which the other
-    version does not, when the other's seat is the one the later clock would pick. `split_mode`
-    and `payments` are the merged order's. Empty when no seat moved across a payment."""
-    if split_mode not in _SPLITS:
+    seat and check: the one that holds a payment (reversed or not) on the line's checks which the
+    other version does not, when the other's move is the later. Only when either version is split
+    by dish or by seat (each version's checks read with its own split). Empty when no seat moved
+    across a payment."""
+    if old.split_mode not in _SPLITS and new.split_mode not in _SPLITS:
         return {}
     held = ({x.id for x in old.payments}, {x.id for x in new.payments})
+    payments = list({x.id: x for x in (*old.payments, *new.payments)}.values())
     theirs = {line.id: line for line in new.lines}
     kept: dict[UUID, OrderLine] = {}
     for mine in old.lines:
         other = theirs.get(mine.id)
         if other is None or mine.seat == other.seat:
             continue
-        checks = _checks_of(mine, old, split_mode) | _checks_of(other, new, split_mode)
-        side = _kept_side(mine, other, held, _standing_on(checks, payments))
+        checks = _checks_of(mine, old, old.split_mode) | _checks_of(other, new, new.split_mode)
+        side = _kept_side(mine, other, held, _payments_on(checks, payments))
         if side is not None and _moved_last(mine, other) is not side:
             kept[mine.id] = side
     return kept

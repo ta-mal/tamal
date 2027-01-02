@@ -2737,23 +2737,25 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    A fourth exception (TM-2295, blind loop r159, proposed, recommended default) **a dish moved to
    another seat**, sent or not: the device writes the line's `seat` with a new `changed_at.seat`
    (no PIN, no new line, nothing for the kitchen: not `sent_at`, the round, `void` nor any
-   amount). With no split or an equal one that is all. In a split by dish the dish also goes on
-   the check that holds the new seat's dishes, when one check does (`check_id` = it,
-   `share_check_ids` emptied, `changed_at.check` = the same instant as `changed_at.seat`); in a
-   split by seat with no payment at all the device splits by seat again after the move (or back
-   to one check with fewer than two seats), and once any payment exists it moves the dish to the
-   new seat's check as in a split by dish, refused when the new seat has none. Refused on the
-   device when a payment stands on the dish's `check_id`, on any of its `share_check_ids` (in a
-   split by seat a dish with no seat and no share is on every check of the split) or on the new
-   seat's check (the tablet's `seatMove.ts`). The server merges the seat as any changeable fact
-   and never refuses one, with one rule of its own (`tamal_pos_core.seat_moves`): in a split by
-   dish or by seat, when the stored and the pushed line differ in `seat` and exactly one of them
-   holds a payment that stands (not reversed, as merged) on the dish's checks as that version
-   places it, and the later `changed_at.seat` would take the other version, the paying version's
-   `seat`, `check_id`, `share_check_ids` and both clocks are kept: a late move made on a tablet
-   that had not seen the cobro is stored (the push is answered) but not applied, and the order
-   is flagged `totals_mismatch`. Any order of arrival ends the same. A cobro taken after the
-   move was seen keeps the move; a reversed cobro lets it stand.
+   amount). With no split or an equal one that is all. In a split by dish or by seat the dish
+   also goes on the check that holds the new seat's dishes, when one check does (`check_id` = it,
+   `share_check_ids` emptied, `changed_at.check` = the same instant as `changed_at.seat`, a clock
+   past both old clocks); in a split by seat a seat no check holds is refused. A move never
+   splits again, renumbers checks nor touches `changed_at.split`. Refused on the device when a
+   payment stands on the dish's `check_id`, on any of its `share_check_ids` (in a split by seat a
+   dish with no seat and no share is on every check of the split) or on the new seat's check
+   (the tablet's `seatMove.ts`). The server merges the seat as any changeable fact and never
+   refuses one, with one rule of its own (`tamal_pos_core.seat_moves`): when either version is
+   split by dish or by seat, the stored and the pushed line differ in `seat`, exactly one of them
+   holds a payment (reversed or not: a reversal travels on its own) taken on the dish's checks
+   as either version places it, and the later move (the later of `changed_at.seat` and
+   `changed_at.check`) is the other version's, the paying version's `seat`, `check_id`,
+   `share_check_ids` and both clocks are kept: a late move made on a tablet that had not seen
+   the cobro is stored (the push is answered) but not applied, and the order is flagged
+   `totals_mismatch`. Any order of arrival ends the same. A cobro taken after the move was seen
+   keeps the move; after a reversal the waiter moves the dish again. In a split by seat, a dish
+   whose `changed_at.seat` is later than a payment standing on a check it is now on, while that
+   check owes, is flagged `sync_conflict` as in a split by dish (`active_check.moved_onto_paid`).
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the

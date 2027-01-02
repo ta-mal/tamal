@@ -9555,7 +9555,7 @@
                 "type": "null"
               }
             ],
-            "description": "The guest's seat at the table (1 up); null: no seat, the dish is the table's. Since TM-2295 (proposed) it can change, sent or not, with its own clock `changed_at.seat`: the later move wins. It charges nothing by itself and never reaches the kitchen again. A move a device made without seeing a payment that stands on the dish's check (or on the check it moved to) in a split by dish or by seat is stored, never applied: the device that took the payment keeps the seat and the check, and the order is flagged `totals_mismatch` (contract section 5.1).",
+            "description": "The guest's seat at the table (1 up); null: no seat, the dish is the table's. Since TM-2295 (proposed) it can change, sent or not, with its own clock `changed_at.seat`: the later move wins. It charges nothing by itself and never reaches the kitchen again. A move a device made without seeing a payment (reversed or not) taken on the dish's check (or on the check it moved to) in a split by dish or by seat is stored, never applied: the device that took the payment keeps the seat and the check, and the order is flagged `totals_mismatch` (contract section 5.3 rule 5).",
             "title": "Seat"
           },
           "sent_at": {

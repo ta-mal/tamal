@@ -3228,7 +3228,7 @@ export const S = {
       seat_move_check_paid:
         'La cuenta de ese asiento ya tiene un cobro: no se le pueden pasar platillos. Elige un asiento sin cobro.',
       seat_move_no_check:
-        'Ese asiento no tiene cuenta y la división ya tiene cobros. Elige un asiento que ya tenga cuenta.',
+        'Ese asiento no tiene cuenta en la división por asiento. Elige un asiento que ya tenga cuenta.',
       seat_move_invalid: 'Ese asiento no existe. Elige otro.',
       seat_move_same: 'Ese platillo ya está en ese asiento.',
       seat_move_line_gone: 'Ese platillo ya no está en el pedido.',

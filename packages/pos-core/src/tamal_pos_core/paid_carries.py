@@ -21,16 +21,21 @@ def on_paid_checks(order: Order, held: Order | None) -> set[UUID]:
     (`foldCopies.ts` `racedTakeOffs`).
 
     #1618 (proposed): a dish some checks share (`share_check_ids`, as held or as pushed) is on
-    each of them, so a payment on any of those checks holds it."""
+    each of them, so a payment on any of those checks holds it.
+
+    TM-2295 (security round 1): a dish's seat can change, so a dish with no seat as the server held
+    it is shared too, even when this push moves it to a seat along with the carried void."""
     payments = {x.id: x for x in (*(held.payments if held is not None else ()), *order.payments)}
     was = {x.id: {x.check_id, *x.share_check_ids} for x in held.lines} if held is not None else {}
+    seatless = {x.id for x in held.lines if x.seat is None} if held is not None else set()
     modes = {order.split_mode, *((held.split_mode,) if held is not None else ())}
     found: set[UUID] = set()
     for line in order.lines:
         void = line.void
         if void is None:
             continue
-        shared = SplitMode.equal in modes or (SplitMode.by_seat in modes and line.seat is None)
+        no_seat = line.seat is None or line.id in seatless
+        shared = SplitMode.equal in modes or (SplitMode.by_seat in modes and no_seat)
         checks = {line.check_id, *line.share_check_ids, *was.get(line.id, ())}
         if any(
             (shared or x.check_id in checks)

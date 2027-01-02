@@ -1,7 +1,6 @@
 import type { Check, Order, OrderLine } from '@tamal/api-client';
 import { counts, MONEY_LIMITS } from '@tamal/money';
 import { type Actor, instantOf, PosError, saved } from './orderDocs';
-import { seatSplit, splitBySeat, unsplit } from './splitDocs';
 
 /**
  * TM-2295 (proposed, recommended default, waiter loop r159, design 08 section 5.2): a dish rung on
@@ -11,10 +10,11 @@ import { seatSplit, splitBySeat, unsplit } from './splitDocs';
  *
  * The seat is a fact of the line with its own clock (`changed_at.seat`, contract section 5.1): the
  * later move wins, so any number of tablets end the same. In a split by dish or by seat the dish
- * goes to its new seat's check with it (the line's `check` fact, same instant): in a split by seat
- * with no payment yet the split is made again by seat (or undone, with fewer than two seats
- * left); once a payment exists, to the check that holds the new seat's dishes (none: refused). In
- * a split by dish it goes to that check when there is one, else only its seat changes.
+ * goes to its new seat's check with it (the line's `check` fact, same instant): the check that
+ * holds the new seat's dishes. In a split by seat a seat with no check is refused (the waiter
+ * splits again by seat); in a split by dish only the seat changes then. A move never splits again
+ * nor renumbers checks: that would rewrite the check of dishes that never moved, across a cobro
+ * another tablet may have taken meanwhile (skeptic round 1).
  *
  * A cobro is never rewritten: refused, in words (`S.pos.errors.seat_move_*`), for a dish on a
  * check with a payment standing and for a new seat whose check has one. The server stores a move
@@ -29,8 +29,6 @@ export interface SeatMove {
   refused: SeatMoveRefusal | null;
   /** The check the dish goes to with its seat; null: it keeps its check. */
   check: string | null;
-  /** True when the split by seat is made again after the move (no cobro stands). */
-  resplit: boolean;
 }
 
 const CODES: Readonly<Record<SeatMoveRefusal, string>> = {
@@ -86,7 +84,7 @@ export function seatCheck(order: Order, seat: number, movingId: string): string 
 
 /** Whether the dish `lineId` may move to `seat`, or why not, and what moves with it. */
 export function seatMoveOf(order: Order, lineId: string, seat: number): SeatMove {
-  const no = (refused: SeatMoveRefusal): SeatMove => ({ refused, check: null, resplit: false });
+  const no = (refused: SeatMoveRefusal): SeatMove => ({ refused, check: null });
   if (order.status !== 'open') return no('closed');
   const line = (order.lines ?? []).find((x) => canonical(x.id) === canonical(lineId));
   if (line === undefined || !counts(line)) return no('line_gone');
@@ -94,19 +92,16 @@ export function seatMoveOf(order: Order, lineId: string, seat: number): SeatMove
     return no('seat_invalid');
   if (line.seat === seat) return no('same_seat');
   const split = order.split_mode === 'by_item' || order.split_mode === 'by_seat';
-  if (!split) return { refused: null, check: null, resplit: false };
+  if (!split) return { refused: null, check: null };
   const paid = paidChecks(order);
   if (checksOfLine(order, line).some((id) => paid.has(canonical(id)))) return no('line_paid');
   const home = seatCheck(order, seat, line.id);
   if (home !== null && paid.has(canonical(home))) return no('check_paid');
-  if (order.split_mode === 'by_seat') {
-    // With no payment at all (not even a reversed one, which pins its check) the split is free.
-    if ((order.payments ?? []).length === 0) return { refused: null, check: null, resplit: true };
-    if (home === null) return no('no_check');
-  }
+  if (order.split_mode === 'by_seat' && home === null) return no('no_check');
   const alone = (line.share_check_ids ?? []).length === 0;
-  const moves = home !== null && (!alone || canonical(home) !== canonical(line.check_id));
-  return { refused: null, check: moves ? home : null, resplit: false };
+  const spread = order.split_mode === 'by_seat' && line.seat == null && alone;
+  const moves = home !== null && (spread || !alone || canonical(home) !== canonical(line.check_id));
+  return { refused: null, check: moves ? home : null };
 }
 
 /** A clock 1 ms past every clock it replaces, or the device's time when that is later. */
@@ -129,10 +124,8 @@ export function moveSeat(order: Order, lineId: string, seat: number, actor: Acto
   const lines = (order.lines ?? []).map((line) => {
     if (!same(line)) return line;
     const moving = plan.check !== null;
-    const clock = clockPast(
-      [line.changed_at?.seat, ...(moving ? [line.changed_at?.check] : [])],
-      actor.now,
-    );
+    // Past the check's clock too: the server reads a move by the later of the two (`seat_moves`).
+    const clock = clockPast([line.changed_at?.seat, line.changed_at?.check], actor.now);
     return {
       ...line,
       seat,
@@ -140,8 +133,5 @@ export function moveSeat(order: Order, lineId: string, seat: number, actor: Acto
       changed_at: { ...line.changed_at, seat: clock, ...(moving ? { check: clock } : {}) },
     };
   });
-  const moved = saved(order, instantOf(actor.now), { lines });
-  if (!plan.resplit) return moved;
-  // A split by seat with no cobro follows the seats: made again, or undone with one seat left.
-  return seatSplit(moved) === null ? unsplit(moved, actor) : splitBySeat(moved, actor);
+  return saved(order, instantOf(actor.now), { lines });
 }
