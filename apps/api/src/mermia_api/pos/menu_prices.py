@@ -106,7 +106,7 @@ def load(
             group_max[group_id] = max_select
             if not is_active:
                 archived.add(option_id)
-    # TODO: #2284 fill `kinds` from the menu so a line's kind is checked (TM-2277), as the mock does.
+    # TODO: #2284 fill `kinds` from the menu so a line's kind is checked (TM-2277), like the mock.
     return MenuPrices(
         price_on=lambda item, day: prices.get((item, day)),
         open_price=frozenset(open_price),
