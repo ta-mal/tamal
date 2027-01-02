@@ -1,4 +1,4 @@
-import type { OrderLine } from '@tamal/api-client';
+import { hasPermission, type OrderLine } from '@tamal/api-client';
 import { useCallback, useState } from 'react';
 import { wholeUnits } from '../../../local/orderDocs';
 import type { VoidInfo } from '../../../local/queries';
@@ -67,9 +67,11 @@ export function VoidSheet({
       ? preset.reasonCode
       : null,
   );
-  // TM-2330: "Y marcar agotado" starts on; with no manager PIN on file it cannot be signed.
+  // TM-2330: "Y marcar agotado" starts on; with no approver on file who may mark a dish sold out
+  // (`pos.sold_out`, the server's rule) it cannot be signed, so it is not offered.
   const [markOut, setMarkOut] = useState(true);
-  const offer = offerSoldOut && authority.managers.length > 0;
+  const offer =
+    offerSoldOut && authority.managers.some((m) => hasPermission(m.permissions, 'pos.sold_out'));
   const plan = voidPlan(canVoid, offer, reason, markOut);
   const own = plan.own;
   const [prepared, setPrepared] = useState<boolean | null>(preset?.prepared ?? null);

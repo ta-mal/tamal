@@ -12,16 +12,18 @@ import { voidedSaid, voidPlan } from './voidSoldOut';
  * even of a person who may void (decision D4: a manager's PIN for every sold-out mark). Off, the
  * void is as before.
  */
-const authority = {
-  managers: [{ id: 'm1', display_name: 'Marisol', pin: { digits: 4 } }],
-  reopeners: [],
-  priceApprovers: [],
-  cashApprovers: [],
-  waitOf: () => Promise.resolve(0),
-  ask: () => Promise.reject(new Error('not used')),
-  waitOfAny: () => Promise.resolve(0),
-  askAny: () => Promise.reject(new Error('not used')),
-} as unknown as Authority;
+const authorityOf = (permissions: string[]) =>
+  ({
+    managers: [{ id: 'm1', display_name: 'Marisol', pin: { digits: 4 }, permissions }],
+    reopeners: [],
+    priceApprovers: [],
+    cashApprovers: [],
+    waitOf: () => Promise.resolve(0),
+    ask: () => Promise.reject(new Error('not used')),
+    waitOfAny: () => Promise.resolve(0),
+    askAny: () => Promise.reject(new Error('not used')),
+  }) as unknown as Authority;
+const authority = authorityOf(['pos.void', 'pos.sold_out']);
 
 const REASONS = [
   { code: 'wrong_item', label: 'Se capturó mal' },
@@ -32,11 +34,12 @@ const html = (
   canVoid: boolean,
   offerSoldOut: boolean,
   preset?: { reasonCode: string; prepared: boolean },
+  approvers: Authority = authority,
 ) =>
   renderToStaticMarkup(
     <VoidSheet
       line={{ id: 'l1', name: 'Gringa', qty: '1', menu_item_id: 'd1' } as OrderLine}
-      authority={authority}
+      authority={approvers}
       canVoid={canVoid}
       paid={false}
       reasons={REASONS}
@@ -111,6 +114,12 @@ describe('the void sheet with "Se acabó" (TM-2330)', () => {
     expect(markup).not.toContain(CHIP);
     expect(markup).toContain('data-testid="void-confirm"');
     expect(markup).not.toContain('pos-void-pad');
+  });
+
+  it('no chip when no approver on file may mark a dish sold out (the server would refuse it)', () => {
+    const markup = html(false, true, OUT, authorityOf(['pos.void']));
+    expect(markup).not.toContain(CHIP);
+    expect(markup).toContain('escriba su PIN para anular.');
   });
 
   it('another reason shows no chip', () => {

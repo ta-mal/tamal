@@ -669,8 +669,9 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   no PIN, the second answer voids and the trail names only them.
   **"Se acabó" also takes the dish off sale** (design addition, proposed, recommended default,
   waiter loop r170, TM-2330): the reason "Se acabó" shows one chip under the reasons, **"Y marcar
-  agotado"**, on by default, unless the dish is already agotado (its mark stays as it is) or is
-  the off-menu item. With it on, the one manager's PIN typed for the void also marks the dish
+  agotado"**, on by default, unless the dish is already agotado on this tablet (its mark stays as
+  it is; a mark another tablet made and this one has not pulled yet is #2334) or is the off-menu
+  item, or no approver on file may mark a dish sold out (`pos.sold_out`). With it on, the one manager's PIN typed for the void also marks the dish
   agotado "Por hoy" (5.11): one typing, two proofs, the void's and the mark's, both naming that
   manager at the same moment, each checked by the server on its own. The order says "Gringa de
   pastor anulado y agotado." and every tablet greys the dish at its next pull. A waiter: Anular,

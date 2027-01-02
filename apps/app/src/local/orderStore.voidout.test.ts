@@ -1,4 +1,4 @@
-import type { Permission, Station } from '@tamal/api-client';
+import type { Permission, PosStaff, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -25,7 +25,14 @@ const WHO = {
   folioPrefix: 'A',
   permissions: ['pos.sell', 'pos.pay'] as Permission[],
 };
-const MANAGER = VOID_MANAGER.id;
+// A manager who may void and mark a dish sold out (the roles that hold `pos.void` hold both).
+const LUPE: PosStaff = {
+  ...VOID_MANAGER,
+  id: id(302),
+  display_name: 'Lupe',
+  permissions: ['pos.sell', 'pos.void', 'pos.sold_out'],
+};
+const MANAGER = LUPE.id;
 const COCINA: Station = {
   id: id(700),
   name: 'Cocina',
@@ -51,7 +58,7 @@ async function tablet() {
   await migrate(db);
   await applySnapshot(
     db,
-    snapshotOf({ stations: [COCINA], menu_items: [dish], staff: [ANA, VOID_MANAGER] }),
+    snapshotOf({ stations: [COCINA], menu_items: [dish], staff: [ANA, VOID_MANAGER, LUPE] }),
   );
   let clock = Date.parse('2026-12-13T18:00:00Z');
   const commands = createOrderCommands(
@@ -153,6 +160,38 @@ describe('a void with "Se acabó" that also marks the dish agotado (TM-2330)', (
     expect(marked).toBe(true);
     expect(await markOf(db, TACO.id)).toBeUndefined();
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('an approver without pos.sold_out voids but signs no mark the server would refuse', async () => {
+    const { db, commands, order, lineId } = await tablet();
+    const keys = proofKey();
+    const { order: after, marked } = await commands.voidDishSoldOut(order.id, lineId, {
+      ...OUT,
+      authorizer: { staffId: VOID_MANAGER.id, keys },
+    });
+    expect(marked).toBe(false);
+    expect(after.lines?.[0]?.void?.authorized_by).toBe(VOID_MANAGER.id);
+    expect(await markOf(db, TACO.id)).toBeUndefined();
+    expect(await shownAvailable(db, TACO.id)).toBe(true);
+    expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('a "Por hoy" mark that already ended counts as for sale: the dish is marked again', async () => {
+    const { db, commands, order, lineId } = await tablet();
+    const ended = { since: '2026-12-12T18:00:00Z', ends_at: '2026-12-13T11:00:00Z', by: MANAGER };
+    await db.batch([
+      {
+        sql: `UPDATE menu_item SET doc = json_set(doc, '$.is_available', json('false'),
+                '$.sold_out', json(?)) WHERE id = ?`,
+        params: [JSON.stringify(ended), TACO.id],
+      },
+    ]);
+    const { marked } = await commands.voidDishSoldOut(order.id, lineId, {
+      ...OUT,
+      authorizer: { staffId: MANAGER, keys: proofKey() },
+    });
+    expect(marked).toBe(true);
+    expect(await markOf(db, TACO.id)).toMatchObject({ is_available: 0, authorized_by: MANAGER });
   });
 
   it("asks a manager PIN every time (D4): with nobody's PIN it marks nothing and voids nothing", async () => {

@@ -2007,8 +2007,9 @@ export function createOrderCommands(
     markOut: boolean,
   ): Promise<{ order: Order; marked: boolean }> {
     const { staffId, keys } = authorizer;
-    const markKeys = markOut ? keyForMark(keys) : null;
+    let markKeys: PinKeys | null = null;
     try {
+      markKeys = markOut ? keyForMark(keys) : null;
       let voidAt = 0;
       const done = await onOrder(orderId, async (order, actor, db) => {
         await requireMayVoid(db, staffId);
