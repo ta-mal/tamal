@@ -146,30 +146,42 @@ export function tipsOwedByWaiter(
  * `paidBy` says it pays; a tip of a payment held here (`tips`) and not in the money is outside.
  * What a payout paid beyond the tips it pays is outside when it names a payment not held here
  * (another shift's, unpriced), else it paid no tip (the wrong waiter, held, a second payout, or
- * more than its tips). In whole centavos; the caller caps. The server's `_payout_split`.
+ * more than its tips). A payout's amount goes to the tips of this money first, then to the
+ * outside ones, so what it puts outside or unmatched never passes what it paid (skeptic review
+ * round 3). In whole centavos, each stopped at the money cap. The server's `_payout_split`.
  */
 export function payoutSplit(
   payouts: readonly CashMovement[],
   inMoney: ReadonlySet<string>,
   tips: ReadonlyMap<string, bigint>,
   paidBy: ReadonlyMap<string, string>,
-): { outside: bigint; unmatched: bigint } {
+): { outside: Centavos; unmatched: Centavos } {
   let outside = 0n;
   let unmatched = 0n;
+  const least = (a: bigint, b: bigint): bigint => (a < b ? a : b);
   for (const m of payouts) {
     const mine = [...new Set(m.covers_payment_ids ?? [])].filter((i) => paidBy.get(i) === m.id);
-    let priced = 0n;
+    let pricedIn = 0n;
+    let pricedOut = 0n;
     for (const i of mine) {
       const tip = tips.get(i);
       if (tip === undefined) continue;
-      priced += tip;
-      if (!inMoney.has(i)) outside += tip;
+      if (inMoney.has(i)) pricedIn += tip;
+      else pricedOut += tip;
     }
-    const rest = BigInt(m.amount) - priced;
+    const amount = BigInt(m.amount);
+    const inside = least(amount, pricedIn);
+    const away = least(amount - inside, pricedOut);
+    const rest = amount - inside - away;
+    outside += away;
     if (rest > 0n && mine.some((i) => !tips.has(i))) outside += rest;
     else if (rest > 0n) unmatched += rest;
   }
-  return { outside, unmatched };
+  const cap = BigInt(Number.MAX_SAFE_INTEGER);
+  return {
+    outside: Number(least(outside, cap)) as Centavos,
+    unmatched: Number(least(unmatched, cap)) as Centavos,
+  };
 }
 
 /**

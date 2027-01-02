@@ -668,13 +668,18 @@ def _payout_split(
     the money is outside. What a payout paid beyond the tips it pays is outside when it names a
     payment the caller does not hold (another shift's, unpriced), else it paid no tip: a payout
     to the wrong waiter, one held as not a cashier's, the second of two, or more than its tips.
-    In centavos, each stopped at the money cap. The app's `payoutSplit`."""
+    A payout's amount goes to the tips of this money it pays first, then to the outside ones, so
+    what it puts outside or unmatched never passes what it paid (skeptic review round 3); what a
+    short payout left unpaid of this money's tips stays in "Otras" (the server flags the short
+    payout when it arrives). In centavos, each stopped at the money cap. The app's
+    `payoutSplit`."""
     outside = unmatched = 0
     for m in payouts:
         mine = [i for i in dict.fromkeys(m.covers_payment_ids or ()) if paid_by.get(i) == m.id]
-        priced = sum(tips[i] for i in mine if i in tips)
-        outside += sum(tips[i] for i in mine if i in tips and i not in in_money)
-        rest = m.amount - priced
+        inside = min(m.amount, sum(tips[i] for i in mine if i in tips and i in in_money))
+        away = min(m.amount - inside, sum(tips[i] for i in mine if i in tips and i not in in_money))
+        rest = m.amount - inside - away
+        outside += away
         if rest > 0 and any(i not in tips for i in mine):
             outside += rest
         elif rest > 0:

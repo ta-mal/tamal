@@ -171,6 +171,19 @@ def test_a_tip_paid_then_reversed_before_the_close_is_outside() -> None:
     assert _adds_up_with_outside(report)
 
 
+def test_a_short_payout_puts_outside_no_more_than_it_paid() -> None:
+    """Skeptic review round 3: a $5.00 payout of the $25.50 tip reversed before the close puts
+    $5.00 outside, never the whole tip: Fuera de este corte is what the drawer paid."""
+    orders = _r160()
+    card = orders[0].payments[0]
+    short = _payout(1, WAITER, 500, [card.id])
+    gone = card.model_copy(update={"reversal": reversal(70)})
+    report = _corte([edit(orders[0], 70, payments=[gone]), orders[1]], [short])
+    assert (report.tips, report.tips_paid_to_waiters) == (1700, 500)
+    assert (report.tips_paid_outside, report.tips_paid_unmatched) == (500, 0)
+    assert _adds_up_with_both(report)
+
+
 def _adds_up_with_both(report: p.ShiftReport) -> bool:
     off = report.tips_paid_outside + report.tips_paid_unmatched
     paid, owed, kept = (

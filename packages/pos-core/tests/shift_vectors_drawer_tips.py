@@ -34,6 +34,7 @@ COLLECTS = frozenset(
         "drawer_tips_not_cash",
         "drawer_tips_payout_corrected",
         "drawer_tips_payouts_unmatched",
+        "drawer_tips_short_payout_reversed",
     }
 )
 
@@ -159,7 +160,20 @@ def drawer_tips() -> list[tuple[Any, ...]]:
             "outside this corte.",
             S1, [open_shift, other], orders, _unmatched_payouts(orders), [],
         ),
+        (
+            "drawer_tips_short_payout_reversed",
+            "TM-2298 (skeptic review round 3): a 5.00 payout of Pedro's 57.90 drawer tip, which "
+            "is then refunded before the close, puts 5.00 outside this corte, never the whole tip.",
+            S1, [open_shift, other], *_short_then_reversed(orders), [],
+        ),
     ]  # fmt: skip
+
+
+def _short_then_reversed(orders: list[p.Order]) -> tuple[list[p.Order], list[p.CashMovement]]:
+    pay = orders[0].payments[0]
+    gone = pay.model_copy(update={"reversal": reversal(70)})
+    short = _payout(1, WAITER, 500, [pay.id])
+    return [edit(orders[0], 70, payments=[gone]), *orders[1:]], [short]
 
 
 def _unmatched_payouts(orders: list[p.Order]) -> list[p.CashMovement]:

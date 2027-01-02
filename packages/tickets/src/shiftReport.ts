@@ -166,9 +166,17 @@ function waiterTipBlocks(report: ShiftReport): TicketBlock[] {
       text(`     ${paper.shift.tipsPaidUnmatchedNote}`),
     );
   }
-  // whole centavos, each bounded by the money cap: no rounding
-  const rest =
-    Number(report.tips) - Number(kept ?? 0) - Number(paid) - Number(owed) + outside + unmatched;
+  // whole centavos in BigInt (each line is within the money cap, their sum need not be), the
+  // rest then held within the cap so a corte near it still prints (skeptic review round 3)
+  const sum =
+    BigInt(report.tips) -
+    BigInt(kept ?? 0) -
+    BigInt(paid) -
+    BigInt(owed) +
+    BigInt(outside) +
+    BigInt(unmatched);
+  const cap = BigInt(Number.MAX_SAFE_INTEGER);
+  const rest = Number(sum > cap ? cap : sum < -cap ? -cap : sum);
   if (kept !== undefined && rest !== 0) {
     blocks.push(
       row(`   ${paper.shift.tipsOther}`, formatCentavos(centavos(rest))),

@@ -310,8 +310,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     tips_owed_by_waiter_omitted: owed.omitted,
     // TM-2298 (proposed): the cash tips waiters took at the table and keep (the hand-ins')
     tips_kept_by_waiters: cappedSum(payments.filter(atTable).map((p) => p.tip ?? ZERO)),
-    tips_paid_outside: cappedSum([Number(split.outside) as Centavos]),
-    tips_paid_unmatched: cappedSum([Number(split.unmatched) as Centavos]),
+    tips_paid_outside: split.outside,
+    tips_paid_unmatched: split.unmatched,
     tips_paid_reversed: cappedSum(unearned.map((r) => r.tip)),
     tips_paid_reversed_items: unearnedKept,
     tips_paid_reversed_omitted: unearned.length - unearnedKept.length,

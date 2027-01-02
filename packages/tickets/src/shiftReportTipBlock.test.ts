@@ -118,6 +118,21 @@ describe('the tip block adds up (TM-2298)', () => {
     expect(underTotal(lines)).toBe(Number(found.expected.tips));
   });
 
+  it('a corte near the money cap still prints its tip block (skeptic review round 3)', () => {
+    const most = centavos(Number.MAX_SAFE_INTEGER);
+    const text = printed({
+      tips: most,
+      tips_kept_by_waiters: centavos(1),
+      tips_paid_to_waiters: centavos(0),
+      tips_owed_to_waiters: centavos(0),
+      tips_paid_outside: most,
+      tips_paid_unmatched: most,
+    });
+    const lines = block(text).join('\n');
+    expect(lines).toContain('Pagadas sin propina');
+    expect(lines).toMatch(/Otras\n\s+\$90,071,992,547,409\.91$/m);
+  });
+
   it('a long, a second and a held payout are "Pagadas sin propina" (skeptic review round 2)', () => {
     const found = vectors.cases.find((c) => c.name === 'drawer_tips_payouts_unmatched');
     if (found === undefined) throw new Error('No vector drawer_tips_payouts_unmatched');
