@@ -2424,6 +2424,9 @@ export const S = {
         change: 'Cambiar personas',
         done: 'Listo',
       },
+      // DECISION (proposed, recommended default, waiter loop r157, TM-2287): "+" opens a small
+      // number pad "¿Cuántos?" (1 to 99): a party of 14 is "+", 1, 4, OK.
+      guestPad: { title: '¿Cuántos?', ok: 'OK', erase: 'Borrar' },
       guestsChip: (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`,
       // DECISION (proposed, recommended default, #1246, D5): an order with no table takes an
       // optional name (up to 40 characters, free text), never required. Text: "Nombre

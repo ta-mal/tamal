@@ -105,13 +105,14 @@
   .pos-guest-ask {
     display: none;
   }
-  /* Both labels are 50 px wide: "Mesa", four seats and "+" (the strip with nobody counted) still
-     fit on one line of the 340 px ticket beside the seats' label, so the strip keeps its height. */
+  /* Both labels are 64 px wide (TM-2287: "Personas" is 62 px and was clipped by chip 1 at 50): "Mesa", four
+     seats and "+" (the strip with nobody counted) still fit on one line of the 340 px ticket
+     beside the seats' label, so the strip keeps its height. */
   .pos-guest-ask-short,
   .pos-seat-ask {
     display: block;
     flex: none;
-    width: 50px;
+    width: 64px;
     color: var(--muted-foreground);
     font-size: 12px;
     font-weight: 600;
