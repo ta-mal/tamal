@@ -158,4 +158,18 @@ describe('"Pasar a…" on a grouped row (#1811 with #1924)', () => {
     expect(html).toContain('aria-label="Pasar 1 Pastor a Barra"');
     expect(html).not.toContain('Pasar 2 Pastor');
   });
+
+  // TM-2335: the visible button, only while the dish can move.
+  it('shows a visible "Pasar a…" button on a dish that can move, named with the dish', () => {
+    const html = render([line('a')], no, no);
+    expect(count(html, 'data-testid="cocina-pass"')).toBe(1);
+    expect(html).toContain('aria-label="Pasar a…: 1 Pastor"');
+    expect(html).toContain('data-passable="true"');
+  });
+
+  it('shows no "Pasar a…" button on a done dish, a combo or a cancelled dish', () => {
+    expect(render([line('a')], () => true, no)).not.toContain('cocina-pass');
+    expect(render([line('a', { movable: false })], no, no)).not.toContain('cocina-pass');
+    expect(render([line('a', { voided: true })], no, no)).not.toContain('cocina-pass');
+  });
 });
