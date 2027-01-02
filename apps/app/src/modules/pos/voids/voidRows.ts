@@ -1,5 +1,5 @@
 import type { Centavos, DecimalString, VoidsReport } from '@tamal/api-client';
-import { formatClock, formatQty } from '@tamal/tickets';
+import { CHANGE_EXTRAS_REASON, formatClock, formatQty, paper } from '@tamal/tickets';
 import { formatCentavos, S } from '../../../strings';
 
 /**
@@ -61,6 +61,15 @@ export function whereOf(
   return table == null || table.trim() === '' ? folio : table;
 }
 
+/**
+ * The words of a void's reason: the location's (`reasons`, code to label), else Tamal's own for a
+ * code it writes itself ("Cambió extras", #1831, as the corte says it), else the code as sent.
+ */
+export function voidReason(reasons: Readonly<Record<string, string>>, code: string): string {
+  if (Object.hasOwn(reasons, code)) return reasons[code] ?? code;
+  return code === CHANGE_EXTRAS_REASON ? paper.shift.changeExtrasReason : code;
+}
+
 /** A note as one line: a device could send line breaks. */
 function oneLine(note: string | null | undefined): string {
   return (note ?? '').replace(/\s+/g, ' ').trim();
@@ -87,9 +96,7 @@ export function dayVoidRows(
         by: nameIn(names, v.by),
         allowed: allowedIn(names, v.authorized_by),
         at: v.at,
-        reason: Object.hasOwn(reasons, v.reason_code)
-          ? (reasons[v.reason_code] ?? v.reason_code)
-          : v.reason_code,
+        reason: voidReason(reasons, v.reason_code),
         prepared: v.was_prepared,
         note: v.note,
       },

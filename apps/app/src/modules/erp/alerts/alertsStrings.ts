@@ -53,5 +53,12 @@ export const ALERTS_ES = {
     `La tablet ${device} tiene la hora mal (${amount} ${way}).`,
   horaMalAyuda:
     'Sus ventas se guardan en el día de hoy. Corrijan la hora en Ajustes > Fecha y hora de esa tablet.',
+  // DECISION (proposed, recommended default "recuento-marcado", TM-2264, blind loop r152): the
+  // cortes of the last 7 days a manager counted again with her own PIN, no second manager there
+  recontados: 'Recontados sin segundo gerente',
+  recontado: (name: string) => `Recontado sin segundo gerente · ${name}`,
+  recontadoDetalle: (cashier: string, day: string, first: string, again: string) =>
+    `Turno de ${cashier} · ${day} · Primer conteo ${first} · Nuevo conteo ${again}`,
+  sinNombre: 'Sin nombre',
   noCargo: 'No pudimos cargar las alertas. Revisa tu conexión.',
 };

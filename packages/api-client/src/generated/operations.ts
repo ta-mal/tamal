@@ -62,6 +62,10 @@ import type {
   ExpenseCategoryUpdate,
   ExpenseCreate,
   ExpenseUpdate,
+  FacturaDoneIn,
+  FacturaRequest,
+  FacturaRequestAck,
+  FacturaRequestIn,
   GetDashboardParams,
   GetDishCostParams,
   GetIncomeStatementParams,
@@ -92,6 +96,7 @@ import type {
   ListDishCostsParams,
   ListExpenseCategoriesParams,
   ListExpensesParams,
+  ListFacturaRequestsParams,
   ListIngredientsParams,
   ListLocationsParams,
   ListMenuCategoriesParams,
@@ -143,6 +148,7 @@ import type {
   PageDishCost,
   PageExpense,
   PageExpenseCategory,
+  PageFacturaRequest,
   PageIngredient,
   PageIngredientPricePoint,
   PageLocation,
@@ -2897,6 +2903,27 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  listFacturaRequests: {
+    operationId: 'list_factura_requests',
+    operationName: 'listFacturaRequests',
+    method: 'GET',
+    path: '/v1/factura-requests',
+    url: '/v1/factura-requests',
+    route: 'GET /v1/factura-requests',
+    tag: 'pos-sync',
+    tags: ['POS sync'],
+    pathParams: [],
+    queryParams: ['limit', 'cursor', 'location_id', 'status'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   listIngredients: {
     operationId: 'list_ingredients',
     operationName: 'listIngredients',
@@ -3484,6 +3511,35 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  markFacturaRequestDone: {
+    operationId: 'mark_factura_request_done',
+    operationName: 'markFacturaRequestDone',
+    method: 'POST',
+    path: '/v1/pos/factura-requests/{id}/done',
+    url: '/v1/pos/factura-requests/{id}/done',
+    route: 'POST /v1/pos/factura-requests/:id/done',
+    tag: 'pos-sync',
+    tags: ['POS sync'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   pairDevice: {
     operationId: 'pair_device',
     operationName: 'pairDevice',
@@ -3546,6 +3602,35 @@ export const operations = {
     tag: 'pos-sync',
     tags: ['POS sync'],
     pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  putFacturaRequest: {
+    operationId: 'put_factura_request',
+    operationName: 'putFacturaRequest',
+    method: 'PUT',
+    path: '/v1/pos/factura-requests/{id}',
+    url: '/v1/pos/factura-requests/{id}',
+    route: 'PUT /v1/pos/factura-requests/:id',
+    tag: 'pos-sync',
+    tags: ['POS sync'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
     queryParams: [],
     serialization: {
       explode: [],
@@ -5506,6 +5591,14 @@ export type OperationTypes = {
     response: PageExpense;
     error: ErrorResponse;
   };
+  listFacturaRequests: {
+    pathParams: never;
+    query: ListFacturaRequestsParams;
+    body: never;
+    headers: never;
+    response: PageFacturaRequest;
+    error: ErrorResponse;
+  };
   listIngredients: {
     pathParams: never;
     query: ListIngredientsParams;
@@ -5714,6 +5807,14 @@ export type OperationTypes = {
     response: PairingCodeInfo;
     error: ErrorResponse;
   };
+  markFacturaRequestDone: {
+    pathParams: { id: string };
+    query: never;
+    body: FacturaDoneIn;
+    headers: never;
+    response: FacturaRequest;
+    error: ErrorResponse;
+  };
   pairDevice: {
     pathParams: never;
     query: never;
@@ -5736,6 +5837,14 @@ export type OperationTypes = {
     body: PushRequest;
     headers: PushPosChangesHeaders;
     response: PushResponse;
+    error: ErrorResponse;
+  };
+  putFacturaRequest: {
+    pathParams: { id: string };
+    query: never;
+    body: FacturaRequestIn;
+    headers: never;
+    response: FacturaRequestAck;
     error: ErrorResponse;
   };
   readImport: {
