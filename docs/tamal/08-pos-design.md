@@ -687,6 +687,20 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   today's (who, who allowed, why, prepared). Built in #1216: no picker with one approver or with
   approvers whose PINs share a length (the PIN says who); a person who holds `pos.void` asks for
   no PIN, the second answer voids and the trail names only them.
+  **"Se acabó" also takes the dish off sale** (design addition, proposed, recommended default,
+  waiter loop r170, TM-2330): the reason "Se acabó" shows one chip under the reasons, **"Y marcar
+  agotado"**, on by default, unless the dish is already agotado on this tablet (its mark stays as
+  it is; a mark another tablet made and this one has not pulled yet is #2334) or is the off-menu
+  item, or no approver on file may mark a dish sold out (`pos.sold_out`). With it on, the one manager's PIN typed for the void also marks the dish
+  agotado "Por hoy" (5.11): one typing, two proofs, the void's and the mark's, both naming that
+  manager at the same moment, each checked by the server on its own. The order says "Gringa de
+  pastor anulado y agotado." and every tablet greys the dish at its next pull. A waiter: Anular,
+  "Se acabó", "No", PIN = 3 taps + PIN, as a void was (was 12 with a second PIN on the menu card).
+  **How decision D4 applies:** a dish is never marked agotado from the POS without a manager's
+  PIN typed for it, so a manager at the screen, who voids alone, types her PIN while the chip is
+  on (3 taps + PIN, was 8); untick it and her void is as before, no PIN. The PIN signs only this
+  void and this mark, at that moment: no other action and nothing later reuses it, so the notice
+  has no "Deshacer" (the menu card's "Hay de nuevo", with a PIN, puts it back).
 - **Cambiar on a dish with a discount** (proposed, recommended default, waiter loop r120, TM-2117;
   revises decision 4 of "Discounts and courtesies"): the sheet opens with "Tiene 20 % de descuento
   (Promoción)" at the top and keeps what the waiter picks. A note, a seat or an extra of the same
@@ -990,7 +1004,8 @@ sold out a wine chip **Agotados 2** sits beside it; it lists them, each with a b
 nuevo**: 2 taps back. It is the same fact as the menu card's mark (its own clock, the same server
 rule), so every waiter's tablet shows it at its next pull: the tile goes grey and an unsent line
 wears "Agotado" (5.2, section 9). A waiter or cashier on Cocina sees no Agotar (no `pos.sold_out`):
-they still mark from the menu card with a manager's PIN (decision D4).
+they still mark from the menu card with a manager's PIN (decision D4), or, for a sent dish voided
+with "Se acabó", with the void's own manager's PIN ("Y marcar agotado", 5.6, TM-2330).
 
 **Por hoy** (#1728, waiter loop r32, proposed, recommended default "agotado-por-hoy"; design
 addition). A dish that ran out tonight is usually back tomorrow, so "Agotar un platillo" asks

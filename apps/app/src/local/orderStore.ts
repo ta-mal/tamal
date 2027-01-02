@@ -29,6 +29,7 @@ import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
 import { billTicket, kitchenTicket, paper, receiptTicket } from '@tamal/tickets';
 import { ticketRows } from '../modules/pos/order/lines';
 import { type PayLinkCall, requestPayLink } from './payLink';
+import { keyForMark, markOutWithVoid } from './voidMarkOut'; // TM-2330
 import {
   currentPrintDriver,
   type PrintDriver,
@@ -591,6 +592,17 @@ export interface OrderCommands {
    */
   voidDish(orderId: string, lineId: string, input: VoidDishInput): Promise<Order>;
   /**
+   * TM-2330: a void with "Se acabó" and "Y marcar agotado": the manager's one PIN typing signs the
+   * void and the dish's sold-out mark ("Por hoy"), two proofs by that manager at one moment. A
+   * manager's PIN every time (D4: `authorization_needed` without one). `marked` is false when the
+   * mark could not be made (the void stands).
+   */
+  voidDishSoldOut(
+    orderId: string,
+    lineId: string,
+    input: VoidDishInput,
+  ): Promise<{ order: Order; marked: boolean }>;
+  /**
    * #168: cancels a whole open order. Once a station has a dish, or a payment was ever taken, a
    * manager must allow it: `authorizer.keys` makes the one proof of this cancel and is zeroed
    * whatever happens (`authorization_needed` without it). An order nothing came of needs nobody.
@@ -855,6 +867,8 @@ export interface VoidDishInput {
    * themselves: no one else's PIN, no proof; the void names only its `by`.
    */
   authorizer: { staffId: string; keys: PinKeys } | null;
+  /** TM-2330: "Y marcar agotado" was on: the same PIN marks the dish agotado (`voidDishSoldOut`). */
+  markSoldOut?: boolean;
 }
 
 /** What one "enviar" did, station by station. A failure never hides a station that printed. */
@@ -1981,6 +1995,67 @@ export function createOrderCommands(
   }
 
   /**
+   * #168: a void a manager allowed with their PIN, and (TM-2330, `markOut`) the dish's sold-out
+   * mark from the same typing: a second proof, subject `item_sold_out`, made only once the void
+   * stands. Every key is zeroed whatever happens.
+   */
+  async function voidByPin(
+    orderId: string,
+    lineId: string,
+    input: VoidDishInput,
+    authorizer: NonNullable<VoidDishInput['authorizer']>,
+    markOut: boolean,
+  ): Promise<{ order: Order; marked: boolean }> {
+    const { staffId, keys } = authorizer;
+    let markKeys: PinKeys | null = null;
+    try {
+      markKeys = markOut ? keyForMark(keys) : null;
+      let voidAt = 0;
+      const done = await onOrder(orderId, async (order, actor, db) => {
+        await requireMayVoid(db, staffId);
+        // Validated first (no proof is made for a void that will be refused).
+        voidLine(
+          order,
+          lineId,
+          { ...input, authorizedBy: staffId, authorizationProof: 'checking' },
+          actor,
+        );
+        const proof = await proveAuthorization(
+          keys,
+          staffId,
+          actor.deviceId,
+          'void',
+          lineId,
+          actor.now,
+        );
+        voidAt = actor.now;
+        return voidLine(
+          order,
+          lineId,
+          { ...input, authorizedBy: staffId, authorizationProof: proof },
+          actor,
+        );
+      });
+      const db = await writable(database);
+      const marked =
+        markKeys !== null &&
+        (await markOutWithVoid(
+          db,
+          done,
+          lineId,
+          who.deviceId,
+          { staffId, keys: markKeys },
+          voidAt,
+        ));
+      await printVoidsQuietly(orderId, [lineId]);
+      return { order: (await readOrder(db, orderId)) ?? done, marked };
+    } finally {
+      keys.proofKey.fill(0);
+      markKeys?.proofKey.fill(0);
+    }
+  }
+
+  /**
    * The bill of an open order or the receipt of a closed one, through the print driver. The
    * order is saved with its `precheck_printed` / `receipt_printed` / `reprinted` event when the
    * paper came out, and with `print_failed` when it did not; a printer that fails changes
@@ -2838,37 +2913,16 @@ export function createOrderCommands(
         await printVoidsQuietly(orderId, [lineId]);
         return (await readOrder(await writable(database), orderId)) ?? done;
       }
-      const { staffId, keys } = authorizer;
-      try {
-        const done = await onOrder(orderId, async (order, actor, db) => {
-          await requireMayVoid(db, staffId);
-          // Validated first (no proof is made for a void that will be refused).
-          voidLine(
-            order,
-            lineId,
-            { ...input, authorizedBy: staffId, authorizationProof: 'checking' },
-            actor,
-          );
-          const proof = await proveAuthorization(
-            keys,
-            staffId,
-            actor.deviceId,
-            'void',
-            lineId,
-            actor.now,
-          );
-          return voidLine(
-            order,
-            lineId,
-            { ...input, authorizedBy: staffId, authorizationProof: proof },
-            actor,
-          );
-        });
-        await printVoidsQuietly(orderId, [lineId]);
-        return (await readOrder(await writable(database), orderId)) ?? done;
-      } finally {
-        keys.proofKey.fill(0);
+      return (await voidByPin(orderId, lineId, input, authorizer, false)).order;
+    },
+
+    voidDishSoldOut: async (orderId, lineId, input) => {
+      const { authorizer } = input;
+      if (authorizer === null) {
+        // D4: a sold-out mark from the menu takes a manager's PIN every time.
+        throw new PosError('authorization_needed', 'a sold-out mark needs a manager PIN');
       }
+      return voidByPin(orderId, lineId, input, authorizer, true);
     },
 
     remakeDish: async (orderId, lineId, input) => {

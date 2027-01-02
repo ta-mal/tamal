@@ -33,6 +33,7 @@ import { addedRow } from './order/addedRow';
 import { addedWhere, checkShortName } from './order/checkNames';
 import { remakeToast } from './order/remakeStation';
 import { seatPrinted } from './order/seatChecks';
+import { voidedSaid } from './order/voidSoldOut';
 import { joinNamesLower } from './stationNames';
 import { partialSend } from './sendPartial';
 import { reachedOnScreen } from './screenReach';
@@ -1213,15 +1214,16 @@ export function useOrderActions(
         return Promise.reject(new PosError('not_found', 'no order to void on'));
       }
       // Behind any change still being saved, like every other change.
-      const run = tail.current.then(() => commands.voidDish(orderId, line.id, input));
+      // TM-2330: "Y marcar agotado" on: the same PIN also marks the dish agotado.
+      const run = tail.current.then((): Promise<{ order: Order; marked: boolean | null }> =>
+        input.markSoldOut === true
+          ? commands.voidDishSoldOut(orderId, line.id, input)
+          : commands.voidDish(orderId, line.id, input).then((order) => ({ order, marked: null })),
+      );
       tail.current = run.catch(() => undefined);
-      return run.then((saved) => {
+      return run.then(({ order: saved, marked }) => {
         known.current = { id: saved.id, order: saved };
-        setSaid(
-          input.qty === undefined
-            ? S.pos.voidSheet.voidedToast(line.name)
-            : S.pos.voidSheet.voidedToastPart(input.qty, line.name),
-        );
+        setSaid(voidedSaid(line.name, input.qty, marked));
         // The void stands; a cancellation ticket that did not come out is said where sends are.
         const failed = failedVoidStations(saved, [line.id])
           .map((stationId) => stations.find((s) => s.id === stationId)?.name)

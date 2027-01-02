@@ -1,4 +1,4 @@
-import type { OrderLine } from '@tamal/api-client';
+import { hasPermission, type OrderLine } from '@tamal/api-client';
 import { useCallback, useState } from 'react';
 import { wholeUnits } from '../../../local/orderDocs';
 import type { VoidInfo } from '../../../local/queries';
@@ -10,6 +10,7 @@ import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 import { messageOf } from '../useOrderActions';
 import { useManagerPin } from './useManagerPin';
+import { voidPlan } from './voidSoldOut';
 
 interface Props {
   line: OrderLine;
@@ -30,6 +31,11 @@ interface Props {
    * one tap of a person who may void, still decides; any answer can be changed.
    */
   preset?: { reasonCode: string; prepared: boolean } | undefined;
+  /**
+   * TM-2330: the dish is still for sale here (not agotado, not the off-menu item), so "Se acabó"
+   * offers "Y marcar agotado", on by default; the one manager's PIN then signs both.
+   */
+  offerSoldOut?: boolean;
 }
 
 // DECISION (proposed, 2026-12-16, #168): a void note is at most 200 characters, like a reopen's.
@@ -50,6 +56,7 @@ export function VoidSheet({
   onConfirm,
   onClose,
   preset,
+  offerSoldOut = false,
 }: Props) {
   // The tablet's staff list can say otherwise than the screen (a role changed minutes ago): when
   // it refuses the person's own void, the sheet falls back to a manager's PIN.
@@ -60,6 +67,13 @@ export function VoidSheet({
       ? preset.reasonCode
       : null,
   );
+  // TM-2330: "Y marcar agotado" starts on; with no approver on file who may mark a dish sold out
+  // (`pos.sold_out`, the server's rule) it cannot be signed, so it is not offered.
+  const [markOut, setMarkOut] = useState(true);
+  const offer =
+    offerSoldOut && authority.managers.some((m) => hasPermission(m.permissions, 'pos.sold_out'));
+  const plan = voidPlan(canVoid, offer, reason, markOut);
+  const own = plan.own;
   const [prepared, setPrepared] = useState<boolean | null>(preset?.prepared ?? null);
   // #1302: a line of several asks how many; the first one is chosen, so a mis-tap voids the least.
   // A discounted or manager-priced line is voided whole: the manager's proof is for that line.
@@ -109,15 +123,16 @@ export function VoidSheet({
         note: note.trim() === '' ? null : note.trim(),
         wasPrepared: prepared,
         ...(partialQty === null ? {} : { qty: partialQty }),
+        ...(plan.pairs ? { markSoldOut: true } : {}),
         authorizer: { staffId: who.id, keys },
       });
     },
-    [onConfirm, prepared, reason, note, partialQty],
+    [onConfirm, prepared, reason, note, partialQty, plan.pairs],
   );
   const pin = useManagerPin(
     authority,
     authority.managers,
-    !canVoid && reason !== null && prepared !== null,
+    !own && reason !== null && prepared !== null,
     confirm,
     mode === 'pin',
   );
@@ -170,7 +185,7 @@ export function VoidSheet({
           </p>
         ) : (
           <>
-            {canVoid && noteGroup}
+            {own && noteGroup}
             {units !== null && (
               <div className="pos-group" role="radiogroup" aria-labelledby="void-howmany">
                 <span className="pos-label" id="void-howmany">
@@ -212,7 +227,9 @@ export function VoidSheet({
                     disabled={ownBusy}
                     onClick={() => {
                       setReason(r.code);
-                      if (canVoid && prepared !== null) void voidOwn(r.code, prepared);
+                      if (voidPlan(canVoid, offer, r.code, markOut).own && prepared !== null) {
+                        void voidOwn(r.code, prepared);
+                      }
                     }}
                   >
                     {r.label}
@@ -220,6 +237,24 @@ export function VoidSheet({
                 ))}
               </div>
             </div>
+            {plan.chip && (
+              // TM-2330: the dish ran out, so it comes off sale with the same PIN; untick it for
+              // "the last one burnt, there is more".
+              <div className="pos-quick">
+                <button
+                  type="button"
+                  className="pos-chip"
+                  data-testid="void-mark-out"
+                  aria-pressed={markOut}
+                  disabled={ownBusy || pin.busy}
+                  onClick={() => {
+                    setMarkOut(!markOut);
+                  }}
+                >
+                  {S.pos.voidSheet.markOut}
+                </button>
+              </div>
+            )}
             <div className="pos-group" role="radiogroup" aria-labelledby="void-prepared">
               <span className="pos-label" id="void-prepared">
                 {S.pos.voidSheet.prepared}
@@ -235,7 +270,7 @@ export function VoidSheet({
                     disabled={ownBusy}
                     onClick={() => {
                       setPrepared(yes);
-                      if (canVoid && reason !== null) void voidOwn(reason, yes);
+                      if (own && reason !== null) void voidOwn(reason, yes);
                     }}
                   >
                     {yes ? S.pos.voidSheet.preparedYes : S.pos.voidSheet.preparedNo}
@@ -243,8 +278,9 @@ export function VoidSheet({
                 ))}
               </div>
             </div>
-            {canVoid && preset !== undefined && reason !== null && prepared !== null && (
+            {own && (preset !== undefined || plan.chip) && reason !== null && prepared !== null && (
               // #1903: the answers came chosen, so a person who may void confirms with one tap.
+              // TM-2330: so does one who unticked "Y marcar agotado" after both answers.
               <button
                 type="button"
                 className="btn btn-primary pos-void-confirm"
@@ -258,8 +294,8 @@ export function VoidSheet({
                 {S.pos.voidSheet.confirmOut}
               </button>
             )}
-            {!canVoid && noteGroup}
-            {!canVoid && mode === 'pick' && (
+            {!own && noteGroup}
+            {!own && mode === 'pick' && (
               <div className="pos-group" role="radiogroup" aria-labelledby="void-who">
                 <span className="pos-label" id="void-who">
                   {S.pos.voidSheet.who}
@@ -288,7 +324,7 @@ export function VoidSheet({
                 <span>{ownError}</span>
               </p>
             )}
-            {!canVoid && (
+            {!own && (
               <section className="pos-void-pad" aria-label={S.pos.voidSheet.who} data-ready={ready}>
                 {units !== null && (
                   <p className="pos-void-count" data-testid="void-count">
@@ -304,7 +340,10 @@ export function VoidSheet({
                     pin.busy
                       ? S.lock.checking
                       : ready
-                        ? (pin.message ?? S.pos.voidSheet.typePin(pin.pickedName))
+                        ? (pin.message ??
+                          (plan.pairs
+                            ? S.pos.voidSheet.typePinOut(pin.pickedName)
+                            : S.pos.voidSheet.typePin(pin.pickedName)))
                         : mode === 'pick'
                           ? S.pos.voidSheet.choose
                           : S.pos.voidSheet.chooseNoPick

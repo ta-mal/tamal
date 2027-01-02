@@ -2030,6 +2030,19 @@ export const S = {
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',
       voidedToast: (name: string) => `${name} anulado.`,
+      // DECISION (proposed, recommended default, waiter loop r170, TM-2330): under the reasons
+      // when the reason is "Se acabó", on by default; the one manager's PIN signs the void and
+      // the sold-out mark ("Por hoy"), even for a manager at the screen (D4).
+      markOut: 'Y marcar agotado',
+      typePinOut: (name: string) =>
+        name === ''
+          ? 'Pide a un gerente que escriba su PIN para anular y marcar agotado.'
+          : `${name}, escribe tu PIN para anular y marcar agotado.`,
+      voidedOutToast: (name: string) => `${name} anulado y agotado.`,
+      voidedOutToastPart: (qty: number, name: string) =>
+        `${String(qty)} × ${name} anulado. ${name} quedó agotado.`,
+      markOutFailed: (name: string) =>
+        `${name} anulado, pero no se pudo marcar agotado. Márcalo desde el menú.`,
       // DECISION (proposed, recommended default "avisar-meseros", #1903): a sold-out dish's void
       // opens with "Se acabó" and "No, no se preparó" chosen; who may void confirms with this.
       confirmOut: 'Quitar de la cuenta',

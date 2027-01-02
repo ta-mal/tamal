@@ -31,7 +31,7 @@ import {
 import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
-import { stampNow, toTabletClock } from '../../../local/serverClock';
+import { onServerClock, stampNow, toTabletClock } from '../../../local/serverClock';
 import { screenOnline } from '../../../local/screenOnline';
 import { soldOutSentLines } from '../../../local/soldOutSent';
 import { screenReaches, useScreensVersion } from '../../../local/stationScreens';
@@ -72,6 +72,7 @@ import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { useTipPaidOut } from './useTipPaidOut';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
+import { markableOut, SOLD_OUT_REASON } from './voidSoldOut';
 import { RemakeSheet } from './RemakeSheet';
 import { useChangeExtras } from './useChangeExtras';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
@@ -197,7 +198,7 @@ interface OrderScreenProps {
  * #1903: the void of a sent dish that ran out comes with "Se acabó" (`out_of_stock`, the starter
  * reason every restaurant gets; a location without it picks its own) and "No, no se preparó".
  */
-const SOLD_OUT_VOID = { reasonCode: 'out_of_stock', prepared: false };
+const SOLD_OUT_VOID = { reasonCode: SOLD_OUT_REASON, prepared: false };
 
 /**
  * What the seat chooser needs: the guests of the order (before the order exists, the guests
@@ -2190,6 +2191,7 @@ export function OrderScreen({
           reasons={voidInfo.reasons}
           weightItems={weightItems}
           preset={voidOut ? SOLD_OUT_VOID : undefined}
+          offerSoldOut={markableOut(items.get(voiding.menu_item_id), onServerClock(Date.now()))}
           onClose={() => {
             // #1903: no void, no new dish: the old one stays on the bill with its red band, so
             // the table is never charged for both.
