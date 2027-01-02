@@ -2744,20 +2744,23 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    splits again, renumbers checks nor touches `changed_at.split`. Refused on the device when a
    payment stands on the dish's `check_id`, on any of its `share_check_ids` (in a split by seat a
    dish with no seat and no share is on every check of the split) or on the new seat's check
-   (the tablet's `seatMove.ts`). The server merges the seat as any changeable fact and never
-   refuses one, with one rule of its own (`tamal_pos_core.seat_moves`): when either version is
-   split by dish or by seat, the stored and the pushed line differ in `seat`, one version holds
-   a payment of the order that the other does not (and not the reverse; reversed or not, since
-   a reversal travels on its own; on any check, since where the dish was when it was taken is
-   gone once a version moved it), and the fact-by-fact merge would bill the dish elsewhere than
-   the paying version does (another `check_id` or `share_check_ids`, or in a split by seat a
-   dish with no seat spread over every check or no longer), whatever mix of clocks the other
-   sent, the paying version's `seat`, `check_id`, `share_check_ids` and both clocks are kept: a
-   late move made on a tablet that had not seen every cobro is stored (the push is answered) but
-   not applied, and the order is flagged `totals_mismatch`. A late move that bills the dish
-   where it was (a seat label in a split by dish) stands. Any order of arrival ends the same. A
-   cobro taken after the move was seen keeps the move; after a reversal, or once the tablet has
-   the cobro, the waiter moves the dish again. In a split by seat, a dish
+   (the tablet's `seatMove.ts`). The server merges the seat as any changeable fact, fact by
+   fact, and never refuses one, so any order of arrival ends the same document; at equal clocks
+   `seat` and `check` are settled by one key (`seat`, `check_id`, `share_check_ids` as text), so
+   one version gives both. A move a tablet made without seeing a cobro (offline, or the two
+   crossed) is applied like any other, and the order is flagged `totals_mismatch` for a person
+   (`tamal_pos_core.seat_moves`) when the server sees the race: when either version is split by
+   dish or by seat, the stored and the pushed line differ in `seat`, one version holds a payment
+   of the order the other does not (and not the reverse; reversed or not; on any check), and the
+   merged line is billed elsewhere than in the paying version (another `check_id` or
+   `share_check_ids`, or in a split by seat a dish with no seat spread over every check or no
+   longer). The flag is best effort: a race the server sees only through a copy it already
+   merged may go unflagged, so, like `sold_out_sent`, it can differ by order of arrival while the
+   money never does. Accepted (proposed, skeptic round 4): the server does not undo such a move,
+   because whether a tablet had seen a cobro is known only from what each version holds and the
+   stored copy holds every device's payments, so undoing by comparing two versions ends
+   differently by order of arrival; undoing it exactly needs each move to carry the payments it
+   had seen and each payment the dishes it charged (a later contract change). In a split by seat, a dish
    whose `changed_at.seat` is later than a payment standing on a check it is now on, while that
    check owes, is flagged `sync_conflict` as in a split by dish (`active_check.moved_onto_paid`).
 6. **Compute before you push**, with the money rules of section 4: first drop any check with

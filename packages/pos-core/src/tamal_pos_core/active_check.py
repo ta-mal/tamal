@@ -191,9 +191,9 @@ def _seated_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
     stands on a check it is on (its check and shares; with no seat and no share, every check of
     the split, money rule 10) by more than `tolerance` (the merge's clock skew: a tablet whose
     clock runs fast never flags an honest move that came first), while that check still owes. A
-    tablet never moves a dish onto or off a charged check (`seatMove.ts`), so a tablet broke that
-    rule; a move it made without seeing the cobro is not applied at all (`seat_moves`). Read from
-    the merged document."""
+    tablet never moves a dish onto or off a charged check (`seatMove.ts`), so either it broke that
+    rule or it had not seen the cobro (`seat_moves` flags that race too). Read from the merged
+    document."""
     # TODO: #2021 also flag a dish a tablet holding the cobro seated off a check paid in part,
     # including a seatless dish given a seat so a later carried void skips the PIN (the merged
     # document alone no longer shows where it was; security review TM-2295 rounds 2 and 3).

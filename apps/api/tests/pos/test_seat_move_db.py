@@ -2,8 +2,8 @@
 its seat on the server (migration 20261231090000). The document answers `seat` and its clock
 `changed_at.seat`; a push from a tablet that never saw the move leaves it; two tablets end on the
 later move in either order of arrival; a move a tablet made without seeing a cobro on the dish's
-check is stored, flagged `totals_mismatch` and never applied to the paid check. Every clock is
-fixed (`at(minutes)` from `T0`)."""
+check is applied like any fact, the same in either order, and flagged `totals_mismatch` (skeptic
+round 4). Every clock is fixed (`at(minutes)` from `T0`)."""
 
 import datetime as dt
 from uuid import UUID, uuid4
@@ -91,7 +91,7 @@ def test_two_tablets_end_on_the_later_move_in_either_order(rig: Rig, first: str)
 
 
 @pytest.mark.parametrize("first", ["cobro", "move"])
-def test_a_late_move_across_a_cobro_is_stored_flagged_never_applied(rig: Rig, first: str) -> None:
+def test_a_late_move_across_a_cobro_is_stored_and_flagged(rig: Rig, first: str) -> None:
     a, b = rig.device(), rig.device()
     waiter, cashier = rig.person("waiter"), rig.person("cashier")
     base = _table(rig, a, waiter, split=True)
@@ -113,6 +113,5 @@ def test_a_late_move_across_a_cobro_is_stored_flagged_never_applied(rig: Rig, fi
     stored = rig.stored(base.id)
     assert stored is not None
     beer = stored.lines[2]
-    assert (beer.seat, beer.check_id, beer.changed_at.seat) == (1, one.id, None)
-    assert next(c for c in stored.checks if c.id == one.id).totals.due == 0
+    assert (beer.seat, beer.check_id, beer.changed_at.seat) == (2, two.id, at(7))
     assert p.SyncFlag.totals_mismatch in stored.flags

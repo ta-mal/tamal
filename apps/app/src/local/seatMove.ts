@@ -17,9 +17,9 @@ import { type Actor, instantOf, PosError, saved } from './orderDocs';
  * another tablet may have taken meanwhile (skeptic round 1).
  *
  * A cobro is never rewritten: refused, in words (`S.pos.errors.seat_move_*`), for a dish on a
- * check with a payment standing and for a new seat whose check has one. The server stores a move
- * another tablet made without seeing the cobro and never applies it
- * (`tamal_pos_core.seat_moves`).
+ * check with a payment standing and for a new seat whose check has one. A move another tablet
+ * made without seeing the cobro stands on the server like any move, and the order is flagged for
+ * a person (`tamal_pos_core.seat_moves`).
  */
 
 export type SeatMoveRefusal =

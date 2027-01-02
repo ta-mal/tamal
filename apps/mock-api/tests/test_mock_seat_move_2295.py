@@ -1,9 +1,9 @@
 """TM-2295 (waiter loop r159): a sent dish moved to another seat, on the mock.
 
 The seat is a fact with its own clock: the later move stands whichever tablet pushes first, and
-the pull brings it. A move a tablet made without seeing a cobro on the dish's check is stored,
-never applied to the paid check: the order keeps the paying tablet's seat and check and is
-flagged `totals_mismatch`, in either order of arrival."""
+the pull brings it. A move a tablet made without seeing a cobro on the dish's check is applied
+like any fact, the same in either order of arrival, and the order is flagged `totals_mismatch`
+for a person (skeptic round 4)."""
 
 import datetime as dt
 from decimal import Decimal
@@ -151,7 +151,7 @@ def test_two_tablets_moving_a_sent_dish_end_on_the_later_seat_in_either_order() 
         assert kept.totals.total == base.totals.total
 
 
-def test_a_late_move_across_a_cobro_is_stored_flagged_and_never_applied() -> None:
+def test_a_late_move_across_a_cobro_is_applied_and_flagged_in_either_order() -> None:
     for first, then in ((0, 1), (1, 0)):
         now = dt.datetime.now(dt.UTC)
         base = _table(now)
@@ -164,6 +164,5 @@ def test_a_late_move_across_a_cobro_is_stored_flagged_and_never_applied() -> Non
         assert p.SyncFlag.totals_mismatch in answers[-1].flags, (first, then)
         kept = _pulled(base.id)
         beer = kept.lines[2]
-        assert (beer.seat, beer.check_id) == (1, base.checks[0].id)
-        assert kept.checks[0].totals.due == 0
+        assert (beer.seat, beer.check_id) == (2, base.checks[1].id)
         assert p.SyncFlag.totals_mismatch in kept.flags

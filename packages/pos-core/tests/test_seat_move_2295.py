@@ -4,10 +4,10 @@ A line's seat is a fact that can change, with its own clock (`changed_at.seat`):
 wins, so any number of tablets in any order of arrival end the same. It charges nothing by itself;
 in a split by dish or by seat the move may carry the dish's check with it.
 
-The server never refuses a sale that happened, so a move a tablet made without seeing a cobro on
-the dish's check (or on the check it moved to) is stored, never applied to the paid check: the
-tablet that took the cobro keeps the seat and the check it charged, and the order is flagged
-`totals_mismatch` (the moving tablet's amounts are not the server's).
+The server never refuses a sale that happened. A tablet refuses a move across a standing cobro; a
+move a tablet made without seeing one is applied like any fact, so every order of arrival ends
+the same (skeptic round 4: undoing it by comparing two versions made the end depend on the
+order), and the order is flagged `totals_mismatch` for a person.
 """
 
 import datetime as dt
@@ -142,7 +142,7 @@ def test_in_a_split_by_seat_the_move_takes_the_dish_to_its_new_seats_check() -> 
     assert due[1] < due[2]
 
 
-def test_a_move_after_a_cobro_on_the_dishs_check_is_stored_never_applied_in_both_orders() -> None:
+def test_a_move_after_a_cobro_on_the_dishs_check_is_applied_and_flagged_in_every_order() -> None:
     base = _split_by_seat()
     # Tablet A charges check 1 (seat 1: a gringa and the beer) at second 50.
     paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
@@ -150,30 +150,26 @@ def test_a_move_after_a_cobro_on_the_dishs_check_is_stored_never_applied_in_both
     moved = _moved(base, 2, 60, check_n=2)
     ends = []
     for docs in ((paid, moved), (moved, paid), (base, paid, moved), (base, moved, paid)):
-        merged, flags = _end(docs)
+        merged, _ = _end(docs)
         beer = _beer(merged)
-        assert (beer.seat, beer.check_id) == (1, uid(1, 1))
-        assert beer.changed_at.seat is None and beer.changed_at.check is None
-        first = next(c for c in merged.checks if c.seq == 1)
-        assert (first.totals.due, first.status) == (0, p.CheckStatus.paid)
-        assert p.SyncFlag.totals_mismatch in flags
+        assert (beer.seat, beer.check_id) == (2, uid(1, 2))
         assert p.SyncFlag.totals_mismatch in merged.flags
         ends.append(_dump(merged))
     assert all(end == ends[0] for end in ends)
 
 
-def test_a_move_onto_a_check_already_charged_is_stored_never_applied_in_both_orders() -> None:
+def test_a_move_onto_a_check_already_charged_is_applied_and_flagged_in_both_orders() -> None:
     base = _split_by_seat()
     # Tablet A charges check 2 (seat 2: one gringa); B moves the beer onto it after.
     paid = _paid(base, 1, base.checks[1].totals.total, check_n=2, t=50)
     moved = _moved(base, 2, 60, check_n=2)
     ends = []
     for docs in ((paid, moved), (moved, paid)):
-        merged, flags = _end(docs)
-        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
+        merged, _ = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (2, uid(1, 2))
         second = next(c for c in merged.checks if c.seq == 2)
-        assert second.totals.due == 0
-        assert p.SyncFlag.totals_mismatch in flags
+        assert second.totals.due > 0  # it owes the beer: a person sees the flag
+        assert p.SyncFlag.totals_mismatch in merged.flags
         ends.append(_dump(merged))
     assert ends[0] == ends[1]
 
@@ -209,9 +205,8 @@ def _reversed(paid: p.Order, t: float) -> p.Order:
 
 
 def test_a_late_move_across_a_cobro_reversed_later_ends_the_same_in_every_order() -> None:
-    """Skeptic round 1: whether a payment was seen is what a version holds, reversed or not, so
-    the reversal reaching the server before or after the move changes nothing. The move made
-    without seeing the cobro is not applied; the tablet that sees the reversal moves it again."""
+    """Skeptic round 1: the reversal reaching the server before or after the move changes
+    nothing: the later move stands and the race is flagged."""
     base = _split_by_seat()
     paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
     moved = _moved(base, 2, 60, check_n=2)
@@ -219,7 +214,7 @@ def test_a_late_move_across_a_cobro_reversed_later_ends_the_same_in_every_order(
     ends = []
     for docs in permutations([paid, moved, undone]):
         merged, _ = _end(docs)
-        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
+        assert (_beer(merged).seat, _beer(merged).check_id) == (2, uid(1, 2))
         assert p.SyncFlag.totals_mismatch in merged.flags
         ends.append(_dump(merged))
         # The moving tablet pushes its old copy again: nothing flips.
@@ -240,9 +235,10 @@ def test_a_move_made_after_the_reversal_was_seen_stands() -> None:
         assert p.SyncFlag.totals_mismatch not in flags
 
 
-def test_a_late_move_sent_with_an_old_seat_clock_and_a_later_check_clock_is_not_applied() -> None:
+def test_a_late_move_sent_with_an_old_seat_clock_and_a_later_check_clock_is_flagged() -> None:
     """Security round 1: a version that never saw the cobro moves the dish off the paid check
-    with no seat clock but a later check clock. Its move is the later; it is not applied."""
+    with an old seat clock but a later check clock. Each fact takes its later clock, the same in
+    both orders, and the order is flagged."""
     base = _moved(_split_by_seat(), 1, 5)  # the beer was put on seat 1 at second 5
     paid = _paid(base, 1, base.checks[0].totals.total, check_n=1, t=50)
     moved = _moved(base, 2, 60, check_n=2)
@@ -257,9 +253,9 @@ def test_a_late_move_sent_with_an_old_seat_clock_and_a_later_check_clock_is_not_
     )
     ends = []
     for docs in ((paid, moved), (moved, paid)):
-        merged, flags = _end(docs)
-        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
-        assert p.SyncFlag.totals_mismatch in flags
+        merged, _ = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 2))
+        assert p.SyncFlag.totals_mismatch in merged.flags
         ends.append(_dump(merged))
     assert ends[0] == ends[1]
 
@@ -272,11 +268,11 @@ def _clocked(document: p.Order, **clocks: Any) -> p.Order:
     return priced(document.model_copy(update={"lines": lines}))
 
 
-def test_a_late_move_with_a_mix_of_clocks_is_not_applied_whichever_fact_it_wins() -> None:
+def test_a_late_move_with_a_mix_of_clocks_is_flagged_whichever_fact_it_wins() -> None:
     """Security round 2: the split stamped every check clock at :15 and check 1 took a part
     cobro at :40. A push that never saw it sends the beer with no seat (spread over both checks)
-    with its seat clock at :12 and its check clock at :5: the seat fact alone would take it. The
-    paying version keeps the seat and the check, in both orders, and the order is flagged."""
+    with its seat clock at :12 and its check clock at :5: the seat fact alone takes it. The same
+    end in both orders, flagged."""
     split = _split_by_seat()
     stamped = priced(
         split.model_copy(
@@ -302,11 +298,9 @@ def test_a_late_move_with_a_mix_of_clocks_is_not_applied_whichever_fact_it_wins(
     )
     ends = []
     for docs in ((paid, crafted), (crafted, paid)):
-        merged, flags = _end(docs)
-        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
-        first = next(c for c in merged.checks if c.seq == 1)
-        assert first.totals.total == next(c for c in paid.checks if c.seq == 1).totals.total
-        assert p.SyncFlag.totals_mismatch in flags
+        merged, _ = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (None, uid(1, 1))
+        assert p.SyncFlag.totals_mismatch in merged.flags
         ends.append(_dump(merged))
     assert ends[0] == ends[1]
 
@@ -342,21 +336,19 @@ def test_in_a_split_by_dish_a_late_seat_label_that_keeps_its_check_stands() -> N
         assert p.SyncFlag.totals_mismatch not in flags
 
 
-def test_a_blind_move_that_changes_who_pays_is_kept_out_even_off_an_unpaid_check() -> None:
-    """Skeptic round 3: where the dish was when a cobro was taken is gone once a version moves
-    it, so a move made without seeing a cobro of the order is kept out whenever it would bill the
-    dish elsewhere, even from a check with no cobro; the tablet that sees the cobro moves it
-    again. Flagged, in both orders."""
+def test_a_blind_move_off_an_unpaid_check_while_another_was_charged_is_applied() -> None:
+    """A move made without seeing a cobro on another check stands, the same in both orders; the
+    server cannot tell it from a race, so it flags it for a person (best effort)."""
     base = _three_seats(p.SplitMode.by_seat)
     paid = _paid(base, 1, 2500, check_n=2, t=40)  # seat 2's check, not the beer's
     blind = _moved(base, 3, 60, check_n=3)
+    ends = []
     for docs in ((paid, blind), (blind, paid)):
-        merged, flags = _end(docs)
-        assert (_beer(merged).seat, _beer(merged).check_id) == (1, uid(1, 1))
-        assert p.SyncFlag.totals_mismatch in flags
-    seen = _moved(paid, 3, 70, check_n=3)
-    merged, _ = _end((paid, blind, seen))
-    assert (_beer(merged).seat, _beer(merged).check_id) == (3, uid(1, 3))
+        merged, _ = _end(docs)
+        assert (_beer(merged).seat, _beer(merged).check_id) == (3, uid(1, 3))
+        assert p.SyncFlag.totals_mismatch in merged.flags
+        ends.append(_dump(merged))
+    assert ends[0] == ends[1]
 
 
 def test_versions_each_holding_a_payment_the_others_lack_end_the_same_in_every_order() -> None:
@@ -366,6 +358,25 @@ def test_versions_each_holding_a_payment_the_others_lack_end_the_same_in_every_o
     blind = _moved(base, 2, 70, check_n=2)
     ends = [_dump(_end(docs)[0]) for docs in permutations([one, two, blind])]
     assert all(end == ends[0] for end in ends)
+
+
+def test_four_versions_across_two_cobros_end_the_same_in_every_order() -> None:
+    """Skeptic round 4: P1 charges check 2; M2 saw it and moves the beer to seat 3 (the tablet
+    allows it: neither check 1 nor 3 was charged); P2, offline, charges the beer's check 1; and a
+    copy that saw nothing. The server's copy holds several devices' payments, so no rule that
+    compares two versions may undo a move: every order of arrival ends the same document. Only
+    the sticky flags may differ (what the server saw, as for `sold_out_sent`); the money never."""
+    for split_mode in (p.SplitMode.by_seat, p.SplitMode.by_item):
+        base = _three_seats(split_mode)
+        p1 = _paid(base, 1, 2500, check_n=2, t=40)
+        m2 = _moved(p1, 3, 50, check_n=3)
+        p2 = _paid(base, 2, 1000, check_n=1, t=55)
+        ends = []
+        for docs in permutations([p1, m2, p2, base]):
+            merged, _ = _end(docs)
+            assert (_beer(merged).seat, _beer(merged).check_id) == (3, uid(1, 3)), split_mode
+            ends.append({k: v for k, v in _dump(merged).items() if k != "flags"})
+        assert all(end == ends[0] for end in ends), split_mode
 
 
 def _three_seats(split_mode: p.SplitMode) -> p.Order:
@@ -383,8 +394,8 @@ def _three_seats(split_mode: p.SplitMode) -> p.Order:
 def test_three_versions_across_a_reversed_cobro_end_the_same_in_every_order() -> None:
     """Skeptic round 3: A charges check 1 (:40); D is A's copy once the cobro was reversed (:60)
     with the beer moved to seat 3 (:70); B, offline, never saw the cobro and moves it to seat 2
-    (:80). Only the versions decide, never what the server held in between: D saw the cobro, B
-    did not, so D's move stands in every order of arrival."""
+    (:80). Only the versions decide, never what the server held in between: B's later move
+    stands in every order of arrival."""
     for split_mode in (p.SplitMode.by_seat, p.SplitMode.by_item):
         base = _three_seats(split_mode)
         paid = _paid(base, 1, 2500, check_n=1, t=40)
@@ -393,12 +404,25 @@ def test_three_versions_across_a_reversed_cobro_end_the_same_in_every_order() ->
         ends = []
         for docs in permutations([paid, moved_after, blind]):
             merged, _ = _end(docs)
-            assert (_beer(merged).seat, _beer(merged).check_id) == (3, uid(1, 3)), (
-                split_mode,
-                docs,
-            )
+            assert (_beer(merged).seat, _beer(merged).check_id) == (2, uid(1, 2)), split_mode
             ends.append(_dump(merged))
         assert all(end == ends[0] for end in ends), split_mode
+
+
+def test_at_equal_clocks_a_dishs_seat_and_check_come_from_one_version() -> None:
+    """Security round 4: two versions move the beer at the same instant, one to seat 2 (check 2)
+    and one (crafted) to seat 3 on check 1. Seat and check are settled by one key, so the dish
+    never sits on one seat billed to the other version's check, in either order."""
+    base = _three_seats(p.SplitMode.by_seat)
+    two = _moved(base, 2, 60, check_n=2)
+    three = _moved(base, 3, 60, check_n=1)
+    ends = []
+    for docs in ((two, three), (three, two)):
+        merged, _ = _end(docs)
+        beer = _beer(merged)
+        assert (beer.seat, beer.check_id) in {(2, uid(1, 2)), (3, uid(1, 1))}
+        ends.append(_dump(merged))
+    assert ends[0] == ends[1]
 
 
 def test_with_no_split_the_seat_is_a_label_and_a_late_move_stands() -> None:

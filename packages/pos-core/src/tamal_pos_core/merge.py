@@ -112,7 +112,7 @@ from tamal_pos_core.references import (
 )
 from tamal_pos_core.remakes import with_waste_costs
 from tamal_pos_core.replaced import with_superseded
-from tamal_pos_core.seat_moves import paid_seats_kept, with_paid_seats
+from tamal_pos_core.seat_moves import seat_moved_blind
 from tamal_pos_core.shift_values import (
     floats_the_shift_had,
     opening_of,
@@ -383,7 +383,13 @@ _LINE_FACTS: Mapping[str, tuple[str, ...]] = {
     "check": ("check_id", "share_check_ids"),
     "discount": ("discount",),
     "hold": ("held",),  # #1714 "En espera"; it holds nothing once sent (`line_hold.on_hold`)
-    "seat": ("seat",),  # TM-2295: a move across a cobro is not applied (`seat_moves`)
+    "seat": ("seat",),  # TM-2295: a move across a cobro is flagged (`seat_moves`)
+}
+# TM-2295 (security round 4): at equal clocks a dish's seat and its check are settled by one
+# key, so one writer gives both and the dish never sits on one seat billed to another's check.
+_LINE_TIES: Mapping[str, tuple[str, ...]] = {
+    "check": ("seat", "check_id", "share_check_ids"),
+    "seat": ("seat", "check_id", "share_check_ids"),
 }
 
 # "Open, then closed or cancelled." When one device closed (it was paid) and another cancelled
@@ -398,14 +404,19 @@ _FISCAL_RANK = {
 
 
 def _merge_facts[T: (Order, OrderLine)](
-    old: T, new: T, facts: Mapping[str, tuple[str, ...]]
+    old: T,
+    new: T,
+    facts: Mapping[str, tuple[str, ...]],
+    ties: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[dict[str, object], dict[str, dt.datetime | None]]:
-    """Each fact from the side that wrote it last: the new field values, and their clocks."""
+    """Each fact from the side that wrote it last: the new field values, and their clocks. At
+    equal clocks the fields named in `ties` for it (its own by default) pick the side."""
     values: dict[str, object] = {}
     clocks: dict[str, dt.datetime | None] = {}
     for name, fields in facts.items():
         clock = _clock(name)
-        writer = _last_written(old, new, clock, _fields(*fields))
+        tie = (ties or {}).get(name, fields)
+        writer = _last_written(old, new, clock, _fields(*tie))
         clocks[name] = clock(writer)
         values.update({field: getattr(writer, field) for field in fields})
     return values, clocks
@@ -426,7 +437,7 @@ def _sent_round(old: OrderLine, new: OrderLine) -> UUID | None:
 
 
 def _merge_line(old: OrderLine, new: OrderLine) -> OrderLine:
-    values, clocks = _merge_facts(old, new, _LINE_FACTS)
+    values, clocks = _merge_facts(old, new, _LINE_FACTS, _LINE_TIES)
     return old.model_copy(  # what is not named here is what the line is: fixed
         update={
             **values,
@@ -513,8 +524,6 @@ def _join(old: Order, new: Order) -> Order:
     events: list[OrderEvent] = _union(old.events, new.events, _keep_first)
     events.sort(key=lambda e: (e.at, e.id))
     lines = _union(old.lines, new.lines, _merge_line)
-    # TM-2295: a seat move the paying version never saw is not applied to its check.
-    lines = with_paid_seats(lines, paid_seats_kept(old, new, {x.id: x for x in lines}))
     lines.sort(key=lambda line: (line.created_at, line.id))
     # TM-2184: a carried discount follows a later change of the line it replaces.
     lines = with_discounts_followed(lines)
@@ -722,8 +731,8 @@ def merge_order(
         stored is not None and changes_money_facts(stored, pushed)
     ):
         flags.add(SyncFlag.totals_mismatch)
-    # TM-2295: a seat move across a cobro the other tablet took is stored, not applied (`STICKY`).
-    if stored is not None and paid_seats_kept(
+    # TM-2295: a seat move across a cobro the other tablet took is applied and flagged (`STICKY`).
+    if stored is not None and seat_moved_blind(
         stored, pushed, {x.id: x for x in _union(stored.lines, pushed.lines, _merge_line)}
     ):
         flags.add(SyncFlag.totals_mismatch)

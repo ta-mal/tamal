@@ -427,9 +427,9 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   check; the split stays as it was (a seat with no check in a split by seat is refused: split
   again with "Por asiento"). A dish on a check with a cobro
   shows "Cobrado: se queda en su asiento" instead of the chips, and a seat whose check has a
-  cobro is dimmed; a tap there says why. A move another tablet made before it saw a cobro is
-  kept by the server but never changes who pays the dish; the dish shows back on its seat and
-  the waiter moves it again (contract §5.3 rule 5).
+  cobro is dimmed; a tap there says why. A move another tablet made before it saw a cobro (it
+  was offline) stands like any move, and the order is flagged for the manager to check who
+  pays the dish (contract §5.3 rule 5).
 - **Search:** the field above the categories; results replace the tiles. Unchanged.
 - **Categories:** a single row of 48 px segmented tabs. The first tab is **Lo más pedido**, the
   12 dishes this location sold most in the last 14 days (computed on the device from its

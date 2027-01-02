@@ -349,10 +349,9 @@ class OrderLine(Model):
         "table's. Since TM-2295 (proposed) it can change, sent or not, with its own clock "
         "`changed_at.seat`: the later move wins. It charges nothing by itself and never "
         "reaches the kitchen again. In a split by dish or by seat, a move a device made "
-        "without seeing a payment of the order (reversed or not) is stored but, when it would "
-        "change which checks bill the dish, not applied: the device that took the payment "
-        "keeps the seat and the check, and the order is flagged `totals_mismatch` (contract "
-        "section 5.3 rule 5).",
+        "without seeing a payment of the order is applied like any other, and when it changes "
+        "which checks bill the dish the order is flagged `totals_mismatch` (best effort; "
+        "contract section 5.3 rule 5).",
     )
     check_id: UUID
     share_check_ids: list[UUID] = Field(
