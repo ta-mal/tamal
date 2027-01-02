@@ -23,6 +23,7 @@ function line(id: string, patch: Partial<KitchenLineView> = {}): KitchenLineView
     done: false,
     doneBy: [],
     plates: 1,
+    change: null,
     ...patch,
   };
 }
@@ -50,6 +51,7 @@ function ticketOf(lines: KitchenLineView[]): KitchenTicketView {
     remakeIds: [],
     remake: null,
     pickupMs: null,
+    noteNewAt: null,
   };
 }
 
@@ -71,6 +73,8 @@ function render(
         nameOf={() => 'Beto'}
         canVouch={false}
         checking={false}
+        noteNew={false}
+        onNoteSeen={() => undefined}
         onDish={() => undefined}
         onReady={() => undefined}
         onCheck={() => undefined}

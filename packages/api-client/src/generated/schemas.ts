@@ -848,7 +848,7 @@ export interface ShiftClose {
   at: string;
   /** Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, `counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One that does not check is stored, held and flagged `identity_unverified`. */
   authorization_proof?: string | null;
-  /** Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by the closer or by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0. */
+  /** Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Since TM-2264 (proposed, "recuento-marcado"): the closer herself, when the server's staff records show no other active person of the location with a PIN who may reopen and she may reopen; the recount then stands and the corte says so. Allowed by herself otherwise, the shift is refused `needs_second_manager` and nothing of it is stored. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0. */
   authorized_by?: string | null;
   by: string;
   counted?: DenominationCount[];
@@ -1538,6 +1538,109 @@ export interface ExpenseUpdate {
   version?: number | null;
 }
 
+/**
+ * A person entered with their PIN on a device. The device writes one each time, also
+ * with no network, and pushes it like any document: it is how the server can tell, when the
+ * work arrives, that the person in `by` was really at that device. Append-only.
+ */
+export interface PinSession {
+  device_id: string;
+  /** Set by the server; ignored on push. */
+  flags?: SyncFlag[];
+  id: string;
+  /**
+   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
+   */
+  proof: string;
+  staff_id: string;
+  /** When the PIN was typed, by the device's clock. */
+  started_at: string;
+}
+
+/**
+ * The body of `POST /v1/pos/factura-requests/{id}/done`: a PIN session may not write outside
+ * `/v1/pos/*` (contract 5.7), so the manager's PIN session typed on this tablet rides in the
+ * body, checked as the cook's is for a sold-out mark.
+ */
+export interface FacturaDoneIn {
+  pin_session: PinSession;
+}
+
+export type FacturaFlag = 'rfc_invalid' | 'email_invalid' | 'postal_code_invalid' | 'order_unknown';
+export type FacturaStatus = 'pending' | 'done';
+/**
+ * What a manager reads (`pos.reopen`).
+ */
+export interface FacturaRequest {
+  check_id: string | null;
+  done_at: string | null;
+  done_by_name: string | null;
+  email: string;
+  flags: FacturaFlag[];
+  /** Null while the server does not know the order. */
+  folio: string | null;
+  id: string;
+  location_id: string;
+  name: string | null;
+  order_id: string;
+  postal_code: string | null;
+  requested_at: string;
+  requested_by: string | null;
+  requested_by_name: string | null;
+  rfc: string;
+  status: FacturaStatus;
+  table_label: string | null;
+  tax_regime: string | null;
+  /** Centavos: the check's total when `check_id` is given, else the order's. Null when `check_id` names no check of this order (never the order's total instead). */
+  total: number | null;
+}
+
+/**
+ * `applied`: a new id, stored. `unchanged`: the server already had this id and rewrote nothing (the first write wins).
+ */
+export type FacturaRequestAckOutcome = 'applied' | 'unchanged';
+/**
+ * Never echoes the personal data.
+ */
+export interface FacturaRequestAck {
+  flags: FacturaFlag[];
+  id: string;
+  /** `applied`: a new id, stored. `unchanged`: the server already had this id and rewrote nothing (the first write wins). */
+  outcome: FacturaRequestAckOutcome;
+}
+
+/**
+ * The body of the PUT. Only lengths are refused; the format is flagged, never refused.
+ */
+export interface FacturaRequestIn {
+  check_id?: string | null;
+  /**
+   * Personal data.
+   * @minLength 1
+   * @maxLength 254
+   */
+  email: string;
+  /** Name or razón social. */
+  name?: string | null;
+  order_id: string;
+  postal_code?: string | null;
+  /** By the clock of the tablet. */
+  requested_at: string;
+  /** The staff member at the tablet. */
+  requested_by: string;
+  /**
+   * Personal data.
+   * @minLength 1
+   * @maxLength 20
+   */
+  rfc: string;
+  /** A SAT code. */
+  tax_regime?: string | null;
+}
+
 export type Granularity = 'day' | 'week' | 'month' | 'total';
 /**
  * Why a check cannot be paid from the guest page now. The page then says "Pide la cuenta a
@@ -2067,28 +2170,6 @@ export interface ItemAvailability {
   menu_item_id: string;
   /** Since v0.178.0 (#1728, proposed): the mark that keeps the dish sold out (who, since when, when it ends by itself), as the menu document carries it; null when `is_available`. `is_available` is as of the server's clock: a mark "Por hoy" of an earlier business day that arrives late reads true. */
   sold_out?: SoldOut | null;
-}
-
-/**
- * A person entered with their PIN on a device. The device writes one each time, also
- * with no network, and pushes it like any document: it is how the server can tell, when the
- * work arrives, that the person in `by` was really at that device. Append-only.
- */
-export interface PinSession {
-  device_id: string;
-  /** Set by the server; ignored on push. */
-  flags?: SyncFlag[];
-  id: string;
-  /**
-   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
-   * @minLength 44
-   * @maxLength 44
-   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
-   */
-  proof: string;
-  staff_id: string;
-  /** When the PIN was typed, by the device's clock. */
-  started_at: string;
 }
 
 /**
@@ -3093,6 +3174,11 @@ export interface PageExpense {
   next_cursor?: string | null;
 }
 
+export interface PageFacturaRequest {
+  items: FacturaRequest[];
+  next_cursor?: string | null;
+}
+
 export interface PageIngredientPricePoint {
   items: IngredientPricePoint[];
   next_cursor?: string | null;
@@ -4048,10 +4134,12 @@ export interface PurchaseUpdate {
 export type PushEntity = 'pin_session' | 'order' | 'shift' | 'cash_movement';
 export type PushOutcome = 'applied' | 'merged' | 'unchanged' | 'rejected';
 /**
- * Why a pushed document was not stored. Each one is a bug in the client or a device in
- * the wrong place, never a sale the server did not like.
+ * Why a pushed document was not stored. Each one is a bug in the client, a device in the
+ * wrong place or a manager's act the server does not allow yet, never a sale the server did
+ * not like.
  */
-export type PushRejection = 'wrong_location' | 'wrong_device' | 'out_of_range' | 'invalid';
+export type PushRejection =
+  'wrong_location' | 'wrong_device' | 'out_of_range' | 'invalid' | 'needs_second_manager';
 /**
  * The envelope is checked strictly: an error in it, or a document with no readable `id`,
  * answers 422 for the whole push. Each document is then checked on its own: one that does
@@ -5190,6 +5278,18 @@ export type ListDevicesParams = {
   limit?: number;
   /** `next_cursor` of the previous page. */
   cursor?: string | null;
+};
+
+export type ListFacturaRequestsParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  location_id?: string | null;
+  status?: FacturaStatus;
 };
 
 export type ListCardTerminalsParams = {

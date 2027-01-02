@@ -6,6 +6,7 @@ import { showStation } from '../../../local/stationScreens';
 import { clockOf } from '../order/clock';
 import {
   allVoided,
+  KITCHEN_HOURS,
   KITCHEN_SLOW_MIN,
   kitchenTickets,
   minutesSince,
@@ -13,6 +14,14 @@ import {
   type KitchenTicketView,
 } from '../../../local/kitchenDocs';
 import { readyTickets, type ReadyTicketView } from '../../../local/kitchenListas';
+import {
+  NOTE_SEEN_KEY,
+  type NoteSeen,
+  noteSeenIn,
+  seenAfterTap,
+  unseenNote,
+  withoutOld,
+} from '../../../local/kitchenNote';
 import { isLate, lateAsk } from '../../../local/kitchenPace';
 import { useOrderCommands, useVoidInfo } from '../../../local/orderStore';
 import { useStations } from '../../../local/useStations';
@@ -38,6 +47,7 @@ import {
 import { K } from './kitchenStrings';
 import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
+import { StationChip } from './StationChip';
 import { VouchSheet } from './VouchSheet';
 import './kitchen.css';
 import './kitchenBig.css';
@@ -72,6 +82,22 @@ function remembered(): string | null {
   }
 }
 
+function savedNoteSeen(): string | null {
+  try {
+    return window.localStorage.getItem(NOTE_SEEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveNoteSeen(seen: NoteSeen): void {
+  try {
+    window.localStorage.setItem(NOTE_SEEN_KEY, JSON.stringify(seen));
+  } catch {
+    // Storage refused: the note reads as seen until the page closes.
+  }
+}
+
 /** The clock the "hace 6 min" reads, moved on every 20 s. */
 function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
@@ -103,6 +129,8 @@ export function CocinaScreen() {
   // #1425, #1762: "Listo" is written on the tablet at the tap, then hides the ticket and shows
   // "Deshacer" for UNDO_MS; "Deshacer" adds the recall that takes it back.
   const [held, setHeld] = useState<readonly Held[]>([]);
+  // TM-2156: the new table notes this device's cook has seen (local to the device).
+  const [noteSeen, setNoteSeen] = useState<NoteSeen>(() => noteSeenIn(savedNoteSeen()));
   const [checking, setChecking] = useState<ReadonlySet<string>>(() => new Set());
   // #1658: "Listas" open in place of the pending tickets, what is being sent back, and the toast.
   const [listasOpen, setListasOpen] = useState(false);
@@ -166,6 +194,35 @@ export function CocinaScreen() {
           ),
     [orders, stations, station, now, kitchen, weightItems, soldOutItems, serverNow],
   );
+  // TM-2156: tickets of every station, for the dot on a station's chip and to forget the gone.
+  const everyTicket = useMemo(
+    () =>
+      orders === null
+        ? []
+        : stations.flatMap((each) =>
+            kitchenTickets(
+              orders,
+              stations,
+              each.id,
+              now,
+              kitchen,
+              weightItems,
+              soldOutItems,
+              serverNow,
+            ),
+          ),
+    [orders, stations, now, kitchen, weightItems, soldOutItems, serverNow],
+  );
+  const freshStations = useMemo(
+    () => new Set(everyTicket.filter((t) => unseenNote(t, noteSeen)).map((t) => t.stationId)),
+    [everyTicket, noteSeen],
+  );
+  useEffect(() => {
+    const keep = withoutOld(noteSeen, now, KITCHEN_HOURS);
+    if (keep === noteSeen) return;
+    saveNoteSeen(keep);
+    setNoteSeen(keep);
+  }, [noteSeen, now]);
   ordersRef.current = orders;
   readAtRef.current = readAt;
   const scheduled = useMemo(
@@ -237,9 +294,18 @@ export function CocinaScreen() {
   // written does the ticket hide and "Deshacer" show. It stays hidden until the orders are read
   // again (no flicker back); then the list is the truth (#1712: another screen may have sent a
   // dish back meanwhile).
+  /** TM-2156: the cook read the ticket's new note (tapped it, or marked the ticket Listo). */
+  function seeNote(ticket: KitchenTicketView) {
+    if (!unseenNote(ticket, noteSeen)) return;
+    const next = seenAfterTap(noteSeen, ticket);
+    saveNoteSeen(next);
+    setNoteSeen(next);
+  }
+
   async function ready(ticket: KitchenTicketView) {
     if (writing.current.has(ticket.key) || timers.current.has(ticket.key)) return;
     setError(null);
+    seeNote(ticket);
     writing.current.add(ticket.key);
     const readAtTap = ordersRef.current;
     let eventId: string | null;
@@ -439,12 +505,12 @@ export function CocinaScreen() {
         {stations.length > 1 && (
           <div className="cocina-stations" role="group" aria-label={K.stations}>
             {stations.map((each) => (
-              <button
+              <StationChip
                 key={each.id}
-                type="button"
-                className="cocina-station"
-                aria-pressed={each.id === station.id}
-                onClick={() => {
+                name={each.name}
+                pressed={each.id === station.id}
+                freshNote={freshStations.has(each.id)}
+                onPick={() => {
                   setPicked(each.id);
                   try {
                     window.localStorage.setItem(STATION_KEY, each.id);
@@ -452,9 +518,7 @@ export function CocinaScreen() {
                     // Storage refused: the choice lasts until the page closes.
                   }
                 }}
-              >
-                {each.name}
-              </button>
+              />
             ))}
           </div>
         )}
@@ -598,6 +662,10 @@ export function CocinaScreen() {
                 nameOf={(staffId) => names.get(staffId) ?? K.someone}
                 canVouch={pos !== null}
                 checking={checking.has(checkKey(ticket))}
+                noteNew={unseenNote(ticket, noteSeen)}
+                onNoteSeen={() => {
+                  seeNote(ticket);
+                }}
                 onDish={(lines) => {
                   void dishRow(ticket, lines);
                 }}

@@ -381,6 +381,13 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   first shows a row "¿A cuántos? 1 · 2 · 3 (todos)" with all preselected, and the number tapped
   adds the dish with the note "2 sin cebolla"; "todos" keeps the plain chip text (#1865, proposed,
   recommended default). A dish of one unit adds at the chip, as before.
+  **A full note** (TM-2271, ERMO's choice "nota-contador", waiter loop r154; the wording and the
+  details are proposed): the dish note stays at 80 characters. From 60 a counter shows ("72/80",
+  red at 80). Typing never stops silently: at 80 the field says "Nota llena · sigue en nota de
+  mesa" and what was typed or pasted beyond 80 waits; one tap adds it to the table note (§5.1),
+  after what it already says, up to that note's 500. "Agregar" waits until it is moved. A take-out
+  has no table note: the field says "Nota llena · se quitaron N caracteres". UI only; the server's
+  limits do not change.
 - **Alergia** (#1547, #1775, proposed, recommended default, waiter loop r39): the Nota sheet's red
   "Alergia" row offers the dish's own allergens, then Cacahuate, Nueces, Mariscos, Trigo/gluten,
   Leche, Huevo, Soya, then what was typed as "Otra" on the table, then "Otra". The kitchen bar
@@ -499,6 +506,25 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   guest. It prints too when a printer is there; with none, or a failure, the sheet says "No se
   imprimió la cuenta: <why> Enséñasela en la pantalla." with **Imprimir otra vez**, and the
   table still reads "Cuenta pedida".
+- **Pide factura** (design addition, #1904 "nota-factura", waiter loop r69, proposed, recommended
+  default; ERMO to confirm). Until Tamal makes CFDI invoices (#215), the Cuenta sheet and the
+  Cobrado sheet end with a quiet secondary button **Pide factura** in place of the old line ("¿Pide
+  factura? Aún no se hace desde Tamal..."). It opens **Datos para la factura**: "Se guardan en la
+  cuenta. Un gerente hace la factura después.", **RFC** and **Correo** (required, checked as typed:
+  "El RFC debe tener 12 o 13 letras y números.", "Revisa el correo."), then optional **Nombre o
+  razón social**, **Código postal** and **Régimen fiscal**, and **Guardar**. The generic RFC
+  XAXX010101000 is taken with a hint ("Es el RFC genérico de público en general: la factura no le
+  sirve para deducir."). It saves on the tablet, offline too, and goes up after the sales. The
+  button then reads **Factura pedida** for that check: the RFC and the email are never shown again
+  on a screen a waiter can open later, and the tablet forgets them once the server has them.
+  1 tap, about 25 characters, 1 tap **Guardar**: 2 taps where it was paper.
+- **Facturas pendientes** (the same addition). In **Caja**, whoever may reopen (owner, admin,
+  manager) sees a line **Facturas pendientes: 2** while any wait. It opens the list, oldest first:
+  "Mesa T1 · A-0012 · $369.75", the RFC, the email and what else the guest gave, "Pidió Ana ·
+  14:05", "RFC por revisar" when the server found it malformed, and **Hecha** (1 tap: the row
+  leaves). It is read from the server with the manager's PIN session and never kept on the tablet;
+  offline it says "No se pudo leer la lista. Revisa la conexión." A cashier, a waiter or support
+  never sees the line. A QR on the ticket for the guest to invoice on their own is v1.1.
 
 ### 5.5 Split (rows 12, 13)
 
@@ -616,7 +642,19 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   through the normal send path, so its allergy prints, and Cocina). The bill does not change; a
   paid check stays paid. The remake is a fact (who, when, what changed, why) and the corte shows
   "Rehechos (n), costo" from the dish's recipe cost ("n sin costo registrado" without one). A
-  remake that changes the price stays Anular plus a new dish.
+  change of a priced extra is never a Rehacer: typing "Sin aguacate" for an extra the guest pays
+  for points to **Cambiar extras** instead of sending, and the sheet always offers the way there
+  ("¿Quitó o agregó un extra? Usa Cambiar extras: el precio sí cambia.").
+- **Cambiar extras** (design addition, proposed, recommended default "cambiar-extras", waiter
+  loop r53, #1831): beside Rehacer on a sent dish with extras on the menu. Tap the dish, "Cambiar
+  extras", tick or untick, **Enviar cambio** = about 4 taps. The extras sheet opens with the
+  dish's extras ticked; its button says what the bill does ("Enviar cambio · −$20.00"). The bill
+  takes the new price at once. A lower price asks a manager's PIN (the same rule and permission as
+  Anular; a person who may void is not asked); a higher or equal one asks nothing. The kitchen
+  keeps the dish on the same ticket with its first time, marked "CAMBIO: sin aguacate"; paper
+  prints a ticket that replaces the earlier one. A dish already made goes out as a REHACER with
+  the change. The corte counts it as a cancellation only for what the price went down by. A dish
+  sold by weight or with a discount stays Anular plus a new dish.
   **Replaces a ticket still open** (design addition, proposed, recommended default "reemplazar",
   waiter loop r22, #1673): when the dish's ticket is still open in Cocina (not marked Listo, or
   brought back with "Volver a cocina"), the REHACER replaces it instead of adding a second dish.
@@ -981,6 +1019,16 @@ share or a dish added drops it and the sheet is as before, and a reversed paymen
 counting. "c/u" only when the shares left are equal, else "la siguiente $25.01". The shares add
 up exactly to the bill ($33.34 + $33.33 + $33.33). Entry `docs/decisions/entries/pos-sync/TM-2206.md`.
 
+Design addition (#2259 "propina-total", waiter loop r149, ERMO's choice 2027-01-01; the helper
+line's wording and the details are proposed): once part of the bill is paid, a tip preset is a
+percent of the **whole bill**, as the printed Cuenta says it, minus the tips already taken on it,
+never below $0.00, rounded once. After $100.00 paid in cash on $260.00, "Cobrar el resto" on card
+shows **15% $39.00** (not $24.00), and a line under the chips says "15% de la cuenta completa
+($260.00)" (", menos la propina ya cobrada ($10.00)" once a tip was taken). Before anything is
+paid a preset is of what is charged, as before. **Entre N** keeps each share's own tip ($130.00 of
+$260.00 at 15% = $19.50); a share is a tapped share chip or the remembered split's share the sheet
+shows chosen. Entry `docs/decisions/entries/pos-sync/TM-2259.md`.
+
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
 (method, amount, tip, tendered, reference); the change is the order and the quick bills.
@@ -1017,6 +1065,16 @@ says "Ya viste lo que debía haber…", has no save button, and the manager's la
 (open, count, why, who, 4 digits = 8 taps). The first count stays and the corte prints it beside
 the new one with who allowed it and when. A manager counting another person's shift needs no PIN.
 Entry in `docs/decisions/pos-sync.md` ("The closer's recount needs another manager's PIN").
+
+Note, proposed (TM-2264 "recuento-marcado", 2027-01-01, blind loop r152, recommended default; ERMO
+did not answer): the sheet says who can authorize at its top, above the denomination rows. When no
+OTHER active person of the location with a PIN may reopen, a closer who may reopen saves her
+recount with her own PIN ("No hay otro gerente con PIN aquí: guarda el nuevo conteo con tu propio
+PIN…"; open, count, why, her name, 4 digits); the corte prints "Recontado sin segundo gerente ·
+Marisol" and Alertas lists it for the owner. The server decides "no second manager" from its own
+staff records and refuses a self-allowed recount otherwise, before storing it. With nobody at all
+who can (a cashier alone), "Volver a contar el cajón" is off with the reason beside it and the
+sheet shows no rows. Entry `docs/decisions/entries/pos-sync/TM-2264.md`.
 
 Note, proposed (#1669 "retiro-contado", 2026-12-26, recommended default that keeps the blind count
 above): a cashier's drop sheet has no **Todo menos fondo**: "Cuenta lo que sacas y elige o escribe

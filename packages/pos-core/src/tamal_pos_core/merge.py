@@ -98,7 +98,12 @@ from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_cap
 from tamal_pos_core.pickup import with_pickup_due
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.qr import made_by_a_device
-from tamal_pos_core.recount_pin import RecountApproval, recount_approval, unapproved_recount
+from tamal_pos_core.recount_pin import (
+    RecountApproval,
+    recount_approval,
+    refuses_self_recount,
+    unapproved_recount,
+)
 from tamal_pos_core.references import (
     redact_cash_movement,
     redact_order_texts,
@@ -141,6 +146,12 @@ class Merged[T]:
 
 _OTHER_LOCATION = "the document belongs to another location"
 _WRONG = PushRejection.wrong_location
+_STANDS_APPROVED = frozenset({RecountApproval.approved, RecountApproval.self_approved})
+_SECOND = PushRejection.needs_second_manager
+_SECOND_MANAGER = (
+    "the closer allowed her own recount, but the location has another person with a PIN who "
+    "may reopen, or she may not reopen herself"
+)
 _NEVER = dt.datetime.min.replace(tzinfo=dt.UTC)  # the clock of a fact nobody changed
 
 
@@ -868,6 +879,12 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     if stored is not None:
         stored, held_one = redact_shift_texts(stored)
         redacted = redacted or held_one
+    if refuses_self_recount(stored, pushed, ctx):
+        # TM-2264 (proposed, "recuento-marcado"): the closer allowed her own recount while her
+        # location has another person with a PIN who may reopen (the server's records, never the
+        # tablet's): refused before anything is stored; a manager's act, not a sale. Both sides
+        # masked first (#912), so a close the server holds is never taken for a new one.
+        return Merged(None, _rejected(PushEntity.shift, pushed.id, _SECOND, _SECOND_MANAGER))
     flags: set[SyncFlag] = set()
     if redacted:
         flags.add(SyncFlag.reference_redacted)
@@ -967,7 +984,8 @@ def _merge_stored_shift(
         proven = not _unproven([recount_act(pushed.id, close, typed_close)], ctx)
         if not proven:
             flags.add(SyncFlag.identity_unverified)
-        approved = recount_approval(close, stored.close.by, ctx.staff) is RecountApproval.approved
+        # TM-2264: a self-approved one got here only because its closer is alone at the location
+        approved = recount_approval(close, stored.close.by, ctx.staff) in _STANDS_APPROVED
         stands = not reset_close and stands_as_recount(
             stored, close, ctx, held=held, proven=proven, approved=approved
         )

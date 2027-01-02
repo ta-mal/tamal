@@ -1,11 +1,28 @@
-import type { Order } from '@tamal/api-client';
+import type { Order, OrderLine } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { useMemo } from 'react';
+import { changeOf, countsAsVoid, voidedGross } from '../../../local/orderDocs';
 import { useVoidInfo } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
+import { voidReason } from '../voids/voidRows';
 import { clockOf } from './clock';
 import { voidedRows } from './lines';
 import { allowedName } from './voidTrail';
+
+/**
+ * The voids a closed bill lists, oldest first: those the corte counts (`countsAsVoid`). A
+ * "Cambiar extras" that lowered the price is one, for what it went down by and with the dish's
+ * whole units (#1831, `corteDetail.voidItems`); one that kept or raised it is none.
+ */
+export function closedVoidRows(order: Order): OrderLine[] {
+  const changes = (order.lines ?? [])
+    .filter((line) => changeOf(order, line) !== undefined && countsAsVoid(order, line))
+    .map((line) => ({ ...line, amounts: { ...line.amounts, gross: voidedGross(order, line) } }));
+  return [...voidedRows(order), ...changes].sort(
+    (a, b) =>
+      Date.parse(a.void?.at ?? '') - Date.parse(b.void?.at ?? '') || a.id.localeCompare(b.id),
+  );
+}
 
 /**
  * #1970 (proposed, recommended default "anulaciones-del-dia"; waiter loop r90): a closed bill
@@ -23,7 +40,7 @@ export function ClosedVoids({
   weightItems?: ReadonlySet<string> | undefined;
 }) {
   // the location's words and clock are read only for a bill that has a void to show
-  if (voidedRows(order).length === 0) return null;
+  if (closedVoidRows(order).length === 0) return null;
   return <WithVoidInfo order={order} names={names} weightItems={weightItems} />;
 }
 
@@ -66,7 +83,7 @@ export function ClosedVoidsList({
   timeZone: string | null;
   weightItems?: ReadonlySet<string> | undefined;
 }) {
-  const voided = useMemo(() => voidedRows(order), [order]);
+  const voided = useMemo(() => closedVoidRows(order), [order]);
   if (voided.length === 0) return null;
   const T = S.pos.ticket;
   return (
@@ -75,8 +92,7 @@ export function ClosedVoidsList({
       <ul className="pos-bill-lines" aria-label={T.voided}>
         {voided.map((line) => {
           const gone = line.void;
-          const code = gone?.reason_code ?? '';
-          const reason = Object.hasOwn(reasons, code) ? (reasons[code] ?? code) : code;
+          const reason = voidReason(reasons, gone?.reason_code ?? '');
           const by =
             gone == null ? '' : Object.hasOwn(names, gone.by) ? (names[gone.by] ?? '') : '';
           return (

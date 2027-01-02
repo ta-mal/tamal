@@ -476,6 +476,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   sendTo?: { names: readonly string[]; noPrinter: readonly string[] } | null | undefined;
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: SendNote | null;
+  /** TM-1895: what waits to go up (no internet, or unsent changes): said in place of "Todo enviado". */
+  pending?: string | null | undefined;
   /** #1038: under the note, the buttons that send a failed ticket to another printer. */
   offer?: ReactNode;
   onSend: () => void;
@@ -520,6 +522,12 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** #1597 "Rehacer": a sent dish goes to the kitchen again. Left out: no button. */
   onRemake?: (line: OrderLine) => void;
   /**
+   * #1831 "Cambiar extras": a sent dish whose extras the guest changed. Called only for a line
+   * `canChangeExtras` accepts (a dish with extras on the menu, no discount). Left out: no button.
+   */
+  onChangeExtras?: (line: OrderLine) => void;
+  canChangeExtras?: (line: OrderLine) => boolean;
+  /**
    * #1737: after a split by dish, each line names its check and "Pasar a Cuenta 2" moves it.
    * Left out: no tag and no button.
    */
@@ -560,6 +568,7 @@ export function Ticket({
   printingAt,
   sendTo,
   sendNote,
+  pending = null,
   offer,
   onSend,
   owed = 0,
@@ -581,6 +590,8 @@ export function Ticket({
   onReprintVoid,
   onVoid,
   onRemake,
+  onChangeExtras,
+  canChangeExtras,
   onMove,
   onRepeat,
   voided,
@@ -733,12 +744,20 @@ export function Ticket({
   // list of lines, where a receipt has them, and cost the foot no row; #1306: so they do in a
   // phone's open sheet (the bar has no list, and its foot hides them).
   const inList = tablet || open;
-  const allSent = (Tag: 'p' | 'span') => (
-    <Tag className="pos-all-sent">
-      <Icon name="check" />
-      {S.pos.ticket.allSent}
-    </Tag>
-  );
+  // TM-1895: with no internet, or changes still waiting to go up, only this tablet holds the
+  // order: it says so, never "Todo enviado".
+  const allSent = (Tag: 'p' | 'span') =>
+    pending != null ? (
+      <Tag className="pos-all-sent is-pending" data-testid="all-sent-pending">
+        <Icon name="clock" />
+        {pending}
+      </Tag>
+    ) : (
+      <Tag className="pos-all-sent">
+        <Icon name="check" />
+        {S.pos.ticket.allSent}
+      </Tag>
+    );
   const wholeCheck = rows.length > 0 && order !== null && order.status === 'open' && (
     <div className={`pos-order-discount${inList ? ' is-tail' : ''}`}>
       {orderDiscount === null ? (
@@ -976,6 +995,18 @@ export function Ticket({
                           }}
                         >
                           {S.pos.remake.button}
+                        </button>
+                      )}
+                      {onChangeExtras !== undefined && canChangeExtras?.(row.line) === true && (
+                        <button
+                          type="button"
+                          className="pos-remake-btn"
+                          aria-label={S.pos.changeExtras.buttonLine(row.line.name)}
+                          onClick={() => {
+                            onChangeExtras(row.line);
+                          }}
+                        >
+                          {S.pos.changeExtras.button}
                         </button>
                       )}
                       <DiscountButton
