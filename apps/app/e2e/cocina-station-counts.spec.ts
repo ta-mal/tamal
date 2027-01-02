@@ -19,7 +19,7 @@ import {
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
-const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+const unique = (base: string) => `${base} x${Math.random().toString(36).slice(2, 7)}`;
 const SIZES = [
   { name: 'phone 390x844', viewport: { width: 390, height: 844 } },
   { name: 'portrait tablet 768x1024', viewport: { width: 768, height: 1024 } },
@@ -123,14 +123,37 @@ test.describe('Cocina station chips carry their count (TM-2148)', () => {
       await expect(chip(page, quiet)).toHaveAttribute('aria-pressed', 'true');
       await expect(chip(page, busy, 1)).toBeVisible();
       await expect(page.getByTestId('cocina-empty')).toBeVisible();
+      // The line points at the station with most tickets. The real Cocina and Barra may hold
+      // other tests' tickets (more than this test's one), so the line is checked against the
+      // chips on screen, whichever station is the busiest; the first on a tie.
       const line = page.getByTestId('cocina-empty-other');
-      await expect(line).toHaveText(`Hay 1 comanda en ${busy}.`);
+      await expect(line).toBeVisible();
+      const chips = await page.locator('.cocina-stations button').allTextContents();
+      const others = chips
+        .filter((text) => !text.startsWith(quiet))
+        .map((text) => {
+          const found = /^(.*?)(?: (\d+))?$/.exec(text.trim());
+          return { name: found?.[1] ?? '', count: Number(found?.[2] ?? 0) };
+        })
+        .filter((s) => s.count > 0);
+      const top = others.reduce((a, b) => (b.count > a.count ? b : a));
+      const words = top.count === 1 ? 'comanda' : 'comandas';
+      await expect(line).toHaveText(`Hay ${String(top.count)} ${words} en ${top.name}.`);
       const box = await line.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(56);
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(size.viewport.width);
 
-      // One tap on the line opens that station, with its ticket.
+      // One tap on the line opens that station.
       await line.click();
+      await expect(
+        page.locator('.cocina-stations').getByRole('button', {
+          name: `${top.name} ${String(top.count)}`,
+          exact: true,
+        }),
+      ).toHaveAttribute('aria-pressed', 'true');
+
+      // This test's own station, with its one ticket.
+      await chip(page, busy, 1).click();
       await expect(chip(page, busy, 1)).toHaveAttribute('aria-pressed', 'true');
       const ticket = page.getByTestId('cocina-ticket').filter({ hasText: dish });
       await expect(ticket).toHaveCount(1);
@@ -140,7 +163,8 @@ test.describe('Cocina station chips carry their count (TM-2148)', () => {
       await expect(ticket).toHaveCount(0);
       await expect(chip(page, busy)).toBeVisible();
       await expect(chip(page, quiet)).toBeVisible();
-      await expect(page.getByTestId('cocina-empty-other')).toHaveCount(0);
+      // The open station is empty now: a line, if any, never points back at it.
+      await expect(page.getByTestId('cocina-empty-other')).not.toContainText(busy);
     });
   }
 });
