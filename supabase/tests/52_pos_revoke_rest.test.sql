@@ -32,6 +32,8 @@ insert into pos_tables values
   ('pos_sales_gap'), ('pos_sales_cutover'), ('pos_sales_hold_clear'),
   -- TM-314 (20261209200000_pos_cutover_batches.sql)
   ('pos_sales_cutover_pending'),
+  -- #1904 (20261230200000_pos_factura_request.sql)
+  ('pos_factura_request'),
   -- #1923 (20261230230000_pos_table_marks.sql)
   ('pos_table_mark');
 grant select on pos_tables to service_role;

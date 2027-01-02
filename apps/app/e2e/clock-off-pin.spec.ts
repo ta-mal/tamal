@@ -4,14 +4,15 @@ import { addDish, makeDishes, tableCard, unique } from './r8-logic-helpers';
 import { navigation } from './shell-helpers';
 
 /**
- * #1798 (proposed, recommended default "seguir-vendiendo"): a PIN typed on a tablet whose clock
- * is a day off. The server refuses the PIN session's first token (`401 session_expired`, "within
- * minutes of the PIN"), as before; the tablet no longer locks on it. Marisol (manager, PIN 1111)
- * stays in and sells, her sale reaches the server (stored, flagged `clock_skew`), Ventas de hoy
- * and the back office are not on the rail, and a note says the clock is wrong and where to fix
- * it. A wrong PIN still gets nobody in. Once the clock is put right the token is asked for at
- * once; the session stamped on the wrong clock never gets one, so her PIN, once, brings every
- * place back.
+ * #1798 (proposed, recommended default "seguir-vendiendo"), as TM-2153 changed it: a PIN typed on
+ * a tablet whose clock is a day off, once the tablet has measured the gap. The PIN session is
+ * stamped on the server's clock, so the server gives its first token (`201`) and every place is
+ * on the rail; Marisol (manager, PIN 1111) sells, her sale reaches the server (stored, flagged
+ * `clock_skew`), and a note says the hour is wrong, where to fix it and that her sales are saved
+ * with the right hour. A wrong PIN still gets nobody in. Once the clock is put right the session
+ * would stamp before its own PIN, so the tablet asks her PIN once and takes her back; the note
+ * goes. (A PIN typed before the gap is measured is stamped on the wrong clock and its first
+ * token is refused: `pinSession.test.ts` and `clockRefused.test.ts` cover that.)
  *
  * Each test pairs its own tablet, sells on a table only it has and makes its own dish (the menu
  * janitor archives it); the order it leaves on the shared mock is on that table alone.
@@ -82,23 +83,27 @@ for (const hours of [-30, 30]) {
     await typePin(page, '1111');
     await expect(greeting).toBeVisible({ timeout: 30_000 });
 
-    // the server refused the token, as before; the tablet did not lock
-    await expect.poll(() => heard.tokens, { timeout: 30_000 }).toContain('401 session_expired');
+    // TM-2153: the PIN was stamped on the server's clock: the first token is given
+    await expect.poll(() => heard.tokens, { timeout: 30_000 }).toContain('201 token');
+    expect(heard.tokens).not.toContain('401 session_expired');
     const note = page.getByTestId('clock-note');
     await expect(note).toContainText(`La hora de esta tablet está mal (${words}).`);
     await expect(note).toContainText('Corrígela en Ajustes > Fecha y hora.');
+    await expect(note).toContainText('Tus ventas se guardan con la hora correcta.');
+    await expect(note).not.toContainText('no abren');
     await expect(greeting).toBeVisible();
     await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toHaveCount(0);
-    // only the POS on the rail: no Ventas de hoy, nothing of the back office
+    // every place is on the rail, the back office included
     const rail = navigation(page);
     await expect(rail.getByRole('button', { name: 'Caja' })).toBeVisible();
-    await expect(rail.getByRole('button', { name: 'Ventas de hoy' })).toHaveCount(0);
-    // no regression: the back office never shows before `GET /v1/me` answers
-    await expect(rail.getByRole('button', { name: 'Negocio' })).toHaveCount(0);
-    // Caja opens, without "Hoy trabajan" (it reads through the token)
+    await expect(rail.getByRole('button', { name: 'Ventas de hoy' })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(rail.getByRole('button', { name: 'Negocio' })).toBeVisible();
+    // Caja opens, with "Hoy trabajan" (it reads through the token)
     await rail.getByRole('button', { name: 'Caja' }).click();
     await expect(page.getByLabel('Fondo de caja')).toBeVisible();
-    await expect(page.getByTestId('cash-staff-today')).toHaveCount(0);
+    await expect(page.getByTestId('cash-staff-today')).toContainText('Marisol');
     await rail.getByRole('button', { name: 'Mesas' }).click();
 
     // she sells: the order reaches the server, stored and flagged, never refused
@@ -114,11 +119,11 @@ for (const hours of [-30, 30]) {
       expect(orders.some((r) => r.flags.includes('clock_skew'))).toBe(true);
     }).toPass({ timeout: 30_000 });
     await expect(note).toBeVisible();
-    // the back office never answered this session: it has no token
-    expect(heard.me.filter((status) => status === 200)).toEqual([]);
+    // the back office answered this session: it has its token
+    expect(heard.me.filter((status) => status === 200).length).toBeGreaterThan(0);
 
-    // the clock put right: the token is asked for at once; the session stamped on the wrong
-    // clock gets none, so the tablet asks her PIN once and takes her back where she was
+    // the clock put right: what this PIN stamps would now fall before the PIN itself, so the
+    // tablet asks her PIN once and takes her back where she was
     const before = heard.tokens.length;
     await page.clock.setSystemTime(new Date(Date.now()));
     await expect(
@@ -126,11 +131,6 @@ for (const hours of [-30, 30]) {
         'La hora ya está bien. Escribe tu PIN de nuevo para abrir todas las pantallas.',
       ),
     ).toBeVisible({ timeout: 30_000 });
-    // ahead: the server is asked and refuses; behind: on the right clock the session reads as
-    // started 30 h ago, past its 12 h, and the tablet knows it without asking
-    if (hours > 0) {
-      await expect.poll(() => heard.tokens.slice(before)).toContain('401 session_expired');
-    }
     // her own pad, as after an idle lock: the PIN takes her back to where she was
     await expect(
       page.getByRole('heading', { name: 'Marisol, escribe tu PIN para seguir' }),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type HeldServe, type HeldTarget, saveLeftTaps } from '../../local/heldServes';
 import { useDeviceOrderCommands } from '../../local/orderStore';
+import { stampNow } from '../../local/serverClock';
 import { localDb, useSyncState } from '../../local/store';
 
 /** The longest wait before the taps are looked at again. */
@@ -32,7 +33,8 @@ export function HeldServes({ deviceId }: { deviceId: string }) {
     let gone = false;
     const save = (mark: HeldServe, target: HeldTarget) =>
       commands.saveHeldServedForDevice({ ...target, by: mark.by, tappedAt: mark.tappedAt });
-    void saveLeftTaps(localDb, deviceId, Date.now(), save, inFlight.current).then(
+    // TM-2153: the taps were dated on the stamping clock, so their "due" is read on it too
+    void saveLeftTaps(localDb, deviceId, stampNow(), save, inFlight.current).then(
       ({ next }) => {
         if (next === null || gone) return;
         timer = window.setTimeout(
@@ -40,7 +42,7 @@ export function HeldServes({ deviceId }: { deviceId: string }) {
             setTick((n) => n + 1);
           },
           // `next` is at most a minute and 8 s away (`leftByClosedPages`); capped all the same.
-          Math.min(Math.max(0, next - Date.now()), MAX_WAIT_MS),
+          Math.min(Math.max(0, next - stampNow()), MAX_WAIT_MS),
         );
       },
       () => undefined, // the database would not open: the next start looks again

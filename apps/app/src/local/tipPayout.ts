@@ -2,6 +2,7 @@ import type { CashMovement, Centavos, Order, Payment, TipPaidReversed } from '@t
 import { cappedSum } from '@tamal/money';
 import { tipRefundedAt } from './dishRefund';
 import { waiterAt } from './handOvers';
+import { ofBusinessToday } from './orderDocs';
 import { atTable, crossStands } from './handIn';
 import { tableWhen } from './lineOrigins';
 
@@ -303,7 +304,7 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
   // hand-over that makes an already paid tip another waiter's owes it to her again
   const paid = tipsPaidOf(input.movements, undefined, input.orders);
   const day = input.orders.filter(
-    (o) => o.location_id === input.locationId && today !== null && o.business_date === today,
+    (o) => o.location_id === input.locationId && ofBusinessToday(o.business_date, today),
   );
   // #1679 (proposed): a tip a dish refund gave back to the guest is hers no longer
   const tipped = (o: Order) =>
@@ -321,7 +322,7 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
         tipped(o).filter(
           (p) =>
             kind(p, o) &&
-            ((today !== null && o.business_date === today) || open.has(p.shift_id)) &&
+            (ofBusinessToday(o.business_date, today) || open.has(p.shift_id)) &&
             waiterAt(o, Date.parse(p.created_at)) === staffId,
         ),
       )
@@ -349,7 +350,7 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
     (o.payments ?? []).filter(
       (p) =>
         p.reversal != null &&
-        ((today !== null && o.business_date === today) ||
+        (ofBusinessToday(o.business_date, today) ||
           open.has(p.shift_id) ||
           (today !== null && input.dayOf?.(p.reversal.at) === today)),
     ),

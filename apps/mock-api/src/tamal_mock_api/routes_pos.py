@@ -324,7 +324,10 @@ device.add_api_route(
 )
 def start_pin_session(body: p.PinSession, caller: ThisDevice) -> StaffSession:
     session = DEVICES.staff_session(body, caller)
-    STATE.pin_sessions.setdefault(body.id, body.model_copy(update={"flags": []}))
+    if body.id not in STATE.pin_sessions:
+        STATE.pin_sessions[body.id] = body.model_copy(update={"flags": []})
+        # TM-2153: the person of the tablet's latest PIN session, in receive order
+        STATE.latest_pin_staff[body.device_id] = body.staff_id
     return session
 
 

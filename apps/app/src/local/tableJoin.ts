@@ -2,6 +2,7 @@ import type { Order } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { copyPlan, stableId } from './foldIds';
 import type { Actor } from './orderDocs';
+import { tabletOfStamp } from './serverClock';
 import { discountedToCopy, mergeBlock, mergeNeedsManager, mergeOrders } from './transferDocs';
 
 /**
@@ -146,7 +147,7 @@ export function foldSource(orders: readonly Order[]): Order | undefined {
 export interface JoinDeps {
   db: LocalDb;
   who: { by: string; deviceId: string };
-  /** The device's clock, read after the tickets in flight settled. */
+  /** The stamping clock (`stampNow` in the app), read after the tickets in flight settled. */
   clock: () => number;
   /** Waits for a ticket on its way to the printer for the order. */
   settle: (orderId: string) => Promise<void>;
@@ -226,10 +227,14 @@ export async function joinTableBills(
   const plan = planJoin(orders);
   if (plan === null) return null;
   const now = deps.clock();
+  // TM-2153: the maker's wait is counted on the tablet's own clock, as the band (`joinMode`) counts
+  // it; `now` is on the stamping clock, which is hours away on a tablet whose hour is wrong.
+  const tabletNow = tabletOfStamp(now);
   // A person's tap also folds another tablet's bill the maker has left alone for a while (#1431);
   // the tablet's own tidy-up (`auto`) never does.
   const mine = plan.folded.filter(
-    (order) => order.device_id === deps.who.deviceId || (how === 'tap' && !leftToMaker(order, now)),
+    (order) =>
+      order.device_id === deps.who.deviceId || (how === 'tap' && !leftToMaker(order, tabletNow)),
   );
   if (mine.length === 0) return null;
   let survivor = plan.survivor;

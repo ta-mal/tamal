@@ -48,8 +48,8 @@ import {
   tableCashOf,
 } from './shiftRules';
 import { keepOrders } from './corteKept';
-import { businessToday } from './orderDocs';
-import { onServerClock } from './serverClock';
+import { businessToday, ofBusinessToday } from './orderDocs';
+import { onServerClock, stampedToServer, stampNow, toTabletClock } from './serverClock';
 import { owedByDrawer, paidThenReversed, waiterAt, waiterTipsOf } from './tipPayout';
 import { correctionIsManagers } from './correctionNeeds';
 import { redactCashMovement, redactShiftTexts } from './redactText';
@@ -602,7 +602,7 @@ async function tipsReversedOf(
     (o.payments ?? []).filter(
       (p) =>
         p.reversal != null &&
-        ((today !== null && o.business_date === today) ||
+        (ofBusinessToday(o.business_date, today) ||
           p.shift_id === shift.id ||
           refundedToday(p.reversal.at)),
     ),
@@ -1088,9 +1088,10 @@ export function createShiftCommands(
         // #1475: the receipt names the payments it covers (several past COVERS_MAX)
         // #1576 (proposed, "propina-tuya"): and her card tips, paid from this drawer in the same
         // step (one tap), each tip named once: a payout of a tip already paid is not made again
-        const tips = (await tipsOwedOf(db, shift, new Map(), actor.now)).find(
-          (t) => t.staffId === staffId,
-        );
+        // (`tipsOwedOf` reads a tablet reading; this instant is stamped already, TM-2153)
+        const tips = (
+          await tipsOwedOf(db, shift, new Map(), toTabletClock(stampedToServer(actor.now)))
+        ).find((t) => t.staffId === staffId);
         const receipts = [
           ...(waiting === undefined ? [] : handInReceipts(shift.id, waiting, actor)),
           ...elsewhere.flatMap((o) => handInReceipts(shift.id, o.hand, actor, o.shiftId)),
@@ -1206,7 +1207,7 @@ export function createShiftCommands(
 export function useShiftCommands(): ShiftCommands | null {
   const context = usePosContext();
   return useMemo(
-    () => (context === null ? null : createShiftCommands(localDb, context)),
+    () => (context === null ? null : createShiftCommands(localDb, context, stampNow)),
     [context],
   );
 }

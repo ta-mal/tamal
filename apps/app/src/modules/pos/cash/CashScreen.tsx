@@ -26,6 +26,7 @@ import { isHeld, mayRecount, standingFloat } from '../../../local/shiftRules';
 import { hiddenDropAmounts, maySeeDrawerCash } from '../../../local/blindCount';
 import { HAND_IN_REASON, SAFE_DROP_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
 import { HandIns } from './HandIns';
+import { FacturasPending } from './FacturasPending';
 import { EarlyCashRow } from './EarlyCash';
 import { takeFloatFocus } from '../../../local/drawerState';
 import { owedOf } from './owed';
@@ -320,6 +321,7 @@ export function CashScreen() {
             stampOf={stampOf}
           />
           <StaffTodayRow />
+          <FacturasPending />
           <NoPinRow />
         </div>
         <button
@@ -583,6 +585,7 @@ function OpenForm({
       <p className="cash-sub">{T.noShiftBody}</p>
       <EarlyCashRow deviceId={deviceId} />
       <StaffTodayRow />
+      <FacturasPending />
       <NoPinRow />
       <label htmlFor={id} className="cash-label">
         {T.floatLabel}
