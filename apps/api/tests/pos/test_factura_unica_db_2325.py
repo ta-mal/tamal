@@ -174,7 +174,7 @@ def test_a_flood_of_one_check_is_read_in_bounds_and_a_cut_page_reads_on(
 ) -> None:
     monkeypatch.setattr(factura_requests, "_MAX_ALONG", 2)
     monkeypatch.setattr(factura_requests, "_CHECK_BATCH", 1)
-    monkeypatch.setattr(factura_requests, "_MAX_BATCHES", 1, raising=False)
+    monkeypatch.setattr(factura_requests, "_MAX_BATCHES", 1)
     order, _ = an_order(pins)
     waiter = pins.rig.person("waiter")
     s = pins.session()
@@ -193,6 +193,24 @@ def test_a_flood_of_one_check_is_read_in_bounds_and_a_cut_page_reads_on(
     assert page["next_cursor"]  # the made check folded to nothing: a short page that reads on
     rest = listed(pins, token, limit="1", cursor=page["next_cursor"]).json()
     assert [i["id"] for i in rest["items"]] == [str(last)] and rest["next_cursor"] is None
+
+
+def test_copies_of_a_made_factura_never_keep_a_real_request_out_of_caja(
+    pins: Pins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(factura_requests, "_MAX_ALONG", 2)
+    order, check = an_order(pins)
+    waiter = pins.rig.person("waiter")
+    s = pins.session()
+    token = pins.staff_token(s)
+    fake = {"rfc": "XAXX010101000", "email": "copia@example.com"}
+    lead = _ask(pins, order, check, waiter, 0, **fake)
+    for minute in (1, 2, 3, 4):  # the same fake data, dated before the guest's
+        _ask(pins, order, check, waiter, minute, **fake)
+    guest = _ask(pins, order, check, waiter, 10)
+    assert done(pins, lead, s).status_code == 200  # the row and 2 copies; 2 copies stay pending
+    [row] = _items(pins, token)
+    assert (row.id, row.rfc) == (guest, body(order, waiter)["rfc"])  # the guest's, not lost
 
 
 def test_the_pending_rows_page_by_their_check(pins: Pins) -> None:

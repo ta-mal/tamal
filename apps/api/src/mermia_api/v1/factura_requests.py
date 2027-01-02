@@ -328,10 +328,12 @@ def _pending_page(
     after the cursor is read with every request of theirs (AS THE CALLER, so row-level security
     decides; all of a check's requests share its location) and folded: of each check, its oldest
     `_MAX_ALONG` pending and oldest `_MAX_ALONG` done requests, so a flood of one check costs a
-    bounded read. A check whose pending requests all repeat a factura already made folds to
-    nothing and the next batch is read, at most `_MAX_BATCHES`; a page cut there is short and
-    its `next_cursor` is the last check read, so every check is reached and each call is bounded."""
-    # TODO: #2336 close (or leave out in SQL) a repeat of a factura already made, not read it here.
+    bounded read. A pending request a made factura of its check covers is left out in SQL
+    (`_made_covers`), before the cap: it is not listed anyway, so a pile of such repeats never
+    fills a check's read and keeps a real request out. The next batch is read while the page is
+    not full, at most `_MAX_BATCHES`; a page cut there is short and its `next_cursor` is the last
+    check read, so every check is reached and each call is bounded."""
+    # TODO: #2336 close a repeat of a factura already made when it arrives, not filter it here.
     # TODO: #2336 read the batches and their rows in one snapshot (a row shown on two pages once).
     found: list[tuple[FacturaRow, tuple[Any, ...]]] = []
     cursor_at, cursor_key = at, key
@@ -346,6 +348,9 @@ def _pending_page(
                    p.tenant_id, p.location_id, p.order_id, p.check_id, p.requested_at, p.id
                  from public.pos_factura_request p
                  where (%(loc)s::uuid is null or p.location_id = %(loc)s) and p.done_at is null
+                   and not """
+            + _made_covers("p")
+            + """
                  order by p.tenant_id, p.location_id, p.order_id, p.check_id, p.requested_at, p.id)
                select tenant_id, location_id, order_id, check_id, requested_at, id from firsts
                where (requested_at, id) > (%(at)s, %(key)s)
@@ -366,6 +371,7 @@ def _pending_page(
                     as g(tenant_id, location_id, order_id, check_id)
                     on g.tenant_id = q.tenant_id and g.location_id = q.location_id
                     and g.order_id = q.order_id and g.check_id is not distinct from q.check_id
+                  where q.done_at is not null or not {_made_covers("q")}
                 ) f where f.nth <= %(most)s""",
             {
                 "t": [c[0] for c in checks],
@@ -392,6 +398,32 @@ def _pending_page(
         return Page[FacturaRequest](items=items, next_cursor=None)
     last_at, last_id = page_rows[limit - 1][0].first
     return Page[FacturaRequest](items=items[:limit], next_cursor=_cursor_at(last_at, last_id))
+
+
+def _plain_sql(column: str) -> str:
+    """`tamal_pos_core.factura._plain` in SQL: blanks to one space, trimmed, lower case, empty as
+    null. Postgres's `\\s` and `lower()` match no more than Python's, so this is never looser."""
+    return rf"nullif(lower(btrim(regexp_replace({column}, '\s+', ' ', 'g'))), '')"
+
+
+def _made_covers(alias: str) -> str:
+    """SQL: a request of its check already marked done covers the pending request `alias`
+    (`tamal_pos_core.factura.covers`, done side first), so the fold would not list it. Only
+    ever stricter than the fold (see `_plain_sql`): a request it keeps, the fold still weighs."""
+    optional = " and ".join(
+        f"({_plain_sql(f'{alias}.{c}')} is null or {_plain_sql(f'{alias}.{c}')} = "
+        f"{_plain_sql(f'd.{c}')})"
+        for c in ("name", "postal_code", "tax_regime")
+    )
+    return f"""exists (
+        select 1 from public.pos_factura_request d
+        where d.tenant_id = {alias}.tenant_id and d.location_id = {alias}.location_id
+          and d.order_id = {alias}.order_id and d.check_id is not distinct from {alias}.check_id
+          and d.done_at is not null
+          and upper(regexp_replace(d.rfc, '\\s', '', 'g'))
+            = upper(regexp_replace({alias}.rfc, '\\s', '', 'g'))
+          and {_plain_sql("d.email")} = {_plain_sql(f"{alias}.email")}
+          and {optional})"""
 
 
 def _with_fold(

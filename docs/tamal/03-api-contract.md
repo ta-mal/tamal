@@ -4573,8 +4573,10 @@ it has its own route, its own table and its own readers.
    distintos, revisa"). A request that one of its check already done covers is not pending.
    **Done** on the row marks its `repeat_ids` done too, in the call that marks the row (a repeat
    call marks nothing more); any other request is never closed with it: it is the check's row
-   once the first is done. Rows and their pages go by each check's earliest pending request. The
-   `done` list shows each request as stored.
+   once the first is done. Rows and their pages go by each check's earliest pending request; a
+   `pending` page may be short, even empty, while more remain (the server bounds each call's
+   work), so a client follows `next_cursor` until it is null. The `done` list shows each request
+   as stored.
 
 Not in this version: the CFDI itself (#215), a QR on the ticket for the guest to invoice on their
 own (follow-up), and the request on a closed bill from "Cuentas cerradas".
