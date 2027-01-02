@@ -570,11 +570,16 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   if (others.length === 0) blocks.push(text(paper.shift.noMovements));
   // #1758, #1760: read from every movement of the shift, drops included (a chain may pass one)
   const ignored = uncountedCorrections(report.cash_movements);
+  // TM-2278 (proposed, "salida-aviso"): the Salidas the report marks (none from an older server)
+  const overDrawer = new Set(report.over_drawer_cash_outs ?? []);
+  const belowZero = formatCentavos(centavos(Math.max(0, -Number(report.expected_cash))));
   for (const movement of others) {
     blocks.push(...movementBlocks(movement, context, report.staff_names));
     const why = ignored.get(movement.id);
     if (why === 'payout') blocks.push(text(`   ${paper.shift.payoutFixIgnored}`));
     if (why === 'elsewhere') blocks.push(text(`   ${paper.shift.fixElsewhere}`));
+    if (overDrawer.has(movement.id) && report.expected_cash < 0)
+      blocks.push(text(`   ${paper.shift.cashOutOver(belowZero)}`, { bold: true }));
   }
 
   blocks.push(

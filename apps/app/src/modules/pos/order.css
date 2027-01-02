@@ -1486,6 +1486,11 @@
 .pos-all-sent.is-pending .icon {
   color: var(--warning, var(--muted-foreground));
 }
+/* #1811: where a moved dish is now (" · En Barra") reads whole, never broken across two rows. */
+.pos-moved-to {
+  flex: none;
+  white-space: pre;
+}
 .pos-sent-mark {
   flex-wrap: wrap;
 }

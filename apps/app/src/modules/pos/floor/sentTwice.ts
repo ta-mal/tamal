@@ -23,8 +23,8 @@ export interface SentTwice {
 }
 
 /**
- * This tablet's sends (`deviceId`) of the last `SENT_TWICE_WINDOW_MS` (its own clock, as its own
- * events are) whose dishes, some or all, an earlier send of another device drew, and that `told`
+ * This tablet's sends (`deviceId`) of the last `SENT_TWICE_WINDOW_MS` (`nowMs` on the stamping
+ * clock, as its own events are: `stampNow()`) whose dishes, some or all, an earlier send of another device drew, and that `told`
  * does not hold yet. `told` gets every send judged that way, so each is said once.
  */
 export function sentTwiceByOthers(

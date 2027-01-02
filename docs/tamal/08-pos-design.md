@@ -805,6 +805,22 @@ not all, dishes are done; **Lista para servir** only once all are. A dish marked
 Listo for that dish in Rehacer's replace-or-separate rule (§5.6). Options, seat and the age read
 18 px in ink.
 
+Addition (#1811, waiter loop r47, approved by ERMO 2026-12-27, "pasar-a-estacion"). A dish whose
+menu slip sends it to the wrong station (a beer on Cocina) is moved in 2 taps: a long press on the
+dish (or a right click) opens a row under it, "Pasar a…", with one big button per other station
+("Barra") and **Cancelar**; the tap on the station moves it at once and says "Cerveza Victoria pasó
+a Barra." with **Deshacer** for 5 seconds. The dish leaves this ticket and shows on the other
+station's screen as its own ticket, tagged "Pasó de Cocina", aged from when it was first sent, with
+its note and allergy; its paper prints there ("PASÓ DE COCINA") once the 5 seconds are over (a
+Deshacer prints nothing). The waiter's order reads "Enviado 17:14 · En Barra"; a **Rehacer** of it
+goes to Barra. A dish already done is not moved: the long press says "Ya está hecho, no se puede
+pasar. Toca Deshacer en el platillo y luego pásalo." Only a person with `pos.kitchen` moves dishes,
+and only to a station of the location (the server checks both). A combo with parts at
+other stations is not moved. Fixing the menu slip from here ("¿Siempre a Barra?") is #1818.
+On a row of the same dish grouped by #1924 ("2 Cerveza Victoria", two lines), "Pasar a…" names
+and moves one plate ("Pasar 1 Cerveza Victoria a Barra"); the row then reads "1 Cerveza Victoria"
+and a second long press moves the other (moving the whole row at once is #2167).
+
 Change (#1924, waiter loop r76, proposed, recommended default "comanda-grande"). A ticket with
 more than 4 dish rows takes two columns of the wall with its dishes in two columns, so the whole
 ticket and **Listo** fit a 1024x768 tablet; **Listo** sticks to the bottom of the screen. Dish
@@ -1082,6 +1098,13 @@ esa cantidad.", then a chip or Otro monto and **Confirmar** (3 taps), so the dro
 the safe and a shortage shows at the close. A drop someone else made in her drawer shows her no
 amount ("El monto se ve en el corte.") until the count. A manager keeps the chip and every amount.
 Entry in `docs/decisions/pos-sync.md` ("A cashier drops what she counts").
+
+Note, proposed (TM-2278 "salida-aviso", 2027-01-01, waiter loop r156, recommended default that
+follows Retiro's rule above): **Salida de efectivo** shows "Efectivo en caja ahora: $X" under its
+title and, above the cash now, Retiro's line while typing, for one who sees the drawer; a cashier
+gets no figure, and words with no amount after the save. It is saved as typed (no extra tap), and
+the corte prints under that Salida "Revisa esta salida: sin ella el efectivo esperado no quedaría
+bajo cero (quedó $X bajo cero)." Entry `docs/decisions/entries/pos-sync/TM-2278.md`.
 
 Note, proposed (#2000 "cortes-anteriores", 2026-12-28, waiter loop r101, recommended default, design
 addition; ERMO did not answer): Caja shows **Ver cortes anteriores** with or without an open shift:

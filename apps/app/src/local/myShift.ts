@@ -12,7 +12,7 @@ import { amountLeft } from '../modules/pos/orders';
 import { leftHandIns, leftWrittenOff } from './leftHandIns';
 import { heldOrders, heldShifts } from './shiftStore';
 import { countedPayments, countsAsTicket, shiftsById, tableCashOf } from './shiftRules';
-import { businessToday } from './orderDocs';
+import { businessToday, ofBusinessToday } from './orderDocs';
 import { readState } from './orderStore';
 import { onServerClock } from './serverClock';
 import { qrInReviewIds } from './shiftReport';
@@ -253,7 +253,8 @@ export function myShiftOf(input: MyShiftInput): MyShift {
 
   // #1507: her day, whatever shift took it (a closed one included)
   const today = input.today;
-  const ofToday = (o: Order) => today !== null && o.business_date === today;
+  // TM-2153: an order dated after today was stamped on a fast clock: it is today's
+  const ofToday = (o: Order) => ofBusinessToday(o.business_date, today);
   // #1640: today's paid bills, each one's sale split by who held the table at each payment; a
   // bill is the "cuenta cobrada" of who held it when it closed. Never `assigned_to`, so a
   // hand-over the server could not verify moves no sale, as it moves no tip
