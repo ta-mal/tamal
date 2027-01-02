@@ -251,7 +251,6 @@ export function CocinaTicket({
                   data-testid="cocina-pass"
                   aria-label={K.moveOpenFor(moved)}
                   title={K.moveTitle}
-                  aria-expanded={moving === line.id}
                   onClick={() => {
                     onMoveAsk(line);
                   }}

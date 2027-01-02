@@ -243,9 +243,9 @@
   outline: 3px solid var(--ring);
   outline-offset: 2px;
 }
-.cocina-line[data-passable='true'] .cocina-dish {
-  display: block;
-  padding-inline-end: 32px;
+/* Every line of the dish (name, options, allergy, note, seat) stops short of the button. */
+.cocina-line[data-passable='true'] .cocina-line-tap {
+  padding-inline-end: 40px;
 }
 /* #1924: the dish reads from 2 m: 26 px, its count bolder and larger. */
 .cocina-dish {

@@ -20,7 +20,8 @@ import { navigation } from './shell-helpers';
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
-const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+// A short name ("1 × Agua ab12"): it stays on one line beside the button on a 280 px ticket.
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 6)}`;
 const made: string[] = [];
 
 /** A drink set, by mistake, to sell out of the kitchen station. */
@@ -102,7 +103,7 @@ test.describe('Cocina: a visible "Pasar a…" on each dish (TM-2335)', () => {
       test.setTimeout(170_000);
       await page.setViewportSize({ width: size.width, height: size.height });
       const label = await giveOwnTable(page);
-      const drink = unique('Cerveza');
+      const drink = unique('Agua');
       await makeDrinkAtCocina(page, drink);
       await keepSalesOnTablet(page);
       await pairByLink(page);
@@ -133,6 +134,13 @@ test.describe('Cocina: a visible "Pasar a…" on each dish (TM-2335)', () => {
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeGreaterThan(
         (tapBox?.x ?? 0) + (tapBox?.width ?? 0) - 24,
       );
+      // Every line of the dish (options, note, seat too) stops short of the button: the tap
+      // keeps 32 px or more of padding at its end, and the row is no taller than a plain one.
+      const padEnd = await dishButton(atCocina, drink).evaluate((el) =>
+        Number.parseFloat(getComputedStyle(el).paddingInlineEnd),
+      );
+      expect(padEnd).toBeGreaterThanOrEqual(32);
+      expect(rowBox?.height ?? 999).toBeLessThan(64);
       const textRight = await row.locator('.cocina-dish').evaluate((el) => {
         const range = document.createRange();
         range.selectNodeContents(el);
@@ -167,8 +175,8 @@ test.describe('Cocina: a visible "Pasar a…" on each dish (TM-2335)', () => {
     test.setTimeout(170_000);
     await page.setViewportSize({ width: 1024, height: 768 });
     const label = await giveOwnTable(page);
-    const drink = unique('Cerveza');
-    const other = unique('Cerveza');
+    const drink = unique('Agua');
+    const other = unique('Agua');
     await makeDrinkAtCocina(page, drink);
     await makeDrinkAtCocina(page, other);
     await keepSalesOnTablet(page);
