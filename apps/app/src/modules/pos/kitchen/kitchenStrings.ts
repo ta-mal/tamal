@@ -10,6 +10,12 @@ export const K = {
   stations: 'Estación',
   empty: 'No hay comandas pendientes.',
   emptyHint: 'Cuando alguien envíe un pedido a esta estación, aparece aquí.',
+  // DECISION (proposed, recommended default, waiter loop r129, TM-2148): each station chip shows
+  // its pending tickets ("Barra 2", no number at 0); an empty station adds "Hay 2 comandas en
+  // Barra." and one tap on it opens that station.
+  stationChip: (name: string, count: number) => (count > 0 ? `${name} ${String(count)}` : name),
+  otherStation: (count: number, name: string) =>
+    count === 1 ? `Hay 1 comanda en ${name}.` : `Hay ${String(count)} comandas en ${name}.`,
   noStations:
     'Esta tablet aún no tiene estaciones. Conéctala a internet una vez para descargarlas.',
   loading: 'Cargando las comandas…',
@@ -130,6 +136,21 @@ export const K = {
   // "REEMPLAZA al anterior", as its paper does.
   replacedTag: 'REEMPLAZADO · ver REHACER',
   remakeReplaces: 'REEMPLAZA al anterior',
+  // DECISION (proposed, recommended default "pasar-a-estacion", waiter loop r47, 2026-12-27, #1811):
+  // a long press on a dish not done yet opens "Pasar a…" with one button per other station; one tap
+  // moves it there (2 taps) and says "Cerveza Victoria pasó a Barra." with "Deshacer" for 5 seconds.
+  // The other station shows it as its own ticket, "Pasó de Cocina", aged from when it was sent.
+  moveTitle: 'Pasar a…',
+  moveFor: (dish: string, station: string) => `Pasar ${dish} a ${station}`,
+  moveAsk: (dish: string) => `Pasar a otra estación: ${dish}`,
+  moveCancel: 'Cancelar',
+  moved: (dish: string, station: string) => `${dish} pasó a ${station}.`,
+  movedFrom: (station: string) => (station === '' ? 'De otra estación' : `Pasó de ${station}`),
+  moveDone: 'Ya está hecho, no se puede pasar. Toca Deshacer en el platillo y luego pásalo.',
+  moveNoStation: 'No hay otra estación para pasarlo.',
+  moveFailed: 'No se pudo pasar el platillo. Intenta otra vez.',
+  moveUndoFailed: 'No se pudo deshacer el cambio de estación. Intenta otra vez.',
+  moveUndoDone: (station: string) => `Ya lo marcaron hecho en ${station}: se queda allá.`,
   allergyTag: 'ALERGIA',
   allergy: (what: string) => `ALERGIA: ${what}`,
   check: 'Revisado',

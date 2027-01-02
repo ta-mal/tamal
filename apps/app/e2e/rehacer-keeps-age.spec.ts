@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './base';
+import { serverClockFollows } from './server-clock-follows';
 import {
   enter,
   floorDrawn,
@@ -78,6 +79,7 @@ test.describe('a REHACER that replaces an open ticket keeps its age (#1896)', ()
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.clock.install();
+    const fastForward = await serverClockFollows(page);
     const label = await giveOwnTable(page);
     const [oldest, middle, newest] = [unique('Gringa'), unique('Taco'), unique('Quesa')];
     for (const dish of [oldest, middle, newest]) await makeDish(page, dish);
@@ -96,7 +98,7 @@ test.describe('a REHACER that replaces an open ticket keeps its age (#1896)', ()
     // The guest of the oldest dish has waited 7 minutes (Cocina does not idle-lock).
     await openCocina(page);
     for (const dish of [oldest, middle, newest]) await expect(ticketsOf(page, dish)).toHaveCount(1);
-    await page.clock.fastForward(7 * 60_000);
+    await fastForward(7 * 60_000);
     await expect(ticketsOf(page, oldest).locator('.cocina-age')).toHaveText(/hace [78] min/);
 
     // Don Chuy changes his mind: Rehacer, "Sin cebolla", Enviar a cocina.

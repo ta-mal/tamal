@@ -157,10 +157,11 @@ class Stored:
         order = paid_order(rig, tablet, self.cashier, on(DAY), 2000)
         pay = order.payments[0].model_copy(update={"method": p.PaymentMethod.transfer})
         event = p.OrderEvent(
-            id=uuid4(), kind=p.OrderEventKind.opened, at=at(1), by=self.cashier, device_id=tablet,
-            note="ok",
+            id=uuid4(), kind=p.OrderEventKind.opened, at=order.opened_at, by=self.cashier,
+            device_id=tablet, note="ok",
         )  # fmt: skip
-        self.order = edited(order, payments=[pay], events=[event], note="mesa", updated_at=at(5000))
+        # TM-2153: every act on the order's own day, so the push reaches the server on it
+        self.order = edited(order, payments=[pay], events=[event], note="mesa")
         answer = rig.push(tablet, orders=[self.order])
         assert all(r.code is None for r in answer.results), answer
         shift = a_shift(tablet, rig.here, self.cashier, closed=False)

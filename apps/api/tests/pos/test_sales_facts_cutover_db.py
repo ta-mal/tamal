@@ -96,7 +96,8 @@ def test_setting_moving_and_removing_the_cut_over_date_re_projects_its_days(rig:
     first, second = dt.date(2027, 1, 9), dt.date(2027, 1, 10)
     a = paid_order(rig, tablet, cashier, on(first), 2800)
     b = paid_order(rig, tablet, cashier, on(second), 4500)
-    rig.push(tablet, orders=[a, b])
+    rig.push(tablet, orders=[a])  # each on its own day (TM-2153)
+    rig.push(tablet, orders=[b])
     assert (gap(rig, a.id), gap(rig, b.id)) == ("before cut-over", "before cut-over")
 
     # only an owner, admin or manager of the location; never over days SR already holds

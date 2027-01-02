@@ -6,11 +6,21 @@ import { CLOCK_ES, clockNoteTitle } from '../pin/clockNote';
  * its token. It says how far off the clock is, where to fix it and that selling goes on. Nothing
  * to tap: it goes away by itself once the clock is right.
  */
-export function ClockNote({ offsetMs }: { offsetMs: number | null }) {
+export function ClockNote({
+  offsetMs,
+  refused = true,
+}: {
+  offsetMs: number | null;
+  /**
+   * TM-2153: the server refused the session's first token (screens wait). When not, the sales are
+   * stamped on the right clock and the note only asks to fix the hour.
+   */
+  refused?: boolean;
+}) {
   if (offsetMs === null) return null;
   return (
     <p className="notice clock-note" role="status" data-testid="clock-note">
-      <strong>{clockNoteTitle(offsetMs)}</strong> {CLOCK_ES.body}
+      <strong>{clockNoteTitle(offsetMs)}</strong> {refused ? CLOCK_ES.body : CLOCK_ES.bodyStamped}
     </p>
   );
 }

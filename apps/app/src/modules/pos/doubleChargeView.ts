@@ -1,5 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { chargedOf, type DoubleCharge, doubleCharges } from '../../local/doubleCharge';
+import { stampNow } from '../../local/serverClock';
 import { whyNotUndo } from '../../local/undoCharge';
 import { formatCentavos, S } from '../../strings';
 import { clockOf } from './order/clock';
@@ -68,7 +69,8 @@ export function undoOutcome(
 export function noticeOf(
   row: DoubleChargeRow,
   names: ReadonlyMap<string, string>,
-  nowMs: number,
+  // TM-2153: now on the clock the payment's `created_at` is stamped on, not the tablet's own
+  nowMs: number = stampNow(),
   timeZone: string | null = null,
 ): { title: string; body: string; cash: string | null; canUndo: boolean } {
   const { charge, order } = row;

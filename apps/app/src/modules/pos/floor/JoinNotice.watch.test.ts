@@ -1,10 +1,11 @@
-import type { Area, Order, Table } from '@tamal/api-client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Area, Order, OrderEvent, Station, Table } from '@tamal/api-client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, LOCATION_ID } from '../../../local/fixtures.testing';
 import type { Floor } from '../../../local/queries';
+import { noteServerTime, resetServerClock, startStamping } from '../../../local/serverClock';
 import { mount, render } from '../order/hookHarness.testing';
-import { ANA_ID, openOrderOf, T0_MS } from './orders.testing';
-import { useFloorJoinWatch } from './JoinNotice';
+import { ANA_ID, lineOf, MINUTE, openOrderOf, T0_MS } from './orders.testing';
+import { useFloorJoinWatch, useSentTwiceWatch } from './JoinNotice';
 
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react')>()),
@@ -66,5 +67,50 @@ describe('useFloorJoinWatch', () => {
     watch(floorOf([withMark(bill(1), 'me')]));
     watch(floorOf([withMark(bill(1), 'me')]));
     expect(said).toEqual([]);
+  });
+});
+
+describe('useSentTwiceWatch on a tablet whose clock is off (TM-2153)', () => {
+  afterEach(() => {
+    resetServerClock();
+    vi.useRealTimers();
+  });
+
+  it('reads the window on the clock the sends are stamped with', () => {
+    // The tablet runs an hour fast; the pull measured it, so this PIN session stamps on the
+    // server's clock and both sends carry server instants a minute old.
+    const tabletNow = T0_MS + 60 * MINUTE + MINUTE;
+    vi.useFakeTimers({ now: tabletNow });
+    noteServerTime(new Date(T0_MS + MINUTE).toISOString(), tabletNow);
+    startStamping();
+    const kitchen = id(701);
+    const gringa = lineOf(2, 'Gringa', 8500, { sent_at: new Date(T0_MS).toISOString() });
+    const send = (n: number, by: string, device: string, ms: number): OrderEvent =>
+      ({
+        id: id(8950 + n),
+        kind: 'sent',
+        at: new Date(ms).toISOString(),
+        by,
+        device_id: device,
+        data: { station_id: kitchen, line_ids: [gringa.id] },
+      }) as unknown as OrderEvent;
+    const order: Order = {
+      ...openOrderOf(7, { table: MESA, lines: [gringa] }),
+      events: [send(1, ANA_ID, 'other', T0_MS), send(2, id(312), 'me', T0_MS + 1500)],
+    };
+    const floor: Floor = {
+      ...floorOf([order]),
+      stations: [{ id: kitchen, name: 'Cocina', kind: 'kitchen' }] as unknown as Station[],
+    };
+    const said: (string | null)[][] = [];
+    const watch = () => {
+      render(() => {
+        useSentTwiceWatch(floor, 'me', (tableId, name) => said.push([tableId, name]));
+      });
+    };
+    watch();
+    // The effect of the last render has not run yet; the next render runs it.
+    watch();
+    expect(said).toEqual([[MESA.id, 'Ana']]);
   });
 });

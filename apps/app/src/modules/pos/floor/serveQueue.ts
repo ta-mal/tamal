@@ -1,5 +1,6 @@
 import type { HeldServe } from '../../../local/heldServes';
 import { uuidv7 } from '../../../local/orderDocs';
+import { stampNow } from '../../../local/serverClock';
 
 /**
  * #1543: the "Lista para servir" taps waiting out their "Deshacer". A tap hides the chip at once,
@@ -80,7 +81,8 @@ export function createServeQueue(
   /** Once per tap that did not fully save: the first error and the targets that failed. */
   onFail: (error: unknown, targets: readonly ServeTarget[]) => void,
   delayMs: number,
-  now: () => number = Date.now,
+  // TM-2153: the tap is dated on the clock of its PIN session's `started_at`
+  now: () => number = stampNow,
   keep?: ServeKeep,
   page = '',
 ): ServeQueue {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { stampNow } from '../local/serverClock';
 import { useSyncState } from '../local/store';
 import { type SyncStatus, syncStatus } from '../local/sync';
 import { S } from '../strings';
@@ -58,10 +59,11 @@ export function SyncNote({ tablets = null }: { tablets?: TabletsSource | null })
     return undefined;
   }, [status, shown]);
   // The age of the oldest unsent change crosses 24 hours with no state change: look again.
-  const [now, setNow] = useState(() => Date.now());
+  // TM-2153: on the clock `queued_at` is stamped with, not the tablet's own.
+  const [now, setNow] = useState(() => stampNow());
   useEffect(() => {
     const t = window.setInterval(() => {
-      setNow(Date.now());
+      setNow(stampNow());
     }, 60_000);
     return () => {
       window.clearInterval(t);

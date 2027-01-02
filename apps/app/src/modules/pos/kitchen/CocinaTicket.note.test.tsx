@@ -22,6 +22,7 @@ const ticket = {
   remakeIds: [],
   remake: null,
   pickupMs: null,
+  movedFrom: null,
   noteNewAt: '2026-12-29T18:10:00.000Z',
 } as unknown as KitchenTicketView;
 
@@ -38,6 +39,11 @@ const html = (noteNew: boolean) =>
       nameOf={() => 'Chuy'}
       canVouch={false}
       checking={false}
+      others={[]}
+      moving={null}
+      onMoveAsk={() => undefined}
+      onMove={() => undefined}
+      onMoveCancel={() => undefined}
       noteNew={noteNew}
       onNoteSeen={() => undefined}
       onDish={() => undefined}
