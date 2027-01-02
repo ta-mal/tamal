@@ -178,7 +178,7 @@ class Discount(Model):
         '`kind` is set and is not `drink`) or "Solo bebidas" (`drinks`: lines whose `kind` is '
         "`drink`). The percent comes off those lines alone, rounded once, and is shared over "
         "them alone (section 4 rule 5); a cap holds it as usual. Null (or left out, from an "
-        "older device): every line, as before. It means nothing on a line's discount. The "
+        "older device): every line, as before. A line's discount never carries one. The "
         "manager's proof signs it (section 5.7).",
     )
     reason_code: Code
@@ -427,6 +427,14 @@ class OrderLine(Model):
     def _positive_qty(self) -> Self:
         if self.qty <= 0:
             raise ValueError("qty must be above 0; to remove a line, void it")
+        return self
+
+    @model_validator(mode="after")
+    def _no_group_on_a_dish(self) -> Self:
+        # TM-2277: a group of lines ("Solo comida") is for the order's discount alone, as the
+        # tablet's rules refuse it on a dish.
+        if self.discount is not None and self.discount.scope is not None:
+            raise ValueError("a line's discount carries no scope")
         return self
 
     @field_validator("share_check_ids")

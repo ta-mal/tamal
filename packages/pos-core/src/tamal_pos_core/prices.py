@@ -189,10 +189,7 @@ def _off_menu(
     rate_on = prices.tax_rate_on
     if rate_on is not None and not _rate_ok(line.tax_rate, [rate_on(item, day) for day in days]):
         return True
-    # TM-2277 ("descuento-grupo"): the kind a line says decides whether "Solo comida" or "Solo
-    # bebidas" takes money off it, so a beer said to be a dish is held like a wrong price.
-    known = prices.kinds.get(item)
-    if line.kind is not None and known is not None and line.kind is not known:
+    if wrong_kind(line, prices):
         return True
     offered = prices.item_groups.get(line.menu_item_id, ())
     for m in line.modifiers:
@@ -232,6 +229,25 @@ def with_verified_approvals(stored: Order | None, merged: Order, ctx: PushContex
                 )
         lines.append(line)
     return merged.model_copy(update={"lines": lines})
+
+
+def wrong_kind(line: OrderLine, prices: MenuPrices) -> bool:
+    """TM-2277 ("descuento-grupo"): the kind a line says (`OrderLine.kind`) decides whether "Solo
+    comida" or "Solo bebidas" takes money off it, so a beer said to be a dish is held like a wrong
+    price. A line that says no kind (an older tablet's) is in neither group: nothing to check."""
+    known = prices.kinds.get(line.menu_item_id)
+    return line.kind is not None and known is not None and line.kind is not known
+
+
+def copied_wrong_kind(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
+    """TM-2277, security review round 1: a table merge's copies skip the menu's price check
+    (#481, a price is of its day), but a kind is of no day: a new copy whose kind is not its
+    menu item's is held too."""
+    prices = ctx.menu_prices
+    if prices is None:
+        return False
+    seen = {line.id for line in stored.lines} if stored is not None else set()
+    return any(line.id not in seen and wrong_kind(line, prices) for line in merged.lines)
 
 
 def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool:

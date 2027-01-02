@@ -89,6 +89,11 @@ describe('a percent for one group of the bill (TM-2277)', () => {
     expect(computeOrder(dishes).totals.discount).toBe(0);
   });
 
+  it("refuses a group on a dish's own discount", () => {
+    const dish = { ...line(1, 8500, 'dish'), discount: coupon('food') };
+    expect(() => computeOrder({ ...bill(null), lines: [dish] })).toThrow();
+  });
+
   it('refuses a group on anything but a percent', () => {
     const amount = {
       kind: 'amount',

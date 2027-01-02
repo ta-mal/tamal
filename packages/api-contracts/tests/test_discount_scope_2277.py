@@ -120,6 +120,11 @@ def test_equal_split_after_a_group_discount_adds_up_to_the_bill() -> None:
     assert [c.status for c in paid.checks] == [p.CheckStatus.paid, p.CheckStatus.open]
 
 
+def test_scope_is_only_for_the_orders_discount() -> None:
+    with pytest.raises(ValidationError):
+        line(1, 8500, kind="dish", discount=_coupon("food"))
+
+
 def test_scope_is_only_for_a_percent() -> None:
     with pytest.raises(ValidationError):
         disc("amount", amount=1000, scope="food")

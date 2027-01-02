@@ -182,6 +182,10 @@ function readLine(line: OrderLine): LineFacts {
   if (abs(unit) > MAX_CENTAVOS) {
     throw new MoneyError(`${where}: price plus the modifiers must stay within 2^53 - 1`);
   }
+  // TM-2277: a group of lines is for the order's discount alone (the Python model refuses it too)
+  if (line.discount?.scope != null) {
+    throw new MoneyError(`${where}: a dish's discount has no scope`);
+  }
   return {
     qty,
     unit,
