@@ -213,6 +213,34 @@ def test_copies_of_a_made_factura_never_keep_a_real_request_out_of_caja(
     assert (row.id, row.rfc) == (guest, body(order, waiter)["rfc"])  # the guest's, not lost
 
 
+def test_the_sql_filter_is_never_looser_and_copies_it_keeps_never_hide_a_request(
+    pins: Pins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(factura_requests, "_MAX_ALONG", 2)
+    order, check = an_order(pins)
+    waiter = pins.rig.person("waiter")
+    s = pins.session()
+    token = pins.staff_token(s)
+    fake = {"rfc": "XAXX010101000", "email": "copia@example.com", "name": "Juan Perez"}
+    made = _ask(pins, order, check, waiter, 0, **fake)
+    assert done(pins, made, s).status_code == 200
+    # a case pair the fold tells apart (Python: "İ".lower() is "i̇"): listed, never filtered out
+    dotted = _ask(pins, order, check, waiter, 1, **(fake | {"name": "İuan Perez"}))
+    [row] = _items(pins, token)
+    assert row.id == dotted
+    assert done(pins, dotted, s).status_code == 200
+    # copies the fold hides but the SQL keeps (a no-break space): they fill the read, and the
+    # check still gets a row, so a Hecha clears them and the guest's request comes up
+    for minute in (2, 3):
+        _ask(pins, order, check, waiter, minute, **(fake | {"name": "Juan\u00a0Perez"}))
+    guest = _ask(pins, order, check, waiter, 10)
+    [row] = _items(pins, token)
+    assert row.data_differs is True and row.id != guest
+    assert done(pins, row.id, s).status_code == 200
+    [row] = _items(pins, token)
+    assert row.id == guest
+
+
 def test_the_pending_rows_page_by_their_check(pins: Pins) -> None:
     order, check = an_order(pins)
     other_check = uuid4()  # a check the server does not know: a row of its own all the same

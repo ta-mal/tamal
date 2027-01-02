@@ -335,6 +335,7 @@ def _pending_page(
     check read, so every check is reached and each call is bounded."""
     # TODO: #2336 close a repeat of a factura already made when it arrives, not filter it here.
     # TODO: #2336 read the batches and their rows in one snapshot (a row shown on two pages once).
+    s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
     found: list[tuple[FacturaRow, tuple[Any, ...]]] = []
     cursor_at, cursor_key = at, key
     batch = max(limit + 1, _CHECK_BATCH)
@@ -382,7 +383,9 @@ def _pending_page(
             },
         ).fetchall()
         by_id = {r[0]: r for r in rows}
-        found.extend((row, by_id[row.lead.id]) for row in fold_requests(_ask_of(r) for r in rows))
+        folded = fold_requests(_ask_of(r) for r in rows)
+        found.extend((row, by_id[row.lead.id]) for row in folded)
+        found.extend((row, by_id[row.lead.id]) for row in _backstop(rows, folded))
         cursor_at, cursor_key = checks[-1][4], checks[-1][5]
         more_checks = len(checks) == batch
         if not more_checks:
@@ -400,16 +403,40 @@ def _pending_page(
     return Page[FacturaRequest](items=items[:limit], next_cursor=_cursor_at(last_at, last_id))
 
 
+def _backstop(rows: list[tuple[Any, ...]], folded: list[FacturaRow]) -> list[FacturaRow]:
+    """A check whose pending read filled `_MAX_ALONG` and yet folds to nothing (copies of a
+    made factura the SQL filter kept, being stricter than the fold) still gets a row: its oldest
+    pending request read, saying the data differs. A "Hecha" on it closes up to `_MAX_ALONG`
+    copies it covers, so a real request behind them is never kept out of Caja for good."""
+    listed = {(r.lead.location_id, r.lead.order_id, r.lead.check_id) for r in folded}
+    pending: dict[tuple[UUID, UUID, UUID | None], list[FacturaAsk]] = {}
+    for r in rows:
+        ask = _ask_of(r)
+        if not ask.done:
+            pending.setdefault((ask.location_id, ask.order_id, ask.check_id), []).append(ask)
+    out: list[FacturaRow] = []
+    for group, asks in pending.items():
+        if group in listed or len(asks) < _MAX_ALONG:
+            continue
+        oldest = min(asks, key=lambda a: (a.requested_at, str(a.id)))
+        key = (oldest.requested_at, str(oldest.id))
+        out.append(FacturaRow(lead=oldest, repeats=(), data_differs=True, first=key))
+    return out
+
+
 def _plain_sql(column: str) -> str:
-    """`tamal_pos_core.factura._plain` in SQL: blanks to one space, trimmed, lower case, empty as
-    null. Postgres's `\\s` and `lower()` match no more than Python's, so this is never looser."""
-    return rf"nullif(lower(btrim(regexp_replace({column}, '\s+', ' ', 'g'))), '')"
+    """`tamal_pos_core.factura._plain` in SQL, over ASCII only (`COLLATE "C"`: `\\s` is ASCII
+    white space and `lower()` ASCII letters, whatever the database's locale): blanks to one
+    space, trimmed, lower case, empty as null. Python's rule folds more (Unicode spaces and case)
+    on top of the same steps, so two values equal here are equal there: never looser."""
+    return rf"""nullif(lower(btrim(regexp_replace(({column}) collate "C", '\s+', ' ', 'g'))), '')"""
 
 
 def _made_covers(alias: str) -> str:
     """SQL: a request of its check already marked done covers the pending request `alias`
     (`tamal_pos_core.factura.covers`, done side first), so the fold would not list it. Only
-    ever stricter than the fold (see `_plain_sql`): a request it keeps, the fold still weighs."""
+    ever stricter than the fold (see `_plain_sql`): a request it keeps, the fold still weighs;
+    copies it keeps that the fold hides are what `_backstop` is for."""
     optional = " and ".join(
         f"({_plain_sql(f'{alias}.{c}')} is null or {_plain_sql(f'{alias}.{c}')} = "
         f"{_plain_sql(f'd.{c}')})"
@@ -420,8 +447,8 @@ def _made_covers(alias: str) -> str:
         where d.tenant_id = {alias}.tenant_id and d.location_id = {alias}.location_id
           and d.order_id = {alias}.order_id and d.check_id is not distinct from {alias}.check_id
           and d.done_at is not null
-          and upper(regexp_replace(d.rfc, '\\s', '', 'g'))
-            = upper(regexp_replace({alias}.rfc, '\\s', '', 'g'))
+          and upper(regexp_replace(d.rfc collate "C", '\\s', '', 'g'))
+            = upper(regexp_replace({alias}.rfc collate "C", '\\s', '', 'g'))
           and {_plain_sql("d.email")} = {_plain_sql(f"{alias}.email")}
           and {optional})"""
 
