@@ -216,7 +216,7 @@
 }
 /*
  * TM-2335 (proposed, recommended default, blind loop r172): a visible "Pasar a…" at the right end
- * of the dish's row, inside the row's own height (the row is 48 px or more), so no ticket grows;
+ * of the dish's row, inside the row's own height (the row is 48 px or more), so it adds no height itself;
  * the dish name stops short of it. It is a separate, outlined round button, unlike the dish's tap.
  */
 .cocina-pass {

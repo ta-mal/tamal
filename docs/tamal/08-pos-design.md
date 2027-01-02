@@ -918,7 +918,8 @@ Change (TM-2335, #1811 above, waiter loop r172, proposed, recommended default "p
 long press alone was invisible, and the tap a cook tries instead marks the dish done. Each dish row
 on a Cocina or Barra ticket now also shows a small round **Pasar a…** button (two arrows, 44 px,
 outlined, named "Pasar a…: 1 Cerveza Victoria") at the right end of the row, inside the row's own
-height so no ticket grows on a phone; the dish's name stops short of it. It opens the same row as
+height, so it adds no height of its own; the dish's lines stop 40 px short of it (a long name or
+option wraps sooner, on a phone too: accepted). It opens the same row as
 the long press ("Pasar a…", one button per other station, **Cancelar**). The row's main tap still
 marks the dish done and the long press stays as the shortcut. The button shows only while the dish
 can move: not done, not cancelled, not a combo, and the location has another station.

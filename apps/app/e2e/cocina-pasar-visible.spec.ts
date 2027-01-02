@@ -141,7 +141,8 @@ test.describe('Cocina: a visible "Pasar a…" on each dish (TM-2335)', () => {
       );
       expect(padEnd).toBeGreaterThanOrEqual(32);
       expect(rowBox?.height ?? 999).toBeLessThan(64);
-      const textRight = await row.locator('.cocina-dish').evaluate((el) => {
+      // All the text of the dish's tap (name, and any option, note or seat line), not the name only.
+      const textRight = await dishButton(atCocina, drink).evaluate((el) => {
         const range = document.createRange();
         range.selectNodeContents(el);
         return Math.max(...Array.from(range.getClientRects(), (r) => r.right));
