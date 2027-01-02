@@ -67,9 +67,12 @@ test('Repetir says an archived dish is off the menu, and a sold-out one is agota
   // them would add the beer again (main run 53115053542).
   await expect(async () => {
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(gringa);
-    await expect(menu(page).getByRole('button', { name: new RegExp(gringa) })).toHaveCount(0, {
-      timeout: 2000,
-    });
+    // The tiles only: a search with no tile left also offers "Agregar «…» fuera de menú" (#1930).
+    await expect(
+      menu(page)
+        .locator('.pos-items')
+        .getByRole('button', { name: new RegExp(gringa) }),
+    ).toHaveCount(0, { timeout: 2000 });
     await expect(
       ticket(page).locator('.pos-tline.is-sent').filter({ hasText: cerveza }),
     ).toContainText('Agotado', { timeout: 2000 });

@@ -4,6 +4,7 @@ import type { KitchenStaff } from '../modules/pos/order/allergy';
 import {
   readKitchenOrders,
   readKitchenStaff,
+  readOffMenuItems,
   readSoldOutItems,
   readStaffNames,
   readWeightItems,
@@ -16,6 +17,8 @@ export interface LocalKitchen {
   /** Null until the first read answers. */
   orders: Order[] | null;
   weightItems: ReadonlySet<string>;
+  /** #1930: the ids of the menu's off-menu items: their lines say "Fuera de menú". */
+  offMenuItems: ReadonlySet<string>;
   /** #1626: the dishes agotado on this tablet's menu now. */
   soldOutItems: ReadonlySet<string>;
   /** #1571: the staff list with who holds `pos.kitchen`, read with the orders. */
@@ -35,6 +38,7 @@ export function useKitchenOrders(): LocalKitchen {
   const [state, setState] = useState<LocalKitchen>({
     orders: null,
     weightItems: new Set(),
+    offMenuItems: new Set(),
     soldOutItems: new Set(),
     kitchen: new Map(),
     names: new Map(),
@@ -49,6 +53,7 @@ export function useKitchenOrders(): LocalKitchen {
           ? {
               orders: [],
               weightItems: new Set<string>(),
+              offMenuItems: new Set<string>(),
               soldOutItems: new Set<string>(),
               kitchen: new Map<string, boolean>(),
               names: new Map<string, string>(),
@@ -57,6 +62,7 @@ export function useKitchenOrders(): LocalKitchen {
               // TM-2153: the window is read on the server's clock, which the orders are stamped on
               orders: await readKitchenOrders(db, onServerClock(Date.now())),
               weightItems: await readWeightItems(db),
+              offMenuItems: await readOffMenuItems(db),
               soldOutItems: await readSoldOutItems(db),
               kitchen: await readKitchenStaff(db),
               names: await readStaffNames(db),

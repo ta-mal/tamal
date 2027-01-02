@@ -23,11 +23,13 @@ import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
 import { type ReadyAge, readyAgeOf } from './readyAge';
 import { Said } from './Said';
 import { initialsOf } from './tableActions';
+import { holdParts, tableMark } from './tableMarkView';
 import { TileNote } from './TileNote';
 import { useLongPress } from './useLongPress';
 import { unsentWaitOf } from './waiterWaits';
 import '../floor.css';
 import '../floorTiles.css';
+import '../floorMarks.css';
 
 /** The pill of each state. The words say the state; the colour only repeats it. */
 export const STAGE_PILL: Readonly<Record<TableStage, string>> = {
@@ -176,7 +178,9 @@ export const TableTile = memo(function TableTile({
   const age =
     wait?.state === 'ready' ? readyAgeOf(orders, now, { stations, served: held, kitchen }) : null;
   const readyAge = age !== null && age.minutes >= 1 ? age : null;
-  const withActions = onActions !== undefined && first !== undefined;
+  // #1923: a free table has its "⋯" too (hold it, take it out of service) when the floor offers it.
+  const withActions = onActions !== undefined;
+  const mark = first === undefined && !joined ? tableMark(table) : null;
   // The chip is its own button beside the tile's (a button holds no button): one tap serves.
   const serve = wait?.state === 'ready' && onServed !== undefined && pick == null;
   // TM-2169: the held dishes' age (one bill on the tile) and the chip that sends them.
@@ -190,6 +194,8 @@ export const TableTile = memo(function TableTile({
   const classes = [
     'pos-table',
     `is-${stage}`,
+    mark === 'held' ? 'is-held' : '',
+    mark === 'out' ? 'is-out' : '',
     joined ? 'is-joined' : '',
     dimmedFor != null ? 'is-dimmed' : '',
     pick === 'target' ? 'is-pick' : '',
@@ -332,6 +338,11 @@ function TileBody({
   const { table, orders, joinedInto, holds } = floorTable;
   const first = orders[0];
   const joined = joinedInto !== undefined && first === undefined;
+  // #1923: a joined table shows what TM-1830 says, never a hold of its own
+  const mark = first === undefined && !joined ? tableMark(table) : null;
+  const held = holdParts(table);
+  // "21:00 · García", or nothing when the hold has neither (the pill already says "Apartada")
+  const heldText = S.pos.floor.tableMark.heldLine(held.heldFor, held.name);
   return (
     <>
       <span className="pos-table-head">
@@ -346,21 +357,29 @@ function TileBody({
             </span>
           )}
         </span>
-        {!joined && (
-          <span className={STAGE_PILL[stage]}>
-            {S.pos.stage[stage]}
-            {/* TM-2303: the bill the guest holds is out of date. */}
-            {billChanged && (
-              <span data-testid="tile-bill-changed"> · {S.pos.stage.billChanged}</span>
-            )}
-          </span>
+        {mark === 'out' ? (
+          <span className="pos-pill is-service">{S.pos.floor.tableMark.pillOut}</span>
+        ) : mark === 'held' ? (
+          <span className="pos-pill is-held">{S.pos.floor.tableMark.pillHeld}</span>
+        ) : (
+          !joined && (
+            <span className={STAGE_PILL[stage]}>
+              {S.pos.stage[stage]}
+              {/* TM-2303: the bill the guest holds is out of date. */}
+              {billChanged && (
+                <span data-testid="tile-bill-changed"> · {S.pos.stage.billChanged}</span>
+              )}
+            </span>
+          )
         )}
       </span>
       {first === undefined ? (
         <span className="pos-table-who" data-testid={joined ? 'tile-joined' : undefined}>
           {joined
             ? S.pos.floor.unitedTo(joinedInto.table.label)
-            : table.seats != null && S.pos.floor.seats(table.seats)}
+            : mark === 'held' && heldText !== ''
+              ? heldText
+              : table.seats != null && S.pos.floor.seats(table.seats)}
         </span>
       ) : (
         <>
@@ -446,7 +465,10 @@ function TileBody({
         </span>
       )}
       {pick === 'target' && <span className="pos-sr">{S.pos.floor.pick.target}</span>}
-      {pick === 'blocked' && <span className="pos-sr">{S.pos.floor.pick.taken}</span>}
+      {/* #1923: a held or out-of-service table already says so in its pill, never "Ocupada" */}
+      {pick === 'blocked' && mark === null && (
+        <span className="pos-sr">{S.pos.floor.pick.taken}</span>
+      )}
     </>
   );
 }

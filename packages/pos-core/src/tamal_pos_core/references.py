@@ -358,6 +358,9 @@ def redact_order_texts(order: Order) -> tuple[Order, bool]:
             void, hit_void = _note_of(line.void)
             if hit_void:
                 updates["void"] = void
+        typed, hit_typed = _label_of(line, "name")  # #1930: the name of an off-menu dish
+        if hit_typed:
+            updates["name"] = typed.name
         options = [_label_of(m, "name") for m in line.modifiers]  # #912: option names
         if any(hit_option for _, hit_option in options):
             updates["modifiers"] = [m for m, _ in options]

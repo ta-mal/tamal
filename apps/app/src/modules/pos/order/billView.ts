@@ -72,6 +72,7 @@ function mergeRows(
   lines: readonly OrderLine[],
   weightItems: ReadonlySet<string> | undefined,
   parts: ReadonlyMap<string, { share: string; gross: Centavos }> = new Map(),
+  offMenuItems?: ReadonlySet<string>,
 ): BillRow[] {
   const rows: BillRow[] = [];
   const at = new Map<string, number>();
@@ -105,6 +106,8 @@ function mergeRows(
         : JSON.stringify([
             // #2135: one dish renamed in the menu is still one row, by item and price
             line.menu_item_id,
+            // #1930: dishes not on the menu share one hidden item: the typed name tells them apart
+            offMenuItems?.has(line.menu_item_id) === true ? line.name : null,
             line.price,
             line.tax_rate,
             row.unsent,
@@ -141,6 +144,8 @@ export function billView(
   checkId: string | undefined,
   tipPercents: readonly DecimalString[],
   weightItems?: ReadonlySet<string>,
+  /** #1930: the hidden items every dish not on the menu is rung as. */
+  offMenuItems?: ReadonlySet<string>,
 ): BillView {
   const check = checkId === undefined ? undefined : order.checks.find((c) => c.id === checkId);
   const equal = order.split_mode === 'equal';
@@ -201,7 +206,7 @@ export function billView(
     destination: orderTitle(order),
     balance: billBalance(order, checkId),
     seq: check === undefined ? null : check.seq,
-    rows: mergeRows(lines, weightItems, parts),
+    rows: mergeRows(lines, weightItems, parts, offMenuItems),
     subtotal: totals.subtotal,
     discount: totals.discount,
     tax: totals.tax,

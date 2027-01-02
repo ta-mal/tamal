@@ -44,9 +44,10 @@ const WHOLE = /^\d+$/;
  * extras too). #2004: the seat and the done state are not part of it (the seats show under the
  * row, each line keeps its state).
  */
-function sameKey(line: KitchenLineView): string | null {
+function sameKey(line: KitchenLineView, offMenu: boolean): string | null {
   if (!WHOLE.test(line.qty)) return null;
   return JSON.stringify([
+    offMenu, // #1930: a typed "Pastor" never joins the menu's Pastor
     line.name,
     line.modifiers,
     line.note,
@@ -114,11 +115,14 @@ export async function eachLine(
 }
 
 /** The ticket's rows, in order of each dish's first line, each with its seats. */
-export function groupLines(lines: readonly KitchenLineView[]): DishRow[] {
+export function groupLines(
+  lines: readonly KitchenLineView[],
+  offMenuOf: (line: KitchenLineView) => boolean = () => false,
+): DishRow[] {
   const groups: KitchenLineView[][] = [];
   const byKey = new Map<string, KitchenLineView[]>();
   for (const line of lines) {
-    const key = sameKey(line);
+    const key = sameKey(line, offMenuOf(line));
     const group = key === null ? undefined : byKey.get(key);
     if (group === undefined) {
       const fresh = [line];

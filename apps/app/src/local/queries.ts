@@ -15,6 +15,7 @@ import {
 import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { type JoinedInto, joinedTablesOf } from './joinedTables';
+import { OFF_MENU_PIN_ABOVE } from './orderDocs';
 import { readTopSellersOfDay } from './topSellers';
 import { awaitingPickup, handedOutAtMs } from './handedOut';
 import { stampNow } from './serverClock';
@@ -66,6 +67,7 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
   for (const row of items) {
     const m = JSON.parse(String(row.doc)) as MenuItem;
     if (m.is_active === false) continue;
+    if (m.off_menu === true) continue; // #1930: never marked, never listed as sold out
     const list = byCategory.get(m.category_id) ?? [];
     const available = m.is_available !== false;
     list.push({
@@ -101,6 +103,8 @@ export interface Catalog {
   groups: Readonly<Record<string, ModifierGroup>>;
   /** Ids of the dishes sold by weight, archived ones too: an order may still name them (#749). */
   weightItems: ReadonlySet<string>;
+  /** #1930: ids of the hidden "Fuera de menú" items, archived ones too: the bill tells them apart. */
+  offMenuItems?: ReadonlySet<string>;
   /** Dish ids sold most in the last 14 days, most first: the "Lo más pedido" tab (#1243). */
   topSellers: readonly string[];
 }
@@ -111,6 +115,16 @@ export async function readWeightItems(db: LocalDb): Promise<ReadonlySet<string>>
   for (const row of await db.query(`SELECT doc FROM menu_item`)) {
     const item = JSON.parse(String(row.doc)) as MenuItem;
     if (item.sold_by_weight === true) ids.add(item.id);
+  }
+  return ids;
+}
+
+/** #1930: the ids of the menu's off-menu items ("Fuera de menú"), archived ones too. */
+export async function readOffMenuItems(db: LocalDb): Promise<ReadonlySet<string>> {
+  const ids = new Set<string>();
+  for (const row of await db.query(`SELECT doc FROM menu_item`)) {
+    const item = JSON.parse(String(row.doc)) as MenuItem;
+    if (item.off_menu === true) ids.add(item.id);
   }
   return ids;
 }
@@ -131,8 +145,10 @@ export async function readCatalog(db: LocalDb): Promise<Catalog> {
   const items = await db.query(`SELECT doc FROM menu_item ORDER BY sort_order, name, id`);
   const groupRows = await db.query(`SELECT doc FROM modifier_group`);
   const byCategory = new Map<string, MenuItem[]>();
+  const offMenuItems = new Set<string>();
   for (const row of items) {
     const item = JSON.parse(String(row.doc)) as MenuItem;
+    if (item.off_menu === true) offMenuItems.add(item.id);
     if (item.is_active === false) continue;
     byCategory.set(item.category_id, [...(byCategory.get(item.category_id) ?? []), item]);
   }
@@ -151,6 +167,7 @@ export async function readCatalog(db: LocalDb): Promise<Catalog> {
       .filter((c) => c.items.length > 0),
     groups,
     weightItems: await readWeightItems(db),
+    offMenuItems,
     // #1770: one order for the whole business day
     topSellers: await readTopSellersOfDay(db, Date.now()),
   };
@@ -423,6 +440,7 @@ export async function readTicketContext(db: LocalDb): Promise<TicketContext | nu
     staff,
     reasons: Object.fromEntries((settings?.void_reasons ?? []).map((r) => [r.code, r.label_es])),
     weightItems: await readWeightItems(db),
+    offMenuItems: await readOffMenuItems(db),
   };
 }
 
@@ -438,6 +456,8 @@ export interface VoidInfo {
   quickNotes: string[];
   /** #1201: the location turned seats on: the order shows the seat strip. */
   seatsEnabled: boolean;
+  /** #1930: the most a dish not on the menu may cost a unit without a manager's PIN (centavos). */
+  offMenuPinAbove: number;
 }
 
 export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
@@ -460,6 +480,7 @@ export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
     timeZone: location?.timezone ?? null,
     quickNotes: location?.quick_notes ?? [],
     seatsEnabled: location?.seats_enabled ?? false,
+    offMenuPinAbove: location?.off_menu_pin_above ?? OFF_MENU_PIN_ABOVE,
   };
 }
 
