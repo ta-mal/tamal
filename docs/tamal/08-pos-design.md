@@ -426,7 +426,8 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   that has sold today (a new dish, tonight's special) goes in the last places of the tab's 12, before
   the tail of the ranked dishes (at most 3 such dishes; after all of them when fewer than 12
   minus the number of new dishes are ranked), and sold-out dishes sort last and are left out of the tab's count.
-  **A big menu (TM-2211, proposed, recommended default, waiter loop r144):** a tablet shows every
+  **A big menu (TM-2211, proposed, recommended default, waiter loop r144; the 1024 x 768 rule
+  below also proposed, recommended default, 2027-01-01):** a tablet shows every
   tab, wrapped into a second row when they do not fit in one, so any category is 1 tap; a menu
   that needs more than two rows, and every phone, gets one row that scrolls: an arrow at each
   end with more behind it ("Ver categorías anteriores", "Ver más categorías"), a fade at that
