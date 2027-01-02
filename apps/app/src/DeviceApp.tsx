@@ -7,6 +7,7 @@ import { codeFromLocation, isTypedCode } from './device/pairingLink';
 import { IndexedDbKeyValue } from './device/store';
 import { forgetLocal, localSync, rememberSession, useSyncState } from './local/store';
 import { syncApiOf } from './local/sync';
+import { repriceOnDevice } from './local/orderStore';
 import { createPickerRefresh } from './device/pickerRefresh';
 import { accessLost } from './device/staffList';
 import {
@@ -245,6 +246,10 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         // saved the change first (one list, shared storage), and this screen must show it.
         // #1768: a person signed in who left it is signed out (the effect on `staff` below).
         await showSaved();
+      },
+      // TM-2129: a new menu reprices this tablet's unsent lines, locked or not
+      onMenu: async () => {
+        await repriceOnDevice(paired.deviceId);
       },
     });
     void localSync.syncNow();

@@ -46,6 +46,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
 
+from tamal_contracts.catalog import MenuItemKind
 from tamal_contracts.pos import Order, OrderEventKind, OrderLine, SyncFlag
 
 type LineKey = tuple[UUID, Decimal, int, Decimal, tuple[tuple[UUID, UUID, int, int], ...]]
@@ -69,6 +70,18 @@ def copy_key(line: OrderLine) -> LineKey:
     """What a copy has the same as its line: item, quantity, price, tax rate and options."""
     options = sorted((m.group_id, m.option_id, m.price_delta, m.qty) for m in line.modifiers)
     return (line.menu_item_id, line.qty, line.price, line.tax_rate, tuple(options))
+
+
+type BackingKey = tuple[LineKey, MenuItemKind | None]
+
+
+def backing_key(line: OrderLine) -> BackingKey:
+    """TM-2277 ("descuento-grupo"), review round 2: what a copy that skips the menu check has the
+    same as the line that backs it: `copy_key` and its kind (`OrderLine.kind`), since the kind
+    decides whether "Solo comida" or "Solo bebidas" takes money off it. A copy that says another
+    kind than its line is a new line, checked against the menu (price and kind) like any other;
+    an honest copy keeps its line's kind even after the owner changed the item's kind."""
+    return (copy_key(line), line.kind)
 
 
 def _source(target: UUID, held: Order, merged: Order | None) -> MergedIn | None:
@@ -148,24 +161,24 @@ def copied_lines(
     # backs it, and a line taken off backs only such a copy (round 3 review: its own copy, taken
     # off with no approval, must not back a superseded copy one fold later). Copies that charge
     # pick first, then superseded ones, then those taken off.
-    live: Counter[LineKey] = Counter()  # lines that charged, with no approval
-    live_approved: Counter[LineKey] = Counter()
-    quiet: Counter[LineKey] = Counter()  # superseded live lines, with no approval
-    quiet_approved: Counter[LineKey] = Counter()
-    off: Counter[LineKey] = Counter()  # lines taken off, with no approval
-    off_approved: Counter[LineKey] = Counter()
+    live: Counter[BackingKey] = Counter()  # lines that charged, with no approval
+    live_approved: Counter[BackingKey] = Counter()
+    quiet: Counter[BackingKey] = Counter()  # superseded live lines, with no approval
+    quiet_approved: Counter[BackingKey] = Counter()
+    off: Counter[BackingKey] = Counter()  # lines taken off, with no approval
+    off_approved: Counter[BackingKey] = Counter()
     counted = [s for s in sources if all(day == s.business_date for day in days)]
     for source in counted:
         for line in source.lines:
             voided = source.voided.get(line.id)
             approved = line.price_approval is not None
             if line.void is not None:
-                (off_approved if approved else off)[copy_key(line)] += 1
+                (off_approved if approved else off)[backing_key(line)] += 1
             elif voided is not None and voided >= source.merged_at - tolerance:
                 if line.superseded_by is None:
-                    (live_approved if approved else live)[copy_key(line)] += 1
+                    (live_approved if approved else live)[backing_key(line)] += 1
                 else:
-                    (quiet_approved if approved else quiet)[copy_key(line)] += 1
+                    (quiet_approved if approved else quiet)[backing_key(line)] += 1
     if not any((live, live_approved, quiet, quiet_approved, off, off_approved)):
         return frozenset()
     since = min(s.merged_at for s in counted) - tolerance
@@ -182,7 +195,7 @@ def copied_lines(
         for held, line in mine:
             if _kind(line) != kind or line.created_at < since:
                 continue
-            key = copy_key(line)
+            key = backing_key(line)
             pool = next((p for p in pools if p[key] > 0), None)
             if pool is not None:
                 pool[key] -= 1

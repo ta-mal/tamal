@@ -60,7 +60,9 @@
 
   /* Repetir (the head's, the older rounds') is a 44 px tap, and the head is no taller than it. */
   .pos-head-repeat,
-  .pos-round-repeat {
+  .pos-round-repeat,
+  .pos-round-more,
+  .pos-round-reprint {
     min-height: 44px;
   }
   .pos-head-repeat {
@@ -203,6 +205,27 @@
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
 }
+/* TM-2211: and one at the left edge while there are tabs scrolled out that way. */
+.pos-cats[data-before] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 40px);
+  mask-image: linear-gradient(to right, transparent, #000 40px);
+}
+.pos-cats[data-before][data-more] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 40px,
+    #000 calc(100% - 40px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 40px,
+    #000 calc(100% - 40px),
+    transparent
+  );
+}
 
 /* A wide tablet gives the ticket the room the menu's empty edge had, so a name is one row. */
 @media (min-width: 961px) {
@@ -339,13 +362,11 @@
   .pos-seat-strip {
     padding-block: 0;
   }
-  /* The menu's column is 350 px wide: the tabs wrapped in three rows (130 px of the menu). They
-     are one row that scrolls, as on a phone, with its fade and arrow. */
+  /* The menu's column is 350 px wide: the tabs wrap in at most two rows (TM-2211); a menu that
+     needs more is one row that scrolls, as on a phone, with its fades, arrows and "Todas". */
   .pos-cats-bar > .pos-cats {
     min-height: 48px;
     align-items: center;
-    flex-wrap: nowrap;
-    overflow-x: auto;
     scrollbar-width: none;
     gap: 6px;
   }

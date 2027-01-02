@@ -345,7 +345,7 @@ export interface OrderActions {
   /** What the last send did, in words: where it went, or which printer did not answer. */
   sendNote: SendNote | null;
   /** #166: a copy of the last ticket of a station ("Reimprimir comanda"); said in `sendNote`. */
-  reprintKitchen: (stationId: string, stationName: string) => void;
+  reprintKitchen: (stationId: string, stationName: string, sentEventId?: string) => void;
   /** #1036: a copy of the last cancellation ticket of a station; said in `sendNote`. */
   reprintVoid: (stationId: string, stationName: string) => void;
   /** #174: prints the bill ("Cuenta"); its result is said in `sendNote`. The order stays open. */
@@ -366,6 +366,11 @@ export interface OrderActions {
   changeExtrasSent: (line: OrderLine, input: ChangeExtrasCommand) => Promise<void>;
   /** #169: a discount or courtesy on a dish; rejects with a `PosError`. The PIN is spent by then. */
   discountLine: (line: OrderLine, input: DiscountCommandInput) => Promise<void>;
+  /**
+   * TM-2277: one discount on several dishes, one PIN. Dishes that could not take it are said on
+   * the ticket; rejects with a `PosError` when none could.
+   */
+  discountLines: (lines: readonly OrderLine[], input: DiscountCommandInput) => Promise<void>;
   /** #169: a discount on the whole order. */
   discountOrder: (input: DiscountCommandInput) => Promise<void>;
   /** #169: takes a dish's discount off (`line`), or the order's (`null`); a refusal is `error`. */
@@ -1064,7 +1069,7 @@ export function useOrderActions(
   );
 
   const reprintKitchen = useCallback<OrderActions['reprintKitchen']>(
-    (stationId, stationName) => {
+    (stationId, stationName, sentEventId) => {
       if (commands === null || known.current.id === null) return;
       const orderId = known.current.id;
       setSending(true);
@@ -1072,11 +1077,14 @@ export function useOrderActions(
       setSendNote((prev) => (prev?.items === undefined ? null : prev));
       tail.current = tail.current.then(async () => {
         try {
-          const outcome = await commands.reprintKitchen(orderId, stationId);
+          const outcome = await commands.reprintKitchen(orderId, stationId, sentEventId);
           // TM-1568: with no network the printer is out of reach: said so, not "Revisa la impresora".
           const cutOff = !outcome.ok && printerCutOff(outcome.reason);
           setSendNote((prev) => {
-            const rest = (prev?.items ?? []).filter((i) => i.stationId !== stationId);
+            // TM-2272: a copy of an older round never answers for the station's unprinted send.
+            const rest = (prev?.items ?? []).filter(
+              (i) => sentEventId !== undefined || i.stationId !== stationId,
+            );
             const said = outcome.ok
               ? S.pos.ticket.reprinted(stationName)
               : cutOff
@@ -1301,6 +1309,36 @@ export function useOrderActions(
       ),
     [onKnownOrder],
   );
+  const discountLines = useCallback<OrderActions['discountLines']>(
+    (lines, input) => {
+      const D = S.pos.discount;
+      let skipped: readonly { lineId: string; code: string }[] = [];
+      return onKnownOrder(
+        async (cmd, orderId) => {
+          const done = await cmd.discountLines(
+            orderId,
+            lines.map((l) => l.id),
+            input,
+          );
+          skipped = done.skipped;
+          return done.order;
+        },
+        D.appliedToast(D.linesToast(lines.length)),
+        input.authorizer?.keys,
+      ).then(() => {
+        if (skipped.length === 0) return;
+        // "No se aplicó a: Taco al pastor (ya es cortesía)."
+        const names = skipped.map((s) =>
+          D.skippedWhy(
+            lines.find((l) => l.id === s.lineId)?.name ?? '',
+            D.skipReasons[s.code] ?? D.skipOther,
+          ),
+        );
+        setError(D.skipped(names.join(', ')));
+      });
+    },
+    [onKnownOrder],
+  );
   const discountOrder = useCallback<OrderActions['discountOrder']>(
     (input) =>
       onKnownOrder(
@@ -1362,6 +1400,7 @@ export function useOrderActions(
     changeExtrasSent,
     moveLine,
     discountLine,
+    discountLines,
     discountOrder,
     removeDiscount,
   };

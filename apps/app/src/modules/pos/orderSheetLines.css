@@ -96,7 +96,8 @@
     display: none;
   }
   .pos-ticket.is-open .pos-round,
-  .pos-ticket.is-open .pos-round-repeat {
+  .pos-ticket.is-open .pos-round-repeat,
+  .pos-ticket.is-open .pos-round-more {
     min-height: 40px;
   }
   /* CI's fonts are a few px taller than a Mac's: slack under the fourth line. */

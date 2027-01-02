@@ -102,6 +102,19 @@ def test_what_got_worse_on_the_way_stays_open_and_support_marks_nothing(room: Ro
     assert room.api.delete(url, headers=support).status_code == 403
 
 
+def test_a_low_stock_names_the_dishes_that_use_the_ingredient(room: Room) -> None:
+    """TM-2289: the alert sheet lists them and offers to take them off sale."""
+    low = room.about("low_stock", str(AVOCADO))
+    assert low is not None
+    names = [d["name"] for d in low["data"]["dishes"]]
+    # by recipe, not by what a description says: the guacamole has no avocado in its recipe here
+    assert names == ["Torta de pastor"]
+    assert names == sorted(names)
+    assert all(set(d) == {"menu_item_id", "name"} for d in low["data"]["dishes"])
+    # every low stock carries the list (empty when no dish uses it), never a missing key
+    assert all(isinstance(a["data"]["dishes"], list) for a in room.alerts(kind="low_stock"))
+
+
 def test_a_low_stock_comes_back_when_it_runs_out_and_a_count_replaces_the_one_before(
     room: Room,
 ) -> None:
