@@ -149,7 +149,12 @@ describe('the bill shown on screen (#1131)', () => {
     await commands.billShown(order.id);
     const events = (await trail(db, order.id)).filter((e) => e.kind === 'precheck_printed');
     expect(events).toHaveLength(1);
-    expect(events[0]?.data).toEqual({ ticket: 'precheck', on_screen: true });
+    // TM-2303: and what it came to, so a later change to the total is seen.
+    expect(events[0]?.data).toEqual({
+      ticket: 'precheck',
+      on_screen: true,
+      total: order.totals.total,
+    });
     expect((await readOrder(db, order.id))?.status).toBe('open');
   });
 

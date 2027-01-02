@@ -58,11 +58,15 @@ def test_every_pin_vector_is_what_the_sums_give(case: dict[str, Any]) -> None:
             # a client signs the shortest form of the percent as typed (#920)
             assert d["percent"] != d["value"] or d["percent"] == "100"
             # TM-2111: a capped whole-bill percent signs `<percent>/<cap>`
-            value = pin.discount_value("percent", Decimal(d["percent"]), None, cap=d["cap"])
+            # TM-2277: a whole-bill percent for one group signs `@<scope>` last
+            value = pin.discount_value(
+                "percent", Decimal(d["percent"]), None, cap=d["cap"], scope=d["scope"]
+            )
             assert value == d["value"]
         else:
             assert d["percent"] is None
             assert d["cap"] is None
+            assert d["scope"] is None
         if d["kind"] == "courtesy":
             # #1744: a courtesy on some units signs how many; a whole one `-`
             assert pin.discount_value("courtesy", None, None, qty=d["qty"]) == d["value"]

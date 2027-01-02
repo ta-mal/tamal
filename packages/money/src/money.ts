@@ -34,6 +34,7 @@ import type {
   CheckStatus,
   DecimalString,
   Discount,
+  DiscountScope,
   LineAmounts,
   Order,
   OrderLine,
@@ -65,8 +66,14 @@ const MAX_COUNT = BigInt(MONEY_LIMITS.maxCount);
 type DiscountFacts =
   // #1744: `units` is how many of a line's units it makes free; null for all of them
   | { readonly kind: 'courtesy'; readonly units: bigint | null }
-  // TM-2111: `cap` is the most a percent takes (what a manager's PIN allowed); null for none
-  | { readonly kind: 'percent'; readonly percent: bigint; readonly cap: bigint | null }
+  // TM-2111: `cap` is the most a percent takes (what a manager's PIN allowed); null for none.
+  // TM-2277: `scope` is the group of lines a percent on the order covers; null for all of them.
+  | {
+      readonly kind: 'percent';
+      readonly percent: bigint;
+      readonly cap: bigint | null;
+      readonly scope: DiscountScope | null;
+    }
   | { readonly kind: 'amount'; readonly amount: bigint };
 
 interface LineFacts {
@@ -99,8 +106,13 @@ function readDiscount(discount: Discount | null | undefined, where: string): Dis
   const hasAmount = discount.amount != null;
   const units: unknown = discount.qty;
   const cap: unknown = discount.cap;
+  const scope: unknown = discount.scope;
   if (cap != null && kind !== 'percent') {
     throw new MoneyError(`${where}: only a percent carries a cap`);
+  }
+  // TM-2277: the contract's `DiscountScope`, only on a percent
+  if (scope != null && (kind !== 'percent' || (scope !== 'food' && scope !== 'drinks'))) {
+    throw new MoneyError(`${where}: only a percent carries a scope, food or drinks`);
   }
   if (kind === 'courtesy') {
     if (hasPercent || hasAmount) {
@@ -119,7 +131,12 @@ function readDiscount(discount: Discount | null | undefined, where: string): Dis
       throw new MoneyError(`${where}: percent must be above 0 and at most 100`);
     }
     // TM-2111 (proposed): whole centavos from 0, like the contract's `NonNegativeCents`
-    return { kind, percent, cap: cap == null ? null : integer(cap, `${where}: cap`, 0n) };
+    return {
+      kind,
+      percent,
+      cap: cap == null ? null : integer(cap, `${where}: cap`, 0n),
+      scope: scope ?? null,
+    };
   }
   if (kind === 'amount') {
     if (!hasAmount || hasPercent) {
@@ -164,6 +181,10 @@ function readLine(line: OrderLine): LineFacts {
   // the server multiplies with (Python's Decimal), whatever the quantity.
   if (abs(unit) > MAX_CENTAVOS) {
     throw new MoneyError(`${where}: price plus the modifiers must stay within 2^53 - 1`);
+  }
+  // TM-2277: a group of lines is for the order's discount alone (the Python model refuses it too)
+  if (line.discount?.scope != null) {
+    throw new MoneyError(`${where}: a dish's discount has no scope`);
   }
   return {
     qty,
@@ -601,13 +622,35 @@ export function counts(line: OrderLine): boolean {
 }
 
 /**
+ * TM-2277 ("descuento-grupo"): whether a percent on the order for `scope` covers `line`; the twin
+ * of `tamal_contracts.money.in_scope`. No scope: every line. "Solo comida" (`food`): a line whose
+ * kind is set and is not a drink. "Solo bebidas" (`drinks`): a drink. A line with no kind (an
+ * older tablet's) is in neither group.
+ */
+export function inScope(
+  line: Pick<OrderLine, 'kind'>,
+  scope: DiscountScope | null | undefined,
+): boolean {
+  if (scope == null) return true;
+  if (line.kind == null) return false;
+  return (line.kind === 'drink') === (scope === 'drinks');
+}
+
+/**
  * What the order's discount comes off: the lines that count, each after its own discount (money
  * rule 4); the twin of `tamal_contracts.money.order_discount_base`. TM-2111: the base a tablet
  * works a manager's cap out of. Like `cappedSum` (#981) it stops at the money cap, never throws
  * for lines that together pass it.
  */
-export function orderDiscountBase(order: Pick<Order, 'lines'>): Centavos {
-  const afterOwn = (order.lines ?? []).filter(counts).map((line) => {
+export function orderDiscountBase(
+  order: Pick<Order, 'lines'> & { readonly discount?: Discount | null },
+  scope?: DiscountScope | null,
+): Centavos {
+  // TM-2277: the lines of the group the order's discount covers, or of `scope` when given (a
+  // sheet works out what a group is worth before it gives the discount).
+  const group = scope === undefined ? (order.discount?.scope ?? null) : scope;
+  const covered = (line: OrderLine) => counts(line) && inScope(line, group);
+  const afterOwn = (order.lines ?? []).filter(covered).map((line) => {
     const facts = readLine(line);
     const gross = grossExact(facts);
     return gross - discountExact(gross, facts.discount, facts.qty);
@@ -698,15 +741,19 @@ export function computeOrder(order: Order): Order {
       const ownDiscount = discountExact(row.gross, row.facts.discount, row.facts.qty);
       return { row, ownDiscount, afterOwn: row.gross - ownDiscount };
     });
-  const orderDiscount = discountExact(
-    sum(live.map((each) => each.afterOwn)),
-    readDiscount(order.discount, 'order discount'),
-    null,
+  const offOrder = readDiscount(order.discount, 'order discount');
+  // TM-2277: the order's discount comes off the lines it covers and is shared over them alone.
+  const group = offOrder?.kind === 'percent' ? offOrder.scope : null;
+  const coveredAt = live.flatMap((each, position) =>
+    inScope(each.row.line, group) ? [position] : [],
   );
-  const shared = allocateExact(
-    orderDiscount,
-    live.map((each) => each.afterOwn),
-  );
+  const weights = coveredAt.map((position) => live[position]?.afterOwn ?? 0n);
+  const orderDiscount = discountExact(sum(weights), offOrder, null);
+  const groupShares = allocateExact(orderDiscount, weights);
+  const shared: bigint[] = live.map(() => 0n);
+  coveredAt.forEach((position, i) => {
+    shared[position] = groupShares[i] ?? 0n;
+  });
 
   const amountsOf = new Map<OrderLine, Amounts>();
   const ofCheck = new Map<string, Amounts[]>();

@@ -504,6 +504,8 @@ def all_proven(
                 amount=act.discount.amount,
                 qty=act.discount.qty,  # #1744: a courtesy on some units signs how many
                 cap=act.discount.cap,  # TM-2111: a whole-bill percent signs its cap in centavos
+                # TM-2277: and the group of lines it covers, when it covers one
+                scope=None if act.discount.scope is None else act.discount.scope.value,
                 reason_code=act.discount.reason_code,
                 note=act.discount.note,
             )

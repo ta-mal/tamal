@@ -703,7 +703,8 @@ export function CocinaScreen() {
       {/* TM-2122: the notice is one pill over the bottom of the screen, never in the list's
           flow (08-pos-design.md section 9: one at a time, a new one replaces it), so the
           tickets do not move when a "Listo" is tapped or when its "Deshacer" ends. An earlier
-          ticket's "Deshacer" is still there from "Listas". */}
+          ticket's "Deshacer" is still there from "Listas". TM-2254: it is never in the pinned
+          bar either, so the bar stays one row. */}
       <div className="cocina-toasts">
         {recalled !== null && (
           <p className="cocina-undo" role="status" data-testid="cocina-recalled">

@@ -120,7 +120,11 @@ test('a change in the panel reaches an open tablet, and an archived dish keeps i
   await expect(face).toHaveCount(0, { timeout: 30_000 });
   await openOrder(page);
   await expect(ticket(page)).toContainText(name);
-  await expect(ticket(page)).toContainText('$45.00');
+  // DECISION (proposed, recommended default, TM-2129): the line is unsent, so it took the
+  // panel's $52.50 when the tablet pulled the new price, before the archive; archiving keeps
+  // the line as it then was (C5 promises the line, not the price it was rung at).
+  await expect(ticket(page)).toContainText('$52.50');
+  await expect(ticket(page)).not.toContainText('$45.00');
   const kept = await page.request.get(`/v1/menu/items/${id}`, { headers: OWNER });
   expect(((await kept.json()) as { is_active: boolean }).is_active).toBe(false);
 });

@@ -4,7 +4,7 @@ import { waitingLines } from '../../../local/lineHold';
 import type { Floor, FloorTable } from '../../../local/queries';
 import type { KitchenStaff } from '../order/allergy';
 import { unsentLines } from '../orders';
-import { tableStage } from './floor';
+import { tableKitchenLive } from './floor';
 import { kitchenWaitOf } from './kitchenWait';
 
 /**
@@ -52,7 +52,8 @@ export function tableWaitOf(
   nowMs: number,
   options: WaitReadOptions = {},
 ): number | null {
-  if (orders.length === 0 || tableStage(orders, nowMs) !== 'open') return null;
+  // TM-2303: a table at "Cuenta pedida" with dishes after the bill still waits on them.
+  if (orders.length === 0 || !tableKitchenLive(orders, nowMs)) return null;
   const kitchen = kitchenWaitOf(orders, nowMs, options);
   if (kitchen?.state === 'waiting') return kitchen.minutes;
   if (kitchen !== null) return null;

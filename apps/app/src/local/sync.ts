@@ -143,6 +143,13 @@ export interface SyncRun {
   onUnpaired: (reason: UnpairedReason) => void;
   /** #1764: told each staff change as it is applied. A failure is not the sync's. */
   onStaff?: (change: StaffChange) => Promise<void>;
+  /**
+   * TM-2129: told once per cycle after a snapshot or a pull page brought menu items or modifier
+   * groups, so unsent lines take the new prices. A failure is not the sync's, and the cycle does
+   * not wait for it: it waits behind the order commands and the printer, which must never hold
+   * up the push and pull.
+   */
+  onMenu?: () => Promise<void>;
 }
 
 export type SyncProblem =
@@ -491,6 +498,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       // The put-off ran out: the count starts again only once this snapshot is taken, so one that
       // fails is tried again next cycle, not five cycles later (#793).
       let forcedSnapshot = false;
+      // TM-2129: whether this cycle brought a menu (a snapshot, or a page with items or groups)
+      let menuArrived = false;
       const takeSnapshot = async () => {
         set({ phase: 'snapshot' });
         const snapshot = await run.api.snapshot(run.locationId);
@@ -501,6 +510,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         // (display only)
         run.api.noteServerTime?.(snapshot.generated_at);
         await applySnapshot(db, snapshot);
+        menuArrived = true;
         await tellStaff(run, { all: snapshot.staff, at: snapshot.generated_at }, stillMine);
         changed();
         set({ hasSnapshot: true });
@@ -551,6 +561,14 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
           continue;
         }
         await applyPull(db, page);
+        const { menu_items: items, modifier_groups: groups } = page.changes;
+        if (
+          (items?.upserts?.length ?? 0) > 0 ||
+          (items?.deleted_ids?.length ?? 0) > 0 ||
+          (groups?.upserts?.length ?? 0) > 0
+        ) {
+          menuArrived = true;
+        }
         const staff = page.changes.staff;
         if ((staff?.upserts?.length ?? 0) > 0 || (staff?.deleted_ids?.length ?? 0) > 0) {
           const [upserts, deletedIds] = [staff?.upserts ?? [], staff?.deleted_ids ?? []];
@@ -566,6 +584,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       if (!stillMine()) return;
       // #1728: what the pull just wrote (or a mark that waits) may already have ended.
       await expireMarks(db, onServerClock(now())).catch(() => 0);
+      // TM-2129: the new prices reach the unsent lines now; their versions go up next cycle.
+      if (menuArrived && run.onMenu !== undefined) void run.onMenu().catch(() => undefined);
       failures = 0;
       notBefore = 0;
       // TM-1563: the network went while the last answer was on its way. No cycle runs offline,

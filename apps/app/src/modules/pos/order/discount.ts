@@ -67,6 +67,19 @@ export function previewOff(base: number, value: DiscountValue, qty?: DecimalStri
   return discountAmount(base as Centavos, stubOf(value), qty);
 }
 
+/**
+ * TM-2277: what one Descuento takes off several dishes together, each counted as its own sheet
+ * would (the percent of its price, or all of it for a courtesy). Only for showing.
+ */
+export function linesOff(
+  lines: readonly Pick<OrderLine, 'amounts' | 'qty'>[],
+  value: DiscountValue,
+): number {
+  return cappedSum(
+    lines.map((line) => previewOff(line.amounts.gross, value, line.qty) as Centavos),
+  );
+}
+
 /** The discount `value` would be, with placeholders for who, when and why (preview only). */
 function stubOf(value: DiscountValue): Discount {
   const stub = { reason_code: 'x', at: '2000-01-01T00:00:00Z', by: 'x' };
