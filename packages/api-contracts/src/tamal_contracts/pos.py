@@ -830,6 +830,26 @@ class OrderEventKind(StrEnum):
     # the order's location's stations (archived ones count) flags the order `sync_conflict`;
     # never refused.
     kitchen_moved = "kitchen_moved"
+    # Since TM-1994 (#1994, proposed, recommended default "fuga-gerente", waiter loop r98): "Se
+    # fue sin pagar": the guest left and the rest of the bill was never paid. The device closes
+    # the order (status `closed`, `closed_at`, a `closed` event) and adds this event at the same
+    # instant. `data` is `{cycle, amount}`: the order's `reopen_count` and what the bill still
+    # owed on that device (its `totals.due`, whole centavos above 0); the manager's PIN proof
+    # signs both (`tamal_contracts.pin.walkout_authorization_message`, section 5.7). `note` is
+    # optional. Its `authorized_by` needs `pos.void`, with the
+    # proof, every time (`tamal_pos_core.event_proofs.MANAGER_EVENTS`); its `by` needs `pos.sell`.
+    # Added like any event (union by id); nothing is rewritten and the server never refuses one.
+    # The payments taken stay collected. The walkout amount is what the closed bill still owes
+    # (`totals.due`), up to the signed `data.amount`, while a counted walkout of its current
+    # cycle stands
+    # (`tamal_pos_core.walkout`): it is no sale (the corte's `net_sales`, the day's sales and a
+    # waiter's sales leave it out), the dishes stay cooked (no void, no waste), and the corte
+    # lists it (`ShiftReport.walkout_items`). Nothing is charged to the waiter: the waiter is
+    # named for the manager's information only. One the server marks `unproven` (no proof that
+    # checks, no `authorized_by` with `pos.void`) counts for nothing until vouched: the bill
+    # reads as closed with money due (`sync_conflict`). A closed bill whose `due` differs from
+    # its walkout's `data.amount` (a dish or a payment added after it) is `sync_conflict` too.
+    walked_out = "walked_out"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
@@ -1903,6 +1923,32 @@ class DishRefund(Model):
     )
 
 
+class Walkout(Model):
+    """Since TM-1994 (#1994, proposed, "fuga-gerente"): a bill a guest left without paying
+    ("Se fue sin pagar"), printed under "Se fueron sin pagar". Never charged to the waiter."""
+
+    order_id: UUID
+    folio: str
+    event_id: UUID = Field(description="The `walked_out` event.")
+    table_label: Text | None = None
+    waiter_id: UUID = Field(
+        description="Who held the table when it closed. Named in `staff_names`, for the "
+        "manager's information only: nothing is charged to the waiter."
+    )
+    authorized_by: UUID | None = Field(
+        default=None, description="The manager whose PIN allowed it. Named in `staff_names`."
+    )
+    at: AwareDatetime
+    amount: NonNegativeCents = Field(
+        description="What the bill still owes (`totals.due`), up to the walkout's signed "
+        "`data.amount`: no sale, not in `net_sales`."
+    )
+    paid: NonNegativeCents = Field(
+        description="What its standing payments collected before the guest left (in the sales)."
+    )
+    note: Note | None = None
+
+
 class ChangeFix(Model):
     """Since v0.203.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
     payment in this drawer, printed under "Cambio corregido"."""
@@ -2378,6 +2424,30 @@ class ShiftReport(Model):
     dish_refund_items_omitted: Omitted = Field(
         default=0,
         description="Since v0.151.0 (#1679): how many refunds beyond the 50 listed are left out.",
+    )
+    walkouts_count: int = Field(
+        default=0,
+        ge=0,
+        description='Since TM-1994 (#1994, proposed, recommended default "fuga-gerente"): the '
+        "closed bills whose sale is this shift's with a counted walkout (`walked_out`, "
+        "`tamal_pos_core.walkout`). They are in `orders_closed` too.",
+    )
+    walkouts_amount: NonNegativeCents = Field(
+        default=0,
+        description="Since TM-1994: what those bills still owe: left out of `net_sales` (and its "
+        'share of IVA out of `tax`), in no money. Printed "Se fueron sin pagar: N · $X". '
+        "Never charged to the waiter.",
+    )
+    walkout_items: list[Walkout] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since TM-1994: each walkout in `walkouts_amount`, by `at` (then the event's "
+        "id). At most 50: the biggest `amount` are kept, listed in that order; "
+        "`walkout_items_omitted` counts the rest.",
+    )
+    walkout_items_omitted: Omitted = Field(
+        default=0,
+        description="Since TM-1994: how many walkouts beyond the 50 listed are left out.",
     )
     change_fixed: Cents = Field(
         default=0,

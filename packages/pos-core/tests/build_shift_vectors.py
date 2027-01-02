@@ -68,6 +68,7 @@ from shift_vectors_refunds import (
 from shift_vectors_remakes import remakes
 from shift_vectors_reverted import hand_ins_reverted
 from shift_vectors_safe_drops import safe_drops
+from shift_vectors_walkouts import walkouts
 from test_shift_report import NAMES, _courtesy, _day, _sent
 
 from tamal_contracts import pos as p
@@ -608,7 +609,7 @@ CASES: list[Callable[[], list[Case]]] = [
     hand_ins_received_then_refunded_elsewhere, hand_ins_reverted, carried_take_offs, remakes,
     drawer_tips,
     safe_drops, corte_detail, dish_refunds, recount_pin, courtesy_units, change_fixes,
-    corte_discounts, open_orders_cases, off_menu_dishes, owing_cases, over_drawer,
+    corte_discounts, open_orders_cases, off_menu_dishes, owing_cases, over_drawer, walkouts,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}

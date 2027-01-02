@@ -19,6 +19,7 @@ import { OFF_MENU_PIN_ABOVE } from './orderDocs';
 import { readTopSellersOfDay } from './topSellers';
 import { awaitingPickup, handedOutAtMs } from './handedOut';
 import { stampNow } from './serverClock';
+import { walkoutAmount } from './walkout';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
 
@@ -244,6 +245,13 @@ export interface ClosedCheck {
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
+/** #1994: what a closed bill still owes, less a standing walkout (`closedDue`'s rule). */
+function owedOf(due: unknown, walkoutDoc: unknown): number {
+  const owed = Number(due ?? 0);
+  if (typeof walkoutDoc !== 'string') return owed;
+  return Math.max(0, owed - walkoutAmount(JSON.parse(walkoutDoc) as Order));
+}
+
 /**
  * The closed checks of this location that closed within the last 7 days (before `nowMs`),
  * newest first (#727, TM-1844), as cards (#1983). A check reopened is open again, so it is not
@@ -276,7 +284,13 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Clos
                   AND json_extract(doc, '$.closed_at') >= ?
                   AND NOT EXISTS (SELECT 1 FROM json_each(doc, '$.events') e
                                    WHERE json_extract(e.value, '$.kind') = 'picked_up')
-                 THEN doc END AS waiting_doc
+                 THEN doc END AS waiting_doc,
+            -- #1994: a bill that still owes and was walked out on: its whole bill is read, so
+            -- what the manager let go (walkoutAmount) is no longer owed on the card.
+            CASE WHEN json_extract(doc, '$.totals.due') > 0
+                  AND EXISTS (SELECT 1 FROM json_each(doc, '$.events') e
+                               WHERE json_extract(e.value, '$.kind') = 'walked_out')
+                 THEN doc END AS walkout_doc
        FROM pos_order WHERE status = 'closed'
         AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
         AND julianday(json_extract(doc, '$.closed_at')) >= julianday(?)
@@ -316,7 +330,7 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Clos
           opened_by: text(row.opened_by),
           closed_at: text(row.closed_at),
           handed_out_at: out === null ? null : new Date(out).toISOString(),
-          totals: { total: Number(row.total ?? 0), due: Number(row.due ?? 0) },
+          totals: { total: Number(row.total ?? 0), due: owedOf(row.due, row.walkout_doc) },
         };
       })
       .filter((check) => Date.parse(check.closed_at) >= since)

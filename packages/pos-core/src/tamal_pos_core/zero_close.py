@@ -29,6 +29,7 @@ from tamal_contracts.money import counts
 from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderStatus
 from tamal_pos_core.cancel_cycle import event_cycle
 from tamal_pos_core.undo_charge import undo_charge_of
+from tamal_pos_core.walkout import standing_walkout
 
 ZERO_CLOSE_LINES = "line_ids"
 """The key of a $0.00 close's `closed` event `data` that names the lines it saw."""
@@ -82,6 +83,10 @@ def missed_by_zero_close(order: Order) -> bool:
     close of the order, or its $0.00 closes name more different lists than its reopenings plus
     one: a person looks (`sync_conflict`)."""
     if order.status is not OrderStatus.closed or _paid(order):
+        return False
+    # #1994 (proposed): a bill closed as a walkout with nothing paid is no $0.00 close; a dish
+    # added after it is caught by `walkout.walkout_differs`
+    if standing_walkout(order) is not None:
         return False
     lists = {named for event in order.events if (named := zero_close_lines(event)) is not None}
     # More different lists than closings: two $0.00 closes with no reopening between them saw

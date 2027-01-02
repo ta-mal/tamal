@@ -7,6 +7,7 @@ Every number is worked out by hand in the comments."""
 from pos_documents import shift, shift_close
 from shift_vectors_open_orders import _closed, _mesa, _pay
 from shift_vectors_owing import lucia_handed_out_owing, owing_flood, owing_orders, owing_shift
+from shift_vectors_walkouts import walkouts
 
 from tamal_contracts import pos as p
 from tamal_pos_core.flags import needs_a_person
@@ -43,6 +44,17 @@ def test_a_bag_not_yet_handed_out_is_listed_too_and_says_so() -> None:
     # the late dish: the closing tablet charged $160.00 of $280.00
     report = _report(owing_shift(), [bag])
     assert [(r.due, r.handed_out) for r in report.owing_orders] == [(12000, False)]
+
+
+def test_a_walkout_bill_is_not_listed_again_as_one_that_still_owes() -> None:
+    """#1994: a bill closed with a standing walkout is listed under "Se fueron sin pagar" only;
+    one whose walkout counts for nothing (unproven, an earlier cycle) still owes."""
+    _, _, _, shifts, bills, _, _ = walkouts()[0]
+    report = _report(shifts[0], bills)
+    assert [r.folio for r in report.walkout_items] == ["F-0001", "F-0002", "F-0005"]
+    # Mesas 3 and 4 owe $80.00 each; Mesas 1, 2 and 5 are walkouts, not bills still to charge
+    assert [r.folio for r in report.owing_orders] == ["F-0003", "F-0004"]
+    assert (report.owing_orders_count, report.owing_orders_due) == (2, 16000)
 
 
 def test_the_list_keeps_the_biggest_dues_past_fifty() -> None:
