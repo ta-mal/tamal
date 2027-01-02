@@ -1201,11 +1201,12 @@ export const S = {
       addedIn: (qty: number, name: string, where: string) => `${qty} × ${name} ${where}`,
       // DECISION (proposed, recommended default, blind loop r159, TM-2295, design 08 section
       // 5.2): a tapped line, sent or not, shows a seat row "Asiento  1 · 2 · 3 · +"; a tap moves
-      // the dish, no PIN, nothing for the kitchen. Text: "Asiento", "Pasar al asiento 3",
+      // the dish, no PIN, nothing for the kitchen. Text: "Asiento", "Mover al asiento 3",
       // "Otro asiento", "Horchata pasó al asiento 3.", and while a cobro stands on its check
       // "Cobrado: se queda en su asiento".
       seatRowLabel: 'Asiento',
-      seatRowMove: (seat: number) => `Pasar al asiento ${seat}`,
+      // Not "Pasar a …": that names a check (#1737), this a seat.
+      seatRowMove: (seat: number) => `Mover al asiento ${seat}`,
       seatRowNew: 'Otro asiento',
       seatRowPaid: 'Cobrado: se queda en su asiento',
       seatMoved: (dish: string, seat: number) => `${dish} pasó al asiento ${seat}.`,

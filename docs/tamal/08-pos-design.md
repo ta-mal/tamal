@@ -418,6 +418,16 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   **Deshacer** for 5 s, which removes the unsent copies.
 - **Seats** (only if the restaurant turns them on, open question 7): a seat strip
   `Mesa · 1 · 2 · 3 · 4` above the order lines; dishes go to the selected seat. Off by default.
+  TM-2295 (proposed, recommended default, blind loop r159): a dish on the wrong seat, sent or
+  not, moves from its own line. The selected line shows a seat row **"Asiento 1 · 2 · 3 · 4 ·
+  +"** (the strip's seats, its own lit; on a phone, once the line is tapped); a tap on another
+  seat moves it at once: 2 taps with the line's, no PIN, no Cambiar before Enviar, and nothing
+  for the kitchen after it (no re-send, no void, the corte unchanged). The aviso says
+  "Horchata pasó al asiento 3.". In a split by dish or by seat the dish goes to its new seat's
+  check (by seat with no cobro yet, the split follows the seats). A dish on a check with a cobro
+  shows "Cobrado: se queda en su asiento" instead of the chips, and a seat whose check has a
+  cobro is dimmed; a tap there says why. A move another tablet made before it saw the cobro is
+  kept by the server but never changes the paid check (contract §5.3 rule 5).
 - **Search:** the field above the categories; results replace the tiles. Unchanged.
 - **Categories:** a single row of 48 px segmented tabs. The first tab is **Lo más pedido**, the
   12 dishes this location sold most in the last 14 days (computed on the device from its

@@ -85,7 +85,9 @@ describe('a seat row on every line, sent or not (TM-2295)', () => {
       ['1', '2*', '3', '4', '5'],
       ['1*', '2', '3', '4', '5'],
     ]);
-    expect(rows[1]).toContain(`aria-label="Pasar al asiento 3: ${PASTOR.name}"`);
+    expect(rows[1]).toContain(`aria-label="Mover al asiento 3: ${PASTOR.name}"`);
+    // Never read as "Pasar a Cuenta 2" (#1737), which moves a dish between checks.
+    expect(rows.join('')).not.toContain('aria-label="Pasar a');
     expect(rows[1]).toContain(`aria-label="Otro asiento: ${PASTOR.name}"`);
   });
 
@@ -107,10 +109,10 @@ describe('a seat row on every line, sent or not (TM-2295)', () => {
     expect(rows[0]).not.toContain('data-seat');
     // The taco on seat 2: seat 1's check has a cobro (dim); seat 3 has no check once a cobro exists.
     expect(rows[1]).toMatch(
-      /class="pos-chip is-dim" aria-pressed="false" aria-label="Pasar al asiento 1/,
+      /class="pos-chip is-dim" aria-pressed="false" aria-label="Mover al asiento 1/,
     );
     expect(rows[1]).toMatch(
-      /class="pos-chip is-dim" aria-pressed="false" aria-label="Pasar al asiento 3/,
+      /class="pos-chip is-dim" aria-pressed="false" aria-label="Mover al asiento 3/,
     );
   });
 });

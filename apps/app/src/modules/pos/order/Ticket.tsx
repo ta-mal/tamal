@@ -303,6 +303,8 @@ type RowProps = {
   /** #1623: the dish ran out; the line waits by itself and "Cambiar" swaps it. Null: on the menu. */
   out: { onSwap: ((rowKey: string) => void) | undefined } | null;
   selected: boolean;
+  /** TM-2295: the waiter tapped this line (not only the newest, selected by itself). */
+  tapped: boolean;
   onPick: (rowKey: string) => void;
 } & TicketHandlers &
   DiscountHandlers;
@@ -320,6 +322,7 @@ const UnsentRow = memo(function UnsentRow({
   hold,
   out,
   selected,
+  tapped,
   onPick,
   onStep,
   onEdit,
@@ -331,7 +334,7 @@ const UnsentRow = memo(function UnsentRow({
   const count = steppable(row) ? wholeQty(line.qty) : null;
   return (
     <li
-      className={`pos-tline${hold?.held === true ? ' is-held' : ''}${out !== null ? ' is-out' : ''}${selected ? ' is-selected' : ''}`}
+      className={`pos-tline${hold?.held === true ? ' is-held' : ''}${out !== null ? ' is-out' : ''}${selected ? ' is-selected' : ''}${tapped ? ' is-tapped' : ''}`}
       data-line-key={key}
     >
       {hold !== null && out === null && (
@@ -978,7 +981,7 @@ export function Ticket({
                       />
                     )}
                   <li
-                    className={`pos-tline is-sent${selectedKey === row.key ? ' is-selected' : ''}`}
+                    className={`pos-tline is-sent${selectedKey === row.key ? ' is-selected' : ''}${picked === row.key ? ' is-tapped' : ''}`}
                     data-line-key={row.key}
                   >
                     <LineBody
@@ -1093,6 +1096,7 @@ export function Ticket({
                   }
                   out={soldOut?.has(row.key) === true ? { onSwap: swapAndClose } : null}
                   selected={selectedKey === row.key}
+                  tapped={picked === row.key}
                   onPick={setPicked}
                   onDiscount={onDiscount}
                   onRemoveDiscount={onRemoveDiscount}

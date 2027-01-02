@@ -64,12 +64,19 @@
   padding: 0 14px;
 }
 /* TM-2295: "Asiento  1 · 2 · 3 · +" under a selected line, sent or not. */
+/* One row that scrolls sideways (the seat strip's way), so a phone's order keeps its lines. */
 .pos-tline-seat {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 8px;
   grid-column: 1 / -1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pos-tline-seat > * {
+  flex: none;
 }
 .pos-tline-seat .pos-chip {
   min-width: 44px;
@@ -95,8 +102,12 @@
   }
 }
 @media (max-width: 720px) {
-  .pos-ticket.is-open .pos-tline:not(.is-selected) > .pos-tline-move,
-  .pos-ticket.is-open .pos-tline:not(.is-selected) > .pos-tline-seat {
+  .pos-ticket.is-open .pos-tline:not(.is-selected) > .pos-tline-move {
+    display: none;
+  }
+  /* A phone shows a line's seats once it is tapped (still 2 taps), so the newest line, selected
+     by itself, leaves room for the others. */
+  .pos-tline:not(.is-tapped) > .pos-tline-seat {
     display: none;
   }
 }
