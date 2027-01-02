@@ -175646,6 +175646,7 @@
     "cash_movements": [],
     "safe_drops": 0,
     "safe_drops_over": 0,
+    "over_drawer_cash_outs": [],
     "opening_float": 50000,
     "expected_cash": 50000,
     "counted_cash": 58050,
