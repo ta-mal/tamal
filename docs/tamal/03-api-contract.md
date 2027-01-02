@@ -965,6 +965,8 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
+| PUT | `/v1/pos/factura-requests/{id}` | Write down a guest's invoice data from a device, added by id (#1904, section 5.16) | `device token` |
+| POST | `/v1/pos/factura-requests/{id}/done` | A manager marks a guest's factura as made (#1904) | `device token` and the manager's PIN session (`pos.reopen`) |
 | PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.145.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
@@ -983,6 +985,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
 | GET | `/v1/closed-shifts` | List closed shifts to read a corte again (#2000) | `pos.shift` (without `reports.read`: only one's own) |
 | GET | `/v1/closed-shifts/{id}` | Read a closed shift's corte (#2000) | `pos.shift` (without `reports.read`: only one's own) |
+| GET | `/v1/factura-requests` | The invoice data guests left, oldest first (#1904, section 5.16) | `pos.reopen` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
 
@@ -4411,6 +4414,43 @@ its own station); the server stores it as it does any pushed sale.
 
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
+
+### 5.16 A guest asks for a factura (#1904, proposed, recommended default "nota-factura")
+
+Until Tamal makes CFDI invoices (#215), a device writes down a guest's invoice data so a manager
+makes the factura later. It is personal data (an RFC and an email), so it is not part of the order:
+it has its own route, its own table and its own readers.
+
+1. **Capture.** `PUT /v1/pos/factura-requests/{id}` with the device's token. The id is made on the
+   device; the body (`FacturaRequestIn`) names the order, the check when there is one, the RFC, the
+   email, optionally the name or business name, the postal code and the SAT tax regime code, when
+   and by whom (`requested_by`, the person at the tablet). The tenant and location are the
+   device's. A device writes it offline and sends it after the orders of its push cycle.
+2. **Added by id, never refused.** A new id is stored (`applied`); an id the server already holds
+   answers `unchanged` and nothing is rewritten. Only a field over its length is `422`. An RFC that
+   is not 12 or 13 characters of the SAT's shape (`tamal_contracts.factura.rfc_ok`), an email or a
+   postal code that does not read, or an order the server does not know yet, is stored and flagged
+   (`FacturaFlag`). The generic RFCs `XAXX010101000` and `XEXX010101000` are valid. The answer
+   (`FacturaRequestAck`) never repeats the data, and no `422` message or detail does either.
+3. **Readers.** `GET /v1/factura-requests` (`status`, default `pending`, oldest first) needs
+   `pos.reopen` (owner, admin, manager; by account or PIN): `finance.read` holders are among them.
+   A waiter, cashier, cook or support gets `403`, and the database's row-level security reads them
+   nothing. Each row carries the order's folio, table and total (the check's total when it names
+   one, and no total when it names a check the order does not have), who asked and, once done, who marked it.
+4. **Done.** `POST /v1/pos/factura-requests/{id}/done`, with the device's token and, in the body,
+   the PIN session the manager typed on that device (`FacturaDoneIn`). A PIN session may not write
+   outside `/v1/pos/*` (section 5.7), so the session is checked as the cook's is for a sold-out mark
+   (section 5.11): it names this device, its proof checks with the device's keys, the server holds
+   no other or flagged session with its id, and the server's clock is inside its window; its person
+   must hold `pos.reopen` at the device's location. Else `403`; a request of another location is
+   `404`. Done is once: a second call answers the request as it stands.
+5. **Never elsewhere.** The data is not in the order document, a pull or a snapshot, the audit log
+   (marking done writes a row with no personal data), a log line or a trace, and the agent's tools
+   never read it (`CLAUDE.md`: no RFCs to the LLM). The device keeps it only until the server
+   answers: then it keeps only that the check has a factura asked for ("Factura pedida").
+
+Not in this version: the CFDI itself (#215), a QR on the ticket for the guest to invoice on their
+own (follow-up), and the request on a closed bill from "Cuentas cerradas".
 
 ### 5.15 A take-out paid before pickup, "Entregar" (#1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
 
