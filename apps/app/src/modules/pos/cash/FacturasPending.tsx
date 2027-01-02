@@ -104,6 +104,17 @@ export function FacturasList({
                 {row.flags.includes('rfc_invalid') && (
                   <p className="pos-factura-review">{F.review}</p>
                 )}
+                {/* TM-2325: the check's other requests ride on this row; Hecha closes them too. */}
+                {(row.repeat_ids?.length ?? 0) > 0 && (
+                  <p className="pos-factura-meta" data-testid="factura-repeated">
+                    {F.repeated((row.repeat_ids?.length ?? 0) + 1)}
+                  </p>
+                )}
+                {row.data_differs === true && (
+                  <p className="pos-factura-review" data-testid="factura-differs">
+                    {F.differs}
+                  </p>
+                )}
                 {onDone !== undefined && (
                   <button
                     type="button"

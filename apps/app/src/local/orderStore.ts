@@ -135,6 +135,8 @@ import { movesOf, readyLineIds, recordDishRecalled, recordKitchenRecalled } from
 import { recordDishRefund, recordWholeBillRefund, refundSigned } from './refundDocs';
 import { billNow } from './dishRefund';
 import { handsOutWithPayment, recordPickedUp } from './handedOutDocs';
+import { askFactura, type FacturaInput } from './factura';
+import { recordFacturaAsked } from './facturaDocs'; // TM-2325
 import { kitchenWaitOf } from '../modules/pos/floor/kitchenWait';
 import { type WholePart, wholeBillRefund } from './wholeBill';
 import {
@@ -700,6 +702,13 @@ export interface OrderCommands {
    * one `picked_up` each, no PIN (`pos.sell`). One already handed over is left as it is.
    */
   handOut(orderIds: readonly string[]): Promise<Order[]>;
+  /**
+   * #1904 "Pide factura": saves the guest's data for a manager (`factura.ts`, sent after the
+   * sales) and, TM-2325, a bare `factura_requested` on the order so every tablet reads "Factura
+   * pedida" (no person's permission: it is data only, no amount moves). An order that is not on
+   * this tablet still gets its request. Nothing of what was typed is in an error.
+   */
+  askFactura(input: Omit<FacturaInput, 'requestedBy' | 'nowMs'>): Promise<void>;
   /**
    * #1649: prints the kitchen ticket of a `sent` event this tablet made while the order was held,
    * the same way "Enviar" prints, for the device's own timer (`ScheduledPrint`, mounted while
@@ -3227,6 +3236,27 @@ export function createOrderCommands(
 
     fireKitchen: (orderId) =>
       selling(() => onOrder(orderId, (order, actor) => recordKitchenFired(order, actor))),
+
+    askFactura: async (input) => {
+      const ask = (db: LocalDb, actor: Actor) =>
+        askFactura(db, { ...input, requestedBy: actor.by, nowMs: actor.now });
+      try {
+        // No settling: writing the guest's data down closes nothing (settle = false).
+        await onOrder(
+          input.orderId,
+          async (order, actor, db) => {
+            await ask(db, actor); // the request first: it must never be lost for the event
+            return recordFacturaAsked(order, actor, input.checkId);
+          },
+          false,
+        );
+      } catch (failure) {
+        if (!(failure instanceof PosError) || failure.code !== 'not_found') throw failure;
+        const db = await writable(database);
+        await ask(db, { by: who.staffId, deviceId: who.deviceId, now: clock() });
+        notifyWrite();
+      }
+    },
 
     handOut: (orderIds) =>
       selling(async () => {

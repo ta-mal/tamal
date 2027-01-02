@@ -12,6 +12,9 @@
 - `POST /v1/pos/factura-requests/{id}/done`: a manager marks one done. A PIN session may not write
   outside `/v1/pos/*` (#593), so it is the device's route and the manager's PIN session rides in the
   body, checked as the cook's is for a sold-out mark (`pos_availability`). Safe to send twice.
+- TM-2325 (proposed, "factura-unica"): the `pending` list shows one row per check (the earliest
+  request, whose data wins; `repeat_ids`, `data_differs`), and done on the row marks the check's
+  other pending requests done too (`tamal_pos_core.factura`).
 
 The RFC, the email, the name, the postal code and the regime are personal data: never logged,
 never echoed by an acknowledgement or an error, never in an audit value (the database writes the
@@ -44,6 +47,7 @@ from tamal_contracts.factura import (
 )
 from tamal_contracts.permissions import Permission as P
 from tamal_pos_core.availability import kitchen_mark_in_window
+from tamal_pos_core.factura import FacturaAsk, fold_requests
 from tamal_pos_core.identity import session_is_proven
 
 from .core import perm
@@ -264,20 +268,74 @@ def list_factura_requests(
     location_id: Annotated[UUID | None, Query()] = None,
     status: Annotated[FacturaStatus, Query()] = FacturaStatus.pending,
 ) -> Page[FacturaRequest]:
-    """Oldest `requested_at` first, in pages. Anyone without `pos.reopen` is `403`."""
+    """Oldest `requested_at` first, in pages. Anyone without `pos.reopen` is `403`. `pending`
+    shows one row per check (TM-2325, `tamal_pos_core.factura.fold_requests`)."""
     s.require(P.pos_reopen)
     at, key = _after(cursor)
-    # two fixed texts, so each can use its partial index under a generic plan
-    which = "f.done_at is null" if status is FacturaStatus.pending else "f.done_at is not null"
+    if status is FacturaStatus.pending:
+        return _pending_page(s, location_id, at, key, limit)
     rows = s.conn.execute(
         f"""select {_COLUMNS} from public.pos_factura_request f
             where (%(loc)s::uuid is null or f.location_id = %(loc)s)
-              and {which}
+              and f.done_at is not null
               and (f.requested_at, f.id) > (%(at)s, %(key)s)
             order by f.requested_at, f.id limit %(limit)s""",
         {"loc": location_id, "at": at, "key": key, "limit": limit + 1},
     ).fetchall()
     items = _backend_load(s, rows)
+    more = len(items) > limit
+    items = items[:limit]
+    return Page[FacturaRequest](items=items, next_cursor=_cursor(items[-1]) if more else None)
+
+
+def _ask_of(r: tuple[Any, ...]) -> FacturaAsk:
+    """A row of `_COLUMNS` as the fold reads it."""
+    return FacturaAsk(
+        id=r[0],
+        location_id=r[1],
+        order_id=r[2],
+        check_id=r[3],
+        requested_at=r[9],
+        rfc=r[4],
+        email=r[5],
+        name=r[6],
+        postal_code=r[7],
+        tax_regime=r[8],
+        done=r[12] is not None,
+    )
+
+
+def _pending_page(
+    s: UserSession, location_id: UUID | None, at: dt.datetime, key: UUID, limit: int
+) -> Page[FacturaRequest]:
+    """TM-2325: every request of each check that has one pending (read AS THE CALLER, so
+    row-level security decides; all of a check's requests share its location), folded into one
+    row per check, then paged by the row's request. Pending requests are few (a manager clears
+    them in Caja), so the whole set is read and folded here."""
+    rows = s.conn.execute(
+        f"""with open as (
+              select distinct p.tenant_id, p.location_id, p.order_id, p.check_id
+              from public.pos_factura_request p
+              where (%(loc)s::uuid is null or p.location_id = %(loc)s) and p.done_at is null)
+            select {_COLUMNS} from public.pos_factura_request f
+            join open o on o.tenant_id = f.tenant_id and o.order_id = f.order_id
+              and o.location_id = f.location_id and o.check_id is not distinct from f.check_id""",
+        {"loc": location_id},
+    ).fetchall()
+    by_id = {r[0]: r for r in rows}
+    after = (at, str(key))
+    folded = [
+        row
+        for row in fold_requests(_ask_of(r) for r in rows)
+        if (row.lead.requested_at, str(row.lead.id)) > after
+    ][: limit + 1]
+    loaded = {x.id: x for x in _backend_load(s, [by_id[row.lead.id] for row in folded])}
+    items = [
+        loaded[row.lead.id].model_copy(
+            update={"repeat_ids": [a.id for a in row.repeats], "data_differs": row.data_differs}
+        )
+        for row in folded
+    ]
     more = len(items) > limit
     items = items[:limit]
     return Page[FacturaRequest](items=items, next_cursor=_cursor(items[-1]) if more else None)
@@ -317,9 +375,14 @@ def mark_factura_request_done(
                 or not stored_session_holds(conn, known.tenant_id, session)
             ):
                 raise forbidden()
-            conn.execute(
+            marked = conn.execute(
                 "select app.set_factura_request_done(%s, %s, %s)",
                 (device.id, id, session.staff_id),
+            ).fetchone()
+            along = (
+                _mark_check_done(conn, known.tenant_id, device.id, id, session.staff_id)
+                if (marked is not None and marked[0])
+                else []
             )
             rows = conn.execute(
                 f"""select {_COLUMNS} from public.pos_factura_request f
@@ -342,7 +405,30 @@ def mark_factura_request_done(
         raise unavailable(RETRY_AFTER) from None
     except psycopg.Error as exc:
         raise _database_error(device.id, exc) from None
-    return out[0]
+    return out[0].model_copy(update={"repeat_ids": along})
+
+
+def _mark_check_done(
+    conn: Any, tenant_id: UUID, device_id: UUID, id: UUID, staff_id: UUID
+) -> list[UUID]:
+    """TM-2325: Caja showed the pending requests of one check as one row, so the call that marks
+    the row also marks the check's other pending ones (each with its own audit row, by the same
+    database function and checks). Only when this call marked the row: a repeat of the call,
+    or one for a row already done, marks nothing more. Oldest first."""
+    others = conn.execute(
+        """select o.id from public.pos_factura_request r
+           join public.pos_factura_request o on o.tenant_id = r.tenant_id
+             and o.location_id = r.location_id and o.order_id = r.order_id
+             and o.check_id is not distinct from r.check_id
+           where r.tenant_id = %s and r.id = %s and o.id <> r.id and o.done_at is null
+           order by o.requested_at, o.id""",
+        (tenant_id, id),
+    ).fetchall()
+    for (other,) in others:
+        conn.execute(
+            "select app.set_factura_request_done(%s, %s, %s)", (device_id, other, staff_id)
+        )
+    return [other for (other,) in others]
 
 
 device_router.add_api_route(

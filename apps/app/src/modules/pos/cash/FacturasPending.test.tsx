@@ -179,3 +179,20 @@ describe('"Facturas pendientes" in Caja (#1904)', () => {
     expect(failed).toBeNull();
   });
 });
+
+describe('one row per check (TM-2325)', () => {
+  it('says how many times the check was asked and when another ask gave other data', () => {
+    const folded = list([row('1', { repeat_ids: ['2', '3', '4'], data_differs: true })]);
+    expect(folded).toContain(F.repeated(4));
+    expect(folded).toContain('Pedida 4 veces');
+    expect(folded).toContain(F.differs);
+    expect(folded).toContain('Datos distintos, revisa');
+    expect(folded.match(/data-testid="factura-item"/g)).toHaveLength(1);
+  });
+
+  it('says nothing more for a check asked once, or by an older server without the fields', () => {
+    const once = list([row('1', { repeat_ids: [], data_differs: false }), row('5')]);
+    expect(once).not.toContain('Pedida');
+    expect(once).not.toContain(F.differs);
+  });
+});

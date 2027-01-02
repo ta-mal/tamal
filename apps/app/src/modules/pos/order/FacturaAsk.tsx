@@ -1,14 +1,18 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  askFactura,
   emailProblem,
   facturaAsked,
   isGenericRfc,
   postalProblem,
   rfcProblem,
 } from '../../../local/factura';
-import { localDb } from '../../../local/store';
-import { notifyWrite } from '../../../local/writes';
+import { useOrderCommands } from '../../../local/orderStore';
+import { localDb, localSync } from '../../../local/store';
+import { localWrites } from '../../../local/writes';
+
+const syncChanges = (): number => localSync.getState().changes;
+/** Rendered with no tablet (a test, or a server render): nothing changes. */
+const noChanges = (): number => 0;
 import { Sheet } from '../floor/FloorSheet';
 import { FACTURA_ES as F, TAX_REGIMES } from '../facturaStrings';
 import { usePosContext } from '../PosContext';
@@ -275,27 +279,36 @@ export function FacturaAsk({
 }) {
   const pos = usePosContext();
   const staffId = pos?.staffId ?? null;
-  const [asked, setAsked] = useState(false);
+  // The check it was last known asked for: another check on the same button starts unasked.
+  const key = `${orderId}|${checkId ?? ''}`;
+  const [askedFor, setAskedFor] = useState<string | null>(null);
+  const asked = askedFor === key;
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<FacturaValues>(NO_FACTURA_VALUES);
   const [touched, setTouched] = useState<ReadonlySet<Field>>(new Set());
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [failed, setFailed] = useState(false);
+  const commands = useOrderCommands();
+  // TM-2325: read again whenever a sync or this tablet changed the local data, so another
+  // tablet's "Pide factura" turns the button into "Factura pedida" while the sheet is open.
+  const synced = useSyncExternalStore(localSync.subscribe, syncChanges, noChanges);
+  const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount, noChanges);
   useEffect(() => {
     let stopped = false;
     void localDb()
       .then((db) => facturaAsked(db, orderId, checkId))
       .then(
         (found) => {
-          if (!stopped) setAsked(found);
+          // never back to "Pide factura" once asked (set once)
+          if (!stopped && found) setAskedFor(key);
         },
         () => undefined,
       );
     return () => {
       stopped = true;
     };
-  }, [orderId, checkId]);
+  }, [orderId, checkId, key, synced, writes]);
   // Also told on unmount, so a form that goes with its sheet never leaves the parent waiting.
   const told = useRef(onOpenChange);
   told.current = onOpenChange;
@@ -315,31 +328,29 @@ export function FacturaAsk({
     setDone(false);
   };
   const save = () => {
-    if (busy) return;
+    if (busy || commands === null) return;
     setTouched(new Set<Field>(['rfc', 'email', 'postal']));
     if (!canSaveFactura(values)) return;
     setBusy(true);
     setFailed(false);
-    void localDb()
-      .then((db) =>
-        askFactura(db, {
-          orderId,
-          checkId,
-          rfc: values.rfc,
-          email: values.email,
-          name: values.name,
-          postalCode: values.postal,
-          taxRegime: values.regime,
-          requestedBy: staffId,
-        }),
-      )
+    // TM-2325: the request, and a bare "Factura pedida" on the order for every tablet; the sync
+    // engine sends the order, then the request after the sales.
+    void commands
+      .askFactura({
+        orderId,
+        checkId,
+        rfc: values.rfc,
+        email: values.email,
+        name: values.name,
+        postalCode: values.postal,
+        taxRegime: values.regime,
+      })
       .then(
         () => {
           setValues(NO_FACTURA_VALUES);
-          setAsked(true);
+          setAskedFor(key);
           setDone(true);
           setBusy(false);
-          notifyWrite(); // the sync engine sends it after the sales
         },
         () => {
           setFailed(true);

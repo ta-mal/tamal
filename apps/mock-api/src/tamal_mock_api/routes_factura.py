@@ -45,6 +45,7 @@ from tamal_mock_api.kit import (
 from tamal_mock_api.routes_core import me_of
 from tamal_mock_api.state import STATE
 from tamal_pos_core.availability import kitchen_mark_in_window
+from tamal_pos_core.factura import FacturaAsk, fold_requests
 from tamal_pos_core.identity import session_is_proven
 
 device = APIRouter(prefix="/v1/pos", tags=["POS sync"], dependencies=[Depends(device_bearer)])
@@ -176,7 +177,12 @@ def _may_read(auth: UserAuth) -> Me:
     summary="The factura requests of a location, oldest first",
     description='Since #1904 (proposed, "nota-factura"): for someone who may reopen '
     "(`pos.reopen`: an owner, an admin or a manager, by account or PIN session); anyone else "
-    "is `403` and reads nothing. `status` defaults to `pending`.",
+    "is `403` and reads nothing. `status` defaults to `pending`. Since TM-2325 (proposed, "
+    '"factura-unica"): `pending` shows one row per check (same order and `check_id`), the '
+    "earliest request, whose data wins; the other pending requests of the check ride along in "
+    "`repeat_ids`, and `data_differs` says one of the check's requests gave other data. A "
+    "request with the same data as one of its check already done is not pending. `done` "
+    "shows each request marked done, as stored.",
     **perm(P.pos_reopen),
 )
 def list_factura_requests(
@@ -190,15 +196,40 @@ def list_factura_requests(
     me = _may_read(auth)
     scope = request.headers.get("x-mock-scope")
     mine = None if me.all_locations else {loc.id for loc in me.locations}
-    rows = [
-        _view(s.row, scope)
+    seen = [
+        s.row
         for s in _REQUESTS.values()
-        if s.row.status is status
-        and (location_id is None or s.row.location_id == location_id)
+        if (location_id is None or s.row.location_id == location_id)
         and (mine is None or s.row.location_id in mine)
     ]
-    rows.sort(key=lambda r: (r.requested_at, str(r.id)))
+    if status is FacturaStatus.done:  # each request marked done, as stored
+        rows = [_view(r, scope) for r in seen if r.status is FacturaStatus.done]
+        rows.sort(key=lambda r: (r.requested_at, str(r.id)))
+        return page(rows, limit, cursor)
+    # TM-2325: one row per check, the earliest request; the others ride along
+    rows = [
+        _view(_REQUESTS[row.lead.id].row, scope).model_copy(
+            update={"repeat_ids": [a.id for a in row.repeats], "data_differs": row.data_differs}
+        )
+        for row in fold_requests(_ask_of(r) for r in seen)
+    ]
     return page(rows, limit, cursor)
+
+
+def _ask_of(row: FacturaRequest) -> FacturaAsk:
+    return FacturaAsk(
+        id=row.id,
+        location_id=row.location_id,
+        order_id=row.order_id,
+        check_id=row.check_id,
+        requested_at=row.requested_at,
+        rfc=row.rfc,
+        email=row.email,
+        name=row.name,
+        postal_code=row.postal_code,
+        tax_regime=row.tax_regime,
+        done=row.status is FacturaStatus.done,
+    )
 
 
 def _who_marks(session: PinSession, caller: Caller, request: Request) -> str:
@@ -242,7 +273,8 @@ def _who_marks(session: PinSession, caller: Caller, request: Request) -> str:
     "manager), typed on this device, rides in the body: a PIN session may not write outside "
     "`/v1/pos/*`. The session must check as the cook's does for a sold-out mark; else `403`. "
     "Safe to send twice: one already done is answered as it stands. Another location's or an "
-    "unknown request is `404`.",
+    "unknown request is `404`. Since TM-2325: the call that marks it also marks every other "
+    "pending request of the same check (one row in Caja) and names them in `repeat_ids`.",
     responses={
         403: {"model": ErrorResponse, "description": "`forbidden`: the session does not check."},
         404: {"model": ErrorResponse, "description": "`not_found`: no such request here."},
@@ -262,12 +294,21 @@ def mark_factura_request_done(
     scope = request.headers.get("x-mock-scope")
     if held.row.status is FacturaStatus.done:
         return _view(held.row, scope)
-    row = held.row.model_copy(
-        update={
-            "status": FacturaStatus.done,
-            "done_at": dt.datetime.now(dt.UTC),
-            "done_by_name": who,
-        }
-    )
+    now = dt.datetime.now(dt.UTC)
+    mark = {"status": FacturaStatus.done, "done_at": now, "done_by_name": who}
+    row = held.row.model_copy(update=mark)
     _REQUESTS[id] = replace(held, row=row)
-    return _view(row, scope)
+    # TM-2325: every other pending request of the same check is done with it (Caja showed them
+    # as one row); only when this call marked it, never on a repeat of the call.
+    along: list[UUID] = []
+    for other_id, other in list(_REQUESTS.items()):
+        o = other.row
+        if o.status is FacturaStatus.pending and (o.location_id, o.order_id, o.check_id) == (
+            row.location_id,
+            row.order_id,
+            row.check_id,
+        ):
+            _REQUESTS[other_id] = replace(other, row=o.model_copy(update=mark))
+            along.append(other_id)
+    along.sort(key=lambda i: (_REQUESTS[i].row.requested_at, str(i)))
+    return _view(row, scope).model_copy(update={"repeat_ids": along})

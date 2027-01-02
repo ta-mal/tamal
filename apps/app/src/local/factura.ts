@@ -106,15 +106,25 @@ export async function askFactura(db: LocalDb, input: FacturaInput): Promise<stri
   return id;
 }
 
-/** Whether a factura was asked for this check (null: the whole order). Never reads the data. */
+/**
+ * Whether a factura was asked for this check (null: the whole order). Never reads the data. This
+ * tablet's own request, or (TM-2325) a `factura_requested` event on the order, which any tablet
+ * may have written and the sync brought here: `data.check_id` is the check, or null (or left out)
+ * for the whole order.
+ */
 export async function facturaAsked(
   db: LocalDb,
   orderId: string,
   checkId: string | null,
 ): Promise<boolean> {
   const rows = await db.query(
-    `SELECT 1 AS found FROM factura_request WHERE order_id = ? AND check_id IS ? LIMIT 1`,
-    [orderId, checkId],
+    `SELECT 1 AS found FROM factura_request WHERE order_id = ? AND check_id IS ?
+     UNION ALL
+     SELECT 1 AS found FROM pos_order o, json_each(o.doc, '$.events') e
+      WHERE o.id = ? AND json_extract(e.value, '$.kind') = 'factura_requested'
+        AND json_extract(e.value, '$.data.check_id') IS ?
+     LIMIT 1`,
+    [orderId, checkId, orderId, checkId],
   );
   return rows.length > 0;
 }

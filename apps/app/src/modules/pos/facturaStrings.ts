@@ -34,6 +34,10 @@ export const FACTURA_ES = {
   askedBy: (name: string, when: string) => `Pidió ${name} · ${when}`,
   askedAt: (when: string) => `Pidió ${when}`,
   unknownOrder: 'Cuenta por confirmar',
+  /** TM-2325: one row per check; how many requests it stands for ("Hecha" closes them all). */
+  repeated: (times: number) => `Pedida ${String(times)} veces`,
+  /** TM-2325: another request of the check gave other data; the row's (the earliest) wins. */
+  differs: 'Datos distintos, revisa',
 } as const;
 
 /** The SAT regime codes the form offers (`TAX_REGIMES` of `tamal_contracts.factura`). */

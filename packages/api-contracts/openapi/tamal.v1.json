@@ -4272,6 +4272,12 @@
             ],
             "title": "Check Id"
           },
+          "data_differs": {
+            "default": false,
+            "description": "Since TM-2325: in the `pending` list, some other request of this check (pending or already done) gave other data: another RFC or email, or another name, postal code or regime where both gave one. Caja says \"Datos distintos, revisa\". A request with the same data as one of its check already done is not pending.",
+            "title": "Data Differs",
+            "type": "boolean"
+          },
           "done_at": {
             "anyOf": [
               {
@@ -4354,6 +4360,15 @@
               }
             ],
             "title": "Postal Code"
+          },
+          "repeat_ids": {
+            "description": "Since TM-2325 (proposed, \"factura-unica\"): in the `pending` list, the other pending requests of the same check (same order and `check_id`), oldest first: the list shows one row per check, the earliest request, whose data wins. Marking this row done marks them done too. From `done`: the ones this call marked done with it. Empty in the `done` list, which shows each request marked done as stored.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Repeat Ids",
+            "type": "array"
           },
           "requested_at": {
             "format": "date-time",
@@ -9455,7 +9470,8 @@
           "table_allergy",
           "picked_up",
           "kitchen_moved",
-          "walked_out"
+          "walked_out",
+          "factura_requested"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -23531,7 +23547,7 @@
     },
     "/v1/factura-requests": {
       "get": {
-        "description": "Since #1904 (proposed, \"nota-factura\"): for someone who may reopen (`pos.reopen`: an owner, an admin or a manager, by account or PIN session); anyone else is `403` and reads nothing. `status` defaults to `pending`.",
+        "description": "Since #1904 (proposed, \"nota-factura\"): for someone who may reopen (`pos.reopen`: an owner, an admin or a manager, by account or PIN session); anyone else is `403` and reads nothing. `status` defaults to `pending`. Since TM-2325 (proposed, \"factura-unica\"): `pending` shows one row per check (same order and `check_id`), the earliest request, whose data wins; the other pending requests of the check ride along in `repeat_ids`, and `data_differs` says one of the check's requests gave other data. A request with the same data as one of its check already done is not pending. `done` shows each request marked done, as stored.",
         "operationId": "list_factura_requests",
         "parameters": [
           {
@@ -40166,7 +40182,7 @@
     },
     "/v1/pos/factura-requests/{id}/done": {
       "post": {
-        "description": "Since #1904 (proposed, \"nota-factura\"): the factura was made outside Tamal. The PIN session of a person who holds `pos.reopen` (an owner, an admin or a manager), typed on this device, rides in the body: a PIN session may not write outside `/v1/pos/*`. The session must check as the cook's does for a sold-out mark; else `403`. Safe to send twice: one already done is answered as it stands. Another location's or an unknown request is `404`.",
+        "description": "Since #1904 (proposed, \"nota-factura\"): the factura was made outside Tamal. The PIN session of a person who holds `pos.reopen` (an owner, an admin or a manager), typed on this device, rides in the body: a PIN session may not write outside `/v1/pos/*`. The session must check as the cook's does for a sold-out mark; else `403`. Safe to send twice: one already done is answered as it stands. Another location's or an unknown request is `404`. Since TM-2325: the call that marks it also marks every other pending request of the same check (one row in Caja) and names them in `repeat_ids`.",
         "operationId": "mark_factura_request_done",
         "parameters": [
           {

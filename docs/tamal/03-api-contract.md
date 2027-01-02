@@ -4562,6 +4562,17 @@ it has its own route, its own table and its own readers.
    (marking done writes a row with no personal data), a log line or a trace, and the agent's tools
    never read it (`CLAUDE.md`: no RFCs to the LLM). The device keeps it only until the server
    answers: then it keeps only that the check has a factura asked for ("Factura pedida").
+   Amended by TM-2325: that bare fact, with no personal data, may sync: the order event
+   `factura_requested` (`data` `{check_id}`), so every tablet reads "Factura pedida".
+6. **One row per check** (TM-2325, proposed, "factura-unica"). A repeat request for a check is
+   stored by its own id as any other (never refused), and the `pending` list folds the requests
+   of one check (same order and `check_id`) into one row (`tamal_pos_core.factura`): the
+   earliest (`requested_at`, then id) is the row and its data wins; the others are in
+   `repeat_ids`; `data_differs` when one of the check's requests gave other data ("Datos
+   distintos, revisa"). A request with the same data as one of its check already done is not
+   pending. **Done** on the row marks every pending request of the check done, in the call that
+   marks the row (a repeat call marks nothing more). The `done` list shows each request as
+   stored.
 
 Not in this version: the CFDI itself (#215), a QR on the ticket for the guest to invoice on their
 own (follow-up), and the request on a closed bill from "Cuentas cerradas".

@@ -1644,6 +1644,8 @@ export type FacturaStatus = 'pending' | 'done';
  */
 export interface FacturaRequest {
   check_id: string | null;
+  /** Since TM-2325: in the `pending` list, some other request of this check (pending or already done) gave other data: another RFC or email, or another name, postal code or regime where both gave one. Caja says "Datos distintos, revisa". A request with the same data as one of its check already done is not pending. */
+  data_differs?: boolean;
   done_at: string | null;
   done_by_name: string | null;
   email: string;
@@ -1655,6 +1657,8 @@ export interface FacturaRequest {
   name: string | null;
   order_id: string;
   postal_code: string | null;
+  /** Since TM-2325 (proposed, "factura-unica"): in the `pending` list, the other pending requests of the same check (same order and `check_id`), oldest first: the list shows one row per check, the earliest request, whose data wins. Marking this row done marks them done too. From `done`: the ones this call marked done with it. Empty in the `done` list, which shows each request marked done as stored. */
+  repeat_ids?: string[];
   requested_at: string;
   requested_by: string | null;
   requested_by_name: string | null;
@@ -2874,7 +2878,8 @@ export type OrderEventKind =
   | 'table_allergy'
   | 'picked_up'
   | 'kitchen_moved'
-  | 'walked_out';
+  | 'walked_out'
+  | 'factura_requested';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
