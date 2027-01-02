@@ -72,13 +72,24 @@ export function isSplit(order: Order): boolean {
  * "Parte 1 de 3", with " de 3" in a span of its own: a phone's strip draws "Parte 1" (three parts
  * and their Imprimir fit one row) and keeps the rest for a screen reader (#1260).
  */
-function CheckName({ text, of }: { text: string; of: number | null }) {
+function CheckName({
+  text,
+  of,
+  word = null,
+}: {
+  text: string;
+  of: number | null;
+  /** TM-2333: the word before the number ("Cuenta"), in a span of its own: a narrow strip draws the number alone. */
+  word?: string | null;
+}) {
   const tail = of === null ? '' : ` de ${String(of)}`;
-  if (tail === '' || !text.endsWith(tail)) return <>{text}</>;
+  const body = tail !== '' && text.endsWith(tail) ? text.slice(0, -tail.length) : text;
+  const lead = word !== null && body.startsWith(`${word} `) ? word : null;
   return (
     <>
-      {text.slice(0, -tail.length)}
-      <span className="pos-check-of">{tail}</span>
+      {lead !== null && <span className="pos-check-word">{`${lead} `}</span>}
+      {lead === null ? body : body.slice(lead.length + 1)}
+      {body !== text && <span className="pos-check-of">{tail}</span>}
     </>
   );
 }
@@ -195,6 +206,7 @@ export function ChecksStrip({
                             ? T.checkOf(check.seq, checks.length)
                             : T.checkAlone(check.seq))
                       }
+                      word={nameOf(check) === null && !check.equal_part ? T.checkWord : null}
                       of={
                         nameOf(check) !== null
                           ? null
