@@ -16,6 +16,7 @@ import { messageOf, printFailureText } from '../useOrderActions';
 import '../bill.css';
 import '../closedAccount.css';
 import { billView } from './billView';
+import { ClosedFactura } from './ClosedFactura';
 import { ClosedVoids } from './ClosedVoids';
 import { counts } from './lines';
 import { PaymentsStrip } from './PaymentsStrip';
@@ -332,6 +333,8 @@ export function ClosedAccount({
             {S.pos.refund.button}
           </button>
         )}
+        {/* TM-2322: a guest asks for a factura after the table closed: no reopen, no PIN. */}
+        <ClosedFactura order={order} />
         {pos !== null && !allBack && (
           <button type="button" className="btn btn-outline btn-pos" onClick={onReopen}>
             {T.button}

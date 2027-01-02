@@ -99,6 +99,7 @@ import { usePrintConfig, useStationPrints } from '../../../print/service';
 import { sendTargets } from '../stationNames';
 import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
+import { ClosedFactura } from './ClosedFactura';
 import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
 import { usePayAsk } from './usePayAsk';
 import { ChangeMethodSheet } from './ChangeMethodSheet';
@@ -1719,6 +1720,13 @@ export function OrderScreen({
             )}
             {closeFailed !== null && <span role="alert">{closeFailed}</span>}
           </ReopenBand>
+        )}
+        {/* TM-2322: a reopened bill paid in full has no Cuenta button; the factura goes here,
+            outside the band (its form is a sheet, and the band is a live region). */}
+        {order !== null && (order.reopen_count ?? 0) > 0 && closable && (
+          <div className="pos-reopen-factura">
+            <ClosedFactura order={order} />
+          </div>
         )}
         {order !== null && <QrNotes order={order} now={toTabletClock(now)} />}
         {swapName !== null && (

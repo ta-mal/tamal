@@ -577,6 +577,14 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   leaves). It is read from the server with the manager's PIN session and never kept on the tablet;
   offline it says "No se pudo leer la lista. Revisa la conexión." A cashier, a waiter or support
   never sees the line. A QR on the ticket for the guest to invoice on their own is v1.1.
+- **Pide factura after the table closed** (design addition, TM-2322 "factura-cerrada", blind loop
+  r167, proposed, recommended default; ERMO to confirm). A guest who remembers the factura at the
+  door does not need a reopen: the closed account in **Cuentas cerradas** (its 7 days) shows the
+  same **Pide factura** and **Factura pedida** as Cuenta and Cobrado, in its row of buttons, with
+  no manager's PIN (it is data only; no amount changes) and no reopen. A reopened bill that is
+  paid in full shows it too, under its band. A bill with several checks has one button per check,
+  named as Cuenta names them ("Pide factura · Cuenta 2"). The request goes to **Facturas
+  pendientes** as before. 2 taps plus typing plus **Guardar**, where it was 7 taps and a PIN.
 
 ### 5.5 Split (rows 12, 13)
 

@@ -187,6 +187,19 @@ test.describe('a guest asks for a factura (#1904)', () => {
         expect(await page.content()).not.toContain(EMAIL);
         await done.getByRole('button', { name: 'Listo', exact: true }).click();
         await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 10_000 });
+        // The request goes up after the sales: wait until the server holds it before Caja reads.
+        await expect
+          .poll(
+            async () => {
+              const answer = await page.request.get('/v1/factura-requests?limit=200', {
+                headers: OWNER,
+              });
+              const body = (await answer.json()) as { items?: { table_label: string | null }[] };
+              return (body.items ?? []).some((row) => row.table_label === label);
+            },
+            { timeout: 30_000 },
+          )
+          .toBe(true);
         await lockTablet(page);
 
         // Marisol, a manager, sees it in Caja and marks it done.
