@@ -86,6 +86,26 @@ def _moved(
     return out
 
 
+_PLACED = ("seat", "check_id", "share_check_ids")
+
+
+def _placement_held(
+    stored: OrderLine | None, line: OrderLine, clocks: Mapping[str, dt.datetime | None]
+) -> OrderLine:
+    """TM-2295 (skeptic round 5): a dish's seat and its check are one placement. When the stored
+    value of either stands (its future clock could not be placed), the stored seat, check and
+    shares stand with their clocks, so the dish never sits on one seat billed to another's
+    check."""
+    held = any(name in clocks and clocks[name] is None for name in ("seat", "check"))
+    if stored is None or not held:
+        return line
+    changed_at = line.changed_at.model_copy(
+        update={"seat": stored.changed_at.seat, "check": stored.changed_at.check}
+    )
+    placed = {field: getattr(stored, field) for field in _PLACED}
+    return line.model_copy(update={**placed, "changed_at": changed_at})
+
+
 def _fields_of(fields: tuple[str, ...]) -> Callable[[Order | OrderLine], object]:
     def value_of(side: Order | OrderLine) -> object:
         return tuple(getattr(side, f) for f in fields)
@@ -125,10 +145,12 @@ def future_clocks_held(
     held_lines = {x.id: x for x in stored.lines} if stored is not None else {}
     lines: list[OrderLine] = []
     for line in pushed.lines:
-        line_clocks = _moved(held_lines.get(line.id), line, line_values, move, now, limit)
+        held_line = held_lines.get(line.id)
+        line_clocks = _moved(held_line, line, line_values, move, now, limit)
         if line_clocks:
             changed_at = line.changed_at.model_copy(update=line_clocks)
             line = line.model_copy(update={"changed_at": changed_at})
+            line = _placement_held(held_line, line, line_clocks)
         lines.append(line)
     if not clocks and lines == pushed.lines:
         return pushed

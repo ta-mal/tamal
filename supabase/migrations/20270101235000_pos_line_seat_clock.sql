@@ -1,8 +1,8 @@
 -- TM-2295 (proposed, recommended default, waiter loop r159; contract note TM-2295): a dish moved to
 -- another seat, sent or not, keeps its new seat across another tablet, a restart and the pull. The
 -- rules are tamal_pos_core.merge (the seat is a line fact with its own clock) and
--- tamal_pos_core.seat_moves (a move across a cobro is stored, never applied); the database only
--- keeps the facts.
+-- tamal_pos_core.seat_moves (a move across a cobro is applied like any fact and flagged); the
+-- database only keeps the facts.
 --
 -- 1. `pos_order_line.seat_changed_at` (its clock, changed_at.seat: the later move wins, like the
 --    check of a line; null for every line from before: as created). An instant has no unit:

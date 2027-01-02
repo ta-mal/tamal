@@ -336,9 +336,9 @@ def test_in_a_split_by_dish_a_late_seat_label_that_keeps_its_check_stands() -> N
         assert p.SyncFlag.totals_mismatch not in flags
 
 
-def test_a_blind_move_off_an_unpaid_check_while_another_was_charged_is_applied() -> None:
-    """A move made without seeing a cobro on another check stands, the same in both orders; the
-    server cannot tell it from a race, so it flags it for a person (best effort)."""
+def test_a_move_between_unpaid_checks_while_another_was_charged_is_not_flagged() -> None:
+    """Skeptic round 5: a cobro on a check the dish is on in neither version is one the tablet
+    would have let the move cross, so the move stands unflagged, the same in both orders."""
     base = _three_seats(p.SplitMode.by_seat)
     paid = _paid(base, 1, 2500, check_n=2, t=40)  # seat 2's check, not the beer's
     blind = _moved(base, 3, 60, check_n=3)
@@ -346,9 +346,34 @@ def test_a_blind_move_off_an_unpaid_check_while_another_was_charged_is_applied()
     for docs in ((paid, blind), (blind, paid)):
         merged, _ = _end(docs)
         assert (_beer(merged).seat, _beer(merged).check_id) == (3, uid(1, 3))
-        assert p.SyncFlag.totals_mismatch in merged.flags
+        assert p.SyncFlag.totals_mismatch not in merged.flags
         ends.append(_dump(merged))
     assert ends[0] == ends[1]
+
+
+def test_a_future_move_that_cannot_be_placed_keeps_the_seat_with_its_check() -> None:
+    """Skeptic round 5 (TM-2153): the split stamped the beer's check clock, not its seat's. A
+    tablet whose clock ran days ahead, put right since, moves it to seat 2 (check 2). The check's
+    stored value stands, so its seat does too: never seat 2 billed to check 1."""
+    split = _split_by_seat()
+    stored = priced(
+        split.model_copy(
+            update={
+                "lines": [
+                    x.model_copy(update={"changed_at": p.LineChangedAt(check=at(15))})
+                    for x in split.lines
+                ]
+            }
+        )
+    )
+    far = _clocked(_moved(stored, 2, 20, check_n=2), seat=at(20) + dt.timedelta(days=3))
+    far = _clocked(far, check=at(20) + dt.timedelta(days=3))
+    held, _ = _merge(None, stored)
+    merged = merge_order(held, far, replace(CTX, received_at=at(30)))
+    assert merged.document is not None
+    beer = _beer(merged.document)
+    assert (beer.seat, beer.check_id) == (1, uid(1, 1))
+    assert beer.changed_at.seat is None and beer.changed_at.check == at(15)
 
 
 def test_versions_each_holding_a_payment_the_others_lack_end_the_same_in_every_order() -> None:
@@ -395,7 +420,7 @@ def test_three_versions_across_a_reversed_cobro_end_the_same_in_every_order() ->
     """Skeptic round 3: A charges check 1 (:40); D is A's copy once the cobro was reversed (:60)
     with the beer moved to seat 3 (:70); B, offline, never saw the cobro and moves it to seat 2
     (:80). Only the versions decide, never what the server held in between: B's later move
-    stands in every order of arrival."""
+    stands in every order of arrival (only the sticky flags may differ)."""
     for split_mode in (p.SplitMode.by_seat, p.SplitMode.by_item):
         base = _three_seats(split_mode)
         paid = _paid(base, 1, 2500, check_n=1, t=40)
@@ -405,7 +430,7 @@ def test_three_versions_across_a_reversed_cobro_end_the_same_in_every_order() ->
         for docs in permutations([paid, moved_after, blind]):
             merged, _ = _end(docs)
             assert (_beer(merged).seat, _beer(merged).check_id) == (2, uid(1, 2)), split_mode
-            ends.append(_dump(merged))
+            ends.append({k: v for k, v in _dump(merged).items() if k != "flags"})
         assert all(end == ends[0] for end in ends), split_mode
 
 
