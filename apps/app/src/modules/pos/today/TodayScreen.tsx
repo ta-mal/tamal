@@ -9,7 +9,8 @@ import { CashDifferencesList } from './CashDifferencesList';
 import { type CashDifferenceRow, cashDifferencesFor } from './cashDifferences';
 import { TODAY_ES as T } from './todayStrings';
 import { maySeeTodaySales, TODAY_EVERY_MS, type TodayView, todayView } from './todaySales';
-import { TodayVoids } from './TodayVoids';
+import { TodayCases } from './TodayDiscounts';
+import { useTodayDiscounts } from './useTodayDiscounts';
 import { TopDishes } from './TopDishes';
 import { type DishesView, dishesView } from './dishesView';
 import './today.css';
@@ -48,6 +49,8 @@ export function TodayScreen() {
     refused: false,
   });
   const [voids, setVoids] = useState<VoidsReport | null>(null);
+  // TM-2345: the day's discounts and courtesies, from the tablet's own bills
+  const given = useTodayDiscounts(allowed);
   const info = useVoidInfo();
   const reasons = useMemo(
     () => Object.fromEntries(info.reasons.map((r) => [r.code, r.label])),
@@ -169,13 +172,12 @@ export function TodayScreen() {
             )}
           </div>
 
-          {voids !== null && (
-            <TodayVoids
-              report={voids}
-              reasons={reasons}
-              timeZone={info.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
-            />
-          )}
+          <TodayCases
+            voids={voids}
+            given={given}
+            reasons={reasons}
+            timeZone={info.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
+          />
 
           <div className="today-columns">
             <section className="today-block" aria-labelledby="today-hours">

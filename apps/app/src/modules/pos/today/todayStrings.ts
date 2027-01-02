@@ -52,4 +52,8 @@ export const TODAY_ES = {
   // each one, in the corte's "Cancelaciones" words: who took it off, who allowed it, why
   voids: 'Cancelaciones',
   voidsMore: (n: number) => `Y ${n} más antes`,
+  // DECISION (proposed, recommended default, blind loop r176, TM-2345): under "Cancelaciones", one
+  // closed line "Descuentos y cortesías N · $X" (the bills of the day on this tablet); one tap
+  // lists them in the corte's words (who, when, what, why, how much)
+  given: 'Descuentos y cortesías',
 };

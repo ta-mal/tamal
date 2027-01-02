@@ -1,4 +1,4 @@
-import type { ShiftReport } from '@tamal/api-client';
+import type { GivenReport } from '../../../local/todayDiscounts';
 import {
   billOf,
   discountValue,
@@ -26,8 +26,13 @@ const UNKNOWN = '?';
  * report's, worked out on the tablet as on the server; shown with the corte, so only to whoever the
  * server lets see it.
  */
-export function CorteDiscounts(props: { report: ShiftReport; context: TicketContext }) {
-  const { report, context } = props;
+export function CorteDiscounts(props: {
+  report: GivenReport;
+  context: TicketContext;
+  /** TM-2345: the groups drawn open (inside "Ventas de hoy"'s closed line); closed in the corte. */
+  open?: boolean;
+}) {
+  const { report, context, open } = props;
   const zone = context.location.timezone;
   const who = (id: string | null | undefined) =>
     id == null ? UNKNOWN : (report.staff_names[id] ?? UNKNOWN);
@@ -45,6 +50,7 @@ export function CorteDiscounts(props: { report: ShiftReport; context: TicketCont
     <>
       <Group
         id="discounts"
+        open={open}
         label={T.casesDiscounts}
         count={discounted === 0 ? 0 : discounted + comped}
         amount={formatCentavos(report.discounts)}
@@ -78,6 +84,7 @@ export function CorteDiscounts(props: { report: ShiftReport; context: TicketCont
       </Group>
       <Group
         id="courtesies"
+        open={open}
         label={T.casesCourtesies}
         count={comped}
         amount={formatCentavos(report.courtesies)}
