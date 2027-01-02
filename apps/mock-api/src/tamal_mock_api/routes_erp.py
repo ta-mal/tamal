@@ -86,7 +86,9 @@ _FILE_REFUSED: dict[int | str, dict[str, Any]] = {
 )
 def get_import_template() -> Response:
     return Response(
-        ingredient_import.template([m.name for m in STATE.full_menu() if m.is_active]),
+        ingredient_import.template(
+            [m.name for m in STATE.full_menu() if m.is_active and not m.off_menu]
+        ),
         media_type=XLSX,
     )
 
@@ -833,8 +835,12 @@ def cancel_purchase_order(id: UUID) -> pu.PurchaseOrder:
 
 
 def _made_dishes() -> dict[UUID, MenuItem]:
-    """The dishes created since the mock started that are on the menu."""
-    return {m.id: m for m in STATE.full_menu() if m.id not in demo.ITEM and m.is_active}
+    """The dishes created since the mock started that are on the menu (never "Fuera de menú")."""
+    return {
+        m.id: m
+        for m in STATE.full_menu()
+        if m.id not in demo.ITEM and m.is_active and not m.off_menu
+    }
 
 
 def _dish_costs(category_id: UUID | None = None) -> list[f.DishCost]:
@@ -1194,10 +1200,11 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     "For `hour`, `staff`, `payment_method` and `item`, a caller who can see more than one "
     "location names one (`location_id`, else `422`). `group_by` "
     "`hour`, `staff`, `payment_method` and `item` are worked out from the POS bills of those "
-    "business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` "
-    "keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the "
-    "waiter who held the table at each payment (key the person's id, label the name), with "
-    "`tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, "
+    "business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip), less what a "
+    "guest left without paying (#1994, `walked_out`: counted apart on the total), is a sale, "
+    "`hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` "
+    "by the waiter who held the table at each payment (key the person's id, label the name), "
+    "with `tickets` the bills each one closed and `tips` each one's tips. Since TM-1859 (#1859, "
     'proposed, recommended default "mas-vendido"), `item` keys each dish by its menu item (label '
     "the name its latest line was sold under), `units` the units paid for (voided, courtesy and "
     "refunded units out) and `net_sales` what they sold for, most units first, then the most "

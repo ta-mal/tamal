@@ -819,6 +819,39 @@ export const S = {
               : `${String(late)} comandas atrasadas`
         }${averageMin === null ? '' : `, promedio ${String(averageMin)} minutos`}. Abrir Cocina.`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1923 "apartar-mesa"): a free table
+      // is kept for a guest ("Apartada 21:00 · García"), or taken out of use ("Fuera de
+      // servicio"), from the table's "⋯": 3 taps. A person with the sell permission holds; one
+      // with the void permission marks it out of service. Seating asks first, never forbids.
+      tableMark: {
+        title: (label: string) => `Mesa ${label}`,
+        subtitle: 'Qué quieres hacer con esta mesa libre.',
+        hold: 'Apartar',
+        holdSubtitle: 'Toca la hora para apartarla.',
+        nameLabel: 'A nombre de',
+        namePlaceholder: 'Nombre (opcional)',
+        noTime: 'Sin hora',
+        clear: 'Quitar apartado',
+        out: 'Fuera de servicio',
+        back: 'Volver a servicio',
+        backToMenu: 'Volver',
+        pillHeld: 'Apartada',
+        pillOut: 'Fuera de servicio',
+        // "21:00 · García"; the parts that are none are left out
+        heldLine: (heldFor: string | null, name: string | null) =>
+          [heldFor, name].filter((part) => part !== null && part !== '').join(' · '),
+        askHeld: (label: string, heldFor: string | null, name: string | null) =>
+          `Mesa ${label} está apartada${heldFor === null ? '' : ` para las ${heldFor}`}${
+            name === null ? '' : ` (${name})`
+          }. ¿Sentar aquí de todos modos?`,
+        askOut: (label: string) =>
+          `Mesa ${label} está fuera de servicio. ¿Sentar aquí de todos modos?`,
+        seat: 'Sentar',
+        cancel: 'Cancelar',
+        failed: 'No se pudo guardar el cambio de la mesa. Inténtalo de nuevo.',
+        refused: (label: string, why: string) =>
+          `No se guardó el cambio de la Mesa ${label}: ${why}`,
+      },
       // TM-2169 (proposed, recommended default (waiter loop r133)): "Mandar 1 en espera" could not
       // confirm the ticket; the dishes are safe on the table.
       sendHeldCheck: (label: string) =>
@@ -973,6 +1006,9 @@ export const S = {
       loading: 'Cargando el menú…',
       soldOut: 'Agotado',
       soldOutToast: (name: string) => `${name} está agotado.`,
+      // DECISION (proposed, recommended default "platillo-libre", waiter loop r78, #1930): a
+      // dish the menu does not have is rung from an empty search, as "Fuera de menú".
+      offMenuButton: (typed: string) => `Agregar «${typed}» fuera de menú`,
       // DECISION (proposed, 2026-12-20, #1244): a long press on a dish asks a manager's PIN to
       // mark it sold out ("Marcar agotado") or back ("Hay de nuevo"); same words for both ways.
       mark: {
@@ -1167,6 +1203,17 @@ export const S = {
       priceNoApprover: (minimum: string) =>
         `El precio mínimo de este platillo es ${minimum}. En esta tablet no hay un gerente con PIN que pueda autorizar uno menor.`,
       askManager: 'Pedir PIN de gerente',
+      // DECISION (proposed, recommended default "platillo-libre", waiter loop r78, #1930): the
+      // sheet of a dish that is not on the menu, and its marker on the ticket, the kitchen's
+      // screen and the paper.
+      offMenuTag: 'Fuera de menú',
+      offMenuSubtitle: 'Un platillo que no está en el menú',
+      offMenuName: 'Nombre del platillo',
+      offMenuNamePlaceholder: 'Ej. Quesadillas de flor',
+      offMenuStation: 'Se prepara en',
+      offMenuNeedsManager: (limit: string) => `Más de ${limit}: lo autoriza un gerente con su PIN.`,
+      offMenuNoApprover: (limit: string) =>
+        `Más de ${limit}: en esta tablet no hay un gerente con PIN que pueda autorizarlo.`,
       approvalWho: 'Gerente que autoriza',
       approvalChoose: 'Elige quién autoriza para escribir el PIN.',
       approvalTypePin: (name: string) => pinAsk(name, 'para autorizar este precio'),
@@ -2019,6 +2066,27 @@ export const S = {
       typePin: (name: string) => pinAsk(name, 'para cancelar la cuenta'),
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+    },
+    // DECISION (proposed, 2026-12-28, #1994): "Se fue sin pagar", in the order foot's menu with
+    // "Descuento a la cuenta": a manager's PIN every time closes the bill; what was paid stays a
+    // sale, the rest is listed on the corte, and nothing is charged to the waiter.
+    walkoutSheet: {
+      open: 'Se fue sin pagar',
+      title: (where: string) => `Se fue sin pagar · ${where}`,
+      due: (amount: string) => `Falta por cobrar ${amount}`,
+      paid: (amount: string) => `Ya se cobró ${amount}: se queda como venta.`,
+      body: 'La cuenta se cierra y queda en el corte como «se fue sin pagar». No se le cobra al mesero.',
+      note: 'Nota (opcional)',
+      notePlaceholder: 'Qué pasó',
+      who: 'Gerente que autoriza',
+      choose: 'Elige quién autoriza para escribir el PIN.',
+      typePin: (name: string) => pinAsk(name, 'para cerrar la cuenta'),
+      noManagers:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      // round 1: a dish nobody sent was never cooked; said before any PIN
+      unsent: 'Primero envía o quita los platillos sin enviar.',
+      toast: (where: string, amount: string) =>
+        `${where}: cuenta cerrada, el cliente se fue sin pagar. Quedó registrado: ${amount}.`,
     },
     // DECISION (proposed, 2026-12-14, #170): moving an order to a free table, joining it into
     // another open order and handing it to another waiter. Anyone who may sell does the first
@@ -3205,6 +3273,9 @@ export const S = {
       price_invalid: 'Revisa el precio: en pesos y centavos, mayor que cero.',
       // DECISION (proposed, 2026-12-14, #750): the tablet refuses an open price under the dish's floor.
       price_too_low: 'Ese precio es menor al mínimo de este platillo.',
+      // DECISION (proposed, recommended default "platillo-libre", #1930): a dish not on the menu.
+      name_required: 'Escribe el nombre del platillo.',
+      price_needs_manager: 'Ese precio lo autoriza un gerente con su PIN.',
       // DECISION (proposed, 2026-12-14, #796): the line would charge under 1 peso.
       charge_too_low: 'Con sus opciones y cantidad, este platillo cobraría menos de $1.00.',
       modifiers_required: 'Falta elegir una opción obligatoria.',
@@ -3263,6 +3334,9 @@ export const S = {
       zero_close_qr:
         'Un invitado está pagando por QR. Espera a que termine; si su pago no pasa, cierra la cuenta.',
       not_free: 'Esta cuenta ya no está en $0.00. Revísala y cóbrala.',
+      // DECISION (proposed, 2026-12-28, #1994): "Se fue sin pagar" refused, in its own words.
+      walkout_unsent: 'Primero envía o quita los platillos sin enviar.',
+      nothing_due: 'Esta cuenta ya no debe nada. Ciérrala como siempre.',
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',
       already_reversed: 'Ese cobro ya se revirtió.',

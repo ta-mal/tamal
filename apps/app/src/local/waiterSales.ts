@@ -1,5 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { CANONICAL_ID, countedHandOvers, waiterAt } from './handOvers';
+import { saleTotal } from './walkout';
 
 /**
  * #1640 (proposed, recommended default "venta-por-cobro"): whose sale a closed bill is, by the
@@ -21,9 +22,13 @@ export function holderAtClose(order: Order): string | null {
 
 // TODO: #1646 flag a payment dated back into an earlier holder's time before a server report
 // uses this rule (Mi turno only, on the tablet, today).
-/** The bill's total (`totals.total`, no tip) by who sold it, in centavos; only shares above 0. */
+/**
+ * The bill's total (`totals.total`, no tip) by who sold it, in centavos; only shares above 0.
+ * #1994 (proposed): a walkout's unpaid rest is nobody's sale (`saleTotal`), so the holder at the
+ * close is never credited it.
+ */
 export function salesByWaiter(order: Order): Map<string, number> {
-  let left = Math.max(0, order.totals.total);
+  let left: number = saleTotal(order);
   const shares = new Map<string, number>();
   const key = (s: string) => s.toLowerCase();
   const standing = (order.payments ?? [])

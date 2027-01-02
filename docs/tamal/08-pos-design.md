@@ -302,6 +302,22 @@ agent knows the contract part). "Today" names the file it changes.
 - Today: `floor/FloorSheet.tsx` (the free-table sheet is gone, #1134; the occupied-table sheet and
   its "Seguir pedido" step are gone for tables, #1166; the sheet remains for a table with several
   orders and for orders with no table); `order/GuestChips.tsx`.
+- **Apartar / Fuera de servicio (design addition, #1923, proposed, recommended default
+  "apartar-mesa"; waiter loop r75):** a free table's card has the "⋯" the occupied cards have
+  (a long press does the same). Its sheet offers **Apartar** to anyone who sells and **Fuera de
+  servicio** / **Volver a servicio** only to a person with `pos.void` (the floor's manager); a
+  held table offers **Quitar apartado** instead of Apartar, and a table out of service offers
+  no Apartar. **Apartar** shows "A nombre de" (an optional name, 24 characters) and the next
+  half hours as chips plus **Sin hora**: the chip tap saves (3 taps: ⋯, Apartar, 21:00; typing
+  the name before is optional). The card then reads **Apartada** with "21:00 · García" under the
+  label; out of service it is grey with **Fuera de servicio**. Neither counts as a free table.
+  Tapping a held card asks "Mesa 7 está apartada para las 21:00 (García). ¿Sentar aquí de todos
+  modos?" (**Sentar** / **Cancelar**); Sentar opens the order as row 1 does and takes the hold
+  off (one tap more than a free table, a written exception to principle 2 that protects a
+  reservation). A card out of service asks "Mesa 7 está fuera de servicio. ¿Sentar aquí de todos
+  modos?" and stays out of service. Opening a table to hold it, which left an "Abierta $0.00"
+  table, is no longer needed. Rules: `docs/decisions/pos-sync.md` entry "A free table is held
+  for a reservation or put out of service", contract section 5.22. A reservations book is v1.1.
 - **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
   table, as today.
 - **Pedido C-6 (design addition, TM-1907, proposed, recommended default (waiter loop r71)):** an
@@ -425,6 +441,17 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
 - **Seats** (only if the restaurant turns them on, open question 7): a seat strip
   `Mesa · 1 · 2 · 3 · 4` above the order lines; dishes go to the selected seat. Off by default.
 - **Search:** the field above the categories; results replace the tiles. Unchanged.
+- **Fuera de menú** (#1930, proposed, recommended default "platillo-libre", waiter loop r78; a
+  design addition for ERMO to accept or reject): a search that finds nothing offers, under "Sin
+  resultados", **Agregar «quesadillas de flor» fuera de menú** (what was typed). It opens a small
+  sheet: the name (already typed, editable), the price in pesos on the number pad (focused), how
+  many (1), the station as chips (**Cocina** / **Barra**, Cocina chosen) and **Agregar · $95.00**.
+  2 taps plus the price. Up to the location's limit ($300.00 a unit by default) any waiter adds
+  it; above it the button asks a manager's PIN (the open price's PIN pad, §5.6's pattern). The
+  line reads its name with a **Fuera de menú** tag on the order, in Cocina, on the kitchen ticket
+  and on the bill, goes to the station chosen, and the corte lists such dishes apart (name,
+  quantity, amount) so the owner can add them to the menu. The restaurant's off-menu item never
+  shows as a tile or a search result.
 - **Categories:** a single row of 48 px segmented tabs. The first tab is **Lo más pedido**, the
   12 dishes this location sold most in the last 14 days (computed on the device from its
   orders), so the top sellers are 1 tap from any category. It replaces nothing; it is first.
@@ -675,6 +702,14 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   discount (its own line on the bill, its own trail "Lo dio Ana · Autorizó Marisol"), so a refund,
   a split and the corte stay per dish. A dish that cannot take it (voided, paid) is left out and
   the sheet says so; Cortesía with "¿Cuántos?" stays one dish at a time.
+- **Se fue sin pagar** (design addition, proposed, recommended default "fuga-gerente", waiter
+  loop r98, #1994): in the same **⋯** menu while the bill owes money and something was sent or
+  paid. The sheet shows "Falta por cobrar" and what was already paid ("se queda como venta"), an
+  optional note and the manager's PIN, asked every time: ⋯, Se fue sin pagar, PIN = 2 + PIN
+  (+1 with the picker). The bill closes; what was paid stays a sale, the rest is listed apart on
+  the corte ("Se fueron sin pagar: N · $X", with table, waiter and who allowed it) and Ventas de
+  hoy, the dishes count as cooked, and nothing is ever charged to the waiter. Entry in
+  `docs/decisions/pos-sync.md`.
 - **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
   waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet
   "Rehacer Gringa" says "Se manda otra vez a cocina. El precio no cambia.", offers the dish's

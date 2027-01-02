@@ -21,6 +21,12 @@ days, by day, hour, waiter, dish or payment method, from the POS documents
 - **The total**: every sale, the voids of the bills that ended (`kitchen_voids`), and every
   standing payment's tip. On a day one shift sold, its numbers are that corte's (since TM-2030
   its `tips` are the corte's `tips - dish_refund_tips`, see below).
+- **Walkouts** (#1994, proposed, "fuga-gerente"): a bill a guest left without paying is a sale
+  only for what was paid (`walkout.sale_total`) in the total and every row (hour, waiter,
+  payment method, dish, day); the total alone counts the walkouts apart (`walkouts_count`,
+  `walkouts_amount`, "Se fueron sin pagar"). A row's are null, but a day's, which is that day's
+  total (TM-2238), carries that day's. A bill with a `walked_out` event
+  is never in `Summed` (apps/api, v1/sales_report.py `_BY_DAY` reads it as a document).
 
 - **Dish refunds** (TM-2030, TM-2237): for `hour`, `staff`, `payment_method` and `item` with
   `item_refunds_by_date=True`, the total and each row keep the sale in `net_sales` and say in
@@ -78,6 +84,7 @@ from tamal_pos_core.item_sales import items_by_refund_date, tablet_items
 from tamal_pos_core.money_cap import capped
 from tamal_pos_core.shift_report import _in_review_ids, counts_as_ticket
 from tamal_pos_core.waiter_sales import holder_at_close, sales_by_waiter
+from tamal_pos_core.walkout import sale_total, walkout_amount
 
 UNKNOWN_NAME = "?"
 """The `label` of a person `names` does not have."""
@@ -250,17 +257,20 @@ def _total(
     ended = [o for o in ours if o.status is not OrderStatus.open]
     voids_count, voids_amount = kitchen_voids(ended, ended)
     tips = capped([*(pay.tip for _, pay in standing), *(s.tips for s in summed)])
+    walked = [amount for o in closed if (amount := walkout_amount(o)) > 0]
     total = SalesRow(
         key="total",
         label="Total",
         tickets=len(closed) + sum(s.tickets for s in summed),
-        net_sales=capped([*(o.totals.total for o in closed), *(s.net_sales for s in summed)]),
+        net_sales=capped([*(sale_total(o) for o in closed), *(s.net_sales for s in summed)]),
         discounts=capped([*(o.totals.discount for o in closed), *(s.discounts for s in summed)]),
         voids_count=voids_count + sum(s.voids_count for s in summed),
         voids_amount=capped([voids_amount, *(s.voids_amount for s in summed)]),
         # TM-2030: less the tips the days' refunds gave back (the corte's `dish_refund_tips`)
         tips=max(0, tips - capped(r.tip for r in refunds)),
         dish_refunds=capped(r.amount for r in refunds),
+        walkouts_count=len(walked),
+        walkouts_amount=capped(walked),
     )
     return closed, standing, total
 
@@ -304,7 +314,7 @@ def _by_hour(closed: list[Order], refunds: list[DayRefund], zone: ZoneInfo) -> l
         _row(
             key,
             key[-5:],
-            net=capped(o.totals.total for o in bills),
+            net=capped(sale_total(o) for o in bills),
             tickets=len(bills),
             discounts=capped(o.totals.discount for o in bills),
             refunds=capped([back.get(key, 0)]),
@@ -378,7 +388,8 @@ def _by_method(
             tips[pay.method] += pay.tip
     for order in closed:
         # As in sales_by_waiter, a late discount can leave more paid than sold.
-        left = order.totals.total
+        # #1994: what a guest left without paying is no sale, so never "Sin cobro"
+        left = sale_total(order)
         pays = by_order.get(order.id, [])
         used: set[str] = {pay.method for pay in pays}
         for pay in sorted(pays, key=lambda p: (instant_ms(p.created_at), p.id)):

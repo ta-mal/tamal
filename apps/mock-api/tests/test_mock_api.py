@@ -561,7 +561,9 @@ def test_snapshot_push_pull() -> None:
         client.get("/v1/pos/snapshot", params={"location_id": LOC}).json()
     )
     assert [o.folio for o in snap.open_orders if o.id == demo.OPEN_ORDER.id] == ["B-0017"]
-    assert snap.staff[0].pin is not None and len(snap.menu_items) == len(demo.MENU_ITEMS)
+    assert (
+        snap.staff[0].pin is not None and len(snap.menu_items) == len(demo.MENU_ITEMS) + 1
+    )  # #1930: and the hidden "Fuera de menú" item
 
     order = _new_order()
     first = _push(order)

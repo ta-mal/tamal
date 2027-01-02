@@ -46,6 +46,9 @@ export const K = {
     `${title}: nota nueva: ${note}. Toca para marcarla vista.`,
   stationFreshNote: (name: string) => `${name}: hay una nota nueva`,
   doNotMake: 'NO PREPARAR',
+  // DECISION (proposed, recommended default "platillo-libre", #1930): a dish the menu does not
+  // have: the cook sees why its name is the waiter's.
+  offMenu: 'Fuera de menú',
   // DECISION (proposed, recommended default "avisar-meseros", waiter loop r68, #1903; was #1626's
   // "AGOTADO: avisa al mesero" for a dish sent after it ran out): any dish sent and not done that
   // is agotado now reads "AGOTADO" with "Avisar al mesero", which says whose table it is and that

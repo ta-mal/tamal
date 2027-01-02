@@ -23,6 +23,8 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
   Since #1922 (proposed) a table released with nothing on it is no ticket either
   (`release.released_to_nothing`).
 - **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): those closed tickets' totals.
+  #1994 (proposed, "fuga-gerente"): less what a walkout left unpaid, and its share of IVA
+  (`walkout.sale_total`, `sale_tax`); `walkout_items` lists each walkout apart.
 - **Voids**: the lines voided after a station got them, of every order whose sale is the shift's.
 - **Money** (`tips`, `by_method`, `expected_cash`): the counted payments in the shift's drawer
   (`shifts.drawer_of`, `shifts.counted`), of the location's orders, whatever shift their sale
@@ -90,11 +92,19 @@ from tamal_contracts.pos import (
     TipPaidReversed,
     VoidItem,
     WaiterTipsOwed,
+    Walkout,
 )
 from tamal_pos_core.change_fix import change_fix_rows
 from tamal_pos_core.change_method import change_pairs
-from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
+from tamal_pos_core.corte_detail import (
+    off_menu_items,
+    people_of,
+    remake_items,
+    reversed_payments,
+    void_items,
+)
 from tamal_pos_core.corte_discounts import discount_items, reason_totals
+from tamal_pos_core.corte_walkouts import walkout_items
 from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
@@ -136,6 +146,7 @@ from tamal_pos_core.table_cash import (
 )
 from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_by_waiter, tips_paid_of
 from tamal_pos_core.voided_qty import counts_as_void, voided_gross
+from tamal_pos_core.walkout import sale_tax, sale_total
 
 UNKNOWN_CASHIER = "?"
 """`cashier_name` of a person the server does not know (the mock prints the same)."""
@@ -354,6 +365,7 @@ def shift_report(
     voids_only: Collection[UUID] = (),
     waiters_collect: bool = False,
     tip_payouts: Iterable[CashMovement] = (),
+    off_menu: Collection[UUID] = frozenset(),
 ) -> ShiftReport:
     """The report of `shift`. `orders` and `cash_movements` may hold others: only what is the
     shift's, of its own location, is counted, but for a later shift's receipt that names this
@@ -371,7 +383,9 @@ def shift_report(
     is no ticket here either (`counts_as_ticket`). #1632: `waiters_collect` is the location's
     (`Location.waiters_collect`): only then are tips owed to waiters (`tips_owed_to_waiters`);
     `tip_payouts` are other drawers' payouts that may pay this shift's tips (the server reads
-    them apart; a caller whose `cash_movements` hold every movement passes none)."""
+    them apart; a caller whose `cash_movements` hold every movement passes none). #1930
+    (proposed): `off_menu` are the catalog's off-menu items (`MenuItem.off_menu`): the corte lists
+    their lines on its closed sales apart (`off_menu_items`)."""
     known = {s.id: s for s in shifts if s.location_id == shift.location_id} | {shift.id: shift}
     week = closed_weekdays
     ours = [order for order in orders if order.location_id == shift.location_id]
@@ -508,6 +522,11 @@ def shift_report(
     people |= {f.authorized_by for f in fixes_kept if f.authorized_by is not None}
     unearned_kept = _kept(unearned, [-r.tip for r in unearned])
     people |= {r.staff_id for r in unearned_kept}
+    # #1994 (proposed, "fuga-gerente"): the bills a guest left without paying: no sale
+    walkouts = walkout_items(closed)
+    walkouts_kept = _kept(walkouts, [-w.amount for w in walkouts])
+    people |= {w.waiter_id for w in walkouts_kept}
+    people |= {w.authorized_by for w in walkouts_kept if w.authorized_by is not None}
     # TM-2298 (proposed): what of the tips is owed to each waiter, the biggest first, named
     owed_by = (
         tips_owed_by_waiter(payments, ours, [*listed_movements, *tip_payouts])
@@ -552,6 +571,8 @@ def shift_report(
     )
     reversals_kept = _kept(reversals, [-(r.amount + r.tip) for r in reversals])
     people |= people_of(voids_kept, remakes_kept, reversals_kept)
+    # #1930 (proposed, "platillo-libre"): the dishes not on the menu the closed sales sold
+    off_menu_rows = off_menu_items(closed, off_menu)
     # the payments in the money of orders whose sale is not a closed ticket of the shift
     not_in_sales = {
         str(o.id): [
@@ -572,8 +593,8 @@ def shift_report(
         orders_closed=len(closed),
         orders_cancelled=sum(1 for o in tickets if o.status is OrderStatus.cancelled),
         orders_reopened=sum(1 for o in tickets if o.reopen_count > 0),
-        net_sales=capped(o.totals.total for o in closed),
-        tax=capped(o.totals.tax for o in closed),
+        net_sales=capped(sale_total(o) for o in closed),
+        tax=capped(sale_tax(o) for o in closed),
         tips=capped(pay.tip for pay in payments),
         discounts=capped(o.totals.discount for o in closed),
         courtesies=capped(c.amount for c in courtesies),
@@ -592,6 +613,8 @@ def shift_report(
         void_items_omitted=_omitted(voids),
         remake_items=remakes_kept,
         remake_items_omitted=_omitted(remakes),
+        off_menu_items=off_menu_rows[:SHIFT_REPORT_LIST_MAX],
+        off_menu_items_omitted=max(0, len(off_menu_rows) - SHIFT_REPORT_LIST_MAX),
         reversed_payments_count=len(reversals),
         reversed_payments_amount=capped(r.amount for r in reversals),
         reversed_payments=reversals_kept,
@@ -614,6 +637,10 @@ def shift_report(
         dish_refund_tips=capped(r.tip for r in refunds),
         dish_refund_items=refunds_kept,
         dish_refund_items_omitted=_omitted(refunds),
+        walkouts_count=len(walkouts),
+        walkouts_amount=capped(w.amount for w in walkouts),
+        walkout_items=walkouts_kept,
+        walkout_items_omitted=_omitted(walkouts),
         change_fixed=max(-MAX_CENTS, min(MAX_CENTS, sum(f.difference for f in fixes))),
         change_fix_items=fixes_kept,
         change_fix_items_omitted=_omitted(fixes),
@@ -873,6 +900,7 @@ def _kept[
         DishRefund,
         DiscountItem,
         ChangeFix,
+        Walkout,
     )
 ](rows: list[R], ranks: Sequence[Any]) -> list[R]:
     """At most `SHIFT_REPORT_LIST_MAX` of `rows` (#384): the smallest `ranks` (row i's is
@@ -897,7 +925,8 @@ def _omitted(
     | list[ReversedPayment]
     | list[DishRefund]
     | list[DiscountItem]
-    | list[ChangeFix],
+    | list[ChangeFix]
+    | list[Walkout],
 ) -> int:
     """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
     return max(0, len(rows) - SHIFT_REPORT_LIST_MAX)

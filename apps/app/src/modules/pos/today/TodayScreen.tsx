@@ -157,6 +157,11 @@ export function TodayScreen() {
                 {T.refunds(formatCentavos(view.refunds))}
               </p>
             )}
+            {view.walkouts.count > 0 && (
+              <p className="today-meta" data-testid="today-walkouts">
+                {T.walkouts(view.walkouts.count, formatCentavos(view.walkouts.amount))}
+              </p>
+            )}
             {at !== null && !failed && (
               <p className="today-fresh" data-testid="today-updated">
                 {T.updated(time(at))}

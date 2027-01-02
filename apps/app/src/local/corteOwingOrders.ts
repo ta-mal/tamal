@@ -1,6 +1,7 @@
 import type { Centavos, Order, OwingOrder } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import { handedOutAtMs } from './handedOut';
+import { standingWalkout } from './walkout';
 
 /**
  * #2168 (proposed, recommended default; #1991): the closed bills of a corte that still owe
@@ -14,10 +15,13 @@ const LIST_MAX = 50;
 const ms = (iso: string | null | undefined): number =>
   iso == null ? 0 : Math.floor(Date.parse(iso));
 
-/** Every bill of `closed` (the shift's closed tickets) that still owes, by `closed_at` then id. */
+/**
+ * Every bill of `closed` (the shift's closed tickets) that still owes, by `closed_at` then id.
+ * #1994: a bill with a standing walkout is listed under "Se fueron sin pagar" only.
+ */
 export function owingOrdersOf(closed: readonly Order[]): OwingOrder[] {
   return closed
-    .filter((o) => o.status === 'closed' && o.totals.due > 0)
+    .filter((o) => o.status === 'closed' && o.totals.due > 0 && standingWalkout(o) === null)
     .map((o) => ({
       order_id: o.id,
       folio: o.folio,

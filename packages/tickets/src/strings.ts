@@ -51,6 +51,9 @@ export const paper = {
     // #1547): a ticket with a dish marked "Alergia" opens with an inverted banner, and the dish
     // carries its allergy inverted under it (the printers have no red).
     allergyBanner: '!! ALERGIA !!',
+    // DECISION (proposed, recommended default "platillo-libre", waiter loop r78, #1930): a dish
+    // the menu does not have, under its name (the cook sees why the name is the waiter's).
+    offMenu: 'FUERA DE MENÚ',
     allergy: (what: string) => `ALERGIA: ${what}`,
     allergyOther: 'otra (ver nota)',
     allergyAndOther: (names: string) => `${names} y otra (ver nota)`,
@@ -134,6 +137,9 @@ export const paper = {
     // DECISION (proposed, recommended default, #1429): the bill of a check split by seat is
     // titled with its seat ("Asiento 2"), as the strip and Cobrar name it.
     seat: (seat: number) => `Asiento ${seat}`,
+    // DECISION (proposed, recommended default "platillo-libre", #1930): under a dish the menu
+    // does not have, so the guest reads why its name is not the menu's.
+    offMenu: 'Fuera de menú',
     subtotal: 'Subtotal sin IVA',
     tax: 'IVA incluido',
     taxAt: (rate: string) => `IVA ${rate} incluido`,
@@ -216,6 +222,10 @@ export const paper = {
     remakeBy: (name: string, time: string) => `Pidió ${name} ${time}`,
     remakeChange: (what: string) => `Cambio: ${what}`,
     remakeNoCost: 'sin costo',
+    // DECISION (proposed, recommended default "platillo-libre", #1930): the dishes the guests
+    // asked for that are not on the menu, with how many were sold and what they charged.
+    offMenu: 'Fuera de menú',
+    offMenuDish: (qty: string, name: string) => `${qty} x ${name}`,
     reversed: (count: number) => `Cobros revertidos (${count})`,
     reversedBy: (name: string, time: string) => `Revirtió ${name} ${time}`,
     chargedBy: (name: string) => `Cobró ${name}`,
@@ -330,6 +340,14 @@ export const paper = {
     refunds: 'Devoluciones',
     refundTip: 'Propina devuelta',
     refundReview: 'revisar',
+    // DECISION (proposed, 2026-12-28, #1994): the bills a guest left without paying ("fuga-
+    // gerente"): the count and what they still owe (in no sale), then one line each with the
+    // table, folio, waiter (information only: nothing is charged to the waiter), the amount,
+    // what was paid and the manager who allowed it.
+    walkouts: (count: number, amount: string) => `SE FUERON SIN PAGAR: ${count} · ${amount}`,
+    walkoutPaid: (amount: string) => `(cobrado ${amount})`,
+    walkoutAuthorized: (name: string) => `autorizó ${name}`,
+    walkoutsMore: (count: number) => `+${count} más`,
     // DECISION (proposed, recommended default "corregir-cambio", 2026-12-27, #1810): the change a
     // cashier says she really gave on a cash sale, one line each, with what it moved in the drawer
     changeFixed: 'Cambio corregido',

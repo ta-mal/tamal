@@ -171,5 +171,35 @@ describe('the corte lists each void, remake and reversed payment (#1686)', () =>
     const text = printed({});
     expect(text).not.toContain('Cobros revertidos');
     expect(text).not.toContain('Canceló');
+    expect(text).not.toContain('Fuera de menú');
+  });
+});
+
+describe('the corte lists the dishes not on the menu (#1930)', () => {
+  const FLOR = { name: 'Quesadillas de flor', price: centavos(9500), qty: '3' as DecimalString };
+
+  it('lists each dish with its quantity and what it charged', () => {
+    const text = printed({
+      off_menu_items: [
+        { ...FLOR, amount: centavos(28500) },
+        { name: 'Caldo', price: centavos(8000), qty: '1' as DecimalString, amount: centavos(8000) },
+      ],
+    });
+    expect(text).toMatch(
+      /Fuera de menú\n\s+3 x Quesadillas de flor\s+\$285\.00\n\s+1 x Caldo\s+\$80\.00/,
+    );
+  });
+
+  it('says how many more rows are left out', () => {
+    const text = printed({
+      off_menu_items: [{ ...FLOR, amount: centavos(28500) }],
+      off_menu_items_omitted: 4,
+    });
+    expect(text).toContain('Y 4 más sin listar');
+  });
+
+  it('prints nothing on a short corte (no detail)', () => {
+    const text = printed({ off_menu_items: [{ ...FLOR, amount: centavos(28500) }] }, false);
+    expect(text).not.toContain('Fuera de menú');
   });
 });

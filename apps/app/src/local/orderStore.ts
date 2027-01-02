@@ -49,6 +49,7 @@ import {
   discountOrder,
   instantOf,
   type LineInput,
+  OFF_MENU_PIN_ABOVE,
   openOrder,
   PosError,
   recordBillShown,
@@ -71,6 +72,7 @@ import {
   voidedQty,
   voidLine,
   recordRemake,
+  walkOut,
 } from './orderDocs';
 import { copyBillInto, repeatLines, type RepeatResult } from './orderRepeat';
 import {
@@ -83,6 +85,7 @@ import {
   discountSignedOf,
   provePriceAuthorization,
   proveTipAuthorization,
+  proveWalkoutAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
 import { type InputFor, type Repriced, repriceUnsent } from './repriceUnsent'; // TM-2129
@@ -188,6 +191,10 @@ export interface DishInput {
   weightKg?: string;
   /** An open-price dish: its price in centavos, per kilo when sold by weight (#720). */
   unitPrice?: number;
+  /** #1930 (proposed): a dish not on the menu (`off_menu`): the name the waiter typed. */
+  name?: string;
+  /** #1930: a dish not on the menu: the station the waiter chose. */
+  stationId?: string | null;
   options?: readonly { optionId: string; qty?: number }[];
   note?: string | null;
   /** #1547: the guest's allergy, marked with the note sheet's "Alergia" chips. */
@@ -591,6 +598,12 @@ export interface OrderCommands {
    */
   cancelOrder(orderId: string, input: CancelOrderInput): Promise<Order>;
   /**
+   * #1994 (proposed, "fuga-gerente"): "Se fue sin pagar" on an open bill that owes money. A
+   * manager who may void typed their PIN, every time: `authorizer.keys` makes the one proof of
+   * the `walked_out` event and is zeroed whatever happens. The bill closes; its payments stay.
+   */
+  walkOut(orderId: string, input: WalkOutInput): Promise<Order>;
+  /**
    * #727: reopens a closed check. A manager typed their PIN: `authorizer.keys` makes the one
    * proof of this reopen and is zeroed whatever happens. The check stays open (paid, nothing
    * due) until `closeAgain`.
@@ -799,6 +812,12 @@ export interface CancelOrderInput {
    */
   wasPrepared?: boolean;
   authorizer?: { staffId: string; keys: PinKeys };
+}
+
+/** #1994: what "Se fue sin pagar" asks: an optional note and the manager's PIN. */
+export interface WalkOutInput {
+  note: string | null;
+  authorizer: { staffId: string; keys: PinKeys };
 }
 
 /** #1597: what a remake changes ("Sin cebolla"; null: nothing) and why (a quick reason code). */
@@ -1211,7 +1230,13 @@ async function lineInput(
   // #1725: where the dish goes on this device, so an option made there is its own part.
   const stations = await readStations(db);
   const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
-  const sentTo = stations.find((s) => s.id === item.station_id)?.id ?? fallback?.id ?? null;
+  const where = item.off_menu === true ? (input.stationId ?? item.station_id) : item.station_id;
+  const sentTo = stations.find((s) => s.id === where)?.id ?? fallback?.id ?? null;
+  // #1930: the limit above which a dish not on the menu needs a manager's PIN.
+  const offMenuPinAbove =
+    item.off_menu === true
+      ? (await readState<Location>(db, 'location'))?.off_menu_pin_above
+      : undefined;
   // #750 (proposed): the manager's proof is for the id the line will take and the instant of
   // this change, both picked here before the line is built.
   const allowed = input.priceApproval;
@@ -1240,6 +1265,9 @@ async function lineInput(
     ...(input.qty === undefined ? {} : { qty: input.qty }),
     ...(input.weightKg === undefined ? {} : { weightKg: input.weightKg }),
     ...(input.unitPrice === undefined ? {} : { unitPrice: input.unitPrice }),
+    ...(input.name === undefined ? {} : { name: input.name }),
+    ...(input.stationId === undefined ? {} : { stationId: input.stationId }),
+    ...(offMenuPinAbove === undefined ? {} : { offMenuPinAbove }),
     ...(input.options === undefined ? {} : { options: input.options }),
     note: input.note ?? null,
     allergy: input.allergy ?? null,
@@ -1274,12 +1302,16 @@ async function repricedOnDevice(
   const rows = await db.query(
     `SELECT id, json_extract(doc, '$.price') AS price, json_extract(doc, '$.name') AS name,
        json_extract(doc, '$.short_name') AS short_name,
-       json_extract(doc, '$.open_price') AS open_price
+       json_extract(doc, '$.open_price') AS open_price,
+       json_extract(doc, '$.off_menu') AS off_menu
      FROM menu_item WHERE id IN (${dishIds.map(() => '?').join(', ')})`,
     dishIds,
   );
   const moved = new Set(
     rows
+      // #1930: a dish not on the menu keeps the name and price the waiter typed: the hidden
+      // item's own are never the line's, so it is never repriced or renamed.
+      .filter((row) => Number(row.off_menu ?? 0) !== 1)
       .filter((row) =>
         mine.some(
           (line) =>
@@ -2750,6 +2782,34 @@ export function createOrderCommands(
         return (await readOrder(await writable(database), orderId)) ?? done;
       } finally {
         authorizer?.keys.proofKey.fill(0);
+      }
+    },
+
+    // #1994 (proposed, "fuga-gerente"): the dishes stay cooked (no void, nothing printed); the
+    // bill closes with the manager's proof of the `walked_out` event, which signs its cycle.
+    walkOut: async (orderId, input) => {
+      const { authorizer } = input;
+      try {
+        requireSell(who);
+        return await onOrder(orderId, async (order, actor, db) => {
+          const eventId = uuidv7(actor.now);
+          const asked = { eventId, note: input.note, authorizedBy: authorizer.staffId };
+          // Validated first (no proof is made for a walkout that will be refused).
+          walkOut(order, { ...asked, authorizationProof: 'checking' }, actor);
+          await requireMayVoid(db, authorizer.staffId);
+          // round 1 (security): the proof signs the amount written in `data.amount` (the due)
+          const proof = await proveWalkoutAuthorization(
+            authorizer.keys,
+            authorizer.staffId,
+            actor.deviceId,
+            eventId,
+            actor.now,
+            { orderId: order.id, cycle: cancelCycle(order), amount: order.totals.due },
+          );
+          return walkOut(order, { ...asked, authorizationProof: proof }, actor);
+        });
+      } finally {
+        authorizer.keys.proofKey.fill(0);
       }
     },
 
@@ -4548,6 +4608,7 @@ const NO_VOID_INFO: VoidInfo = {
   timeZone: null,
   quickNotes: [],
   seatsEnabled: false,
+  offMenuPinAbove: OFF_MENU_PIN_ABOVE,
 };
 
 /** The void reasons of the settings and the names of the staff, from the local database. */

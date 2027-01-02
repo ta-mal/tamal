@@ -57,6 +57,23 @@ _MIN_PRICE = (
     "Null: none set. It counts only while `open_price` is true. "
     "Set by who may change the menu (`catalog.write`)."
 )
+OFF_MENU_PIN_ABOVE = 30000
+"""#1930 (proposed, recommended default "platillo-libre", waiter loop r78): the default of
+`Location.off_menu_pin_above`, in centavos with IVA ($300.00 a unit)."""
+
+_OFF_MENU = (
+    'Since #1930 (proposed, recommended default "platillo-libre"): the item a POS '
+    'rings a dish that is not on the menu as ("Fuera de menú": the guest asks for something the '
+    "menu does not have). The app never shows it as a tile or a search result; it offers it from "
+    "an empty search, with the name the waiter typed (the line's `name`), a typed price (the "
+    "line's `price`, like `open_price`), a whole quantity and a station (the line's "
+    "`station_id`). A line of it is checked as an open price (the 1 peso floor, its tax rate, no "
+    "options, no fraction) and, above the location's `Location.off_menu_pin_above` a unit, needs "
+    "a manager's proven `OrderLine.price_approval`; without one the sale is stored and raises "
+    "`price_changed` (never refused). The corte lists its lines apart "
+    "(`ShiftReport.off_menu_items`). At most one per location's catalog. On the real API none "
+    "is marked yet (#1937): always false there."
+)
 _TARGET = (
     "Since v0.83.0 (#1236): the food-cost target of {what}, in percent points ('30' is 30 %), "
     "0 to 100. The effective target of a dish is its own, else its category's, else the "
@@ -241,6 +258,7 @@ class MenuItem(Model):
     sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
     min_weight_kg: Qty | None = _min_kg()
     min_price: PositiveCents | None = Field(default=None, description=_MIN_PRICE)
+    off_menu: bool = Field(default=False, description=_OFF_MENU)
     target_food_cost_pct: Pct | None = _target("the dish")
     version: int
 
@@ -404,6 +422,43 @@ class AreaUpdate(Model):
     version: int | None = None
 
 
+HOLD_NAME_MAX = 24
+"""#1923: the most characters of the name a table is held for ("García"): a short name, never a
+phone number or a note."""
+HOLD_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+"""#1923: "21:00", the hour a table is held for, in the location's own time (24 hours)."""
+
+
+class TableHold(Model):
+    """#1923 (proposed, recommended default "apartar-mesa"): a free table kept for a
+    reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.22)."""
+
+    held: bool = Field(description="True: Apartada. False: the hold was taken off (or seated).")
+    held_for: str | None = Field(
+        default=None,
+        pattern=HOLD_TIME_PATTERN,
+        description='The hour it is kept for, "21:00", in the location\'s time; null: no hour.',
+    )
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=HOLD_NAME_MAX,
+        description="Who it is kept for, a short name; null: none. Personal data: never logged "
+        "or written to the audit trail.",
+    )
+    changed_at: AwareDatetime = Field(description="The fact's own clock: the latest one wins.")
+    by: UUID | None = Field(default=None, description="Who changed it last.")
+
+
+class TableService(Model):
+    """#1923 (proposed): a table out of use ("Fuera de servicio": a broken chair). Its own
+    fact with its own clock, apart from the hold, so who may change it never depends on the hold."""
+
+    out_of_service: bool = Field(description="True: Fuera de servicio. False: back in service.")
+    changed_at: AwareDatetime = Field(description="The fact's own clock: the latest one wins.")
+    by: UUID | None = Field(default=None, description="Who changed it last.")
+
+
 class Table(Model):
     id: UUID
     area_id: UUID
@@ -412,6 +467,17 @@ class Table(Model):
     sort_order: int = 0
     is_active: bool = True
     version: int
+    hold: TableHold | None = Field(
+        default=None,
+        description="Since #1923 (proposed): the table's hold, kept with its clock also "
+        "once taken off; null: never held. Only a POS device sets it (`PUT "
+        "/v1/pos/tables/{table_id}/marks`).",
+    )
+    service: TableService | None = Field(
+        default=None,
+        description="Since #1923 (proposed): whether the table is out of service, with "
+        "its clock; null: never marked (in service).",
+    )
 
 
 class TableCreate(Model):

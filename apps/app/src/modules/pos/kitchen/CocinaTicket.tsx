@@ -45,6 +45,8 @@ interface CocinaTicketProps {
   /** #1580: a manager can confirm here (a PIN pad is reachable). */
   canVouch: boolean;
   checking: boolean;
+  /** #1930: ids of the lines that are a dish the menu does not have ("Fuera de menú"). */
+  offMenuLines?: ReadonlySet<string>;
   /** #1811: the other stations "Pasar a…" offers, in the bar's order. */
   others: readonly Pick<Station, 'id' | 'name'>[];
   /** #1811: the dish whose "Pasar a…" row is open on this ticket; null: none. */
@@ -89,6 +91,7 @@ export function CocinaTicket({
   nameOf,
   canVouch,
   checking,
+  offMenuLines,
   others,
   moving,
   onMoveAsk,
@@ -118,7 +121,7 @@ export function CocinaTicket({
   // #1924: the same dish is one row with its count; a ticket of many rows takes two columns.
   // #2004: a row holds the dish across seats and done states, so it never splits while a plate
   // saves; each line keeps its own state, and the row stays busy while any of its plates saves.
-  const rows = groupLines(ticket.lines);
+  const rows = groupLines(ticket.lines, (line) => offMenuLines?.has(line.id) === true);
   return (
     <li
       ref={cardRef}
@@ -204,6 +207,7 @@ export function CocinaTicket({
               line={line}
               qty={row.qty}
               done={done}
+              offMenu={row.lines.some((l) => offMenuLines?.has(l.id) === true)}
               seats={manySeats && !tappable(line) ? row.seats : null}
               hideSeat={manySeats}
             />

@@ -1,4 +1,5 @@
 import type { Centavos, Order, OrderLine } from '@tamal/api-client';
+import { walkoutAmount } from '../../local/walkout';
 import { isLive } from './orders';
 
 /**
@@ -8,7 +9,8 @@ import { isLive } from './orders';
  * flags the order `sync_conflict` (contract 5.3, "status closed with something still due").
  * The closed bill, Cuentas cerradas and the waiter's panel say "Falta cobrar" from this.
  *
- * `due` is the order's own `totals.due`; nothing is worked out here. `lines` names the dishes
+ * `due` is the order's own `totals.due`, less a counted walkout's amount (#1994,
+ * `walkout.walkoutAmount`): nothing else is worked out here. `lines` names the dishes
  * that make it up only when that can be told for sure: among the live dishes of other devices
  * than the one that closed the bill (it charged what it had rung), exactly one set whose own
  * `amounts.net` add up to the due, newest first. Two sets that could be it (an offline Gringa
@@ -26,8 +28,12 @@ export const MAX_CANDIDATES = 16;
 
 // TODO: #1991 the corte lists the closed bills that still owe ("Cuentas cerradas con saldo").
 export function closedDue(order: Order): ClosedDue | null {
-  if (order.status !== 'closed' || order.totals.due <= 0) return null;
-  return { due: order.totals.due, lines: onlySetMakingUp(order, order.totals.due) };
+  if (order.status !== 'closed') return null;
+  // #1994: what a guest left without paying, with a manager's say-so, is no longer owed; only
+  // what came after the walkout (a dish another tablet added) is.
+  const due = (order.totals.due - walkoutAmount(order)) as Centavos;
+  if (due <= 0) return null;
+  return { due, lines: onlySetMakingUp(order, due) };
 }
 
 const newerFirst = (a: OrderLine, b: OrderLine): number =>

@@ -9,10 +9,16 @@ import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@
 import { reasonLabel, SAFE_DROP_REASON, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime, formatQty } from './format';
 import { recountBlocks } from './recounts';
-import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
+import {
+  offMenuBlocks,
+  remakeCaseBlocks,
+  reversedBlocks,
+  voidCaseBlocks,
+} from './shiftReportCases';
 import { courtesyReasonBlocks, discountBlocks } from './shiftReportDiscounts';
 import { netSalesBlocks, openOrdersBlocks, tieOutBlocks } from './shiftReportOpenOrders';
 import { owingOrdersBlocks } from './shiftReportOwing';
+import { walkoutBlocks } from './shiftReportWalkouts';
 import { paper } from './strings';
 import { uncountedCorrections } from './uncounted';
 
@@ -560,12 +566,15 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     ...(detail ? voidCaseBlocks(report, context) : []),
     ...remakeBlocks(report),
     ...(detail ? remakeCaseBlocks(report, context) : []),
+    ...(detail ? offMenuBlocks(report) : []),
     ...reversedBlocks(report, context, detail),
     row(paper.shift.tips, formatCentavos(report.tips)),
     ...waiterTipBlocks(report),
     row(paper.shift.ordersClosed, String(report.orders_closed)),
     row(paper.shift.ordersCancelled, String(report.orders_cancelled)),
     row(paper.shift.ordersReopened, String(report.orders_reopened)),
+    // #1994 (proposed, "fuga-gerente"): the bills a guest left without paying, out of the sales
+    ...walkoutBlocks(report),
     rule(),
     text(paper.shift.byMethod, { bold: true }),
   );
