@@ -90,6 +90,7 @@ import { changeFixSigned, recordChangeFix } from './changeFixDocs';
 import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
 import { moveLineTo } from './moveLine';
+import { moveSeat as seatMoved } from './seatMove';
 import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
 import {
   changeWaiter,
@@ -335,6 +336,13 @@ export interface OrderCommands {
    * its check or on that one.
    */
   moveLine(orderId: string, lineId: string, checkId: string): Promise<Order>;
+  /**
+   * TM-2295: one dish, sent or not, to another seat (its seat fact with its own clock; in a split,
+   * its check follows, `seatMove.ts`). No PIN and nothing for the kitchen. Refused
+   * (`seat_move_line_paid`, `seat_move_check_paid`, `seat_move_no_check` and the like) when a
+   * payment stands on its check or on its new seat's check.
+   */
+  moveSeat(orderId: string, lineId: string, seat: number): Promise<Order>;
   /**
    * #174: prints the receipt of a closed order (the cash drawer opens when cash was taken). The
    * first copy records `receipt_printed`, later ones `reprinted`. A printer that fails answers
@@ -2384,6 +2392,8 @@ export function createOrderCommands(
       selling(() => onOrder(orderId, (order, actor) => groupBills(order, checkIds, actor))),
     moveLine: (orderId, lineId, checkId) =>
       selling(() => onOrder(orderId, (order, actor) => moveLineTo(order, lineId, checkId, actor))),
+    moveSeat: (orderId, lineId, seat) =>
+      selling(() => onOrder(orderId, (order, actor) => seatMoved(order, lineId, seat, actor))),
     billShown: (orderId, checkId) =>
       selling(async () => {
         await onOrder(orderId, (order, actor) => recordBillShown(order, actor, checkId));

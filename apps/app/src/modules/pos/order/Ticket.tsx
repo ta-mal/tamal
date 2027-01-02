@@ -38,6 +38,7 @@ import type { Origins } from '../../../local/lineOrigins';
 import { dishOriginText, roundOriginText } from './origins';
 import { payTarget } from './payTarget';
 import { RoundHead } from './RoundHead';
+import { SeatRow, type SeatMoveHandler, type SeatsOfOrder } from './SeatRow';
 import { SoldOutSentRow } from './SoldOutSentRow';
 import { inRoundOrder, latestRound, roundsOf } from './rounds';
 import { roundWho } from './senders';
@@ -291,6 +292,9 @@ type RowProps = {
   order: Order | null;
   origins: Origins | null;
   onMove: MoveHandler | undefined;
+  /** TM-2295: the seat row (`SeatRow`); undefined: none. */
+  onMoveSeat: SeatMoveHandler | undefined;
+  seats: SeatsOfOrder | undefined;
   discountNote: string | null;
   /** #1621: after a join, "Compartido" (a dish asked for after it). */
   origin: string | null;
@@ -309,6 +313,8 @@ const UnsentRow = memo(function UnsentRow({
   order,
   origins,
   onMove,
+  onMoveSeat,
+  seats,
   discountNote,
   origin,
   hold,
@@ -440,6 +446,9 @@ const UnsentRow = memo(function UnsentRow({
         </span>
       </div>
       <MoveRow order={order} line={line} origins={origins} onMove={onMove} />
+      {onMoveSeat !== undefined && seats !== undefined && out === null && (
+        <SeatRow order={order} line={line} seats={seats} onMoveSeat={onMoveSeat} />
+      )}
     </li>
   );
 });
@@ -535,6 +544,12 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
    * Left out: no tag and no button.
    */
   onMove?: MoveHandler;
+  /**
+   * TM-2295: the seat row under a selected line, sent or not (`SeatRow`), with the seats the
+   * strip shows. Left out (seats off, or nobody can sell here): no row.
+   */
+  onMoveSeat?: SeatMoveHandler;
+  seats?: SeatsOfOrder;
   /** #1241 "Repetir": the lines of a sent round, to copy as unsent. Left out: no button. */
   onRepeat?: (lineIds: readonly string[]) => void;
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
@@ -597,6 +612,8 @@ export function Ticket({
   onChangeExtras,
   canChangeExtras,
   onMove,
+  onMoveSeat,
+  seats,
   onRepeat,
   voided,
   weightItems,
@@ -1045,6 +1062,14 @@ export function Ticket({
                       </button>
                     </span>
                     <MoveRow order={order} line={row.line} origins={origins} onMove={onMove} />
+                    {onMoveSeat !== undefined && seats !== undefined && (
+                      <SeatRow
+                        order={order}
+                        line={row.line}
+                        seats={seats}
+                        onMoveSeat={onMoveSeat}
+                      />
+                    )}
                     {soldOutSent?.has(row.line.id) === true && (
                       <SoldOutSentRow line={row.line} onSwap={onSwapSent} onDrop={onDropSent} />
                     )}
@@ -1057,6 +1082,8 @@ export function Ticket({
                   order={order}
                   origins={origins}
                   onMove={onMove}
+                  onMoveSeat={onMoveSeat}
+                  seats={seats}
                   discountNote={noteOf(row.line)}
                   origin={dishOriginText(origins, row.line.id)}
                   hold={

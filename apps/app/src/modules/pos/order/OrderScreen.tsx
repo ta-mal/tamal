@@ -660,6 +660,11 @@ export function OrderScreen({
   const seatStrip =
     voidInfo.seatsEnabled && canSell && hasTable && (order === null || order.status === 'open');
   const seatNow = seatStrip ? pickedSeat : null;
+  // TM-2295: the seats a line's seat row shows (the strip's, without the seat picked for new dishes).
+  const rowSeats = useMemo(() => {
+    const { guests, used } = seatsOf(order, guestState.target, null);
+    return { guests, used };
+  }, [order, guestState.target]);
   // #1737 "cuenta-activa": after a split by dish, the check tapped on the Cuentas strip, per order;
   // every dish added goes there until another is tapped. Lit: that one, else the first open one.
   const [pickedChecks, setPickedChecks] = useState<Readonly<Record<string, string>>>({});
@@ -1780,6 +1785,9 @@ export function OrderScreen({
             ? { onChangeExtras: changeExtras.open, canChangeExtras: changeExtras.canChange }
             : {})}
           {...(canSell && order?.status === 'open' ? { onMove: actions.moveLine } : {})}
+          {...(seatStrip && order?.status === 'open'
+            ? { onMoveSeat: actions.moveSeat, seats: rowSeats }
+            : {})}
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
           weightItems={weightItems}

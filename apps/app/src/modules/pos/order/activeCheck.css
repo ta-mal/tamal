@@ -63,14 +63,40 @@
   min-height: 44px;
   padding: 0 14px;
 }
+/* TM-2295: "Asiento  1 · 2 · 3 · +" under a selected line, sent or not. */
+.pos-tline-seat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  grid-column: 1 / -1;
+}
+.pos-tline-seat .pos-chip {
+  min-width: 44px;
+  min-height: 44px;
+}
+.pos-tline-seat .pos-chip.is-dim {
+  opacity: 0.45;
+}
+.pos-tline-seat-ask {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  margin-right: 4px;
+}
+.pos-tline-seat-paid {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
 /* Only the selected line shows its moves, as its other buttons (#1191, #1306). */
 @media (min-width: 721px) {
-  .pos-tline:not(.is-selected) > .pos-tline-move {
+  .pos-tline:not(.is-selected) > .pos-tline-move,
+  .pos-tline:not(.is-selected) > .pos-tline-seat {
     display: none;
   }
 }
 @media (max-width: 720px) {
-  .pos-ticket.is-open .pos-tline:not(.is-selected) > .pos-tline-move {
+  .pos-ticket.is-open .pos-tline:not(.is-selected) > .pos-tline-move,
+  .pos-ticket.is-open .pos-tline:not(.is-selected) > .pos-tline-seat {
     display: none;
   }
 }

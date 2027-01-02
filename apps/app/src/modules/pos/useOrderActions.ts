@@ -281,6 +281,8 @@ export interface OrderActions {
   ) => void;
   /** #1737 "Pasar a Cuenta 2": a dish whole onto another check of a split by dish. */
   moveLine: (line: OrderLine, checkId: string) => void;
+  /** TM-2295: a dish, sent or not, to another seat (no PIN, nothing for the kitchen). */
+  moveSeat: (line: OrderLine, seat: number) => void;
   /** One more or one less of a row not sent yet. */
   step: (rowKey: string, by: 1 | -1) => void;
   /** Another quantity, options or note for a row not sent yet. */
@@ -1222,6 +1224,20 @@ export function useOrderActions(
     [queue],
   );
 
+  const moveSeat = useCallback<OrderActions['moveSeat']>(
+    (line, seat) => {
+      queue((cmd, now) =>
+        now === null
+          ? null
+          : cmd.moveSeat(now.id, line.id, seat).then((saved) => {
+              setSaid(S.pos.ticket.seatMoved(line.name, seat));
+              return saved;
+            }),
+      );
+    },
+    [queue],
+  );
+
   const remakeSent = useCallback<OrderActions['remakeSent']>(
     (line, input) => {
       const orderId = known.current.id;
@@ -1361,6 +1377,7 @@ export function useOrderActions(
     remakeSent,
     changeExtrasSent,
     moveLine,
+    moveSeat,
     discountLine,
     discountOrder,
     removeDiscount,

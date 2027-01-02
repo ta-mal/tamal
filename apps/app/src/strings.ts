@@ -1199,6 +1199,16 @@ export const S = {
       added: (qty: number, name: string) => `${qty} × ${name} en el pedido`,
       // #1737: after a split by dish, the check the dish went on ("en la Cuenta 2").
       addedIn: (qty: number, name: string, where: string) => `${qty} × ${name} ${where}`,
+      // DECISION (proposed, recommended default, blind loop r159, TM-2295, design 08 section
+      // 5.2): a tapped line, sent or not, shows a seat row "Asiento  1 · 2 · 3 · +"; a tap moves
+      // the dish, no PIN, nothing for the kitchen. Text: "Asiento", "Pasar al asiento 3",
+      // "Otro asiento", "Horchata pasó al asiento 3.", and while a cobro stands on its check
+      // "Cobrado: se queda en su asiento".
+      seatRowLabel: 'Asiento',
+      seatRowMove: (seat: number) => `Pasar al asiento ${seat}`,
+      seatRowNew: 'Otro asiento',
+      seatRowPaid: 'Cobrado: se queda en su asiento',
+      seatMoved: (dish: string, seat: number) => `${dish} pasó al asiento ${seat}.`,
       // DECISION (proposed, 2026-12-14, #720): what a screen reader hears after a weighed dish.
       addedKilos: (kilos: string, name: string) => `${kilos} de ${name} en el pedido`,
       oneLess: (name: string) => `Quitar uno de ${name}`,
@@ -3209,6 +3219,18 @@ export const S = {
         'Esa cuenta ya no está en la división. Revisa las cuentas e intenta de nuevo.',
       move_line_gone: 'Ese platillo ya no está en el pedido.',
       move_same_check: 'Ese platillo ya está en esa cuenta.',
+      // DECISION (proposed, recommended default, blind loop r159, TM-2295): a dish moved to
+      // another seat, refused. A payment is never rewritten, so a dish on a check with a cobro
+      // keeps its seat, and no dish goes onto a seat whose check has a cobro.
+      seat_move_line_paid:
+        'Ese platillo está en una cuenta que ya tiene un cobro, así que se queda en su asiento. Lo cobrado no se cambia.',
+      seat_move_check_paid:
+        'La cuenta de ese asiento ya tiene un cobro: no se le pueden pasar platillos. Elige un asiento sin cobro.',
+      seat_move_no_check:
+        'Ese asiento no tiene cuenta y la división ya tiene cobros. Elige un asiento que ya tenga cuenta.',
+      seat_move_invalid: 'Ese asiento no existe. Elige otro.',
+      seat_move_same: 'Ese platillo ya está en ese asiento.',
+      seat_move_line_gone: 'Ese platillo ya no está en el pedido.',
       invalid: 'No se pudo guardar el cambio. Intenta de nuevo.',
       unknown: 'No se pudo guardar el cambio. Intenta de nuevo.',
     },
