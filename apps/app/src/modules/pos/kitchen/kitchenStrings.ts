@@ -146,6 +146,9 @@ export const K = {
   moveTitle: 'Pasar a…',
   moveFor: (dish: string, station: string) => `Pasar ${dish} a ${station}`,
   moveAsk: (dish: string) => `Pasar a otra estación: ${dish}`,
+  // TM-2335 (proposed, recommended default, blind loop r172): the visible button on the dish's row
+  // that opens the same "Pasar a…" as the long press.
+  moveOpenFor: (dish: string) => `Pasar a…: ${dish}`,
   moveCancel: 'Cancelar',
   moved: (dish: string, station: string) => `${dish} pasó a ${station}.`,
   movedFrom: (station: string) => (station === '' ? 'De otra estación' : `Pasó de ${station}`),

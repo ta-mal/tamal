@@ -12,7 +12,9 @@ import { navigation } from './shell-helpers';
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
-const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+// TM-2335: 4 characters, so a rush dish's name ("1 × Rush31 ab12") fits the first line of a
+// 280 px ticket beside the "Pasar a…" button, as it did without the button.
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 6)}`;
 const pay = (page: Page) => page.getByRole('dialog', { name: 'Cobrar' });
 const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
@@ -137,7 +139,7 @@ test('a rush of 15 tickets on a tablet: short cards, 6 or more on screen, Listo 
   const sizes = [1, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 2];
   const sales: string[][] = [];
   for (const [n, size] of sizes.entries()) {
-    const dishes = Array.from({ length: size }, (_, i) => unique(`Rush${n}x${i}`));
+    const dishes = Array.from({ length: size }, (_, i) => unique(`Rush${n}${i}`));
     for (const dish of dishes) await makeDish(page, dish);
     sales.push(dishes);
   }

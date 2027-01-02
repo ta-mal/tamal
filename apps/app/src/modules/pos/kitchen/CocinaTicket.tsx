@@ -202,6 +202,9 @@ export function CocinaTicket({
           const busy = row.lines.some(busyOf);
           // #2004: two seats or more show under the row, as buttons when the dish can be marked.
           const manySeats = row.seats.length > 1;
+          // TM-2335: a visible "Pasar a…" on a dish that can still move, when there is a station
+          // to pass it to; the long press stays as the shortcut.
+          const passable = tappable(line) && line.movable && !done && others.length > 0;
           const body = (
             <LineBody
               line={line}
@@ -216,6 +219,7 @@ export function CocinaTicket({
             <li
               key={line.id}
               className="cocina-line"
+              data-passable={passable}
               data-voided={line.voided}
               data-replaced={line.replaced}
               data-done={done}
@@ -239,6 +243,28 @@ export function CocinaTicket({
                 </button>
               ) : (
                 body
+              )}
+              {passable && (
+                <button
+                  type="button"
+                  className="cocina-pass"
+                  data-testid="cocina-pass"
+                  aria-label={K.moveOpenFor(moved)}
+                  onClick={() => {
+                    onMoveAsk(line);
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                    <path
+                      d="M4 8h13m-4-4 4 4-4 4M20 16H7m4 4-4-4 4-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
               )}
               {tappable(line) && manySeats && (
                 <SeatButtons

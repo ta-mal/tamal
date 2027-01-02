@@ -210,8 +210,42 @@
   list-style: none;
 }
 .cocina-line {
+  position: relative;
   display: grid;
   gap: 2px;
+}
+/*
+ * TM-2335 (proposed, recommended default, blind loop r172): a visible "Pasar a…" at the right end
+ * of the dish's row, inside the row's own height (the row is 48 px or more), so it adds no height itself;
+ * the dish name stops short of it. It is a separate, outlined round button, unlike the dish's tap.
+ */
+.cocina-pass {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: -14px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 2px solid var(--input);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.cocina-pass:hover {
+  background: var(--muted);
+}
+.cocina-pass:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+/* Every line of the dish (name, options, allergy, note, seat) stops short of the button. */
+.cocina-line[data-passable='true'] .cocina-line-tap {
+  padding-inline-end: 40px;
 }
 /* #1924: the dish reads from 2 m: 26 px, its count bolder and larger. */
 .cocina-dish {

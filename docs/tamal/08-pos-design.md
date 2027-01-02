@@ -923,6 +923,16 @@ On a row of the same dish grouped by #1924 ("2 Cerveza Victoria", two lines), "P
 and moves one plate ("Pasar 1 Cerveza Victoria a Barra"); the row then reads "1 Cerveza Victoria"
 and a second long press moves the other (moving the whole row at once is #2167).
 
+Change (TM-2335, #1811 above, waiter loop r172, proposed, recommended default "pasar-visible"). The
+long press alone was invisible, and the tap a cook tries instead marks the dish done. Each dish row
+on a Cocina or Barra ticket now also shows a small round **Pasar a…** button (two arrows, 44 px,
+outlined, named "Pasar a…: 1 Cerveza Victoria") at the right end of the row, inside the row's own
+height, so it adds no height of its own; the dish's lines stop 40 px short of it (a long name or
+option wraps sooner, on a phone too: accepted). It opens the same row as
+the long press ("Pasar a…", one button per other station, **Cancelar**). The row's main tap still
+marks the dish done and the long press stays as the shortcut. The button shows only while the dish
+can move: not done, not cancelled, not a combo, and the location has another station.
+
 Change (#1924, waiter loop r76, proposed, recommended default "comanda-grande"). A ticket with
 more than 4 dish rows takes two columns of the wall with its dishes in two columns, so the whole
 ticket and **Listo** fit a 1024x768 tablet; **Listo** sticks to the bottom of the screen. Dish
