@@ -298,21 +298,25 @@ export function VoidSheet({
                 </div>
               </div>
             )}
-            {canVoid && preset !== undefined && reason !== null && prepared !== null && (
-              // #1903: the answers came chosen, so a person who may void confirms with one tap.
-              <button
-                type="button"
-                className="btn btn-primary pos-void-confirm"
-                data-testid="void-confirm"
-                disabled={ownBusy}
-                aria-busy={ownBusy}
-                onClick={() => {
-                  void voidOwn(reason, prepared);
-                }}
-              >
-                {S.pos.voidSheet.confirmOut}
-              </button>
-            )}
+            {preset !== undefined &&
+              reason !== null &&
+              (quickOn || (canVoid && prepared !== null)) && (
+                // #1903: the answers came chosen, so a person who may void confirms with one tap;
+                // #2049: so does the sender inside the quick void's window (no PIN, not prepared).
+                <button
+                  type="button"
+                  className="btn btn-primary pos-void-confirm"
+                  data-testid="void-confirm"
+                  disabled={ownBusy}
+                  aria-busy={ownBusy}
+                  onClick={() => {
+                    if (quickOn) void voidQuick(reason);
+                    else if (prepared !== null) void voidOwn(reason, prepared);
+                  }}
+                >
+                  {S.pos.voidSheet.confirmOut}
+                </button>
+              )}
             {!canVoid && !quickOn && noteGroup}
             {!canVoid && !quickOn && mode === 'pick' && (
               <div className="pos-group" role="radiogroup" aria-labelledby="void-who">

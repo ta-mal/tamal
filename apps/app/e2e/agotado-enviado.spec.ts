@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from './base';
-import { enter, leaveOrder, pairByLink, tapDish, typePin } from './helpers';
+import { enter, giveOwnTable, leaveOrder, pairByLink, tapDish, typePin } from './helpers';
 import {
   floorAsAna,
   makeDishes,
@@ -197,6 +197,74 @@ test.describe('a dish that runs out after the table sent it (#1903)', () => {
     await expect(sheet).toHaveCount(0);
     await expect(await voidedRows(page)).toContainText(pozole);
     // Once the void stands the Tinga is on, with the Pozole's note.
+    await expect(line(page, tinga)).toContainText('Sin cebolla');
+    await expect(ticket(page).getByTestId('sold-out-sent')).toHaveCount(0);
+    await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeEnabled();
+    await leaveOrder(page);
+    await expect(tile(page, label).getByTestId('tile-sold-out')).toHaveCount(0);
+  });
+
+  test('a dish that runs out seconds after Ana sent it: Cambiar, the dish and one confirm, no PIN (#2049)', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const pozole = unique('Pozole');
+    const tinga = unique('Tinga');
+    const station = await cocina(page);
+    const [pozoleId = ''] = await makeDishes(page, [pozole, tinga], { station_id: station });
+    await plugPrinter(page);
+    // The cook's tablet is up before the send, so Cambiar comes well inside the 90 s: the mark
+    // and one pull (every 5 s) are all that stand between them.
+    const cook = await kitchenTablet(browser, baseURL);
+
+    // Ana's tablet pushes (no `keepSalesOnTablet`): the server takes a quick void only after it
+    // stored the send, so an unpushed send keeps the PIN path.
+    const label = await giveOwnTable(page);
+    await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible();
+    await openOwnTable(page, label);
+    await addDish(page, pozole, true);
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await expect(page.getByRole('region', { name: 'Mesas', exact: true })).toBeVisible();
+
+    marked.push(pozoleId);
+    await cook.getByTestId('cocina-agotar-chip').click();
+    await cook
+      .getByTestId('cocina-agotar-sheet')
+      .getByRole('button', { name: `Agotar ${pozole}` })
+      .click();
+    await cook.getByTestId('cocina-agotar-confirm').click();
+    await expect.poll(() => isAvailable(cook, pozoleId), { timeout: 30_000 }).toBe(false);
+    await expect(tile(page, label).getByTestId('tile-sold-out')).toHaveText(`Agotado: ${pozole}`, {
+      timeout: 30_000,
+    });
+
+    await tile(page, label).click();
+    const out = line(page, pozole).getByTestId('sold-out-sent');
+    await expect(out).toContainText('Agotado: ofrece otra cosa');
+    await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(tinga);
+    const face = menu(page).getByRole('button', { name: tinga });
+    await expect(face).toBeVisible();
+
+    // Cambiar, the dish: the sheet says no PIN is needed, "Se acabó" chosen, one confirm.
+    await out.getByTestId('swap-sent').click();
+    await tapDish(face);
+    const sheet = page.getByRole('dialog', { name: `Anular ${pozole}` });
+    await expect(sheet).toContainText('No hace falta PIN');
+    await expect(sheet.getByRole('radio', { name: 'Se acabó' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(sheet.getByRole('radio', { name: 'No, no se preparó' })).toHaveCount(0);
+    await expect(sheet.locator('.pos-void-pad')).toHaveCount(0);
+    await sheet.getByTestId('void-confirm').click();
+    await expect(sheet).toHaveCount(0);
+
+    const voided = await voidedRows(page);
+    await expect(voided.filter({ hasText: pozole })).toContainText('sin PIN (menos de 90 s)');
     await expect(line(page, tinga)).toContainText('Sin cebolla');
     await expect(ticket(page).getByTestId('sold-out-sent')).toHaveCount(0);
     await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeEnabled();
