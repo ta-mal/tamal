@@ -8,6 +8,7 @@ import {
 import { groupLines, isBigTicket, tapLines } from './cocinaGroups';
 import { LineBody, SeatButtons } from './CocinaLine';
 import { useTallTicket } from './cocinaTall';
+import { firstNameOf } from '../order/senders';
 import { K } from './kitchenStrings';
 
 /** #1811: how long a press on a dish lasts before it opens "Pasar a…" in place of "hecho". */
@@ -117,6 +118,8 @@ export function CocinaTicket({
   const named = ticket.order.assigned_to === '' ? null : nameOf(ticket.order.assigned_to);
   // A person this tablet does not know reads as the tablets in general, never "Alguien".
   const waiter = named === K.someone ? null : named;
+  // TM-2350: the header names the waiter by first name; nobody known (QR, app order): nothing.
+  const waiterFirst = waiter === null ? '' : firstNameOf(waiter);
   const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
   // #1924: the same dish is one row with its count; a ticket of many rows takes two columns.
   // #2004: a row holds the dish across seats and done states, so it never splits while a plate
@@ -134,6 +137,11 @@ export function CocinaTicket({
     >
       <header className="cocina-head">
         <strong className="cocina-title">{title}</strong>
+        {waiterFirst !== '' && (
+          <span className="cocina-waiter" data-testid="cocina-waiter">
+            {`· ${waiterFirst}`}
+          </span>
+        )}
         {pickup === null ? (
           <span className="cocina-age">{K.ago(minutes)}</span>
         ) : (

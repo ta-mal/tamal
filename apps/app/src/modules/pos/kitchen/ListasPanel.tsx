@@ -6,6 +6,8 @@ import { K } from './kitchenStrings';
 interface ListasPanelProps {
   rows: readonly ReadyTicketView[];
   now: number;
+  /** TM-2350: the station's own name ("Barra"): the recall reads "Volver a barra". */
+  stationName: string;
   /** Keys being sent back right now: their button waits. */
   recalling: ReadonlySet<string>;
   onRecall: (row: ReadyTicketView) => void;
@@ -22,6 +24,7 @@ interface ListasPanelProps {
 export function ListasPanel({
   rows,
   now,
+  stationName,
   recalling,
   onRecall,
   onRecallDish,
@@ -77,7 +80,7 @@ export function ListasPanel({
                             type="button"
                             className="cocina-listas-dish"
                             data-testid="cocina-listas-dish"
-                            aria-label={K.recallDishFor(dish, title)}
+                            aria-label={K.recallDishFor(dish, title, stationName)}
                             disabled={recalling.has(row.key)}
                             onClick={() => {
                               onRecallDish(row, line);
@@ -103,13 +106,13 @@ export function ListasPanel({
                   <button
                     type="button"
                     className="cocina-recall"
-                    aria-label={K.recallFor(title)}
+                    aria-label={K.recallFor(title, stationName)}
                     disabled={recalling.has(row.key)}
                     onClick={() => {
                       onRecall(row);
                     }}
                   >
-                    {K.recall}
+                    {K.recall(stationName)}
                   </button>
                 )}
               </li>

@@ -5,6 +5,15 @@
  * it was sent reads "hace 6 min"; an addition to a table already cooking says "Adición"; a dish
  * cancelled after it was sent says "NO PREPARAR".
  */
+/**
+ * TM-2350 (proposed, recommended default, blind loop r179): the station's own name in a sentence,
+ * from the station data ("Barra" reads "barra"); a station with no name reads "cocina".
+ */
+export function stationWord(name: string): string {
+  const word = name.trim().toLowerCase();
+  return word === '' ? 'cocina' : word;
+}
+
 export const K = {
   title: 'Cocina',
   stations: 'Estación',
@@ -72,7 +81,8 @@ export const K = {
   // DECISION (proposed, recommended default "listo-al-tocar", 2026-12-27, #1762): "Listo" is
   // saved at the tap and "Deshacer" sends it back like "Volver a cocina"; if that fails the
   // ticket is in Listas, where "Volver a cocina" takes it back.
-  undoFailed: 'No se pudo deshacer. Búscala en Listas y toca Volver a cocina.',
+  undoFailed: (station: string) =>
+    `No se pudo deshacer. Búscala en Listas y toca Volver a ${stationWord(station)}.`,
   // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out for
   // later waits under "Programados" until 15 minutes before the guest comes; "Mandar ya" brings
   // it to the screen at once. A ticket of one says "Recoge 13:40" in place of its age.
@@ -97,10 +107,12 @@ export const K = {
   seePending: 'Ver pendientes',
   readyAgo: (minutes: number) =>
     minutes < 1 ? 'lista ahora' : `lista hace ${String(minutes)} min`,
-  recall: 'Volver a cocina',
-  recallFor: (title: string) => `Volver a cocina: ${title}`,
-  recalled: (title: string) => `${title}: vuelve a cocina.`,
-  recallFailed: 'No se pudo volver a cocina. Intenta otra vez.',
+  // TM-2350: worded by the station's own name: "Volver a barra" on Barra.
+  recall: (station: string) => `Volver a ${stationWord(station)}`,
+  recallFor: (title: string, station: string) => `Volver a ${stationWord(station)}: ${title}`,
+  recalled: (title: string, station: string) => `${title}: vuelve a ${stationWord(station)}.`,
+  recallFailed: (station: string) =>
+    `No se pudo volver a ${stationWord(station)}. Intenta otra vez.`,
   // DECISION (proposed, recommended default "listo-por-platillo", waiter loop r28, 2026-12-27,
   // #1712): one tap on a dish marks it done (check, struck, grey; "Deshacer" on it takes it back);
   // the last dish sends the ticket to Listas like "Listo", which then reads "Listo lo que falta
@@ -119,8 +131,10 @@ export const K = {
   dishFailed: 'No se pudo marcar el platillo. Intenta otra vez.',
   dishUndoFailed: 'No se pudo deshacer el platillo. Intenta otra vez.',
   dishBack: 'Volver',
-  recallDishFor: (dish: string, title: string) => `Volver a cocina solo ${dish}: ${title}`,
-  dishRecalled: (dish: string, title: string) => `${title}: ${dish} vuelve a cocina.`,
+  recallDishFor: (dish: string, title: string, station: string) =>
+    `Volver a ${stationWord(station)} solo ${dish}: ${title}`,
+  dishRecalled: (dish: string, title: string, station: string) =>
+    `${title}: ${dish} vuelve a ${stationWord(station)}.`,
   // DECISION (proposed, recommended default, design addition ERMO to confirm, 2026-12-25, #1547):
   // a ticket with a dish marked "Alergia" says "ALERGIA" in red at the top and under the dish;
   // one tap on "Revisado" tells the waiter's tablet the kitchen saw it.

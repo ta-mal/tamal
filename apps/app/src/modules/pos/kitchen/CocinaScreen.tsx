@@ -437,6 +437,11 @@ export function CocinaScreen() {
 
   // #1658: "Volver a cocina" saves at once (a new fact; a wrong one is undone with "Listo") and
   // shows the pending tickets again, the one sent back in its place by age.
+  // TM-2350: the recall is worded by the station's own name, from the data ("Volver a barra").
+  function stationNameOf(stationId: string): string {
+    return stations.find((s) => s.id === stationId)?.name ?? station?.name ?? '';
+  }
+
   async function recall(row: ReadyTicketView) {
     setError(null);
     setRecalling((all) => new Set(all).add(row.key));
@@ -448,10 +453,10 @@ export function CocinaScreen() {
       await commands.recallKitchenReady(row.orderId, row.stationId, withMine(row.eventIds, mine));
       // One saved and held hidden must not keep the ticket hidden now that it is back.
       setHeld((all) => all.filter((h) => h.ticket.key !== row.key));
-      setRecalled(K.recalled(kitchenTitle(row.order)));
+      setRecalled(K.recalled(kitchenTitle(row.order), stationNameOf(row.stationId)));
       setListasOpen(false);
     } catch {
-      setError(K.recallFailed);
+      setError(K.recallFailed(stationNameOf(row.stationId)));
     } finally {
       setRecalling((all) => {
         const next = new Set(all);
@@ -521,10 +526,16 @@ export function CocinaScreen() {
       const named = withMine(line.doneBy, mine);
       await commands.recallKitchenDish(row.orderId, row.stationId, line.id, named);
       setHeld((all) => all.filter((h) => h.ticket.key !== row.key));
-      setRecalled(K.dishRecalled(`${line.qty} ${line.name}`, kitchenTitle(row.order)));
+      setRecalled(
+        K.dishRecalled(
+          `${line.qty} ${line.name}`,
+          kitchenTitle(row.order),
+          stationNameOf(row.stationId),
+        ),
+      );
       setListasOpen(false);
     } catch {
-      setError(K.recallFailed);
+      setError(K.recallFailed(stationNameOf(row.stationId)));
     } finally {
       setRecalling((all) => {
         const next = new Set(all);
@@ -633,7 +644,7 @@ export function CocinaScreen() {
       if (commands === null || mine.eventId === null) throw new Error('nothing to take back');
       await commands.recallKitchenReady(mine.ticket.orderId, mine.ticket.stationId, [mine.eventId]);
     } catch {
-      setError(K.undoFailed);
+      setError(K.undoFailed(stationNameOf(mine.ticket.stationId)));
     }
   }
 
@@ -796,6 +807,7 @@ export function CocinaScreen() {
         <ListasPanel
           rows={listas}
           now={now}
+          stationName={station.name}
           recalling={recalling}
           onRecall={(row) => {
             void recall(row);
