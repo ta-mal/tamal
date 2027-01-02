@@ -11,7 +11,7 @@ import type {
 import { cappedSum } from '@tamal/money';
 import { remadeLine } from './corteRemakes';
 import { countedVoids } from './corteVoids';
-import { voidedGross, voidedQty } from './orderDocs';
+import { changeOf, voidedGross, voidedQty } from './orderDocs';
 
 /**
  * #1686 (proposed, recommended default "corte-con-detalle"): the corte's own cases, one row each,
@@ -38,7 +38,8 @@ export function voidItems(orders: readonly Order[], known: readonly Order[] = []
       folio: order.folio,
       line_id: line.id,
       name: line.name,
-      qty: voidedQty(order, line) as DecimalString,
+      // #1831: a change of extras that lowered the price takes no unit: the dish stays, whole.
+      qty: (changeOf(order, line) ? line.qty : voidedQty(order, line)) as DecimalString,
       amount: voidedGross(order, line),
       reason_code: gone.reason_code,
       note: gone.note ?? null,

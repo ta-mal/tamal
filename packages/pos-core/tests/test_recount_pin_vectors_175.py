@@ -25,7 +25,10 @@ def test_only_someone_else_who_may_reopen_allows_the_closers_recount() -> None:
         if approver is None:
             assert case["approval"] == "missing"
         elif approver["is_closer"]:
-            assert case["approval"] == "not_allowed"  # a manager's own shift included
+            # TM-2264: a closer who may reopen allows her own only when she is alone at the
+            # location, which the server checks apart (`refuses_self_recount`) as it arrives
+            reopens = case["role"] in {Role.owner, Role.admin, Role.manager}
+            assert case["approval"] == ("self_approved" if reopens else "not_allowed"), case
         else:
             allowed = approver["role"] in {Role.owner, Role.admin, Role.manager}
             assert case["approval"] == ("approved" if allowed else "not_allowed"), case

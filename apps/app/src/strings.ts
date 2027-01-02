@@ -729,6 +729,16 @@ export const S = {
       // A bill of the bag reopened on another tablet meanwhile is back in "Sin mesa".
       pickupHandedOutPart: (name: string) =>
         `${name}: entregado. Una de sus cuentas se reabrió y sigue en Sin mesa.`,
+      // DECISION (proposed, recommended default, 2026-12-29, #2168): Entregar on a bag that still
+      // owes asks once. "Cobrar" opens Cobrar for that bill (a closed bill is reopened first with
+      // a manager's PIN); "Entregar sin cobrar" hands it out and leaves the bill owing, for the
+      // manager and the corte.
+      pickupOwesAsk: (amount: string) =>
+        `Falta cobrar ${amount}. ¿Cobrar ahora o entregar sin cobrar?`,
+      pickupOwesPay: 'Cobrar',
+      pickupOwesHandOut: 'Entregar sin cobrar',
+      pickupHandedOutOwing: (name: string, amount: string) =>
+        `${name}: entregado sin cobrar. Falta cobrar ${amount}; queda en Cuentas cerradas y en el corte.`,
       handedOutAt: (time: string) => `Entregada a las ${time}`,
       /** #1817 with TM-1844's week: a take-out handed over on an earlier day. */
       handedOutOnDay: (day: string, time: string) => `Entregada el ${day} a las ${time}`,
@@ -1077,6 +1087,12 @@ export const S = {
       note: 'Nota para cocina',
       optional: 'Opcional',
       notePlaceholder: 'Otra indicación',
+      // TM-2271 "nota-contador" (ERMO's choice; the wording is proposed): a full dish note.
+      noteFull: 'Nota llena · sigue en nota de mesa',
+      noteMoved: 'Pasó a la nota de mesa',
+      noteTableFull:
+        'No se pudo pasar a la nota de mesa (máximo 500 caracteres). Intenta otra vez.',
+      noteDropped: (count: number) => `Nota llena · se quitaron ${count} caracteres`,
       // #1883 (proposed, recommended default, waiter loop r62): "Porción de niño" is a note only;
       // the price does not change.
       quickNotes: [
@@ -1273,10 +1289,6 @@ export const S = {
       // DECISION (ERMO decided 2026-12-19, #1131): Cuenta always opens the bill on screen so the
       // waiter can turn the tablet to the guest; it prints too when a printer is there.
       billSheetTitle: 'Cuenta',
-      // DECISION (proposed, recommended default, 2026-12-25, #1558): what a waiter does when a
-      // guest asks for a factura, on the Cuenta and Cobrado sheets, until Tamal makes them (#215).
-      facturaHint:
-        '¿Pide factura? Aún no se hace desde Tamal. Anota su RFC y correo, y avisa a un gerente antes de que se vaya.',
       billSheetCheck: (seq: number) => `Cuenta ${seq}`,
       // DECISION (proposed, 2026-12-20, #1148): the screen says what the paper bill says: the
       // table's total on one part of an equal split, and what another check's payment covers.
@@ -1495,6 +1507,9 @@ export const S = {
       offlineSaved:
         'Sin internet: el pedido quedó guardado en este equipo y se sube solo cuando vuelva.',
       offlineBrief: 'Guardado, sin internet',
+      // DECISION (proposed, recommended default, waiter loop r66, TM-1895): the foot of an order
+      // that only this tablet holds, in place of "Todo enviado" (the bar says offlineBrief).
+      offlineFoot: 'Se enviará al volver el internet',
       offlineTail: (stations: string) =>
         `Avísale a ${stations} a mano mientras vuelve el internet.`,
       sendFailedTitle: (station: string) => `No salió el ticket de ${station}`,
@@ -1702,8 +1717,9 @@ export const S = {
       referenceBad: {
         cash: '',
         card: 'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
+        // DECISION (proposed, recommended default, waiter loop r66, TM-1895): at least 4.
         transfer:
-          'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+          'Escribe la clave de rastreo de la transferencia: de 4 a 30 letras y números. Nunca un número de tarjeta ni una CLABE.',
         other:
           'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
@@ -1798,6 +1814,11 @@ export const S = {
       tipIncluded: (tip: string) => `Incluye propina ${tip}`,
       sumWithTip: (bill: string, tip: string, total: string) =>
         `Cuenta ${bill} + Propina ${tip} = ${total}`,
+      // DECISION (ERMO's choice "propina-total", 2027-01-01, TM-2259; the wording is proposed):
+      // once part of the bill is paid, the tip chips are a percent of the whole bill minus the
+      // tips already taken, and a line under them says so.
+      tipBase: (percent: string | null, bill: string, tipped: string | null) =>
+        `${percent ?? 'Porcentajes'} de la cuenta completa (${bill})${tipped === null ? '' : `, menos la propina ya cobrada (${tipped})`}`,
       // DECISION (proposed, recommended default, 2026-12-26, #1610): Cobrar on Tarjeta only writes
       // down what the terminal took.
       cardFirst: 'Cobra primero en la terminal. Aquí solo se anota el pago.',
@@ -1876,6 +1897,29 @@ export const S = {
       stillPaid: 'La cuenta sigue pagada.',
       printFailed: (why: string) =>
         `El rehacer quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
+      // DECISION (proposed, recommended default "cambiar-extras", waiter loop r53, 2026-12-27,
+      // #1831): Rehacer never changes the price, so it says where a change of extras goes, and
+      // typing "Sin aguacate" for an extra the guest pays for points there instead of sending.
+      extrasHint: '¿Quitó o agregó un extra? Usa Cambiar extras: el precio sí cambia.',
+      pricedExtra: (extra: string, price: string) =>
+        `${extra} cuesta ${price}. Para quitarlo usa Cambiar extras y la cuenta baja; Rehacer no cambia el precio.`,
+      toChangeExtras: 'Cambiar extras',
+    },
+    changeExtras: {
+      // DECISION (proposed, recommended default "cambiar-extras", waiter loop r53, 2026-12-27,
+      // #1831): a sent dish's extras change in one flow: tap the dish, "Cambiar extras", tick or
+      // untick, "Enviar cambio". The bill follows at once; a lower price asks a manager's PIN.
+      button: 'Cambiar extras',
+      buttonLine: (name: string) => `Cambiar extras de ${name}`,
+      subtitle: 'Ya está en cocina: les llega el cambio.',
+      send: 'Enviar cambio',
+      sendWith: (amount: string) => `Enviar cambio · ${amount}`,
+      noChange: 'Marca o quita un extra',
+      pinTitle: (name: string) => `Cambiar extras de ${name}`,
+      pinSubtitle: (amount: string) => `La cuenta baja ${amount}: un gerente lo autoriza.`,
+      sentToast: 'Cambio enviado a cocina.',
+      printFailed: (why: string) =>
+        `El cambio quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
     },
     voidSheet: {
       // DECISION (proposed, 2026-12-13, #168): the sheet where a manager allows a void.
@@ -2427,6 +2471,11 @@ export const S = {
         chip: 'Nota de mesa',
         title: 'Nota de la mesa',
         subtitle: 'La ven los meseros en Mesas y la cocina en la comanda.',
+        // DECISION (proposed, recommended default (waiter loop r132), TM-2156): once the order is
+        // sent, no printed comanda follows a note: Cocina's screen marks it new. Text: "La ven
+        // los meseros en Mesas. La cocina la verá marcada como nueva en su pantalla."
+        subtitleSent:
+          'La ven los meseros en Mesas. La cocina la verá marcada como nueva en su pantalla.',
         label: 'Nota',
         placeholder: 'Otra indicación',
         quick: ['Silla para bebé', 'Cumpleaños', 'Prisa'] as readonly string[],
@@ -2944,10 +2993,24 @@ export const S = {
       recountTypePin: (name: string) => pinAsk(name, 'para autorizar el nuevo conteo'),
       recountNoApprovers:
         'Ningún otro gerente con PIN puede autorizarlo desde esta tablet. Tu primer conteo queda guardado; pide a un gerente que revise el turno.',
+      // DECISION (proposed, recommended default "recuento-marcado", TM-2264, blind loop r152): with
+      // no other manager with a PIN here, the closer who may reopen saves it with her own PIN; the
+      // corte says "Recontado sin segundo gerente" and the owner sees it in Alertas
+      recountAloneNote:
+        'Ya viste lo que debía haber. No hay otro gerente con PIN aquí: guarda el nuevo conteo con tu propio PIN. El corte dirá "Recontado sin segundo gerente" y el dueño lo verá en Alertas.',
+      recountAloneChoose: 'Cuenta el cajón, di por qué y toca tu nombre para escribir tu PIN.',
+      recountAloneTypePin: (name: string) => pinAsk(name, 'para guardar tu nuevo conteo'),
+      // TM-2264: on the corte, beside the disabled "Volver a contar el cajón", before any counting
+      recountNobody:
+        'No se puede cambiar tu conteo desde esta tablet: ningún gerente con PIN puede autorizarlo.',
       noNetwork: 'Se guarda en esta tablet.',
     },
     errors: {
       prepared_needed: 'Di si los platillos ya se prepararon.',
+      // #1831 (proposed): the dish was rung on a tablet whose clock was ahead of this one, so a
+      // change from here would read as a cancellation; nothing is saved.
+      change_clock:
+        'No se pudo cambiar: la hora de esta tablet va atrás de la de la tablet que pidió el platillo. Revisa la hora o usa Anular y pídelo de nuevo.',
       nothing_voided: 'Esa estación no tiene platillos cancelados.',
       table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',
@@ -3014,6 +3077,10 @@ export const S = {
       // DECISION (proposed, 2026-12-26, #175 "recontar-pin")
       recount_needs_manager:
         'Ya viste lo que debía haber: otro gerente debe autorizar el nuevo conteo con su PIN.',
+      // DECISION (proposed, "recuento-marcado", TM-2264): the server knows another manager with a
+      // PIN at this location that the tablet did not, and kept the first count
+      recount_refused_second:
+        'El servidor no guardó tu nuevo conteo: en este local hay otro gerente con PIN. Tu primer conteo queda en el corte; pide a ese gerente que lo revise.',
       item_unavailable: 'Ese platillo está agotado.',
       // DECISION (proposed, 2026-12-29, #2131): an archived dish is "ya no está en el menú".
       item_archived: 'Ese platillo ya no está en el menú.',
@@ -3131,7 +3198,7 @@ export const S = {
       reference_invalid:
         'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
       transfer_reference_invalid:
-        'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+        'Escribe la clave de rastreo de la transferencia: de 4 a 30 letras y números. Nunca un número de tarjeta ni una CLABE.',
       other_reference_invalid:
         'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       paid_over_total:

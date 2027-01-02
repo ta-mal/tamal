@@ -965,6 +965,8 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
+| PUT | `/v1/pos/factura-requests/{id}` | Write down a guest's invoice data from a device, added by id (#1904, section 5.16) | `device token` |
+| POST | `/v1/pos/factura-requests/{id}/done` | A manager marks a guest's factura as made (#1904) | `device token` and the manager's PIN session (`pos.reopen`) |
 | PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.145.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
@@ -983,6 +985,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
 | GET | `/v1/closed-shifts` | List closed shifts to read a corte again (#2000) | `pos.shift` (without `reports.read`: only one's own) |
 | GET | `/v1/closed-shifts/{id}` | Read a closed shift's corte (#2000) | `pos.shift` (without `reports.read`: only one's own) |
+| GET | `/v1/factura-requests` | The invoice data guests left, oldest first (#1904, section 5.16) | `pos.reopen` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
 
@@ -2158,6 +2161,17 @@ The details:
      `permission_missing` besides its hold.
      `tamal_pos_core.recount_pin`, the tablet's `recountPin.ts`, vectors `recount_pin.json`; the
      corte prints the first count beside each recount, with who allowed it and when.
+   - **The only manager allows her own** (TM-2264, proposed, recommended default
+     "recuento-marcado"): a closer who holds `pos.reopen` may name herself in
+     `close.authorized_by` (with her own PIN proof of the recount, as above) when the server's own
+     staff records, as the push arrives, show no other active person of the location with a PIN
+     on record (whether or not the server can open that person's key) who holds `pos.reopen`
+     (vectors: `self_approved`). It then stands like an approved one, and
+     the corte prints "Recontado sin segundo gerente · <name>". Self-allowed otherwise (another
+     such person exists, the closer may not reopen, or the server cannot tell who has a PIN), the
+     pushed shift is `rejected` with code `needs_second_manager` before anything of it is stored:
+     a manager's act that has not happened yet, not a sale (5.2). A close the server already holds
+     was judged when it arrived and is never refused or flagged later.
    - **Known limits of a recount** (#1030, proposed; not fixed, written so nobody counts on
      more): (1) cash a tablet only receives after a recount, stamped before it (a payment
      another device pushed late), is not added by that tablet to its expected cash; the
@@ -2272,6 +2286,7 @@ A `rejected` result says why twice: `code` for the app, `message` for a develope
 | `wrong_location` | The document, the push itself, or the shift a cash movement points at belongs to another location; or the id is already another location's document. | Nothing to retry. The device is paired to another place than its data says: report it. |
 | `wrong_device` | The push names another device than the one whose token sent it, or a PIN session says it is another device's. | Nothing to retry: a bug, or a copied database. Report it. |
 | `out_of_range` | An amount, or a number the merge would give a check, is beyond what the contract can carry (section 4). | Nothing to retry: show the document to a person. |
+| `needs_second_manager` | TM-2264: the shift's new close is the closer's recount allowed by herself, and the server's staff records show another active person of the location with a PIN who may reopen, or the closer may not reopen (section 5.1 rule 6). Nothing of the shift is stored; the first count stands. | Keep the first count and say so: another manager must allow the recount. |
 | `invalid` | The document does not pass the contract's models (a closed order without `closed_at`, blank text, two checks with one `seq`, an unknown field, a fact outside its limit). `message` lists the failing fields and the rule each broke; it may name ids and field names the device sent, never free-text values such as names or notes. | Nothing to retry: show the document to a person, and report it (a bug in the client). |
 
 `code` is `null` on every result that is not `rejected`.
@@ -2282,7 +2297,8 @@ already belongs to another location's document, the push itself names another lo
 another device than the token's (then every document in it is rejected), a cash movement's
 shift is another location's, or its
 amounts (or the number the merge would give one of its checks) are beyond what the contract
-can carry. (Payments or lines each inside the cap that together pass it are no such case: the order is stored with `paid`, `tip`, `total`, `tax`, `discount` and `gross` at 2^53 - 1 centavos and flagged `totals_mismatch`, since v0.54.3, #972 and v0.54.4, #975; `due` follows from `total` and `paid`.) The same answer is given when the stored document is outside the limits of
+can carry; and for one manager's act that is not a sale, a closer's recount allowed by herself
+while she is not the location's only manager with a PIN (`needs_second_manager`, TM-2264). (Payments or lines each inside the cap that together pass it are no such case: the order is stored with `paid`, `tip`, `total`, `tax`, `discount` and `gross` at 2^53 - 1 centavos and flagged `totals_mismatch`, since v0.54.3, #972 and v0.54.4, #975; `due` follows from `total` and `paid`.) The same answer is given when the stored document is outside the limits of
 section 4, which only a document stored before those limits can be, or when the stored document
 is of a kind the server's API does not know yet (a database upgrade that landed first).
 
@@ -2611,7 +2627,9 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      (TM-2117) keeps it as it was when the dish, count and gross stay the same; at another
      price it gets the discount again, with a manager's proof for the new line (section 5.7).
    - **of a line a station received**: void it, which needs the permission, and add another
-     without `replaces_line_id`.
+     without `replaces_line_id`. Since #1831 (proposed) a change of only the options
+     of such a line ("Cambiar extras") is the void and the new line of section 5.21: it needs
+     the permission only when the price goes down.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
      permission and is not counted as a void.
 3. **Move the clock of what you change.** When the app changes the table, the guests, the
@@ -4375,6 +4393,43 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
+### 5.16 A guest asks for a factura (#1904, proposed, recommended default "nota-factura")
+
+Until Tamal makes CFDI invoices (#215), a device writes down a guest's invoice data so a manager
+makes the factura later. It is personal data (an RFC and an email), so it is not part of the order:
+it has its own route, its own table and its own readers.
+
+1. **Capture.** `PUT /v1/pos/factura-requests/{id}` with the device's token. The id is made on the
+   device; the body (`FacturaRequestIn`) names the order, the check when there is one, the RFC, the
+   email, optionally the name or business name, the postal code and the SAT tax regime code, when
+   and by whom (`requested_by`, the person at the tablet). The tenant and location are the
+   device's. A device writes it offline and sends it after the orders of its push cycle.
+2. **Added by id, never refused.** A new id is stored (`applied`); an id the server already holds
+   answers `unchanged` and nothing is rewritten. Only a field over its length is `422`. An RFC that
+   is not 12 or 13 characters of the SAT's shape (`tamal_contracts.factura.rfc_ok`), an email or a
+   postal code that does not read, or an order the server does not know yet, is stored and flagged
+   (`FacturaFlag`). The generic RFCs `XAXX010101000` and `XEXX010101000` are valid. The answer
+   (`FacturaRequestAck`) never repeats the data, and no `422` message or detail does either.
+3. **Readers.** `GET /v1/factura-requests` (`status`, default `pending`, oldest first) needs
+   `pos.reopen` (owner, admin, manager; by account or PIN): `finance.read` holders are among them.
+   A waiter, cashier, cook or support gets `403`, and the database's row-level security reads them
+   nothing. Each row carries the order's folio, table and total (the check's total when it names
+   one, and no total when it names a check the order does not have), who asked and, once done, who marked it.
+4. **Done.** `POST /v1/pos/factura-requests/{id}/done`, with the device's token and, in the body,
+   the PIN session the manager typed on that device (`FacturaDoneIn`). A PIN session may not write
+   outside `/v1/pos/*` (section 5.7), so the session is checked as the cook's is for a sold-out mark
+   (section 5.11): it names this device, its proof checks with the device's keys, the server holds
+   no other or flagged session with its id, and the server's clock is inside its window; its person
+   must hold `pos.reopen` at the device's location. Else `403`; a request of another location is
+   `404`. Done is once: a second call answers the request as it stands.
+5. **Never elsewhere.** The data is not in the order document, a pull or a snapshot, the audit log
+   (marking done writes a row with no personal data), a log line or a trace, and the agent's tools
+   never read it (`CLAUDE.md`: no RFCs to the LLM). The device keeps it only until the server
+   answers: then it keeps only that the check has a factura asked for ("Factura pedida").
+
+Not in this version: the CFDI itself (#215), a QR on the ticket for the guest to invoice on their
+own (follow-up), and the request on a closed bill from "Cuentas cerradas".
+
 ### 5.15 A take-out paid before pickup, "Entregar" (#1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
 
 A guest pays a take-out before it is ready (a transfer, say). The bill closes as always; the bag
@@ -4405,6 +4460,53 @@ has not gone yet.
    with its bill, and "Entregar" on the card writes one `picked_up` on each bill of it.
 5. **Shared vectors**: `packages/pos-core/tests/vectors/handed_out.json` (pos-core, the tablet's
    `apps/app/src/local/handedOut.ts`).
+
+### 5.21 Cambiar extras on a sent dish (#1831, proposed, recommended default "cambiar-extras")
+
+A guest drops the avocado (+$20) from a dish the kitchen already has. "Rehacer" never changes the
+price, so the change of extras is its own action, made only of facts rule 2 of section 5.3 already
+has. No field is new and nothing needs a migration.
+
+1. **The facts.** The device voids the old line L (`void.reason_code` `"cambio_extras"`,
+   `void.note` the change's words, `was_prepared` false, `authorized_by` and its proof only when a
+   manager allowed it) and adds a new line N: the same dish, whole quantity, `sent_at`,
+   `round_id`, check, seat, allergy and note as L, the new `modifiers`, `created_at` the void's
+   `at`, `created_by` the void's `by`, no `replaces_line_id`. Both are added by id and never
+   rewritten. N is L's change when it is the remainder of L's void (section 5.5: the line the
+   same person made at the void's instant) and keeps every unit of it (the same whole quantity):
+   `tamal_pos_core.voided_qty.change_of`, the tablet's `changeOf`. A line sold by weight, with a
+   discount or a price approval, is never changed this way. A remainder is one to one and never
+   back (since #1831, for partial voids too): the only line so shaped, made after the voided
+   line, and claimed by no other voided line; otherwise the void took its whole line (an
+   ordinary void, with `pos.void` and the corte's whole amount). The server checks only what
+   moves money; the check, seat and note are the device's to copy.
+2. **The bill.** N's amounts are the new price; the check owes it at once. A paid check is never
+   left owing less than nothing (the device refuses that change).
+3. **Who may.** A change that keeps or raises the price needs only `pos.sell`: its void is exempt
+   from `pos.void` (`free_changes`). A change that lowers it is a void like any other: `pos.void`
+   held by `by` or `authorized_by`, with the same manager's proof (`void`, the line). Without it
+   the push is stored and flagged `permission_missing`, never refused.
+4. **The corte.** A change counts as a void only when the price went down, and then for what it
+   went down by (`change_drop`: L's gross less N's), with L's whole quantity on the detail row.
+   `voided_qty` is 0, so no unit counts as voided.
+5. **The kitchen.** N keeps L's `sent_at`, so it stays on the same ticket in Cocina with its
+   first time, marked "CAMBIO: sin aguacate" (removed options first, `sin <name>`; then `con
+   <name>`, or `con N x <name>`, and `N x <name>` for a count that changed). Not yet made: the
+   paper is a ticket that replaces the earlier one (`REHACER`, `REEMPLAZA al anterior`, "CAMBIO:
+   SIN AGUACATE"); no cancellation prints. Already made (a counted Listo or a `served` names L or a
+   line it replaced): the device also adds a `line_remade` on N (`note` the change's words, reason
+   `cliente`), so the dish is made again and #1771 counts its waste once, on the remake.
+6. **Two devices.** Two devices changing the same sent dish offline both void L; the earliest void
+   stands (rule 4), so every order of arrival ends the same. The losing change's new line stays
+   on the bill. TODO: #1839 flags it. `OrderSummary.voided_lines` still counts every change
+   (TODO: #1840).
+
+Vectors: `packages/api-contracts/vectors/change_extras.json` (totals before and after, who must
+allow it, the corte's amount and the kitchen's words), read by `packages/pos-core/tests/
+test_change_extras_1831.py` and the tablet's `changeExtras.vectors.test.ts`.
+
+A newer minimum app (note `changes/min_app/TM-1831.md`): an older tablet reads a change as a void of nothing ($0 in its corte, the
+price drop missing) and shows no "CAMBIO" in Cocina.
 
 ### 5.23 A station that reads on the Cocina screen (TM-2116, proposed, recommended default "recibe-en-pantalla")
 

@@ -107,6 +107,7 @@ from tamal_pos_core.open_orders import (
     open_orders_of,
     paid_on_open_orders,
 )
+from tamal_pos_core.owing_orders import kept_owing_orders, owing_orders_due, owing_orders_of
 from tamal_pos_core.recount_pin import recount_people
 from tamal_pos_core.release import released_to_nothing
 from tamal_pos_core.remakes import remake_totals
@@ -136,7 +137,7 @@ from tamal_pos_core.table_cash import (
     written_off_after_close,
 )
 from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_of
-from tamal_pos_core.voided_qty import voided_gross
+from tamal_pos_core.voided_qty import counts_as_void, voided_gross
 
 UNKNOWN_CASHIER = "?"
 """`cashier_name` of a person the server does not know (the mock prints the same)."""
@@ -304,7 +305,7 @@ def _after_close(
         )
         for o in sold
         for line in o.lines
-        if line.void is not None and line.sent_at is not None and line.void.at > closed
+        if line.void is not None and counts_as_void(o.lines, line) and line.void.at > closed
     ]  # fmt: skip
     mine = {o.id for o in sold}
     for o in {o.id: o for o in [*sold, *taken]}.values():
@@ -534,6 +535,7 @@ def shift_report(
         if o.id not in in_sales
     }
     open_rows = open_orders_of(shift, ours)  # #1822: the tables open at the cut
+    owing_rows = owing_orders_of(closed)  # #2168: the closed bills that still owe
     report = ShiftReport(
         shift=shift,
         location_name=location_name,
@@ -602,6 +604,9 @@ def shift_report(
         open_orders=kept_open_orders(open_rows),
         open_orders_count=len(open_rows),
         open_orders_due=open_orders_due(open_rows),
+        owing_orders=kept_owing_orders(owing_rows),
+        owing_orders_count=len(owing_rows),
+        owing_orders_due=owing_orders_due(owing_rows),
         sales_paid_elsewhere=capped(
             pay.amount
             for o in closed

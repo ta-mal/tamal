@@ -32,6 +32,13 @@ export const K = {
   // DECISION (proposed, recommended default "nota-de-mesa", #1883): the table's note at the top of
   // its ticket. Text: "Nota de mesa: Silla para bebé".
   tableNote: (note: string) => `Nota de mesa: ${note}`,
+  // DECISION (proposed, recommended default (waiter loop r132), TM-2156): a table note saved after
+  // Enviar shows on the open ticket tagged "Nota nueva" until the cook taps it or marks Listo;
+  // the station's chip carries a dot meanwhile. Text: "Nota nueva", "Cocina: hay una nota nueva".
+  noteNew: 'Nota nueva',
+  noteNewFor: (title: string, note: string) =>
+    `${title}: nota nueva: ${note}. Toca para marcarla vista.`,
+  stationFreshNote: (name: string) => `${name}: hay una nota nueva`,
   doNotMake: 'NO PREPARAR',
   // DECISION (proposed, recommended default "platillo-libre", #1930): a dish the menu does not
   // have: the cook sees why its name is the waiter's.
@@ -95,6 +102,14 @@ export const K = {
   dishDoneFor: (dish: string, title: string) => `Hecho: ${dish}, ${title}`,
   dishUndoFor: (dish: string, title: string) => `Deshacer: ${dish}, ${title}`,
   readyRest: (plates: number) => `Listo lo que falta (${String(plates)})`,
+  // DECISION (proposed, recommended default "cocina-agrupa", waiter loop r102, 2026-12-28,
+  // #2004): the same dish across seats is one row "9 × Gringa"; its seats show under it as small
+  // buttons, each marking that seat's plate alone ("Mesa" for a dish with no seat).
+  seats: 'Asientos',
+  tableSeat: 'Mesa',
+  seatDoneFor: (seat: string, dish: string, title: string) => `Hecho: ${seat}, ${dish}, ${title}`,
+  seatUndoFor: (seat: string, dish: string, title: string) =>
+    `Deshacer: ${seat}, ${dish}, ${title}`,
   dishFailed: 'No se pudo marcar el platillo. Intenta otra vez.',
   dishUndoFailed: 'No se pudo deshacer el platillo. Intenta otra vez.',
   dishBack: 'Volver',
@@ -106,6 +121,10 @@ export const K = {
   // DECISION (proposed, recommended default "rehacer-libre", 2026-12-26, #1597): a dish sent again
   // with "Rehacer" shows "REHACER" in place of "Adición", then what changes and why.
   remakeTag: 'REHACER',
+  // DECISION (proposed, recommended default "cambiar-extras", waiter loop r53, 2026-12-27, #1831):
+  // a dish whose extras the waiter changed after it was sent reads "CAMBIO: sin aguacate" under
+  // its name on the same ticket, its first sent time kept.
+  lineChange: (what: string) => `CAMBIO: ${what}`,
   remakeChange: (what: string) => `Cambio: ${what}`,
   remakeReason: (why: string) => `Motivo: ${why}`,
   // DECISION (proposed, recommended default, waiter loop r22, 2026-12-26, #1673): a "Rehacer" on a
