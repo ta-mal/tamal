@@ -62,7 +62,10 @@ async function expectReadable(page: Page): Promise<void> {
 }
 
 async function station(page: Page, name: 'Cocina' | 'Barra'): Promise<void> {
-  const chip = page.locator('.cocina-stations').getByRole('button', { name, exact: true });
+  // The chip's name carries its ticket count ("Cocina 3", TM-2148) and may say a note is new.
+  const chip = page
+    .locator('.cocina-stations')
+    .getByRole('button', { name: new RegExp(`^${name}( \\d+)?(: hay una nota nueva)?$`) });
   await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
 }
