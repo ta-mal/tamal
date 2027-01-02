@@ -123,6 +123,18 @@ def test_the_demo_menu_has_the_205_peso_table() -> None:
     assert BEER.kind is MenuItemKind.drink and GRINGA.kind is MenuItemKind.dish
 
 
+def test_solo_comida_skips_the_aguas_frescas() -> None:
+    aguas = [m for m in demo.ITEM.values() if m.name.startswith("Agua de ")]
+    assert {m.name for m in aguas} == {"Agua de horchata", "Agua de jamaica", "Agua de tamarindo"}
+    assert all(m.kind is MenuItemKind.drink for m in aguas)
+    bill = _mesa5("T-2277-9")
+    check = bill.checks[0].id
+    lines = [*bill.lines, *(_line(m, check, bill.opened_at) for m in aguas)]
+    with_aguas = compute_order(bill.model_copy(update={"lines": lines}))
+    assert with_aguas.totals.discount == 3200  # the gringa and the tacos only
+    assert [x.amounts.discount for x in with_aguas.lines[3:]] == [0, 0, 0]
+
+
 def test_twenty_percent_of_only_the_food_is_32_pesos_and_goes_through_clean() -> None:
     bill = _mesa5("T-2277-1")
     assert (bill.totals.discount, bill.totals.total) == (3200, 17300)
