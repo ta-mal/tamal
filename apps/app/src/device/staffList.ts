@@ -28,3 +28,18 @@ export function accessLost(list: readonly PosStaff[] | null, staffId: string): b
   if (list === null) return false;
   return !list.some((p) => p.id === staffId && p.is_active);
 }
+
+/**
+ * TM-2312: the person signed in has other powers by the list the tablet keeps than the ones their
+ * PIN started the session with (`signedIn`, the list's entry at the PIN): a manager changed their
+ * role in Personal, or what the role may do. The tablet then ends the session as #1768 does, and
+ * their next PIN gets the new role's screens. A new name or PIN changes nothing here. A person
+ * gone or inactive is `accessLost`'s; no list known (null) says nothing.
+ */
+export function accessChanged(list: readonly PosStaff[] | null, signedIn: PosStaff): boolean {
+  const now = list?.find((p) => p.id === signedIn.id && p.is_active);
+  if (now === undefined) return false;
+  const had = new Set(signedIn.permissions);
+  const has = new Set(now.permissions);
+  return now.role !== signedIn.role || had.size !== has.size || [...has].some((p) => !had.has(p));
+}
