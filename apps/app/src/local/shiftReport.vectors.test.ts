@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { CashMovement, Centavos, Order, Shift, ShiftReport } from '@tamal/api-client';
 import { MoneyError } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
+import { overDrawerCashOuts } from './overDrawer';
 import { safeDropsOver } from './safeDrop';
 import { localShiftReport } from './shiftReport';
 import { expectedCashOf, shiftsById } from './shiftRules';
@@ -75,7 +76,12 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
       Object.fromEntries(
         Object.entries(withoutServerOnly(r)).filter(
           // #1656: how far drops left the drawer below zero is read from that sum too
-          ([key]) => key !== 'expected_cash' && key !== 'difference' && key !== 'safe_drops_over',
+          // TM-2278: so are the Salidas the corte marks
+          ([key]) =>
+            key !== 'expected_cash' &&
+            key !== 'difference' &&
+            key !== 'safe_drops_over' &&
+            key !== 'over_drawer_cash_outs',
         ),
       );
     expect(withoutSum(report)).toEqual(withoutSum(each.expected));
@@ -94,6 +100,9 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
     // #1656 review R1: the below-zero flag is read from the tablet's own sum, by the shared rule
     expect(report.safe_drops_over).toBe(
       safeDropsOver(report.safe_drops ?? (0 as Centavos), report.expected_cash),
+    );
+    expect(report.over_drawer_cash_outs).toEqual(
+      overDrawerCashOuts(shift.id, each.cash_movements, report.expected_cash),
     );
   });
 
