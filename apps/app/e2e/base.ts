@@ -58,6 +58,29 @@ export async function keepOpenTablesAsk(page: Page): Promise<void> {
 }
 
 /**
+ * #1998 (proposed, "falta-motivo"): a count that differs from what the drawer should hold stops at
+ * "Diferencia en el cajón" before the close. Most specs only count to get a corte, so every page
+ * of the suite passes that step by itself, the same way (a chip when the sheet needs one, then
+ * "Cerrar turno"), and one that does not differ never sees it. A test about the step takes the
+ * handler off (`keepCloseReason`).
+ */
+const reasonSheet = (page: Page) => page.getByRole('dialog', { name: 'Diferencia en el cajón' });
+
+export async function acceptCloseReason(page: Page): Promise<void> {
+  await page.addLocatorHandler(reasonSheet(page), async (sheet) => {
+    const close = sheet.getByRole('button', { name: 'Cerrar turno', exact: true });
+    if (await close.isDisabled()) {
+      await sheet.getByRole('button', { name: 'Cambio mal dado', exact: true }).click();
+    }
+    await close.click();
+  });
+}
+
+export async function keepCloseReason(page: Page): Promise<void> {
+  await page.removeLocatorHandler(reasonSheet(page));
+}
+
+/**
  * #1928: the suite runs the dev server, where React (19.2 and later) logs every component render
  * with `console.timeStamp` for its Performance Tracks, and only when that function exists at load.
  * Chromium keeps those calls to itself; Firefox reports each one as a console message, which
@@ -102,6 +125,7 @@ export const test = playwright.extend({
   page: async ({ page }, use) => {
     holdPresses(page);
     await acceptOpenTablesAsk(page);
+    await acceptCloseReason(page);
     await use(page);
     if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' });
   },

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useSteadyWhilePressed } from '../../../lib/pressHold';
 import { S } from '../../../strings';
+import { narrowCounts } from './unitNote';
 
 /** How long "Otro extra" stays offered (design 08 section 5.2, as the 5 s of "Deshacer"). */
 export const ADDED_TOAST_MS = 5_000;
@@ -14,9 +15,14 @@ export interface AddedNotice {
    * "extra": offers "Otro extra". "one": a face tap, offers "Deshacer" (#1174). "repeat": a
    * round repeated (#1241), "Deshacer" takes off all its copies (`rowKeys`).
    */
-  kind: 'extra' | 'one' | 'repeat';
+  kind: 'extra' | 'one' | 'repeat' | 'units';
   /** For "repeat": the rows of the copies. */
   rowKeys?: readonly string[];
+  /**
+   * TM-2317, for "units": the quick note just added for all the units of the line, and how many
+   * units that is. The notice offers "Solo 2 · Solo 1" to narrow it.
+   */
+  whole?: { quick: string; units: number };
 }
 
 export function AddedToast({
@@ -24,10 +30,12 @@ export function AddedToast({
   onAnother,
   onUndo,
   onUndoRepeat,
+  onNarrow,
   onGone,
 }: {
   notice: AddedNotice | null;
   onAnother: (rowKey: string) => void;
+  onNarrow: (rowKey: string, quick: string, count: number, units: number) => void;
   onUndo: (rowKey: string) => void;
   onUndoRepeat: (rowKeys: readonly string[]) => void;
   onGone: () => void;
@@ -134,16 +142,33 @@ export function AddedToast({
           <span className="pos-toast-text" title={notice.text}>
             {notice.text}
           </span>
-          <button
-            type="button"
-            className="pos-toast-action"
-            onClick={() => {
-              if (notice.kind === 'repeat') onUndoRepeat(notice.rowKeys ?? []);
-              else (notice.kind === 'one' ? onUndo : onAnother)(notice.rowKey);
-            }}
-          >
-            {notice.kind === 'extra' ? S.pos.item.anotherExtra : S.pos.item.undo}
-          </button>
+          {notice.kind === 'units' && notice.whole !== undefined ? (
+            narrowCounts(notice.whole.units).map((count) => (
+              <button
+                key={count}
+                type="button"
+                className="pos-toast-action"
+                onClick={() => {
+                  if (notice.whole !== undefined) {
+                    onNarrow(notice.rowKey, notice.whole.quick, count, notice.whole.units);
+                  }
+                }}
+              >
+                {S.pos.item.noteOnly(count)}
+              </button>
+            ))
+          ) : (
+            <button
+              type="button"
+              className="pos-toast-action"
+              onClick={() => {
+                if (notice.kind === 'repeat') onUndoRepeat(notice.rowKeys ?? []);
+                else (notice.kind === 'one' ? onUndo : onAnother)(notice.rowKey);
+              }}
+            >
+              {notice.kind === 'extra' ? S.pos.item.anotherExtra : S.pos.item.undo}
+            </button>
+          )}
         </p>
       )}
     </div>

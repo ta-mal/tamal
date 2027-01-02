@@ -399,9 +399,12 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
   **A dish of more than one unit** (a quantity above 1, or "(orden de N)" in its name): the chip
-  first shows a row "¿A cuántos? 1 · 2 · 3 (todos)" with all preselected, and the number tapped
-  adds the dish with the note "2 sin cebolla"; "todos" keeps the plain chip text (#1865, proposed,
-  recommended default). A dish of one unit adds at the chip, as before.
+  is for all the units at once and adds the dish with the plain chip text, as on a dish of one
+  unit. The notice after the add says "Sin cebolla en 3" and offers "Solo 2 · Solo 1" for 5 s;
+  a tap rewrites that unsent line's note to "2 sin cebolla" (TM-2317, proposed, recommended
+  default, blind loop r165; it replaces #1865's "¿A cuántos?" row that came before the add). A
+  tapped chip stays lit, and one tapped before the required choice (tortilla) is kept: the
+  choice then adds the dish with it, so Nota, Maíz, chip or Nota, chip, Maíz are 3 taps.
   **A full note** (TM-2271, ERMO's choice "nota-contador", waiter loop r154; the wording and the
   details are proposed): the dish note stays at 80 characters. From 60 a counter shows ("72/80",
   red at 80). Typing never stops silently: at 80 the field says "Nota llena · sigue en nota de
@@ -586,6 +589,14 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   leaves). It is read from the server with the manager's PIN session and never kept on the tablet;
   offline it says "No se pudo leer la lista. Revisa la conexión." A cashier, a waiter or support
   never sees the line. A QR on the ticket for the guest to invoice on their own is v1.1.
+- **Pide factura after the table closed** (design addition, TM-2322 "factura-cerrada", blind loop
+  r167, proposed, recommended default; ERMO to confirm). A guest who remembers the factura at the
+  door does not need a reopen: the closed account in **Cuentas cerradas** (its 7 days) shows the
+  same **Pide factura** and **Factura pedida** as Cuenta and Cobrado, in its row of buttons, with
+  no manager's PIN (it is data only; no amount changes) and no reopen. A reopened bill that is
+  paid in full shows it too, under its band. A bill with several checks has one button per check,
+  named as Cuenta names them ("Pide factura · Cuenta 2"). The request goes to **Facturas
+  pendientes** as before. 2 taps plus typing plus **Guardar**, where it was 7 taps and a PIN.
 
 ### 5.5 Split (rows 12, 13)
 
@@ -938,6 +949,17 @@ button carries a dot while any of her dishes is ready. A short chime and a vibra
 new arrival, on by default, with a switch "Avisar con sonido y vibración" in Mi turno kept on the
 device. Never other waiters' tables; the line is thin, never a modal, takes no focus and covers no
 order button (on a phone it takes the header strip).
+
+Addition (TM-2309, blind loop r163, proposed, recommended default; ERMO did not answer). A bag the
+cook marked Listo says how long it has sat on the pass: the "Lista para entregar" pill on its
+"Sin mesa" card reads "Lista hace 6 min" (from the last dish's Listo; "Lista hace 0 min" at the
+start) and turns amber, the tiles' warning wash, from **10 minutes** (proposed threshold); a screen
+reader hears "Lista hace 25 minutos, se enfría". The ready cards sort the oldest Listo first. A
+table tile's "Lista para servir" chip does the same from its first minute ("Lista hace 12 min",
+amber from 10; in the first minute it keeps its words, so the chip keeps its width) and one tap on
+it still serves. The age counts from the time the `kitchen_ready` facts record, stamped on the
+server's clock, never this tablet's clock alone; a tablet with a wrong clock keeps the existing
+wrong-clock banner. Display only: no tap, no sync, no permission and no money change.
 
 ### 5.11 Cocina: Agotar and Agotados
 
@@ -1294,6 +1316,19 @@ read their time on the same clock and zone as the opening line (the server's, th
 a row of another day than today names its date, small, above the time ("sáb 26 dic" / "11:21 a.
 m."). No tap changes. Entry in `docs/decisions/pos-sync.md` ("Caja reads its times on the server's
 clock").
+
+Note, proposed (#1998 "falta-motivo", 2026-12-28, waiter loop r100, recommended default, design
+addition; ERMO did not answer): when the count differs from what the drawer should hold, **Cerrar y
+ver el corte** does not close yet: the sheet shows **Debía haber · Contaste · Falta $50.00** and
+"¿Por qué hay diferencia?" with the chips **Cambio mal dado · Pago sin registrar · Otro** and a
+note, then **Cerrar turno** (1 tap, 2 with a chip; a count that matches closes as before). Past
+$100.00 either way a chip is needed, and **Otro** always needs words. The count is locked once the
+figures show: leaving the sheet and coming back returns to the reason, never to the count, so the
+blind count stays blind (changing it afterwards keeps the manager's PIN above). The reason is
+`ShiftClose.note`; a recount keeps it. The owner and the managers (`reports.read`, never a cashier)
+read it in **Alertas** ("Caja de Mariana:
+falta $50.00 · Cambio mal dado", for 7 days) and in **Ventas de hoy** under **Diferencias de caja**
+(that business day's). Entry in `docs/decisions/entries/pos-sync/TM-1998.md` ("A short drawer says why").
 
 Note, proposed (#1954 "caja-cerrada", 2026-12-28, waiter loop r83, recommended default, design
 addition; ERMO did not answer): while this tablet has no open shift of its own, who may open one

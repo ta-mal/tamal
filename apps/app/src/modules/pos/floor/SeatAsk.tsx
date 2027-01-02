@@ -48,7 +48,7 @@ export function SeatAsk({
         </>
       }
     >
-      <p className="pos-seat-ask" data-testid="seat-ask">
+      <p className="pos-mark-ask" data-testid="seat-ask">
         {text}
       </p>
     </Sheet>

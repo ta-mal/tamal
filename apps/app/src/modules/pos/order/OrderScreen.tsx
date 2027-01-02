@@ -99,6 +99,7 @@ import { usePrintConfig, useStationPrints } from '../../../print/service';
 import { sendTargets } from '../stationNames';
 import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
+import { ClosedFactura } from './ClosedFactura';
 import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
 import { usePayAsk } from './usePayAsk';
 import { ChangeMethodSheet } from './ChangeMethodSheet';
@@ -112,6 +113,7 @@ import { isAvailable } from './menu';
 import { type ReplacementInput, sentReplacement, swapOptions } from './swap';
 import { rulesOf } from './modifiers';
 import { quickNotesOf } from './quickNotes';
+import { canNarrow, narrowNote as narrowUnitNote, unitsOf, wholeQuick } from './unitNote';
 import { SeatStrip } from './SeatStrip';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
@@ -1147,6 +1149,23 @@ export function OrderScreen({
     [catalog, rows, items, order, guestState.target, seatNow],
   );
 
+  // TM-2317 "Solo 2": the quick note just added for all the units becomes "2 sin cebolla". A line
+  // that merged with another since (more units than the notice counted) is left as it is.
+  const { changeNote } = actions;
+  const narrowNote = useCallback(
+    (rowKey: string, quick: string, count: number, units: number) => {
+      setAdded(null);
+      const row = unsentRows(rows).find((each) => each.key === rowKey);
+      const item = row === undefined ? undefined : items.get(row.line.menu_item_id);
+      if (row === undefined || item === undefined) return;
+      // Checked again on the saved order, whose quantity may have moved since this screen.
+      changeNote(rowKey, (note, qty) =>
+        unitsOf(item.name, qty) === units ? narrowUnitNote(note, quick, count, units) : note,
+      );
+    },
+    [rows, items, changeNote, setAdded],
+  );
+
   // "+ Extras" on a dish just added plain (its "Deshacer" notice still up, one unit): the extra
   // goes on that line, not on a second one (#1329: dish, then its extra, billed the dish twice).
   const openExtras = useCallback(
@@ -1719,6 +1738,13 @@ export function OrderScreen({
             )}
             {closeFailed !== null && <span role="alert">{closeFailed}</span>}
           </ReopenBand>
+        )}
+        {/* TM-2322: a reopened bill paid in full has no Cuenta button; the factura goes here,
+            outside the band (its form is a sheet, and the band is a live region). */}
+        {order !== null && (order.reopen_count ?? 0) > 0 && closable && (
+          <div className="pos-reopen-factura">
+            <ClosedFactura order={order} />
+          </div>
         )}
         {order !== null && <QrNotes order={order} now={toTabletClock(now)} />}
         {swapName !== null && (
@@ -2312,6 +2338,17 @@ export function OrderScreen({
             withExtra && extraNames.length > 0
               ? S.pos.item.addedWith(chosen.item.name, extraNames)
               : null;
+          // TM-2317: a quick note added for all the units of a line says so, and offers "Solo 2".
+          const noteUnits = unitsOf(chosen.item.name, choice.qty ?? 1);
+          const wholeQuickOf =
+            withExtra || noteUnits < 2
+              ? undefined
+              : wholeQuick(choice.note, quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes));
+          // No notice when "Solo N" would not fit the 80 characters of the note (TM-2271).
+          const wholeQuickNote =
+            wholeQuickOf !== undefined && canNarrow(choice.note ?? '', wholeQuickOf, noteUnits)
+              ? wholeQuickOf
+              : undefined;
           if (chosen.swap !== undefined) {
             actions.swap(chosen.swap, chosen.item, choice);
           } else if (chosen.replacesSent !== undefined) {
@@ -2338,19 +2375,26 @@ export function OrderScreen({
                       kind: 'extra',
                     };
                   })
-                : chosen.mode === 'face'
-                  ? later((rowKey, saved) => {
-                      const where = rowWhere(saved, rowKey, origins);
-                      return {
-                        rowKey,
-                        text:
-                          where === null
-                            ? S.pos.item.addedOne(chosen.item.name)
-                            : S.pos.item.addedOneIn(chosen.item.name, where),
-                        kind: 'one',
-                      };
-                    })
-                  : undefined,
+                : wholeQuickNote !== undefined
+                  ? later((rowKey) => ({
+                      rowKey,
+                      text: S.pos.item.noteForAll(wholeQuickNote, noteUnits),
+                      kind: 'units',
+                      whole: { quick: wholeQuickNote, units: noteUnits },
+                    }))
+                  : chosen.mode === 'face'
+                    ? later((rowKey, saved) => {
+                        const where = rowWhere(saved, rowKey, origins);
+                        return {
+                          rowKey,
+                          text:
+                            where === null
+                              ? S.pos.item.addedOne(chosen.item.name)
+                              : S.pos.item.addedOneIn(chosen.item.name, where),
+                          kind: 'one',
+                        };
+                      })
+                    : undefined,
             );
           } else {
             actions.replace(chosen.editing.rowKey, choice);
@@ -2377,6 +2421,7 @@ export function OrderScreen({
             : null
         }
         onAnother={anotherExtra}
+        onNarrow={narrowNote}
         onUndo={undoAdded}
         onUndoRepeat={undoRepeat}
         onGone={clearAdded}

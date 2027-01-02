@@ -22,8 +22,7 @@ import {
 import { OptionChoice } from './OptionChoice';
 import { normalizeNote, toggleNote } from './noteParts';
 import { NoteField, spillId, type TableNoteLink, useCloseGuard } from './NoteField';
-import { quickPartOf, unitNote, unitsOf } from './unitNote';
-import { UnitRow } from './UnitRow';
+import { quickPartOf } from './unitNote';
 import '../orderSheet.css';
 
 /**
@@ -100,10 +99,6 @@ export function QuickForm({
     allergy: marked,
     seat: editing === undefined ? (target.seats?.current ?? null) : (editing.line.seat ?? null),
   });
-
-  /** #1865: a chip asks "¿A cuántos?" on a dish of more than one unit; this is the chip asked. */
-  const [asking, setAsking] = useState<string | null>(null);
-  const units = unitsOf(item.name, editing === undefined ? 1 : (wholeQty(editing.line.qty) ?? 1));
 
   /**
    * A quick note was added or taken off. The chip that is tapped is the one that adds, once the
@@ -305,13 +300,10 @@ export function QuickForm({
                   className="pos-chip"
                   aria-pressed={quickPartOf(note, quick) !== undefined}
                   onClick={() => {
+                    // TM-2317: on more than one unit the chip is for all of them; the notice
+                    // after the add offers "Solo 2 · Solo 1". It stays lit, and a chip tapped
+                    // before the required choice is kept in the note until it is made.
                     const own = quickPartOf(note, quick);
-                    // #1865: on a dish of more than one unit a chip first asks how many.
-                    if (own === undefined && units > 1) {
-                      setAsking(quick);
-                      return;
-                    }
-                    setAsking(null);
                     noteChanged(toggleNote(note, own ?? quick), own === undefined);
                   }}
                 >
@@ -319,15 +311,6 @@ export function QuickForm({
                 </button>
               ))}
             </div>
-            {asking !== null && (
-              <UnitRow
-                units={units}
-                onPick={(count) => {
-                  setAsking(null);
-                  noteChanged(toggleNote(note, unitNote(asking, count, units)), true);
-                }}
-              />
-            )}
             <NoteField
               id={`${formId}-note`}
               note={note}

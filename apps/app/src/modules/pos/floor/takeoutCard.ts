@@ -5,6 +5,7 @@ import { counts, isWeightLine, wholeQty } from '../order/lines';
 import { kitchenLive } from '../orders';
 import { byAttention } from './floor';
 import { type KitchenWait, type KitchenWaitOptions, kitchenWaitOf } from './kitchenWait';
+import { readyAtOf } from './readyAge';
 
 /**
  * #1600 (proposed, waiter loop r11): what a take-out card in "Sin mesa" says about its bag. The
@@ -71,7 +72,14 @@ export function takeoutsReadyFirst(
       .map((order) => order.id),
   );
   const ordered = byAttention(orders);
-  const first = ordered.filter((order) => ready.has(order.id));
+  // TM-2309: the bag that has waited longest on the pass comes first (one with no Listo time
+  // read comes last of them); the sort is stable, so ties keep the floor's own order.
+  const readyAt = new Map(
+    orders.map((order) => [order.id, readyAtOf([order], nowMs, options) ?? Infinity] as const),
+  );
+  const first = ordered
+    .filter((order) => ready.has(order.id))
+    .sort((a, b) => (readyAt.get(a.id) ?? Infinity) - (readyAt.get(b.id) ?? Infinity));
   const rest = ordered.filter((order) => !ready.has(order.id));
   // #1649: a bag for later (soonest pickup first) and a named bag are told apart by that, so
   // neither hides behind "Ver todos".

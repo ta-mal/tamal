@@ -41,9 +41,12 @@
   color: #fff;
   font-weight: 800;
 }
-/* TM-1948: signed in today, no table: faded, never amber (a chosen one stays readable). */
+/* TM-1948: signed in today, no table: quiet, never amber (a chosen one stays readable). Muted
+   text and a dashed edge, not `opacity`: a faded text fell under the 4.5:1 contrast of WCAG AA. */
 .pos-waiter-chip.is-idle:not([aria-pressed='true']) {
-  opacity: 0.55;
+  color: var(--muted-foreground);
+  border-style: dashed;
+  font-weight: 500;
 }
 @media (max-width: 720px) {
   .pos-floor-areas {
@@ -144,7 +147,8 @@
   filter: grayscale(1);
 }
 /* TM-2169: amber, the tiles' warning wash: the guests wait for a dish nobody sent. */
-.pos-pill.is-late {
+.pos-pill.is-late,
+.pos-pill.is-ready.is-late {
   border: 1px solid var(--warning-line);
   background: var(--warning-soft);
   color: var(--warning-foreground);

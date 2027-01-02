@@ -243,11 +243,22 @@ export function FacturaForm({
 }
 
 /** What the Cuenta and Cobrado sheets show: the button, or "Factura pedida" once asked. */
-export function FacturaButton({ asked, onOpen }: { asked: boolean; onOpen: () => void }) {
+export function FacturaButton({
+  asked,
+  onOpen,
+  of,
+}: {
+  asked: boolean;
+  onOpen: () => void;
+  /** TM-2322: which check, when a closed bill has several ("Cuenta 2"). */
+  of?: string | undefined;
+}) {
+  const tail = of === undefined ? '' : ` · ${of}`;
   if (asked) {
     return (
       <p className="pos-factura-asked" data-testid="factura-asked">
         {F.asked}
+        {tail}
       </p>
     );
   }
@@ -259,6 +270,7 @@ export function FacturaButton({ asked, onOpen }: { asked: boolean; onOpen: () =>
       onClick={onOpen}
     >
       {F.ask}
+      {tail}
     </button>
   );
 }
@@ -271,9 +283,12 @@ export function FacturaAsk({
   orderId,
   checkId,
   onOpenChange,
+  of,
 }: {
   orderId: string;
   checkId: string | null;
+  /** TM-2322: names the check on a closed bill with several ("Cuenta 2"). */
+  of?: string | undefined;
   /** Told whenever the form opens or closes (Cobrado must not close itself under it). */
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -363,6 +378,7 @@ export function FacturaAsk({
       {/* TODO: #215 the real "Factura" (CFDI) action goes here when Tamal stamps invoices. */}
       <FacturaButton
         asked={asked}
+        of={of}
         onOpen={() => {
           setOpen(true);
         }}

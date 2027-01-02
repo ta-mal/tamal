@@ -9,7 +9,13 @@ export const ALERTS_ES = {
     price_increase: 'Subió de precio',
     inventory_variance: 'Faltó en el conteo',
     margin_breach: 'Margen bajo',
+    cash_difference: 'Diferencia de caja',
   },
+  /** #1998 (proposed, "falta-motivo"): "Caja de Mariana: falta $50.00 · Cambio mal dado". */
+  cajaDe: (nombre: string) => `Caja de ${nombre}`,
+  cajaDiferencia: (dinero: string, sobra: boolean, motivo: string | null) =>
+    `${sobra ? 'sobra' : 'falta'} ${dinero} · ${motivo ?? 'Sin motivo'}`,
+  /** Alerts that open a section of Inventario say where; a cash difference has nothing to open. */
   abrir: {
     low_stock: 'Abrir insumo',
     price_increase: 'Abrir insumo',
