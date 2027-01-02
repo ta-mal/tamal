@@ -93,6 +93,9 @@ test.describe('a dish that runs out after the table sent it (#1903)', () => {
     const station = await cocina(page);
     const [pozoleId = ''] = await makeDishes(page, [pozole, tinga], { station_id: station });
     await plugPrinter(page);
+    // #2049: the dish runs out well after the send here, so its void is the manager's PIN path,
+    // not the quick void of a dish sent under 90 s ago: the tablet's clock moves on below.
+    await page.clock.install();
 
     // Don Chuy's table sends a Pozole "Sin cebolla".
     const label = await floorAsAna(page);
@@ -147,6 +150,7 @@ test.describe('a dish that runs out after the table sent it (#1903)', () => {
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(tinga);
     const face = menu(page).getByRole('button', { name: tinga });
     await expect(face).toBeVisible();
+    await page.clock.fastForward(91_000);
 
     // Cambiar, then the dish: 2 taps open the Pozole's void. The Tinga waits for the void, so
     // closing the sheet leaves the bill as it was: never both dishes on it.

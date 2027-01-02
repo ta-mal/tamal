@@ -63,6 +63,8 @@ async function anaVoids(page: Page, label: string, food: string, drink: string):
   await back.or(ticket(page).getByText('Todo enviado')).first().waitFor();
   if (await back.isVisible()) await back.click();
   await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+  // #2049: past the quick void's 90 s, so Ana's void is the manager's PIN path this test reads.
+  await page.clock.fastForward(91_000);
   await ticket(page)
     .getByRole('button', { name: `Anular ${drink}` })
     .click();
@@ -116,6 +118,7 @@ test.describe('after payment the manager reads who voided what (#1970)', () => {
     const drink = unique('Corona');
     const ids = [await makeDish(page, food, 8500), await makeDish(page, drink, 4500)];
     try {
+      await page.clock.install();
       await pairByLink(page);
       await enter(page, 'Marisol', '1111');
       await navigation(page).getByRole('button', { name: 'Caja' }).click();
