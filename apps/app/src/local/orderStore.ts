@@ -148,7 +148,7 @@ import { recordTableAllergy, type TableAllergyInput } from './tableAllergyDocs';
 import { setTableNote } from './tableNote';
 import { addOwed, readOwed, removeOwed } from './pickupOwed';
 import { pickupClock, scheduledText } from './pickupView';
-import { onServerClock } from './serverClock';
+import { onServerClock, stampedToServer, stampNow } from './serverClock';
 import { localDb, localSync, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -1170,7 +1170,8 @@ function saveOrder(order: Order, nowMs: number): SqlStatement[] {
  * dish sent to a kitchen marked Listo, or none sent there. A take-out held for later is not done.
  */
 async function kitchenDone(db: LocalDb, order: Order, nowMs: number): Promise<boolean> {
-  const wait = kitchenWaitOf([order], nowMs, {
+  // TM-2153: `nowMs` is the actor's stamped now; the kitchen's facts are read on the server's clock
+  const wait = kitchenWaitOf([order], stampedToServer(nowMs), {
     stations: await readStations(db),
     kitchen: await readKitchenStaff(db),
   });
@@ -1360,7 +1361,7 @@ export function createOrderCommands(
         const stations = await readStations(db);
         if (order === null || context === null || !readOwed().has(eventId)) return null;
         // Still held (a sync moved its time later): it stays owed for its fire time.
-        if (heldFromKitchen(order, onServerClock(clock()))) return null;
+        if (heldFromKitchen(order, stampedToServer(clock()))) return null;
         const event = (order.events ?? []).find(
           (e) => e.id === eventId && e.kind === 'sent' && e.device_id === who.deviceId,
         );
@@ -2752,7 +2753,7 @@ export function createOrderCommands(
               Array.isArray(e.data?.line_ids) &&
               e.data.line_ids.some((lineId) => live.has(String(lineId))),
           );
-          const inKitchen = sends.length > 0 && !heldFromKitchen(order, onServerClock(actor.now));
+          const inKitchen = sends.length > 0 && !heldFromKitchen(order, stampedToServer(actor.now));
           const changed = setPickup(order, pickupAt, actor);
           // Dated now, never back at the Enviar: the server proves each event against its
           // person's PIN session at its instant. So an order sent "Ahora" and timed later shows
@@ -3663,7 +3664,7 @@ export function createOrderCommands(
                 );
                 // #1649: a take-out for later: the dishes are marked sent (Cocina lists them under
                 // "Programados"), nothing prints now; this tablet prints them when it is time.
-                if (first.pickup_at != null && heldFromKitchen(first, onServerClock(clock()))) {
+                if (first.pickup_at != null && heldFromKitchen(first, stampedToServer(clock()))) {
                   if (stationLines.length === 0) return null;
                   const at = clock();
                   const marked = sendInRound(
@@ -3927,7 +3928,7 @@ export function useOrderCommands(): OrderCommands | null {
         : createOrderCommands(
             localDb,
             context,
-            Date.now,
+            stampNow,
             currentPrintDriver,
             context.payLink,
             localSync.syncNow,
@@ -3951,7 +3952,7 @@ export function useDeviceOrderCommands(
         : createOrderCommands(
             localDb,
             { staffId: 'device', deviceId, folioPrefix: '', permissions: [] },
-            Date.now,
+            stampNow,
             currentPrintDriver,
           ),
     [deviceId],
@@ -4040,7 +4041,7 @@ export function useAwaitingPickup(): Order[] {
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then((db) => readAwaitingPickup(db, Date.now()))
+      .then((db) => readAwaitingPickup(db, onServerClock(Date.now())))
       .then(
         (found) => {
           if (!stopped) setOrders(found);
@@ -4063,7 +4064,7 @@ export function useClosedChecks(): ClosedCheck[] {
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then((db) => readClosedChecks(db, Date.now()))
+      .then((db) => readClosedChecks(db, onServerClock(Date.now())))
       .then(
         (found) => {
           if (!stopped) setChecks(found);

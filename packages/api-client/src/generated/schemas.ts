@@ -1232,6 +1232,31 @@ export interface Device {
 }
 
 /**
+ * TM-2153: a tablet whose clock was off at its latest push (`GET
+ * /v1/locations/{id}/device-clocks`). A manager is told, so the tablet is fixed.
+ */
+export interface DeviceClock {
+  /**
+   * The device's clock less the server's at its latest push, in milliseconds: positive = ahead, negative = behind.
+   * @minimum -10000000000000
+   * @maximum 10000000000000
+   */
+  ahead_ms: number;
+  device_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  device_name: string;
+  /** The server's clock at that push. */
+  seen_at: string;
+  /** The person of the device's latest PIN session the server holds (the latest by when the server received it); null: it holds none. */
+  staff_id: string | null;
+  /** That person's display name, so a manager on a PIN session (who may not list the staff) reads "La tablet de Ana"; null with `staff_id`. */
+  staff_name: string | null;
+}
+
+/**
  * `PATCH /v1/devices/{id}` (v0.25.0, #325, proposed): the only thing a manager changes about
  * a device is its name; the name is cosmetic, so the last write wins.
  */

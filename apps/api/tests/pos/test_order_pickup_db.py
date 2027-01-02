@@ -64,7 +64,8 @@ def test_a_later_take_out_is_stored_on_the_servers_clock(rig: Rig) -> None:
     stored = rig.stored(doc.id)
     assert stored is not None
     assert stored.pickup_at == at(32) + AHEAD
-    assert stored.changed_at.pickup == at(2) + AHEAD
+    # TM-2153: a clock past the server's is moved back by the push's own gap (ten minutes)
+    assert stored.changed_at.pickup == at(2)
     assert stored.pickup_due_at == at(32)
     assert fire_at(stored) == at(17)
     assert held_from_kitchen(stored, at(16)) and not held_from_kitchen(stored, at(17))
@@ -107,5 +108,5 @@ def test_two_tablets_changing_the_time_end_the_same_in_either_order(rig: Rig, fi
     stored = rig.stored(base.id)
     assert stored is not None
     assert stored.pickup_at == at(51) + AHEAD
-    assert stored.changed_at.pickup == at(6) + AHEAD
+    assert stored.changed_at.pickup == at(6)  # on the server's clock (TM-2153)
     assert stored.pickup_due_at == at(51)

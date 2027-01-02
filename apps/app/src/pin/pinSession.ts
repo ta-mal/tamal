@@ -1,6 +1,6 @@
 import { isApiError, type PinSession, type StaffSession } from '@tamal/api-client';
 import { uuid7 } from '../lib/bytes';
-import { onServerClock, serverClockKnown } from '../local/serverClock';
+import { onServerClock, serverClockKnown, stampNow } from '../local/serverClock';
 import { CLOCK_RIGHT_MS } from './clockNote';
 import { proveSession, type PinKeys } from './pinCrypto';
 
@@ -75,7 +75,8 @@ export class StaffTokens {
   constructor(
     private readonly start: (session: PinSession) => Promise<StaffSession>,
     readonly session: PinSession,
-    private readonly now: () => number = Date.now,
+    // TM-2153: the session's instants are stamped (the server's clock as known at the PIN).
+    private readonly now: () => number = stampNow,
     private readonly clockGap: () => number | null = measuredClockGap,
   ) {}
 
