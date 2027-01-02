@@ -16,6 +16,8 @@ import { NewOrderButtons } from './NewOrderButtons';
 import { OpenTables } from './OpenTables';
 import { PickupRow } from './PickupRow';
 import { TableTile } from './TableTile';
+import { freeCount, seatable } from './tableMarkView';
+import { useFreeTableMarks } from './useFreeTableMarks';
 import { takeoutsReadyFirst } from './takeoutCard';
 import { WaitingLine } from '../../../shell/WaitingLine';
 import { JoinNotice, useFloorJoinWatch, useJoinNotice, useSentTwiceWatch } from './JoinNotice';
@@ -143,8 +145,12 @@ function FloorBody({
     floor,
     who,
     weightItems: catalog?.weightItems,
+    offMenuItems: catalog?.offMenuItems,
     onOrder,
   });
+  // #1923: a free table's "⋯" (apartar, fuera de servicio) and the question before a marked one.
+  const marks = useFreeTableMarks({ floor, now, onOrder });
+  const askMarked = marks.ask;
   const joinNotice = useJoinNotice(floor);
   useAutoJoin(floor, { onNotice: joinNotice.joined });
   useFloorJoinWatch(floor, pos?.deviceId ?? null, joinNotice.joinedOnFloor);
@@ -234,6 +240,8 @@ function FloorBody({
       // A free table goes straight to the menu (design 5.1, ERMO 2026-12-19, #1134): the order
       // exists at the first dish, and the guests are an optional row of chips inside it.
       if (first === undefined) {
+        // #1923: held or out of service: it asks first ("¿Sentar aquí de todos modos?").
+        if (askMarked(floorTable)) return;
         onOrder({
           orderId: null,
           tableId: floorTable.table.id,
@@ -254,7 +262,7 @@ function FloorBody({
       }
       setPicked({ kind: 'table', tableId: floorTable.table.id });
     },
-    [onOrder],
+    [onOrder, askMarked],
   );
 
   const { moveTo } = actions;
@@ -273,9 +281,16 @@ function FloorBody({
           now={now}
           who={who}
           onOpen={moving ? moveTo : openTable}
-          onActions={actions.open}
+          onActions={
+            first !== undefined
+              ? actions.open
+              : // #1923: a free table's "⋯"; a table joined to another (TM-1830) has none
+                !moving && marks.mayMark && isFree(floorTable)
+                ? marks.open
+                : undefined
+          }
           dimmedFor={dimmed}
-          pick={moving ? (isFree(floorTable) ? 'target' : 'blocked') : null}
+          pick={moving ? (seatable(floorTable) ? 'target' : 'blocked') : null}
           stations={floor.stations}
           kitchen={floor.kitchen}
           held={actions.held}
@@ -303,6 +318,7 @@ function FloorBody({
       data-settled={settled ? 'true' : 'false'}
     >
       {actions.node}
+      {marks.node}
       <JoinNotice text={joinNotice.text} />
       <WaitingLine />
       <NewOrderButtons onOrder={onOrder} />
@@ -388,7 +404,8 @@ function FloorBody({
         const tables =
           watched === null ? inArea : tablesOfWaiter(inArea, watched, now, waitOptions);
         if (watched !== null && tables.length === 0) return null;
-        const free = tables.filter(isFree).length;
+        // #1923: a held or out-of-service table is not free to seat.
+        const free = freeCount(tables);
         // Each table appears once: the ones in "Mis mesas" are not here again.
         const rest = tables.filter((each) => !mineIds.has(each.table.id));
         if (rest.length === 0 && tables.length > 0) return null;
@@ -449,7 +466,7 @@ function FloorBody({
                 actions.seat?.(order);
               }
         }
-        hasFreeTable={allTables.some(isFree)}
+        hasFreeTable={allTables.some(seatable)}
       />
     </div>
   );

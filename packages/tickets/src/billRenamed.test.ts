@@ -47,4 +47,21 @@ describe('a renamed dish on the printed bill (#2135)', () => {
     expect(bill).toMatch(/Gringa de pastor(?! con queso)/);
     expect(bill).toMatch(/Gringa de pastor con queso/);
   });
+
+  it('two dishes not on the menu at one price keep their own names (#1930)', () => {
+    const order = renamed();
+    const [pastel, vino] = order.lines ?? [];
+    if (!pastel || !vino) throw new Error('no lines');
+    const offMenu = computeOrder({
+      ...order,
+      lines: [
+        { ...pastel, name: 'Pastel de la casa' },
+        { ...vino, name: 'Vino tinto' },
+      ],
+    });
+    const context = { ...SAMPLE_CONTEXT, offMenuItems: new Set([pastel.menu_item_id]) };
+    const bill = text(billTicket({ order: offMenu, printedAt, context }));
+    expect(bill).toMatch(/Pastel de la casa/);
+    expect(bill.match(/Vino tinto/g)).toHaveLength(1);
+  });
 });

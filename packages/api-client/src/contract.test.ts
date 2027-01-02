@@ -101,6 +101,7 @@ describe('permissions', () => {
       'putFacturaRequest',
       'refundQrPayment',
       'setItemAvailability',
+      'setTableMark',
       'startPinSession',
     ]);
     // #870: the guest page's routes and the provider's webhook are not the app's.
